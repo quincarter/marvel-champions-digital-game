@@ -128,7 +128,11 @@ export class DecksActions {
         if (st.data.returnTo) return this.#leaveToReturn();
         return void this.screen.leave(SCENES.title);
       case "player-stats":
-        return void this.screen.leave(SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
+        return void this.screen.leave(SCENES.playerStats, {
+          from: SCENES.decks,
+          // Your stats' Back comes here still knowing the way back (#1558).
+          ...(st.data.returnTo ? { backData: this.#tripBack() } : {}),
+        } satisfies PlayerStatsData);
       case "new-deck":
         return this.#openBuilder({});
       case "filters-toggle":
@@ -304,8 +308,14 @@ export class DecksActions {
   /** Opens Deck check (W1) over this deck, returning here on Back. */
   openDeckCheck(deck: Deck): void {
     // Back lands on this deck again, selected, wherever it sits in the list.
-    const data: DecksSceneData = { ...this.#tripBack(), focusDeckId: deck.id as string };
-    this.screen.leave(SCENES.deckCheck, { deck, returnTo: { scene: SCENES.decks, data } } satisfies DeckCheckSceneData);
+    const trip = this.#tripBack();
+    const data: DecksSceneData = { ...trip, focusDeckId: deck.id as string };
+    this.screen.leave(SCENES.deckCheck, {
+      deck,
+      returnTo: { scene: SCENES.decks, data },
+      // Its Edit deck opens the builder, whose Back then comes here still knowing the way back (#1558).
+      ...(trip.returnTo ? { editReturnTo: { key: SCENES.decks, data: trip } } : {}),
+    } satisfies DeckCheckSceneData);
   }
 
   /**
@@ -334,8 +344,14 @@ export class DecksActions {
     this.screen.leave(returnTo.key, { ...returnTo.data, ...(returnDeckId ? { focusDeckId: returnDeckId } : {}) });
   }
 
-  /** "Play this deck" (W9): hands the deck to the existing setup flow with it preselected for seat 1. */
+  /**
+   * "Play this deck" (W9): hands the deck to the existing setup flow with it preselected for seat 1. With Take your seats
+   * waiting on a deck (the Tinkerer, #1558), the deck goes to that seat instead, as a press on it there would seat it.
+   */
   #playDeck(deck: Deck): void {
+    const back = this.st.data.returnTo;
+    if (back?.key === SCENES.seats)
+      return void this.screen.leave(back.key, { ...back.data, focusDeckId: deck.id as string });
     this.screen.leave(SCENES.title, {
       initialSeatDeckId: deck.id as string,
       initialSeatDeck: deck,

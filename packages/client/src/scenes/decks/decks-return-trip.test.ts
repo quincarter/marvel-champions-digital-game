@@ -89,6 +89,31 @@ describe("Decks with a way back (#1558)", () => {
     });
   });
 
+  test("Your stats and Deck check's Edit deck come back to Decks still knowing the way back", () => {
+    const { actions, left } = visitDecks({ returnTo: seats, returnDeckId: "new" });
+    actions.handle({ type: "action", action: "player-stats" });
+    actions.handle({ type: "action", action: "stats-check" });
+    const trip = { returnTo: seats, returnDeckId: "new" };
+    expect(left[0]).toEqual({ key: SCENES.playerStats, data: { from: SCENES.decks, backData: trip } });
+    expect((left[1]!.data as DeckCheckSceneData).editReturnTo).toEqual({ key: SCENES.decks, data: trip });
+  });
+
+  test("Play this deck takes it to the waiting seat, not to Title", () => {
+    const { actions, left } = visitDecks({ returnTo: seats, returnDeckId: "new" });
+    actions.handle({ type: "action", action: "stats-play" });
+    expect(left).toEqual([{ key: SCENES.seats, data: { draft: "draft", focusDeckId: "d1" } }]);
+  });
+
+  test("from Title, Your stats, Deck check and Play this deck behave as before", () => {
+    const { actions, left } = visitDecks({});
+    actions.handle({ type: "action", action: "player-stats" });
+    actions.handle({ type: "action", action: "stats-check" });
+    actions.handle({ type: "action", action: "stats-play" });
+    expect(left[0]).toEqual({ key: SCENES.playerStats, data: { from: SCENES.decks } });
+    expect((left[1]!.data as DeckCheckSceneData).editReturnTo).toBeUndefined();
+    expect(left[2]!.key).toBe(SCENES.title);
+  });
+
   test("from Title, the builder keeps its own Back to Decks", () => {
     const { actions, left } = visitDecks({});
     actions.handle({ type: "action", action: "new-deck" });
