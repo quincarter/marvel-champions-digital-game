@@ -708,7 +708,7 @@ function onTopHover(
 }
 
 /**
- * The hover note over the payment's "on top" card (`ON_TOP_NOTE`), built hidden above the card and only shown or
+ * The hover note over the payment's "on top" card (`onTopNote`), built hidden above the card and only shown or
  * hidden after: a hover must never redraw the board, which would rebuild the card's own tap target under the mouse
  * (the team-up ring's label does the same, `team-up-badge.ts`). Returns the card's hover handler.
  */

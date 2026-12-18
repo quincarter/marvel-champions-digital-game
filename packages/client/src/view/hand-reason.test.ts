@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import type { InstanceId, LegalActions } from "@mc/engine";
 import { DEFENSE_LOCKOUT_TAG } from "./defense-lockout.js";
+import { deckTopStatus } from "./deck-top.js";
 import {
   CANT_AFFORD_TAG,
   handTagWord,
@@ -72,7 +74,10 @@ describe("unpayableTag", () => {
   });
 });
 
-/** The tags the hand's own `shortReason` (`scenes/board/hand.ts`) returns besides the two readers above. */
+/**
+ * The tags the hand's own `shortReason` (`scenes/board/hand.ts`) and the faceup deck top (`deck-top.ts`) return besides
+ * the two readers above.
+ */
 const SHORT_REASON_TAGS: readonly HandTag[] = [
   "wrong form",
   "exhausted",
@@ -82,6 +87,9 @@ const SHORT_REASON_TAGS: readonly HandTag[] = [
   "already flipped",
   "illegal",
   DEFENSE_LOCKOUT_TAG,
+  deckTopStatus({ kind: "choice" } as LegalActions, "top" as InstanceId).tag!,
+  "used",
+  "not your turn",
 ];
 
 describe("handTagWord in Spanish (#1579)", () => {

@@ -14,14 +14,15 @@ import {
   type LegalActions,
   type PlayerId,
 } from "@mc/engine";
-import { unpayableTag } from "./hand-reason.js";
+import { t } from "../i18n/translate.js";
+import { unpayableTag, type HandTag } from "./hand-reason.js";
 
 /** Whether the shown top card can be played now, and in a few words why not when it cannot. */
 export interface DeckTopStatus {
   readonly playable: boolean;
   readonly reason: string | null;
-  /** The same in two words for a tag on the pile; the sentence is for Inspect. */
-  readonly tag: string | null;
+  /** The same in two words for a tag on the pile (worded by `handTagWord`); the sentence is for Inspect. */
+  readonly tag: HandTag | null;
 }
 
 /** The card showing on top of `playerId`'s deck, or null when the deck is facedown or empty. */
@@ -36,7 +37,7 @@ export const shownTopOf = (state: GameState, playerId: PlayerId, deps: EngineDep
 export function deckTopStatus(actions: LegalActions | null, topId: InstanceId): DeckTopStatus {
   if (!actions) return { playable: false, reason: null, tag: null };
   if (actions.kind === "choice")
-    return { playable: false, reason: "Answer the open decision first", tag: "decide first" };
+    return { playable: false, reason: t("board.deckTop.decideFirst"), tag: "decide first" };
   if (actions.kind !== "turn" && actions.kind !== "notYourTurn") return { playable: false, reason: null, tag: null };
 
   const isTop = (entry: { readonly action: { readonly kind: string; readonly instanceId?: InstanceId } }): boolean =>
@@ -53,6 +54,6 @@ export function deckTopStatus(actions: LegalActions | null, topId: InstanceId): 
     return { playable: false, reason: illegal.message, tag };
   }
   return actions.kind === "notYourTurn"
-    ? { playable: false, reason: "Not your turn", tag: "not your turn" }
+    ? { playable: false, reason: t("board.deckTop.notYourTurn"), tag: "not your turn" }
     : { playable: false, reason: null, tag: "can't play" };
 }

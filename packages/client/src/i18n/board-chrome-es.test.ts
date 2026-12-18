@@ -3,6 +3,7 @@ import { changeFormButtonLabel } from "../view/change-form-label.js";
 import { choicePeekLabel } from "../view/choice-peek.js";
 import { commitLabelOf } from "../view/choice-focus.js";
 import { handTagWord } from "../view/hand-reason.js";
+import { sourceTagText, underNoteFor, type PaymentSourceView } from "../view/payment-model.js";
 import { lookAtCaption } from "../view/look-at-choice.js";
 import { pileTitle } from "../view/pile-view-layout.js";
 import { seatPeekQuestionPrefix } from "../view/seat-peek.js";
@@ -59,5 +60,27 @@ describe("the board's chrome in Spanish", () => {
     expect(handTagWord("needs Aerial")).toBe("requiere Aerial");
     expect(handTagWord("needs Avenger in play")).toBe("requiere Vengador en juego");
     expect(handTagWord("needs S.H.I.E.L.D. in play")).toBe("requiere S.H.I.E.L.D. en juego");
+  });
+});
+
+const withSource = (source: PaymentSourceView, over: object): PaymentSourceView =>
+  ({ ...source, ...over }) as unknown as PaymentSourceView;
+
+describe("payment strip words in Spanish (#1579)", () => {
+  it("names where a source comes from, and the bar's own notes", () => {
+    const source = {
+      helperName: null,
+      amountNote: null,
+      overpayOnly: false,
+      pickedTucked: false,
+      spendsHandCard: true,
+    } as unknown as PaymentSourceView;
+    expect(sourceTagText(source)).toBe("from hand");
+    useSpanish();
+    expect(sourceTagText(source)).toBe("de la mano");
+    expect(sourceTagText(withSource(source, { spendsHandCard: false }))).toBe("en juego");
+    expect(sourceTagText(withSource(source, { overpayOnly: true }), true)).toBe("extra");
+    expect(sourceTagText(withSource(source, { notFor: true }))).toBe("no puede pagar");
+    expect(underNoteFor("Gamma Slam")).toMatch(/^Gamma Slam se descarta/);
   });
 });

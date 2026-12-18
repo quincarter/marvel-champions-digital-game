@@ -13,6 +13,7 @@
  */
 
 import { t } from "../../i18n/translate.js";
+import { handTagWord } from "../../view/hand-reason.js";
 import type Phaser from "phaser";
 import type { ArtSource } from "../../art/art-source.js";
 import { CARD_BACKS } from "../../art/art-source.js";
@@ -171,12 +172,13 @@ function drawDeckTop(
   }
   // What the engine charges from the top, in numbers: "1→0" in the heal green, or the reason in two words.
   if (shown.playable) {
-    const price = card.currentCost === null ? "play" : `play ${card.currentCost}`;
+    const price =
+      card.currentCost === null ? t("board.pile.play") : t("board.pile.playCost", { cost: card.currentCost });
     bottom -= band;
     strip(price, signal.heal.hex, surface.paper.hex, bottom);
   } else if (shown.tag) {
     bottom -= band;
-    strip(shown.tag, surface.ink.hex, signal.caution.hex, bottom);
+    strip(handTagWord(shown.tag), surface.ink.hex, signal.caution.hex, bottom);
   }
 
   const id = card.instanceId;

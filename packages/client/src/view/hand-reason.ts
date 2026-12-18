@@ -80,6 +80,10 @@ const TAG_WORDS = {
   "needs counters": "board.tag.needsCounters",
   "no threat": "board.tag.noThreat",
   "locked out": "board.tag.lockedOut",
+  // The faceup deck top's own tags (`deck-top.ts`).
+  "decide first": "board.tag.decideFirst",
+  used: "board.tag.used",
+  "not your turn": "board.tag.notYourTurn",
 } as const satisfies Readonly<Record<string, MessageKey>>;
 
 /**

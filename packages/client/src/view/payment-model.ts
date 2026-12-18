@@ -424,9 +424,9 @@ export function searchNoteOf(state: GameState, payment: PaymentState): string | 
   if (findable.some((id) => pickedCards.has(id))) return null;
   const names = [...new Set(findable.map((id) => cardName(state, id)))];
   const subject = cardName(state, payment.action.instanceId);
-  if (names.length === 1) return `${names[0]} is in your hand: pay with it so ${subject} can find it`;
-  const listed = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${listed} are in your hand: pay with one so ${subject} can find it`;
+  if (names.length === 1) return t("board.bar.searchOne", { name: names[0]!, subject });
+  const listed = t("board.bar.listAnd", { rest: names.slice(0, -1).join(", "), last: names.at(-1)! });
+  return t("board.bar.searchMany", { names: listed, subject });
 }
 
 /** True for a play of a card printed with an X cost (`specialCost: "X"`), whose X the player names in the pay step. */
@@ -677,7 +677,7 @@ export function pickGroupTiles(state: GameState, payment: PaymentState): readonl
         pool: alone?.pool ?? { physical: 0, mental: 0, energy: 0, wild: 0 },
         spent,
         helperName: null,
-        amountNote: "exhaust",
+        amountNote: t("board.tag.exhaust"),
         discardOrder: null,
         onTop: false,
         underSubject: null,
@@ -766,7 +766,7 @@ export function exhaustPickTiles(state: GameState, payment: PaymentState): reado
         pool: alone ? poolLess(alone.pool, plain?.pool) : { physical: 0, mental: 0, energy: 0, wild: 0 },
         spent,
         helperName: null,
-        amountNote: "exhaust",
+        amountNote: t("board.tag.exhaust"),
         discardOrder: null,
         onTop: false,
         underSubject: null,
@@ -896,7 +896,7 @@ export function paymentView(
       discardOrder: place?.position ?? null,
       onTop,
       underSubject,
-      orderNote: onTop ? ON_TOP_NOTE : underSubject !== null ? underNoteFor(underSubject) : null,
+      orderNote: onTop ? onTopNote() : underSubject !== null ? underNoteFor(underSubject) : null,
       lockedReason:
         source.overpayOnly && !picked.includes(source.optionId) && !covered
           ? "Only to overpay: pick what pays for the card first"
@@ -943,8 +943,10 @@ export function paymentView(
         sources.find((source) => source.lockedReason !== null) ?? notForSources(state, query)[0],
       ) ?? exhaustLockedNote(state, exhaustTiles),
     payLabel:
-      picked.length === 0 && poolTotal(requirement) === 0 && query.overpayMatters ? "Play without overpaying" : null,
-    overpaidNote: overpaid > 0 ? `Overpaid by ${overpaid}` : null,
+      picked.length === 0 && poolTotal(requirement) === 0 && query.overpayMatters
+        ? t("board.bar.withoutOverpaying")
+        : null,
+    overpaidNote: overpaid > 0 ? t("board.bar.overpaidBy", { n: overpaid }) : null,
     orderNote: sources.find((source) => source.orderNote !== null)?.orderNote ?? null,
     // A helper's cards, then the parts of the cost a helper pays in the user's place (`costSelection.paidBy`).
     helperLines: [...helperLinesOf(sources), ...costHelpLines(state, playerId, payment.costSelection)],
@@ -1081,23 +1083,19 @@ export function spentTagText(
  * the word that fits a narrow tile; the bar's own lock note says the whole rule.
  */
 export function sourceTagText(source: PaymentSourceView, compact = false): string {
-  if (source.notFor) return "can't pay";
+  if (source.notFor) return t("board.tag.cantPay");
   if (source.helperName !== null) return source.helperName;
   if (source.amountNote !== null) return source.amountNote;
-  if (source.overpayOnly) return compact ? "extra" : "overpay only";
-  if (source.pickedTucked || source.tuckedUnder !== undefined) return "tucked";
-  return source.spendsHandCard ? "from hand" : "in play";
+  if (source.overpayOnly) return t(compact ? "board.tag.extra" : "board.tag.overpayOnly");
+  if (source.pickedTucked || source.tuckedUnder !== undefined) return t("board.tag.tucked");
+  return t(source.spendsHandCard ? "board.tag.fromHand" : "board.tag.inPlay");
 }
 
 /** The hover note on the "on top" card: what it means, and why the order matters. */
-export const ON_TOP_NOTE =
-  "Picked last, so it ends up on top of your discard pile. Pepper Potts and other cards that read the top card " +
-  "use it next. To change the order, unpick a card and pick it again: it moves to the end.";
+export const onTopNote = (): string => t("board.bar.onTopNote");
 
 /** The note on the last card picked when the card being paid for is discarded on top of it (an event, RRG 1.8 p. 18). */
-export const underNoteFor = (subjectName: string): string =>
-  `${subjectName} is discarded after it resolves, so it lands on top of your discard pile and your last pick ends ` +
-  "second. To change the order, unpick a card and pick it again: it moves to the end.";
+export const underNoteFor = (subjectName: string): string => t("board.bar.underNote", { name: subjectName });
 
 /**
  * Where the card being paid for goes after it resolves, when that is a discard pile: an event is discarded once its
@@ -1222,8 +1220,8 @@ function helperNameOf(state: GameState, payerId: PlayerId, source: PaymentSource
 function amountNoteOf(source: PaymentSource): string | null {
   const selection = source.costSelection;
   if (!selection) return null;
-  if (selection.damageSelf !== undefined) return `take ${selection.damageSelf} damage`;
-  if (selection.removeThreat !== undefined) return `remove ${selection.removeThreat} threat`;
+  if (selection.damageSelf !== undefined) return t("board.tag.takeDamage", { n: selection.damageSelf });
+  if (selection.removeThreat !== undefined) return t("board.tag.removeThreat", { n: selection.removeThreat });
   return null;
 }
 

@@ -95,6 +95,7 @@ import { faceVisible } from "./visibility.js";
 import { isDroneRole } from "./facedown-history.js";
 import { foeWord, isLeaderCard } from "./foe-words.js";
 import { deckTopStatus, shownTopOf } from "./deck-top.js";
+import type { HandTag } from "./hand-reason.js";
 import { STATUS_DISABLES } from "../tokens.js";
 import { hpFraction } from "./hp-format.js";
 import type { StatusName } from "./log-lines.js";
@@ -809,7 +810,7 @@ export interface DeckTopView {
   /** In a few words, when the card is shown but cannot be played now. */
   readonly reason: string | null;
   /** The reason in two words, for a tag on the pile. */
-  readonly tag: string | null;
+  readonly tag: HandTag | null;
 }
 
 /** The shown top card of the encounter deck, readable at a glance: Falcon's whole kit reads its boost icons. */
@@ -1430,12 +1431,12 @@ function stepLabel(state: GameState, perspectiveId: PlayerId, viewer: readonly s
   const out = outStatusOf(getPlayer(state, perspectiveId) ?? { eliminated: false });
   if (out === null) return label;
   const { step } = state;
-  const tag = out === "sittingOut" ? "you are sitting out" : "you are out";
+  const tag = t(out === "sittingOut" ? "board.step.youSitOut" : "board.step.youAreOut");
   // The turn can still sit on the dead seat for a moment (or the engine can keep it there): never "Your turn".
   if (step.phase === "player" && step.kind === "turn" && step.activePlayerId === perspectiveId)
-    return out === "sittingOut"
-      ? `${playerName(state, perspectiveId)} is sitting out`
-      : `${playerName(state, perspectiveId)} is defeated`;
+    return t(out === "sittingOut" ? "board.step.seatSittingOut" : "board.step.seatDefeated", {
+      name: playerName(state, perspectiveId),
+    });
   return `${label} · ${tag}`;
 }
 
