@@ -123,6 +123,27 @@ test("Matchups: every finished game on the pool's axes, none before the first ga
   expect(stats.matchups?.modulars.cells).toEqual([{ row: 0, column: 0, wins: { expert: 1 }, losses: 1 }]);
 });
 
+test("the Modular sets section counts a nemesis set taken as a modular set (#1559), kept apart in the config", () => {
+  const names: StatsNames = {
+    ...NAMES,
+    scenarioModulars: () => ["bomb"],
+    setName: (id) => ({ bomb: "Bomb Scare", iron_man_nemesis: "Iron Man" })[id],
+  };
+  // The nemesis set rides beside one counted pick, and alone in place of the count.
+  const stats = playerStatsOf(
+    [
+      meta({ config: { ...CONFIG, modularSetIds: ["bomb"], nemesisModularSetIds: ["iron_man_nemesis"] } }),
+      meta({ config: { ...CONFIG, modularSetIds: [], nemesisModularSetIds: ["iron_man_nemesis"] }, status: "lost" }),
+    ],
+    names,
+  );
+  const encounter = section(stats.sections, "encounter");
+  expect(encounter.count).toBe("2 modular sets");
+  expect(row(encounter, "enc:modular").value).toBe("Iron Man");
+  expect(row(encounter, "enc:set:iron_man_nemesis")).toMatchObject({ value: "1–1", detail: "2 games · 50% won" });
+  expect(row(encounter, "enc:set:bomb")).toMatchObject({ value: "1–0" });
+});
+
 test("Matchups follow the filter chips", () => {
   const stats = playerStatsOf(
     [meta({ config: { ...CONFIG, difficulty: "expert" } }), meta({ status: "lost" })],

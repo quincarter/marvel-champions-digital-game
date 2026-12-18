@@ -2832,6 +2832,8 @@ export const en = {
   "deckBuilder.cardsSwitchedOff": "Switched off in Mod settings, left out when the game starts: {names}.",
   "deckBuilder.cardsSwitchedOffBlocks":
     "Switched off in Mod settings ({names}) and left out at the start, which leaves the deck not legal: {list}",
+  "tableSetup.nemesisAtTable":
+    "{sets}: a hero at the table brings their own nemesis set, so it cannot be a modular set too.",
   "tableSetup.switchedOffBlocks":
     "Switched off in Mod settings ({names}) and left out at the start, which leaves a deck not legal: {list}",
   "tableSetup.switchedOffReason": "Cards switched off in Mod settings were left out of this deck.",
@@ -3008,6 +3010,15 @@ export const en = {
   "settings.extraModular.title": "Allow extra modular sets",
   "settings.extraModular.detail":
     "House rule, not the printed game. Table setup then lets a scenario take more modular sets than it calls for: the ones it names, plus any more you add, all shuffled into the encounter deck. Off keeps to the scenario's count.",
+  "settings.randomExtraModular.title": "Random extra set",
+  "settings.randomExtraModular.detail":
+    "Table setup's Random sometimes adds one modular set beyond the scenario's number (never more), with Allow extra modular sets on. Now and then, less often, it also adds a set that never counts, such as Longshot, where the scenario can take it.",
+  "settings.randomThematic.title": "Random (thematic)",
+  "settings.randomThematic.detail":
+    "Table setup gets a second Random button that favours modular sets sharing something with the villain: its recommended sets, its box or wave, its traits. A looser pick still comes up sometimes.",
+  "settings.nemesisModular.title": "Nemesis sets as modular sets",
+  "settings.nemesisModular.detail":
+    "House option, not the printed game: the rules only use a nemesis set with its own hero. Random may now and then take the nemesis set of a hero who is not at the table as one of the modular sets, never the villain's own, in at most about 1 in 5 draws. Games played this way stay out of the global stats.",
   "settings.showPrecons.title": "Show preconstructed decks",
   "settings.showPrecons.detail":
     "Lists the preconstructed decks on the Decks screen. Off hides them there; Take your seats still offers every one, so a table can always be filled.",
@@ -4436,6 +4447,7 @@ export const en = {
   "tableSetup.you": "YOU",
   "tableSetup.seatShort": "S{n}",
   "tableSetup.random": "Random",
+  "tableSetup.randomThematic": "Random (thematic)",
   "tableSetup.comboSaveChip": "Save these sets",
   "tableSetup.comboLoadChip": "Saved sets",
   "tableSetup.comboLoadChipN": "Saved sets ({n})",
@@ -4461,6 +4473,17 @@ export const en = {
   "tableSetup.comboSaved": "Saved “{name}”.",
   "tableSetup.comboLoaded": "Loaded “{name}”.",
   "tableSetup.comboUnavailable": "Not available for this scenario: {sets}.",
+  "tableSetup.comboNemesisOff":
+    "Nemesis sets need the Nemesis sets as modular sets house option (Settings, Gameplay): {sets}.",
+  "tableSetup.comboNemesisLeftOver":
+    "Left out, since this scenario takes {takes} and a nemesis set only takes one of those places: {sets}.",
+  "tableSetup.comboNemesisRoom":
+    "An online room takes no nemesis set as a modular set, since its heroes come later: {sets}.",
+  "tableSetup.comboNemesisScenario": "This scenario takes no nemesis set as a modular set: {sets}.",
+  "tableSetup.comboNemesisSeated":
+    "A hero at the table brings their own nemesis set, so it is not a modular set too: {sets}.",
+  "tableSetup.comboNemesisVillain": "Its nemesis is this scenario's villain: {sets}.",
+  "tableSetup.comboNemesisLocked": "Its pack is not unlocked yet: {sets}.",
   "tableSetup.comboLeftOver": "Left out, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboFilled": "Also kept in, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Turn on Allow extra modular sets in Settings to play them all.",

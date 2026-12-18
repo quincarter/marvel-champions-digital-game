@@ -24,6 +24,7 @@ import {
   nextSettingsAfterSchemeFanBackground,
   deckListOnOpenRowInfoOf,
   extraModularSetsRowInfoOf,
+  randomModularRowInfosOf,
   nextSettingsAfterDeckListOnOpen,
   showPreconDecksRowInfoOf,
   nextSettingsAfterPlayAreaOrder,
@@ -85,6 +86,9 @@ const BASE: Settings = {
   deckSignatureCards: "free",
   deckCopyLimits: false,
   allowExtraModularSets: false,
+  randomExtraModularSet: false,
+  thematicRandomModular: false,
+  nemesisModularSets: false,
   undoPastTurn: "warn",
   allowManualAdjust: false,
   deckListOnOpen: "all",
@@ -169,6 +173,9 @@ describe("settingsRowInfoOf", () => {
       deckSignatureCards: "free",
       deckCopyLimits: false,
       allowExtraModularSets: false,
+      randomExtraModularSet: false,
+      thematicRandomModular: false,
+      nemesisModularSets: false,
       undoPastTurn: "off",
       allowManualAdjust: true,
       deckListOnOpen: "all",
@@ -924,6 +931,25 @@ describe("Allow extra modular sets (#761)", () => {
     expect(on.allowExtraModularSets).toBe(true);
     expect(extraModularSetsRowInfoOf(on).on).toBe(true);
     expect(nextSettingsAfterToggle(on, "extra-modular-sets", 1).allowExtraModularSets).toBe(false);
+  });
+});
+
+describe("the modular Random draw's options (#1559)", () => {
+  test("three rows, all off by default, each flipping its own setting only; the nemesis one says it is a house option", () => {
+    const rows = randomModularRowInfosOf(BASE);
+    expect(rows.map((row) => row.id)).toEqual([
+      "random-extra-modular",
+      "random-thematic-modular",
+      "nemesis-modular-sets",
+    ]);
+    expect(rows.every((row) => !row.on)).toBe(true);
+    expect(rows[2]!.detail).toContain("House option");
+    const fields = ["randomExtraModularSet", "thematicRandomModular", "nemesisModularSets"] as const;
+    rows.forEach((row, index) => {
+      const next = nextSettingsAfterToggle(BASE, row.id, 1);
+      fields.forEach((field, other) => expect(next[field], `${row.id} ${field}`).toBe(other === index));
+      expect(randomModularRowInfosOf(next)[index]!.on).toBe(true);
+    });
   });
 });
 

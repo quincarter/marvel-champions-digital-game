@@ -141,6 +141,9 @@ export function settingsSectionsOf(input: {
         "show-precon-decks",
         "random-hero-from",
         "extra-modular-sets",
+        "random-extra-modular",
+        "random-thematic-modular",
+        "nemesis-modular-sets",
       ],
     },
     {

@@ -2883,6 +2883,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.cardsSwitchedOff": "Desactivado en los ajustes del mod, se deja fuera al empezar la partida: {names}.",
   "deckBuilder.cardsSwitchedOffBlocks":
     "Desactivado en los ajustes del mod ({names}) y se deja fuera al empezar, lo que deja el mazo ilegal: {list}",
+  "tableSetup.nemesisAtTable":
+    "{sets}: un héroe de la mesa trae su propio conjunto de Archienemigo, así que no puede ser también un conjunto modular.",
   "tableSetup.switchedOffBlocks":
     "Desactivado en los ajustes del mod ({names}) y se deja fuera al empezar, lo que deja un mazo ilegal: {list}",
   "tableSetup.switchedOffReason": "Las cartas desactivadas en los ajustes del mod se dejaron fuera de este mazo.",
@@ -3060,6 +3062,15 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.extraModular.title": "Permitir conjuntos modulares adicionales",
   "settings.extraModular.detail":
     "Regla de la casa, no del juego impreso. La preparación de la mesa deja entonces que un escenario use más conjuntos modulares de los que pide: los que nombra y los que añadas, todos barajados en el mazo de Encuentros. Desactivado se ciñe al número del escenario.",
+  "settings.randomExtraModular.title": "Conjunto extra al azar",
+  "settings.randomExtraModular.detail":
+    "Al azar, en la preparación de la mesa, a veces añade un conjunto modular más allá del número del escenario (nunca más de uno), con Permitir conjuntos modulares adicionales activado. De vez en cuando, con menos frecuencia, también añade un conjunto que nunca cuenta, como Longshot, donde el escenario lo admita.",
+  "settings.randomThematic.title": "Al azar (temático)",
+  "settings.randomThematic.detail":
+    "La preparación de la mesa tiene un segundo botón Al azar que favorece los conjuntos modulares que comparten algo con el Villano: sus conjuntos recomendados, su caja o ciclo, sus rasgos. A veces sigue saliendo una elección más libre.",
+  "settings.nemesisModular.title": "Conjuntos de Archienemigo como modulares",
+  "settings.nemesisModular.detail":
+    "Opción de la casa, no del juego impreso: las reglas solo usan un conjunto de Archienemigo con su propio héroe. Al azar puede tomar de vez en cuando el conjunto de Archienemigo de un héroe que no está en la mesa como uno de los conjuntos modulares, nunca el del propio Villano, como mucho en 1 de cada 5 sorteos. Las partidas jugadas así quedan fuera de las estadísticas globales.",
   "settings.showPrecons.title": "Mostrar mazos preconstruidos",
   "settings.showPrecons.detail":
     "Muestra los mazos preconstruidos en la pantalla Mazos. Desactivado los oculta ahí; Toma asiento sigue ofreciéndolos todos, para que siempre se pueda llenar una mesa.",
@@ -4522,6 +4533,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.you": "TÚ",
   "tableSetup.seatShort": "A{n}",
   "tableSetup.random": "Al azar",
+  "tableSetup.randomThematic": "Al azar (temático)",
   "tableSetup.comboSaveChip": "Guardar estos conjuntos",
   "tableSetup.comboLoadChip": "Conjuntos guardados",
   "tableSetup.comboLoadChipN": "Conjuntos guardados ({n})",
@@ -4549,6 +4561,17 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.comboSaved": "Guardada «{name}».",
   "tableSetup.comboLoaded": "Cargada «{name}».",
   "tableSetup.comboUnavailable": "No disponibles en este escenario: {sets}.",
+  "tableSetup.comboNemesisOff":
+    "Los conjuntos de Archienemigo necesitan la opción de la casa Conjuntos de Archienemigo como modulares (Ajustes, Juego): {sets}.",
+  "tableSetup.comboNemesisLeftOver":
+    "Se quedan fuera, porque este escenario usa {takes} y un conjunto de Archienemigo solo ocupa uno de esos huecos: {sets}.",
+  "tableSetup.comboNemesisRoom":
+    "Una sala en línea no admite conjuntos de Archienemigo como modulares, porque sus héroes llegan después: {sets}.",
+  "tableSetup.comboNemesisScenario": "Este escenario no admite conjuntos de Archienemigo como modulares: {sets}.",
+  "tableSetup.comboNemesisSeated":
+    "Un héroe de la mesa trae su propio conjunto de Archienemigo, así que no es también un conjunto modular: {sets}.",
+  "tableSetup.comboNemesisVillain": "Su Archienemigo es el villano de este escenario: {sets}.",
+  "tableSetup.comboNemesisLocked": "Su pack aún no está desbloqueado: {sets}.",
   "tableSetup.comboLeftOver": "Se quedan fuera, porque este escenario usa {takes}: {sets}.",
   "tableSetup.comboFilled": "También se mantienen, porque este escenario usa {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Activa Permitir conjuntos modulares adicionales en Opciones para jugarlos todos.",

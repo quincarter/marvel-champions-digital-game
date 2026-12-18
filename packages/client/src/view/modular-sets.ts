@@ -45,6 +45,7 @@ import { MODULAR_SET_EXCLUSIONS, modularExclusionReason, type ModularSetExclusio
 import type { ModularGridSection } from "./modular-grid-plan.js";
 import type { CompactModularEntry } from "./table-setup-layout.js";
 import { modularPicksAreSetAside } from "./modular-summary.js";
+import { nemesisSetIdsAmong } from "./nemesis-modular-sets.js";
 import { setModularSetIds, setSetAsideModularSetIds, toggleExtraModularSet, type SetupDraft } from "./setup-draft.js";
 import {
   houseModularAllowed,
@@ -365,9 +366,33 @@ export function modularSetOptionsFor(
     });
     firstExtra = false;
   }
+  // A hero's nemesis set Random took as a modular set (the house option, #1559) is no candidate: it shows while chosen,
+  // in its own group, and is taken out like any pick.
+  const candidateIds = new Set(candidates.map((c) => c.id));
+  const nemesisPicks = nemesisSetIdsAmong(
+    [...base].filter((id) => !candidateIds.has(id)),
+    encounterSets,
+  );
+  nemesisPicks.forEach((id, index) =>
+    sets.push({
+      kind: "set",
+      id,
+      name: setsById.get(id) ?? id,
+      selected: true,
+      recommended: false,
+      cardCount: cardCountForSet(id, cardsById),
+      descriptor: "Nemesis set · house option",
+      groupId: NEMESIS_GROUP_ID,
+      groupLabel: index === 0 ? "Nemesis (house option)" : null,
+      disabledReason: null,
+    }),
+  );
   sets.push(...candidates.slice(split).map((c, i) => asOption(c, split + i)));
   return sets;
 }
+
+/** The group a nemesis set taken as a modular set is listed under (#1559). */
+export const NEMESIS_GROUP_ID = "nemesis";
 
 /**
  * The grid's sections, in draw order: the required sets (no label) when there are any, then one section per run of
@@ -482,6 +507,21 @@ export function toggleModularSet(
   playerCount: number = draft.seats.length,
   /** The "Allow extra modular sets" house rule (#761) is on: a set past the count is added beside the picks instead of replacing one. */
   allowMore = false,
+): SetupDraft {
+  const next = toggledModularSet(draft, scenario, setId, playerCount, allowMore);
+  // A set the player toggles is theirs from now on: the next "Random extra set" draw keeps it (#1559).
+  if (next === draft || !next.randomAddedSetIds?.includes(setId)) return next;
+  const { randomAddedSetIds, ...rest } = next;
+  const left = randomAddedSetIds.filter((id) => id !== setId);
+  return left.length > 0 ? { ...rest, randomAddedSetIds: left } : rest;
+}
+
+function toggledModularSet(
+  draft: SetupDraft,
+  scenario: Scenario,
+  setId: string,
+  playerCount: number,
+  allowMore: boolean,
 ): SetupDraft {
   // Mojo sets its picks aside, so they go to the set-aside field; every other scenario's are the modular sets.
   const write = modularPicksAreSetAside(scenario) ? setSetAsideModularSetIds : setModularSetIds;

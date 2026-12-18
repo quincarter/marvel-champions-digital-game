@@ -131,6 +131,18 @@ export interface Settings {
    * played with it on is not the scenario as printed.
    */
   readonly allowExtraModularSets: boolean;
+  /**
+   * Table setup's Random sometimes adds one modular set beyond the scenario's number (with `allowExtraModularSets` on),
+   * and now and then a set that never counts (Longshot), #1559. Defaults off.
+   */
+  readonly randomExtraModularSet: boolean;
+  /** Table setup offers "Random (thematic)", a draw that favours sets sharing something with the scenario (#1559). */
+  readonly thematicRandomModular: boolean;
+  /**
+   * House option (#1559): Random may take the nemesis set of a hero not at the table as a modular set, rarely. RRG v1.8
+   * only plays a nemesis set with its own hero, so this defaults off, and such a game leaves the global stats.
+   */
+  readonly nemesisModularSets: boolean;
   /** How far Undo reaches (`UNDO_PAST_TURN_VALUES`, issue #791). Defaults to off. */
   readonly undoPastTurn: UndoPastTurn;
   /**
@@ -637,6 +649,9 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     deckSignatureCards: "free",
     deckCopyLimits: false,
     allowExtraModularSets: false,
+    randomExtraModularSet: false,
+    thematicRandomModular: false,
+    nemesisModularSets: false,
     undoPastTurn: "off",
     allowManualAdjust: false,
     deckListOnOpen: "all",

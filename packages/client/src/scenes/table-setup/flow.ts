@@ -22,6 +22,7 @@ import {
   defaultModularComboName,
   loadModularCombo,
   modularComboSetIdsOf,
+  type NemesisComboContext,
 } from "../../view/modular-combos.js";
 import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
 import {
@@ -31,6 +32,7 @@ import {
 } from "../../packs/hidden-modular-sets.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { withoutHiddenModularSets } from "../../view/modular-sets.js";
+import { randomDrawOptionsOf, withoutNemesisModularSets } from "../../view/modular-random.js";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularCombosData } from "../modular-combos.js";
 import { reportRoomSetup } from "../room-setup-report.js";
@@ -93,6 +95,7 @@ export class TableSetupFlow {
       scenario: () => scenarioOf(st.draft),
       scope: () => this.#scope(),
       allowMoreModular: () => appSession().settings.allowExtraModularSets,
+      randomOptions: () => randomDrawOptionsOf(appSession().settings, this.#seatedIdentityIds(), roomSetupActive()),
       redraw: () => this.#changed(),
       openGroups: () => st.openGroups,
       rerolled: (seed) => {
@@ -123,6 +126,13 @@ export class TableSetupFlow {
 
   #scope(): ModularScope {
     return { ...progressionScope(), hiddenSets: this.#hidden };
+  }
+
+  /** The heroes at the table, by identity card id, as the last page input saw them. */
+  #seatedIdentityIds(): string[] {
+    return (this.#deps.store.st.model?.seats ?? []).flatMap((seat) =>
+      seat.identityCardId ? [seat.identityCardId] : [],
+    );
   }
 
   #changed(): void {
@@ -194,10 +204,20 @@ export class TableSetupFlow {
       onLoad: (combo) => {
         if (st.leaving) return;
         const scenario = scenarioOf(st.draft);
-        const load = loadModularCombo(st.draft, scenario, currentCardsById(), combo.setIds, {
-          scope: this.#scope(),
-          allowMore: appSession().settings.allowExtraModularSets,
-        });
+        // A saved nemesis set (#1559) comes back only with its house option on, outside an online room.
+        const nemesis: NemesisComboContext = !appSession().settings.nemesisModularSets
+          ? { kind: "off" }
+          : roomSetupActive()
+            ? { kind: "room" }
+            : { kind: "on", seatedIdentityIds: this.#seatedIdentityIds() };
+        const load = loadModularCombo(
+          st.draft,
+          scenario,
+          currentCardsById(),
+          combo.setIds,
+          { scope: this.#scope(), allowMore: appSession().settings.allowExtraModularSets },
+          nemesis,
+        );
         st.draft = load.draft;
         st.comboNotice = comboLoadNotice(combo.name, load, (id) =>
           comboSetNameOf(combo, id, (set) => this.#setNameOf(set)),
@@ -234,8 +254,22 @@ export class TableSetupFlow {
     // Turning the "extra modular sets" setting off takes the sets beyond the count out of the table.
     if (!appSession().settings.allowExtraModularSets && houseModularSetIdsOf(st.draft).length > 0)
       st.draft = withHouseModularSetIds(st.draft, []);
+    // Turning "Nemesis sets as modular sets" off takes a nemesis pick out too (#1559); the count then asks for one more.
+    // An online room seats its heroes later, so it takes no nemesis set at all.
+    if (!appSession().settings.nemesisModularSets || roomSetupActive()) st.draft = withoutNemesisModularSets(st.draft);
     const options = statuses?.optionsOf(st.saved, new Set(st.draft.seats));
-    const m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    let m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    // A nemesis set the table no longer takes goes back out: a hero seated after Random drew their own set (a hero's own
+    // set is never modular), or a villain chosen after it whose nemesis set it is (Bullseye with Daredevil's).
+    const kept = withoutNemesisModularSets(st.draft, {
+      scenario: scenarioOf(st.draft),
+      cardsById: currentCardsById(),
+      seatedIdentityIds: m.seats.flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : [])),
+    });
+    if (kept !== st.draft) {
+      st.draft = kept;
+      m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    }
     st.model = m;
     leases.begin();
     glyphs.reset();
