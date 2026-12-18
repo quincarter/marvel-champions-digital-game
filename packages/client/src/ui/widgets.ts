@@ -11,6 +11,7 @@
  * system except the red selection ring, which `McSelectionRing` owns.
  */
 
+import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import type {
   InputText as RexInputText,
@@ -167,7 +168,7 @@ export function paintThreatMeter(
   const shown = Math.round(threat);
   const reading = previewed ? `${shown} → ${Math.round(projected)}` : `${shown}`;
   // Beside the bar, the count's own box has no room for the word, and the bar already says what it counts.
-  const word = style === "beside" ? "" : " THREAT";
+  const word = style === "beside" ? "" : ` ${t("board.threatWord")}`;
   meterText.setText(
     scheme.target === null
       ? scheme.targetDashed

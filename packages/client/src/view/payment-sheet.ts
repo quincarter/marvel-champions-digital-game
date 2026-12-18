@@ -128,7 +128,7 @@ export function paymentSheetView(
     if (!card) return null;
     return {
       ...requiredPaymentView(state, choice, prompt.requirement, selected, deps),
-      declineLabel: "Don't play it",
+      declineLabel: t("shortfall.declineCard"),
     };
   }
   if (prompt.kind !== "payForCard" && prompt.kind !== "payForAbility") return null;
@@ -168,13 +168,13 @@ export function paymentSheetView(
     confirmLabel: canConfirm
       ? chosen
         ? paid > chosen.max
-          ? `Pay ${chosen.max}, overpay ${paid - chosen.max}`
-          : `Pay ${Math.max(paid, 1)}`
+          ? t("choice.payOverpay", { count: chosen.max, over: paid - chosen.max })
+          : t("shortfall.pay", { count: Math.max(paid, 1) })
         : prompt.cost > 0
-          ? `Pay ${prompt.cost}`
-          : "Pay"
-      : `Pay ${missing} more`,
-    declineLabel: prompt.kind === "payForCard" ? "Don't play it" : "Don't use it",
+          ? t("shortfall.pay", { count: prompt.cost })
+          : t("choice.pay")
+      : t("shortfall.payMore", { count: missing }),
+    declineLabel: t(prompt.kind === "payForCard" ? "shortfall.declineCard" : "choice.dontUse"),
   };
 }
 
@@ -202,7 +202,9 @@ function requiredPaymentView(
     cost,
     paid,
     canConfirm,
-    confirmLabel: canConfirm ? `Pay ${cost}` : `Pay ${Math.max(1, cost - paid)} more`,
+    confirmLabel: canConfirm
+      ? t("shortfall.pay", { count: cost })
+      : t("shortfall.payMore", { count: Math.max(1, cost - paid) }),
     declineLabel: "",
   };
 }

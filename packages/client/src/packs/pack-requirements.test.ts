@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PackManifest } from "@mc/content";
@@ -14,6 +15,7 @@ import { loadPackRuntime } from "./pack-load.js";
 import { loadedPacks, setLoadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
 import { IdbPackStore, type PackStorage } from "./pack-store.js";
+import { SUPPORTED_DSL_FEATURES } from "./supported-features.js";
 
 const SAMPLE_DIR = fileURLToPath(new URL("../../../../content-packs/sample-scenario", import.meta.url));
 const A_ID = "sample-scenario";
@@ -211,5 +213,57 @@ describe("a pack file that cannot be read", () => {
     expect(statuses.find((s) => s.id === A_ID)).toMatchObject({ loaded: false });
     expect(statuses.find((s) => s.id === A_ID)?.reason).toMatch(/Damaged: .*disk gone/);
     expect(statuses.find((s) => s.id === "readable")).toMatchObject({ loaded: true });
+  });
+});
+
+describe("requires.dslFeatures at load time (#1581)", () => {
+  const withFeatures = (dslFeatures: readonly string[]): PackManifest => ({
+    ...manifest,
+    requires: { ...manifest.requires, dslFeatures: [...dslFeatures] },
+  });
+
+  it("loads a published pack whose list no longer matches what this SDK reads, when this app supports it all", () => {
+    // A later SDK reading the same abilities a little differently (a new query field) must not refuse a published zip.
+    const declared = manifest.requires.dslFeatures ?? [];
+    expect(declared.length).toBeGreaterThan(1);
+    expect(loadPackRuntime(withFeatures(declared.slice(1)), files).ok).toBe(true);
+    expect(
+      loadPackRuntime(
+        withFeatures([...declared, SUPPORTED_DSL_FEATURES.find((key) => !declared.includes(key))!].sort()),
+        files,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("still refuses a pack that lists a feature this app lacks, before validating it", () => {
+    const result = loadPackRuntime(
+      withFeatures([...(manifest.requires.dslFeatures ?? []), "effect:fromTheFuture"]),
+      files,
+    );
+    expect(result).toMatchObject({ ok: false, waitsFor: "game" });
+  });
+
+  it("waits for a newer game when only its own walk finds a feature this app lacks", () => {
+    // The list leaves the feature out (a hand-edited zip): validatePack finds it, and the reason is still an update.
+    const path = [...files.keys()].find((name) => name.endsWith("abilities.json"))!;
+    const abilities = JSON.parse(new TextDecoder().decode(files.get(path))) as Record<string, { effects?: unknown[] }>;
+    const [id, ability] = Object.entries(abilities).find(([, a]) => Array.isArray(a.effects))!;
+    const edited = { ...abilities, [id]: { ...ability, effects: [...ability.effects!, { kind: "fromTheFuture" }] } };
+    const bytes = new TextEncoder().encode(JSON.stringify(edited));
+    const withLacking = new Map(files).set(path, bytes);
+    const listed = {
+      ...manifest,
+      totalBytes: manifest.totalBytes - files.get(path)!.byteLength + bytes.byteLength,
+      files: manifest.files.map((file) =>
+        file.path === path
+          ? { ...file, bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") }
+          : file,
+      ),
+    };
+    expect(loadPackRuntime(listed, withLacking)).toEqual({
+      ok: false,
+      reason: "Needs newer app features: effect:fromTheFuture",
+      waitsFor: "game",
+    });
   });
 });

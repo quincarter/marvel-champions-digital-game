@@ -241,7 +241,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
   ctx.frame.buttons.push(
     new McButton(scene, { kind: "secondary", label: "◂", type: arrowType, rect: prevRect, onClick: () => flip(-1) }),
     new McButton(scene, { kind: "secondary", label: "▸", type: arrowType, rect: nextRect, onClick: () => flip(1) }),
-    new McButton(scene, { kind: "secondary", label: "Fan out", type: buttonType, rect: fanRect, onClick: fan }),
+    new McButton(scene, { kind: "secondary", label: t("board.fanOut"), type: buttonType, rect: fanRect, onClick: fan }),
   );
 
   // The cards behind, deepest first so each nearer one covers it.

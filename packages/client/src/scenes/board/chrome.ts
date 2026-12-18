@@ -2,6 +2,7 @@
  * The Board's chrome: the ink bar across the top, and the phone board's tab rail.
  */
 
+import { t, type MessageKey } from "../../i18n/translate.js";
 import type Phaser from "phaser";
 import { accent, hit, ink, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
@@ -189,7 +190,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   options.buttons.push(
     new McButton(scene, {
       kind: "onInk",
-      label: wide ? "MENU" : "≡",
+      label: wide ? t("board.menu") : "≡",
       // The phone board's "≡" is a symbol standing in for a whole word, not a
       // short label — at `typeRole.label`'s own 9px it rendered as a barely
       // visible smudge (fidelity pass, 2026-09-17). Bigger and untracked, so
@@ -209,7 +210,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     options.buttons.push(
       new McButton(scene, {
         kind: "onInk",
-        label: wide ? "EVIDENCE" : "EVID.",
+        label: wide ? t("board.evidence") : t("board.evidenceShort"),
         type: typeRole.label,
         rect: evidenceRect,
         enabled: true,
@@ -241,7 +242,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     .text(
       chip.x + chip.width / 2,
       chip.y + chip.height / 2,
-      `RD ${model.round}`,
+      t("board.round", { round: model.round }),
       textStyle(typeRole.statSmall, surface.paper.hex),
     )
     .setOrigin(0.5);
@@ -256,11 +257,27 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
 
   const notSaving = options.notSaving ?? false;
   const firstPlayer = !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
-  let rightEdge = anchorX - 10 - (firstPlayer ? 86 : 0);
+  // The first-player word is drawn first, so the log keeps clear of it at its real width in any language.
+  const firstPlayerWidth = firstPlayer
+    ? scene.add
+        .text(
+          anchorX - 10,
+          rect.y + rect.height / 2,
+          t("board.firstPlayer"),
+          textStyle(typeRole.label, signal.caution.hex),
+        )
+        .setOrigin(1, 0.5).width + 10
+    : 0;
+  let rightEdge = anchorX - 10 - firstPlayerWidth;
   if (notSaving) {
     // A glyph as well as the hue, so the warning never rests on color alone.
     const warning = scene.add
-      .text(anchorX - 8, rect.y + rect.height / 2, "⚠ NOT SAVING", textStyle(typeRole.label, surface.inkOnHue.hex))
+      .text(
+        anchorX - 8,
+        rect.y + rect.height / 2,
+        `⚠ ${t("board.notSaving")}`,
+        textStyle(typeRole.label, surface.inkOnHue.hex),
+      )
       .setOrigin(1, 0.5)
       .setPadding(6, 3, 6, 3)
       .setBackgroundColor(cssOf(signal.caution.hex));
@@ -303,7 +320,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
         .text(
           box.x + box.width / 2,
           box.y + box.height / 2,
-          phase.toUpperCase(),
+          t(phase === "player" ? "board.phase.player" : "board.phase.villain"),
           textStyle(typeRole.label, active ? surface.ink.hex : surface.paper.hex, active ? 1 : ink.meta),
         )
         .setOrigin(0.5);
@@ -313,12 +330,6 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
         if (fade) animateStampAlpha(scene, scene.children.list.slice(sideFirstDrawn), fade);
       }
     });
-  }
-
-  if (firstPlayer) {
-    scene.add
-      .text(anchorX - 10, rect.y + rect.height / 2, "1ST PLAYER", textStyle(typeRole.label, signal.caution.hex))
-      .setOrigin(1, 0.5);
   }
 
   const tickerX = left + step.width + 16;
@@ -583,7 +594,12 @@ function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions):
   const word = options.live
     ? drawLiveWord(scene, options.live, rect.x + 8, middle)
     : scene.add
-        .text(rect.x + 8, middle, `${log.open ? "▾" : "▸"} LOG`, textStyle(TICKER_WORD, signal.caution.hex, alpha))
+        .text(
+          rect.x + 8,
+          middle,
+          `${log.open ? "▾" : "▸"} ${t("board.log")}`,
+          textStyle(TICKER_WORD, signal.caution.hex, alpha),
+        )
         .setOrigin(0, 0.5);
   const textX = word.x + word.width + 8;
   const glyphRoom = hints && rect.width > 360 ? TICKER_GLYPH_ROOM : 0;
@@ -643,12 +659,12 @@ export interface PhoneTabsState {
   onSelect(tab: PhoneTab): void;
 }
 
-const TAB_LABELS: Record<PhoneTab, string> = {
-  threat: "Threat",
-  enemies: "Enemies",
-  me: "Me",
-  team: "Team",
-  log: "Log",
+const TAB_LABELS: Record<PhoneTab, MessageKey> = {
+  threat: "board.tab.threat",
+  enemies: "board.tab.enemies",
+  me: "board.tab.me",
+  team: "board.tab.team",
+  log: "board.tab.log",
 };
 
 /**
@@ -666,7 +682,7 @@ export function drawPhoneTabs(scene: Phaser.Scene, rect: Rect, model: BoardModel
     rect,
     tabs: tabs.map((tab) => ({
       id: tab,
-      label: TAB_LABELS[tab],
+      label: t(TAB_LABELS[tab]),
       ...(state.badges.get(tab) ? { badge: state.badges.get(tab)! } : {}),
     })),
     activeId: state.activeTab,

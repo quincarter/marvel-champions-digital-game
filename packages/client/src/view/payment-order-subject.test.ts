@@ -12,7 +12,7 @@ import { SessionStore } from "../store/session-store.js";
 import {
   beginPayment,
   isCompactTag,
-  ON_TOP_NOTE,
+  onTopNote,
   sourceTagText,
   paymentView,
   spentTagText,
@@ -92,7 +92,7 @@ describe("which card the payment order calls 'on top'", () => {
     expect(view.sources.every((source) => source.underSubject === null)).toBe(true);
     expect(spentTagText(view.sources[1]!)).toBe("spent 2 · on top");
     expect(spentTagText(view.sources[1]!, true)).toBe("2▲");
-    expect(view.orderNote).toBe(ON_TOP_NOTE);
+    expect(view.orderNote).toBe(onTopNote());
   });
 
   test("an upgrade that enters play leaves the last picked card on top", () => {
