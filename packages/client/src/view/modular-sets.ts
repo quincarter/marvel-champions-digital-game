@@ -45,6 +45,7 @@ import { MODULAR_SET_EXCLUSIONS, modularExclusionReason, type ModularSetExclusio
 import type { ModularGridSection } from "./modular-grid-plan.js";
 import type { CompactModularEntry } from "./table-setup-layout.js";
 import { modularPicksAreSetAside } from "./modular-summary.js";
+import { nemesisSetIdsAmong } from "./nemesis-modular-sets.js";
 import { setModularSetIds, setSetAsideModularSetIds, toggleExtraModularSet, type SetupDraft } from "./setup-draft.js";
 import {
   houseModularAllowed,
@@ -365,9 +366,33 @@ export function modularSetOptionsFor(
     });
     firstExtra = false;
   }
+  // A hero's nemesis set Random took as a modular set (the house option, #1559) is no candidate: it shows while chosen,
+  // in its own group, and is taken out like any pick.
+  const candidateIds = new Set(candidates.map((c) => c.id));
+  const nemesisPicks = nemesisSetIdsAmong(
+    [...base].filter((id) => !candidateIds.has(id)),
+    encounterSets,
+  );
+  nemesisPicks.forEach((id, index) =>
+    sets.push({
+      kind: "set",
+      id,
+      name: setsById.get(id) ?? id,
+      selected: true,
+      recommended: false,
+      cardCount: cardCountForSet(id, cardsById),
+      descriptor: "Nemesis set · house option",
+      groupId: NEMESIS_GROUP_ID,
+      groupLabel: index === 0 ? "Nemesis (house option)" : null,
+      disabledReason: null,
+    }),
+  );
   sets.push(...candidates.slice(split).map((c, i) => asOption(c, split + i)));
   return sets;
 }
+
+/** The group a nemesis set taken as a modular set is listed under (#1559). */
+export const NEMESIS_GROUP_ID = "nemesis";
 
 /**
  * The grid's sections, in draw order: the required sets (no label) when there are any, then one section per run of

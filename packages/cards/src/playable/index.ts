@@ -125,6 +125,13 @@ export const PLAYABLE_DEPS: EngineDeps = { abilities: PLAYABLE_ABILITIES };
 export interface HouseModularOptions {
   readonly houseModularSetIds?: readonly string[];
   /**
+   * The "Nemesis sets as modular sets" house option (#1559): a hero's nemesis set picked as one of the scenario's modular
+   * sets. RRG v1.8 only puts a nemesis set in play with its own hero, so this is never the printed game. They count
+   * toward the scenario's number (with `modularSetIds`, which must then be given) and are built as a counted set is; a
+   * set of a hero at the table is refused, since that hero's own setup sets it aside.
+   */
+  readonly nemesisModularSetIds?: readonly string[];
+  /**
    * A pack scenario's optional setup variant turned on (`Scenario.setupVariants`, #1194): the variant's id. Only a pack
    * scenario offers one (`setupVariantsFor`); anything else refuses it.
    */
@@ -189,7 +196,7 @@ export function playableScenario(
   customModularPicks = 0,
 ): GameSetupConfig {
   // The house sets are built by `withHouseModularSets`, never by a wave's builder.
-  const { houseModularSetIds: house = [], ...unhoused } = allOptions;
+  const { houseModularSetIds: house = [], nemesisModularSetIds: nemesis = [], ...unhoused } = allOptions;
   // The picks are checked against the scenario's required count here, where the app's table setup builds a game; each
   // builder checks what a pick may be (`chosenModularSetIds`).
   // A wave 11 record is checked the same way before the wave is joined to the playable records.
@@ -210,8 +217,10 @@ export function playableScenario(
   // builder would drop the option silently.
   if (options.mainSchemeStageIds !== undefined && !isWave10Scenario(scenarioId))
     throw new Error(`${scenarioId}: the main scheme's stages are not a setup choice at this scenario`);
+  if (nemesis.length > 0 && options.modularSetIds === undefined)
+    throw new Error(`${scenarioId}: a nemesis set taken as a modular set needs the other picks named`);
   if (scenario) {
-    checkModularPickCount(scenario, options.modularSetIds, customModularPicks);
+    checkModularPickCount(scenario, options.modularSetIds, customModularPicks + nemesis.length);
     // One rule for every wave's builder: which Standard or Expert set may stand in for the printed one (Q10 = A).
     checkPlayableDifficultySets(scenario, options.difficultySets);
   }
@@ -223,12 +232,18 @@ export function playableScenario(
         scenarioId,
         unhoused.genePoolThreatPerPlayer,
         options.genePoolThreatPerPlayer === undefined && unhoused.genePoolThreatPerPlayer !== undefined,
-        withHouseModularSets(
+        withNemesisModularSets(
           scenarioId,
-          house,
+          nemesis,
           scenario,
-          unhoused,
-          withExtraModularSets(scenarioId, options, playableScenarioUnstacked(scenarioId, options)),
+          [...house, ...(unhoused.extraModularSetIds ?? [])],
+          withHouseModularSets(
+            scenarioId,
+            house,
+            scenario,
+            unhoused,
+            withExtraModularSets(scenarioId, options, playableScenarioUnstacked(scenarioId, options)),
+          ),
         ),
       ),
     ),
@@ -381,6 +396,41 @@ function withHouseModularSets(
     if (problem) throw new Error(`${scenarioId}: ${problem}`);
   }
   return withModularSetContents(built, modularSetContents(house, PLAYABLE_CARDS));
+}
+
+/**
+ * The "Nemesis sets as modular sets" house option (#1559; `HouseModularOptions.nemesisModularSetIds`): each set is a
+ * hero's nemesis set (`EncounterSet.nemesisOfIdentityId`) of a hero not seated, built as a counted modular set is. Only
+ * at a scenario that shuffles in a fixed number of modular sets (no pool, no side, no 3-or-4 range).
+ */
+function withNemesisModularSets(
+  scenarioId: string,
+  nemesis: readonly string[],
+  scenario: Scenario | undefined,
+  /** The house and extra sets already added. */
+  added: readonly string[],
+  built: GameSetupConfig,
+): GameSetupConfig {
+  if (nemesis.length === 0) return built;
+  if (
+    !scenario ||
+    scenario.modularSetPool !== undefined ||
+    scenario.side !== undefined ||
+    scenario.modularSetCountRange !== undefined
+  )
+    throw new Error(`${scenarioId}: a nemesis set cannot be taken as a modular set at this scenario`);
+  if (new Set(nemesis).size !== nemesis.length) throw new Error(`${scenarioId}: a nemesis set is added twice`);
+  const seated = new Set(built.players.map((player) => player.identityCardId as string));
+  const dealt = new Set<string>([...scenario.encounterSetIds, ...added]);
+  for (const id of nemesis) {
+    const set = PLAYABLE_ENCOUNTER_SETS.find((candidate) => candidate.id === id);
+    if (!set?.nemesisOfIdentityId) throw new Error(`${scenarioId}: ${id} is not a nemesis set`);
+    if (UNSCRIPTED_ENCOUNTER_SET_IDS.has(id)) throw new Error(`${scenarioId}: ${id} is not playable yet`);
+    if (seated.has(set.nemesisOfIdentityId as string))
+      throw new Error(`${scenarioId}: ${id} belongs to a hero at the table`);
+    if (dealt.has(id)) throw new Error(`${scenarioId}: ${id} is already in the game`);
+  }
+  return withModularSetContents(built, modularSetContents(nemesis, PLAYABLE_CARDS));
 }
 
 /** The Infinites set's cards, by id: a game whose encounter deck holds one uses the set. */

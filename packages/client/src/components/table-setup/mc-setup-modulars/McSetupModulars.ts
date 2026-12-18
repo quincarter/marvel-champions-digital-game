@@ -25,7 +25,7 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
  * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
- * `modular-random`, `modular-save`, `modular-load`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`). Under the header, Save
+ * `modular-random`, `modular-random-thematic`, `modular-save`, `modular-load`, `hood-toggle`, `edit-scenario`, `group-toggle`, `villain-cards`). Under the header, Save
  * and Load keep and bring back a named combination of sets (#1383), with a line saying what the last one did.
  *
  * @element mc-setup-modulars
@@ -282,6 +282,15 @@ export class McSetupModulars extends LitElement {
                 .stop=${"modular:random-draw"}
                 label=${t("tableSetup.random")}
                 .action=${{ type: "modular-random" } as const}
+              ></mc-chip>`
+            : nothing
+        }
+        ${
+          input.randomSets && input.thematicRandom
+            ? html`<mc-chip
+                .stop=${"modular:random-thematic"}
+                label=${t("tableSetup.randomThematic")}
+                .action=${{ type: "modular-random-thematic" } as const}
               ></mc-chip>`
             : nothing
         }

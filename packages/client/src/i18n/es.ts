@@ -3045,6 +3045,15 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.extraModular.title": "Permitir conjuntos modulares adicionales",
   "settings.extraModular.detail":
     "Regla de la casa, no del juego impreso. La preparación de la mesa deja entonces que un escenario use más conjuntos modulares de los que pide: los que nombra y los que añadas, todos barajados en el mazo de Encuentros. Desactivado se ciñe al número del escenario.",
+  "settings.randomExtraModular.title": "Conjunto extra al azar",
+  "settings.randomExtraModular.detail":
+    "Al azar, en la preparación de la mesa, a veces añade un conjunto modular más allá del número del escenario (nunca más de uno), con Permitir conjuntos modulares adicionales activado. De vez en cuando, con menos frecuencia, también añade un conjunto que nunca cuenta, como Longshot, donde el escenario lo admita.",
+  "settings.randomThematic.title": "Al azar (temático)",
+  "settings.randomThematic.detail":
+    "La preparación de la mesa tiene un segundo botón Al azar que favorece los conjuntos modulares que comparten algo con el Villano: sus conjuntos recomendados, su caja o ciclo, sus rasgos. A veces sigue saliendo una elección más libre.",
+  "settings.nemesisModular.title": "Conjuntos de Archienemigo como modulares",
+  "settings.nemesisModular.detail":
+    "Opción de la casa, no del juego impreso: las reglas solo usan un conjunto de Archienemigo con su propio héroe. Al azar puede tomar de vez en cuando el conjunto de Archienemigo de un héroe que no está en la mesa como uno de los conjuntos modulares, nunca el del propio Villano, como mucho en 1 de cada 5 sorteos. Las partidas jugadas así quedan fuera de las estadísticas globales.",
   "settings.showPrecons.title": "Mostrar mazos preconstruidos",
   "settings.showPrecons.detail":
     "Muestra los mazos preconstruidos en la pantalla Mazos. Desactivado los oculta ahí; Toma asiento sigue ofreciéndolos todos, para que siempre se pueda llenar una mesa.",
@@ -4506,6 +4515,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.you": "TÚ",
   "tableSetup.seatShort": "A{n}",
   "tableSetup.random": "Al azar",
+  "tableSetup.randomThematic": "Al azar (temático)",
   "tableSetup.comboSaveChip": "Guardar estos conjuntos",
   "tableSetup.comboLoadChip": "Conjuntos guardados",
   "tableSetup.comboLoadChipN": "Conjuntos guardados ({n})",

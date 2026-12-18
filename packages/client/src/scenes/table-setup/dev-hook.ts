@@ -27,7 +27,15 @@ export function installDevHook(input: DevHookInput): void {
   const { model: m } = input;
   (window as unknown as Record<string, unknown>)[HOOK] = {
     stops: () => [...input.boxes()].map(([key, box]) => ({ key, ...box })),
-    options: () => m.modularOptions.map((o) => ({ id: o.id, kind: o.kind, name: o.name, selected: o.selected })),
+    options: () =>
+      m.modularOptions.map((o) => ({
+        id: o.id,
+        kind: o.kind,
+        name: o.name,
+        selected: o.selected,
+        house: o.house === true,
+      })),
+    dealBlocked: () => m.dealBlocked,
     picks: () => [...effectiveModularSetIds(m.draft, m.scenario)],
     difficulty: () => m.draft.difficulty,
     firstPlayer: () => m.seats.find((s) => s.selected)?.index ?? null,

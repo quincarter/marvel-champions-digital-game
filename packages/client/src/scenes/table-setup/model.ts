@@ -104,6 +104,8 @@ export interface TableModel {
   readonly modularRight: string;
   readonly pickedCount: number;
   readonly randomSets: boolean;
+  /** "Random (thematic)" beside Random (#1559): its setting is on. */
+  readonly thematicRandom: boolean;
   /** The saved combinations' Save and Load (#1383); null where the picker is not shown. */
   readonly combos: ModularCombosInput | null;
   readonly seats: readonly SeatCell[];
@@ -271,6 +273,7 @@ function buildModel(
     // Extra sets (house rule or Longshot-style) are not the scenario's modular sets, so the footer's count leaves them out.
     pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
+    thematicRandom: settings.thematicRandomModular,
     combos:
       // Offered wherever the picker shows a set or an extra set (Longshot) to choose, even at a count of zero, and for
       // The Hood's own sets.

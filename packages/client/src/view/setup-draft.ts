@@ -43,6 +43,7 @@ import type { HorsemanSides, SessionConfig } from "../engine/host.js";
 import type { DeckOption } from "./deck-list-model.js";
 import type { DeckSwap, KeptConflict } from "./name-conflicts.js";
 import { EMPTY_ROSTER_FILTER, type RosterFilter } from "./roster-filter.js";
+import { nemesisSetIdsAmong } from "./nemesis-modular-sets.js";
 import { packSchemeSessionChoices } from "./pack-scheme-sets.js";
 import { rollSeed } from "./seed.js";
 import {
@@ -625,10 +626,14 @@ export function toSessionConfig(
 ): SessionConfig {
   // A pooled scenario (MojoMania) takes exactly `modularSetCount` picks or none (random from its pool): a half-made
   // pick on the picker is not sent, so the game still builds.
-  const modularSetIds =
+  const picked =
     draft.modularSetIds && scenario?.modularSetPool && draft.modularSetIds.length !== (scenario.modularSetCount ?? 1)
       ? null
       : draft.modularSetIds;
+  // A hero's nemesis set among the picks (the house option, #1559) goes apart: the builder counts it with the rest.
+  const nemesisModularSetIds = picked ? nemesisSetIdsAmong(picked) : [];
+  const modularSetIds =
+    picked && nemesisModularSetIds.length > 0 ? picked.filter((id) => !nemesisModularSetIds.includes(id)) : picked;
   // Mojo sets aside exactly 1 + 1 per hero: fewer or more picks than that are not sent either (random).
   // A pack scenario's set-aside sets (#943) are sent only when whole and none is shuffled in (`view/pack-set-aside.ts`).
   const packSetAside = packSetAsideSessionIds(draft);
@@ -676,6 +681,7 @@ export function toSessionConfig(
     ...(draft.houseModularSetIds && draft.houseModularSetIds.length > 0
       ? { houseModularSetIds: draft.houseModularSetIds }
       : {}),
+    ...(nemesisModularSetIds.length > 0 ? { nemesisModularSetIds } : {}),
     ...(draft.towerDefenseSetupDamage ? { setupOptions: { towerDefenseSetupDamage: true } } : {}),
     ...(draft.houseRules && draft.houseRules.length > 0 ? { houseRules: draft.houseRules } : {}),
     ...(tableRules ? { tableRules } : {}),

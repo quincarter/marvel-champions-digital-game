@@ -31,6 +31,7 @@ import {
 } from "../../packs/hidden-modular-sets.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { withoutHiddenModularSets } from "../../view/modular-sets.js";
+import { randomDrawOptionsOf, withoutNemesisModularSets } from "../../view/modular-random.js";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularCombosData } from "../modular-combos.js";
 import { reportRoomSetup } from "../room-setup-report.js";
@@ -93,6 +94,12 @@ export class TableSetupFlow {
       scenario: () => scenarioOf(st.draft),
       scope: () => this.#scope(),
       allowMoreModular: () => appSession().settings.allowExtraModularSets,
+      randomOptions: () =>
+        randomDrawOptionsOf(
+          appSession().settings,
+          (st.model?.seats ?? []).flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : [])),
+          roomSetupActive(),
+        ),
       redraw: () => this.#changed(),
       openGroups: () => st.openGroups,
       rerolled: (seed) => {
@@ -234,6 +241,8 @@ export class TableSetupFlow {
     // Turning the "extra modular sets" setting off takes the sets beyond the count out of the table.
     if (!appSession().settings.allowExtraModularSets && houseModularSetIdsOf(st.draft).length > 0)
       st.draft = withHouseModularSetIds(st.draft, []);
+    // Turning "Nemesis sets as modular sets" off takes a nemesis pick out too (#1559); the count then asks for one more.
+    if (!appSession().settings.nemesisModularSets) st.draft = withoutNemesisModularSets(st.draft);
     const options = statuses?.optionsOf(st.saved, new Set(st.draft.seats));
     const m = tableModelOf(st.draft, st.saved, options, this.#scope());
     st.model = m;

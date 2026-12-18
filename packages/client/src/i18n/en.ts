@@ -2993,6 +2993,15 @@ export const en = {
   "settings.extraModular.title": "Allow extra modular sets",
   "settings.extraModular.detail":
     "House rule, not the printed game. Table setup then lets a scenario take more modular sets than it calls for: the ones it names, plus any more you add, all shuffled into the encounter deck. Off keeps to the scenario's count.",
+  "settings.randomExtraModular.title": "Random extra set",
+  "settings.randomExtraModular.detail":
+    "Table setup's Random sometimes adds one modular set beyond the scenario's number (never more), with Allow extra modular sets on. Now and then, less often, it also adds a set that never counts, such as Longshot, where the scenario can take it.",
+  "settings.randomThematic.title": "Random (thematic)",
+  "settings.randomThematic.detail":
+    "Table setup gets a second Random button that favours modular sets sharing something with the villain: its recommended sets, its box or wave, its traits. A looser pick still comes up sometimes.",
+  "settings.nemesisModular.title": "Nemesis sets as modular sets",
+  "settings.nemesisModular.detail":
+    "House option, not the printed game: the rules only use a nemesis set with its own hero. Random may now and then take the nemesis set of a hero who is not at the table as one of the modular sets, never the villain's own, in at most about 1 in 5 draws. Games played this way stay out of the global stats.",
   "settings.showPrecons.title": "Show preconstructed decks",
   "settings.showPrecons.detail":
     "Lists the preconstructed decks on the Decks screen. Off hides them there; Take your seats still offers every one, so a table can always be filled.",
@@ -4420,6 +4429,7 @@ export const en = {
   "tableSetup.you": "YOU",
   "tableSetup.seatShort": "S{n}",
   "tableSetup.random": "Random",
+  "tableSetup.randomThematic": "Random (thematic)",
   "tableSetup.comboSaveChip": "Save these sets",
   "tableSetup.comboLoadChip": "Saved sets",
   "tableSetup.comboLoadChipN": "Saved sets ({n})",

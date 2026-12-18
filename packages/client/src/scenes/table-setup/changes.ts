@@ -4,7 +4,7 @@ import { currentCardsById } from "../../content/pool.js";
 import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import type { ModularScope } from "../../view/modular-candidates.js";
 import { toggleHoodIncludedSet } from "../../view/hood-modular-sets.js";
-import { withRandomModularSets } from "../../view/modular-random.js";
+import { withRandomModularSets, type RandomDrawOptions } from "../../view/modular-random.js";
 import { toggleModularSet } from "../../view/modular-sets.js";
 import { rollFirstPlayerIndex } from "../../view/seed.js";
 import {
@@ -26,6 +26,8 @@ export interface ChangeHost {
   /** What the player has open plus the sets a pack setting hides, read once when the screen opened (#1443). */
   readonly scope: () => ModularScope;
   readonly allowMoreModular: () => boolean;
+  /** How Random draws (#1559): the three opt-in settings, the heroes at the table. `thematic` is set per button. */
+  readonly randomOptions: () => RandomDrawOptions;
   readonly redraw: () => void;
   readonly openGroups: () => Map<string, boolean>;
   readonly rerolled: (seed: number) => void;
@@ -68,9 +70,17 @@ export function applySetupEvent(h: ChangeHost, event: SetupEventDetail): void {
       change((d) => toggleModularSet(d, h.scenario(), event.id, undefined, h.allowMoreModular()));
       return reportRoomSetup("modular", h.draft().scenarioId as string);
     case "modular-random":
+    case "modular-random-thematic":
       h.clearComboNotice();
       return change((d) =>
-        withRandomModularSets(d, h.scenario(), currentCardsById(), Math.random, { scope: h.scope() }),
+        withRandomModularSets(
+          d,
+          h.scenario(),
+          currentCardsById(),
+          Math.random,
+          { scope: h.scope() },
+          { ...h.randomOptions(), thematic: event.type === "modular-random-thematic" },
+        ),
       );
     case "modular-save":
       return h.saveCombo();

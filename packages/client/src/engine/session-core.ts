@@ -341,6 +341,7 @@ const scenarioFor = (config: SessionConfig) => {
     ...(config.setAsideModularSetIds ? { setAsideModularSetIds: config.setAsideModularSetIds } : {}),
     ...(config.extraModularSetIds ? { extraModularSetIds: config.extraModularSetIds } : {}),
     ...(config.houseModularSetIds?.length ? { houseModularSetIds: config.houseModularSetIds } : {}),
+    ...(config.nemesisModularSetIds?.length ? { nemesisModularSetIds: config.nemesisModularSetIds } : {}),
     ...(config.setupOptions ? { setupOptions: config.setupOptions } : {}),
     ...(config.mainSchemeStageIds ? { mainSchemeStageIds: config.mainSchemeStageIds } : {}),
     ...(config.gameMode ? { gameMode: config.gameMode } : {}),

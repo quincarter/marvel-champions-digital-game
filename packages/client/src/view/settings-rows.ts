@@ -103,6 +103,9 @@ export type SettingsRowId =
   | "deck-copy-limits"
   | "show-precon-decks"
   | "extra-modular-sets"
+  | "random-extra-modular"
+  | "random-thematic-modular"
+  | "nemesis-modular-sets"
   | "same-name-conflict"
   | "deck-counts-hero"
   | "deck-counts-encounter"
@@ -261,6 +264,33 @@ export function extraModularSetsRowInfoOf(settings: Settings): SettingsRowInfo {
     detail: t("settings.extraModular.detail"),
     on: settings.allowExtraModularSets,
   };
+}
+
+/**
+ * The modular Random draw's three opt-in options under Gameplay (issue #1559), Settings only and each off by default:
+ * "Random extra set", "Random (thematic)" and the house option "Nemesis sets as modular sets".
+ */
+export function randomModularRowInfosOf(settings: Settings): readonly SettingsRowInfo[] {
+  return [
+    {
+      id: "random-extra-modular",
+      title: t("settings.randomExtraModular.title"),
+      detail: t("settings.randomExtraModular.detail"),
+      on: settings.randomExtraModularSet,
+    },
+    {
+      id: "random-thematic-modular",
+      title: t("settings.randomThematic.title"),
+      detail: t("settings.randomThematic.detail"),
+      on: settings.thematicRandomModular,
+    },
+    {
+      id: "nemesis-modular-sets",
+      title: t("settings.nemesisModular.title"),
+      detail: t("settings.nemesisModular.detail"),
+      on: settings.nemesisModularSets,
+    },
+  ];
 }
 
 /**
@@ -479,6 +509,12 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, deckCopyLimits: !settings.deckCopyLimits };
     case "extra-modular-sets":
       return { ...settings, allowExtraModularSets: !settings.allowExtraModularSets };
+    case "random-extra-modular":
+      return { ...settings, randomExtraModularSet: !settings.randomExtraModularSet };
+    case "random-thematic-modular":
+      return { ...settings, thematicRandomModular: !settings.thematicRandomModular };
+    case "nemesis-modular-sets":
+      return { ...settings, nemesisModularSets: !settings.nemesisModularSets };
     case "show-precon-decks":
       return { ...settings, showPreconDecks: !settings.showPreconDecks };
     case "not-offered-notices":
