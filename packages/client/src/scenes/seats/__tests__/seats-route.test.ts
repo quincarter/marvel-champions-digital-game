@@ -93,9 +93,12 @@ describe("the route while the Tinkerer sheet is up (#1558)", () => {
         title: "Tinkerer",
         message: "The randomizer picked Storm in Protection, but you don't have a deck for that yet.",
         stamps: [],
-        createLabel: "Create deck",
-        importLabel: "Import deck",
-        rerollLabel: "Reroll",
+        // Given out of the pad's order: the route walks them in its own.
+        choices: [
+          { choice: "import", label: "Import deck" },
+          { choice: "create", label: "Create deck" },
+          { choice: "reroll", label: "Reroll" },
+        ],
         backLabel: "Back",
       },
     };

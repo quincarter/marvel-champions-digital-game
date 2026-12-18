@@ -6,18 +6,20 @@ import type { TinkererChoice, TinkererSheetModel } from "../seats.types.js";
 import { McTinkererSheetStyles } from "./mc-tinkerer-sheet.styles.js";
 
 /**
- * # Tinkerer: no deck for the roll
- * The sheet Take your seats raises when Random, under the Tinkerer setting (#1558), rolled a hero and aspects the player has
- * no deck for: the title, what was rolled (in words and as aspect stamps), and Create deck, Import deck and Reroll, with a
- * Back under them. Like Pick a deck it is a sheet: a scrim covers the whole screen under it, and a tap on the scrim closes it
- * and presses nothing beneath. Escape closes it too. It decides nothing: the scene builds, imports or rolls again.
+ * # Tinkerer: the roll seated nothing
+ * The sheet Take your seats raises when Random, under the Tinkerer setting (#1558), rolled a hero and aspects it could not
+ * seat (no deck for them, or one that can't take the seat), or when a deck built or imported for the seat can't take it:
+ * the title, what was rolled (in words and as aspect stamps), an optional note, the model's choices (the first one
+ * primary), and a Back under them. Like Pick a deck it is a sheet: a scrim covers the whole screen under it, and a tap on
+ * the scrim closes it and presses nothing beneath. Escape closes it too. It decides nothing: the scene seats, edits,
+ * builds, imports or rolls again.
  *
- * Needs `@mc/ui` defined (`mc-button`, `mc-aspect-stamps`). Focus stops: `tinkerer-create`, `tinkerer-import`,
- * `tinkerer-reroll`, `tinkerer-close`.
+ * Needs `@mc/ui` defined (`mc-button`, `mc-aspect-stamps`). Focus stops: `tinkerer-<choice>` for each choice, then
+ * `tinkerer-close`.
  *
  * @element mc-tinkerer-sheet
  * @prop model - The sheet (`TinkererSheetModel`); null draws nothing.
- * @fires mc-seats - `{ type: "tinkerer", choice }`: `create`, `import`, `reroll`, or `close` (Back, the scrim, Escape).
+ * @fires mc-seats - `{ type: "tinkerer", choice }`: one of the model's choices, or `close` (Back, the scrim, Escape).
  */
 export class McTinkererSheet extends SeatsElement {
   static override styles = [ThemeStyles, McTinkererSheetStyles];
@@ -70,10 +72,9 @@ export class McTinkererSheet extends SeatsElement {
         <h2 class="title">${sheet.title}</h2>
         <mc-aspect-stamps class="stamps" .stamps=${sheet.stamps}></mc-aspect-stamps>
         <p class="message">${sheet.message}</p>
+        ${sheet.note ? html`<p class="note">${sheet.note}</p>` : nothing}
         <div class="choices">
-          ${this.#button("create", sheet.createLabel, "primary")}
-          ${this.#button("import", sheet.importLabel, "secondary")}
-          ${this.#button("reroll", sheet.rerollLabel, "secondary")}
+          ${sheet.choices.map((one, at) => this.#button(one.choice, one.label, at === 0 ? "primary" : "secondary"))}
         </div>
         ${this.#button("close", sheet.backLabel, "secondary")}
       </section>`;

@@ -11,9 +11,11 @@ const sheet = (over: Partial<TinkererSheetModel> = {}): TinkererSheetModel => ({
   title: "Tinkerer",
   message: "The randomizer picked Storm in Protection, but you don't have a deck for that yet.",
   stamps: [{ label: "Protection", fill: "#40a040", ink: "#111111" }],
-  createLabel: "Create deck",
-  importLabel: "Import deck",
-  rerollLabel: "Reroll",
+  choices: [
+    { choice: "create", label: "Create deck" },
+    { choice: "import", label: "Import deck" },
+    { choice: "reroll", label: "Reroll" },
+  ],
   backLabel: "Back",
   ...over,
 });
@@ -45,6 +47,27 @@ describe("mc-tinkerer-sheet", () => {
     const keys = [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((one) => one.dataset.stop);
     expect(keys).toEqual(["tinkerer-create", "tinkerer-import", "tinkerer-reroll", "tinkerer-close"]);
     expect(stop(el, "tinkerer-reroll").getAttribute("label")).toBe("Reroll");
+    expect(stop(el, "tinkerer-create").getAttribute("kind")).toBe("primary");
+    expect(stop(el, "tinkerer-import").getAttribute("kind")).toBe("secondary");
+    expect(el.shadowRoot!.querySelector(".note")).toBeNull();
+  });
+
+  it("draws the choices it is given, the first one primary, and the note when there is one", async () => {
+    const { el, seen } = await mount(
+      sheet({
+        choices: [
+          { choice: "edit", label: "Edit deck" },
+          { choice: "reroll", label: "Reroll" },
+        ],
+        note: "That's the only hero and aspects your filters allow right now.",
+      }),
+    );
+    const keys = [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((one) => one.dataset.stop);
+    expect(keys).toEqual(["tinkerer-edit", "tinkerer-reroll", "tinkerer-close"]);
+    expect(stop(el, "tinkerer-edit").getAttribute("kind")).toBe("primary");
+    expect(el.shadowRoot!.querySelector(".note")!.textContent).toContain("only hero");
+    stop(el, "tinkerer-edit").click();
+    expect(seen).toEqual([{ type: "tinkerer", choice: "edit" }]);
   });
 
   it("raises each choice once for its button", async () => {

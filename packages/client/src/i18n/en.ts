@@ -831,6 +831,14 @@ export const en = {
   "seats.tinkerer.create": "Create deck",
   "seats.tinkerer.import": "Import deck",
   "seats.tinkerer.reroll": "Reroll",
+  "seats.tinkerer.owned":
+    "The randomizer picked {hero} in {aspects}. You have a deck for that ({deck}), but it can't take the seat: {reason}",
+  "seats.tinkerer.ownedHidden":
+    "The randomizer picked {hero} in {aspects}. You have a deck for that ({deck}), but your filters hide it.",
+  "seats.tinkerer.arrived": "{deck} can't take this seat: {reason}",
+  "seats.tinkerer.onlyRoll": "That's the only hero and aspects your filters allow right now.",
+  "seats.tinkerer.use": "Use this deck",
+  "seats.tinkerer.edit": "Edit deck",
   "scenario.clear": "Clear",
   "scenario.selected": "SELECTED",
   "scenario.locked": "LOCKED",

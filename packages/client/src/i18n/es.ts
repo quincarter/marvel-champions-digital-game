@@ -844,6 +844,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seats.tinkerer.create": "Crear mazo",
   "seats.tinkerer.import": "Importar mazo",
   "seats.tinkerer.reroll": "Volver a sortear",
+  "seats.tinkerer.owned":
+    "El sorteo eligió a {hero} en {aspects}. Tienes un mazo para eso ({deck}), pero no puede ocupar el asiento: {reason}",
+  "seats.tinkerer.ownedHidden":
+    "El sorteo eligió a {hero} en {aspects}. Tienes un mazo para eso ({deck}), pero tus filtros lo ocultan.",
+  "seats.tinkerer.arrived": "{deck} no puede ocupar este asiento: {reason}",
+  "seats.tinkerer.onlyRoll": "Es la única combinación de héroe y aspectos que permiten tus filtros ahora mismo.",
+  "seats.tinkerer.use": "Usar este mazo",
+  "seats.tinkerer.edit": "Editar mazo",
   "scenario.clear": "Borrar",
   "scenario.selected": "ELEGIDO",
   "scenario.locked": "BLOQUEADO",

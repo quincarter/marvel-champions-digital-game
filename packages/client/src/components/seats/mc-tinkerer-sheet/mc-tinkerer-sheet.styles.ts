@@ -45,6 +45,14 @@ export const McTinkererSheetStyles = css`
     line-height: 1.35;
     color: var(--mc-text-ink);
   }
+  .note {
+    margin: 0;
+    font-family: var(--mc-font-body);
+    font-size: 14px;
+    font-style: italic;
+    line-height: 1.35;
+    color: var(--mc-text-ink);
+  }
   .choices {
     display: flex;
     flex-wrap: wrap;

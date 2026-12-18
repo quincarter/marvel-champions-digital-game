@@ -58,10 +58,19 @@ export type SeatsEvent =
   | { readonly type: "deck"; readonly deckId: string }
   /** Pick a deck's Back, its backdrop, or Escape. */
   | { readonly type: "decks-close" }
-  /** Addition (#1558): the Tinkerer sheet's Create deck, Import deck, Reroll, or its Back / backdrop / Escape ("close"). */
-  | { readonly type: "tinkerer"; readonly choice: "create" | "import" | "reroll" | "close" };
+  /**
+   * Addition (#1558): the Tinkerer sheet's Use this deck, Edit deck, Create deck, Import deck, Reroll, or its Back /
+   * backdrop / Escape ("close").
+   */
+  | {
+      readonly type: "tinkerer";
+      readonly choice: "use" | "edit" | "create" | "import" | "reroll" | "close";
+    };
 
-/** What the Tinkerer sheet offers when the roll has no deck: build one, import one, roll again, or shut the sheet. */
+/**
+ * What the Tinkerer sheet offers: seat the deck the player has for the roll, edit it, build or import one when there is
+ * none, roll again, or shut the sheet.
+ */
 export type TinkererChoice = Extract<SeatsEvent, { type: "tinkerer" }>["choice"];
 
 // ---- Seat table (stage 1) -------------------------------------------------------------------------------------------
@@ -275,18 +284,20 @@ export interface DecksSheetModel {
 // ---- Tinkerer (#1558): `mc-tinkerer-sheet` -----------------------------------------------------------------------------
 
 /**
- * Addition: the sheet Random raises under the Tinkerer setting when the rolled hero and aspects have no deck. Focus stops:
- * `tinkerer-create`, `tinkerer-import`, `tinkerer-reroll`, `tinkerer-close`.
+ * Addition: the sheet Random raises under the Tinkerer setting when the roll seats nothing (no deck for it, or one that
+ * can't take the seat), and when a deck built or imported for the seat can't take it. Focus stops: `tinkerer-<choice>`
+ * for each choice, then `tinkerer-close`.
  */
 export interface TinkererSheetModel {
   readonly title: string;
   /** "The randomizer picked Storm in Protection, but you don't have a deck for that yet." */
   readonly message: string;
+  /** A line under it: a Reroll that found nothing else to roll says so. */
+  readonly note?: string | null;
   /** The rolled aspects' stamps. */
   readonly stamps: readonly { readonly label: string; readonly fill: string; readonly ink: string }[];
-  readonly createLabel: string;
-  readonly importLabel: string;
-  readonly rerollLabel: string;
+  /** The choices above Back, in the order shown; the first is the primary one. */
+  readonly choices: readonly { readonly choice: Exclude<TinkererChoice, "close">; readonly label: string }[];
   readonly backLabel: string;
 }
 
