@@ -15,7 +15,7 @@ import type { GameState } from "./state.js";
 import { driveSession } from "./testing/drive.js";
 import { defaultPick } from "./testing/scenario.js";
 import { gameAtFirstTurn, P1 } from "./testing/wave3.js";
-import { faceVisible } from "./visibility.js";
+import { faceVisible, mayShowBesideOption } from "./visibility.js";
 
 const zone = (where: "deck" | "hand") =>
   ({ kind: "zone", zone: where, player: { kind: "controller" }, top: { kind: "const", value: 1 } }) as const;
@@ -36,13 +36,14 @@ const CHOOSE = stubAbility("shows.action", {
 const CARD = stubEvent({ id: "shows", cost: 0, abilities: [CHOOSE.ref] });
 const FILLER = stubEvent({ id: "filler", cost: 0, abilities: [] });
 const deps: EngineDeps = depsOf(CHOOSE);
+const copies = (count: number) => Array.from({ length: count }, () => FILLER.id);
 
 describe("#1563 a chooseOne option shows only a card the table may read", () => {
   it("names no deck card, so its face stays closed, and names a card in hand", () => {
     const state = gameAtFirstTurn({
       cards: [CARD, FILLER],
       deps,
-      deck: [CARD.id, ...Array.from({ length: 10 }, () => FILLER.id)],
+      deck: [CARD.id, ...copies(10)],
     });
     const played = mustPlayer(state, P1).hand.find((id) => state.instances[id]!.cardId === CARD.id)!;
     let after: GameState | undefined;
@@ -64,5 +65,29 @@ describe("#1563 a chooseOne option shows only a card the table may read", () => 
     const handFirst = mustPlayer(after, P1).hand[0];
     expect(handFirst).toBeDefined();
     expect(options[1]!.ref).toEqual({ kind: "card", instanceId: handFirst });
+  });
+
+  it("never shows a facedown set-aside card, but shows a campaign's set-aside player card", () => {
+    const state = gameAtFirstTurn({ cards: [CARD, FILLER], deps, deck: copies(10) });
+    const [nemesis, captive, modular] = mustPlayer(state, P1).deck;
+    // Test surgery: a facedown nemesis set card, a campaign's ownerless player card and a facedown encounter card,
+    // each where setup puts it.
+    const surgery: GameState = {
+      ...state,
+      players: state.players.map((p) =>
+        p.playerId === P1
+          ? { ...p, deck: p.deck.filter((id) => ![nemesis, captive, modular].includes(id)), setAside: [nemesis!] }
+          : p,
+      ),
+      encounterSetAside: [...state.encounterSetAside, captive!, modular!],
+      instances: {
+        ...state.instances,
+        [captive!]: { ...state.instances[captive!]!, ownerId: null, controllerId: null },
+        [modular!]: { ...state.instances[modular!]!, home: { kind: "activeEncounterDeck" } },
+      },
+    };
+    expect(mayShowBesideOption(surgery, nemesis!)).toBe(false);
+    expect(mayShowBesideOption(surgery, modular!)).toBe(false);
+    expect(mayShowBesideOption(surgery, captive!)).toBe(true);
   });
 });
