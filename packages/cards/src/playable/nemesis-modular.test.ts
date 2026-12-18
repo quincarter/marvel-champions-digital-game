@@ -6,6 +6,7 @@ import { activeEncounterDeckId, createGame } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { encounterCardsOf } from "../core/setup.js";
 import { PLAYABLE_CARDS } from "@mc/content";
+import { WAVE11_SCENARIOS } from "@mc/content";
 import { nemesisModularPickProblem, PLAYABLE_SCENARIO_RECORDS } from "../modular-pool.js";
 import { firstLegal, settle } from "../testing/harness.js";
 import { revealOnTurnEnd } from "../testing/modular-matrix.js";
@@ -120,6 +121,27 @@ describe("nemesisModularPickProblem: one rule for the app's Random and the build
     expect(kind(rhino, "iron_man_nemesis", { isOpen: () => false })).toBe("locked");
     const pooled = PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.modularSetPool !== undefined)!;
     expect(kind(pooled, "iron_man_nemesis")).toBe("scenario");
+  });
+
+  it("reads the villain chosen at a Fear No Evil scenario, not only its default one", () => {
+    const heist =
+      PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.id === "art-museum-heist") ??
+      WAVE11_SCENARIOS.find((scenario) => scenario.id === "art-museum-heist")!;
+    // Daredevil's nemesis set brings Bullseye: never against Bullseye, fine against the default Hammerhead.
+    expect(kind(heist, "daredevil_nemesis")).toBeNull();
+    expect(
+      nemesisModularPickProblem(heist, "daredevil_nemesis", { ...context, villain: { villainSetId: "bullseye" } })
+        ?.kind,
+    ).toBe("villain");
+    const build = (villainSetId?: string) =>
+      playableScenario("art-museum-heist", {
+        ...base,
+        ...(villainSetId ? { villainSetId } : {}),
+        modularSetIds: ["cops"],
+        nemesisModularSetIds: ["daredevil_nemesis"],
+      });
+    expect(() => build("bullseye")).toThrow("villain");
+    expect(() => build()).not.toThrow();
   });
 
   it("the builder refuses Black Widow's set at Taskmaster, as Random never draws it", () => {

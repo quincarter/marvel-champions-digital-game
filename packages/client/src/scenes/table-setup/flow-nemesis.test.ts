@@ -1,7 +1,8 @@
 /**
  * Set up the table's two nemesis clean-ups (#1559), driven through the flow's page input as each redraw runs them: a
  * nemesis pick leaves the draft when "Nemesis sets as modular sets" is off or the table is an online room, and a hero
- * seated after Random drew their own nemesis set takes that set back out.
+ * seated after Random drew their own nemesis set, or a villain chosen after it that is that set's nemesis, takes that set
+ * back out.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RouteVisit } from "../../router/route-visit.js";
@@ -33,7 +34,7 @@ vi.mock("./page-input.js", () => ({ pageInputOf: () => ({}) }));
 
 const IRON_MAN = "01029a";
 
-function flowWith(picks: readonly string[]) {
+function flowWith(picks: readonly string[], at: { scenarioId?: string; villainId?: string } = {}) {
   const visit = new RouteVisit();
   const base = {
     key: "Setup",
@@ -49,7 +50,14 @@ function flowWith(picks: readonly string[]) {
     onceGame: vi.fn(() => () => undefined),
   } satisfies ScreenHost;
   const draft = setModularSetIds(
-    initialSetupDraft({ scenarioId: "rhino", seatDeckId: "precon:core-spider-man-justice", seed: 1 }),
+    {
+      ...initialSetupDraft({
+        scenarioId: at.scenarioId ?? "rhino",
+        seatDeckId: "precon:core-spider-man-justice",
+        seed: 1,
+      }),
+      villainId: at.villainId ?? null,
+    },
     picks,
   );
   const store = new TableSetupStore(new TableSetupState(draft));
@@ -66,8 +74,11 @@ function flowWith(picks: readonly string[]) {
 }
 
 /** The draft's picks after one redraw of the page. */
-function picksAfterRedraw(picks: readonly string[]): readonly string[] | null {
-  const { flow, store } = flowWith(picks);
+function picksAfterRedraw(
+  picks: readonly string[],
+  at: { scenarioId?: string; villainId?: string } = {},
+): readonly string[] | null {
+  const { flow, store } = flowWith(picks, at);
   flow.input(1280);
   return store.st.draft.modularSetIds;
 }
@@ -98,5 +109,12 @@ describe("Set up the table's nemesis clean-ups", () => {
     h.seated = [IRON_MAN];
     expect(picksAfterRedraw(["iron_man_nemesis"])).toEqual([]);
     expect(picksAfterRedraw(["spider_man_nemesis"])).toEqual(["spider_man_nemesis"]);
+  });
+
+  it("takes a nemesis set out when the villain chosen after the draw is its own nemesis (#1559)", () => {
+    // Daredevil's nemesis set brings Bullseye: fine against the default Hammerhead, not against Bullseye.
+    const heist = { scenarioId: "art-museum-heist" };
+    expect(picksAfterRedraw(["cops", "daredevil_nemesis"], heist)).toEqual(["cops", "daredevil_nemesis"]);
+    expect(picksAfterRedraw(["cops", "daredevil_nemesis"], { ...heist, villainId: "bullseye" })).toEqual(["cops"]);
   });
 });

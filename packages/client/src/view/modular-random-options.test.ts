@@ -215,6 +215,12 @@ describe("Nemesis sets as modular sets", () => {
     expect(nemesisModularProblemAt(taskmaster, "black_widow_nemesis", CARDS_BY_ID, ALL_OPEN, [])).toBe("villain");
     expect(nemesisModularProblemAt(rhino, "black_widow_nemesis", CARDS_BY_ID, ALL_OPEN, [])).toBeNull();
     expect(nemesisModularCandidatesFor(taskmaster, CARDS_BY_ID, ALL_OPEN, [])).not.toContain("black_widow_nemesis");
+    // At Art Museum Heist the villain is the table's pick: Daredevil's set (Bullseye) stays out only against Bullseye.
+    const heist = scenarioOf("art-museum-heist");
+    expect(nemesisModularCandidatesFor(heist, CARDS_BY_ID, ALL_OPEN, [])).toContain("daredevil_nemesis");
+    expect(
+      nemesisModularCandidatesFor(heist, CARDS_BY_ID, ALL_OPEN, [], POOL_ENCOUNTER_SETS, "bullseye"),
+    ).not.toContain("daredevil_nemesis");
   });
 
   test("every set Random may draw is one the card builder takes and deals, in every wave (no drift)", () => {

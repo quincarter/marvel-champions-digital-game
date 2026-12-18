@@ -259,9 +259,13 @@ export class TableSetupFlow {
     if (!appSession().settings.nemesisModularSets || roomSetupActive()) st.draft = withoutNemesisModularSets(st.draft);
     const options = statuses?.optionsOf(st.saved, new Set(st.draft.seats));
     let m = tableModelOf(st.draft, st.saved, options, this.#scope());
-    // A hero seated after Random drew their nemesis set takes that set back out (a hero's own set is never modular).
-    const seated = m.seats.flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : []));
-    const kept = withoutNemesisModularSets(st.draft, seated);
+    // A nemesis set the table no longer takes goes back out: a hero seated after Random drew their own set (a hero's own
+    // set is never modular), or a villain chosen after it whose nemesis set it is (Bullseye with Daredevil's).
+    const kept = withoutNemesisModularSets(st.draft, {
+      scenario: scenarioOf(st.draft),
+      cardsById: currentCardsById(),
+      seatedIdentityIds: m.seats.flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : [])),
+    });
     if (kept !== st.draft) {
       st.draft = kept;
       m = tableModelOf(st.draft, st.saved, options, this.#scope());

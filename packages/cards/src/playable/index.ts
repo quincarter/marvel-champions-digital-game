@@ -80,6 +80,7 @@ import {
   checkModularPickCount,
   modularPickProblem,
   nemesisModularPickProblem,
+  type NemesisVillainChoice,
   chooseModularSets,
   extraModularCardIds,
 } from "../modular-pool.js";
@@ -239,6 +240,10 @@ export function playableScenario(
           nemesis,
           scenario,
           [...house, ...(unhoused.extraModularSetIds ?? [])],
+          {
+            ...(unhoused.villainSetId !== undefined ? { villainSetId: unhoused.villainSetId } : {}),
+            ...(unhoused.villainCardId !== undefined ? { villainCardId: unhoused.villainCardId } : {}),
+          },
           withHouseModularSets(
             scenarioId,
             house,
@@ -429,6 +434,8 @@ function withNemesisModularSets(
   scenario: Scenario | undefined,
   /** The house and extra sets already added. */
   added: readonly string[],
+  /** The villain chosen at a scenario whose villain is a setup choice (Fear No Evil, Shadowland). */
+  villain: NemesisVillainChoice,
   built: GameSetupConfig,
 ): GameSetupConfig {
   if (nemesis.length === 0) return built;
@@ -438,6 +445,7 @@ function withNemesisModularSets(
     encounterSets: PLAYABLE_NEMESIS_SETS,
     cardsById: playableCardsById(),
     seatedIdentityIds: built.players.map((player) => player.identityCardId as string),
+    villain,
   };
   const dealt = new Set<string>(added);
   for (const id of nemesis) {

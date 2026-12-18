@@ -246,7 +246,14 @@ export function loadModularCombo(
   const allowMore = context.allowMore === true;
   const nemesisReason = (id: string): NemesisComboReason | null =>
     nemesis.kind === "on"
-      ? nemesisModularProblemAt(scenario, id, cardsById, context.scope ?? ALL_OPEN, nemesis.seatedIdentityIds)
+      ? nemesisModularProblemAt(
+          scenario,
+          id,
+          cardsById,
+          context.scope ?? ALL_OPEN,
+          nemesis.seatedIdentityIds,
+          draft.villainId,
+        )
       : nemesis.kind;
   const nemesisRefused: NemesisComboRefusal[] = [];
   const nemesisLeftOver: string[] = [];

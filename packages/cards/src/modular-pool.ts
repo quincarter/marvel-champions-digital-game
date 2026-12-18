@@ -256,6 +256,8 @@ export interface NemesisModularPickContext {
   readonly seatedIdentityIds: readonly string[];
   /** Whether the set's pack is open; every set when left out. */
   readonly isOpen?: (set: EncounterSet) => boolean;
+  /** The villain chosen at a scenario whose villain is a setup choice; the default one when left out. */
+  readonly villain?: NemesisVillainChoice;
 }
 
 /** A name as compared: lower case, letters and digits only, words split by one space. */
@@ -301,13 +303,61 @@ function villainIndexOf(cardsById: ReadonlyMap<string, AnyCard>): VillainIndex {
   return index;
 }
 
-/** The names of the scenario's villains: its villain card's and every villain card in its own sets. */
-function scenarioVillainNames(scenario: Scenario, cardsById: ReadonlyMap<string, AnyCard>): readonly string[] {
+/** A scenario's villain choice as a game names it: the set at a set-keyed choice, the card at a card-keyed one. */
+export interface NemesisVillainChoice {
+  readonly villainSetId?: string;
+  readonly villainCardId?: string;
+}
+
+type VillainOptionRecord = NonNullable<Scenario["villainOptions"]>["options"][number];
+
+/**
+ * The villain options a game may be played against: the one chosen, or the default one; at a card-keyed choice left to
+ * the game's seeded draw, every option, since any of them may come up.
+ */
+function villainOptionsInPlay(scenario: Scenario, choice: NemesisVillainChoice): readonly VillainOptionRecord[] {
+  const villains = scenario.villainOptions;
+  if (!villains) return [];
+  if (villains.keyedBy === "card") {
+    const wanted = choice.villainCardId ?? (villains.selection === "random" ? undefined : villains.defaultCardId);
+    const chosen = villains.options.find((option) => option.villainCardId === wanted);
+    return chosen ? [chosen] : villains.options;
+  }
+  const wanted = choice.villainSetId ?? villains.defaultSetId;
+  return villains.options.filter((option) => option.villainSetId === wanted);
+}
+
+/**
+ * The names of the villains a game of `scenario` is played against: its villain card's and every villain card in its own
+ * sets, with a chosen villain (Fear No Evil, Shadowland) in place of the record's default one.
+ */
+function scenarioVillainNames(
+  scenario: Scenario,
+  cardsById: ReadonlyMap<string, AnyCard>,
+  choice: NemesisVillainChoice,
+): readonly string[] {
   const names = new Set<string>();
-  const main = cardsById.get(scenario.villainCardId as string);
-  if (main) names.add(plainName(main.name));
   const { villainsBySet } = villainIndexOf(cardsById);
-  for (const setId of scenarioOwnSetIds(scenario)) for (const name of villainsBySet.get(setId) ?? []) names.add(name);
+  const nameOf = (id: string): void => {
+    const card = cardsById.get(id);
+    if (card) names.add(plainName(card.name));
+  };
+  const options = villainOptionsInPlay(scenario, choice);
+  const villains = scenario.villainOptions;
+  // A set-keyed choice played in place of the record's own villain swaps the default villain and its set out.
+  const replaced =
+    villains !== undefined &&
+    villains.keyedBy !== "card" &&
+    villains.chosenVillain !== "setAside" &&
+    !options.some((option) => option.villainSetId === villains.defaultSetId);
+  const own = new Set(scenarioOwnSetIds(scenario));
+  if (replaced) own.delete(villains.defaultSetId as string);
+  else nameOf(scenario.villainCardId as string);
+  for (const option of options) {
+    nameOf(option.villainCardId as string);
+    if (villains?.keyedBy !== "card") own.add(option.villainSetId as string);
+  }
+  for (const setId of own) for (const name of villainsBySet.get(setId) ?? []) names.add(name);
   return [...names];
 }
 
@@ -343,7 +393,7 @@ export function nemesisModularPickProblem(
   const seated = new Set(context.seatedIdentityIds.map(heroOf));
   if (seated.has(heroOf(set.nemesisOfIdentityId as string)))
     return problem("seated", `${id} belongs to a hero at the table`);
-  const villains = scenarioVillainNames(scenario, context.cardsById);
+  const villains = scenarioVillainNames(scenario, context.cardsById, context.villain ?? {});
   const foes = villainIndexOf(context.cardsById).foesBySet.get(id) ?? [];
   if (foes.some((foe) => villains.some((villain) => namesMeet(foe, villain))))
     return problem("villain", `${id}'s nemesis is ${scenario.name}'s villain`);

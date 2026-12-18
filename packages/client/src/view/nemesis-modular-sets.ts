@@ -65,7 +65,8 @@ export function scenarioTakesNemesisSets(scenario: Scenario): boolean {
  * Why `setId` cannot be a modular set at this table under the house option, or null when it can: the card builder's
  * rule (`nemesisModularPickProblem`, so what Random draws is what the game deals) with the player's open packs, and a
  * custom pack's scenario taking none. Only the builder's own nemesis sets are known to it, so a custom pack's set or one
- * not scripted yet is `notNemesis`.
+ * not scripted yet is `notNemesis`. `villainId` is the draft's villain pick (`SetupDraft.villainId`, a set at Fear No
+ * Evil, a card at Shadowland), so a nemesis set is never drawn against the villain the table chose.
  */
 export function nemesisModularProblemAt(
   scenario: Scenario,
@@ -73,6 +74,7 @@ export function nemesisModularProblemAt(
   cardsById: ReadonlyMap<string, AnyCard>,
   scope: ModularScope,
   seatedIdentityIds: readonly string[],
+  villainId: string | null = null,
 ): NemesisModularProblemKind | null {
   if (!scenarioTakesNemesisSets(scenario)) return "scenario";
   return (
@@ -81,6 +83,8 @@ export function nemesisModularProblemAt(
       cardsById,
       seatedIdentityIds,
       isOpen: (set) => setIsUnlocked(set, scope),
+      // The pick names a set or a card as the scenario's choice is keyed; the rule reads the one that applies.
+      ...(villainId ? { villain: { villainSetId: villainId, villainCardId: villainId } } : {}),
     })?.kind ?? null
   );
 }
@@ -95,13 +99,14 @@ export function nemesisModularCandidatesFor(
   scope: ModularScope,
   seatedIdentityIds: readonly string[],
   encounterSets: readonly EncounterSet[] = currentEncounterSets(),
+  villainId: string | null = null,
 ): readonly string[] {
   if (!scenarioTakesNemesisSets(scenario)) return [];
   return encounterSets
     .filter(
       (set) =>
         set.nemesisOfIdentityId !== undefined &&
-        nemesisModularProblemAt(scenario, set.id as string, cardsById, scope, seatedIdentityIds) === null,
+        nemesisModularProblemAt(scenario, set.id as string, cardsById, scope, seatedIdentityIds, villainId) === null,
     )
     .map((set) => set.id as string);
 }

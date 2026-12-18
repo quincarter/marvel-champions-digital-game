@@ -26,8 +26,8 @@ import { modularThemeOf, setTraitsIndex, thematicWeightOf, themedSetOf } from ".
 import {
   nemesisDrawChance,
   nemesisModularCandidatesFor,
+  nemesisModularProblemAt,
   nemesisSetIdsAmong,
-  seatedNemesisSetIdsAmong,
 } from "./nemesis-modular-sets.js";
 import { setModularSetIds, type SetupDraft } from "./setup-draft.js";
 import type { Settings } from "../settings.js";
@@ -179,6 +179,7 @@ export function randomModularDraw(
       context.scope ?? ALL_OPEN,
       options.seatedIdentityIds ?? [],
       encounterSets,
+      draft.villainId,
     );
     if (random() < nemesisDrawChance(nemesis.length, pool.length))
       picks[picks.length - 1] = nemesis[indexOf(random, nemesis.length)]!;
@@ -233,14 +234,34 @@ export function randomDrawOptionsOf(
   };
 }
 
+/** Where a nemesis pick is checked against the table: its scenario as the draft plays it and the heroes seated there. */
+export interface NemesisTable {
+  readonly scenario: Scenario;
+  readonly cardsById: ReadonlyMap<string, AnyCard>;
+  readonly seatedIdentityIds: readonly string[];
+}
+
 /**
  * The draft without the nemesis sets among its picks: all of them (the option turned off, or an online room, where the
- * heroes come later) or, given `seatedIdentityIds`, only those of the heroes at the table. The same draft when none go.
+ * heroes come later) or, given the `table`, those it no longer takes (a hero seated after the draw, a villain chosen
+ * after it whose own nemesis set it is). A locked pack is left to the picker. The same draft when none go.
  */
-export function withoutNemesisModularSets(draft: SetupDraft, seatedIdentityIds?: readonly string[]): SetupDraft {
+export function withoutNemesisModularSets(draft: SetupDraft, table?: NemesisTable): SetupDraft {
   const picks = draft.modularSetIds;
   if (!picks) return draft;
-  const nemesis = seatedIdentityIds ? seatedNemesisSetIdsAmong(picks, seatedIdentityIds) : nemesisSetIdsAmong(picks);
+  const refused = (id: string): boolean => {
+    if (!table) return true;
+    const problem = nemesisModularProblemAt(
+      table.scenario,
+      id,
+      table.cardsById,
+      ALL_OPEN,
+      table.seatedIdentityIds,
+      draft.villainId,
+    );
+    return problem !== null && problem !== "locked";
+  };
+  const nemesis = nemesisSetIdsAmong(picks).filter(refused);
   return nemesis.length === 0
     ? draft
     : setModularSetIds(

@@ -230,4 +230,9 @@ export {
   scenarioSideClause,
   scenarioTakesNemesisSets,
 } from "./modular-pool.js";
-export type { NemesisModularPickContext, NemesisModularProblem, NemesisModularProblemKind } from "./modular-pool.js";
+export type {
+  NemesisModularPickContext,
+  NemesisModularProblem,
+  NemesisModularProblemKind,
+  NemesisVillainChoice,
+} from "./modular-pool.js";
