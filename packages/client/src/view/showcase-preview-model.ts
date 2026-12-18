@@ -1,0 +1,50 @@
+/**
+ * The Showcase preview (#1556) as Deck check's page shows it (`mc-showcase-preview`): the deck picture before it leaves
+ * the game, the "Show usage" switch, and the hand-out buttons, Save and Copy on a computer or Share on a phone. Pure:
+ * the scene keeps the state and makes the picture; this only words it.
+ */
+import type { ShowcasePreviewModel } from "../components/deck-check/mc-showcase-preview/mc-showcase-preview.types.js";
+import { t } from "../i18n/translate.js";
+
+/** The Showcase preview: open or shut, its picture, its usage switch and what came of the last hand-out. */
+export interface ShowcaseState {
+  readonly open: boolean;
+  /** The picture is being made. */
+  readonly busy: boolean;
+  /** The picture's object URL; empty until it is made. */
+  readonly src: string;
+  /** "Show usage" is on. */
+  readonly usage: boolean;
+  /** A phone hands the picture out through its share sheet; a computer saves it and copies it. */
+  readonly phone: boolean;
+  /** A one-line result, already worded; empty for none. */
+  readonly status: string;
+  readonly tone: "success" | "error" | "";
+}
+
+/** The preview's model, or null while it is shut. */
+export function showcasePreviewOf(state: ShowcaseState | undefined, deckName: string): ShowcasePreviewModel | null {
+  if (!state?.open) return null;
+  return {
+    heading: t("showcase.previewTitle"),
+    src: state.src,
+    alt: t("showcase.pictureAlt", { title: deckName }),
+    busy: state.busy,
+    busyLabel: t("deckCheck.showcaseBusy"),
+    usage: {
+      title: t("showcase.usage"),
+      detail: t("showcase.usageDetail"),
+      state: t(state.usage ? "settings.toggleOn" : "settings.toggleOff"),
+      on: state.usage,
+    },
+    buttons: state.phone
+      ? [{ id: "share", label: t("deckCheck.showcaseShare") }]
+      : [
+          { id: "save", label: t("showcase.save") },
+          { id: "copy", label: t("showcase.copy") },
+        ],
+    closeLabel: t("common.close"),
+    status: state.status,
+    tone: state.tone,
+  };
+}

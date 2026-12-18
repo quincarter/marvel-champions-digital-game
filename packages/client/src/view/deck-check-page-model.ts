@@ -34,6 +34,7 @@ import type {
   DeckCheckPageModel,
   DeckCheckTipModel,
 } from "../views/deck-check/mc-deck-check-page/mc-deck-check-page.types.js";
+import { showcasePreviewOf, type ShowcaseState } from "./showcase-preview-model.js";
 import { surface } from "../tokens.js";
 import { costPipColor } from "../ui/deck-stats-widgets.js";
 import { sheetColor } from "./sheet-color.js";
@@ -73,17 +74,11 @@ export interface DeckCheckModelInput {
   readonly desktop: boolean;
   readonly backGlyph: ControlGlyph | undefined;
   readonly tabsGlyph: ControlGlyph | undefined;
-  /** The Showcase picture (#1443): being made, and what came of the last one. */
+  /** The Showcase preview (#1443, #1556): open or shut, and what came of the last press in it. */
   readonly showcase?: ShowcaseState;
 }
 
-export interface ShowcaseState {
-  readonly busy: boolean;
-  /** Made on a phone, waiting for the press that opens the share sheet: the button says "Share picture". */
-  readonly ready?: boolean;
-  readonly status: string;
-  readonly tone: "success" | "error" | "";
-}
+export type { ShowcaseState };
 
 export interface DeckCheckModelResult {
   readonly model: DeckCheckPageModel;
@@ -284,12 +279,14 @@ export function deckCheckPageModel(input: DeckCheckModelInput): DeckCheckModelRe
       editLabel: t("deckCheck.editDeck"),
       startLabel: t("deckCheck.startGame"),
       startUnavailable: input.canStart ? "" : t("deckCheck.startUnavailable"),
-      showcaseLabel: t(input.showcase?.ready ? "deckCheck.showcaseShare" : "deckCheck.showcase"),
-      showcaseBusy: input.showcase?.busy ?? false,
+      // What comes of the picture is said in its preview, which covers the button while it is open.
+      showcaseLabel: t("deckCheck.showcase"),
+      showcaseBusy: false,
       showcaseBusyLabel: t("deckCheck.showcaseBusy"),
-      showcaseStatus: input.showcase?.status ?? "",
-      showcaseTone: input.showcase?.tone ?? "",
+      showcaseStatus: "",
+      showcaseTone: "",
     },
+    preview: showcasePreviewOf(input.showcase, deck.name),
     cards: {
       faces: faceGroups,
       groups,

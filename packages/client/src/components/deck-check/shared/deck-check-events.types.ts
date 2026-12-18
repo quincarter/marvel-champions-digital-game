@@ -4,6 +4,9 @@
  */
 export type DeckCheckTab = "curve" | "cards" | "aspect";
 
+/** What the Showcase preview's controls ask for. */
+export type ShowcasePreviewAction = "save" | "copy" | "share" | "usage" | "close";
+
 export type DeckCheckEventDetail =
   /** Back to where the screen was opened from. */
   | { readonly type: "back" }
@@ -11,6 +14,8 @@ export type DeckCheckEventDetail =
   | { readonly type: "edit" }
   /** Showcase: make a picture of the whole deck. */
   | { readonly type: "showcase" }
+  /** A control of the Showcase preview (#1556): save or copy the picture, share it (a phone), the usage switch, close. */
+  | { readonly type: "showcase-preview"; readonly action: ShowcasePreviewAction }
   /** Start game. */
   | { readonly type: "start" }
   /** The card list's sort button. */

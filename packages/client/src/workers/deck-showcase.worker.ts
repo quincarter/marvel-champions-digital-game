@@ -1,11 +1,12 @@
 /**
- * Makes Deck check's Showcase picture off the main thread (#1443): loads the page's fonts, fetches and decodes every
- * scan the picture shows, paints it on an `OffscreenCanvas` (`art/deck-showcase-paint.ts`) and encodes it as a PNG.
- * The main thread only hands the file out. A worker that can't (no `OffscreenCanvas` 2D, no worker fonts) answers
+ * Makes Deck check's Showcase picture off the main thread (#1443, #1556): loads the page's fonts, fetches and decodes
+ * every scan the picture shows, paints it on an `OffscreenCanvas` (`art/deck-showcase-paint.ts`) and encodes it twice,
+ * a JPEG first (the preview and the saved file) and then a PNG (the clipboard), each sent as soon as it is made. The
+ * main thread only hands the files out. A worker that can't (no `OffscreenCanvas` 2D, no worker fonts) answers
  * `failed`, and `art/deck-showcase-client.ts` paints on the main thread instead.
  */
 import { paintShowcase, type ShowcaseContext, type ShowcaseImage } from "../art/deck-showcase-paint.js";
-import type { ShowcaseReply, ShowcaseRequest } from "../art/deck-showcase-client.js";
+import { SHOWCASE_JPEG_QUALITY, type ShowcaseReply, type ShowcaseRequest } from "../art/deck-showcase-client.js";
 import type { FontSource } from "../art/card-face-protocol.js";
 import { showcaseLayout, showcaseUrls } from "../view/deck-showcase-model.js";
 
@@ -45,27 +46,34 @@ async function decoded(url: string): Promise<ImageBitmap | null> {
   }
 }
 
+async function painted(request: ShowcaseRequest): Promise<OffscreenCanvas | null> {
+  const { spec, fonts } = request;
+  if (typeof OffscreenCanvas === "undefined") return null;
+  await loadFonts(fonts);
+  const layout = showcaseLayout(spec);
+  const canvas = new OffscreenCanvas(layout.pixelWidth, layout.pixelHeight);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const urls = showcaseUrls(spec);
+  const bitmaps = await Promise.all(urls.map(decoded));
+  const images = new Map<string, ShowcaseImage>();
+  urls.forEach((url, i) => {
+    const bitmap = bitmaps[i];
+    if (bitmap) images.set(url, bitmap);
+  });
+  paintShowcase(ctx as unknown as ShowcaseContext, spec, layout, images);
+  for (const bitmap of bitmaps) bitmap?.close();
+  return canvas;
+}
+
 worker.addEventListener("message", (event) => {
-  const { id, spec, fonts } = event.data;
-  void (async (): Promise<ShowcaseReply> => {
-    if (typeof OffscreenCanvas === "undefined") return { id, blob: null, failed: true };
-    await loadFonts(fonts);
-    const layout = showcaseLayout(spec);
-    const canvas = new OffscreenCanvas(layout.width, layout.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return { id, blob: null, failed: true };
-    const urls = showcaseUrls(spec);
-    const bitmaps = await Promise.all(urls.map(decoded));
-    const images = new Map<string, ShowcaseImage>();
-    urls.forEach((url, i) => {
-      const bitmap = bitmaps[i];
-      if (bitmap) images.set(url, bitmap);
-    });
-    paintShowcase(ctx as unknown as ShowcaseContext, spec, layout, images);
-    for (const bitmap of bitmaps) bitmap?.close();
-    return { id, blob: await canvas.convertToBlob({ type: "image/png" }) };
-  })().then(
-    (reply) => worker.postMessage(reply),
-    () => worker.postMessage({ id, blob: null, failed: true }),
-  );
+  const { id } = event.data;
+  void (async () => {
+    const canvas = await painted(event.data);
+    if (!canvas) return worker.postMessage({ id, kind: "failed" });
+    const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: SHOWCASE_JPEG_QUALITY });
+    worker.postMessage({ id, kind: "jpeg", blob: jpeg });
+    const png = await canvas.convertToBlob({ type: "image/png" }).catch(() => null);
+    worker.postMessage({ id, kind: "png", blob: png });
+  })().catch(() => worker.postMessage({ id, kind: "failed" }));
 });

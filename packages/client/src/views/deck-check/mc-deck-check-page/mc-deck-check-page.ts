@@ -21,6 +21,7 @@ import "../../../components/deck-check/mc-deck-group-tiles/mc-deck-group-tiles.j
 import "../../../components/deck-check/mc-deck-actions/mc-deck-actions.js";
 import "../../../components/deck-check/mc-deck-list-panel/mc-deck-list-panel.js";
 import "../../../components/deck-check/mc-deck-card-sections/mc-deck-card-sections.js";
+import "../../../components/deck-check/mc-showcase-preview/mc-showcase-preview.js";
 import { McDeckCheckPageStyles } from "./mc-deck-check-page.styles.js";
 import { DeckCheckResponsiveStyles } from "./responsive.styles.js";
 import type { DeckCheckPageModel, DeckCheckSize, DeckCheckTab } from "./mc-deck-check-page.types.js";
@@ -226,7 +227,8 @@ export class McDeckCheckPage extends DeckCheckElement {
               }}
             ></mc-tip-plate>`
           : nothing
-      }`;
+      }
+      ${model.preview ? html`<mc-showcase-preview .preview=${model.preview}></mc-showcase-preview>` : nothing}`;
   }
 }
 

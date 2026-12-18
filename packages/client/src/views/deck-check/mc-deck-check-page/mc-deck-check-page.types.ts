@@ -3,6 +3,7 @@ import type { DeckCheckTab } from "../../../components/deck-check/shared/deck-ch
 import type { DeckStatusBadgeTone } from "../../../components/deck-check/mc-deck-status-badge/mc-deck-status-badge.types.js";
 import type { AspectSegmentModel } from "../../../components/deck-check/mc-aspect-segment/mc-aspect-segment.types.js";
 import type { TypeFilterChip } from "../../../components/deck-check/mc-deck-type-filter/mc-deck-type-filter.types.js";
+import type { ShowcasePreviewModel } from "../../../components/deck-check/mc-showcase-preview/mc-showcase-preview.types.js";
 import type { DeckCardRowModel } from "../../../components/deck-check/mc-deck-card-row/mc-deck-card-row.types.js";
 import type {
   DeckCardGroupModel,
@@ -73,6 +74,8 @@ export interface DeckCheckPageModel {
     readonly startLabel: string;
     readonly startUnavailable: string;
   };
+  /** The Showcase preview (#1556) while it is open; null or absent when it is shut. */
+  readonly preview?: ShowcasePreviewModel | null;
   /** The deck's cards (wide always, narrow on the Cards tab). */
   readonly cards: {
     readonly faces: readonly DeckFaceGroupModel[];
