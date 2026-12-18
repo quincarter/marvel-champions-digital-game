@@ -3699,16 +3699,26 @@ function pushOptionChoosing(
 
 /**
  * The `ChoiceRef` of a `chooseOne` option: the card its `shows` selects, so a client can show it beside the option
- * (MC32 p. 12's CAPTIVE ally), or none.
+ * (MC32 p. 12's CAPTIVE ally), or none. A card ref counts as offered (`visibility.ts` lets the table read it), so a
+ * facedown card in a deck or dealt or boosting is never shown: naming it must not reveal it.
  */
 function optionShownRef(
   ctx: Ctx,
   option: Extract<EffectSpec, { kind: "chooseOne" }>["options"][number],
   context: EffectContext,
 ): ChoiceRef {
-  const shown = option.shows ? selectCards(ctx, option.shows, context)[0] : undefined;
+  const shown = option.shows
+    ? selectCards(ctx, option.shows, context).find((id) => !hiddenCard(ctx.state, id))
+    : undefined;
   return shown ? { kind: "card", instanceId: shown } : { kind: "none" };
 }
+
+const HIDING_ZONES = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck", "dealtEncounter", "boost"]);
+/** A facedown card in a zone that keeps its face from the table. */
+const hiddenCard = (state: GameState, id: InstanceId): boolean => {
+  const zone = locateCard(state, id);
+  return zone !== null && HIDING_ZONES.has(zone.kind) && getInstance(state, id)?.faceup !== true;
+};
 
 /**
  * "Choose two of the following (you may choose the same option twice)" (Double Time; docs/phase7-wave2.md §3.7): one
