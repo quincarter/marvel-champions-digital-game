@@ -97,6 +97,9 @@ test("the deck builder offers the Lost Traits printing and the deck saves it (#1
       await clickStop(page, "action:check", "DeckActionsSheet");
     }
     await waitForScene(page, "DeckCheck");
+    // A narrow screen lists the cards (and the identity's faces) on its Cards tab.
+    await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "Deck check is up");
+    if (await hasStop(page, "tab:cards", "DeckCheck")) await clickStop(page, "tab:cards", "DeckCheck");
     const faces = await waitFor(async () => {
       const groups = await page
         .locator(`#mc-ui [data-scene="DeckCheck"] mc-deck-card-sections`)
