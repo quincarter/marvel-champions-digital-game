@@ -5,11 +5,11 @@
  * so single player and offline play never load room code. `campaign/room-binding.ts` carries the bound run id to them
  * synchronously once this module is loaded.
  */
-import { activeAttemptGamesOf } from "../campaign/unfolded-game.js";
+import { activeAttemptGamesOf, unfoldedResultOf } from "../campaign/unfolded-game.js";
 import { issueTitleIn } from "../campaign/campaign-text.js";
 import { issueStoryFor } from "../campaign/story.js";
 import { onCampaignWritten } from "../campaign/campaign-writes.js";
-import { setCampaignCopyTooLarge, setRoomBoundRunId } from "../campaign/room-binding.js";
+import { setCampaignCopyTooLarge, setResultToRecord, setRoomBoundRunId } from "../campaign/room-binding.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
@@ -274,6 +274,28 @@ export function publishCampaignCopy(record: CampaignRecord): void {
   }
   // The lobby names the run's issue, heroes and mods: keep them current (a fold, a deck edit, a composed issue).
   reconciler.reconcile();
+  void refreshResultToRecord(record);
+}
+
+/** Counts the reads below, so a slow one never overwrites what a newer record said. */
+let resultReads = 0;
+
+/**
+ * Host only (issue #1568): whether the bound run's issue was already played to the end and waits to be folded (the table left
+ * Game over by Back to title, or the app closed there). The lobby then says so instead of naming that issue as the next one;
+ * Open the Briefing folds it (`scenes/campaign/unfolded-game-route.ts`). Read again with every record the room is sent, so a fold
+ * clears it.
+ */
+async function refreshResultToRecord(record: CampaignRecord): Promise<void> {
+  const read = ++resultReads;
+  let result: ReturnType<typeof unfoldedResultOf> = null;
+  try {
+    result = unfoldedResultOf(record, await appSession().store.listSaves());
+  } catch {
+    // The saves could not be read: say nothing rather than something wrong; the Briefing still folds the game.
+  }
+  if (read !== resultReads || viewOf(roomState()).boundRunId !== record.id) return;
+  setResultToRecord(result ? { runId: record.id, result } : null);
 }
 
 // ---- A campaign room changed hands (docs/host-migration.md 2.14) ------------------------------------------------------
@@ -623,6 +645,8 @@ async function hostCampaignRunInner(runId: string): Promise<HostCampaignResult> 
 /** Host only: the room plays no campaign again, with the seats and mods a plain host lobby has. */
 export function clearCampaignRun(): void {
   sender.cancel();
+  resultReads += 1;
+  setResultToRecord(null);
   setLobby({
     settings: { campaign: null, mods: [] },
     seats: seatSpecsOf(clampSeatCount(readHostSettings().seats ?? ROOM_SEATS_DEFAULT)),

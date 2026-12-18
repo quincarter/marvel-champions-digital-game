@@ -2035,6 +2035,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.modes.campaign.choose": "Elegir una campaña",
   "room.campaign.heading": "Campaña",
   "room.campaign.next": "Siguiente: {issue}",
+  "room.campaign.toRecord.win": "Ganado: {issue}. Abre el informe para anotar la victoria.",
+  "room.campaign.toRecord.loss": "Perdido: {issue}. Abre el informe para anotar el resultado.",
   "room.campaign.heroes": "Héroes: {heroes}",
   "room.campaign.holdingUp": "Esperando a {heroes} entre escenarios.",
   "room.seat.holdingUp": "Retrasa el paso entre escenarios",
@@ -2096,6 +2098,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.campaign.pick.none":
     "No tienes ninguna campaña en curso. Empieza una desde Campañas en la pantalla de título y vuelve.",
   "room.campaign.pick.choose": "Elegir",
+  "room.campaign.pick.toRecord.win": "Victoria sin anotar",
+  "room.campaign.pick.toRecord.loss": "Resultado sin anotar",
   "room.campaign.pick.current": "En esta sala",
   "room.campaign.pick.working": "Abriendo la campaña en la sala…",
   "room.campaign.fail.not-host": "Solo el anfitrión puede elegir una campaña.",

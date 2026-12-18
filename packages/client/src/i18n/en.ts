@@ -1999,6 +1999,8 @@ export const en = {
   "room.modes.campaign.choose": "Choose a run",
   "room.campaign.heading": "Campaign",
   "room.campaign.next": "Next: {issue}",
+  "room.campaign.toRecord.win": "Won: {issue}. Open the Briefing to record the win.",
+  "room.campaign.toRecord.loss": "Lost: {issue}. Open the Briefing to record the result.",
   "room.campaign.heroes": "Heroes: {heroes}",
   "room.campaign.holdingUp": "Waiting on {heroes} between scenarios.",
   "room.seat.holdingUp": "Holding up the between-scenarios step",
@@ -2058,6 +2060,8 @@ export const en = {
   "room.campaign.pick.none":
     "You have no campaign in progress. Start one from Campaigns on the title screen, then come back.",
   "room.campaign.pick.choose": "Choose",
+  "room.campaign.pick.toRecord.win": "Win not recorded yet",
+  "room.campaign.pick.toRecord.loss": "Result not recorded yet",
   "room.campaign.pick.current": "In this room",
   "room.campaign.pick.working": "Opening the run in the room…",
   "room.campaign.fail.not-host": "Only the host can choose a campaign run.",

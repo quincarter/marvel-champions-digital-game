@@ -12,7 +12,9 @@ import "@mc/ui";
 import "../views/room-mode/mc-room-run-picker/mc-room-run-picker.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import { onRoomState, roomState } from "../platform/room.js";
-import { campaignService } from "../session.js";
+import { unfoldedResultOf, type UnfoldedResult } from "../campaign/unfolded-game.js";
+import type { CampaignSummary } from "../engine/campaign-storage.js";
+import { appSession, campaignService } from "../session.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import type { CampaignBindFailure } from "../view/room-campaign-model.js";
 import { runPickRows } from "../view/room-campaign-model.js";
@@ -30,6 +32,25 @@ const heroName = (identityCardId: string): string => {
   const card = campaignCardsById().get(identityCardId);
   return card ? cardDisplayName(card) : identityCardId;
 };
+
+/**
+ * Each run's issue already played to the end whose result waits to be folded (issue #1568), so its row does not read as if that
+ * issue were still to play. A run that cannot be read is left out: the row then shows its position as before.
+ */
+async function resultsToRecord(summaries: readonly CampaignSummary[]): Promise<Map<string, UnfoldedResult>> {
+  const found = new Map<string, UnfoldedResult>();
+  const withAttempt = summaries.filter((summary) => summary.status === "active");
+  if (withAttempt.length === 0) return found;
+  const saves = await appSession().store.listSaves();
+  for (const summary of withAttempt) {
+    const record = await campaignService()
+      .load(summary.id)
+      .catch(() => null);
+    const result = record ? unfoldedResultOf(record, saves) : null;
+    if (result) found.set(summary.id, result);
+  }
+  return found;
+}
 
 export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
   #data: RoomRunPickerData = {};
@@ -73,7 +94,7 @@ export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
   async #read(): Promise<void> {
     try {
       const summaries = await campaignService().storage.list();
-      this.#runs = runPickRows(summaries, heroName);
+      this.#runs = runPickRows(summaries, heroName, undefined, await resultsToRecord(summaries));
     } catch {
       this.#runs = "error";
     }

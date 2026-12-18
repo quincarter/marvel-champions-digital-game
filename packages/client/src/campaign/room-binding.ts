@@ -35,6 +35,34 @@ export function onCampaignCopyTooLarge(listener: (tooLarge: boolean) => void): (
   return () => void tooLargeListeners.delete(listener);
 }
 
+/** The bound run's issue already played to the end whose result waits to be folded (issue #1568), on the host only. */
+export interface ResultToRecord {
+  readonly runId: string;
+  readonly result: "win" | "loss";
+}
+
+let toRecord: ResultToRecord | null = null;
+const toRecordListeners = new Set<() => void>();
+
+/**
+ * The host's bound run has a finished game the log has not folded yet (the table left Game over without Continue the
+ * campaign): its lobby says the result is waiting to be recorded, which Open the Briefing does, rather than naming the played
+ * issue as the next one. Null otherwise.
+ */
+export const resultToRecord = (): ResultToRecord | null => toRecord;
+
+export function setResultToRecord(next: ResultToRecord | null): void {
+  if (toRecord?.runId === next?.runId && toRecord?.result === next?.result) return;
+  toRecord = next;
+  for (const listener of [...toRecordListeners]) listener();
+}
+
+/** Calls `listener` whenever the result to record changes; returns the unsubscribe. */
+export function onResultToRecord(listener: () => void): () => void {
+  toRecordListeners.add(listener);
+  return () => void toRecordListeners.delete(listener);
+}
+
 let betweenStarter: BetweenHostStarter | null = null;
 
 /**

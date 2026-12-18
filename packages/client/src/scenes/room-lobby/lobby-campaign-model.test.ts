@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelCtx } from "./lobby-buttons.js";
-import { setCampaignCopyTooLarge } from "../../campaign/room-binding.js";
+import { setCampaignCopyTooLarge, setResultToRecord } from "../../campaign/room-binding.js";
 import { betweenHoldersOf, campaignBannerModel, seatHoldingUp } from "./lobby-campaign-model.js";
 
 const CAMPAIGN = { runId: "run-1", campaignId: "box", name: "Mutants", issue: "Rise", heroes: ["Storm", "Cyclops"] };
@@ -58,6 +58,25 @@ describe("the campaign banner", () => {
       setCampaignCopyTooLarge(false);
     }
     expect(campaignBannerModel(ctx({ host: true }))!.note).toBeNull();
+  });
+
+  it("tells the host the played issue's result waits to be recorded, instead of naming it as next (issue #1568)", () => {
+    setResultToRecord({ runId: "run-1", result: "win" });
+    try {
+      expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Won: Rise. Open the Briefing to record the win.");
+      // Only the host's device holds the finished game: a guest keeps the room's line.
+      expect(campaignBannerModel(ctx({ host: false }))!.issue).toBe("Next: Rise");
+      setResultToRecord({ runId: "run-1", result: "loss" });
+      expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe(
+        "Lost: Rise. Open the Briefing to record the result.",
+      );
+      // Another run's result says nothing about this one.
+      setResultToRecord({ runId: "other", result: "win" });
+      expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Next: Rise");
+    } finally {
+      setResultToRecord(null);
+    }
+    expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Next: Rise");
   });
 
   it("shows the finished line instead of the next issue for a finished run", () => {
