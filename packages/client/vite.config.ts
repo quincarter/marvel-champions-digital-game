@@ -8,6 +8,8 @@ import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
 import { BOOT_LINES } from "./src/ui/boot-lines.js";
+import { checkMediaChecksums, musicFolderHasTracks, strictMediaChecksums } from "./src/media-build-checks.js";
+import mediaManifest from "../../assets/manifest.json" with { type: "json" };
 
 /**
  * The engine runs in a module worker (PLAN.md Phase 4), so the worker format is
@@ -99,61 +101,79 @@ function bootLanguagesPlugin(langs: readonly string[]): Plugin {
   };
 }
 
-export default defineConfig(({ command, mode }) => ({
-  // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
-  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
-  // `vite preview` serves the same way) every one the dev server serves.
-  define: {
-    // The dev and test hooks (`src/build-info.d.ts`): on the dev server and in the e2e build, in no shipped build.
-    __MC_TEST_HOOKS__: JSON.stringify(command === "serve" || mode === E2E_MODE),
-    __BUILD_COMMIT__: JSON.stringify(buildCommit()),
-    __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
-    __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
-    __CARD_LANG__: JSON.stringify(cardLanguageOf()),
-    __CARD_LANGS__: JSON.stringify(carriedLanguages(command, mode).join(",")),
-  },
-  plugins: [
-    artCopyPlugin(),
-    cardArtPlugin(),
-    marvelcdbImportPlugin(),
-    releaseHistoryPlugin(),
-    e2eModulesPlugin(),
-    bootLanguagesPlugin(carriedLanguages(command, mode)),
-  ],
-  worker: { format: "es" },
-  optimizeDeps: {
-    // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,
-    // re-bundles them and reloads the page under the player (and under an e2e spec that just opened Settings).
-    // Listing them pre-bundles everything at start-up instead.
-    include: [
-      "@tauri-apps/plugin-http",
-      "fflate",
-      "uqr",
-      "phaser4-rex-plugins/plugins/utils/mask/MaskMethods.js",
-      "phaser4-rex-plugins/templates/ui/inputtext/InputText.js",
-      "phaser4-rex-plugins/templates/ui/textarea/TextArea.js",
-      "phaser4-rex-plugins/templates/ui/textareainput/TextAreaInput.js",
-    ],
-  },
-  build: {
-    target: "es2022",
-    ...(mode === E2E_MODE ? { outDir: "dist-e2e" } : {}),
-    // The app, and the chat's light pop-out page (`chat-popout.html`, opened beside the lobby on a desktop).
-    rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL("./index.html", import.meta.url)),
-        "chat-popout": fileURLToPath(new URL("./chat-popout.html", import.meta.url)),
-      },
+/** Whether this is a shipped build (not dev, not the e2e bundle). */
+function shippedBuild(command: string, mode: string): boolean {
+  return command === "build" && mode !== E2E_MODE;
+}
+
+export default defineConfig(({ command, mode }) => {
+  const shipped = shippedBuild(command, mode);
+  const cardsBundled = shipped && bundleMode() !== "none";
+  // An unbundled installer downloads its cards: a bundle with no checksum yet would be dropped silently. Other builds
+  // (the release checks, the perf build) only warn.
+  checkMediaChecksums(mediaManifest.bundles, strictMediaChecksums(shipped && !cardsBundled));
+  const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+  return {
+    // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
+    // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
+    // `vite preview` serves the same way) every one the dev server serves.
+    define: {
+      // The dev and test hooks (`src/build-info.d.ts`): on the dev server and in the e2e build, in no shipped build.
+      __MC_TEST_HOOKS__: JSON.stringify(command === "serve" || mode === E2E_MODE),
+      __BUILD_COMMIT__: JSON.stringify(buildCommit()),
+      __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
+      __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
+      __CARD_LANG__: JSON.stringify(cardLanguageOf()),
+      __CARD_LANGS__: JSON.stringify(carriedLanguages(command, mode).join(",")),
+      // `__MEDIA_BUNDLED__`: whether the installer carries the card pictures and music (a build copying card art into dist/),
+      // so the installed app has nothing to download. Dev and the e2e build count as unbundled, so the flow can be tried.
+      __MEDIA_BUNDLED__: JSON.stringify(cardsBundled),
+      // `__MUSIC_BUNDLED__`: whether the music/ folder was fetched, so the glob in audio/music-catalog.ts carries tracks.
+      __MUSIC_BUNDLED__: JSON.stringify(shipped && musicFolderHasTracks(repoRoot)),
     },
-    // Phaser is large and ships as one chunk; the warning adds nothing here.
-    chunkSizeWarningLimit: 2000,
-  },
-  server: {
-    host: true,
-    // Never watch the Tauri build tree: cargo rewrites executables under
-    // src-tauri/target while a desktop build runs, and a watch handle on one
-    // of them fails with EBUSY on Windows and takes the whole dev server down.
-    // Nor the e2e build's output (`pnpm build:e2e`), which a dev server beside it would otherwise reload on.
-    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**", "**/dist-e2e/**"] },
-  },
-}));
+    plugins: [
+      artCopyPlugin(),
+      cardArtPlugin(),
+      marvelcdbImportPlugin(),
+      releaseHistoryPlugin(),
+      e2eModulesPlugin(),
+      bootLanguagesPlugin(carriedLanguages(command, mode)),
+    ],
+    worker: { format: "es" },
+    optimizeDeps: {
+      // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,
+      // re-bundles them and reloads the page under the player (and under an e2e spec that just opened Settings).
+      // Listing them pre-bundles everything at start-up instead.
+      include: [
+        "@tauri-apps/plugin-http",
+        "fflate",
+        "uqr",
+        "phaser4-rex-plugins/plugins/utils/mask/MaskMethods.js",
+        "phaser4-rex-plugins/templates/ui/inputtext/InputText.js",
+        "phaser4-rex-plugins/templates/ui/textarea/TextArea.js",
+        "phaser4-rex-plugins/templates/ui/textareainput/TextAreaInput.js",
+      ],
+    },
+    build: {
+      target: "es2022",
+      ...(mode === E2E_MODE ? { outDir: "dist-e2e" } : {}),
+      // The app, and the chat's light pop-out page (`chat-popout.html`, opened beside the lobby on a desktop).
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          "chat-popout": fileURLToPath(new URL("./chat-popout.html", import.meta.url)),
+        },
+      },
+      // Phaser is large and ships as one chunk; the warning adds nothing here.
+      chunkSizeWarningLimit: 2000,
+    },
+    server: {
+      host: true,
+      // Never watch the Tauri build tree: cargo rewrites executables under
+      // src-tauri/target while a desktop build runs, and a watch handle on one
+      // of them fails with EBUSY on Windows and takes the whole dev server down.
+      // Nor the e2e build's output (`pnpm build:e2e`), which a dev server beside it would otherwise reload on.
+      watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**", "**/dist-e2e/**"] },
+    },
+  };
+});

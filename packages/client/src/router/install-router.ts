@@ -143,6 +143,8 @@ export function installRouting(
       ["mods", () => html`<mc-mod-store-route></mc-mod-store-route>`],
       ["stats", () => html`<mc-player-stats-route></mc-player-stats-route>`],
       ["extras", () => html`<mc-extras-route></mc-extras-route>`],
+      // Its element is defined when its scene's chunk loads (`scenes/media-setup.ts`), so the web build never carries it.
+      ["media-setup", () => html`<mc-media-setup-route></mc-media-setup-route>`],
       ["guide-play", () => html`<mc-how-to-play-route></mc-how-to-play-route>`],
       ["campaign", () => html`<mc-saga-route></mc-saga-route>`],
       ["campaign-roster", () => html`<mc-roster-route></mc-roster-route>`],

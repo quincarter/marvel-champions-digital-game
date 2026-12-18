@@ -1,12 +1,16 @@
 # A pull request's native builds, one per platform label (CONTRIBUTING.md, "Platform builds on a pull request"):
 #
 #   Windows  the Windows 11 installers (.msi, -setup.exe), as workflow artifacts (desktop-build.yml)
-#   MacOS    the macOS .dmg / .app for Apple silicon and Intel, as workflow artifacts (desktop-build.yml)
+#   MacOS    the macOS .dmg for Apple silicon only (Intel Macs test from a release), built by desktop-build.yml and put
+#            up as the pre-release `macos-preview-pr-<number>`, linked in a PR comment
 #   Linux    the Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment
 #   Android  the Android APK signed with the release key, as the pre-release `android-preview-pr-<number>`, linked in
 #            a PR comment
 #   iOS      the unsigned .ipa and a Simulator build, as the pre-release `ios-preview-pr-<number>`, linked in a PR
 #            comment (ios-build.yml)
+#
+# With the `Media downloads` label as well (#1486), the Android, Linux, macOS and iOS previews ship without card pictures and
+# music, so testers see the first-launch download flow. Add it before the platform label, as the labels are read then.
 #
 # A pull request with none of these labels builds none of them. The labels are read when the run starts, not from the
 # event, so re-running a run after adding a label picks the label up. Adding a label starts a run that builds only that
@@ -53,6 +57,9 @@ jobs:
       android: ${{ steps.pick.outputs.android }}
       ios: ${{ steps.pick.outputs.ios }}
       any: ${{ steps.pick.outputs.any }}
+      # The `Media downloads` label (#1486): the Android, Linux and iOS previews ship without their card pictures and
+      # music, so testers get the first-launch download flow the smaller installers will have.
+      media_preview: ${{ steps.pick.outputs.media_preview }}
     steps:
       - id: pick
         env:
@@ -93,6 +100,12 @@ jobs:
           fi
 
           if [ -n "$want" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qx "Media downloads" <<< "$labels"; then
+            echo "media_preview=true" >> "$GITHUB_OUTPUT"
+            echo "Media downloads: the previews ship without card pictures and music." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "media_preview=false" >> "$GITHUB_OUTPUT"
+          fi
           for platform in $platforms; do
             key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
             if [[ " $want " == *" $platform "* ]]; then
@@ -185,10 +198,158 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/desktop-build.yml
     with:
-      targets: macos-aarch64,macos-x64
+      # Apple silicon only (Quin, 2026-12-17): an Intel build doubles the macOS minutes for few testers.
+      targets: macos-aarch64
       skip-checks: true
       retention-days: 14
+      media-preview: ${{ needs.plan.outputs.media_preview == 'true' }}
     secrets: inherit
+
+  # The macOS build's .dmg as the pre-release `macos-preview-pr-<number>`, linked in a PR comment, so testers without a
+  # GitHub account can download it (a workflow artifact needs one). desktop-build.yml keeps no artifact from an older push.
+  macos-preview:
+    name: macOS preview
+    needs: [macos]
+    if: needs.macos.result == 'success' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-macos-preview
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+      # The link on the pull request's issue.
+      issues: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      TAG: macos-preview-pr-${{ github.event.pull_request.number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      # No checkout here, so gh is told the repository.
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: marvel-champions-macos-aarch64-en
+          path: built
+
+      - name: Publish the pre-release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          moved_on() {
+            current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha) || current=""
+            [ "$current" != "$HEAD_SHA" ]
+          }
+          if moved_on; then
+            echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7}; not publishing this build."
+            exit 0
+          fi
+          built=$(find built -maxdepth 1 -type f -name "*.dmg" 2> /dev/null | head -1)
+          if [ ! -f "$built" ]; then
+            echo "::notice::No .dmg for ${HEAD_SHA:0:7} (an older push's build keeps none); nothing to publish."
+            exit 0
+          fi
+          name="Marvel-Champions-PR${PR}-${HEAD_SHA:0:7}-macOS-AppleSilicon-arm64.dmg"
+          mv "$built" "$name"
+          gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          notes="A test build of #${PR} at ${HEAD_SHA:0:7} for Apple silicon Macs, not a release. Deleted when the pull request closes."
+          for target in "$HEAD_SHA" "$DEFAULT_BRANCH"; do
+            if gh release create "$TAG" "$name" --prerelease --target "$target" \
+              --title "macOS preview: PR #${PR}" --notes "$notes"; then
+              break
+            fi
+            if [ "$target" = "$DEFAULT_BRANCH" ]; then
+              exit 1
+            fi
+            echo "Couldn't tag ${HEAD_SHA:0:7}; tagging ${DEFAULT_BRANCH} instead."
+            gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          done
+          if moved_on; then
+            if gh release view "$TAG" --json assets --jq '.assets[].name' 2> /dev/null | grep -q -- "-${HEAD_SHA:0:7}-"; then
+              gh release delete "$TAG" --cleanup-tag --yes
+            fi
+            echo "::notice::PR #${PR} moved on to ${current:0:7} while ${HEAD_SHA:0:7} published; took it down."
+            exit 0
+          fi
+          state=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state --jq .state) || state=UNKNOWN
+          if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
+            echo "PR #${PR} closed while the preview built; deleting it."
+            gh release delete "$TAG" --cleanup-tag --yes
+            exit 0
+          fi
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "macOS preview: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment the .dmg link
+        if: steps.publish.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha) || current=""
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7}; not commenting this build."
+            exit 0
+          fi
+          marker="<!-- macos-preview -->"
+          body="$marker
+          **macOS preview .dmg (Apple silicon):** $URL (built from ${HEAD_SHA:0:7}; if macOS says it is damaged or can't be opened, run \`xattr -cr \"/Applications/Marvel Champions.app\"\` in Terminal after copying it to Applications)"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
+
+      # The same link on the issue the pull request works on (Closes, Fixes, Resolves or Part of #N in its description, or
+      # GitHub's closing references), so testers following the issue find it: one comment per pull request, kept current.
+      - name: Comment the .dmg link on the issue
+        if: steps.publish.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha) || current=""
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7}; not commenting this build."
+            exit 0
+          fi
+          owner=${GITHUB_REPOSITORY%/*}
+          name=${GITHUB_REPOSITORY#*/}
+          linked=$(gh api graphql -F owner="$owner" -F name="$name" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) { body closingIssuesReferences(first: 10) { nodes { number } } }
+              }
+            }' --jq '.data.repository.pullRequest | ([.closingIssuesReferences.nodes[].number] +
+              [(.body // "") | scan("(?i)(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of)\\s+#([0-9]+)")[] | tonumber])
+              | unique | .[]') || linked=""
+          if [ -z "$linked" ]; then
+            echo "No issue linked from PR #${PR}; nothing to comment."
+            exit 0
+          fi
+          marker="<!-- macos-preview-pr-${PR} -->"
+          body="$marker
+          **macOS preview of #${PR} (Apple silicon):** $URL (built from ${HEAD_SHA:0:7}; if macOS says it is damaged or can't be opened, run \`xattr -cr \"/Applications/Marvel Champions.app\"\` in Terminal after copying it to Applications)"
+          for issue in $linked; do
+            # Only an issue, not a pull request named the same way.
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue" --jq 'has("pull_request")')" = "true" ]; then
+              continue
+            fi
+            id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" --paginate \
+              --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+            else
+              gh api "repos/$GITHUB_REPOSITORY/issues/$issue/comments" -f body="$body" > /dev/null
+            fi
+            echo "Linked the macOS preview on #${issue}."
+          done
 
   # An APK of the pull request for testers on Android (#328), next to the Netlify preview. Signed with the release key so
   # it installs over the released app and keeps its saves. It goes up as the pre-release `android-preview-pr-<number>`,
@@ -229,7 +390,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
 
       # The release key only (release-on-merge.yml's Setup Keystore): an APK signed with any other key won't install
       # over the player's app.
@@ -269,6 +430,8 @@ jobs:
           VITE_SYNC_URL: >-
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          MC_CARD_ART: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ needs.plan.outputs.media_preview == 'true' && '1' || '' }}
         run: pnpm android:build
 
       - name: Publish the pre-release
@@ -393,7 +556,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site
         env:
@@ -409,6 +572,8 @@ jobs:
           VITE_SYNC_URL: >-
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          MC_CARD_ART: ${{ needs.plan.outputs.media_preview == 'true' && 'none' || 'pool' }}
+          MC_MEDIA_PREVIEW: ${{ needs.plan.outputs.media_preview == 'true' && '1' || '' }}
         run: pnpm tauri build --bundles appimage
 
       - name: Publish the pre-release
@@ -504,4 +669,6 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/ios-build.yml
+    with:
+      media_preview: ${{ needs.plan.outputs.media_preview == 'true' }}
     secrets: inherit

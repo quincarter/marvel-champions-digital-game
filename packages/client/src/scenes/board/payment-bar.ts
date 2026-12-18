@@ -2,6 +2,7 @@
  * The payment bar that sits over the hand while a card is being paid for.
  */
 
+import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
@@ -55,7 +56,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
       .text(
         count.x,
         count.y + count.height / 2,
-        `PAYING ${payment.paid} / ${payment.requiredLabel}`,
+        t("board.bar.paying", { paid: payment.paid, required: payment.requiredLabel }),
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -84,7 +85,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     );
     addBarButton(ctx, {
       kind: active ? "primary" : "secondary",
-      label: active ? `Using ${option.label}` : `Use ${option.label}`,
+      label: t(active ? "board.bar.using" : "board.bar.use", { option: option.label }),
       type: typeRole.label,
       rect: at(chip),
       onClick: () => controller.toggleCostReduction(option),
@@ -103,7 +104,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
         type: typeRole.label,
         rect: lessRect,
         enabled: picker.value > picker.min,
-        reason: `X is at least ${picker.min}`,
+        reason: t("board.bar.xMin", { min: picker.min }),
         onClick: () => controller.stepX(-1),
       }),
       new McButton(scene, {
@@ -112,7 +113,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
         type: typeRole.label,
         rect: moreRect,
         enabled: picker.value < picker.max,
-        reason: `You cannot pay for more than X = ${picker.max}`,
+        reason: t("board.bar.xMax", { max: picker.max }),
         onClick: () => controller.stepX(1),
       }),
     );
@@ -132,7 +133,8 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), moreRect);
   }
 
-  const outstanding = payment.outstanding.length > 0 ? ` Still needs ${payment.outstanding.join(", ")}.` : "";
+  const outstanding =
+    payment.outstanding.length > 0 ? ` ${t("board.bar.stillNeeds", { what: payment.outstanding.join(", ") })}` : "";
   // The price note comes before the instruction: a denominator that isn't the number printed on the card is
   // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
   const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
@@ -144,7 +146,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   const helped = payment.helperLines.map((line) => ` ${line}.`).join("");
   // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
   const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
-  const prose = `${payment.headline}.${note}${search} Tap cards to spend.${outstanding}${counters}`;
+  const prose = `${payment.headline}.${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
   words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
   if (layout.over && payment.overpaidNote) words(layout.over, `${payment.overpaidNote}.`, 1);
   if (layout.lock && payment.lockedNote) words(layout.lock, `${payment.lockedNote}.`, 2);
@@ -157,7 +159,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     ctx,
     {
       kind: "secondary",
-      label: payment.payLabel ?? "Pay",
+      label: payment.payLabel ?? t("choice.pay"),
       type: typeRole.label,
       rect: payRect,
       enabled: payment.payReady,
@@ -169,7 +171,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   const cancelRect = at(layout.cancel);
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: cancelRect,
     onClick: () => controller.cancel(),

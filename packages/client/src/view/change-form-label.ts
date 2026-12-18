@@ -1,4 +1,5 @@
 import type { Form } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 
 /**
  * The action bar's changeForm button label when only one destination form is
@@ -19,8 +20,8 @@ import type { Form } from "@mc/engine";
  */
 export function changeFormLabel(myForm: Form, stacked: boolean): string {
   const toAlterEgo = myForm === "hero";
-  if (!stacked) return toAlterEgo ? "Flip to alter-ego" : "Flip to hero";
-  return toAlterEgo ? "Flip A-E" : "Flip Hero";
+  if (!stacked) return t(toAlterEgo ? "board.form.toAlterEgo" : "board.form.toHero");
+  return t(toAlterEgo ? "board.form.toAlterEgoShort" : "board.form.toHeroShort");
 }
 
 /**
@@ -29,6 +30,6 @@ export function changeFormLabel(myForm: Form, stacked: boolean): string {
  * quarter-width cell and truncated to "CHANG… ×2" (wave 7 QA, Angel at 390).
  */
 export function changeFormButtonLabel(formCount: number, myForm: Form, stacked: boolean): string {
-  if (formCount > 1) return stacked ? "Form" : "Change form";
+  if (formCount > 1) return t(stacked ? "board.form.changeShort" : "board.form.change");
   return changeFormLabel(myForm, stacked);
 }

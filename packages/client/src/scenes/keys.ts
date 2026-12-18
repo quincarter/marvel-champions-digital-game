@@ -50,6 +50,8 @@ export const SCENES = {
   campaignBetween: "CampaignBetween",
   /** Extras (`scenes/extras.ts`): the comics, artwork, hero and villain files and the soundtrack, opened by play. */
   extras: "Extras",
+  /** The installed app's first-launch media flow (`scenes/media-setup.ts`): language, what to download, the splash. */
+  mediaSetup: "MediaSetup",
   /** Every achievement, the player's rank and lifetime points (`scenes/trophy-room.ts`), reached from Title and Extras. */
   trophyRoom: "TrophyRoom",
   playerStats: "PlayerStats",

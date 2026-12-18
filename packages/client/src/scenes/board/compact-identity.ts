@@ -12,6 +12,7 @@ import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
+import { drawStatusClearFlash } from "./character-panel.js";
 
 export function drawCompactIdentity(
   ctx: BoardDrawContext,
@@ -81,5 +82,7 @@ export function drawCompactIdentity(
     }
     g.lineStyle(2, surface.ink.hex, ink.body).strokeRect(bar.x, bar.y, bar.width, bar.height);
   }
+  // This row shows no status pips, so a status card leaving the hero is seen as the row's flash (and the beat).
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
 }

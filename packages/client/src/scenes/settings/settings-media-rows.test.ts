@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DownloadSummary } from "../../view/media-download-model.js";
+import type { SettingsItem } from "./settings-items.js";
+import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
+import { mediaRow, refetchCardsAfterRemoval } from "./settings-media-rows.js";
+
+const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
+const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
+const IDLE: DownloadSummary = {
+  totalBytes: 0,
+  doneBytes: 0,
+  fraction: 1,
+  current: null,
+  failed: [],
+  blockingDone: true,
+  finished: true,
+};
+
+function fakeStore(over: {
+  summary?: Partial<DownloadSummary>;
+  running?: boolean;
+  metered?: boolean;
+  installed?: string[];
+}) {
+  const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
+  const installed = new Set(over.installed ?? []);
+  const store = {
+    available: true,
+    packs: PACKS,
+    mediaState: { get: () => ({ freeBytes: 50e9, metered: over.metered === true, installed: [] }) },
+    summary: { get: () => ({ ...IDLE, ...over.summary }) },
+    running: { get: () => over.running === true },
+    removing: { get: () => false },
+    plan: { get: () => [] },
+    installedNames: { get: () => installed },
+    speed: { get: () => null },
+    secondsLeft: { get: () => null },
+    start: async (...args: unknown[]) => void calls.start.push(args),
+    cancel: async () => void (calls.cancel += 1),
+    remove: async () => {},
+  };
+  return { store: store as never, calls };
+}
+
+const NO_DOOR = { canOpenMediaSetup: () => false, openMediaSetup: vi.fn() };
+
+function rowOf(over: Parameters<typeof fakeStore>[0], doors: unknown = NO_DOOR) {
+  const { store, calls } = fakeStore(over);
+  const items = new Map<string, SettingsItem>();
+  mediaRow({ redraw: vi.fn(), doors } as never, items as never, store);
+  const item = items.get("media")!;
+  if (item.row.kind !== "media") throw new Error("not a media row");
+  return { item, media: item.row.media, calls };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("the Settings media row", () => {
+  it("is hidden when the build carries both its cards and its music", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    vi.stubGlobal("__CARD_LANGS__", "en");
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn(), doors: NO_DOOR } as never, items as never, fakeStore({}).store);
+    expect(items.has("media")).toBe(false);
+  });
+
+  it("lists only the parts the build does not carry", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__CARD_LANGS__", "en");
+    expect(rowOf({}).media.parts.map((p) => p.id)).toEqual(["music"]);
+    vi.stubGlobal("__MEDIA_BUNDLED__", false);
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    const ids = rowOf({}).media.parts.map((p) => p.id);
+    expect(ids).toContain("cards");
+    expect(ids).not.toContain("music");
+  });
+
+  it("is not there without a store (the web)", () => {
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn(), doors: NO_DOOR } as never, items as never, null);
+    expect(items.size).toBe(0);
+  });
+
+  it("offers Download per missing part, and presses start that part", () => {
+    const { item, media, calls } = rowOf({});
+    expect(media.parts.map((p) => p.id)).toContain("music");
+    expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
+    expect(media.parts.find((p) => p.id === "music")?.waitWifi).toBeNull();
+    item.press!["media:music:download"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+    expect(item.press!["media:music:wifi"]).toBeUndefined();
+  });
+
+  it("sends Download on mobile data as the player's choice to use it", () => {
+    const { item, calls } = rowOf({ metered: true });
+    item.press!["media:music:download"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false }]);
+  });
+
+  it("records a part downloaded or removed in Settings in the setup record", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], removed: ["music"] }));
+    rowOf({}).item.press!["media:music:download"]!();
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("asks on mobile data: a Wait for Wi-Fi choice beside Download that starts Wi-Fi only", () => {
+    const { item, media, calls } = rowOf({ metered: true });
+    expect(media.notice).toContain("mobile data");
+    expect(media.parts.find((p) => p.id === "music")?.waitWifi?.disabled).toBe(false);
+    item.press!["media:music:wifi"]!();
+    expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+  });
+
+  it("offers Run first launch again only from Title, and a press rewinds the record and opens the flow", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    expect(rowOf({}).media.restart).toBeNull();
+    expect(rowOf({}, { canOpenMediaSetup: () => false, openMediaSetup: vi.fn() }).media.restart).toBeNull();
+    // Like the door: prepare, then (accepted) leave the record rewritten.
+    const doors = {
+      canOpenMediaSetup: () => true,
+      openMediaSetup: vi.fn(async (prepare: () => void) => void prepare()),
+    };
+    const { item, media } = rowOf({}, doors);
+    expect(media.restart).toMatchObject({ label: "Run first launch again", disabled: false });
+    item.press!["media:restart"]!();
+    expect(readMediaSetup()).toMatchObject({ finished: false, parts: [], whySeen: false });
+    expect(doors.openMediaSetup).toHaveBeenCalledTimes(1);
+    // A refused hand-over undoes it: the player is the finished one they were.
+    const refused = {
+      canOpenMediaSetup: () => true,
+      openMediaSetup: vi.fn(async (prepare: () => void, undo: () => void) => (prepare(), undo())),
+    };
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    rowOf({}, refused).item.press!["media:restart"]!();
+    expect(readMediaSetup()).toMatchObject({ finished: true, parts: ["cards", "music"] });
+  });
+
+  it("holds Run first launch again while a download runs", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true }));
+    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    const { item, media } = rowOf({ running: true, summary: { finished: false, fraction: 0.5 } }, doors);
+    expect(media.restart).toMatchObject({ disabled: true });
+    expect(media.restart?.reason).toContain("download");
+    item.press!["media:restart"]!();
+    expect(doors.openMediaSetup).not.toHaveBeenCalled();
+    expect(readMediaSetup().finished).toBe(true);
+  });
+
+  it("holds Run first launch again while a removal runs, and says so", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true }));
+    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    const { store } = fakeStore({});
+    (store as never as { removing: { get: () => boolean } }).removing = { get: () => true };
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn(), doors } as never, items as never, store);
+    const item = items.get("media")!;
+    if (item.row.kind !== "media") throw new Error("not a media row");
+    expect(item.row.media.restart).toMatchObject({ disabled: true });
+    expect(item.row.media.restart?.reason).toContain("removal");
+    item.press!["media:restart"]!();
+    expect(doors.openMediaSetup).not.toHaveBeenCalled();
+  });
+
+  it("shows the bar and Cancel while it runs, and Cancel presses the store", () => {
+    const { item, media, calls } = rowOf({
+      running: true,
+      summary: { finished: false, totalBytes: 10, doneBytes: 5, fraction: 0.5 },
+    });
+    expect(media.progress?.fraction).toBe(0.5);
+    expect(media.parts.every((p) => p.download?.disabled !== false)).toBe(true);
+    item.press!["media:cancel"]!();
+    expect(calls.cancel).toBe(1);
+  });
+
+  it("words a cancel as stopped, a metered stop as waiting, and anything else as a failure", () => {
+    const stop = (error: string) => rowOf({ summary: { failed: [{ name: "card-art-core", error }] } }).media.notice;
+    expect(stop("cancelled")).toContain("stopped");
+    expect(stop("metered")).toContain("Wi-Fi");
+    expect(stop("network")).toContain("Check your connection");
+  });
+
+  it("fetches a Spanish player's fill-in over Wi-Fi once the English set it stood in for is removed", async () => {
+    const packs = [
+      pack("card-art-es", "assets/card-art-locales/es/cards"),
+      pack("card-art-es-fill", "assets/card-art"),
+      pack("card-art-core", "assets/card-art/bundles/cards"),
+    ];
+    const start = vi.fn(async () => {});
+    const storeWith = (installed: string[]) =>
+      ({ packs, installedNames: { get: () => new Set(installed) }, start }) as never;
+    await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es");
+    expect(start).not.toHaveBeenCalled();
+    await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es");
+    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true });
+  });
+});

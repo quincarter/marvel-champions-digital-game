@@ -53,7 +53,7 @@
 
 import type { AbilityId } from "@mc/content";
 import { en } from "../i18n/en.js";
-import { t, tPlural, type MessageKey } from "../i18n/translate.js";
+import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
 import type {
   ChoiceList,
   ChoiceOption,
@@ -177,12 +177,12 @@ export function instructionHeaderName(instruction: SetupInstructionSource): stri
 }
 
 /** Who pays a delegable part of a cost (`DelegableCostPart`), by part. */
-const COST_PART_TITLES: Readonly<Record<string, string>> = {
-  damageSelf: "Who takes the cost's damage?",
-  indirectDamage: "Who takes the cost's indirect damage?",
-  discardFromDeck: "Who discards from their deck?",
-  discardRandomFromHand: "Who discards at random?",
-  dealEncounterCards: "Who is dealt the encounter cards?",
+const COST_PART_TITLES: Readonly<Record<string, MessageKey>> = {
+  damageSelf: "choice.title.costPart.damageSelf",
+  indirectDamage: "choice.title.costPart.indirectDamage",
+  discardFromDeck: "choice.title.costPart.discardFromDeck",
+  discardRandomFromHand: "choice.title.costPart.discardRandomFromHand",
+  dealEncounterCards: "choice.title.costPart.dealEncounterCards",
 };
 
 /**
@@ -233,25 +233,29 @@ export function setupOptionQuestionFor(
 export function costCardsPromptTitleOf(mode: string | undefined, damageAmount?: number): string {
   if (mode === "damage") {
     return damageAmount === undefined
-      ? "Choose a character to take damage"
-      : `Choose a character to take ${damageAmount} damage`;
+      ? t("choice.title.costDamage")
+      : t("choice.title.costDamageN", { amount: damageAmount });
   }
-  const verbs: Record<string, string> = {
-    exhaust: "Choose a card to exhaust",
-    ready: "Choose a card to ready",
-    return: "Choose a card to return to hand",
-    discard: "Choose a card to discard",
-    status: "Choose the status cards to discard",
+  const verbs: Record<string, MessageKey> = {
+    exhaust: "choice.title.costExhaust",
+    ready: "choice.title.costReady",
+    return: "choice.title.costReturn",
+    discard: "choice.title.costDiscard",
+    status: "choice.title.costStatus",
     // "Remove all flame counters from X enemies →" (`chooseTargets`, #1172): the cards the cost names.
-    choose: "Choose cards for this cost",
+    choose: "choice.title.costChoose",
     // The cards in hand a "discard N cards from your hand" cost of an interrupt or response is paid with.
-    discardFromHand: "Choose cards to discard from hand",
+    discardFromHand: "choice.title.costDiscardFromHand",
   };
-  return (mode && verbs[mode]) ?? "Choose a card for this cost";
+  return t((mode && verbs[mode]) || "choice.title.costCard");
 }
 
 /** `StatusName` as `AbilityCost.divide`'s own printed noun: "stun"/"confuse"/"tough" cards. */
-const STATUS_NOUN: Record<string, string> = { stunned: "stun", confused: "confuse", tough: "tough" };
+const STATUS_NOUN: Record<string, MessageKey> = {
+  stunned: "choice.statusNoun.stunned",
+  confused: "choice.statusNoun.confused",
+  tough: "choice.statusNoun.tough",
+};
 
 /**
  * The overlay title for a `divide` prompt (`EffectSpec divide`, docs/phase7-wave2.md §3.7): "Divide 2 damage among
@@ -264,13 +268,12 @@ function dividePromptTitleOf(
   amount: number,
   maxTargets: number | undefined,
 ): string {
-  if (what === "damage" || what === "threat") return `Divide ${amount} ${what}`;
-  if (what === "heal") return `Heal ${amount} damage`;
-  const noun = STATUS_NOUN[what] ?? what;
-  const cards = `${noun} card${amount === 1 ? "" : "s"}`;
-  return maxTargets === undefined
-    ? `Divide ${amount} ${cards}`
-    : `Divide ${amount} ${cards} among up to ${maxTargets} enemies`;
+  if (what === "damage") return t("choice.title.divideDamage", { amount });
+  if (what === "threat") return t("choice.title.divideThreat", { amount });
+  if (what === "heal") return t("choice.title.healDamage", { amount });
+  const nounKey = STATUS_NOUN[what];
+  const base = tPlural("choice.title.divideCards", amount, { noun: nounKey ? t(nounKey) : what });
+  return maxTargets === undefined ? base : t("choice.title.divideAmong", { base, max: maxTargets });
 }
 
 /**
@@ -289,13 +292,13 @@ export function spendResourcesTitleOf(
     (requirement.mental ?? 0) +
     (requirement.energy ?? 0) +
     (requirement.wild ?? 0);
-  if (total <= 0) return required ? "Spend resources" : "Spend resources?";
-  const noun = total === 1 ? "resource" : "resources";
+  if (total <= 0) return t(required ? "choice.title.spendResourcesNow" : "choice.title.spendResourcesAsk");
   // A payment nobody may skip is not a question (`playFromHand.mustPay`).
-  if (required) return `Spend ${total} ${noun}`;
-  if (distinctTypes === undefined || distinctTypes <= 1) return `Spend ${total} ${noun}?`;
-  if (distinctTypes >= total) return `Spend ${total} different ${noun}?`;
-  return `Spend ${total} ${noun}, at least ${distinctTypes} different?`;
+  if (required) return tPlural("choice.title.spend", total);
+  if (distinctTypes === undefined || distinctTypes <= 1) return tPlural("choice.title.spendAsk", total);
+  // `distinctTypes` above 1 needs at least two resources, so these two are always plural.
+  if (distinctTypes >= total) return t("choice.title.spendDifferent", { count: total });
+  return t("choice.title.spendAtLeastDifferent", { count: total, distinct: distinctTypes });
 }
 
 /** "Payment short. Spend 1 more resource?" (#1235): a resource ability's own cost failed and the payment is short. */
@@ -356,33 +359,35 @@ export function damagePoolLeft(
 
 /** "Mission damage pool, 3 left: choose a target" / "...: deal how much?"; "N left" is left out when the pool is unreadable. */
 export function damagePoolTitleOf(step: "target" | "amount", left: number | null): string {
-  const pool = left === null ? "Mission damage pool" : `Mission damage pool, ${left} left`;
-  return `${pool}: ${step === "target" ? "choose a target" : "deal how much?"}`;
+  const pool = left === null ? t("choice.title.damagePool") : t("choice.title.damagePoolLeft", { left });
+  return t(step === "target" ? "choice.title.damagePoolTarget" : "choice.title.damagePoolAmount", { pool });
 }
 
 /** "Pair the cards with characters" (`pairCards`, wave 8 §3.36): the pairing model is `view/pair-cards-model.ts`. */
-export const PAIR_CARDS_TITLE = "Pair the cards with characters";
+export const pairCardsTitle = (): string => t("choice.title.pairCards");
 
 /** "Choose who attacks", "Choose who thwarts", "Choose who attacks or thwarts" (`chooseBasicPower`, wave 8 §3.64). */
 export function basicPowerTitleOf(powers: readonly ("attack" | "thwart")[]): string {
   const hasAttack = powers.includes("attack");
   const hasThwart = powers.includes("thwart");
-  if (hasAttack && hasThwart) return "Choose who attacks or thwarts";
-  return hasThwart ? "Choose who thwarts" : "Choose who attacks";
+  if (hasAttack && hasThwart) return t("choice.title.whoAttacksOrThwarts");
+  return t(hasThwart ? "choice.title.whoThwarts" : "choice.title.whoAttacks");
 }
 
 /** The target half of a card-instructed basic power (`chooseBasicPowerTarget`). */
 export const basicPowerTargetTitleOf = (power: "attack" | "thwart", mayDivide?: boolean): string => {
-  const base = power === "thwart" ? "Choose a scheme to thwart" : "Choose an enemy to attack";
-  return mayDivide ? `${base}, or several to divide` : base;
+  const base = t(power === "thwart" ? "choice.title.schemeToThwart" : "choice.title.enemyToAttack");
+  return mayDivide ? t("choice.title.orSeveralToDivide", { base }) : base;
 };
 
 /** "Which resources paid?" (`choosePaidResources`, wave 8 row 79): the sets differ to a card reading the payment. */
-export const CHOOSE_PAID_RESOURCES_TITLE = "Which resources paid?";
+export const choosePaidResourcesTitle = (): string => t("choice.title.paidResources");
 
 /** "Choose what your wild counts as" (`declareWildTypes`, wave 8 §3.62): one declaration for each wild paid. */
 export const declareWildTypesTitleOf = (wilds: number): string =>
-  wilds === 1 ? "Choose what your wild counts as" : `Choose what your ${numberWord(wilds)} wilds count as`;
+  wilds === 1
+    ? t("choice.title.wildCountsAs")
+    : t("choice.title.wildsCountAs", { count: languageNow() === "en" ? numberWord(wilds) : String(wilds) });
 
 /**
  * The size of a "discard up to N cards from the top of your deck" cost (`AbilityCost.discardFromDeck` with `choose`,
@@ -396,7 +401,7 @@ export function isDeckDiscardSize(state: GameState | undefined, choice: Pick<Pen
 }
 
 /** What a `chooseFromList` prompt asks for, by its list (docs/phase7-wave7.md §3.33). */
-const CHOICE_LIST_TITLES: Record<ChoiceList, string> = { cardType: "Choose a card type" };
+const CHOICE_LIST_TITLES: Record<ChoiceList, MessageKey> = { cardType: "choice.title.cardType" };
 
 /**
  * "Where does Colossus go?" for the engine's effect-path destination question (`EffectSpec playFromHand` while a
@@ -412,16 +417,16 @@ export function playDestinationTitleOf(
     return null;
   }
   const ref = options[0]!.ref;
-  if (state && ref.kind === "card") return `Where does ${cardName(state, ref.instanceId)} go?`;
+  if (state && ref.kind === "card") return t("choice.title.whereDoes", { name: cardName(state, ref.instanceId) });
   // Without the state to read the card from, the label says it: "Play <name> to your area".
   const named = /^Play (.+) to (?:your area|the .+)$/.exec(options[0]!.label);
-  return named ? `Where does ${named[1]} go?` : "Where does it go?";
+  return named ? t("choice.title.whereDoes", { name: named[1]! }) : t("choice.title.whereDoesIt");
 }
 
 /** The end-of-phase prompt for a Forced Action that is still owed: nothing else can be done until one is used. */
-export const FORCED_ACTION_TITLE = "Forced Action: you must use one";
-/** A target pick that moves the active counter (Breakout stage 1B, Buddy System). */
-export const CHOOSE_ACTIVE_VILLAIN_TITLE = "Choose the new active villain";
+export const forcedActionTitle = (): string => t("choice.title.forcedAction");
+/** A target pick that moves the active counter (Breakout stage 1B, Buddy System): "Choose the new active villain". */
+export const chooseActiveVillainTitle = (): string => t("choice.title.chooseActiveVillain");
 
 /**
  * The one player who controls every card `options` offers, when that is not `chooser`; null when an option is not a
@@ -463,13 +468,13 @@ export function promptTitleOf(
   // ("Discard at least 2 (hand size 5)"; the sheet's count line adds that more may go).
   if (kind === "discardDownToHandSize" && counts) {
     return counts.minSelections > 0
-      ? `Discard at least ${counts.minSelections} (hand size ${prompt.handSize})`
-      : "Discard any cards?";
+      ? t("choice.title.discardAtLeast", { count: counts.minSelections, handSize: prompt.handSize })
+      : t("choice.title.discardAny");
   }
   if (kind === "orderCards") {
-    if (prompt.to === "playerDeckTop") return "Put the top of your deck back in order";
-    if (prompt.to === "playerDeckBottom") return "Put the bottom of your deck back in order";
-    return prompt.to === "encounterDeckBottom" ? "Put the bottom pile back in order" : "Put the top pile back in order";
+    if (prompt.to === "playerDeckTop") return t("choice.title.orderDeckTop");
+    if (prompt.to === "playerDeckBottom") return t("choice.title.orderDeckBottom");
+    return t(prompt.to === "encounterDeckBottom" ? "choice.title.orderPileBottom" : "choice.title.orderPileTop");
   }
   if (kind === "chooseCostCards") {
     // "Each hero discards N cards from hand →" (#1218): the engine asks each paying player in turn, so name whose it is.
@@ -484,10 +489,12 @@ export function promptTitleOf(
   }
   if (kind === "divide") {
     const base = dividePromptTitleOf(prompt.what, prompt.amount, prompt.maxTargets);
-    return prompt.eachAtLeast === undefined ? base : `${base}, at least ${prompt.eachAtLeast} each`;
+    return prompt.eachAtLeast === undefined
+      ? base
+      : t("choice.title.divideEachAtLeast", { base, count: prompt.eachAtLeast });
   }
-  if (kind === "choosePaidResources") return CHOOSE_PAID_RESOURCES_TITLE;
-  if (kind === "pairCards") return PAIR_CARDS_TITLE;
+  if (kind === "choosePaidResources") return choosePaidResourcesTitle();
+  if (kind === "pairCards") return pairCardsTitle();
   if (kind === "chooseTarget" && prompt.slot === DAMAGE_POOL_SLOT) {
     return damagePoolTitleOf("target", counts ? damagePoolLeft(state, counts) : null);
   }
@@ -495,14 +502,13 @@ export function promptTitleOf(
     const left = counts ? damagePoolLeft(state, counts) : null;
     if (left !== null) return damagePoolTitleOf("amount", left);
     if (counts && isDeckDiscardSize(state, { frameId: counts.frameId ?? null })) {
-      const noun = prompt.max === 1 ? "card" : "cards";
       return prompt.min <= 1
-        ? `Discard up to ${prompt.max} ${noun} from your deck`
-        : `Discard ${prompt.min} to ${prompt.max} cards from your deck`;
+        ? tPlural("choice.title.deckDiscardUpTo", prompt.max)
+        : t("choice.title.deckDiscardRange", { min: prompt.min, max: prompt.max });
     }
     return prompt.min === prompt.max
-      ? `Choose a number: ${prompt.min}`
-      : `Choose a number from ${prompt.min} to ${prompt.max}`;
+      ? t("choice.title.numberExact", { n: prompt.min })
+      : t("choice.title.numberRange", { min: prompt.min, max: prompt.max });
   }
   if (kind === "spendResources") {
     if (prompt.shortfall) return shortfallTitleOf(prompt.requirement);
@@ -511,7 +517,7 @@ export function promptTitleOf(
       : spendResourcesTitleOf(prompt.requirement, prompt.distinctTypes, prompt.required === true);
   }
   // The player phase cannot end until one of these Forced Actions is used (RRG 1.8 "Action", p. 6; `forcedAction`).
-  if (kind === "chooseOption" && prompt.forcedAction) return FORCED_ACTION_TITLE;
+  if (kind === "chooseOption" && prompt.forcedAction) return forcedActionTitle();
   if (kind === "chooseOption" && counts?.options) {
     const destination = playDestinationTitleOf(state, counts.options);
     if (destination) return destination;
@@ -519,31 +525,35 @@ export function promptTitleOf(
   if (kind === "chooseBasicPower") return basicPowerTitleOf(prompt.powers);
   if (kind === "chooseBasicPowerTarget") return basicPowerTargetTitleOf(prompt.power, prompt.mayDivide === true);
   if (kind === "declareWildTypes") return declareWildTypesTitleOf(prompt.wilds);
-  if (kind === "chooseFromList") return CHOICE_LIST_TITLES[prompt.list];
+  if (kind === "chooseFromList") return t(CHOICE_LIST_TITLES[prompt.list]);
   // docs/phase7-wave7.md §3.83: a fact from outside the game, reported by the asked player.
   if (kind === "reportFact") {
-    return prompt.fact === "minutesAway" ? "On a break" : "Did you talk this phase?";
+    return t(prompt.fact === "minutesAway" ? "choice.title.onBreak" : "choice.title.talkedThisPhase");
   }
   // A part of a cost any player may help pay, asked by `EffectSpec useActionAbility` (`CostSelection.paidBy`).
   if (kind === "choosePlayer" && prompt.slot.startsWith("costPart.")) {
-    return COST_PART_TITLES[prompt.slot.slice("costPart.".length)] ?? "Who pays this cost?";
+    return t(COST_PART_TITLES[prompt.slot.slice("costPart.".length)] ?? "choice.title.whoPays");
   }
   // An any-player-control card an effect puts into play (RRG 1.8 pp. 32-33): name the card being placed.
   if (kind === "choosePlayer" && prompt.cardInstanceId !== undefined && state) {
-    return `Who controls ${cardName(state, prompt.cardInstanceId)}?`;
+    return t("choice.title.whoControls", { name: cardName(state, prompt.cardInstanceId) });
   }
-  if (kind === "discardRestricted") return `Discard to ${numberWord(prompt.limit)} restricted cards`;
+  if (kind === "discardRestricted") {
+    const limit = languageNow() === "en" ? numberWord(prompt.limit) : String(prompt.limit);
+    return t("choice.title.discardRestricted", { limit });
+  }
   // A constant's "the minion with the lowest SCH" with several tied: which one gets it (engine `ranked-picks.ts`).
   if (kind === "chooseRankedTie") {
     const { order, stat } = prompt.ranked;
     // "The minion with the most remaining hit points" (#1223).
     const value =
       stat === "remainingHp"
-        ? `${order === "highest" ? "most" : "fewest"} remaining hit points`
-        : `${order} ${stat.toUpperCase()}`;
+        ? t(order === "highest" ? "choice.rank.mostHp" : "choice.rank.fewestHp")
+        : t(order === "highest" ? "choice.rank.highest" : "choice.rank.lowest", { stat: statWord(stat) });
     // A per-player ranking names the player whose engaged cards are tied.
-    const among = prompt.group !== undefined && state ? ` engaged with ${seatFormName(state, prompt.group)}` : "";
-    return `Tied for the ${value}${among}: choose one`;
+    return prompt.group !== undefined && state
+      ? t("choice.title.rankedTieAmong", { value, who: seatFormName(state, prompt.group) })
+      : t("choice.title.rankedTie", { value });
   }
   // A pick the card itself words, so its role is clear ("Move a counter FROM which ...?", issue #911).
   // A card's own question: a message key the app translates, else text shown as it is (a mod pack's own wording).
@@ -557,40 +567,41 @@ export function promptTitleOf(
     }
     return Object.hasOwn(en, prompt.title) ? t(prompt.title as MessageKey) : prompt.title;
   }
-  if (kind === "divideEvenlyRemainder") return "Place the leftover damage";
-  const titles: Record<string, string> = {
-    declareDefender: "Declare a defender",
-    discardDownToHandSize: "Discard to hand size",
-    mulligan: "Mulligan",
-    chooseMinionToActivate: "Choose a minion to activate",
-    orderEnemies: "Order the enemies",
-    orderPlayers: "Order the players",
-    chooseBottomCards: "Choose which cards go to the bottom",
-    orderTriggers: "Order these effects",
+  if (kind === "divideEvenlyRemainder") return t("choice.title.divideEvenlyRemainder");
+  const titles: Record<string, MessageKey> = {
+    declareDefender: "choice.title.declareDefender",
+    discardDownToHandSize: "choice.title.discardDownToHandSize",
+    mulligan: "choice.title.mulligan",
+    chooseMinionToActivate: "choice.title.chooseMinionToActivate",
+    orderEnemies: "choice.title.orderEnemies",
+    orderPlayers: "choice.title.orderPlayers",
+    chooseBottomCards: "choice.title.chooseBottomCards",
+    orderTriggers: "choice.title.orderTriggers",
     // A revealed minion with both Quickstrike and Teamwork: the first player picks which resolves first.
-    orderKeywords: "Choose which keyword resolves first",
+    orderKeywords: "choice.title.orderKeywords",
     // The quickstrikes and teamworks of the minions an "each time" loop put into play (ruling 38): the first player orders them.
-    orderLoopKeywords: "Order the keywords",
+    orderLoopKeywords: "choice.title.orderLoopKeywords",
     // Incite, printed When Revealed and surge share a timing (FFG ruling, Sep 22, 2026): the first player orders them.
-    orderWhenRevealed: "Order the When Revealed abilities",
-    chooseTriggers: "Trigger an ability?",
-    chooseTarget: "Choose a target",
-    chooseAttachmentTarget: "Choose a host",
-    chooseCards: "Choose cards",
-    lookAt: "Look at these cards",
+    orderWhenRevealed: "choice.title.orderWhenRevealed",
+    chooseTriggers: "choice.title.chooseTriggers",
+    chooseTarget: "choice.title.chooseTarget",
+    chooseAttachmentTarget: "choice.title.chooseAttachmentTarget",
+    chooseCards: "choice.title.chooseCards",
+    lookAt: "choice.title.lookAt",
     // docs/phase7-wave7.md §3.81: the options are cards outside the game (`ChoiceRef cardDefinition`).
-    searchCollection: "Search your collection",
-    chooseOption: "Choose one",
-    choosePlayer: "Choose a player",
-    orderSpecials: "Order these abilities",
-    payForCard: "Pay for this card?",
-    payForAbility: "Pay for this ability?",
-    spendResources: "Spend resources?",
-    discardOverAllyLimit: "Discard to your ally limit",
-    discardOverPlayerSideSchemeLimit: "Discard to the player side scheme limit",
-    assignIndirectDamage: "Divide this damage",
+    searchCollection: "choice.title.searchCollection",
+    chooseOption: "choice.title.chooseOption",
+    choosePlayer: "choice.title.choosePlayer",
+    orderSpecials: "choice.title.orderSpecials",
+    payForCard: "choice.title.payForCard",
+    payForAbility: "choice.title.payForAbility",
+    spendResources: "choice.title.spendResources",
+    discardOverAllyLimit: "choice.title.discardOverAllyLimit",
+    discardOverPlayerSideSchemeLimit: "choice.title.discardOverPlayerSideSchemeLimit",
+    assignIndirectDamage: "choice.title.assignIndirectDamage",
   };
-  return titles[kind] ?? "Choose";
+  const title = titles[kind];
+  return t(title ?? "choice.title.generic");
 }
 
 /**
@@ -614,7 +625,7 @@ export function choiceHeaderText(
 ): string {
   // The options are the cards that owe the action: the title says so, with no one card named as the asker.
   if (choice.prompt.kind === "chooseOption" && choice.prompt.forcedAction) return genericTitleIn;
-  const genericTitle = choosesActiveVillain(state, choice, deps) ? CHOOSE_ACTIVE_VILLAIN_TITLE : genericTitleIn;
+  const genericTitle = choosesActiveVillain(state, choice, deps) ? chooseActiveVillainTitle() : genericTitleIn;
   const source = choiceSourceOf(state, choice);
   const instruction = source ? null : choiceInstructionOf(state, choice);
   let named: string;
@@ -651,7 +662,7 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
   for (const option of choice.options) {
     // A hidden-hand pick (`facedown: true`): the options name an owner, never a card.
     if (option.ref.kind === "facedownCard") {
-      const here = `${seatFormName(state, option.ref.ownerId)}'s hand`;
+      const here = t("choice.deck.hand", { name: seatFormName(state, option.ref.ownerId) });
       if (found !== null && found !== here) return null;
       found = here;
       continue;
@@ -659,9 +670,12 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
     if (option.ref.kind !== "card") return null;
     const zone = locateCard(state, option.ref.instanceId);
     let here: string | null = null;
-    if (zone?.kind === "encounterDeck") here = "the encounter deck";
+    if (zone?.kind === "encounterDeck") here = t("choice.deck.encounter");
     else if (zone?.kind === "deck") {
-      here = zone.playerId === choice.playerId ? "your deck" : `${seatFormName(state, zone.playerId)}'s deck`;
+      here =
+        zone.playerId === choice.playerId
+          ? t("choice.deck.yours")
+          : t("choice.deck.theirs", { name: seatFormName(state, zone.playerId) });
     }
     if (here === null || (found !== null && found !== here)) return null;
     found = here;
@@ -670,7 +684,7 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
 }
 
 /** `orderLoopKeywords`' subtitle: why the first player is ordering keywords at all. */
-export const LOOP_KEYWORDS_SUBTITLE = "These minions entered play together: pick the order";
+export const loopKeywordsSubtitle = (): string => t("choice.subtitle.loopKeywords");
 
 /**
  * The sheet's header as two lines. A card pick out of a deck is titled by what the player is doing ("Choose cards from
@@ -687,7 +701,7 @@ export function choiceHeaderOf(
   // Minions an "each time" loop put into play (ruling 38): their keywords wait for the loop, and the player is asked
   // for an order they may not expect, so the subtitle says why.
   if (choice.prompt.kind === "orderLoopKeywords") {
-    return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: LOOP_KEYWORDS_SUBTITLE };
+    return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: loopKeywordsSubtitle() };
   }
   const deck = pickedFromDeck(state, choice);
   if (deck === null) return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: null };
@@ -700,7 +714,7 @@ export function choiceHeaderOf(
     : instruction
       ? instructionHeaderName(instruction)
       : null;
-  return { title: `Choose cards from ${deck}`, subtitle };
+  return { title: t("choice.title.chooseFromDeck", { deck }), subtitle };
 }
 
 /** The card whose art the choice sheet should thumbnail beside the header — `choiceSourceOf`'s own instance, when there is one. */
@@ -747,4 +761,10 @@ export function choosesActiveVillain(state: GameState, choice: PendingChoice, de
     ? [source.abilityId]
     : activeAbilityRefs(state, source.instanceId, deps).map((ref) => ref.id);
   return abilityIds.some((id) => setsActiveVillainFrom(deps.abilities[id], prompt.slot));
+}
+
+/** A stat's short label in the app's language ("SCH", Spanish "PLA"), or the stat upper-cased when it has none. */
+function statWord(stat: string): string {
+  const key = `cardIcons.stat.${stat}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : stat.toUpperCase();
 }

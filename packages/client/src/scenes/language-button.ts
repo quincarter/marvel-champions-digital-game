@@ -4,8 +4,8 @@
  * than a flag, because a flag names a country and not a language. It shows the language the card art is drawn in now
  * (`artLanguageNow`), so it follows a change made in Settings too.
  *
- * A tap opens `scenes/language-popup.ts`: the list to pick from on the web, the "Other languages" note on a native
- * install, which carries one language only. A second tap closes it again.
+ * A tap opens `scenes/language-popup.ts`: the list to pick from on the web, the "Other languages" note on an install that
+ * carries one language and cannot download more. A second tap closes it again.
  *
  * Like the music and Report buttons it runs for the whole session from Boot as chrome and follows the slot every
  * frame. It paints nothing and takes no press itself: it places the button, anchors the pop-up to it and publishes
@@ -20,7 +20,6 @@ import { musicSlots, setShownLanguageButton } from "../ui/music-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import type { Rect } from "../view/layout.js";
 import { languageCodeOf, languagePopupMode, languageSlotBeside } from "../view/language-button.js";
-import { isNativeShell } from "../platform/platform.js";
 import { chromeDrawnByDom } from "../ui/dom-chrome.js";
 import { SCENES } from "./keys.js";
 
@@ -104,7 +103,7 @@ export class LanguageButtonScene extends Phaser.Scene {
     const rect = this.#rect;
     if (!rect) return;
     overlays.toggleLanguage({
-      mode: languagePopupMode(availableCardLanguages().length, isNativeShell(), forcedInfo()),
+      mode: languagePopupMode(availableCardLanguages().length, forcedInfo()),
       anchor: rect,
       focused,
     });

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import type { MediaPackRequest } from "../platform/native-media.js";
+import { mediaSettingsParts, roomShort, stripBox, stripKind } from "./media-settings-model.js";
+
+const pack = (name: string, dir: string, size = 100e6): MediaPackRequest => ({
+  name,
+  dir,
+  size,
+  url: `https://example.test/${name}`,
+  sha256: name,
+});
+
+const PACKS = [
+  pack("card-art-core", "assets/card-art/core"),
+  pack("card-art-es", "assets/card-art-locales/es"),
+  pack("music-a", "music/a", 50e6),
+];
+
+describe("mediaSettingsParts", () => {
+  it("lists the cards and the music for English", () => {
+    const parts = mediaSettingsParts(PACKS, "en", new Set(["card-art-core"]));
+    expect(parts.map((p) => [p.part, p.state])).toEqual([
+      ["cards", "installed"],
+      ["music", "missing"],
+    ]);
+    expect(parts[1]!.missingBytes).toBe(50e6);
+  });
+
+  it("adds the English cards beside Spanish and keeps the language's own cards in use", () => {
+    const parts = mediaSettingsParts(PACKS, "es", new Set(), new Set(["card-art-es"]));
+    expect(parts.map((p) => p.part)).toEqual(["cards", "keepEnglish", "music"]);
+    expect(parts[0]).toMatchObject({ inUse: true, downloading: true, packs: ["card-art-es"] });
+    expect(parts[1]).toMatchObject({ inUse: false, downloading: false, packs: ["card-art-core"] });
+  });
+
+  it("lists another language's installed cards as a row to remove, never the language in use", () => {
+    const parts = mediaSettingsParts(PACKS, "en", new Set(["card-art-core", "card-art-es"]));
+    expect(parts.map((p) => p.part)).toEqual(["cards", "music", "otherCards"]);
+    expect(parts[2]).toMatchObject({ language: "es", installedPacks: ["card-art-es"], inUse: false });
+    // Beside Spanish, the English cards are the "keep English" part already, so no second row for them.
+    expect(mediaSettingsParts(PACKS, "es", new Set(["card-art-core", "card-art-es"])).map((p) => p.part)).toEqual([
+      "cards",
+      "keepEnglish",
+      "music",
+    ]);
+    // Nothing installed for another language: no row.
+    expect(mediaSettingsParts(PACKS, "en", new Set(["card-art-core"])).map((p) => p.part)).toEqual(["cards", "music"]);
+  });
+
+  it("calls a part with some packs installed partial", () => {
+    const two = [...PACKS, pack("card-art-more", "assets/card-art/more")];
+    const parts = mediaSettingsParts(two, "en", new Set(["card-art-core"]));
+    expect(parts[0]).toMatchObject({ state: "partial", missingBytes: 100e6 });
+  });
+});
+
+describe("the strip's words", () => {
+  it("names music once the cards are in, and the pack in hand when known", () => {
+    expect(stripKind({ current: null, blockingDone: false })).toBe("cards");
+    expect(stripKind({ current: null, blockingDone: true })).toBe("music");
+    expect(stripKind({ current: "music-a", blockingDone: false })).toBe("music");
+    expect(stripBox("card-art-core")).toBe("core");
+    expect(stripBox("card-art-es")).toBeNull();
+    expect(stripBox(null)).toBeNull();
+  });
+});
+
+describe("roomShort", () => {
+  it("needs about twice the download, and a free space of 0 is short", () => {
+    expect(roomShort(100, 250)).toBe(false);
+    expect(roomShort(100, 150)).toBe(true);
+    expect(roomShort(100, 0)).toBe(true);
+  });
+});
+
+describe("a Spanish player who kept the whole English set", () => {
+  it("shows the Spanish cards complete without the English fill-in the English set carries", () => {
+    const packs = [
+      pack("card-art-core", "assets/card-art/bundles/core"),
+      pack("card-art-es", "assets/card-art-locales/es/bundles/cards"),
+      pack("card-art-es-fill", "assets/card-art/bundles/cards"),
+    ];
+    const parts = mediaSettingsParts(packs, "es", new Set(["card-art-core", "card-art-es"]));
+    const cards = parts.find((p) => p.part === "cards")!;
+    expect(cards.state).toBe("installed");
+    expect(cards.packs).toEqual(["card-art-es"]);
+    expect(cards.bytes).toBe(packs[1]!.size);
+    // Without the English set, the fill-in is part of the Spanish cards.
+    expect(mediaSettingsParts(packs, "es", new Set(["card-art-es"])).find((p) => p.part === "cards")!.state).toBe(
+      "partial",
+    );
+  });
+});

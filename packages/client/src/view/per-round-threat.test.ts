@@ -1,6 +1,7 @@
 /** "+N per round" on a main scheme (issue #765): the engine's step-one threat, and sources that add up to it. */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { stepOneThreatOf, type GameState, type InstanceId } from "@mc/engine";
 import { cardId } from "@mc/content";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -121,5 +122,21 @@ describe("perRoundThreatOf (#765)", () => {
     expect(perRoundLabel({ total: -1, sources: ["Stage −2", "1 acceleration token +1"] })).toBe("−1 per round");
     expect(perRoundLabel({ total: 0, sources: [] })).toBe("+0 per round");
     expect(perRoundHoverLine({ total: -1, sources: ["Stage −2"] })).toBe("−1 per round: Stage −2");
+  });
+});
+
+describe("per round threat in Spanish (#1579)", () => {
+  afterEach(useEnglish);
+
+  test("the label and the main scheme's subtitle read in Spanish", async () => {
+    const { state, store } = await rhinoGame();
+    useSpanish();
+    expect(perRoundLabel({ total: -1, sources: [] })).toBe("−1 por ronda");
+    const withTokens: GameState = { ...state, mainScheme: { ...state.mainScheme, accelerationTokens: 2 } };
+    const perRound = perRoundThreatOf(withTokens, POOL_DEPS, state.mainScheme.instanceId)!;
+    expect(perRound.sources).toContain("2 fichas de Aceleración +2");
+    const model = boardModel(withTokens, store.state.perspectiveId!, POOL_DEPS);
+    expect(model.mainScheme.subtitle).toMatch(/^Plan principal \d/);
+    expect(model.mainScheme.subtitle).toContain(`+${perRound.total} por ronda`);
   });
 });

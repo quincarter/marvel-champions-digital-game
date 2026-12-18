@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The desktop and Android apps get their first-launch download screens (language, what to download, progress), a download strip and a Settings section for downloaded media; they turn on once the installers ship without media (#1486).'
+time: 2026-12-17T11:45:53.7641536-05:00

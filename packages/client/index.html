@@ -272,7 +272,8 @@
       */
       #mc-outlet {
         position: fixed;
-        top: env(safe-area-inset-top, 0px);
+        /* The installed app's download strip (#1486) reserves its height above the page while media downloads. */
+        top: calc(env(safe-area-inset-top, 0px) + var(--mc-media-strip-reserve, 0px));
         right: env(safe-area-inset-right, 0px);
         bottom: env(safe-area-inset-bottom, 0px);
         left: env(safe-area-inset-left, 0px);

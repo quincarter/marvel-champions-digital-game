@@ -14,7 +14,7 @@ import { SessionStore } from "../store/session-store.js";
 import { abilityLabelOf } from "./ability-label.js";
 import { attackBarName, attackRefusalWording } from "./attack-bar.js";
 import { characterPanel } from "./board-model.js";
-import { promptTitleOf, FORCED_ACTION_TITLE } from "./choice-source.js";
+import { promptTitleOf, forcedActionTitle } from "./choice-source.js";
 import { describeCost } from "./cost-choice-model.js";
 import { FORCED_ACTION_CODE, isForcedAbility, owedForcedActions, withForcedActions } from "./forced-actions.js";
 import { highlights } from "./highlights.js";
@@ -112,7 +112,7 @@ describe("a Forced Action owed on the board", () => {
   }, 120_000);
 
   test("the end-of-phase prompt reads as 'you must use one'", () => {
-    expect(promptTitleOf({ kind: "chooseOption", forcedAction: true }, POOL_DEPS, undefined)).toBe(FORCED_ACTION_TITLE);
+    expect(promptTitleOf({ kind: "chooseOption", forcedAction: true }, POOL_DEPS, undefined)).toBe(forcedActionTitle());
     expect(promptTitleOf({ kind: "chooseOption" }, POOL_DEPS, undefined)).toBe("Choose one");
   });
 });

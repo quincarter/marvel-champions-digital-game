@@ -127,6 +127,11 @@ export interface StatusGhostState extends StatusStampState {
   readonly status: StatusName;
 }
 
+/** A card's flash in a status's hue as that status card leaves it. */
+export interface StatusClearFlashState extends StatusStampState {
+  readonly status: StatusName;
+}
+
 /** A card-shaped panel's exhaust turn in progress. */
 export interface ExhaustMotionState {
   readonly direction: ExhaustDirection;
@@ -241,6 +246,8 @@ export class BoardMotion {
   #hpTicks = new Map<InstanceId, { readonly tick: HpTick; readonly startedAt: number }>();
   /** A defeat border flash in progress, by card. */
   #defeatFlashes = new Map<InstanceId, number>();
+  /** Cards that just lost a status card, by when and which (the last one this batch wins the hue). */
+  #statusClearFlashes = new Map<InstanceId, { readonly status: StatusName; readonly startedAt: number }>();
   /** A threat meter counting tween in progress, by scheme. */
   #threatTicks = new Map<InstanceId, { readonly tick: ThreatTick; readonly startedAt: number }>();
 
@@ -329,6 +336,7 @@ export class BoardMotion {
     this.#exhaustMotions.clear();
     this.#hpTicks.clear();
     this.#defeatFlashes.clear();
+    this.#statusClearFlashes.clear();
     this.#threatTicks.clear();
   }
 
@@ -648,6 +656,7 @@ export class BoardMotion {
         ...list.filter((entry) => entry.status !== ghost.status),
         { status: ghost.status, startedAt: now },
       ]);
+      this.#statusClearFlashes.set(ghost.instanceId, { status: ghost.status, startedAt: now });
     }
 
     for (const exhaust of exhaustMotionsFrom(events))
@@ -677,13 +686,30 @@ export class BoardMotion {
     const list = this.#statusGhosts.get(instanceId);
     if (!list || list.length === 0) return [];
     const now = this.#scene.time.now;
-    const live = list.filter((ghost) => now - ghost.startedAt < motion.statusStampMs);
+    const live = list.filter((ghost) => now - ghost.startedAt < motion.statusClearMs);
     if (live.length !== list.length) this.#statusGhosts.set(instanceId, live);
     return live.map((ghost) => ({
       status: ghost.status,
-      progress: clampedProgress(now - ghost.startedAt, motion.statusStampMs),
-      remainingMs: motion.statusStampMs - (now - ghost.startedAt),
+      progress: clampedProgress(now - ghost.startedAt, motion.statusClearMs),
+      remainingMs: motion.statusClearMs - (now - ghost.startedAt),
     }));
+  }
+
+  /** The card's flash in the hue of a status card it just lost, if still running. */
+  statusClearFlash(instanceId: InstanceId): StatusClearFlashState | null {
+    if (appSession().settings.reducedMotion) return null;
+    const entry = this.#statusClearFlashes.get(instanceId);
+    if (!entry) return null;
+    const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed >= motion.statusClearMs) {
+      this.#statusClearFlashes.delete(instanceId);
+      return null;
+    }
+    return {
+      status: entry.status,
+      progress: clampedProgress(elapsed, motion.statusClearMs),
+      remainingMs: motion.statusClearMs - elapsed,
+    };
   }
 
   /** A card-shaped panel's exhaust turn in progress, if any. */

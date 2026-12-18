@@ -204,10 +204,13 @@ A pull request builds the native apps only for the platform labels it carries. W
 | Label     | What it builds                                                                                |
 | --------- | --------------------------------------------------------------------------------------------- |
 | `Windows` | The Windows 11 installers (`.msi`, `-setup.exe`), as workflow artifacts (`desktop-build.yml`) |
-| `MacOS`   | The macOS `.dmg` and `.app` for Apple silicon and Intel, as workflow artifacts                |
+| `MacOS`   | The macOS `.dmg` for Apple silicon only, as the pre-release `macos-preview-pr-<number>`       |
 | `Linux`   | The Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment    |
 | `Android` | The Android APK signed with the release key, as the pre-release `android-preview-pr-<number>` |
 | `iOS`     | The unsigned `.ipa` and a Simulator build, as the pre-release `ios-preview-pr-<number>`       |
+
+With the `Media downloads` label as well (add it first), the Android, Linux, macOS and iOS previews ship without card pictures
+and music, so testers get the first-launch download flow (#1486). A media bundle not uploaded yet only warns there.
 
 - Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
   that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS
@@ -223,7 +226,7 @@ A pull request builds the native apps only for the platform labels it carries. W
   again after the pre-release goes up, it checks that the pull request's head is still the commit it built. The pre-releases are deleted when the
   pull request closes (`android-preview-cleanup.yml`).
 - A fork's pull request gets no secrets or write token: its Android and Linux builds skip, its iOS build keeps a
-  workflow artifact only, and its macOS build is unsigned.
+  workflow artifact only, and its macOS build is unsigned and kept as a workflow artifact only.
 
 ## The save-transfer Worker
 
@@ -424,6 +427,11 @@ A new release is tagged with the bundle's name and the start of its checksum; ol
 old commit still fetches the media it was built with. A scan whose pack prefix no bundle lists is reported by
 `assets:pack`; add the prefix to its cycle's bundle (or a new bundle) in the manifest. Each bundle must stay under
 GitHub's 2 GiB limit per asset.
+
+`card-art-es-fill` is a derived bundle (`missingFrom` in the manifest): the English scans of the cards the Spanish
+set lacks, which the installed app downloads beside `card-art-es` instead of every English bundle. It is never fetched
+into a checkout. `assets:pack` packs it again whenever it packs an English or Spanish card bundle, from those bundles
+as released (fetched or just packed), and uploads it only when its files or their bytes changed.
 
 The QA and design screenshots in `artifacts/` never ship. They are the `artifacts` archive bundle, fetched only by
 name: `pnpm assets:fetch artifacts`.

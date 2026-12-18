@@ -23,6 +23,9 @@ import {
 import { loadDotenv } from "./lib/env.mjs";
 import { pnpm, run } from "./lib/run.mjs";
 
+// The client build this script makes ships as an installer: vite.config.ts then insists every media bundle has a checksum.
+process.env.MC_INSTALLER = "1";
+
 const repoRoot = path.resolve(clientDir, "..", "..");
 loadDotenv(repoRoot);
 

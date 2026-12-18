@@ -675,6 +675,7 @@ export type { DefenseWindowAhead, PlannedDefense } from "./defense-windows.js";
 export { damagePreventionAhead, defenseWindowsAhead, plannedDefender } from "./defense-windows.js";
 /** The facedown boost cards a friendly character holds for its next basic power (ruling Sep 10, 2026 R3 (A)). */
 export { heldBoostCardsOf } from "./resolve/villainous.js";
+export { labelStatusesCancelling } from "./resolve/ability.js";
 
 export type { ActiveModifier, ModifiedStat } from "./modifiers.js";
 export { boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";

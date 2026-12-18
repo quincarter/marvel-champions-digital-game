@@ -66,6 +66,7 @@ import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from 
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
+import { statusCancelWarningOf } from "../../view/status-cancel-warning.js";
 import { smallHandSizeConfirmOf } from "../../view/hand-size-note.js";
 import {
   advanceInPlayCostChoice,
@@ -90,7 +91,7 @@ import { activeSeat } from "../../platform/seat-play.js";
 import { bindUndo } from "../../view/undo-binding.js";
 import { seatOfPlayerIn } from "../../live/room-state.js";
 import { seatContext, seatNoRewind } from "../../view/seat-context.js";
-import { t } from "../../i18n/translate.js";
+import { t, type MessageKey } from "../../i18n/translate.js";
 import {
   undoOf,
   undoStepsOf,
@@ -362,7 +363,7 @@ function sourceOf(state: GameState, action: LegalAction): TargetingSource {
     };
   }
   const instanceId = "instanceId" in ref ? ref.instanceId : action.targets[0]!;
-  return { label: "Choose a target", name: cardName(state, instanceId), instanceId };
+  return { label: t("choice.title.chooseTarget"), name: cardName(state, instanceId), instanceId };
 }
 
 /** " 2", or the assault wording (" 2 · ATK 3 vs assault"): the number the "who attacks?" picker showed. */
@@ -1108,7 +1109,7 @@ export class BoardController {
     }
     const ref = entry.action;
     const who = game && "instanceId" in ref ? cardName(game, ref.instanceId) : null;
-    const prompt = who && action ? `Choose a target for ${who}'s ${action}` : `Choose a target to ${action ?? "act"}`;
+    const prompt = targetPromptFor(who, action);
     this.#selection = { kind: "targeting", action: entry, prompt };
     this.#host.redraw();
   }
@@ -1691,7 +1692,7 @@ export class BoardController {
       this.#selection = {
         kind: "targeting",
         action: entry,
-        prompt: game && picksForCost ? playAimPrompt(game, gameDeps(), entry) : `Choose a target for ${name}`,
+        prompt: game && picksForCost ? playAimPrompt(game, gameDeps(), entry) : t("board.aim.forCard", { name }),
       };
       this.#host.redraw();
       return;
@@ -2811,6 +2812,20 @@ export class BoardController {
     const { game } = appSession().store.state;
     const host = this.#host;
     if (!game || !host.confirmExhaust) return null;
+    const ask = host.confirmExhaust.bind(host);
+    // A stunned or confused character's labelled play is cancelled whole (#1589; RRG 1.8 "Labeled Ability", p. 26):
+    // that outweighs the warnings below, which are about what the play would still do. A guide step stays out of it.
+    const status = host.guideStepActive?.() ? null : statusCancelWarningOf(game, gameDeps(), command);
+    if (status)
+      return new Promise((resolve) => {
+        ask(
+          status.title,
+          status.sentence,
+          t("confirm.statusCancelAnyway"),
+          () => resolve(true),
+          () => resolve(false),
+        );
+      });
     const exhaust = exhaustBeforeDefenseOf(game, gameDeps(), command);
     // RRG 1.8 Guard p.21 (blocks attacks on villains only); Initiating Abilities p.24 step 2 (a valid target must exist
     // before paying); the target is picked after paying (step 6; ruling #175, May 10, 2024).
@@ -2820,7 +2835,6 @@ export class BoardController {
     if (guard) this.#guardWarned.add(guard.guardInstanceId);
     const warning = exhaust ?? guard;
     if (!warning) return null;
-    const ask = host.confirmExhaust.bind(host);
     return new Promise((resolve) => {
       ask(
         exhaust ? t("confirm.exhaustHeroTitle", { hero: exhaust.heroName }) : t("confirm.guardAttackTitle"),
@@ -2855,4 +2869,30 @@ export class BoardController {
     const kind = BASIC_TO_KIND[action];
     return this.#legalEntries().find((entry) => entry.action.kind === kind);
   }
+}
+
+/** The verb in "Choose a target for Spider-Man's recover", for the basic powers other than attack and thwart. */
+const AIM_VERBS: Readonly<Record<Exclude<BasicAction, "attack" | "thwart">, MessageKey>> = {
+  recover: "board.aimVerb.recover",
+  changeForm: "board.aimVerb.changeForm",
+  endTurn: "board.aimVerb.endTurn",
+};
+
+/** "Choose a target to attack" and the rest, when no card names who acts. */
+const AIM_TO: Readonly<Record<BasicAction, MessageKey>> = {
+  attack: "board.aim.toAttack",
+  thwart: "board.aim.toThwart",
+  recover: "board.aim.toRecover",
+  changeForm: "board.aim.toChangeForm",
+  endTurn: "board.aim.toEndTurn",
+};
+
+/** The targeting bar's question for a basic power: "Choose a target for Spider-Man's attack". */
+function targetPromptFor(who: string | null, action: BasicAction | null): string {
+  if (who && action) {
+    if (action === "attack") return t("board.aim.attack", { who });
+    if (action === "thwart") return t("board.aim.thwart", { who });
+    return t("board.aim.forAction", { who, action: t(AIM_VERBS[action]) });
+  }
+  return t(action ? AIM_TO[action] : "board.aim.toAct");
 }

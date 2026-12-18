@@ -29,12 +29,11 @@ describe("the card language button", () => {
     expect(languageSlotBeside({ ...music, width: 40 }).width).toBeLessThan(slot.width);
   });
 
-  it("opens the list on the web with several languages, and the note anywhere else", () => {
-    expect(languagePopupMode(2, false)).toBe("menu");
-    expect(languagePopupMode(1, false)).toBe("info");
-    expect(languagePopupMode(1, true)).toBe("info");
+  it("opens the list whenever several languages are on offer, and the note with one", () => {
+    // The web carries every language; the installed app that downloads them offers them all too.
+    expect(languagePopupMode(2)).toBe("menu");
+    expect(languagePopupMode(1)).toBe("info");
     expect(languagePopupMode(2, true)).toBe("info");
-    expect(languagePopupMode(2, false, true)).toBe("info");
   });
 
   it("lays the list under the button, inside the screen", () => {

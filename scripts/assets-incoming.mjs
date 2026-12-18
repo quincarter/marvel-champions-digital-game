@@ -11,16 +11,24 @@
  *   --check  (default) list where each file goes; exit 1 if one has nowhere to go
  *   --place  copy them into place over what assets:fetch installed
  *   --pack   fetch the bundles they join, place them, pack and upload those bundles, then delete them from incoming/
+ *
+ * A derived bundle built from the bundles they join (card-art-es-fill, scripts/lib/assets.mjs) is packed with them, so
+ * --pack fetches every bundle it is built from as well (all the English and Spanish card scans, for a card scan). With
+ * nothing in incoming/, --pack still packs a derived bundle the manifest names but has never packed (no sha256): its
+ * first upload, from a manual run of the Incoming media workflow.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
   INCOMING_DIR,
+  dependentsOf,
+  isDerived,
   listFiles,
   mapIncoming,
   placeIncoming,
   readManifest,
   readState,
+  sourcesOf,
   writeState,
 } from "./lib/assets.mjs";
 import { run } from "./lib/run.mjs";
@@ -35,26 +43,31 @@ if (errors.length > 0) {
   console.error(errors.map((e) => `[incoming] ${e}`).join("\n"));
   process.exit(1);
 }
-if (files.length === 0) {
+// Derived bundles never packed yet: --pack gives them their first release.
+const unpackedDerived = mode === "pack" ? manifest.bundles.filter((b) => isDerived(b) && !b.sha256) : [];
+if (files.length === 0 && unpackedDerived.length === 0) {
   console.log("[incoming] nothing in incoming/");
   process.exit(0);
 }
 if (mode === "check") process.exit(0);
 
 const bundles = [...new Set(files.map((f) => f.bundle.name))];
-if (mode === "pack") node("scripts/assets-fetch.mjs", bundles);
+const derived = [...new Set([...dependentsOf(manifest, bundles), ...unpackedDerived])];
+const sources = derived.flatMap((d) => sourcesOf(manifest, d).map((b) => b.name));
+if (mode === "pack") node("scripts/assets-fetch.mjs", [...new Set([...bundles, ...sources])]);
 await placeIncoming(root, files);
 console.log(`[incoming] placed ${files.length} file(s)`);
 if (mode === "place") process.exit(0);
 
-node("scripts/assets-pack.mjs", [...bundles, "--with-incoming"]);
+// assets-pack adds the derived bundles built from these; one never packed is named outright.
+node("scripts/assets-pack.mjs", [...bundles, ...unpackedDerived.map((b) => b.name), "--with-incoming"]);
 for (const { rel } of files) await fs.rm(path.join(root, INCOMING_DIR, ...rel.split("/")));
 // They are the bundles' own files now, not an overlay for the next fetch to take away.
 const state = await readState(root);
 for (const { rel } of files) delete state.incoming?.[rel];
 await writeState(root, state);
 await removeEmptyFolders(path.join(root, INCOMING_DIR), true);
-console.log(`[incoming] packed ${bundles.join(", ")} and emptied incoming/`);
+console.log(`[incoming] packed ${[...bundles, ...derived.map((b) => b.name)].join(", ")} and emptied incoming/`);
 
 function node(script, args) {
   const result = run(process.execPath, [script, ...args], { cwd: root });

@@ -377,6 +377,11 @@ export const motion = {
   phaseWipeMs: 420,
   /** A status stamped onto a card: STUNNED, CONFUSED, TOUGH. */
   statusStampMs: 340,
+  /**
+   * A status card leaving a card (spent on a cancelled attack, thwart or damage, or removed): its pip/tag pops off and
+   * the card flashes in the status's hue (#1589 follow-up). Longer than the stamp, so the loss is seen.
+   */
+  statusClearMs: 750,
   /** A card in play turning a quarter turn as it exhausts, and back as it readies. */
   exhaustTurnMs: 240,
   /** An overlay (Inspect, a decision, Pause) rising into place over the table. */

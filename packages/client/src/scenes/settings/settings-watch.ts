@@ -11,7 +11,55 @@ import { onPowerSavingChange } from "../../platform/power-saving.js";
 import { knownRefreshInfo, readRefreshInfo } from "../../platform/screen-settings.js";
 import { knownSteamAdd, steamAdd } from "../../platform/steam-add.js";
 import { onColorSchemeChange } from "../../view/color-scheme.js";
+import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import { loadMediaStore, mediaStoreNow } from "../../shared/stores/media-store-loader.js";
+import { watch } from "../../shared/stores/signals.js";
 import { screenSettingsShown } from "../settings-env.js";
+
+/** The least time between two redraws for a running download: its progress arrives many times a second. */
+const MEDIA_REDRAW_MS = 400;
+
+/**
+ * Draws again as the installed app's media download changes (progress, installed, free space). A no-op on the web, where the
+ * store is never loaded; in the app, a store still loading (Settings opened at once) joins and draws as soon as it is in.
+ */
+export function watchMedia(redraw: () => void): () => void {
+  let stopped = false;
+  let detach: () => void = () => {};
+  const attach = (store: MediaDownloadStore): void => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const later = (): void => {
+      if (timer !== null || stopped) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!stopped) redraw();
+      }, MEDIA_REDRAW_MS);
+    };
+    const stop = watch(
+      () => [store.mediaState.get(), store.summary.get(), store.speed.get(), store.running.get(), store.removing.get()],
+      later,
+    );
+    // What is installed and the free space, read as Settings opens.
+    void store.refresh();
+    detach = () => {
+      if (timer !== null) clearTimeout(timer);
+      stop();
+    };
+  };
+  const now = mediaStoreNow();
+  if (now) attach(now);
+  else {
+    void loadMediaStore().then((store) => {
+      if (!store || stopped) return;
+      attach(store);
+      redraw();
+    });
+  }
+  return () => {
+    stopped = true;
+    detach();
+  };
+}
 
 /** Draws again when something outside changes a row; returns the function that stops listening. */
 export function watchSettingsEnvironment(redraw: () => void): () => void {
@@ -23,6 +71,7 @@ export function watchSettingsEnvironment(redraw: () => void): () => void {
     onPowerSavingChange(redraw),
     onHardwareChange(redraw),
     onColorSchemeChange(redraw),
+    watchMedia(redraw),
   ];
   // Add to Steam's check (#844) may still be going when Settings opens: once it says the game can be added, More gains the row.
   if (knownSteamAdd() === null) {

@@ -5,6 +5,7 @@
  * cost can even be priced (docs/phase7-wave3.md §3.32, §3.36; `view/cost-choice-model.ts`).
  */
 
+import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped } from "../../ui/widgets.js";
@@ -103,7 +104,7 @@ function drawBranches(
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),
@@ -162,7 +163,7 @@ function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoi
     ctx,
     {
       kind: "secondary",
-      label: "Confirm",
+      label: t("choice.confirm"),
       type: typeRole.label,
       rect: at(layout.confirm),
       onClick: () => void controller.confirmCostStep(),
@@ -171,7 +172,7 @@ function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoi
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: at(layout.cancel),
     onClick: () => controller.cancel(),
@@ -220,7 +221,7 @@ function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoic
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: at(layout.cancel),
     onClick: () => controller.cancel(),
@@ -253,7 +254,12 @@ export function drawCostHelpBar(ctx: BoardDrawContext, rect: Rect, prompt: CostH
   fitText(title, titleWidth - 16, typeRole.barTitle.size);
   if (refusal) {
     const note = scene.add
-      .text(rect.x + 12, rect.y + 6, `Cannot help: ${refusal}`, textStyle(typeRole.label, surface.paper.hex, 0.9))
+      .text(
+        rect.x + 12,
+        rect.y + 6,
+        t("board.bar.cannotHelp", { refusal }),
+        textStyle(typeRole.label, surface.paper.hex, 0.9),
+      )
       .setOrigin(0, 0);
     fitText(note, rect.width - 24, typeRole.label.size);
   }
@@ -275,7 +281,7 @@ export function drawCostHelpBar(ctx: BoardDrawContext, rect: Rect, prompt: CostH
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: top + 4, width: cancelWidth, height: row - 8 },
     onClick: () => controller.cancel(),

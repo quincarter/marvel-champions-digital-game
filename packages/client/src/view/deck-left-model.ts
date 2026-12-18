@@ -37,6 +37,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, type ArtSource } from "../art/art-source.js";
+import type { MessageKey } from "../i18n/translate.js";
 import type { Settings } from "../settings.js";
 import type { BlindReveal } from "./civil-war-blind.js";
 import { faceRefOf, type FaceRef } from "./civil-war-builder-art.js";
@@ -44,9 +45,9 @@ import { faceVisible } from "./visibility.js";
 
 export type DeckLeftTab = "hero" | "encounter";
 
-export const DECK_LEFT_TAB_LABELS: Readonly<Record<DeckLeftTab, string>> = {
-  hero: "Your deck",
-  encounter: "Encounter deck",
+export const DECK_LEFT_TAB_LABELS: Readonly<Record<DeckLeftTab, MessageKey>> = {
+  hero: "board.deckLeft.yours",
+  encounter: "board.deckLeft.encounter",
 };
 
 /** The tabs these settings open: the encounter's for its list, its boost line, or both. Empty: no entry point at all. */

@@ -10,6 +10,7 @@
  *
  * The rebuilding runs in the replay worker (`WorkerReplayBackend`), which `dispose` terminates.
  */
+import { workerName } from "../save-data/transfer-config.js";
 import type { Command, LegalActions, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type {
@@ -147,7 +148,7 @@ export class WorkerReplayBackend implements ReplayBackend {
     factory: () => Worker = () =>
       new Worker(new URL("../workers/replay.worker.ts", import.meta.url), {
         type: "module",
-        name: "replay",
+        name: workerName("replay"),
       }),
   ) {
     this.#worker = factory();

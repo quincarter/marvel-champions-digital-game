@@ -12,6 +12,9 @@
  * The scene mounts `mc-music-player` (`@mc/ui`: now-playing, controls, volume slider, track list) as an overlay region,
  * sets its model (`view/music-player-model.ts`) and handles its events; a Lit screen under it (Title's menu on a
  * tablet or desktop) stays shown instead of hiding.
+ *
+ * In the installed app without its music (left out of the first-launch download), the player offers to download it,
+ * and shows the download's progress while it runs (#1486).
  */
 import "../views/music/mc-music-player/mc-music-player.js";
 import { shownMusicButton } from "../ui/music-slot.js";
@@ -22,6 +25,11 @@ import { earnedSongsOf, lockedSongCount, type PlayerSong } from "../view/music-p
 import { extras } from "../progression/progression.js";
 import { appSession } from "../session.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { musicBundled } from "../platform/media-bundled.js";
+import { mediaStoreNow } from "../shared/stores/media-store-loader.js";
+import { watch } from "../shared/stores/signals.js";
+import { musicDownloadOffer, pressMusicDownload } from "../view/music-download-offer.js";
 import type { FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
@@ -69,9 +77,15 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     const offPause = appSession().music?.onPauseChange(() => this.#redrawSoon());
     // The one shared volume (it follows the Windows mixer while anyone is showing a slider).
     volume = musicVolume.subscribe(() => this.#draw());
+    // The download offer follows the store: progress, done, a removal in Settings.
+    const offDownload = watch(
+      () => JSON.stringify(musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled())),
+      () => this.#draw(),
+    );
     this.#unsubscribe = () => {
       offTrack?.();
       offPause?.();
+      offDownload();
       volume?.close();
     };
     this.events.once("shutdown", () => {
@@ -87,6 +101,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     const music = appSession().music;
     const session = appSession();
     if (key === "close" || key === "outside") this.scene.stop();
+    else if (pressMusicDownload(mediaStoreNow(), artLanguageNow(), key)) return;
     else if (key === "shuffle" || key === "next") {
       if (this.#songs.length === 0) return;
       if (key === "next") music?.next();
@@ -146,7 +161,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     glyphs.reset();
     this.present(
       (element) => {
-        element.model = musicPlayerModelOf({
+        const model = musicPlayerModelOf({
           phone: form === "phone" || form === "phoneLandscape",
           icon: shownMusicButton() ?? { x: width - 104, y: 5, width: 44, height: 34 },
           songs: this.#songs,
@@ -174,6 +189,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
             }),
           ),
         });
+        element.model = { ...model, download: musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled()) };
         glyphs.settled();
       },
       {

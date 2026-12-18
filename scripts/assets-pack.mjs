@@ -11,6 +11,12 @@
  * A bundle whose zip comes out byte for byte the same as the manifest's is left alone. A changed one gets a new
  * release tagged `<bundle>-<first 12 hex of its sha256>`; the old release stays, so older commits still fetch what
  * they built with. Needs `gh` signed in with write access to the content repo (the manifest's `repo`).
+ *
+ * A derived bundle (`missingFrom`: card-art-es-fill, the English scans of the cards the Spanish set lacks) is packed
+ * after the bundles it is built from, and with them: packing any bundle of its two folders packs it too, so it follows
+ * every Spanish scan added and every English scan changed. Both folders must hold exactly their bundles' files (fetched
+ * or packed here, nothing edited since), or it would publish a fill-in for files no release has; it says which bundle
+ * to fetch or pack first. `pnpm assets:pack card-art-es-fill` packs it alone.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -22,11 +28,16 @@ import {
   MEDIA_FILE,
   bundleOwns,
   cacheDir,
+  dependentsOf,
+  derivedFiles,
+  isCurrent,
   isDefaultBundle,
+  isDerived,
   listFiles,
   mapIncoming,
   readManifest,
   readState,
+  sourcesOf,
   tagFor,
   writeState,
   writeZip,
@@ -55,7 +66,11 @@ if (unknown.length > 0) {
   process.exit(1);
 }
 // --all is what a plain fetch installs: an optional bundle (pack-art) is packed by name, as it is fetched by name.
-const chosen = all ? manifest.bundles.filter(isDefaultBundle) : manifest.bundles.filter((b) => names.includes(b.name));
+const picked = all ? manifest.bundles.filter(isDefaultBundle) : manifest.bundles.filter((b) => names.includes(b.name));
+// The derived bundles built from those come along, after them, so they are built from what was just packed.
+const pickedNames = picked.map((b) => b.name);
+const derived = [...new Set([...picked.filter(isDerived), ...dependentsOf(manifest, pickedNames)])];
+const chosen = [...picked.filter((b) => !isDerived(b)), ...derived];
 
 await warnAboutOrphans();
 if (!withIncoming) await refuseIncoming();
@@ -67,8 +82,12 @@ let changed = 0;
 try {
   for (const bundle of chosen) {
     const base = path.join(root, bundle.dir);
-    const files = (await listFiles(base)).filter((rel) => bundleOwns(bundle, rel));
-    if (files.length === 0) {
+    if (isDerived(bundle) && !(await sourcesReady(bundle))) continue;
+    const files = isDerived(bundle)
+      ? derivedFiles(manifest, bundle, await listFiles(base), await listFiles(path.join(root, bundle.missingFrom)))
+      : (await listFiles(base)).filter((rel) => bundleOwns(bundle, rel));
+    // A derived bundle may come out empty (the language has every scan): an empty zip says so to the app.
+    if (files.length === 0 && !isDerived(bundle)) {
       console.error(`[assets] ${bundle.name}: no files under ${bundle.dir}; nothing to pack`);
       process.exitCode = 1;
       continue;
@@ -95,6 +114,8 @@ try {
     Object.assign(entry, { tag, file: `${bundle.name}.zip`, size, sha256, files: files.length });
     await fs.writeFile(manifestFile, `${JSON.stringify(raw, null, 2)}\n`);
     changed++;
+    // A derived bundle is never installed in a checkout: no cached zip, no install record.
+    if (isDerived(bundle)) continue;
 
     // Keep the zip in the shared cache, so another worktree unpacks it without downloading, and record this
     // checkout's files as that bundle's install, so the next `assets:fetch` here skips it.
@@ -118,6 +139,37 @@ if (changed > 0) {
   console.log(`[assets] updated ${MANIFEST_PATH} for ${changed} bundle(s); commit it`);
 }
 
+/**
+ * Whether the folders a derived bundle is built from hold their bundles exactly as released: each source bundle
+ * installed here at the sha256 the manifest now names (a fetch, or a pack earlier in this run), no file of it changed
+ * since and none added (a new scan not packed yet would shrink the fill-in for a release that lacks it). Says which is
+ * not, and fails the run, unless it is a dry run (whose sources may be waiting to be packed).
+ */
+async function sourcesReady(bundle) {
+  const stale = [];
+  const listed = new Map();
+  for (const source of sourcesOf(manifest, bundle)) {
+    const sha256 = raw.bundles.find((b) => b.name === source.name)?.sha256;
+    if (!listed.has(source.dir)) listed.set(source.dir, await listFiles(path.join(root, source.dir)));
+    const onDisk = listed.get(source.dir).filter((rel) => bundleOwns(source, rel));
+    const recorded = state.bundles[source.name]?.files ?? {};
+    const current = sha256 && (await isCurrent(root, { ...source, sha256 }, state));
+    if (!current || onDisk.some((rel) => !(rel in recorded))) stale.push(source.name);
+  }
+  if (stale.length === 0) return true;
+  const which = `${stale.slice(0, 6).join(", ")}${stale.length > 6 ? `, … (${stale.length})` : ""}`;
+  if (dryRun) {
+    console.warn(`[assets] ${bundle.name}: built from bundles not installed as released (${which}); sized as on disk`);
+    return true;
+  }
+  console.error(
+    `[assets] ${bundle.name}: built from bundles not installed as released here: ${which}. ` +
+      `Fetch them (pnpm assets:fetch ${stale.join(" ")}) or pack them first.`,
+  );
+  process.exitCode = 1;
+  return false;
+}
+
 function gh(ghArgs, capture = true) {
   return run("gh", ghArgs, { cwd: root, capture });
 }
@@ -126,7 +178,9 @@ function upload(tag, zip, bundle, count) {
   const repo = manifest.repo;
   const view = gh(["release", "view", tag, "--repo", repo, "--json", "assets", "--jq", ".assets[].name"]);
   if (view.status !== 0) {
-    const notes = `${bundle.name}: ${count} files from \`${bundle.dir}\`. Fetched by \`pnpm assets:fetch\` in the game repo.`;
+    const notes = isDerived(bundle)
+      ? `${bundle.name}: ${count} files from \`${bundle.dir}\` that \`${bundle.missingFrom}\` lacks. Downloaded by the installed app.`
+      : `${bundle.name}: ${count} files from \`${bundle.dir}\`. Fetched by \`pnpm assets:fetch\` in the game repo.`;
     const created = gh(["release", "create", tag, "--repo", repo, "--title", tag, "--notes", notes, "--latest=false"]);
     if (created.status !== 0) throw new Error(`gh release create ${tag} failed: ${created.stderr || created.stdout}`);
   } else if (view.stdout.split(/\r?\n/).includes(path.basename(zip))) {
@@ -143,7 +197,7 @@ function upload(tag, zip, bundle, count) {
  */
 async function warnAboutOrphans() {
   const byDir = new Map();
-  for (const b of manifest.bundles) byDir.set(b.dir, [...(byDir.get(b.dir) ?? []), b]);
+  for (const b of manifest.bundles.filter((x) => !isDerived(x))) byDir.set(b.dir, [...(byDir.get(b.dir) ?? []), b]);
   for (const [dir, owners] of byDir) {
     if (owners.some((b) => !b.prefixes || b.kind !== "media")) continue;
     const listed = run("git", ["ls-files", "--", dir], { cwd: root, capture: true }).stdout ?? "";
@@ -170,7 +224,8 @@ async function refuseIncoming() {
   const state = await readState(root);
   const waiting = mapIncoming(manifest, await listFiles(path.join(root, INCOMING_DIR))).files.map((f) => f.rel);
   const overlaid = [...new Set([...waiting, ...Object.keys(state.incoming ?? {})])];
-  const hit = overlaid.filter((rel) => chosen.some((b) => rel.startsWith(`${b.dir}/`)));
+  const dirs = chosen.flatMap((b) => (isDerived(b) ? [b.dir, b.missingFrom] : [b.dir]));
+  const hit = overlaid.filter((rel) => dirs.some((dir) => rel.startsWith(`${dir}/`)));
   if (hit.length === 0) return;
   console.error(
     `[assets] ${hit.length} file(s) in these bundles came from incoming/, not the bundles: ${hit.slice(0, 5).join(", ")}` +

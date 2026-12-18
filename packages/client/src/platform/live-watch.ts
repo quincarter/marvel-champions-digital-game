@@ -8,6 +8,7 @@
  * Hook points for the UI: `liveStatus()` / `onLiveStatus(listener)` (the watch link, the watcher count, whether the
  * host's socket is up), and `liveWatchDefault()` for the setup toggle.
  */
+import { workerName } from "../save-data/transfer-config.js";
 import { abortPageFetch, answerPageFetch } from "../live/page-fetch.js";
 import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
@@ -224,7 +225,7 @@ function spawn(): boolean {
   if (!(host instanceof WorkerEngineHost)) return false;
   const next = new Worker(new URL("../workers/live-room.worker.ts", import.meta.url), {
     type: "module",
-    name: "mc-live-room",
+    name: workerName("mc-live-room"),
   });
   worker = next;
   next.addEventListener("message", (event: MessageEvent<LiveRoomOut>) => {

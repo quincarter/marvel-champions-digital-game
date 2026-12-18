@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { test as base, type Page } from "@playwright/test";
+import type { AddressInfo } from "node:net";
+import { test as base, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { clickStop } from "./wave6-helpers-a.js";
 import { WebSocket, WebSocketServer } from "ws";
 import { GameRoomLogic, sha256Hex, type RoomSocket } from "../../sync-worker/src/game-room.js";
@@ -10,18 +11,16 @@ import { MemoryStorage } from "../../sync-worker/src/test-support.js";
 /**
  * A real room server for the live-watch specs (issue #876, docs/live-game-rooms.md). The e2e suite does not run the
  * sync Worker, and Playwright's `route` / `routeWebSocket` do not see the sockets and fetches the client makes from its
- * dedicated workers, so this listens on the address the dev build already uses for the sync service
- * (`DEV_SYNC_URL`, `http://localhost:8787`) and answers `POST /room` and the `/room/:id/ws` upgrade. Behind it is the
- * Worker's own room logic (`GameRoomLogic`, over an in-memory storage), so the specs run the true protocol: ordering,
- * rosters, resend, `closed`.
+ * dedicated workers, so this listens on a free port of its own and answers `POST /room` and the `/room/:id/ws` upgrade.
+ * Behind it is the Worker's own room logic (`GameRoomLogic`, over an in-memory storage), so the specs run the true
+ * protocol: ordering, rosters, resend, `closed`.
  *
- * One port means one server at a time across Playwright's workers: `startRoomServer` waits for the port to free up
- * (another spec of this kind is using it) and fails with a clear message if it never does (a `wrangler dev` of the
- * real Worker, say). `E2E_ROOM_PORT` overrides the port, which only helps when the dev server was started with a
- * matching `VITE_SYNC_URL`.
+ * Every test has its own server, so Playwright's workers run these specs side by side, and something else on the dev
+ * build's own address (`DEV_SYNC_URL`, a `wrangler dev` say) is left alone (#1476). The `test` below tells every page
+ * of the test where its server is (`useSyncAddress`), and the page passes that on to its workers
+ * (`save-data/transfer-config.ts`).
  */
 
-export const ROOM_PORT = Number(process.env.E2E_ROOM_PORT ?? "8787");
 const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
 
 const CORS = {
@@ -58,6 +57,8 @@ export interface ServerRoom {
 }
 
 export interface RoomServer {
+  /** Where it answers, `http://localhost:<port>`: the sync address this test's pages use. */
+  readonly url: string;
   /** `POST /room` calls so far. */
   creates(): number;
   /** WebSocket connections opened so far. */
@@ -87,24 +88,18 @@ export interface RoomServer {
   stop(): Promise<void>;
 }
 
-const tryListen = (server: Server, port: number): Promise<boolean> =>
+/** Listens on a free port the system picks, and returns it. */
+const listenOnFreePort = (server: Server): Promise<number> =>
   new Promise((resolve, reject) => {
-    const onError = (error: NodeJS.ErrnoException): void => {
-      server.off("listening", onListening);
-      if (error.code === "EADDRINUSE") resolve(false);
-      else reject(error);
-    };
-    const onListening = (): void => {
-      server.off("error", onError);
-      resolve(true);
-    };
-    server.once("error", onError);
-    server.once("listening", onListening);
-    server.listen(port);
+    server.once("error", reject);
+    server.listen(0, () => {
+      server.off("error", reject);
+      resolve((server.address() as AddressInfo).port);
+    });
   });
 
-/** Starts the room server, waiting up to `waitMs` for the port to be free. */
-export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 240_000): Promise<RoomServer> {
+/** Starts a room server on a free port. */
+export async function startRoomServer(options: RoomServerOptions = {}): Promise<RoomServer> {
   const rooms = new Map<string, { logic: GameRoomLogic; token: string; hostAdapter?: RoomSocket }>();
   // The room's clock: real time plus what `advanceClock` has added (nothing, unless a spec asks).
   let skew = 0;
@@ -254,25 +249,18 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
     });
   });
 
-  const deadline = Date.now() + waitMs;
-  while (!(await tryListen(server, ROOM_PORT))) {
-    if (Date.now() > deadline) {
-      throw new Error(
-        `Port ${ROOM_PORT} stayed busy for ${waitMs / 1000}s: the live-room e2e fixture needs it for its fake sync ` +
-          `service (the dev build's DEV_SYNC_URL). Stop whatever listens there (a wrangler dev?) or wait for the other live spec.`,
-      );
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  const port = await listenOnFreePort(server);
+  const url = `http://localhost:${port}`;
 
   return {
+    url,
     creates: () => creates,
     sockets: () => sockets,
     sent,
     room: () => (newest ? roomOf(newest) : null),
     joinWatcher: (roomId) =>
       new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://localhost:${ROOM_PORT}/room/${roomId}/ws`);
+        const ws = new WebSocket(`ws://localhost:${port}/room/${roomId}/ws`);
         ws.on("error", reject);
         ws.on("open", () => ws.send(JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch"] })));
         ws.on("message", (data) => {
@@ -298,7 +286,7 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
     stop: () =>
       new Promise((resolve) => {
         // `terminate`, not `close`: a close handshake waits on a peer that may already be gone, and one socket left
-        // open keeps the port bound for the next spec.
+        // open keeps the server from closing.
         for (const client of clients) client.terminate();
         server.closeAllConnections();
         server.close(() => resolve());
@@ -327,27 +315,58 @@ export async function stubClipboard(page: Page): Promise<void> {
 export const copiedText = (page: Page): Promise<string | null> =>
   page.evaluate(() => (window as unknown as { __copied?: string | null }).__copied ?? null);
 
+/** Tells every page of `context` to use `url` as its sync address, before the app loads (`runtimeSyncUrl`). */
+export async function useSyncAddress(context: BrowserContext, url: string): Promise<void> {
+  await context.addInitScript((address) => {
+    (window as unknown as { __mcSyncUrl: string }).__mcSyncUrl = address;
+  }, url);
+}
+
 /**
- * `test` with a `room` fixture: a room server for the length of one test, released for the next (one at a time).
+ * Has every context `browser` opens until the returned undo use `url` as its sync address. The room specs open each
+ * other player's browser themselves (`browser.newContext`), so this covers all of them without each spec having to.
+ */
+function sendNewContextsTo(browser: Browser, url: string): () => void {
+  const own = Object.getOwnPropertyDescriptor(browser, "newContext");
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args: Parameters<Browser["newContext"]>) => {
+    const context = await newContext(...args);
+    await useSyncAddress(context, url);
+    return context;
+  };
+  return () => {
+    if (own) Object.defineProperty(browser, "newContext", own);
+    else delete (browser as { newContext?: unknown }).newContext;
+  };
+}
+
+/**
+ * `test` with a `room` fixture: a room server of the test's own, on a free port, and every page of the test pointed at it:
+ * the test's own `page` and `context`, and any context it opens for another player.
  *
  * The fixture is `auto`: a spec that never names `room` (a two-browser room game starts its own room through the dev
- * jumps) still needs the server up, and it holds the port while it runs, so another spec's server never counts this
- * spec's `POST /room` calls (the dev build points every page at the same address).
+ * jumps) still needs the server up.
  */
 export const test = base.extend<{ room: RoomServer; roomOptions: RoomServerOptions }>({
   /** The fixture server's options: `test.use({ roomOptions: { maxParticipants: 1 } })` for a small room. */
   roomOptions: [{}, { option: true }],
   room: [
-    async ({ roomOptions }, use) => {
+    async ({ roomOptions, browser }, use) => {
       const server = await startRoomServer(roomOptions);
+      const restore = sendNewContextsTo(browser, server.url);
       try {
         await use(server);
       } finally {
+        restore();
         await server.stop();
       }
     },
-    { timeout: 300_000, auto: true },
+    { timeout: 60_000, auto: true },
   ],
+  context: async ({ context, room }, use) => {
+    await useSyncAddress(context, room.url);
+    await use(context);
+  },
 });
 
 /**

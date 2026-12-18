@@ -71,6 +71,8 @@ export const ROUTES: readonly RouteDef[] = [
   panel("campaign-deck", "/campaign/deck", SCENES.campaignDeckEdit),
   panel("campaign-frozen-deck", "/campaign/frozen-deck", SCENES.campaignFrozenDeck),
   panel("extras", "/extras", SCENES.extras, true),
+  // The installed app's first launch (#1486): the boot sends a player whose cards are not downloaded here, then back to Title.
+  panel("media-setup", "/welcome", SCENES.mediaSetup, true),
   panel("extras-reader", "/extras/read", SCENES.extrasReader),
   panel("side-story", "/extras/story", SCENES.sideStoryReader),
   panel("trophies", "/trophies", SCENES.trophyRoom, true),

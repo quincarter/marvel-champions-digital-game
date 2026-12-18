@@ -1,8 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ cardLanguagesChanged: vi.fn(), music: undefined }));
 vi.mock("../session.js", () => ({ appSession: () => session }));
-import { applyMediaState, cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
+import {
+  applyMediaState,
+  capacitorMediaBase,
+  cardArtGroup,
+  enableLanguageDownloads,
+  installedMedia,
+  mediaPacksFor,
+  type MediaManifest,
+} from "./native-media.js";
 import {
   artFor,
   artLanguageNow,
@@ -12,7 +20,11 @@ import {
   setNativeCardArt,
   useTextLanguage,
 } from "../art/art-source.js";
-import { setInstalledCardLanguages } from "../art/card-language.js";
+import {
+  availableCardLanguages,
+  setCardLanguagesDownloadable,
+  setInstalledCardLanguages,
+} from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { mergeMusicFiles } from "../audio/music-catalog.js";
 
@@ -143,6 +155,25 @@ describe("installed media", () => {
     expect(media.music).toEqual({
       "music/title/Main Title.mp3": "http://mcmedia.localhost/music/title/Main%20Title.mp3",
     });
+  });
+});
+
+describe("the media folder's URL in the mobile apps", () => {
+  // Capacitor's own convertFileSrc: `file://` becomes the app origin's `/_capacitor_file_` route.
+  const ios = (path: string) => path.replace("file://", "capacitor://localhost/_capacitor_file_");
+  const android = (path: string) => path.replace("file://", "https://localhost/_capacitor_file_");
+
+  it("escapes the space in the iOS app's Application Support folder", () => {
+    const root = "/var/mobile/Containers/Data/Application/ABC/Library/Application Support/media";
+    expect(capacitorMediaBase(root, ios)).toBe(
+      "capacitor://localhost/_capacitor_file_/var/mobile/Containers/Data/Application/ABC/Library/Application%20Support/media/",
+    );
+  });
+
+  it("leaves the Android app's files folder as it is", () => {
+    expect(capacitorMediaBase("/data/user/0/com.quincarter.marvelchampions/files/media", android)).toBe(
+      "https://localhost/_capacitor_file_/data/user/0/com.quincarter.marvelchampions/files/media/",
+    );
   });
 });
 
@@ -299,5 +330,23 @@ describe("the search worker's language", () => {
     } finally {
       setArtLanguage("en");
     }
+  });
+});
+
+describe("language downloads", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setCardLanguagesDownloadable(false);
+  });
+
+  it("offers the other languages in an app that downloads its media", () => {
+    enableLanguageDownloads();
+    expect(availableCardLanguages()).toEqual(["en", "es"]);
+  });
+
+  it("offers none while the installer ships its media", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    enableLanguageDownloads();
+    expect(availableCardLanguages()).toEqual(["en"]);
   });
 });

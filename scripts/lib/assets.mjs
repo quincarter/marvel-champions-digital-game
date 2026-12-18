@@ -9,6 +9,14 @@
 //   - `kind: "archive"` bundles (artifacts/: QA and design screenshots) hold every file and are fetched only by name.
 //   - `optional: true` media bundles (pack-art: the community content packs' pictures, which only the pack publish
 //     workflow needs) are fetched only when their name or group is given, never by a plain `assets:fetch` or `all`.
+//   - a bundle with `missingFrom` is derived (card-art-es-fill, issue #1486): it holds the media files under `dir` that
+//     the bundles there own and that the `missingFrom` folder's bundles lack, by path (`derivedFiles`). For the Spanish
+//     set that is the English scan of every card with no Spanish one, the same file the web build serves a Spanish
+//     player (packages/client/vite-card-art.ts: the language's set first, then English, path by path). The installed app
+//     downloads it beside the Spanish set instead of every English bundle and unpacks it into the English folder. Its
+//     files are the other bundles' own, so a checkout never fetches it (it must be `optional`, and neither `all` nor a
+//     group selects it); `assets:pack` builds it from the fetched or packed bundles of both folders, and repacks it
+//     whenever one of them is packed.
 //   - a release tag is the bundle's name plus the first 12 hex digits of the zip's sha256, so a release never changes
 //     once uploaded and an old commit's manifest still downloads what it built with. Old releases are never deleted.
 //
@@ -69,6 +77,15 @@ export function parseManifest(json) {
     const kind = b.kind ?? "media";
     if (kind !== "media" && kind !== "archive") fail(`${at}: kind must be "media" or "archive"`);
     if (b.optional !== undefined && typeof b.optional !== "boolean") fail(`${at}: optional must be true or false`);
+    if (b.missingFrom !== undefined) {
+      if (typeof b.missingFrom !== "string" || !isSafeRelative(b.missingFrom))
+        fail(`${at}: missingFrom must be a relative path inside the repo`);
+      if (kind !== "media") fail(`${at}: only a media bundle can be derived (missingFrom)`);
+      if (b.optional !== true)
+        fail(`${at}: a derived bundle (missingFrom) must be optional: a checkout never fetches it`);
+      if (b.prefixes !== undefined) fail(`${at}: a derived bundle (missingFrom) takes no prefixes`);
+      if (toPosix(b.missingFrom) === toPosix(b.dir)) fail(`${at}: missingFrom must be another folder than dir`);
+    }
     if (b.prefixes !== undefined) {
       if (!Array.isArray(b.prefixes) || b.prefixes.length === 0 || b.prefixes.some((p) => typeof p !== "string" || !p))
         fail(`${at}: prefixes must be a non-empty list of strings`);
@@ -80,12 +97,24 @@ export function parseManifest(json) {
       if (typeof b.file !== "string" || !/^[\w.-]+\.zip$/.test(b.file)) fail(`${at}: file must be a .zip name`);
       if (!Number.isInteger(b.size) || b.size <= 0 || b.size > MAX_BUNDLE_BYTES) fail(`${at}: bad size ${b.size}`);
     }
-    return { ...b, dir: toPosix(b.dir), kind };
+    return {
+      ...b,
+      dir: toPosix(b.dir),
+      kind,
+      ...(b.missingFrom === undefined ? {} : { missingFrom: toPosix(b.missingFrom) }),
+    };
   });
-  for (let i = 0; i < bundles.length; i++) {
-    for (let j = i + 1; j < bundles.length; j++) {
-      const a = bundles[i];
-      const b = bundles[j];
+  for (const d of bundles.filter(isDerived)) {
+    const owns = (dir) => bundles.some((b) => !isDerived(b) && b.kind === "media" && b.dir === dir);
+    if (!owns(d.dir)) fail(`${d.name}: no bundle owns its dir ${d.dir} to derive it from`);
+    if (!owns(d.missingFrom)) fail(`${d.name}: no bundle owns its missingFrom ${d.missingFrom}`);
+  }
+  // A derived bundle repeats other bundles' files on purpose; only the bundles a checkout installs must not overlap.
+  const installed = bundles.filter((b) => !isDerived(b));
+  for (let i = 0; i < installed.length; i++) {
+    for (let j = i + 1; j < installed.length; j++) {
+      const a = installed[i];
+      const b = installed[j];
       if (a.dir === b.dir) {
         if (!a.prefixes || !b.prefixes) fail(`${a.name} and ${b.name} both own all of ${a.dir}`);
         const clash = a.prefixes.find((p) => b.prefixes.some((q) => p.startsWith(q) || q.startsWith(p)));
@@ -105,13 +134,22 @@ export async function readManifest(root) {
 /**
  * The bundles a selector names. `all` (or nothing) is every media bundle not marked `optional`; `none` is nothing;
  * otherwise a comma- or space-separated list of group and bundle names. An archive bundle is fetched only when listed
- * by name, an optional one when listed by name or group (also next to `all`).
+ * by name, an optional one when listed by name or group (also next to `all`). A derived bundle (`missingFrom`) is
+ * never fetched: naming it is an error, and its group selects only the group's other bundles.
  */
 export function selectBundles(manifest, selector) {
   const words = String(selector ?? "")
     .split(/[\s,]+/)
     .filter(Boolean);
-  const named = (b, list) => list.includes(b.name) || (b.kind === "media" && list.includes(b.group));
+  const derived = manifest.bundles.filter((b) => isDerived(b) && words.includes(b.name));
+  if (derived.length > 0) {
+    const from = derived.map((d) => sourcesOf(manifest, d).map((b) => b.name)).flat();
+    throw new Error(
+      `${derived.map((d) => d.name).join(", ")} is built from other bundles and never fetched; fetch ` +
+        `${[...new Set(from)].join(" ")} instead`,
+    );
+  }
+  const named = (b, list) => !isDerived(b) && (list.includes(b.name) || (b.kind === "media" && list.includes(b.group)));
   if (words.length === 0 || words.includes("all")) {
     const extra = words.filter((w) => w !== "all");
     return manifest.bundles.filter((b) => isDefaultBundle(b) || named(b, extra));
@@ -125,6 +163,35 @@ export function selectBundles(manifest, selector) {
 /** Whether a plain `assets:fetch` (and `assets:pack --all`) takes the bundle: a media bundle not marked optional. */
 export function isDefaultBundle(bundle) {
   return bundle.kind === "media" && bundle.optional !== true;
+}
+
+/** Whether a bundle is derived from others (`missingFrom`): packed from their files, never fetched into a checkout. */
+export function isDerived(bundle) {
+  return bundle.missingFrom !== undefined;
+}
+
+/** The bundles a derived bundle is built from: every other media bundle in its `dir` or its `missingFrom` folder. */
+export function sourcesOf(manifest, derived) {
+  return manifest.bundles.filter(
+    (b) => !isDerived(b) && b.kind === "media" && (b.dir === derived.dir || b.dir === derived.missingFrom),
+  );
+}
+
+/** The derived bundles built from any of the named bundles, which must be packed again when those are. */
+export function dependentsOf(manifest, names) {
+  return manifest.bundles.filter((d) => isDerived(d) && sourcesOf(manifest, d).some((b) => names.includes(b.name)));
+}
+
+/**
+ * A derived bundle's files: of `dirFiles` (every file under its `dir`, relative to it), those a bundle there owns
+ * whose path no bundle of the `missingFrom` folder owns in `missingFiles` (every file under that folder). Owned, not
+ * merely on disk: a file no bundle ships is one the installed app lacks. Sorted as `dirFiles` is.
+ */
+export function derivedFiles(manifest, derived, dirFiles, missingFiles) {
+  const sources = sourcesOf(manifest, derived);
+  const owned = (dir, rel) => sources.some((b) => b.dir === dir && bundleOwns(b, rel));
+  const covered = new Set(missingFiles.filter((rel) => owned(derived.missingFrom, rel)));
+  return dirFiles.filter((rel) => owned(derived.dir, rel) && !covered.has(rel));
 }
 
 /** Whether a file (its path relative to the bundle's `dir`, with forward slashes) belongs to the bundle. */
@@ -574,7 +641,11 @@ export function mapIncoming(manifest, rels) {
   for (const rel of rels) {
     if (INCOMING_OWN.has(rel)) continue;
     const bundle = manifest.bundles.find(
-      (b) => b.kind === "media" && rel.startsWith(`${b.dir}/`) && bundleOwns(b, rel.slice(b.dir.length + 1)),
+      (b) =>
+        b.kind === "media" &&
+        !isDerived(b) &&
+        rel.startsWith(`${b.dir}/`) &&
+        bundleOwns(b, rel.slice(b.dir.length + 1)),
     );
     if (bundle) files.push({ rel, bundle });
     else if (!MEDIA_FILE.test(rel)) errors.push(`${INCOMING_DIR}/${rel}: not a media file (${MEDIA_FILE.source})`);

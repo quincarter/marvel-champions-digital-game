@@ -28,6 +28,10 @@ test("offline: a single-player game with watching on starts, plays, saves and re
         flipEncounterCards: false,
         holdEncounterCards: false,
         liveWatch: true,
+        // A room server across the internet, as the official one is for a player (`.invalid` is never a real host).
+        // The e2e build's own address is localhost (`DEV_SYNC_URL`), and a server on the player's own network needs no
+        // internet (LAN play, #956), so Play online would rightly go ahead with it while offline.
+        roomServer: "https://rooms.example.invalid",
       }),
     );
   });

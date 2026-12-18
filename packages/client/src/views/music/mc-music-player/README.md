@@ -27,7 +27,8 @@ popover's width, its clamp inside the screen and its height (the list scrolls pa
 
 One event, `mc-music` (bubbles, composed), with a `MusicEventDetail`:
 
-- `{ type: "press", key }`: `close`, `shuffle`, `next`, `pause`, `song:<id>`, or `outside` (a tap beside the panel)
+- `{ type: "press", key }`: `close`, `shuffle`, `next`, `pause`, `song:<id>`, `download` (download the music, on mobile
+  data too), `download-wifi` (download it over Wi-Fi only), or `outside` (a tap beside the panel)
 - `{ type: "slide", share, commit }`: the volume track pressed or dragged
 - `{ type: "step", direction }`: the volume minus or plus
 
@@ -36,7 +37,10 @@ The scene's region holds `mc-music` back while it is not taking input (`GUARDED_
 ## Made of
 
 - `mc-now-playing`, `mc-player-controls`, `mc-track-list` (`components/music/`)
-- `mc-volume-slider`, `mc-track-row`, `mc-button`, `mc-glyph-hint` (`@mc/ui`)
+- `mc-volume-slider`, `mc-track-row`, `mc-button`, `mc-popup-button`, `mc-glyph-hint` (`@mc/ui`)
+
+In the installed app without its music, the model's `download` (`view/music-download-offer.ts`) adds a row under the
+controls: a line, a notice when the last try stopped, and Download / Wait for Wi-Fi, or the music's progress.
 
 ## Files
 

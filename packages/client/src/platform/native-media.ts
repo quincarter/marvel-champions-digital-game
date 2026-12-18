@@ -3,10 +3,11 @@
  * instead of carrying them in its installer.
  *
  * The shell does the work: Rust on desktop (`src-tauri/src/media_packs.rs`), a Java plugin on Android
- * (`MediaPacksPlugin.java`). Each downloads up to three packs at once straight to disk, tries a failed one again,
- * checks the checksum, unpacks and records the pack, and reports progress. The page only asks, listens, and points the
- * game's music and card art at the installed files: `http://mcmedia.localhost/…` on Windows,
- * `https://localhost/_capacitor_file_/…` on Android. A file not downloaded yet keeps the bundle's copy, so this works
+ * (`MediaPacksPlugin.java`) and a Swift one on iOS (`ios/App/App/MediaPacksPlugin.swift`). Each downloads up to three
+ * packs at once straight to disk, tries a failed one again, checks the checksum, unpacks and records the pack, and
+ * reports progress. The page only asks, listens, and points the game's music and card art at the installed files:
+ * `http://mcmedia.localhost/…` on Windows, `https://localhost/_capacitor_file_/…` on Android and
+ * `capacitor://localhost/_capacitor_file_/…` on iOS. A file not downloaded yet keeps the bundle's copy, so this works
  * beside an installer that still carries its media.
  *
  * The packs are the media bundles of `assets/manifest.json` on the content repo's GitHub releases. A bundle's release
@@ -15,11 +16,13 @@
  * web build never calls any of this.
  */
 import manifest from "../../../../assets/manifest.json";
+import { mediaBundled } from "./media-bundled.js";
 import { detectPlatform } from "./platform.js";
 import { refreshArtLanguage, setNativeCardArt } from "../art/art-source.js";
 import {
   BASE_CARD_LANGUAGE,
   isCardLanguage,
+  setCardLanguagesDownloadable,
   setInstalledCardLanguages,
   type CardLanguage,
 } from "../art/card-language.js";
@@ -50,7 +53,7 @@ export interface MediaState {
   readonly running: boolean;
   /** Free space on the media folder's drive, in bytes. */
   readonly freeBytes: number;
-  /** On mobile data (Android); the desktop always says no. */
+  /** On mobile data (Android), or an expensive connection such as mobile data or a hotspot (iOS); the desktop always says no. */
   readonly metered: boolean;
 }
 
@@ -65,7 +68,7 @@ export interface MediaProgress {
 }
 
 export interface InstallOptions {
-  /** Stop when the connection turns metered (Android). */
+  /** Stop when the connection turns metered (Android and iOS). */
   readonly wifiOnly?: boolean;
 }
 
@@ -124,8 +127,7 @@ function capacitorBridge(): NativeMediaBridge {
     remove: async (name) => (await holder()).plugin.remove({ name }),
     urlBase: (state) => {
       const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
-      const url = cap?.convertFileSrc(`file://${state.root}`) ?? state.root;
-      return url.endsWith("/") ? url : `${url}/`;
+      return capacitorMediaBase(state.root, (path) => cap?.convertFileSrc(path) ?? path);
     },
     onProgress: async (listener) => {
       const handle = await (await holder()).plugin.addListener("progress", (data) => listener(data as MediaProgress));
@@ -138,15 +140,24 @@ function capacitorBridge(): NativeMediaBridge {
   };
 }
 
+/**
+ * The URL a Capacitor shell serves the media folder `root` at, ending in `/`. Each folder name is escaped: the iOS
+ * folder sits under `Library/Application Support`, and a bare space would reach the shell only as the browser chose
+ * to escape it. Both shells decode the path before they open the file.
+ */
+export function capacitorMediaBase(root: string, convertFileSrc: (path: string) => string): string {
+  const url = convertFileSrc(`file://${root.split("/").map(encodeURIComponent).join("/")}`);
+  return url.endsWith("/") ? url : `${url}/`;
+}
+
 let bridge: NativeMediaBridge | null | undefined;
 
 /** The shell's media downloader, or null on the web. */
 export function nativeMediaBridge(): NativeMediaBridge | null {
   if (bridge === undefined) {
     const platform = detectPlatform();
-    // The Capacitor plugin is Android's only: the iOS app has no MediaPacks plugin yet, so it keeps its bundled media.
-    const android = /android/i.test(globalThis.navigator?.userAgent ?? "");
-    bridge = platform === "tauri" ? tauriBridge() : platform === "capacitor" && android ? capacitorBridge() : null;
+    // Android and iOS both carry the MediaPacks plugin, under the same name and contract.
+    bridge = platform === "tauri" ? tauriBridge() : platform === "capacitor" ? capacitorBridge() : null;
   }
   return bridge;
 }
@@ -180,15 +191,18 @@ export function mediaPacksFor(
   groups: readonly string[],
   source: MediaManifest = manifest as unknown as MediaManifest,
 ): MediaPackRequest[] {
-  return source.bundles
-    .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack")
-    .map((b) => ({
-      name: b.name,
-      url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
-      size: b.size,
-      sha256: b.sha256,
-      dir: b.dir,
-    }));
+  return (
+    source.bundles
+      // A bundle with no checksum yet is declared but not uploaded (a new derived bundle before its first pack).
+      .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack" && typeof b.sha256 === "string")
+      .map((b) => ({
+        name: b.name,
+        url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
+        size: b.size,
+        sha256: b.sha256,
+        dir: b.dir,
+      }))
+  );
 }
 
 /** The installed packs, as the game reads them: card pictures by language, and music by `music/…` path. */
@@ -259,6 +273,14 @@ export async function refreshNativeMedia(): Promise<void> {
   applyMediaState(state, media.urlBase(state));
 }
 
+/**
+ * Lets the language menu and Settings offer a card language the app can download. An installer that ships its media
+ * has no downloads to offer, so they turn on only once the installers ship without it.
+ */
+export function enableLanguageDownloads(): void {
+  if (!mediaBundled()) setCardLanguagesDownloadable(true);
+}
+
 /** How long a burst of finished packs waits before the game takes them in: one redraw, not one per pack. */
 const APPLY_DELAY_MS = 1500;
 
@@ -270,6 +292,7 @@ const APPLY_DELAY_MS = 1500;
 export async function startNativeMedia(): Promise<void> {
   const media = nativeMediaBridge();
   if (!media) return;
+  enableLanguageDownloads();
   const apply = refreshNativeMedia;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;

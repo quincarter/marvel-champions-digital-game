@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { findText, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { routeStops } from "./wave6-helpers-a.js";
+import { routeStops, scrollStopIntoView } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
@@ -144,6 +144,21 @@ async function waitForPhase(page: Page, phase: string | null): Promise<void> {
   await waitFor(async () => (await panelPhase(page)) === phase, `the panel at ${phase}`);
 }
 
+/**
+ * Brings a More tab row on screen, as a player scrolls to it: the tab holds more rows than fit (the room server's rows sit
+ * above the Steam ones since #1454), so the row's rect is read again once it is there. Returns where to press its Open
+ * button, at the row's right end (the stop covers the whole row).
+ */
+async function showMoreRow(page: Page, key: string): Promise<{ x: number; y: number }> {
+  await waitFor(
+    async () => (await routeStops(page, "SettingsOverlay"))?.stops.find((s) => s.key === key) ?? null,
+    `the ${key} row`,
+  );
+  await scrollStopIntoView(page, key, "SettingsOverlay");
+  const row = (await routeStops(page, "SettingsOverlay"))!.stops.find((s) => s.key === key)!;
+  return { x: row.rect.x + row.rect.width - 30, y: row.rect.y + row.rect.height / 2 };
+}
+
 async function shoot(page: Page, name: string): Promise<void> {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}.png` });
 }
@@ -253,12 +268,8 @@ test("Settings ▸ More opens the same panel, which asks the script what's lates
   await waitForText(page, "Update available", { sceneKey: "Title" });
   await pressStop(page, "Title", "settings");
   await pressStop(page, "SettingsOverlay", "tab:more");
-  // The row's Open button, at its right end: the stop covers the whole row.
-  const row = await waitFor(
-    async () => (await routeStops(page, "SettingsOverlay"))?.stops.find((s) => s.key === "row:steam-install") ?? null,
-    "the Steam install row",
-  );
-  await page.mouse.click(row.rect.x + row.rect.width - 30, row.rect.y + row.rect.height / 2);
+  const open = await showMoreRow(page, "row:steam-install");
+  await page.mouse.click(open.x, open.y);
   await waitForPhase(page, "ask");
   await waitForText(page, "the latest version", { sceneKey: "SteamUpdateOverlay" });
   await shoot(page, "settings-ask");
@@ -399,12 +410,9 @@ test("Settings ▸ More's Add to Steam runs the Steam script on the game, then s
   await waitForText(page, "Update available", { sceneKey: "Title" });
   await pressStop(page, "Title", "settings");
   await pressStop(page, "SettingsOverlay", "tab:more");
-  const row = await waitFor(
-    async () => (await routeStops(page, "SettingsOverlay"))?.stops.find((s) => s.key === "row:steam-add") ?? null,
-    "the Add to Steam row",
-  );
+  const open = await showMoreRow(page, "row:steam-add");
   await shoot(page, "steam-add-row");
-  await page.mouse.click(row.rect.x + row.rect.width - 30, row.rect.y + row.rect.height / 2);
+  await page.mouse.click(open.x, open.y);
   await waitForPhase(page, "ask");
   await waitForText(page, "Steam closes while the game is added", { sceneKey: "SteamUpdateOverlay" });
   await shoot(page, "steam-add-ask");
@@ -455,11 +463,8 @@ test("Add to Steam says another update is running rather than showing it as its 
   await openAsSteamInstall(page, null);
   await pressStop(page, "Title", "settings");
   await pressStop(page, "SettingsOverlay", "tab:more");
-  const row = await waitFor(
-    async () => (await routeStops(page, "SettingsOverlay"))?.stops.find((s) => s.key === "row:steam-add") ?? null,
-    "the Add to Steam row",
-  );
-  await page.mouse.click(row.rect.x + row.rect.width - 30, row.rect.y + row.rect.height / 2);
+  const open = await showMoreRow(page, "row:steam-add");
+  await page.mouse.click(open.x, open.y);
   await waitForPhase(page, "failed");
   await waitForText(page, "Another update is still running", { sceneKey: "SteamUpdateOverlay" });
   expect((await shellCalls(page)).some((call) => call.startsWith("steam_add_start"))).toBe(false);

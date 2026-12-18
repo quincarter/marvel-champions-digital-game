@@ -1,4 +1,4 @@
-import { keywordTotal, type GameState, type InstanceId } from "@mc/engine";
+import { applyCommand, keywordTotal, legalActions, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import { P1, identityOf, inst, patchInstance, play, playerOf, resourceAbility, use } from "../../../testing/harness.js";
@@ -156,6 +156,25 @@ describe(`${EMBODY_C} / ${EMBODY_A}: move chi onto the card; retaliate X`, () =>
     const alter = withForm(moved, "alterEgo");
     expect(rejected(alter, use(P1, up.id, EMBODY_A))).toBe(true);
     expect(keywordTotal(alter, identityOf(alter), "retaliate", IF_DEPS)).toBe(0);
+  });
+  // #1575: RRG 1.8 "Move" (p. 30), "If there is no valid source or destination for a move, the move cannot be made".
+  it("is not offered and is refused while Iron Fist has no chi to move", () => {
+    const offered = (s: GameState, id: InstanceId): boolean => {
+      const actions = legalActions(s, P1, IF_DEPS);
+      return (
+        actions.kind === "turn" &&
+        actions.legal.some((a) => a.action.kind === "useAbility" && a.action.instanceId === id)
+      );
+    };
+    const up = withUpgradeInPlay(withChi(ironFistGame(), 1), "64009");
+    expect(offered(up.state, up.id)).toBe(true);
+    const { state: spent } = drive(up.state, use(P1, up.id, EMBODY_A));
+    expect(chiOf(spent)).toBe(0);
+    expect(offered(spent, up.id)).toBe(false);
+    expect(rejected(spent, use(P1, up.id, EMBODY_A))).toBe(true);
+    const result = applyCommand(spent, use(P1, up.id, EMBODY_A), IF_DEPS);
+    expect(!result.ok && result.error.message).toContain("there are no counters of that type to move");
+    expect(inst(spent, up.id).counters["chi"]).toBe(1);
   });
 });
 

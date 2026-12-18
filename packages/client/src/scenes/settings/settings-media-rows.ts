@@ -1,0 +1,219 @@
+/**
+ * The installed app's Downloaded media row (#1486): the parts it can have (the card language's cards, the English cards
+ * beside another language, the music), each with Download and Remove, and a running download with Cancel. Words and numbers
+ * only here; the store does the work (`shared/stores/media-download.store.ts`), and the page redraws as its signals change
+ * (`settings-watch.ts`).
+ */
+import { artLanguageNow } from "../../art/art-source.js";
+import type { CardLanguage } from "../../art/card-language.js";
+import type {
+  SettingsMediaAction,
+  SettingsMediaInput,
+  SettingsMediaPartInput,
+} from "../../components/settings/settings.types.js";
+import { anyMediaDownloadable, mediaBundled, musicBundled, partBundled } from "../../platform/media-bundled.js";
+import { t, type MessageKey } from "../../i18n/translate.js";
+import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
+import {
+  bytesLabel,
+  endMediaRestart,
+  markPartChoice,
+  minutesLeft,
+  missingCardPacks,
+  percentLabel,
+  restartMediaSetup,
+  speedLabel,
+} from "../../view/media-setup-model.js";
+import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
+import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
+import type { SettingsItemId } from "../../view/settings-sections.js";
+import type { SettingsHost, SettingsItem } from "./settings-items.js";
+
+const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+  otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
+  cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
+  keepEnglish: () => "media.parts.cards.en.name",
+  music: () => "media.parts.music.name",
+};
+const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+  otherCards: () => "media.settings.otherSub",
+  cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
+  keepEnglish: () => "media.parts.keepEnglish.sub",
+  music: () => "media.parts.music.sub",
+};
+
+/** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
+export function mediaRow(
+  host: SettingsHost,
+  items: Map<SettingsItemId, SettingsItem>,
+  store: MediaDownloadStore | null = mediaStoreNow(),
+): void {
+  if (!store?.available || !anyMediaDownloadable()) return;
+  const lang = artLanguageNow();
+  const state = store.mediaState.get();
+  const free = state?.freeBytes ?? 0;
+  const running = store.running.get();
+  // A removal holds the shell like a download does: no Download or Remove meanwhile.
+  const busy = running || store.removing.get();
+  const summary = store.summary.get();
+  const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
+  // What the build carries is not listed: its cards (and every other language's, which it does not offer) and its music.
+  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned).filter((part) =>
+    part.part === "music" ? !musicBundled() : !mediaBundled(),
+  );
+
+  // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
+  const metered = state?.metered === true;
+  const press: Record<string, () => void> = {};
+  const inputs: SettingsMediaPartInput[] = parts.map((part) => {
+    // The installer already carries its own languages' cards and the music: only the other languages are offered.
+    const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
+    const download = bundled ? null : downloadAction(part, state === null ? null : free, busy);
+    const remove = removeAction(part, busy);
+    const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
+    if (download && part.part !== "otherCards") {
+      const wanted = part.part;
+      // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
+      press[`media:${id}:download`] = () => {
+        markPartChoice(wanted, true);
+        void store.start(lang, new Set([wanted]), { wifiOnly: store.mediaState.get()?.metered !== true });
+      };
+      if (metered) {
+        press[`media:${id}:wifi`] = () => {
+          markPartChoice(wanted, true);
+          void store.start(lang, new Set([wanted]), { wifiOnly: true });
+        };
+      }
+    }
+    if (remove) {
+      press[`media:${id}:remove`] = () => {
+        if (part.part !== "otherCards") markPartChoice(part.part, false);
+        void store
+          .remove(part.installedPacks)
+          .then(() => refetchCardsAfterRemoval(store, lang))
+          .then(() => host.redraw());
+      };
+    }
+    return {
+      id,
+      name: t(NAME[part.part](part.language ?? lang)),
+      sub: t(SUB[part.part](part.language ?? lang)),
+      status: statusOf(part, lang),
+      state: part.state,
+      downloading: part.downloading,
+      download,
+      waitWifi:
+        download && metered && part.part !== "otherCards" ? { ...download, label: t("media.parts.waitWifi") } : null,
+      remove,
+    };
+  });
+  press["media:cancel"] = () => void store.cancel();
+  // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
+  // download would queue behind it).
+  const restartOpen = host.doors.canOpenMediaSetup();
+  if (restartOpen) {
+    press["media:restart"] = () => {
+      if (store.running.get() || store.removing.get()) return;
+      void host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
+    };
+  }
+
+  const speed = store.speed.get();
+  const secs = store.secondsLeft.get();
+  const minutes = secs === null ? null : minutesLeft(secs);
+  const failed = !running && summary.failed.length > 0;
+  const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
+  const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
+  const notice = failed
+    ? noticeAfterStop(summary.failed.map((f) => f.error))
+    : metered && canDownload
+      ? t("media.parts.metered")
+      : cardsMissing && !running
+        ? t("media.settings.cardsMissing")
+        : "";
+  const media: SettingsMediaInput = {
+    // The section's own heading already says it (the search still finds the row by `title`).
+    title: "",
+    detail: t("media.settings.detail"),
+    parts: inputs,
+    progress: running
+      ? {
+          fraction: summary.fraction,
+          percent: percentLabel(summary.fraction, lang),
+          line: [
+            `${bytesLabel(summary.doneBytes, lang)} / ${bytesLabel(summary.totalBytes, lang)}`,
+            speed === null ? "" : speedLabel(speed, lang),
+            secs === null ? "" : minutes === null ? t("media.splash.leftSoon") : t("media.splash.left", { minutes }),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          label: t("media.strip.label"),
+          cancelLabel: t("media.settings.cancel"),
+        }
+      : null,
+    free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
+    notice,
+    restart: restartOpen
+      ? {
+          label: t("media.settings.restart"),
+          detail: t("media.settings.restartDetail"),
+          disabled: busy,
+          reason: busy ? t(running ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
+        }
+      : null,
+  };
+  items.set("media", {
+    title: t("media.settings.title"),
+    detail: media.detail,
+    row: { kind: "media", media },
+    press,
+  });
+}
+
+/** What a stopped download says: a cancel is "stopped", a metered stop "waiting for Wi-Fi", the rest a failure. */
+function noticeAfterStop(errors: readonly string[]): string {
+  const real = errors.filter((error) => error !== CANCELLED);
+  if (real.length === 0) return t("media.settings.cancelled");
+  return real.every((error) => error === METERED) ? t("media.splash.waitingWifi") : t("media.splash.failed");
+}
+
+function statusOf(part: MediaSettingsPart, lang: Parameters<typeof bytesLabel>[1]): string {
+  if (part.downloading) return t("media.settings.downloading");
+  if (part.state === "installed") return t("media.settings.installed", { size: bytesLabel(part.bytes, lang) });
+  if (part.state === "partial") return t("media.settings.partial", { size: bytesLabel(part.missingBytes, lang) });
+  return t("media.settings.missing", { size: bytesLabel(part.bytes, lang) });
+}
+
+/** Download, for a part with something missing; off while another download runs or the room is short. */
+function downloadAction(part: MediaSettingsPart, free: number | null, running: boolean): SettingsMediaAction | null {
+  if (part.state === "installed") return null;
+  const noRoom = free !== null && roomShort(part.missingBytes, free);
+  return {
+    label: t("media.parts.download", { size: bytesLabel(part.missingBytes, artLanguageNow()) }),
+    disabled: running || part.downloading || noRoom,
+    reason: noRoom ? t("media.settings.noRoom") : "",
+  };
+}
+
+/** Remove, for a part with something installed; never the card language's own cards while it is selected. */
+function removeAction(part: MediaSettingsPart, running: boolean): SettingsMediaAction | null {
+  if (part.installedPacks.length === 0) return null;
+  return {
+    label: t("media.settings.remove"),
+    disabled: running || part.inUse,
+    reason: part.inUse ? t("media.settings.inUse") : "",
+  };
+}
+
+/**
+ * After a removal, fetches the cards in use that went missing with it, over Wi-Fi only: removing the English set under
+ * Spanish takes the files the English fill-in would have given, and nothing else fetches it before the next launch.
+ */
+export async function refetchCardsAfterRemoval(
+  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start">,
+  lang: CardLanguage,
+): Promise<void> {
+  if (missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) return;
+  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true });
+}
