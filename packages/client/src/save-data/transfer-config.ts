@@ -8,7 +8,9 @@
  * sync service on a port of its own and tells its pages where (`runtimeSyncUrl`). A shipped build never reads one.
  */
 
-export const DEV_SYNC_URL = "http://localhost:8787";
+import { DEV_SYNC_URL } from "./dev-sync-url.js";
+
+export { DEV_SYNC_URL };
 
 export interface SyncEnv {
   readonly VITE_SYNC_URL?: string | undefined;

@@ -1,4 +1,4 @@
-import { DEV_SYNC_URL } from "../src/save-data/transfer-config.js";
+import { DEV_SYNC_URL } from "../src/save-data/dev-sync-url.js";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { settle, waitFor } from "./helpers.js";
 import { revealStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
