@@ -69,6 +69,13 @@ export function loadPackRuntime(
       requiredPackCards: new Set(required.cards.map((card) => card.id as string)),
       requiredPackContent: required,
     });
+    // Features this build lacks that the pack's list leaves out (only the walk finds them) still mean "update the game".
+    if (issues.length > 0 && issues.every((issue) => issue.category === "unsupported-feature"))
+      return {
+        ok: false,
+        reason: `Needs a newer app: ${issues.map((issue) => issue.message).join("; ")}`,
+        waitsFor: "game",
+      };
     if (issues.length > 0) {
       const shown = issues.slice(0, REASON_ISSUES).map((issue) => `${issue.path}: ${issue.message}`);
       const more = issues.length - shown.length;

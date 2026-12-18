@@ -61,8 +61,9 @@ import { sha256Hex } from "./sha256.js";
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
  * well formed but a card names an ability nobody has written yet: the normal state of a pack converted from card data
  * (`importMarvelCdbPack`) before its scripts exist. Tools list these apart from real defects (`splitIssues`).
+ * `"unsupported-feature"` means the pack uses or lists a DSL feature this build lacks: it needs a newer app, not a fix.
  */
-export type PackIssueCategory = "unscripted-ability";
+export type PackIssueCategory = "unscripted-ability" | "unsupported-feature";
 
 /** One problem `validatePack` found: where (a manifest field, a file path, a card code) and what. */
 export interface PackIssue {
@@ -355,7 +356,8 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     },
   );
   for (const feature of features) {
-    if (!supported.has(feature)) add("abilities", `uses DSL feature "${feature}", which this game version lacks`);
+    if (!supported.has(feature))
+      add("abilities", `uses DSL feature "${feature}", which this game version lacks`, "unsupported-feature");
   }
   // A pack built with SDK 1.3.0 or earlier also lists the `trigger-option:<option>.<field>` keys later SDKs no longer
   // record (#1259). They claim nothing the walk above does not already check, so the comparison leaves them out.
@@ -364,7 +366,11 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     // The walk's own features were checked against `supported` above; the declared ones must be supported too.
     for (const key of Array.isArray(declared) ? declared : [])
       if (!supported.has(key))
-        add("pack.json requires.dslFeatures", `needs DSL feature "${key}", which this game version lacks`);
+        add(
+          "pack.json requires.dslFeatures",
+          `needs DSL feature "${key}", which this game version lacks`,
+          "unsupported-feature",
+        );
   } else {
     const compared = Array.isArray(declared)
       ? declared.filter((key) => !RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PackManifest } from "@mc/content";
@@ -234,11 +235,35 @@ describe("requires.dslFeatures at load time (#1581)", () => {
     ).toBe(true);
   });
 
-  it("still refuses a pack that lists a feature this app lacks", () => {
+  it("still refuses a pack that lists a feature this app lacks, before validating it", () => {
     const result = loadPackRuntime(
       withFeatures([...(manifest.requires.dslFeatures ?? []), "effect:fromTheFuture"]),
       files,
     );
     expect(result).toMatchObject({ ok: false, waitsFor: "game" });
+  });
+
+  it("waits for a newer game when only its own walk finds a feature this app lacks", () => {
+    // The list leaves the feature out (a hand-edited zip): validatePack finds it, and the reason is still an update.
+    const path = [...files.keys()].find((name) => name.endsWith("abilities.json"))!;
+    const abilities = JSON.parse(new TextDecoder().decode(files.get(path))) as Record<string, { effects?: unknown[] }>;
+    const [id, ability] = Object.entries(abilities).find(([, a]) => Array.isArray(a.effects))!;
+    const edited = { ...abilities, [id]: { ...ability, effects: [...ability.effects!, { kind: "fromTheFuture" }] } };
+    const bytes = new TextEncoder().encode(JSON.stringify(edited));
+    const withLacking = new Map(files).set(path, bytes);
+    const listed = {
+      ...manifest,
+      totalBytes: manifest.totalBytes - files.get(path)!.byteLength + bytes.byteLength,
+      files: manifest.files.map((file) =>
+        file.path === path
+          ? { ...file, bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") }
+          : file,
+      ),
+    };
+    expect(loadPackRuntime(listed, withLacking)).toEqual({
+      ok: false,
+      reason: 'Needs a newer app: uses DSL feature "effect:fromTheFuture", which this game version lacks',
+      waitsFor: "game",
+    });
   });
 });

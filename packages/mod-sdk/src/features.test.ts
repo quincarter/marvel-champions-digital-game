@@ -829,6 +829,19 @@ describe("packs built with a released SDK still load (#1259)", () => {
         (issue) => issue.message,
       ),
     ).toEqual(['needs DSL feature "effect:fromTheFuture", which this game version lacks']);
+    // A feature the walk finds and this build lacks is refused too, even when the list leaves it out.
+    expect(
+      validatePack(listing(declared.slice(1)), {
+        declaredFeatures: "supported",
+        supportedFeatures: declared.slice(1),
+      }),
+    ).toEqual([
+      {
+        path: "abilities",
+        message: `uses DSL feature "${declared[0]}", which this game version lacks`,
+        category: "unsupported-feature",
+      },
+    ]);
   });
 
   it("new builds still record none of them, so rebuilding a kept pack changes nothing", () => {
