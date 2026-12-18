@@ -65,6 +65,11 @@ export interface DeckBuilderSceneData {
   readonly tab?: DeckBuilderTab;
   /** Where Back (and Delete) go instead of Decks, for a builder opened from another screen (the room deck picker's "Edit deck"). */
   readonly returnTo?: CampaignReturn;
+  /**
+   * With no `deck`: open on a new deck for this hero with these aspects already chosen, past the hero picker (Take your
+   * seats' Tinkerer, #1558). A hero not in the pool opens the picker as `{}` does.
+   */
+  readonly start?: { readonly identityCardId: string; readonly aspects: readonly string[] };
 }
 
 /** The visit in progress: the scene the page launches sheets from and leaves through, and what it was started with. */

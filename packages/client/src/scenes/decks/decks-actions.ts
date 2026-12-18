@@ -57,7 +57,15 @@ export class DecksActions {
     private readonly book: DecksBook,
     private readonly host: DecksHost,
   ) {
-    this.imports = new DecksImport(st, () => host.rebuild());
+    this.imports = new DecksImport(
+      st,
+      () => host.rebuild(),
+      (deckId) => {
+        // Opened by Take your seats' Tinkerer (#1558): the imported deck goes straight back to the seat that asked for it.
+        const back = st.data.returnTo;
+        if (back && screen.alive()) screen.leave(back.key, { ...back.data, focusDeckId: deckId });
+      },
+    );
     this.#writer = { st, book, screen, rebuild: () => host.rebuild() };
   }
 
@@ -112,8 +120,10 @@ export class DecksActions {
     const st = this.st;
     const now = this.selected();
     switch (action) {
-      case "back":
-        return void this.screen.leave(SCENES.title);
+      case "back": {
+        const back = st.data.returnTo;
+        return void this.screen.leave(back?.key ?? SCENES.title, back?.data);
+      }
       case "player-stats":
         return void this.screen.leave(SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
       case "new-deck":

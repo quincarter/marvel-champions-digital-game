@@ -57,7 +57,12 @@ export type SeatsEvent =
   /** A deck row's Seat button on the Pick a deck sheet. */
   | { readonly type: "deck"; readonly deckId: string }
   /** Pick a deck's Back, its backdrop, or Escape. */
-  | { readonly type: "decks-close" };
+  | { readonly type: "decks-close" }
+  /** Addition (#1558): the Tinkerer sheet's Create deck, Import deck, Reroll, or its Back / backdrop / Escape ("close"). */
+  | { readonly type: "tinkerer"; readonly choice: "create" | "import" | "reroll" | "close" };
+
+/** What the Tinkerer sheet offers when the roll has no deck: build one, import one, roll again, or shut the sheet. */
+export type TinkererChoice = Extract<SeatsEvent, { type: "tinkerer" }>["choice"];
 
 // ---- Seat table (stage 1) -------------------------------------------------------------------------------------------
 
@@ -267,6 +272,24 @@ export interface DecksSheetModel {
   readonly decks: readonly DeckRowModel[];
 }
 
+// ---- Tinkerer (#1558): `mc-tinkerer-sheet` -----------------------------------------------------------------------------
+
+/**
+ * Addition: the sheet Random raises under the Tinkerer setting when the rolled hero and aspects have no deck. Focus stops:
+ * `tinkerer-create`, `tinkerer-import`, `tinkerer-reroll`, `tinkerer-close`.
+ */
+export interface TinkererSheetModel {
+  readonly title: string;
+  /** "The randomizer picked Storm in Protection, but you don't have a deck for that yet." */
+  readonly message: string;
+  /** The rolled aspects' stamps. */
+  readonly stamps: readonly { readonly label: string; readonly fill: string; readonly ink: string }[];
+  readonly createLabel: string;
+  readonly importLabel: string;
+  readonly rerollLabel: string;
+  readonly backLabel: string;
+}
+
 // ---- Hero detail panel (stage 4): `mc-seats-detail` --------------------------------------------------------------------
 
 export interface HeroDetailModel {
@@ -342,6 +365,8 @@ export interface SeatsPageModel {
   readonly hints?: SeatsHintsModel | null;
   /** The team bubble over the seats (the cards, or on a narrow layout the chips and summary strip, only while it is open). */
   readonly team?: SeatsTeamModel | null;
+  /** Addition (#1558): the Tinkerer sheet over the page, or absent / null. */
+  readonly tinkerer?: TinkererSheetModel | null;
 }
 
 declare global {

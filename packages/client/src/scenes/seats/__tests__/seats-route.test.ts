@@ -4,7 +4,7 @@ import "../../../views/seats/mc-seats-page/mc-seats-page.js";
 import type { McSeatsPage } from "../../../views/seats/mc-seats-page/McSeatsPage.js";
 import { collectStops, focusStopsOf } from "../../../dom/element-stops.js";
 import type { SeatsPageModel } from "../../../components/seats/seats.types.js";
-import { sheetStopsOf } from "../../../views/seats/mc-seats-route/seats-route-focus.js";
+import { sheetStopsOf, tinkererStopsOf } from "../../../views/seats/mc-seats-route/seats-route-focus.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -80,5 +80,31 @@ describe("the route while the Pick a deck sheet is up", () => {
     expect(route.stops.find((stop) => stop.id === "back")).toBeDefined();
     expect(sheet.shadowRoot!.querySelector('[data-stop="back"]')).not.toBeNull();
     expect(header.shadowRoot!.querySelector('[data-stop="back"]')).not.toBeNull();
+  });
+});
+
+describe("the route while the Tinkerer sheet is up (#1558)", () => {
+  it("walks its three choices then its Back, and nothing of the page under it", async () => {
+    const page = document.createElement("mc-seats-page") as McSeatsPage;
+    page.model = {
+      ...model(),
+      decks: null,
+      tinkerer: {
+        title: "Tinkerer",
+        message: "The randomizer picked Storm in Protection, but you don't have a deck for that yet.",
+        stamps: [],
+        createLabel: "Create deck",
+        importLabel: "Import deck",
+        rerollLabel: "Reroll",
+        backLabel: "Back",
+      },
+    };
+    document.body.append(page);
+    await page.updateComplete;
+    const sheet = page.shadowRoot!.querySelector<HTMLElement>("mc-tinkerer-sheet")!;
+    await (sheet as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    const route = tinkererStopsOf(sheet);
+    expect(route.order).toEqual(["tinkerer-create", "tinkerer-import", "tinkerer-reroll", "tinkerer-close"]);
+    expect(route.stops.map((stop) => stop.id).some((key) => key === "back" || key.startsWith("seat:"))).toBe(false);
   });
 });

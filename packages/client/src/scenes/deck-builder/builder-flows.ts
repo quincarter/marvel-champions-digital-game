@@ -70,6 +70,8 @@ export function reviewDeck(host: BuilderHost): void {
     ...(campaign && state.savedDeck ? { campaign, savedDeck: state.savedDeck } : {}),
     // "My deck before the load" survives the trip, so unsaved edits a load replaced can still be had back (issue #1150).
     ...(campaign && state.beforeLoad ? { beforeLoad: state.beforeLoad } : {}),
+    // A builder opened from another screen (Take your seats' Tinkerer, the room deck picker) still goes back there.
+    ...(state.returnTo ? { returnTo: state.returnTo } : {}),
   };
   screen.leave(SCENES.deckCheck, {
     deck,

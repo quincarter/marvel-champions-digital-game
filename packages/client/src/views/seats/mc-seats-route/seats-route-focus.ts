@@ -69,6 +69,16 @@ export function sheetStopsOf(sheet: ParentNode): { readonly stops: FocusStop[]; 
   return { stops, order: keys.filter((key) => key.startsWith("deck:")).concat("back") };
 }
 
+/** The Tinkerer sheet's stops in the order the pad walks them (#1558). */
+const TINKERER_ORDER = ["tinkerer-create", "tinkerer-import", "tinkerer-reroll", "tinkerer-close"] as const;
+
+/** The stops while the Tinkerer sheet is up: its three choices and its Back, and nothing under it. */
+export function tinkererStopsOf(sheet: ParentNode): { readonly stops: FocusStop[]; readonly order: readonly string[] } {
+  const stops = stopsOf(sheet, (_key, own) => () => own?.());
+  const keys = new Set(stops.map((stop) => stop.id));
+  return { stops, order: TINKERER_ORDER.filter((key) => keys.has(key)) };
+}
+
 export interface SeatsFocusHooks {
   readonly host: ScreenHost;
   readonly padMode: () => boolean;

@@ -22,6 +22,7 @@ import type { RouteVisit } from "../../../router/route-visit.js";
 import { BuilderActions } from "../../../scenes/deck-builder/builder-actions.js";
 import type { BuilderHost } from "../../../scenes/deck-builder/builder-host.js";
 import { pageModel } from "../../../scenes/deck-builder/builder-model.js";
+import { newBuilderDeck } from "../../../scenes/deck-builder/builder-start.js";
 import { BuilderPictures } from "../../../scenes/deck-builder/builder-pictures.js";
 import { buildStops, type StopsResult } from "../../../scenes/deck-builder/builder-stops.js";
 import type { ModelEnv } from "../../../scenes/deck-builder/model-env.js";
@@ -282,6 +283,10 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       given && !state.campaign ? editableDeckOf(given, `deck-${crypto.randomUUID()}`, new Date().toISOString()) : given;
     state.savedDeck = state.campaign ? (data.savedDeck ?? given) : null;
     state.beforeLoad = state.campaign ? (data.beforeLoad ?? null) : null;
+    // Take your seats' Tinkerer (#1558): a new deck for the rolled hero, on the rolled aspects, past the hero picker.
+    const start = !state.deck && !state.campaign ? (data.start ?? null) : null;
+    const started = start ? identities().find((i) => (i.id as string) === start.identityCardId) : undefined;
+    if (start && started) state.deck = newBuilderDeck(started, null, start.aspects);
     // One worker holds the pool and the search documents: the search ranks in it and the page's lists come from it.
     const searchClient = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
     state.poolSearch = new CardPoolSearch(

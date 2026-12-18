@@ -11,9 +11,17 @@ import type { DecksState } from "./decks-state.js";
 import { inDeckWriteOrder, readBack, withDeck } from "./decks-writes.js";
 
 export class DecksImport {
+  /** The deck the job under way imported, once it is saved. */
+  #imported: string | null = null;
+
+  /**
+   * `imported` hears each deck saved, once the import is over (Decks opened by Take your seats' Tinkerer goes back with it,
+   * #1558).
+   */
   constructor(
     private readonly st: DecksState,
     private readonly rebuild: () => void,
+    private readonly imported: (deckId: string) => void = () => undefined,
   ) {}
 
   /** The pasted decklist, imported as a new deck. */
@@ -37,6 +45,7 @@ export class DecksImport {
     const st = this.st;
     if (st.busy) return;
     st.busy = true;
+    this.#imported = null;
     this.rebuild();
     try {
       await job();
@@ -46,6 +55,9 @@ export class DecksImport {
       st.busy = false;
       this.rebuild();
     }
+    const imported = this.#imported;
+    this.#imported = null;
+    if (imported !== null) this.imported(imported);
   }
 
   #env(): ImportEnv {
@@ -77,5 +89,6 @@ export class DecksImport {
     st.status = { text: importedDeckNote(outcome.deck.name, outcome.warnings), tone: "success" };
     st.selectedDeckId = outcome.deck.id as string;
     st.scrollToDeckId = outcome.deck.id as string;
+    this.#imported = outcome.deck.id as string;
   }
 }

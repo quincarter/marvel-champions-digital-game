@@ -32,7 +32,7 @@ import { SeatsStore } from "../../../shared/stores/seats.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { SeatableStatuses } from "../../../view/seatable-statuses.js";
 import type { McSeatsPage } from "../mc-seats-page/McSeatsPage.js";
-import { seatsFocusHandlers, seatsStopsOf, sheetStopsOf } from "./seats-route-focus.js";
+import { seatsFocusHandlers, seatsStopsOf, sheetStopsOf, tinkererStopsOf } from "./seats-route-focus.js";
 
 /** Where the roster was scrolled when the screen was left, so a trip to Deck check and back returns to the same place. */
 let rememberedScroll: ReturnType<McSeatsRoster["readScroll"]> | null = null;
@@ -255,6 +255,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         insights: () => seats.build?.insights ?? st.book.insightsNow(),
         hover: (id) => seats.hover(id),
         decksOpen: () => st.decksKey !== null,
+        tinkerer: () => st.tinkerer,
         hoverPopover: () => pageHoverPopover(),
       });
     this.ready = true;
@@ -319,11 +320,13 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     const st = store.st;
     const padMode = (): boolean => seats.areas.pad.padMode;
     const inspectHero = (key: string): void => seats.actions.onSeats({ type: "hero", key, via: "inspect" });
-    const sheet = st.decksKey !== null ? page.section("mc-hero-decks-sheet") : null;
+    const decksSheet = st.decksKey !== null ? page.section("mc-hero-decks-sheet") : null;
+    const tinkererSheet = !decksSheet && st.tinkerer !== null ? page.section("mc-tinkerer-sheet") : null;
+    const sheet = decksSheet ?? tinkererSheet;
     let order: readonly string[];
     if (sheet) {
       this.#heldFocus ??= this.#focus.focused;
-      const read = sheetStopsOf(sheet);
+      const read = decksSheet ? sheetStopsOf(decksSheet) : tinkererStopsOf(sheet);
       this.#stops = read.stops;
       order = read.order;
     } else {
@@ -351,6 +354,10 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
       scroller: () => this.#roster()?.scroller ?? null,
     });
     this.#focus.set(this.#stops, this.#handlers);
+    // The Tinkerer sheet opened under a pad or keyboard: focus starts on its first choice rather than nowhere.
+    const focusedNow = this.#focus.focused;
+    if (tinkererSheet && padInputTracked() && (focusedNow === null || !order.includes(focusedNow)))
+      void this.#focus.focus(order[0] ?? "tinkerer-close");
     if (!sheet) {
       // A focus intent from the press that caused this build (the team bubble shut under focus): applied on the new stops.
       const pending = st.pendingFocus;

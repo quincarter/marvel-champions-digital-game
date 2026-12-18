@@ -12,12 +12,20 @@ import type { DeckInsights } from "../../view/deck-insights.js";
 import type { DeckListId } from "../../view/deck-list-open.js";
 import type { ResultsHistory } from "../../view/results-history.js";
 import type { RosterFilter } from "../../view/roster-filter.js";
+import type { CampaignReturn } from "../campaign/routes.js";
 
 /** What a caller (Title, on an `illegal_deck` refusal) hands over on launch. */
 export interface DecksSceneData {
   /** Selected and scrolled into view; named in `message`: the deck `createGame` just refused. */
   readonly focusDeckId?: string | null;
   readonly message?: string | null;
+  /** Open on this field of the Import / Export box (Take your seats' Tinkerer, #1558). */
+  readonly openImport?: "paste" | "marvelcdb";
+  /**
+   * Where Back goes instead of Title, for Decks opened from another screen (Take your seats' Tinkerer, #1558). A deck
+   * imported there goes back at once, with its id as `focusDeckId`.
+   */
+  readonly returnTo?: CampaignReturn;
 }
 
 /** The banner under the list heading. */

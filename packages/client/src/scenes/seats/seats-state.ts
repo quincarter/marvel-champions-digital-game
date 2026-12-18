@@ -26,6 +26,8 @@ export class SeatsState {
   tipAspect: CoreAspect | null = null;
   /** The hero whose decks the Pick a deck sheet lists (its group key), while it is open. */
   decksKey: string | null = null;
+  /** The Tinkerer's roll the player has no deck for (#1558), while its sheet is open. */
+  tinkerer: { readonly identityCardId: string; readonly aspects: readonly CoreAspect[] } | null = null;
   /** `null` until the player chooses; then remembered across visits (`view/seat-prefs.ts`). */
   recCollapsed: boolean | null = loadRecommendedCollapsed();
   /** The pack shelves folded to their header, remembered across visits (#753). */

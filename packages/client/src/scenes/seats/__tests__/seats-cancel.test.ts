@@ -57,3 +57,14 @@ describe("B on Take your seats", () => {
     expect(calls).toEqual(["back", "jump"]);
   });
 });
+
+describe("B with the Tinkerer sheet up (#1558)", () => {
+  it("shuts the sheet and stays on the screen", () => {
+    const st = new SeatsState();
+    st.tinkerer = { identityCardId: "storm", aspects: ["protection"] };
+    const calls: string[] = [];
+    cancelSeats(deps(st, "tinkerer-reroll", calls));
+    expect(calls).toEqual(["rebuild"]);
+    expect(st.tinkerer).toBeNull();
+  });
+});

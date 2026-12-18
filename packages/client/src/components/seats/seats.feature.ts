@@ -51,4 +51,7 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
     deckId: ["string"],
   },
   "decks-close": {},
+  tinkerer: {
+    choice: oneOfAt<SeatsEvent, "tinkerer", "choice">()(["import", "close", "create", "reroll"]),
+  },
 });

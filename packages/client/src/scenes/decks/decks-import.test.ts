@@ -91,5 +91,20 @@ describe("Decks import when the read-back fails after the put", () => {
       expect(st.marvelcdbText).not.toBe("");
       expect(st.busy).toBe(false);
     });
+
+    test(`${name}: the deck saved is handed on once the import is over, and a failed one hands on nothing (#1558)`, async () => {
+      const st = visit().st;
+      const heard: [string, boolean][] = [];
+      const imports = new DecksImport(
+        st,
+        () => {},
+        (id) => heard.push([id, st.busy]),
+      );
+      await run(imports);
+      expect(heard).toEqual([["imported", false]]);
+      h.putError = new Error("IndexedDB said no");
+      await run(imports);
+      expect(heard).toHaveLength(1);
+    });
   }
 });
