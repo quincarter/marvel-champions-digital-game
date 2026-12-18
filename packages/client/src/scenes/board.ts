@@ -541,7 +541,7 @@ export class BoardScene extends Phaser.Scene {
     openDiscard: () => this.#openMyDiscard(),
     hasVictoryDisplayStop: () => this.#frame.focusRects.has(focusKey({ kind: "victoryDisplay" })),
     openVictoryDisplay: () => {
-      if (this.#model) this.#openPile("Victory display", this.#model.victoryDisplay);
+      if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
     },
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
@@ -725,7 +725,8 @@ export class BoardScene extends Phaser.Scene {
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
-      // Play area order (#768) and Peril hiding hands (#1237) are baked into the model: rebuild it, not just redraw.
+      // Play area order (#768), Peril hiding hands (#1237) and the language its words are in (#1579) are baked into the
+      // model: rebuild it, not just redraw.
       this.#model = this.#modelOf(appSession().store.state) ?? this.#model;
       this.#draw();
     } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();
@@ -2916,7 +2917,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** L3 / 5 and a press on the discard stop: the pile view, as a click on the pile opens it. */
   #openMyDiscard(): void {
-    if (this.#model) this.#openPile("Discard pile", this.#model.myDiscard);
+    if (this.#model) this.#openPile(t("board.pile.discardPile"), this.#model.myDiscard);
   }
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */

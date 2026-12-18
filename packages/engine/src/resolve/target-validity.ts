@@ -112,11 +112,11 @@ import {
   isPermanent,
   statusActive,
 } from "../keywords.js";
-import { permanentStopsLeaving } from "../effects.js";
+import { ACCELERATION_COUNTER, permanentStopsLeaving } from "../effects.js";
 import { areaOfPlayer, getInstance, getPlayer, isScheme } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
 import { counterRoom } from "../counter-limit.js";
-import { landingCounterType } from "../counter-types.js";
+import { ANY_COUNTER, landingCounterType } from "../counter-types.js";
 import {
   canBeReadied,
   cannotBeHealed,
@@ -1332,10 +1332,11 @@ function choiceCandidates(
 
 /**
  * Why an ability cannot be initiated: `target`, no valid target for it; `moveSource`, no scheme its move of threat
- * could take the threat from (`moveThreatLacksSource`); `tuckFull`, the card it tucks under holds its maximum
+ * could take the threat from (`moveThreatLacksSource`); `counterSource`, no card its move of counters takes them from
+ * holds any (`moveCountersNamesEmptySource`); `tuckFull`, the card it tucks under holds its maximum
  * (`tuckUnderFullHost`).
  */
-export type TargetFault = "target" | "moveSource" | "tuckFull";
+export type TargetFault = "target" | "moveSource" | "counterSource" | "tuckFull";
 
 /**
  * The id of the ability being judged, when an active `threatCannotBeRemoved` rule excepts it (`exceptAbility`, issue
@@ -1594,6 +1595,7 @@ function inlinedTargetFault(
   if (tuckNamesNoCard(state, deps, effects, context)) return "target";
   if (tuckUnderFullHost(state, deps, effects, context)) return "tuckFull";
   if (gainNamesEmptyPile(state, effects)) return "target";
+  if (moveCountersNamesEmptySource(state, effect, context)) return "counterSource";
   if (judge && attackThreatRemovalInvalid(state, deps, effects, context)) return "target";
   if (judge && context.thwartLabeled && thwartNamesNoValidScheme(state, deps, effects, context)) return "target";
   if (context.attackLabeled && labeledAttackBarred(state, deps, effects, context)) return "target";
@@ -1662,6 +1664,7 @@ export function lacksOnlyExhaustedCard(
 export const TARGET_FAULT_MESSAGE: Readonly<Record<TargetFault, string>> = {
   target: "that ability has no valid target",
   moveSource: "there is no scheme this could move threat from: threat cannot be removed from it, or it has none",
+  counterSource: "there are no counters of that type to move",
   tuckFull: "no more cards can be tucked under that card: it holds its maximum",
 };
 
@@ -2076,6 +2079,34 @@ function tuckUnderFullHost(
 function gainNamesEmptyPile(state: GameState, effects: readonly EffectSpec[]): boolean {
   if (effects.length === 0) return false;
   return effects.every((effect) => effect.kind === "gainFromHiddenPile" && hiddenPileSize(state, effect.pile) === 0);
+}
+
+/**
+ * "Hero Action: Move 1 chi counter from Iron Fist to this card." (Embody the Dragon, `iron_fist` 64009; #1575) with no
+ * chi on Iron Fist: RRG 1.8 "Move" (p. 30), "If there is no valid source or destination for a move, the move cannot be
+ * made", so an ability that does nothing but move counters of one named type (its choices and bindings aside) from
+ * cards holding none of them could resolve nothing and cannot be initiated, and its cost is not paid (RRG 1.8 "Cost",
+ * p. 13), as an empty pile stops a gain (`gainNamesEmptyPile`). Battery Pack (`gmw` 16034) with no charge left is the
+ * same case. `effects` is what follows the printed cost. Only a fixed source is judged: one bound to a slot or a
+ * binding is known only as the ability resolves, and a move of every type, of any counter or of acceleration tokens
+ * (kept on a main scheme apart from its counters) is left alone. A source that names nothing right now is not judged
+ * either.
+ */
+function moveCountersNamesEmptySource(
+  state: GameState,
+  effects: readonly EffectSpec[],
+  context: EffectContext,
+): boolean {
+  const moves = effects.filter((effect) => effect.kind === "moveCounters");
+  const opening = (effect: EffectSpec): boolean => isChoice(effect) || effect.kind === "bindTargets";
+  if (moves.length === 0 || !effects.every((effect) => effect.kind === "moveCounters" || opening(effect))) return false;
+  return moves.every((effect) => {
+    const { counterType } = effect;
+    if (counterType === undefined || counterType === ANY_COUNTER || counterType === ACCELERATION_COUNTER) return false;
+    if (effect.from.kind === "slot" || readsBindings(effect.from)) return false;
+    const sources = resolveRef(state, effect.from, context);
+    return sources.length > 0 && sources.every((id) => (getInstance(state, id)?.counters[counterType] ?? 0) === 0);
+  });
 }
 
 /**

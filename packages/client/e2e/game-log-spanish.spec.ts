@@ -52,7 +52,7 @@ test("issue #1560: the game log reads in Spanish", async ({ page }, info) => {
   await installWave6Helpers(page);
   await openApp(page);
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 3 });
-  await declineMulligans(page);
+  await declineMulligans(page, "Rechazar");
   await dispatch(page, { type: "changeForm", playerId: "p1" });
   await settle(page);
   await attackVillain(page);

@@ -4,6 +4,7 @@
  * no `Worker`, or it fails, the host is loaded and runs here; it is imported only then, so the pages' text and the card
  * pool it reads stay out of the main thread's way.
  */
+import { workerName } from "../save-data/transfer-config.js";
 import type {
   SettingsSearchHost,
   SettingsSearchIndexInput,
@@ -27,7 +28,7 @@ export const spawnSettingsSearchWorker: SettingsSearchWorkerFactory = () => {
   try {
     return new Worker(new URL("../workers/settings-search.worker.ts", import.meta.url), {
       type: "module",
-      name: "mc-settings-search",
+      name: workerName("mc-settings-search"),
     }) as unknown as SettingsSearchWorkerLike;
   } catch {
     return null;
