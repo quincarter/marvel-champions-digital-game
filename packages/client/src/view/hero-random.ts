@@ -150,12 +150,46 @@ export function tinkererAspects<A extends string>(
   return choosable.filter((aspect) => chosen.has(aspect));
 }
 
+/**
+ * Every legal combination of `count` different aspects from `choosable` with `required` among them, each in `choosable`'s
+ * order. Empty when there is none. Five aspects at most, so ten combinations at most.
+ */
+export function tinkererCombos<A extends string>(
+  count: number,
+  choosable: readonly A[],
+  required: A | null,
+): readonly (readonly A[])[] {
+  if (count < 1 || count > choosable.length) return [];
+  const combos: A[][] = [];
+  const walk = (from: number, picked: readonly A[]): void => {
+    if (picked.length === count) {
+      if (required === null || picked.includes(required)) combos.push([...picked]);
+      return;
+    }
+    for (let at = from; at < choosable.length; at += 1) walk(at + 1, [...picked, choosable[at]!]);
+  };
+  walk(0, []);
+  return combos;
+}
+
+/** The same aspects, in any order. */
+export const sameAspects = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((aspect) => b.includes(aspect));
+
 /** What the Tinkerer rolled: a hero, a legal aspect combination for it, and the offered decks that play exactly it. */
 export interface TinkererRoll<A extends string = string> {
   readonly identityCardId: string;
   readonly aspects: readonly A[];
   /** The candidates of that hero whose chosen aspects are the rolled ones (in any order); empty when the player has none. */
   readonly deckIds: readonly string[];
+  /** A reroll that could only give the roll it was told to avoid: nothing else is allowed right now. */
+  readonly onlyChoice: boolean;
+}
+
+/** A roll a Reroll moves away from: the hero and the aspects it had. */
+export interface TinkererAvoid {
+  readonly identityCardId: string;
+  readonly aspects: readonly string[];
 }
 
 /**
@@ -164,6 +198,8 @@ export interface TinkererRoll<A extends string = string> {
  * one by default, Spider-Woman's two, Adam Warlock's four), whether or not the player has a deck for them. The candidates
  * are Random's (`randomHeroCandidatesOf`, so the table, the packs, the search and the source chips already apply) with the
  * aspect chip left to `required`, which every roll then includes. A hero no legal combination fits is never rolled.
+ * A Reroll passes the roll it is replacing as `avoid`: that exact hero and aspects are left out while anything else is
+ * allowed; when nothing else is, the same roll comes back marked `onlyChoice`.
  */
 export function tinkererRoll<A extends string>(
   candidates: readonly RandomHeroCandidate[],
@@ -171,6 +207,7 @@ export function tinkererRoll<A extends string>(
   choosable: readonly A[],
   required: A | null,
   random: RandomSource,
+  avoid: TinkererAvoid | null = null,
 ): TinkererRoll<A> | null {
   const byHero = new Map<string, RandomHeroCandidate[]>();
   for (const candidate of candidates) {
@@ -181,14 +218,28 @@ export function tinkererRoll<A extends string>(
   const heroes = [...byHero.keys()].filter(
     (hero) => tinkererAspects(aspectCountOf(hero), choosable, required, () => 0) !== null,
   );
-  const identityCardId = pickOne(heroes, random);
+  const combosOf = (hero: string): readonly (readonly A[])[] =>
+    tinkererCombos(aspectCountOf(hero), choosable, required);
+  const avoided = avoid !== null && heroes.includes(avoid.identityCardId) ? avoid : null;
+  // The avoided hero stays in the draw only while it has another combination to give.
+  const otherCombos = (hero: string): readonly (readonly A[])[] =>
+    combosOf(hero).filter(
+      (combo) => !avoided || hero !== avoided.identityCardId || !sameAspects(combo, avoided.aspects),
+    );
+  const pool = avoided ? heroes.filter((hero) => otherCombos(hero).length > 0) : heroes;
+  const onlyChoice = avoided !== null && pool.length === 0;
+  const identityCardId = onlyChoice ? avoided.identityCardId : pickOne(pool, random);
   if (identityCardId === null) return null;
-  const aspects = tinkererAspects(aspectCountOf(identityCardId), choosable, required, random)!;
+  const aspects = onlyChoice
+    ? combosOf(identityCardId)[0]!
+    : avoided?.identityCardId === identityCardId
+      ? pickOne(otherCombos(identityCardId), random)!
+      : tinkererAspects(aspectCountOf(identityCardId), choosable, required, random)!;
   const deckIds = byHero
     .get(identityCardId)!
-    .filter((deck) => deck.aspects.length === aspects.length && aspects.every((a) => deck.aspects.includes(a)))
+    .filter((deck) => sameAspects(deck.aspects, aspects))
     .map((deck) => deck.deckId);
-  return { identityCardId, aspects, deckIds };
+  return { identityCardId, aspects, deckIds, onlyChoice };
 }
 
 /** One of the matching decks the Tinkerer seats (a random one when there are several), or null when there are none. */

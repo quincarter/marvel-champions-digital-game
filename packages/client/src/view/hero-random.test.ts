@@ -6,6 +6,7 @@ import {
   searchPending,
   takeableHeroesOf,
   tinkererAspects,
+  tinkererCombos,
   tinkererDeck,
   tinkererRoll,
   type RandomHeroCandidate,
@@ -261,6 +262,7 @@ describe("tinkererRoll", () => {
       identityCardId: "STORM",
       aspects: ["protection"],
       deckIds: ["storm-pro"],
+      onlyChoice: false,
     });
   });
 
@@ -270,6 +272,7 @@ describe("tinkererRoll", () => {
       identityCardId: "STORM",
       aspects: ["aggression"],
       deckIds: [],
+      onlyChoice: false,
     });
   });
 
@@ -304,7 +307,63 @@ describe("tinkererRoll", () => {
       identityCardId: "A",
       aspects: ["protection"],
       deckIds: ["a-pro"],
+      onlyChoice: false,
     });
+  });
+
+  test("a reroll never gives the roll it replaces while anything else is allowed", () => {
+    const avoid = { identityCardId: "A", aspects: ["justice"] };
+    // A single hero: the other three aspects only, whatever the dice say.
+    for (const r of [0, 0.3, 0.6, 0.99]) {
+      const roll = tinkererRoll([deck("a", "A")], one, FOUR, null, () => r, avoid)!;
+      expect(roll.identityCardId).toBe("A");
+      expect(roll.aspects).not.toEqual(["justice"]);
+      expect(roll.onlyChoice).toBe(false);
+    }
+    // Only one aspect allowed (the chip): another hero comes up instead.
+    const twoHeroes = [deck("a", "A", true, ["justice"]), deck("b", "B", true, ["justice"])];
+    for (const r of [0, 0.99])
+      expect(tinkererRoll(twoHeroes, one, FOUR, "justice", () => r, avoid)).toEqual({
+        identityCardId: "B",
+        aspects: ["justice"],
+        deckIds: ["b"],
+        onlyChoice: false,
+      });
+    // Spider-Woman's two, with the chip: the three other pairs with Justice.
+    const sw = { identityCardId: "SW", aspects: ["justice", "aggression"] };
+    for (const r of [0, 0.5, 0.99]) {
+      const roll = tinkererRoll(
+        [deck("sw", "SW")],
+        () => 2,
+        FOUR,
+        "justice",
+        () => r,
+        sw,
+      )!;
+      expect(roll.aspects).toContain("justice");
+      expect(roll.aspects).not.toEqual(["aggression", "justice"]);
+    }
+  });
+
+  test("a reroll with nothing else allowed gives the same roll back, marked as the only choice", () => {
+    const avoid = { identityCardId: "A", aspects: ["justice"] };
+    expect(tinkererRoll([deck("a", "A", true, ["justice"])], one, FOUR, "justice", Math.random, avoid)).toEqual({
+      identityCardId: "A",
+      aspects: ["justice"],
+      deckIds: ["a"],
+      onlyChoice: true,
+    });
+  });
+
+  test("tinkererCombos lists every legal combination with the chip's aspect", () => {
+    expect(tinkererCombos(1, FOUR, null)).toEqual([["aggression"], ["justice"], ["leadership"], ["protection"]]);
+    expect(tinkererCombos(2, FOUR, "justice")).toEqual([
+      ["aggression", "justice"],
+      ["justice", "leadership"],
+      ["justice", "protection"],
+    ]);
+    expect(tinkererCombos(4, FIVE, null)).toHaveLength(5);
+    expect(tinkererCombos(5, FOUR, null)).toEqual([]);
   });
 
   test("tinkererDeck takes one of several matching decks, and nothing from none", () => {
