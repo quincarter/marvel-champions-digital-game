@@ -66,7 +66,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .text(
         rect.x + 10,
         rect.y + rect.height / 2,
-        "Villain phase · the table waits until it finishes",
+        t("board.action.villainReplaying"),
         textStyle(typeRole.barTitle, signal.caution.hex),
       )
       .setOrigin(0, 0.5)
@@ -83,7 +83,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .text(
         rect.x + 10,
         rect.y + hit.target / 2,
-        `${model.me.name} · off turn`,
+        t("board.action.offTurn", { name: model.me.name }),
         textStyle(typeRole.barTitle, signal.caution.hex),
       )
       .setOrigin(0, 0.5)
@@ -91,7 +91,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
-        label: "Back",
+        label: t("common.back"),
         type: typeRole.label,
         rect: back,
         onClick: () => appSession().store.leaveOffTurnSeat(),
@@ -108,7 +108,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .text(
         rect.x + 10,
         rect.y + hit.target / 2,
-        `Looking at ${model.me.name} · read only`,
+        t("board.action.lookingAt", { name: model.me.name }),
         textStyle(typeRole.barTitle, signal.caution.hex),
       )
       .setOrigin(0, 0.5)
@@ -116,7 +116,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       .setMaxLines(1);
     const backButton = new McButton(scene, {
       kind: "primary",
-      label: "Back",
+      label: t("common.back"),
       type: typeRole.label,
       rect: back,
       tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -158,11 +158,11 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   // (`view/change-form-choice.ts`, `controller-bar.ts`'s own `drawFormBar`).
   const formSources = controller.formSourcesFor();
   const labels: Record<BasicAction, string> = {
-    attack: "Attack",
-    thwart: "Thwart",
-    recover: "Recover",
+    attack: t("board.action.attack"),
+    thwart: t("board.action.thwart"),
+    recover: t("board.action.recover"),
     changeForm: changeFormButtonLabel(formSources.length, model.myForm, stacked),
-    endTurn: "End turn",
+    endTurn: t("board.action.endTurn"),
   };
 
   // Undo (`view/undo.ts`) sits just before End turn: on the commit row's left when stacked, else between the basic
@@ -305,11 +305,11 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
       label:
         undo.kind === "ask"
           ? undo.own
-            ? "Undo"
+            ? t("board.action.undo")
             : t("ask.undo")
           : undo.kind === "available" && undo.command.type === "endTurn"
-            ? "Nevermind"
-            : "Undo",
+            ? t("board.action.nevermind")
+            : t("board.action.undo"),
       type: typeRole.label,
       rect: undoRect,
       enabled: undo.kind === "available" || undo.kind === "ask",
@@ -330,7 +330,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const endTurnButton = new McButton(scene, {
     kind: "primary",
     // A Forced Action still owed (a Trance, a Temptation): End turn waits for it, and says which card.
-    label: stacked && owedReason ? owedReason : "End turn",
+    label: stacked && owedReason ? owedReason : t("board.action.endTurn"),
     type: typeRole.barTitle,
     rect: endTurnRect,
     enabled: endTurn?.enabled ?? false,

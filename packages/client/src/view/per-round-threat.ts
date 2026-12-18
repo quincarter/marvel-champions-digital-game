@@ -14,6 +14,7 @@ import {
   type GameState,
   type InstanceId,
 } from "@mc/engine";
+import { t, tPlural } from "../i18n/translate.js";
 import { faceUpName } from "./names.js";
 
 export interface PerRoundThreat {
@@ -25,16 +26,14 @@ export interface PerRoundThreat {
 /** "+2", "−1": an effect can lower a stage's acceleration below 0. */
 const signed = (value: number): string => (value < 0 ? `−${-value}` : `+${value}`);
 
-const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
-
 /** The step-one threat of the main scheme `id`, or null for a card that gains none (a side scheme). */
 export function perRoundThreatOf(state: GameState, deps: EngineDeps, id: InstanceId): PerRoundThreat | null {
   const threat = stepOneThreatOf(state, deps, id);
   if (!threat) return null;
   const sources: string[] = [];
-  if (threat.printed !== 0) sources.push(`Stage ${signed(threat.printed)}`);
+  if (threat.printed !== 0) sources.push(t("board.perRound.stage", { amount: signed(threat.printed) }));
   const tokens = threat.tokens + threat.otherTokens;
-  if (tokens > 0) sources.push(`${plural(tokens, "acceleration token", "acceleration tokens")} +${tokens}`);
+  if (tokens > 0) sources.push(tPlural("board.perRound.tokens", tokens, { amount: `+${tokens}` }));
   if (threat.icons > 0) {
     // Each card showing the icon, named; anything the per-card count does not reach (an icon granted to the area
     // rather than a card) is one "other" line, so the parts always add up to the total.
@@ -49,13 +48,14 @@ export function perRoundThreatOf(state: GameState, deps: EngineDeps, id: Instanc
       sources.push(`${faceUpName(state, card)} +${count}`);
       named += count;
     }
-    if (named < threat.icons) sources.push(`Acceleration icons +${threat.icons - named}`);
+    if (named < threat.icons) sources.push(t("board.perRound.icons", { amount: `+${threat.icons - named}` }));
   }
   return { total: threat.total, sources };
 }
 
 /** "+3 per round", the line beside a main scheme's threat. */
-export const perRoundLabel = (perRound: PerRoundThreat): string => `${signed(perRound.total)} per round`;
+export const perRoundLabel = (perRound: PerRoundThreat): string =>
+  t("board.subtitle.perRound", { amount: signed(perRound.total) });
 
 /** The hover's line: "+3 per round: Stage +1 · 1 acceleration token +1 · Hydra Bomb +1". */
 export const perRoundHoverLine = (perRound: PerRoundThreat): string =>

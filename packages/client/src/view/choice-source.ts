@@ -420,8 +420,8 @@ export function playDestinationTitleOf(
 
 /** The end-of-phase prompt for a Forced Action that is still owed: nothing else can be done until one is used. */
 export const FORCED_ACTION_TITLE = "Forced Action: you must use one";
-/** A target pick that moves the active counter (Breakout stage 1B, Buddy System). */
-export const CHOOSE_ACTIVE_VILLAIN_TITLE = "Choose the new active villain";
+/** A target pick that moves the active counter (Breakout stage 1B, Buddy System): "Choose the new active villain". */
+export const chooseActiveVillainTitle = (): string => t("choice.title.chooseActiveVillain");
 
 /**
  * The one player who controls every card `options` offers, when that is not `chooser`; null when an option is not a
@@ -557,40 +557,41 @@ export function promptTitleOf(
     }
     return Object.hasOwn(en, prompt.title) ? t(prompt.title as MessageKey) : prompt.title;
   }
-  if (kind === "divideEvenlyRemainder") return "Place the leftover damage";
-  const titles: Record<string, string> = {
-    declareDefender: "Declare a defender",
-    discardDownToHandSize: "Discard to hand size",
-    mulligan: "Mulligan",
-    chooseMinionToActivate: "Choose a minion to activate",
-    orderEnemies: "Order the enemies",
-    orderPlayers: "Order the players",
-    chooseBottomCards: "Choose which cards go to the bottom",
-    orderTriggers: "Order these effects",
+  if (kind === "divideEvenlyRemainder") return t("choice.title.divideEvenlyRemainder");
+  const titles: Record<string, MessageKey> = {
+    declareDefender: "choice.title.declareDefender",
+    discardDownToHandSize: "choice.title.discardDownToHandSize",
+    mulligan: "choice.title.mulligan",
+    chooseMinionToActivate: "choice.title.chooseMinionToActivate",
+    orderEnemies: "choice.title.orderEnemies",
+    orderPlayers: "choice.title.orderPlayers",
+    chooseBottomCards: "choice.title.chooseBottomCards",
+    orderTriggers: "choice.title.orderTriggers",
     // A revealed minion with both Quickstrike and Teamwork: the first player picks which resolves first.
-    orderKeywords: "Choose which keyword resolves first",
+    orderKeywords: "choice.title.orderKeywords",
     // The quickstrikes and teamworks of the minions an "each time" loop put into play (ruling 38): the first player orders them.
-    orderLoopKeywords: "Order the keywords",
+    orderLoopKeywords: "choice.title.orderLoopKeywords",
     // Incite, printed When Revealed and surge share a timing (FFG ruling, Sep 22, 2026): the first player orders them.
-    orderWhenRevealed: "Order the When Revealed abilities",
-    chooseTriggers: "Trigger an ability?",
-    chooseTarget: "Choose a target",
-    chooseAttachmentTarget: "Choose a host",
-    chooseCards: "Choose cards",
-    lookAt: "Look at these cards",
+    orderWhenRevealed: "choice.title.orderWhenRevealed",
+    chooseTriggers: "choice.title.chooseTriggers",
+    chooseTarget: "choice.title.chooseTarget",
+    chooseAttachmentTarget: "choice.title.chooseAttachmentTarget",
+    chooseCards: "choice.title.chooseCards",
+    lookAt: "choice.title.lookAt",
     // docs/phase7-wave7.md §3.81: the options are cards outside the game (`ChoiceRef cardDefinition`).
-    searchCollection: "Search your collection",
-    chooseOption: "Choose one",
-    choosePlayer: "Choose a player",
-    orderSpecials: "Order these abilities",
-    payForCard: "Pay for this card?",
-    payForAbility: "Pay for this ability?",
-    spendResources: "Spend resources?",
-    discardOverAllyLimit: "Discard to your ally limit",
-    discardOverPlayerSideSchemeLimit: "Discard to the player side scheme limit",
-    assignIndirectDamage: "Divide this damage",
+    searchCollection: "choice.title.searchCollection",
+    chooseOption: "choice.title.chooseOption",
+    choosePlayer: "choice.title.choosePlayer",
+    orderSpecials: "choice.title.orderSpecials",
+    payForCard: "choice.title.payForCard",
+    payForAbility: "choice.title.payForAbility",
+    spendResources: "choice.title.spendResources",
+    discardOverAllyLimit: "choice.title.discardOverAllyLimit",
+    discardOverPlayerSideSchemeLimit: "choice.title.discardOverPlayerSideSchemeLimit",
+    assignIndirectDamage: "choice.title.assignIndirectDamage",
   };
-  return titles[kind] ?? "Choose";
+  const title = titles[kind];
+  return t(title ?? "choice.title.generic");
 }
 
 /**
@@ -614,7 +615,7 @@ export function choiceHeaderText(
 ): string {
   // The options are the cards that owe the action: the title says so, with no one card named as the asker.
   if (choice.prompt.kind === "chooseOption" && choice.prompt.forcedAction) return genericTitleIn;
-  const genericTitle = choosesActiveVillain(state, choice, deps) ? CHOOSE_ACTIVE_VILLAIN_TITLE : genericTitleIn;
+  const genericTitle = choosesActiveVillain(state, choice, deps) ? chooseActiveVillainTitle() : genericTitleIn;
   const source = choiceSourceOf(state, choice);
   const instruction = source ? null : choiceInstructionOf(state, choice);
   let named: string;

@@ -15,6 +15,7 @@
  * (docs/phase3-encounter-ai.md).
  */
 
+import { t } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
 import {
   activeAbilityRefs,
@@ -807,25 +808,23 @@ export function decisionLabel(choice: ChoiceLike, state: GameState, viewer: Play
     // RRG "First Player": an encounter card names a target and several are
     // eligible, so the first player selects on the card's behalf.
     case "firstPlayerTargets":
-      return yours ? "As first player, you pick the target" : `${who} picks the target as first player`;
+      return yours ? t("decision.firstPlayerTargets.you") : t("decision.firstPlayerTargets.other", { who });
     // RRG "First Player", "Simultaneous Resolution".
     case "firstPlayerOrders":
-      return yours ? "As first player, you order these effects" : `${who} orders these effects as first player`;
+      return yours ? t("decision.firstPlayerOrders.you") : t("decision.firstPlayerOrders.other", { who });
     // MC56 p. 6 (the grim rule): "the enemy team" is the players, and the first player decides for it.
     case "enemyTeam":
-      return yours
-        ? "As first player, you choose for the enemy team"
-        : `${who} chooses for the enemy team as first player`;
+      return yours ? t("decision.enemyTeam.you") : t("decision.enemyTeam.other", { who });
     default:
       if (choice.prompt.kind === "declareDefender") {
-        return yours ? "Declare your defender" : `${who} declares a defender`;
+        return yours ? t("decision.declareDefender.you") : t("decision.declareDefender.other", { who });
       }
       // Wave 7 QA: the sheet said nothing about why it opened. The limit is the prompt's own (Psylocke's is two).
       if (choice.prompt.kind === "discardRestricted") {
         const over = `over the limit of ${numberWord(choice.prompt.limit)} restricted cards`;
         return yours ? `You are ${over}` : `${who} is ${over}`;
       }
-      return yours ? "Your decision" : `${who} decides`;
+      return yours ? t("decision.yours") : t("decision.theirs", { who });
   }
 }
 

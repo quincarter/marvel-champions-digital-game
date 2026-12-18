@@ -9,6 +9,7 @@
  */
 import { poolGridGeometry, POOL_GRID_GAP, type PoolGridGeometry } from "./deck-pool-grid.js";
 import { formFactorFor, type Rect } from "./layout.js";
+import { tPlural } from "../i18n/translate.js";
 
 /** The title bar's height, which is also the Close control's. */
 export const PILE_BAR = 48;
@@ -77,5 +78,5 @@ export function pileCell(
 
 /** The title: the pile's name in capitals and its size. */
 export function pileTitle(name: string, count: number): string {
-  return `${name.toUpperCase()} · ${count} ${count === 1 ? "CARD" : "CARDS"}`;
+  return tPlural("board.pile.title", count, { name: name.toUpperCase() });
 }

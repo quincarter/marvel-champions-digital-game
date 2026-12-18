@@ -541,7 +541,7 @@ export class BoardScene extends Phaser.Scene {
     openDiscard: () => this.#openMyDiscard(),
     hasVictoryDisplayStop: () => this.#frame.focusRects.has(focusKey({ kind: "victoryDisplay" })),
     openVictoryDisplay: () => {
-      if (this.#model) this.#openPile("Victory display", this.#model.victoryDisplay);
+      if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
     },
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
@@ -2916,7 +2916,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** L3 / 5 and a press on the discard stop: the pile view, as a click on the pile opens it. */
   #openMyDiscard(): void {
-    if (this.#model) this.#openPile("Discard pile", this.#model.myDiscard);
+    if (this.#model) this.#openPile(t("board.pile.discardPile"), this.#model.myDiscard);
   }
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */

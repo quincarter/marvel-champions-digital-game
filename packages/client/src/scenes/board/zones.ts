@@ -471,9 +471,13 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
 function villainLeadChips(villain: VillainPanel): LeadChip[] {
   const chips: LeadChip[] = [];
-  if (villain.active) chips.push({ words: "ACTIVE", fill: signal.heal.hex, color: surface.paper.hex });
+  if (villain.active) chips.push({ words: t("board.chip.active"), fill: signal.heal.hex, color: surface.paper.hex });
   if (villain.activationOrder !== null)
-    chips.push({ words: `ORDER ${villain.activationOrder}`, fill: surface.ink.hex, color: surface.paper.hex });
+    chips.push({
+      words: t("board.chip.order", { order: villain.activationOrder }),
+      fill: surface.ink.hex,
+      color: surface.paper.hex,
+    });
   if (villain.areaLabel)
     chips.push({ words: villain.areaLabel.toUpperCase(), fill: surface.ink.hex, color: surface.paper.hex });
   return chips;
@@ -661,9 +665,13 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
   // The markers the design calls out as text, never color alone: a pulsing ring or a tinted border reads fine for
   // sighted players but says nothing to anyone relying on shape or a screen reader. They wrap onto a second row.
   const chips: { readonly words: string; readonly fill: number; readonly color: number }[] = [];
-  if (villain.active) chips.push({ words: "ACTIVE", fill: signal.heal.hex, color: surface.paper.hex });
+  if (villain.active) chips.push({ words: t("board.chip.active"), fill: signal.heal.hex, color: surface.paper.hex });
   if (villain.activationOrder !== null)
-    chips.push({ words: `ORDER ${villain.activationOrder}`, fill: surface.ink.hex, color: surface.paper.hex });
+    chips.push({
+      words: t("board.chip.order", { order: villain.activationOrder }),
+      fill: surface.ink.hex,
+      color: surface.paper.hex,
+    });
   if (villain.areaLabel)
     chips.push({ words: villain.areaLabel.toUpperCase(), fill: surface.ink.hex, color: surface.paper.hex });
   let chipX = textLeft;
@@ -764,7 +772,7 @@ function drawDefeatedVillainSlot(scene: Phaser.Scene, rect: Rect, name: string):
   );
 
   const stamp = scene.add
-    .text(rect.x + rect.width / 2, rect.y + rect.height - 14, "DEFEATED", {
+    .text(rect.x + rect.width / 2, rect.y + rect.height - 14, t("board.chip.defeated"), {
       ...textStyle(typeRole.label, accent.heroRed.hex),
       stroke: cssOf(surface.ink.hex),
       strokeThickness: 2,
@@ -1200,7 +1208,7 @@ export function drawEncounter(
   const piles: readonly Pile[] = [
     {
       kind: "encounterDeck",
-      name: "ENC DECK",
+      name: t("board.pile.encounterDeck"),
       count: model.encounterPiles.deck,
       art: model.encounterDeckTopArt ?? CARD_BACKS.encounter,
       instanceId: model.encounterDeckTopInstanceId,
@@ -1208,7 +1216,7 @@ export function drawEncounter(
     },
     {
       kind: "encounterDiscard",
-      name: "DISCARD",
+      name: t("board.pile.encounterDiscard"),
       count: model.encounterPiles.discard,
       art: model.encounterDiscardTop,
       instanceId: model.encounterDiscardTopInstanceId,
@@ -1353,7 +1361,7 @@ export function drawEncounter(
       addTapTarget(scene, box, {
         onTap:
           kind === "encounterDiscard"
-            ? () => ctx.openPile("Encounter discard", siblings)
+            ? () => ctx.openPile(t("board.pile.encounterDiscardPile"), siblings)
             : pileTitle
               ? () => ctx.openPile(pileTitle, siblings)
               : listsLeft
@@ -1548,7 +1556,7 @@ export function drawPlayArea(
       scene,
       rect.x + 10,
       rect.y + rect.height / 2,
-      "play area",
+      t("board.playArea.short"),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -1565,7 +1573,7 @@ export function drawPlayArea(
         rect.y + 6,
         // A looked-at teammate's side is not yours (`SessionState.peekSeat`); the bar names whose it is. The caption keeps
         // its width: the RT layer marker sits right after it (`view/layer-marker.ts`).
-        appSession().store.state.peekSeat !== null ? "their play area" : "your play area",
+        t(appSession().store.state.peekSeat !== null ? "board.playArea.theirs" : "board.playArea.yours"),
         typeRole.label,
         surface.ink.hex,
         ink.label,
@@ -1632,7 +1640,7 @@ export function drawPlayArea(
     const empty = scene.add.graphics();
     paintPanel(empty, inner, "quiet", "unavailable");
     const hint = scene.add
-      .text(inner.x + inner.width / 2, inner.y + inner.height / 2, "Play a card to put it here", {
+      .text(inner.x + inner.width / 2, inner.y + inner.height / 2, t("board.playArea.empty"), {
         ...textStyle(typeRole.body, surface.ink.hex, ink.meta),
         align: "center",
       })

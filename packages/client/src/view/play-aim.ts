@@ -7,6 +7,7 @@
  * cost, and words the question. It decides no legality: only targets the engine listed are ever passed in.
  */
 
+import { t } from "../i18n/translate.js";
 import {
   additionalPlayCostOf,
   cardOf,
@@ -110,25 +111,25 @@ export function paymentAimOf(
  */
 export function playAimPrompt(state: GameState, deps: EngineDeps, entry: LegalAction): string {
   const { action, example } = entry;
-  if (action.kind !== "playCard" && action.kind !== "useAbility") return "Choose a target";
+  if (action.kind !== "playCard" && action.kind !== "useAbility") return t("choice.title.chooseTarget");
   const name = cardName(state, action.instanceId);
   const cost = actionAbilityCost(state, deps, example.playerId, action);
   if (action.kind === "playCard" && additionalPlayCostOf(state, deps, action.instanceId)?.attachToSlot)
-    return `${name}: choose the minion to search for and attach it to`;
-  if (cost?.attach) return `${name}: choose the character it attaches to`;
-  if (cost?.chooseCard) return `${name}: choose a card for its cost`;
+    return t("board.aim.attachSearch", { name });
+  if (cost?.attach) return t("board.aim.attachCost", { name });
+  if (cost?.chooseCard) return t("board.aim.cardForCost", { name });
   if (cost?.payPrintedCostOf) {
     const allies = entry.targets.length > 0 && entry.targets.every((id) => cardOf(state, id)?.type === "ally");
-    return `${name}: choose the ${allies ? "ally" : "card"} whose cost you pay`;
+    return t(allies ? "board.aim.payCostAlly" : "board.aim.payCostCard", { name });
   }
   // "Deal 1 damage to another friendly character →": the target of the cost, any player's character.
-  if (cost?.dealDamage?.choose) return `${name}: choose who takes the damage`;
+  if (cost?.dealDamage?.choose) return t("board.aim.damage", { name });
   // "Heal 2 damage from an enemy →": the character the cost heals, an enemy or any player's character.
-  if (cost?.healCharacter) return `${name}: choose who is healed`;
+  if (cost?.healCharacter) return t("board.aim.heal", { name });
   if (cost?.resolveAbility?.choose) return `${name}: choose the Setting`;
-  if (action.kind !== "playCard") return "Choose a target";
+  if (action.kind !== "playCard") return t("choice.title.chooseTarget");
   const card = cardOf(state, action.instanceId);
-  return card?.type === "upgrade" ? `Choose what ${name} attaches to` : `Choose a target for ${name}`;
+  return t(card?.type === "upgrade" ? "board.aim.upgrade" : "board.aim.forCard", { name });
 }
 
 /** One minion a search cost could put into play, and where it is now. */

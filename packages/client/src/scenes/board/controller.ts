@@ -362,7 +362,7 @@ function sourceOf(state: GameState, action: LegalAction): TargetingSource {
     };
   }
   const instanceId = "instanceId" in ref ? ref.instanceId : action.targets[0]!;
-  return { label: "Choose a target", name: cardName(state, instanceId), instanceId };
+  return { label: t("choice.title.chooseTarget"), name: cardName(state, instanceId), instanceId };
 }
 
 /** " 2", or the assault wording (" 2 · ATK 3 vs assault"): the number the "who attacks?" picker showed. */
@@ -1108,7 +1108,7 @@ export class BoardController {
     }
     const ref = entry.action;
     const who = game && "instanceId" in ref ? cardName(game, ref.instanceId) : null;
-    const prompt = who && action ? `Choose a target for ${who}'s ${action}` : `Choose a target to ${action ?? "act"}`;
+    const prompt = targetPromptFor(who, action);
     this.#selection = { kind: "targeting", action: entry, prompt };
     this.#host.redraw();
   }
@@ -1691,7 +1691,7 @@ export class BoardController {
       this.#selection = {
         kind: "targeting",
         action: entry,
-        prompt: game && picksForCost ? playAimPrompt(game, gameDeps(), entry) : `Choose a target for ${name}`,
+        prompt: game && picksForCost ? playAimPrompt(game, gameDeps(), entry) : t("board.aim.forCard", { name }),
       };
       this.#host.redraw();
       return;
@@ -2855,4 +2855,12 @@ export class BoardController {
     const kind = BASIC_TO_KIND[action];
     return this.#legalEntries().find((entry) => entry.action.kind === kind);
   }
+}
+
+/** The targeting bar's question for a basic power: "Choose a target for Spider-Man's attack". */
+function targetPromptFor(who: string | null, action: BasicAction | null): string {
+  if (who && action === "attack") return t("board.aim.attack", { who });
+  if (who && action === "thwart") return t("board.aim.thwart", { who });
+  // Recover and a form change rarely take a target: the card's name says enough.
+  return who ? t("board.aim.forCard", { name: who }) : t("choice.title.chooseTarget");
 }

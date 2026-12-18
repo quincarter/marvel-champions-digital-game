@@ -9,6 +9,7 @@
 
 import { encounterDeckOf, getPlayer, locateCard, type GameState, type PendingChoice, type PlayerId } from "@mc/engine";
 import { seatFormName } from "./names.js";
+import { t } from "../i18n/translate.js";
 
 /** Whose deck the cards are in, and at which positions — or null when they aren't all in one deck. */
 function deckOfOptions(
@@ -64,7 +65,7 @@ export function lookAtTitleOf(
 export const LOOK_AT_ADVISORY = "Only you can see this · it stays where it is";
 
 /** The caption over the cards: they can be read, not picked. */
-export const LOOK_AT_CAPTION = "tap to read it";
+export const lookAtCaption = (): string => t("choice.hint.tapRead");
 
 /**
  * Owner decision Q74 (2026-10-03), RRG 1.8 "Look At": only the player resolving the ability may look at cards that

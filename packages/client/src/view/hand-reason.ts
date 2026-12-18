@@ -7,6 +7,8 @@
  * `packages/engine/src/actions.ts` fails that test instead of quietly changing the tag.
  */
 
+import { t, type MessageKey } from "../i18n/translate.js";
+
 /** Messages that are the whole sentence, with the tag each one gets. */
 const EXACT: Readonly<Record<string, string>> = {
   "this card's play restriction is not met": "restricted",
@@ -54,4 +56,41 @@ export function unpayableTag(message: string): string {
     return "no threat";
   }
   return CANT_AFFORD_TAG;
+}
+
+/** Each fixed tag's message, so a hand tag reads in the app's language while the code compares the English one. */
+const TAG_WORDS: Readonly<Record<string, MessageKey>> = {
+  "wrong form": "board.tag.wrongForm",
+  exhausted: "board.tag.exhausted",
+  limit: "board.tag.limit",
+  "needs partner": "board.tag.needsPartner",
+  "not an action": "board.tag.notAnAction",
+  "already flipped": "board.tag.alreadyFlipped",
+  illegal: "board.tag.illegal",
+  restricted: "board.tag.restricted",
+  "condition unmet": "board.tag.conditionUnmet",
+  "no target": "board.tag.noTarget",
+  "can't play": "board.tag.cantPlay",
+  "can't enter play": "board.tag.cantEnterPlay",
+  "can't afford": "board.tag.cantAfford",
+  "nothing to heal": "board.tag.nothingToHeal",
+  "can't heal": "board.tag.cantHeal",
+  "can't take damage": "board.tag.cantTakeDamage",
+  "needs counters": "board.tag.needsCounters",
+  "no threat": "board.tag.noThreat",
+  "locked out": "board.tag.lockedOut",
+};
+
+/**
+ * A hand tag in the app's language (issue #1579). The tags above stay English, as the code and its tests compare them;
+ * this words one for the card corner. A tag naming a trait ("needs Aerial") keeps the trait as the engine printed it.
+ */
+export function handTagWord(tag: string): string {
+  const known = TAG_WORDS[tag];
+  if (known) return t(known);
+  const inPlay = /^needs (.+) in play$/.exec(tag);
+  if (inPlay) return t("board.tag.needsInPlay", { what: inPlay[1]! });
+  const needs = /^needs (.+)$/.exec(tag);
+  if (needs) return t("board.tag.needs", { what: needs[1]! });
+  return tag;
 }

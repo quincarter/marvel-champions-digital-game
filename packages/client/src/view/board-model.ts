@@ -11,7 +11,7 @@
 import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc/content";
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
-import { t } from "../i18n/translate.js";
+import { languageNow, t } from "../i18n/translate.js";
 import {
   handSize,
   printedHandSize,
@@ -198,7 +198,9 @@ export interface HandSizeChip {
 
 /** "HAND SIZE 3 · printed 1" when a modifier is at work, "HAND SIZE 4" when not. */
 export function handSizeChipText(chip: HandSizeChip): string {
-  return chip.value === chip.printed ? `HAND SIZE ${chip.value}` : `HAND SIZE ${chip.value} · printed ${chip.printed}`;
+  return chip.value === chip.printed
+    ? t("board.handSize", { value: chip.value })
+    : t("board.handSizePrinted", { value: chip.value, printed: chip.printed });
 }
 
 /** Villain, minion, hero identity or ally — the design's one "character panel". */
@@ -1444,20 +1446,20 @@ function liveStepLabel(state: GameState, perspectiveId: PlayerId, viewer: readon
   if (state.outcome) return seatResultLabel(seatResultOf(state.outcome, state.teams, viewer));
   switch (step.phase) {
     case "setup":
-      return step.kind === "mulligan" ? "Setup — mulligan" : "Setup — draw starting hands";
+      return t(step.kind === "mulligan" ? "board.step.mulligan" : "board.step.drawHands");
     case "player": {
-      if (step.kind !== "turn") return "End of player phase";
+      if (step.kind !== "turn") return t("board.step.endOfPlayerPhase");
       const yours = step.activePlayerId === perspectiveId;
       return yours
-        ? `Your turn — ${playerName(state, step.activePlayerId)}`
-        : `${playerName(state, step.activePlayerId)}'s turn`;
+        ? t("board.step.yourTurn", { name: playerName(state, step.activePlayerId) })
+        : t("board.step.theirTurn", { name: playerName(state, step.activePlayerId) });
     }
     case "villain": {
       const index = VILLAIN_STEPS.indexOf(step.kind as (typeof VILLAIN_STEPS)[number]);
-      return index >= 0 ? `Villain phase · step ${index + 1} of 5` : "End of round";
+      return index >= 0 ? t("board.step.villainStep", { step: index + 1 }) : t("board.step.endOfRound");
     }
     default:
-      return "Game over";
+      return t("board.step.gameOver");
   }
 }
 
@@ -1815,56 +1817,61 @@ function displayName(state: GameState, instance: CardInstance, card: AnyCard | u
   return currentName(state, instance.instanceId) ?? card.name;
 }
 
+/** " · 2 tucked" after a scheme's subtitle, or nothing when no card is under it. */
+const tuckedNote = (count: number): string => (count > 0 ? ` · ${t("board.subtitle.tucked", { count })}` : "");
+
 function subtitleOf(state: GameState, instance: CardInstance, card: AnyCard | undefined): string {
   if (!card) return "";
+  // The panel's own words follow the app's language, the villain's word too (`foeWord` is English unless asked).
+  const foe = foeWord(card, { lang: languageNow() });
   switch (card.type) {
     case "villain": {
       if (isLooseVillainCard(state, instance.instanceId))
-        return instance.treatedAs?.kind === "minion" ? "Minion (treated as)" : foeWord(card);
+        return instance.treatedAs?.kind === "minion" ? t("board.subtitle.minionTreatedAs") : foe;
       // The pod's neutral villain (Loki, God of Lies) is no `VillainState`: it has no stage of its own to number.
-      if (state.pod?.neutral?.villainInstanceId === instance.instanceId) return "Neutral villain";
+      if (state.pod?.neutral?.villainInstanceId === instance.instanceId) return t("board.subtitle.neutralVillain");
       const villain = villainOf(state, instance.instanceId) ?? activeVillain(state);
       // Loki's own victory count (docs/phase7-wave4.md §3.7): defeating one stage only ever advances to another
       // random set-aside Loki, never wins by itself, so the running count toward ScenarioRules.victoryCondition is
       // the only sign of progress the villain panel can give.
       const victory =
         state.scenarioRules.victoryCondition !== undefined
-          ? ` · Victory ${state.victoryDisplay.length}/${state.scenarioRules.victoryCondition}`
+          ? ` · ${t("board.subtitle.victory", { count: state.victoryDisplay.length, goal: state.scenarioRules.victoryCondition })}`
           : "";
       // The Four Horsemen print a version letter (A/B) on each card instead of a stage (`stageLabel`): a roman
       // numeral would call War's B card "Stage I".
       const letter = villainStageOf(state, instance.instanceId).stageLabel;
-      if (letter) return `${foeWord(card)} · Side ${letter}${victory}`;
-      return `${foeWord(card)} · Stage ${ROMAN[villain.stageIndex] ?? String(villain.stageIndex + 1)}${victory}`;
+      if (letter) return `${t("board.subtitle.side", { foe, letter })}${victory}`;
+      return `${t("board.subtitle.stage", { foe, stage: ROMAN[villain.stageIndex] ?? String(villain.stageIndex + 1) })}${victory}`;
     }
     case "hero_identity": {
       const player = state.players.find((seat) => seat.identity.instanceId === instance.instanceId);
       // A hero from the collection in play as a minion (Reluctant Foe) is no seat's identity: its hero side, treated as a minion.
-      if (!player && instance.treatedAs?.kind === "minion") return "Minion (treated as)";
+      if (!player && instance.treatedAs?.kind === "minion") return t("board.subtitle.minionTreatedAs");
       const form = player?.identity.form ?? "hero";
       const aspects = player ? deckAspects(state, player.playerId) : [];
       const label = aspects.map(aspectLabel).join(" + ");
-      return `${form === "hero" ? "Hero" : "Alter-ego"}${label ? ` · ${label}` : ""}`;
+      return `${t(form === "hero" ? "board.subtitle.hero" : "board.subtitle.alterEgo")}${label ? ` · ${label}` : ""}`;
     }
     case "minion":
       // Mind Control, Redemption, Karma (docs/phase7-wave4.md §3.29): a minion "treated as an ally" for its
       // controller stays the same printed card — the badge is the only sign anything changed.
-      return instance.treatedAs?.kind === "ally" ? "Ally (treated as)" : "Minion";
+      return instance.treatedAs?.kind === "ally" ? t("board.subtitle.allyTreatedAs") : t("board.subtitle.minion");
     case "ally":
       // Fallen Warrior, Beguiled (docs/phase7-wave4.md §3.9): the attached ally "is essentially a status change"
       // (Dec 17, 2025 ruling (1) #3) — it never leaves play, so the subtitle is the only visible sign it is now a
       // minion engaged with its controller rather than an ordinary ally.
-      return instance.treatedAs?.kind === "minion" ? "Minion (treated as)" : "Ally";
+      return instance.treatedAs?.kind === "minion" ? t("board.subtitle.minionTreatedAs") : t("cardType.ally");
     case "upgrade":
-      return "Upgrade";
+      return t("cardType.upgrade");
     case "support":
-      return "Support";
+      return t("cardType.support");
     case "environment":
       // A Spell card put into a player's own play area (Ebony Maw's own "puts that card into play in their play
       // area", `mts` 21076-21078, docs/phase7-wave4.md §3.17/§5) is drawn through here — the ordinary
       // `characterPanel` play-area path, not the villain-area-only `environmentPanel` — so it needs its own title
       // case rather than falling through to the generic snake_case default below.
-      return "Environment";
+      return t("board.subtitle.environment");
     default:
       return card.type.replace(/_/g, " ");
   }
@@ -1898,7 +1905,7 @@ export function deckAspects(state: GameState, playerId: PlayerId): readonly Aspe
   return [...counts].filter(([, count]) => count === most && count > 0).map(([aspect]) => aspect);
 }
 
-const aspectLabel = (aspect: Aspect): string => aspectName(aspect);
+const aspectLabel = (aspect: Aspect): string => aspectName(aspect, languageNow());
 
 /**
  * The lettering on a status's corner pip: its initial, and the stacked count after it ("T2", "E4"). Exposed always
@@ -1978,11 +1985,15 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     // What step one of the next villain phase places here (issue #765): the subtitle says "+N per round" in place of
     // the bare token count, and the hover lists the sources.
     const perRound = perRoundThreatOf(state, deps, id);
-    const perRoundNote = perRound ? ` · ${perRoundLabel(perRound)}` : accel > 0 ? ` · Accel ×${accel}` : "";
+    const perRoundNote = perRound
+      ? ` · ${perRoundLabel(perRound)}`
+      : accel > 0
+        ? ` · ${t("board.subtitle.accel", { count: accel })}`
+        : "";
     return {
       instanceId: id,
       name: stage.name ?? card?.name ?? "Main scheme",
-      subtitle: `Main scheme ${printedStageOf(stage)}${perRoundNote}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}`,
+      subtitle: `${t("board.subtitle.mainScheme", { stage: printedStageOf(stage) })}${perRoundNote}${tuckedNote(instance.tucked.length)}`,
       threat: instance.threat,
       // The engine's own target (`mainSchemeValue`): scaled per player, and for a printed "X" (Apocalypse's scheme)
       // the ability-defined value, not the 0 the card data prints.
@@ -2029,7 +2040,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
   return {
     instanceId: id,
     name: card?.name ?? "Side scheme",
-    subtitle: `Side scheme${crisis ? " · Crisis" : ""}${villainName ? ` · ${villainName}` : ""}${instance.tucked.length > 0 ? ` · ${instance.tucked.length} tucked` : ""}${remoteStandInLabel(state, id) ? ` · ${remoteStandInLabel(state, id)}` : ""}`,
+    subtitle: `${t("board.subtitle.sideScheme")}${crisis ? ` · ${t("board.subtitle.crisis")}` : ""}${villainName ? ` · ${villainName}` : ""}${tuckedNote(instance.tucked.length)}${remoteStandInLabel(state, id) ? ` · ${remoteStandInLabel(state, id)}` : ""}`,
     threat: instance.threat,
     // A side scheme has no threshold: it is defeated when thwarted to 0.
     target: null,
