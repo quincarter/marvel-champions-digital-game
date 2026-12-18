@@ -86,7 +86,9 @@ test("on a 375 px phone both Random chips fit, and the heading is not cut short"
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, { thematicRandomModular: true });
   const fit = await page.evaluate(() => {
-    const section = document.querySelector("mc-setup-modulars")!.shadowRoot!;
+    // The section sits inside the routed page's shadow root.
+    const page = document.querySelector("mc-table-setup-page")?.shadowRoot ?? document;
+    const section = page.querySelector("mc-setup-modulars")!.shadowRoot!;
     const title = section.querySelector("mc-section-heading")!.shadowRoot!.querySelector(".title") as HTMLElement;
     const chips = [...section.querySelectorAll(".randoms mc-chip")].map((chip) => chip.getBoundingClientRect());
     return {
