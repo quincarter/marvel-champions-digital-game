@@ -48,3 +48,29 @@ export function largestFit(limit: number, fits: (height: number) => boolean): nu
   }
   return low;
 }
+
+/** The status tag row's sizes (`drawStatusTags`): a full row on a roomy panel, a small one where the column is short. */
+export const TAG_ROW = {
+  full: { height: 18, gap: 5, pad: 6, rowGap: 4, after: 5 },
+  compact: { height: 16, gap: 5, pad: 5, rowGap: 4, after: 4 },
+} as const;
+
+/**
+ * The height the status tags take, tags `captionWidths` wide (their words alone) wrapping within `maxWidth` the way
+ * `drawStatusTags` places them, the gap under the last row included. No tags take no height.
+ */
+export function tagRowsHeight(captionWidths: readonly number[], maxWidth: number, compact: boolean): number {
+  if (captionWidths.length === 0) return 0;
+  const size = compact ? TAG_ROW.compact : TAG_ROW.full;
+  let cursor = 0;
+  let rows = 1;
+  for (const caption of captionWidths) {
+    const width = Math.ceil(caption) + size.pad * 2;
+    if (cursor > 0 && cursor + width > maxWidth) {
+      cursor = 0;
+      rows += 1;
+    }
+    cursor += width + size.gap;
+  }
+  return rows * size.height + (rows - 1) * size.rowGap + size.after;
+}
