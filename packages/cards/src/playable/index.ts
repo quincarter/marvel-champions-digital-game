@@ -242,7 +242,11 @@ export function playableScenario(
             house,
             scenario,
             unhoused,
-            withExtraModularSets(scenarioId, options, playableScenarioUnstacked(scenarioId, options)),
+            withExtraModularSets(
+              scenarioId,
+              options,
+              playableScenarioUnstacked(scenarioId, options, customModularPicks + nemesis.length),
+            ),
           ),
         ),
       ),
@@ -479,6 +483,7 @@ function wave11Playable(
   scenarioId: string,
   options: PlayableScenarioOptions,
   players: readonly CorePlayer[],
+  picksBuiltElsewhere: number,
 ): GameSetupConfig {
   if (options.horsemanSides) throw new Error(`${scenarioId}: horsemanSides belongs to the Four Horsemen scenario`);
   if (options.easierStart) throw new Error(`${scenarioId}: easierStart belongs to the Apocalypse scenario`);
@@ -496,7 +501,12 @@ function wave11Playable(
     ...rest
   } = options;
   return {
-    ...wave11Scenario(scenarioId, { ...rest, players, ...(difficulty ? { difficulty } : {}) }),
+    ...wave11Scenario(scenarioId, {
+      ...rest,
+      players,
+      ...(difficulty ? { difficulty } : {}),
+      ...(picksBuiltElsewhere > 0 ? { picksBuiltElsewhere } : {}),
+    }),
     cards: PLAYABLE_CARDS,
   };
 }
@@ -534,7 +544,12 @@ function wave10Playable(
   return wave10Scenario(scenarioId, { ...rest, players, ...(difficulty ? { difficulty } : {}) });
 }
 
-function playableScenarioUnstacked(scenarioId: string, options: PlayableScenarioOptions): GameSetupConfig {
+function playableScenarioUnstacked(
+  scenarioId: string,
+  options: PlayableScenarioOptions,
+  /** Counted modular picks built outside the wave's builder (a custom pack's, a nemesis set under the house option). */
+  picksBuiltElsewhere = 0,
+): GameSetupConfig {
   checkScenarioSetupOptions(scenarioId, options.setupOptions);
   const players: readonly CorePlayer[] = options.players.map((seat) => {
     if (!("starterDeckId" in seat)) return seat;
@@ -545,7 +560,7 @@ function playableScenarioUnstacked(scenarioId: string, options: PlayableScenario
       ...(setup.aspects ? { aspects: setup.aspects } : {}),
     };
   });
-  if (isWave11Scenario(scenarioId)) return wave11Playable(scenarioId, options, players);
+  if (isWave11Scenario(scenarioId)) return wave11Playable(scenarioId, options, players, picksBuiltElsewhere);
   // The villain is a setup choice, and there is a main scheme per player, only at a wave 11 scenario that says so
   // (`Scenario.villainOptions`, `mainSchemeChoice`); every other builder would drop the option silently.
   if (options.villainSetId !== undefined || options.villainCardId !== undefined)

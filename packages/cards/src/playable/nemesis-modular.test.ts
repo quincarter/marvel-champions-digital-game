@@ -23,7 +23,28 @@ describe("a nemesis set taken as a modular set", () => {
     expect(nemesisCards.length).toBeGreaterThan(0);
     const deck = sorted(config.encounterDeck);
     for (const id of nemesisCards) expect(deck).toContain(id);
+    // The nemesis set is the pick: Rhino's recommended set is not dealt in its place.
+    const bombScare = encounterCardsOf(["bomb_scare"], PLAYABLE_CARDS).map(String);
+    expect(bombScare.length).toBeGreaterThan(0);
+    for (const id of bombScare) expect(deck).not.toContain(id);
     expect(createGame(config, PLAYABLE_DEPS).ok).toBe(true);
+  });
+
+  it("counts toward a Fear No Evil scenario's number too, where the wave's own builder checks the count", () => {
+    const config = playableScenario("art-museum-heist", {
+      ...base,
+      modularSetIds: ["cops"],
+      nemesisModularSetIds: ["iron_man_nemesis"],
+    });
+    const deck = sorted(config.encounterDeck);
+    for (const id of encounterCardsOf(["iron_man_nemesis"], PLAYABLE_CARDS).map(String)) expect(deck).toContain(id);
+    expect(() =>
+      playableScenario("art-museum-heist", {
+        ...base,
+        modularSetIds: ["cops", "the_owl"],
+        nemesisModularSetIds: ["iron_man_nemesis"],
+      }),
+    ).toThrow();
   });
 
   it("counts toward the number: one pick too many is refused", () => {
