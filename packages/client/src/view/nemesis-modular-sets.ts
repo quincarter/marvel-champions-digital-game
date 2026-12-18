@@ -33,6 +33,25 @@ export function nemesisSetIdsAmong(
   return ids.filter((id) => isNemesisSetId(id, encounterSets));
 }
 
+/** An identity's card id without its side letter, so either side of a hero names the same hero. */
+const heroOf = (identityCardId: string): string => identityCardId.replace(/[ab]$/, "");
+
+/**
+ * The nemesis sets among `ids` that belong to a hero at the table (#1559): a hero's own nemesis set is never a modular
+ * set (the builder refuses it), so a pick drawn before that hero was seated has to go.
+ */
+export function seatedNemesisSetIdsAmong(
+  ids: readonly string[],
+  seatedIdentityIds: readonly string[],
+  encounterSets: readonly EncounterSet[] = currentEncounterSets(),
+): readonly string[] {
+  const seated = new Set(seatedIdentityIds.map(heroOf));
+  return ids.filter((id) => {
+    const owner = encounterSets.find((set) => (set.id as string) === id)?.nemesisOfIdentityId;
+    return owner !== undefined && seated.has(heroOf(owner as string));
+  });
+}
+
 /** Whether the scenario can take a nemesis set among its modular sets at all. */
 export function scenarioTakesNemesisSets(scenario: Scenario): boolean {
   return (

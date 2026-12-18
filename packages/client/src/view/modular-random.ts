@@ -23,7 +23,12 @@ import { ALL_OPEN, extraSetIsOffered } from "./modular-candidates.js";
 import { modularExclusionReason } from "./modular-exclusions.js";
 import { modularPickRangeFor, modularSetOptionsFor, type ModularPickerContext } from "./modular-sets.js";
 import { modularThemeOf, setTraitsIndex, thematicWeightOf, themedSetOf } from "./modular-theme.js";
-import { nemesisDrawChance, nemesisModularCandidatesFor, nemesisSetIdsAmong } from "./nemesis-modular-sets.js";
+import {
+  nemesisDrawChance,
+  nemesisModularCandidatesFor,
+  nemesisSetIdsAmong,
+  seatedNemesisSetIdsAmong,
+} from "./nemesis-modular-sets.js";
 import { setModularSetIds, type SetupDraft } from "./setup-draft.js";
 import type { Settings } from "../settings.js";
 
@@ -208,11 +213,14 @@ export function randomDrawOptionsOf(
   };
 }
 
-/** The draft without the nemesis sets among its picks (the option turned off); the same draft when it has none. */
-export function withoutNemesisModularSets(draft: SetupDraft): SetupDraft {
+/**
+ * The draft without the nemesis sets among its picks: all of them (the option turned off, or an online room, where the
+ * heroes come later) or, given `seatedIdentityIds`, only those of the heroes at the table. The same draft when none go.
+ */
+export function withoutNemesisModularSets(draft: SetupDraft, seatedIdentityIds?: readonly string[]): SetupDraft {
   const picks = draft.modularSetIds;
   if (!picks) return draft;
-  const nemesis = nemesisSetIdsAmong(picks);
+  const nemesis = seatedIdentityIds ? seatedNemesisSetIdsAmong(picks, seatedIdentityIds) : nemesisSetIdsAmong(picks);
   return nemesis.length === 0
     ? draft
     : setModularSetIds(

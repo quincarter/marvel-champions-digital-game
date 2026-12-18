@@ -242,9 +242,17 @@ export class TableSetupFlow {
     if (!appSession().settings.allowExtraModularSets && houseModularSetIdsOf(st.draft).length > 0)
       st.draft = withHouseModularSetIds(st.draft, []);
     // Turning "Nemesis sets as modular sets" off takes a nemesis pick out too (#1559); the count then asks for one more.
-    if (!appSession().settings.nemesisModularSets) st.draft = withoutNemesisModularSets(st.draft);
+    // An online room seats its heroes later, so it takes no nemesis set at all.
+    if (!appSession().settings.nemesisModularSets || roomSetupActive()) st.draft = withoutNemesisModularSets(st.draft);
     const options = statuses?.optionsOf(st.saved, new Set(st.draft.seats));
-    const m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    let m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    // A hero seated after Random drew their nemesis set takes that set back out (a hero's own set is never modular).
+    const seated = m.seats.flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : []));
+    const kept = withoutNemesisModularSets(st.draft, seated);
+    if (kept !== st.draft) {
+      st.draft = kept;
+      m = tableModelOf(st.draft, st.saved, options, this.#scope());
+    }
     st.model = m;
     leases.begin();
     glyphs.reset();

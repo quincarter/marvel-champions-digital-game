@@ -2817,6 +2817,8 @@ export const en = {
   "deckBuilder.cardsSwitchedOff": "Switched off in Mod settings, left out when the game starts: {names}.",
   "deckBuilder.cardsSwitchedOffBlocks":
     "Switched off in Mod settings ({names}) and left out at the start, which leaves the deck not legal: {list}",
+  "tableSetup.nemesisAtTable":
+    "{sets}: a hero at the table brings their own nemesis set, so it cannot be a modular set too.",
   "tableSetup.switchedOffBlocks":
     "Switched off in Mod settings ({names}) and left out at the start, which leaves a deck not legal: {list}",
   "tableSetup.switchedOffReason": "Cards switched off in Mod settings were left out of this deck.",
