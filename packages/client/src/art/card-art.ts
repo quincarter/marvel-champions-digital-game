@@ -281,7 +281,9 @@ export class CardArt {
   recut(textures: Phaser.Textures.TextureManager): void {
     this.#generation++;
     this.#queue = [];
-    for (const key of [...this.#resident.keys(), ...PINNED_KEYS]) this.#drop(textures, key);
+    for (const key of [...this.#resident.keys(), ...Object.values(CARD_BACKS).map((back) => back.key)]) {
+      this.#drop(textures, key);
+    }
     this.#requested.clear();
     this.redrawAll();
   }
