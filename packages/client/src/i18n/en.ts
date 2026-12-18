@@ -4461,8 +4461,13 @@ export const en = {
     "Nemesis sets need the Nemesis sets as modular sets house option (Settings, Gameplay): {sets}.",
   "tableSetup.comboNemesisLeftOver":
     "Left out, since this scenario takes {takes} and a nemesis set only takes one of those places: {sets}.",
-  "tableSetup.comboNemesisRefused":
-    "Not a modular set at this table (a hero here, this villain or a locked pack): {sets}.",
+  "tableSetup.comboNemesisRoom":
+    "An online room takes no nemesis set as a modular set, since its heroes come later: {sets}.",
+  "tableSetup.comboNemesisScenario": "This scenario takes no nemesis set as a modular set: {sets}.",
+  "tableSetup.comboNemesisSeated":
+    "A hero at the table brings their own nemesis set, so it is not a modular set too: {sets}.",
+  "tableSetup.comboNemesisVillain": "Its nemesis is this scenario's villain: {sets}.",
+  "tableSetup.comboNemesisLocked": "Its pack is not unlocked yet: {sets}.",
   "tableSetup.comboLeftOver": "Left out, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboFilled": "Also kept in, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Turn on Allow extra modular sets in Settings to play them all.",

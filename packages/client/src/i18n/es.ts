@@ -4549,8 +4549,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Los conjuntos de Archienemigo necesitan la opción de la casa Conjuntos de Archienemigo como modulares (Ajustes, Juego): {sets}.",
   "tableSetup.comboNemesisLeftOver":
     "Se quedan fuera, porque este escenario usa {takes} y un conjunto de Archienemigo solo ocupa uno de esos huecos: {sets}.",
-  "tableSetup.comboNemesisRefused":
-    "No puede ser un conjunto modular en esta mesa (un héroe de la mesa, este villano o un pack bloqueado): {sets}.",
+  "tableSetup.comboNemesisRoom":
+    "Una sala en línea no admite conjuntos de Archienemigo como modulares, porque sus héroes llegan después: {sets}.",
+  "tableSetup.comboNemesisScenario": "Este escenario no admite conjuntos de Archienemigo como modulares: {sets}.",
+  "tableSetup.comboNemesisSeated":
+    "Un héroe de la mesa trae su propio conjunto de Archienemigo, así que no es también un conjunto modular: {sets}.",
+  "tableSetup.comboNemesisVillain": "Su Archienemigo es el villano de este escenario: {sets}.",
+  "tableSetup.comboNemesisLocked": "Su pack aún no está desbloqueado: {sets}.",
   "tableSetup.comboLeftOver": "Se quedan fuera, porque este escenario usa {takes}: {sets}.",
   "tableSetup.comboFilled": "También se mantienen, porque este escenario usa {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Activa Permitir conjuntos modulares adicionales en Opciones para jugarlos todos.",

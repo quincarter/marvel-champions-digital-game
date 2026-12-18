@@ -23,7 +23,8 @@ import {
   type ModularPickerContext,
 } from "./modular-sets.js";
 import { modularPicksAreSetAside } from "./modular-summary.js";
-import { isNemesisSetId, nemesisModularCandidatesFor } from "./nemesis-modular-sets.js";
+import type { NemesisModularProblemKind } from "@mc/cards";
+import { isNemesisSetId, nemesisModularProblemAt } from "./nemesis-modular-sets.js";
 import { setModularSetIds, setSetAsideModularSetIds, type SetupDraft } from "./setup-draft.js";
 
 export interface ModularCombo {
@@ -133,6 +134,17 @@ export function modularComboSetIdsOf(draft: SetupDraft, scenario: Scenario, allo
   return [...new Set([...effectiveModularSetIds(draft, scenario), ...hood, ...house, ...draft.extraModularSetIds])];
 }
 
+/**
+ * Why a saved nemesis set did not come back: the option is off, an online room (its heroes come later), or the card
+ * builder's own reason at this table (`nemesisModularPickProblem`).
+ */
+export type NemesisComboReason = "off" | "room" | NemesisModularProblemKind;
+
+export interface NemesisComboRefusal {
+  readonly setId: string;
+  readonly reason: NemesisComboReason;
+}
+
 /** What loading a combination did. */
 export interface ModularComboLoad {
   readonly draft: SetupDraft;
@@ -140,13 +152,8 @@ export interface ModularComboLoad {
   readonly loaded: readonly string[];
   /** Sets this scenario cannot take here (its own set, a barred pairing, a locked or missing pack). */
   readonly unavailable: readonly string[];
-  /**
-   * Nemesis sets the combination names that this table cannot take as modular sets (#1559): all of them while the
-   * "Nemesis sets as modular sets" option is off or in an online room (`nemesisOff`), else a seated hero's own, the
-   * villain's own or a locked one.
-   */
-  readonly nemesisRefused: readonly string[];
-  readonly nemesisOff: boolean;
+  /** Nemesis sets the combination names that this table cannot take as modular sets (#1559), each with why. */
+  readonly nemesisRefused: readonly NemesisComboRefusal[];
   /** Nemesis sets it could take, but the count was already full: one never goes beyond the count, house rule or not. */
   readonly nemesisLeftOver: readonly string[];
   /** Sets it could take, but the count was already full (the house rule is off). */
@@ -214,12 +221,13 @@ function loadHoodSets(
 }
 
 /**
- * The "Nemesis sets as modular sets" house option at this table (#1559): the heroes seated there, or `null` while the
- * option is off (or in an online room, where the heroes come later).
+ * The "Nemesis sets as modular sets" house option at this table (#1559): off, an online room (where the heroes come
+ * later), or on with the heroes seated there.
  */
-export interface NemesisComboContext {
-  readonly seatedIdentityIds: readonly string[];
-}
+export type NemesisComboContext =
+  | { readonly kind: "off" }
+  | { readonly kind: "room" }
+  | { readonly kind: "on"; readonly seatedIdentityIds: readonly string[] };
 
 /**
  * The draft with its modular sets replaced by `setIds`, each added as a tap on its tile would add it. A fixed count
@@ -233,21 +241,14 @@ export function loadModularCombo(
   cardsById: ReadonlyMap<string, AnyCard>,
   setIds: readonly string[],
   context: ModularPickerContext = {},
-  nemesis: NemesisComboContext | null = null,
+  nemesis: NemesisComboContext = { kind: "off" },
 ): ModularComboLoad {
   const allowMore = context.allowMore === true;
-  const nemesisOpen = new Set(
-    nemesis
-      ? nemesisModularCandidatesFor(
-          scenario,
-          cardsById,
-          context.scope ?? ALL_OPEN,
-          nemesis.seatedIdentityIds,
-          context.encounterSets,
-        )
-      : [],
-  );
-  const nemesisRefused: string[] = [];
+  const nemesisReason = (id: string): NemesisComboReason | null =>
+    nemesis.kind === "on"
+      ? nemesisModularProblemAt(scenario, id, cardsById, context.scope ?? ALL_OPEN, nemesis.seatedIdentityIds)
+      : nemesis.kind;
+  const nemesisRefused: NemesisComboRefusal[] = [];
   const nemesisLeftOver: string[] = [];
   let range = modularPickRangeFor(scenario, draft.seats.length);
   let next = clearedOf(draft, scenario);
@@ -276,7 +277,8 @@ export function loadModularCombo(
   }
   for (const id of rest) {
     if (isNemesisSetId(id, context.encounterSets)) {
-      if (!nemesisOpen.has(id)) nemesisRefused.push(id);
+      const reason = nemesisReason(id);
+      if (reason !== null) nemesisRefused.push({ setId: id, reason });
       else if (counted >= range.max) nemesisLeftOver.push(id);
       else {
         next = setModularSetIds(next, [...(next.modularSetIds ?? []), id]);
@@ -309,7 +311,6 @@ export function loadModularCombo(
     loaded,
     unavailable,
     nemesisRefused,
-    nemesisOff: nemesis === null,
     nemesisLeftOver,
     leftOver,
     filled,

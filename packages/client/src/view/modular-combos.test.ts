@@ -127,46 +127,49 @@ describe("loadModularCombo", () => {
     expect(load.unavailable).toEqual([own, "no-such-set"]);
   });
 
-  test("a saved nemesis set (#1559) comes back as the counted pick with its option on, and is refused with it off", () => {
+  test("a saved nemesis set (#1559) comes back as the counted pick with its option on, else says why not", () => {
     const scenario = scenarioOf("rhino");
     // Saved from a draft where Random took Iron Man's nemesis set as Rhino's one modular set.
     const saved = modularComboSetIdsOf(setModularSetIds(draftFor("rhino"), ["iron_man_nemesis"]), scenario, false);
     expect(saved).toEqual(["iron_man_nemesis"]);
+    const on = (seatedIdentityIds: readonly string[]) => ({ kind: "on" as const, seatedIdentityIds });
+    const load = (setIds: readonly string[], nemesis?: Parameters<typeof loadModularCombo>[5], at = scenario) =>
+      loadModularCombo(draftFor(at.id as string), at, CARDS_BY_ID, setIds, { allowMore: true }, nemesis);
 
-    const on = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, saved, {}, { seatedIdentityIds: ["01001a"] });
-    expect(effectiveModularSetIds(on.draft, scenario)).toEqual(["iron_man_nemesis"]);
-    expect(on.counted).toBe(1);
-    expect(on.unavailable).toEqual([]);
-    expect(on.nemesisRefused).toEqual([]);
+    const loaded = load(saved, on(["01001a"]));
+    expect(effectiveModularSetIds(loaded.draft, scenario)).toEqual(["iron_man_nemesis"]);
+    expect(loaded.counted).toBe(1);
+    expect(loaded.unavailable).toEqual([]);
+    expect(loaded.nemesisRefused).toEqual([]);
 
-    const off = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, saved);
-    expect(off.nemesisRefused).toEqual(["iron_man_nemesis"]);
-    expect(off.nemesisOff).toBe(true);
-    expect(off.unavailable).toEqual([]);
-
+    const reason = (nemesis: Parameters<typeof loadModularCombo>[5], setIds = saved, at = scenario) =>
+      load(setIds, nemesis, at).nemesisRefused.map((r) => r.reason);
+    expect(reason(undefined)).toEqual(["off"]);
+    expect(reason({ kind: "room" })).toEqual(["room"]);
     // Iron Man at the table: his own set is never a modular set.
-    const seated = loadModularCombo(
+    expect(reason(on(["01029a"]))).toEqual(["seated"]);
+    expect(reason(on(["01001a"]), ["black_widow_nemesis"], scenarioOf("taskmaster"))).toEqual(["villain"]);
+    expect(
+      reason(
+        on(["01001a"]),
+        saved,
+        POOL_SCENARIOS.find((s) => s.modularSetPool !== undefined)!,
+      ),
+    ).toEqual(["scenario"]);
+    const coreOnly = loadModularCombo(
       draftFor("rhino"),
       scenario,
       CARDS_BY_ID,
-      saved,
-      {},
+      ["groot_nemesis"],
       {
-        seatedIdentityIds: ["01029a"],
+        scope: { isCycleOpen: (id: string) => id === "core" },
       },
+      on(["01001a"]),
     );
-    expect(seated.nemesisRefused).toEqual(["iron_man_nemesis"]);
-    expect(seated.nemesisOff).toBe(false);
+    expect(coreOnly.nemesisRefused).toEqual([{ setId: "groot_nemesis", reason: "locked" }]);
 
     // Rhino's one place already taken by a set named first: the nemesis set is left over, never added beyond the count.
-    const full = loadModularCombo(
-      draftFor("rhino"),
-      scenario,
-      CARDS_BY_ID,
-      [...pickable("rhino", 1), "iron_man_nemesis"],
-      { allowMore: true },
-      { seatedIdentityIds: ["01001a"] },
-    );
+    const full = load([...pickable("rhino", 1), "iron_man_nemesis"], on(["01001a"]));
     expect(full.nemesisLeftOver).toEqual(["iron_man_nemesis"]);
     expect(full.leftOver).toEqual([]);
     expect(effectiveModularSetIds(full.draft, scenario)).not.toContain("iron_man_nemesis");

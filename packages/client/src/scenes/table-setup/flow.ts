@@ -22,6 +22,7 @@ import {
   defaultModularComboName,
   loadModularCombo,
   modularComboSetIdsOf,
+  type NemesisComboContext,
 } from "../../view/modular-combos.js";
 import { saveModularCombo, savedModularCombos } from "../../platform/modular-combos.js";
 import {
@@ -204,10 +205,11 @@ export class TableSetupFlow {
         if (st.leaving) return;
         const scenario = scenarioOf(st.draft);
         // A saved nemesis set (#1559) comes back only with its house option on, outside an online room.
-        const nemesis =
-          appSession().settings.nemesisModularSets && !roomSetupActive()
-            ? { seatedIdentityIds: this.#seatedIdentityIds() }
-            : null;
+        const nemesis: NemesisComboContext = !appSession().settings.nemesisModularSets
+          ? { kind: "off" }
+          : roomSetupActive()
+            ? { kind: "room" }
+            : { kind: "on", seatedIdentityIds: this.#seatedIdentityIds() };
         const load = loadModularCombo(
           st.draft,
           scenario,
