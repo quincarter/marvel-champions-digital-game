@@ -10,7 +10,7 @@ import { SHOT, boardUp, facts, press } from "./x-men-helpers.js";
  * Parker" in round 7's villain phase, so Recover was greyed and said nothing; they changed form instead and Undo would
  * not take it back. Now a press on the greyed Recover says why, and Undo takes back the change of form.
  *
- * The game is the reporter's own, replayed to the start of their round 8 turn.
+ * The game is the reporter's own, replayed to the start of their round 8 turn (`store/dev-issue-1441-game.ts`).
  */
 
 const REPLAY = JSON.parse(
@@ -28,22 +28,13 @@ test("issue #1441: a greyed Recover says why, and Undo takes back SP//dr's chang
   await openApp(page);
   await page.evaluate(
     async ({ config, commands }) => {
-      const { appSession } = (await import("/src/session.ts")) as unknown as {
-        appSession: () => {
-          store: {
-            start: (c: unknown) => Promise<void>;
-            dispatch: (c: unknown) => Promise<unknown>;
-            state: { error: string | null };
-          };
-        };
+      // Their log, with the one change the rules since need (`store/dev-issue-1441-game.ts`), kept as a saved game.
+      const { openIssue1441Game } = (await import(
+        /* @vite-ignore */ "/src/store/dev-issue-1441-game.ts"
+      )) as unknown as {
+        openIssue1441Game: (config: unknown, commands: readonly unknown[]) => Promise<void>;
       };
-      const store = appSession().store;
-      await store.start(config);
-      for (const [i, { command }] of commands.entries()) {
-        if ((await store.dispatch(command)) === false) {
-          throw new Error(`replay command ${i} was refused (${store.state.error ?? "no store error"})`);
-        }
-      }
+      await openIssue1441Game(config, commands);
       const scenes = (
         window as unknown as {
           __mcGame: {
@@ -58,7 +49,7 @@ test("issue #1441: a greyed Recover says why, and Undo takes back SP//dr's chang
       for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
       scenes.start("Board");
     },
-    { config: REPLAY.config, commands: REPLAY.commands.slice(0, AT_TURN_START) } as never,
+    { config: REPLAY.config, commands: REPLAY.commands.slice(0, AT_TURN_START).map(({ command }) => command) } as never,
   );
   await boardUp(page);
   const peniForm = () =>
