@@ -28,6 +28,7 @@ describe("a Lit page as the first screen (the installed app's first launch, #148
   afterEach(() => {
     vi.useRealTimers();
     document.body.innerHTML = "";
+    delete (globalThis as { __mcBoot?: unknown }).__mcBoot;
   });
 
   test("reaches a screen and shows no failure while the page hides the canvas", async () => {
@@ -43,16 +44,41 @@ describe("a Lit page as the first screen (the installed app's first launch, #148
     document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
     installStartupWatchdog()(sleepingGame());
     expect(boot().stage).toBe("screen");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(panel()).toBeNull();
   });
 
-  test("once the page goes and the canvas still never draws, the failure shows", async () => {
+  test("once the page goes, the canvas gets the full wait before the failure shows", async () => {
     installStartupWatchdog()(sleepingGame());
     const app = document.querySelector("mc-app");
     app?.setAttribute("data-canvas", "hidden");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(39_900);
     app?.removeAttribute("data-canvas");
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(panel()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(panel()?.textContent).toContain("nothing was drawn");
+  });
+
+  test("a frame drawn after the page does not move the stage back", async () => {
+    const game = sleepingGame();
+    const draws: (() => void)[] = [];
+    (game.events as unknown as { once: (name: string, fn: () => void) => void }).once = (name, fn) => {
+      if (name === "postrender") draws.push(fn);
+    };
+    installStartupWatchdog()(game);
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const draw of draws) draw();
+    expect(boot().stage).toBe("screen");
+  });
+
+  test("an error under the page before Phaser's first screen still reports a failed start", async () => {
+    installStartupWatchdog()(sleepingGame());
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot broke"), message: "boot broke" }));
+    expect(panel()?.textContent).toContain("an error stopped the game before its first screen");
   });
 
   test("a canvas that never draws with no page still shows the failure", async () => {

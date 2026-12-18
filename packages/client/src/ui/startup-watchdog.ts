@@ -8,10 +8,8 @@
  * screenshot from the phone says why. Evidence is any of:
  *  - an uncaught error or rejection before the first screen after Boot (Phaser's own "WebGL unsupported" included);
  *  - the WebGL context lost and not restored within `RESTORE_GRACE_MS`;
- *  - no frame rendered at all `FIRST_FRAME_MS` after the page started, not counting time under a routed Lit page.
- *
- * A routed Lit page over the hidden canvas is a screen of its own (the installed app's first-launch flow is the first
- * screen, #1486): Phaser's loop sleeps under it and draws nothing, which is not a failed start.
+ *  - no frame rendered at all `FIRST_FRAME_MS` after the page started, or after a routed Lit page over the hidden canvas
+ *    went (Phaser's loop sleeps under one, which is not a failed start: the installed app's first launch, #1486).
  *
  * It reads and reports; it never changes the game. Errors also go to `recordError`, so Ctrl+Shift+D carries them.
  *
@@ -225,37 +223,49 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   window.addEventListener("error", (event) => onError(event.error ?? event.message, "window error"));
   window.addEventListener("unhandledrejection", (event) => onError(event.reason, "unhandled rejection"));
 
-  // Waits again while a Lit page hides the canvas: the canvas gets its full time once it is on screen.
+  // A routed Lit page over the hidden canvas is a screen for `index.html`'s watchdog, and Phaser's loop sleeps under it:
+  // the first-frame wait pauses there and starts over, in full, once the canvas shows again. Errors still count as a
+  // failed start until a Phaser screen runs, since Boot may not have finished under the page.
   const armFirstFrame = (): number =>
     window.setTimeout(() => {
-      if (rendered) return;
-      if (canvasHidden()) firstFrame = armFirstFrame();
-      else show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
+      if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
     }, FIRST_FRAME_MS);
-  let firstFrame = armFirstFrame();
+  let firstFrame: number | undefined = armFirstFrame();
+  let paused = false;
+  const onCanvas = (): void => {
+    const hidden = canvasHidden();
+    if (hidden) reach("screen");
+    if (rendered) {
+      if (bootRecord()?.stage === "screen") canvasWatch.disconnect();
+      return;
+    }
+    if (hidden && !paused) {
+      paused = true;
+      window.clearTimeout(firstFrame);
+    } else if (!hidden && paused) {
+      paused = false;
+      firstFrame = armFirstFrame();
+    }
+  };
+  const canvasWatch = new MutationObserver(onCanvas);
+  canvasWatch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-canvas"] });
+  onCanvas();
 
   return (game) => {
     reach("game");
+    // A page already up keeps the stage at its end.
+    onCanvas();
     game.events.once("postrender", () => {
-      reach("frame");
+      // A page shown first already moved the stage to its end.
+      if (bootRecord()?.stage !== "screen") reach("frame");
       rendered = true;
       window.clearTimeout(firstFrame);
     });
-    const screenReached = (): void => {
-      started = true;
-      reach("screen");
-      pages.disconnect();
-    };
-    // A routed Lit page shown over the hidden canvas is a screen too, though Phaser's loop sleeps under it.
-    const pages = new MutationObserver(() => {
-      if (canvasHidden()) screenReached();
-    });
-    pages.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-canvas"] });
-    if (canvasHidden()) screenReached();
     // Any scene past Boot and Music running means the game reached a screen of its own.
     const reachedScreen = (): void => {
       if (!game.scene.getScenes(true).some((scene) => !BOOT_SCENES.has(scene.scene.key))) return;
-      screenReached();
+      started = true;
+      reach("screen");
       game.events.off("poststep", reachedScreen);
       // Read in the frame after the screen first draws, while its drawing buffer still holds it.
       if (diagnose) window.setTimeout(() => game.events.once("postrender", () => showDiagnostics(game)), 2000);
