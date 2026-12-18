@@ -15,6 +15,7 @@
  * (docs/phase3-encounter-ai.md).
  */
 
+import { languageNow, t } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
 import {
   activeAbilityRefs,
@@ -807,25 +808,23 @@ export function decisionLabel(choice: ChoiceLike, state: GameState, viewer: Play
     // RRG "First Player": an encounter card names a target and several are
     // eligible, so the first player selects on the card's behalf.
     case "firstPlayerTargets":
-      return yours ? "As first player, you pick the target" : `${who} picks the target as first player`;
+      return yours ? t("decision.firstPlayerTargets.you") : t("decision.firstPlayerTargets.other", { who });
     // RRG "First Player", "Simultaneous Resolution".
     case "firstPlayerOrders":
-      return yours ? "As first player, you order these effects" : `${who} orders these effects as first player`;
+      return yours ? t("decision.firstPlayerOrders.you") : t("decision.firstPlayerOrders.other", { who });
     // MC56 p. 6 (the grim rule): "the enemy team" is the players, and the first player decides for it.
     case "enemyTeam":
-      return yours
-        ? "As first player, you choose for the enemy team"
-        : `${who} chooses for the enemy team as first player`;
+      return yours ? t("decision.enemyTeam.you") : t("decision.enemyTeam.other", { who });
     default:
       if (choice.prompt.kind === "declareDefender") {
-        return yours ? "Declare your defender" : `${who} declares a defender`;
+        return yours ? t("decision.declareDefender.you") : t("decision.declareDefender.other", { who });
       }
       // Wave 7 QA: the sheet said nothing about why it opened. The limit is the prompt's own (Psylocke's is two).
       if (choice.prompt.kind === "discardRestricted") {
-        const over = `over the limit of ${numberWord(choice.prompt.limit)} restricted cards`;
-        return yours ? `You are ${over}` : `${who} is ${over}`;
+        const limit = languageNow() === "en" ? numberWord(choice.prompt.limit) : String(choice.prompt.limit);
+        return yours ? t("decision.overRestricted.you", { limit }) : t("decision.overRestricted.other", { who, limit });
       }
-      return yours ? "Your decision" : `${who} decides`;
+      return yours ? t("decision.yours") : t("decision.theirs", { who });
   }
 }
 
@@ -844,7 +843,7 @@ export function defenderLineOf(state: GameState, activation: ActivationBeat): st
 
 /** RRG "Peril": no table talk, and nobody else may act while it is open. */
 const perilNote = (state: GameState, playerId: PlayerId): string =>
-  ` · Peril — only ${playerName(state, playerId)} may decide`;
+  ` · ${t("villain.pause.peril", { name: playerName(state, playerId) })}`;
 
 /**
  * The same decision, worded for the auto-advancing villain-phase screen. Only
@@ -880,10 +879,12 @@ export function pauseFor(
           : `${about} · ${who}'s ${windowTimingOf(choice)}`
         : // The design canvas's exact phrase for an ordinary interrupt.
           yours
-          ? `Auto-advance paused for your ${windowTimingOf(choice)}`
-          : `Auto-advance paused for ${who}`
+          ? t("villain.pause.yourWindow", { timing: t(`villain.timing.${windowTimingOf(choice)}`) })
+          : t("villain.pause.forWho", { who })
       : // Another seat's decision starts with that hero's name, which keeps its capital ("Spider-Man declares a defender").
-        `Auto-advance paused — ${yours ? lowerFirst(decisionLabel(choice, state, viewer)) : decisionLabel(choice, state, viewer)}`;
+        t("villain.pause.decision", {
+          what: yours ? lowerFirst(decisionLabel(choice, state, viewer)) : decisionLabel(choice, state, viewer),
+        });
 
   return {
     playerId: choice.playerId,

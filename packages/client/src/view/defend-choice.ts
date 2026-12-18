@@ -493,16 +493,16 @@ export function stackRowLabel(state: GameState, entry: StackEntry): string {
       return label;
     }
     case "window": {
-      const half = entry.timing === "interrupt" ? "Interrupt window" : "Response window";
+      const half = t(entry.timing === "interrupt" ? "decision.window.interrupt" : "decision.window.response");
       const doing =
         entry.awaiting === "order"
-          ? "ordering"
+          ? "decision.window.ordering"
           : entry.awaiting === "pay"
-            ? "paying for"
+            ? "decision.window.paying"
             : entry.awaiting === "select"
-              ? "choosing"
+              ? "decision.window.choosing"
               : null;
-      return doing ? `${half} — ${doing}` : half;
+      return doing ? t("decision.window.doing", { half, doing: t(doing) }) : half;
     }
     default: {
       const name = entry.subjectInstanceId ? faceUpName(state, entry.subjectInstanceId) : null;

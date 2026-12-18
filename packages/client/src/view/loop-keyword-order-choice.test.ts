@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { canConfirmChoice, toggledSelection } from "./choice-focus.js";
-import { choiceHeaderOf, LOOP_KEYWORDS_SUBTITLE, promptTitleOf } from "./choice-source.js";
+import { choiceHeaderOf, loopKeywordsSubtitle, promptTitleOf } from "./choice-source.js";
 import { firstSentence, keywordOrderTilesOf } from "./keyword-order-choice.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 
@@ -121,7 +121,7 @@ describe("ordering the keywords of minions an 'each time' loop put into play", (
     const choice = asked.pendingChoice!;
     const header = choiceHeaderOf(asked, choice, POOL_DEPS, promptTitleOf(choice.prompt, POOL_DEPS, choice, asked));
     expect(header.title.toLowerCase()).toContain("order the keywords");
-    expect(header.subtitle).toBe(LOOP_KEYWORDS_SUBTITLE);
+    expect(header.subtitle).toBe(loopKeywordsSubtitle());
   });
 
   test("pressing the second tile, then the first, answers in that order", () => {

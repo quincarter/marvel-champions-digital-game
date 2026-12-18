@@ -4,6 +4,7 @@
  * `view/pick-panels.ts`, since two names and a Cancel do not fit a phone's hand strip.)
  */
 
+import { t } from "../../i18n/translate.js";
 import { accent, status, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { McButton, fitText } from "../../ui/widgets.js";
@@ -48,7 +49,7 @@ export function drawPlayConfirmBar(ctx: BoardDrawContext, rect: Rect, confirmati
     .text(
       rect.x + 12,
       rect.y + rect.height / 2,
-      `Play ${confirmation.subject}? · Free`,
+      t("board.bar.playFree", { card: confirmation.subject }),
       textStyle(typeRole.barTitle, surface.paper.hex),
     )
     .setOrigin(0, 0.5)
@@ -59,7 +60,7 @@ export function drawPlayConfirmBar(ctx: BoardDrawContext, rect: Rect, confirmati
     ctx,
     {
       kind: "secondary",
-      label: "Play it",
+      label: t("board.bar.playIt"),
       type: typeRole.label,
       rect: { x: playX, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
       onClick: () => void controller.confirmPlay(),
@@ -68,7 +69,7 @@ export function drawPlayConfirmBar(ctx: BoardDrawContext, rect: Rect, confirmati
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Decline",
+    label: t("choice.decline"),
     type: typeRole.label,
     rect: { x: declineX, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),
@@ -94,16 +95,16 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
   const countWidth = 44;
   const countX = approveX - gap - countWidth;
 
-  const spent = help.cardNames.length > 0 ? help.cardNames.join(", ") : "their cards";
+  const spent = help.cardNames.length > 0 ? help.cardNames.join(", ") : t("board.bar.theirCards");
   const what =
     help.partNames.length > 0
-      ? `approve paying ${[...help.partNames, ...help.cardNames].join(", ")}`
-      : `approve spending ${spent}`;
+      ? t("board.bar.approvePaying", { what: [...help.partNames, ...help.cardNames].join(", ") })
+      : t("board.bar.approveSpending", { what: spent });
   const title = scene.add
     .text(
       rect.x + 12,
       rect.y + rect.height / 2,
-      `${help.heroName} — ${what}?`,
+      t("board.bar.helpTitle", { hero: help.heroName, what }),
       textStyle(typeRole.barTitle, surface.paper.hex),
     )
     .setOrigin(0, 0.5)
@@ -111,10 +112,15 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
   fitText(title, countX - gap - (rect.x + 12), typeRole.barTitle.size);
 
   scene.add
-    .text(countX, rect.y + rect.height / 2, `${help.total - help.remaining + 1} OF ${help.total}`, {
-      ...textStyle(typeRole.label, surface.paper.hex, 0.85),
-      fontSize: "11px",
-    })
+    .text(
+      countX,
+      rect.y + rect.height / 2,
+      t("board.bar.countOf", { count: help.total - help.remaining + 1, total: help.total }),
+      {
+        ...textStyle(typeRole.label, surface.paper.hex, 0.85),
+        fontSize: "11px",
+      },
+    )
     .setOrigin(0, 0.5)
     .setWordWrapWidth(countWidth);
 
@@ -122,7 +128,7 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
     ctx,
     {
       kind: "secondary",
-      label: "Approve",
+      label: t("board.bar.approve"),
       type: typeRole.label,
       rect: { x: approveX, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
       onClick: () => void controller.approveAllianceHelp(),
@@ -131,7 +137,7 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
   );
   addBarButton(ctx, {
     kind: "quiet",
-    label: "Decline",
+    label: t("choice.decline"),
     type: typeRole.label,
     rect: { x: declineX, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
     onClick: () => controller.declineAllianceHelp(),
@@ -212,7 +218,7 @@ export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceC
   }
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: buttonHeight },
     onClick: () => controller.cancel(),
@@ -236,7 +242,12 @@ export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoic
   const titleWidth = narrow ? 10 : Math.min(160, rect.width * 0.2);
   if (!narrow) {
     const title = scene.add
-      .text(rect.x + 12, rect.y + rect.height / 2, "Which form?", textStyle(typeRole.barTitle, surface.paper.hex))
+      .text(
+        rect.x + 12,
+        rect.y + rect.height / 2,
+        t("board.bar.whichForm"),
+        textStyle(typeRole.barTitle, surface.paper.hex),
+      )
       .setOrigin(0, 0.5)
       .setLetterSpacing(1);
     fitText(title, titleWidth - 16, typeRole.barTitle.size);
@@ -260,7 +271,7 @@ export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoic
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),
@@ -285,7 +296,7 @@ export function drawThwartStatBar(ctx: BoardDrawContext, rect: Rect, choice: Thw
       .text(
         rect.x + 12,
         rect.y + rect.height / 2,
-        `${choice.subject}: thwart with?`,
+        t("board.bar.thwartWith", { card: choice.subject }),
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -302,7 +313,7 @@ export function drawThwartStatBar(ctx: BoardDrawContext, rect: Rect, choice: Thw
   const allyDamage = choice.options.some((option) => option.consequential > 0);
 
   choice.options.forEach((option, index) => {
-    const damage = allyDamage ? ` · ${option.consequential} dmg` : "";
+    const damage = allyDamage ? ` · ${t("board.bar.damage", { count: option.consequential })}` : "";
     addBarButton(ctx, {
       kind: "secondary",
       label: `${narrow ? "" : `${index + 1} `}${option.label}${damage}`,
@@ -313,7 +324,7 @@ export function drawThwartStatBar(ctx: BoardDrawContext, rect: Rect, choice: Thw
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),
@@ -342,7 +353,12 @@ export function drawAbilityBar(
   const titleWidth = narrow ? 10 : Math.min(160, rect.width * 0.2);
   if (!narrow) {
     const title = scene.add
-      .text(rect.x + 12, rect.y + rect.height / 2, "Which one?", textStyle(typeRole.barTitle, surface.paper.hex))
+      .text(
+        rect.x + 12,
+        rect.y + rect.height / 2,
+        t("board.bar.whichOne"),
+        textStyle(typeRole.barTitle, surface.paper.hex),
+      )
       .setOrigin(0, 0.5)
       .setLetterSpacing(1);
     fitText(title, titleWidth - 16, typeRole.barTitle.size);
@@ -366,7 +382,7 @@ export function drawAbilityBar(
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),
@@ -425,7 +441,7 @@ export function drawDestinationBar(ctx: BoardDrawContext, rect: Rect, choice: De
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: buttonsY, width: cancelWidth, height: buttonsHeight },
     onClick: () => controller.cancel(),

@@ -7,6 +7,8 @@ import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 
 const TRAITS_ES: Readonly<Record<string, string>> = {
   AVENGER: "Vengador",
+  // "ganas el rasgo AÉREO" (Rocket Boots, the Core Set's Spanish print).
+  AERIAL: "Aéreo",
   "X-MEN": "X-Men",
   "DORA MILAJE": "Dora Milaje",
   "S.H.I.E.L.D.": "S.H.I.E.L.D.",

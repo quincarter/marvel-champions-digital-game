@@ -12,6 +12,7 @@
  * which answers are legal; the options are exactly `PendingChoice.options`.
  */
 
+import { t } from "../i18n/translate.js";
 import type { PendingChoice } from "@mc/engine";
 
 export type ChoiceFocusTarget =
@@ -111,7 +112,7 @@ export const canDeclineChoice = (
 
 /** The commit button's label: "Done" for an acknowledge-only sheet, "Confirm" for a decision. */
 export const commitLabelOf = (choice: Pick<PendingChoice, "maxSelections">): string =>
-  isAcknowledgeOnly(choice) ? "Done" : "Confirm";
+  t(isAcknowledgeOnly(choice) ? "choice.done" : "choice.confirm");
 
 /**
  * The fewest picks Confirm needs. When declining is legal the sheet already has

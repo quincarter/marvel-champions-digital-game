@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { activeVillain, type GameState, type InstanceId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -57,5 +58,15 @@ describe("the identity panel's hand size chip", () => {
     expect(handSizeChipText(panel.handSize!)).toBe("HAND SIZE 5");
     const villain = characterPanel(state, activeVillain(state).instanceId, POOL_DEPS);
     expect(villain.handSize).toBeUndefined();
+  });
+});
+
+describe("the hand size chip in Spanish (#1579)", () => {
+  afterEach(useEnglish);
+
+  test("reads TAMAÑO DE MANO, with the printed value when it differs", () => {
+    useSpanish();
+    expect(handSizeChipText({ value: 3, printed: 1 })).toBe("TAMAÑO DE MANO 3 · impreso 1");
+    expect(handSizeChipText({ value: 5, printed: 5 })).toBe("TAMAÑO DE MANO 5");
   });
 });

@@ -12,6 +12,7 @@
  *
  * Pure: the scenes draw into these.
  */
+import { t } from "../i18n/translate.js";
 import type { PlayerId } from "@mc/engine";
 import type { PickBumper } from "./pad-layer-bindings.js";
 import { PAD_PICK_FACES, PAD_PICK_MODIFIERS, padPickBinding } from "./pick-assign.js";
@@ -107,7 +108,7 @@ export function seatPeekLabel(chip: SeatPeekChip): string {
 
 /** The banner's line while a seat other than the acting one is shown: whose side the table is on. */
 export function seatPeekQuestionPrefix(viewingName: string | null): string {
-  return viewingName === null ? "Your decision" : `Looking at ${viewingName} · your decision`;
+  return viewingName === null ? t("decision.yours") : t("decision.lookingAt", { name: viewingName });
 }
 
 /**

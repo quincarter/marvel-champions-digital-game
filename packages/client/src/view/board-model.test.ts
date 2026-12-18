@@ -6,6 +6,7 @@
 
 import { activeEncounterDeck, activeVillain, cardOf, isMinion } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { CORE_DEPS } from "@mc/cards";
 import { cardId } from "@mc/content";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
@@ -722,4 +723,23 @@ describe("a side scheme's Crisis flag follows the engine's iconsOn, not the prin
     };
     expect(schemePanel(granted, schemeId, CORE_DEPS, false).crisis).toBe(true);
   });
+});
+
+describe("boardModel in Spanish (#1579)", () => {
+  test("the step label, the villain's and the seat's subtitles read in Spanish", async () => {
+    const store = await intoPlay(KLAW_TWO);
+    const state = store.state.game!;
+    const viewer = store.state.perspectiveId!;
+    const english = boardModel(state, viewer, CORE_DEPS);
+    useSpanish();
+    try {
+      const model = boardModel(state, viewer, CORE_DEPS);
+      expect(model.stepLabel).not.toBe(english.stepLabel);
+      expect(model.villain!.subtitle).toMatch(/^Villano · Etapa (I|II|III)$/);
+      expect(model.me.subtitle).toMatch(/^(Héroe|Alter ego) · /);
+      expect(model.me.subtitle).not.toBe(english.me.subtitle);
+    } finally {
+      useEnglish();
+    }
+  }, 60_000);
 });

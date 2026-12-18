@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import type { PlayerId } from "@mc/engine";
 import {
   decisionReached,
@@ -41,6 +42,16 @@ describe("tableHoldOf", () => {
   it("keeps the villain phase's round and step on the table while the replay is behind", () => {
     expect(tableHoldOf(walkthrough, 1)).toEqual({ round: 1, stepLabel: "Villain phase · step 1 of 5" });
     expect(tableHoldOf(walkthrough, 4)).toEqual({ round: 1, stepLabel: "Villain phase · step 2 of 5" });
+  });
+
+  it("reads in the game's language, the same words as the live label (#1579)", () => {
+    useSpanish();
+    try {
+      expect(tableHoldOf(walkthrough, 1)?.stepLabel).toBe("Fase del villano · paso 1 de 5");
+      expect(tableHoldOf(walkthrough, 0)?.stepLabel).toBe("Fase del villano · a punto de empezar");
+    } finally {
+      useEnglish();
+    }
   });
 
   it("says the phase is about to begin before anything is shown", () => {

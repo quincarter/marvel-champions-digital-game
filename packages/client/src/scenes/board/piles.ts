@@ -12,6 +12,8 @@
  * top card faceup, and a tap opens that card with ◂ ▸ through the rest of the pile.
  */
 
+import { t } from "../../i18n/translate.js";
+import { handTagWord } from "../../view/hand-reason.js";
 import type Phaser from "phaser";
 import type { ArtSource } from "../../art/art-source.js";
 import { CARD_BACKS } from "../../art/art-source.js";
@@ -42,8 +44,14 @@ export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: Bo
   const narrow = row.deck.width < 64;
   const shown = model.myDeckTop;
   if (shown) drawDeckTop(ctx, row.deck, model.myPiles.deck, shown, narrow, model.myDeckRunsOut);
-  else drawPile(ctx, row.deck, "deck", model.myPiles.deck, CARD_BACKS.player, "top", model.myDeckRunsOut);
-  drawPile(ctx, row.discard, narrow ? "disc." : "discard", model.myPiles.discard, model.myDiscardTop);
+  else drawPile(ctx, row.deck, t("board.pile.deck"), model.myPiles.deck, CARD_BACKS.player, "top", model.myDeckRunsOut);
+  drawPile(
+    ctx,
+    row.discard,
+    t(narrow ? "board.pile.discardShort" : "board.pile.discard"),
+    model.myPiles.discard,
+    model.myDiscardTop,
+  );
 
   ctx.frame.pileRects.set(pileKey("deck", model.perspectiveId), row.deck);
   // Magik's faceup top card keeps its own tap (play it); R3 / the deck key still reach the list.
@@ -60,7 +68,7 @@ export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: Bo
     // The top card's rect is registered so the desktop hover popover reads it, as it does the encounter piles.
     ctx.frame.hitRects.set(top, row.discard);
     addTapTarget(scene, row.discard, {
-      onTap: () => ctx.openPile("Discard pile", model.myDiscard),
+      onTap: () => ctx.openPile(t("board.pile.discardPile"), model.myDiscard),
       onInspect: () => ctx.inspect(top, model.myDiscard),
     });
     // A focus stop for the pad and keyboard (A / Enter opens the pile as a tap does), with the shortcut's own glyph
@@ -112,7 +120,7 @@ function drawDeckTop(
 ): void {
   const { scene } = ctx;
   const { card } = shown;
-  drawPile(ctx, box, narrow ? "top" : "top card", count, card.art, "top", runsOut);
+  drawPile(ctx, box, t(narrow ? "board.pile.top" : "board.pile.topCard"), count, card.art, "top", runsOut);
 
   // Narrow: the icon font's pictures alone. Wide: the type's word (a plain-letter fallback keeps the word too).
   const iconsUsable = narrow && iconFontReady();
@@ -164,12 +172,13 @@ function drawDeckTop(
   }
   // What the engine charges from the top, in numbers: "1→0" in the heal green, or the reason in two words.
   if (shown.playable) {
-    const price = card.currentCost === null ? "play" : `play ${card.currentCost}`;
+    const price =
+      card.currentCost === null ? t("board.pile.play") : t("board.pile.playCost", { cost: card.currentCost });
     bottom -= band;
     strip(price, signal.heal.hex, surface.paper.hex, bottom);
   } else if (shown.tag) {
     bottom -= band;
-    strip(shown.tag, surface.ink.hex, signal.caution.hex, bottom);
+    strip(handTagWord(shown.tag), surface.ink.hex, signal.caution.hex, bottom);
   }
 
   const id = card.instanceId;
