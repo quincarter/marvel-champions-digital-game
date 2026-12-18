@@ -65,6 +65,8 @@ export interface DeckBuilderSceneData {
   readonly tab?: DeckBuilderTab;
   /** Where Back (and Delete) go instead of Decks, for a builder opened from another screen (the room deck picker's "Edit deck"). */
   readonly returnTo?: CampaignReturn;
+  /** The id of the deck saved earlier in this builder session, kept through Deck check so Back still names it (#1558). */
+  readonly savedDeckId?: string;
   /**
    * With no `deck`: open on a new deck for this hero with these aspects already chosen, past the hero picker (Take your
    * seats' Tinkerer, #1558). A hero not in the pool opens the picker as `{}` does.

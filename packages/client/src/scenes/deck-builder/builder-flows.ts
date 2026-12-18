@@ -31,7 +31,8 @@ function leaveToReturn(host: BuilderHost, withSaved = true): void {
   const { state, screen } = host;
   const back = state.returnTo;
   if (!back) return;
-  const focusDeckId = withSaved ? state.savedDeckId : null;
+  // A builder Deck check reopened knows the stored deck from storage rather than from a Save it made (#1558).
+  const focusDeckId = withSaved ? (state.savedDeckId ?? state.savedDeck?.id ?? null) : null;
   screen.leave(back.key, { ...back.data, ...(focusDeckId ? { focusDeckId } : {}) });
 }
 
@@ -72,6 +73,8 @@ export function reviewDeck(host: BuilderHost): void {
     ...(campaign && state.beforeLoad ? { beforeLoad: state.beforeLoad } : {}),
     // A builder opened from another screen (Take your seats' Tinkerer, the room deck picker) still goes back there.
     ...(state.returnTo ? { returnTo: state.returnTo } : {}),
+    // A Save this session is still the one Back reports when the trip ends (#1558).
+    ...(!campaign && state.savedDeckId ? { savedDeckId: state.savedDeckId } : {}),
   };
   screen.leave(SCENES.deckCheck, {
     deck,
