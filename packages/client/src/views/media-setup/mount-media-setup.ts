@@ -25,6 +25,7 @@ import { watch } from "../../shared/stores/signals.js";
 import type { MediaPart } from "../../view/media-download-model.js";
 import {
   catchUpPlan,
+  endMediaRestart,
   markSetupFinished,
   mediaSetupShownThisLaunch,
   missingCardPacks,
@@ -218,6 +219,8 @@ export async function mountMediaSetup(
   router: Pick<AppRouter, "current" | "onChange"> = appRouter(),
 ): Promise<boolean> {
   if (shown) return false;
+  // A rerun from Settings that never ended (the app closed in it) is a finished player's launch again.
+  endMediaRestart();
   const store = mediaDownload();
   // The strip that shows a background download over the pages, whichever way the flow ends.
   startMediaStrip(store);

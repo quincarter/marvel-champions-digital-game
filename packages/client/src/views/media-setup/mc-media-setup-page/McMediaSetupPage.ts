@@ -32,6 +32,7 @@ import {
   bytesLabel,
   currentLabelOf,
   defaultParts,
+  endMediaRestart,
   markPlayNow,
   markSetupFinished,
   markWhySeen,
@@ -161,6 +162,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     // way, so the download resumes at the next launches with the same choice (and is finished once they are in).
     if (exit === "done") markSetupFinished(this.picked);
     else if (exit === "play") markPlayNow(this.picked, this.#wifiOnly);
+    // Not now in a rerun from Settings: the player stays the finished one they were.
+    else endMediaRestart();
     this.onExit(exit);
   }
 

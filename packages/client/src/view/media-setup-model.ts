@@ -30,6 +30,20 @@ export interface MediaSetupRecord {
   readonly wifiOnly: boolean;
   /** Parts the player removed in Settings since: the catch-up leaves them alone even where some pack is still there. */
   readonly removed: readonly MediaPart[];
+  /**
+   * Set while a rerun from Settings is under way: what the record said before it (the player had finished the flow). Leaving
+   * the rerun without finishing it (Not now, or a relaunch) puts that back (`endMediaRestart`); finishing it drops it.
+   */
+  readonly before?: MediaSetupBefore;
+}
+
+/** The fields a rerun rewinds, as they stood when it began. */
+export interface MediaSetupBefore {
+  readonly whySeen: boolean;
+  readonly finished: boolean;
+  readonly parts: readonly MediaPart[];
+  readonly playNow: boolean;
+  readonly wifiOnly: boolean;
 }
 
 const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
@@ -64,7 +78,19 @@ export function readMediaSetup(storage: Storage | null = browserStorage()): Medi
     const raw = storage.getItem(MEDIA_SETUP_KEY);
     if (raw !== null) {
       const parsed = JSON.parse(raw) as Partial<MediaSetupRecord>;
+      const before = parsed.before;
       return {
+        ...(before && typeof before === "object"
+          ? {
+              before: {
+                whySeen: before.whySeen === true,
+                finished: before.finished === true,
+                parts: Array.isArray(before.parts) ? before.parts.filter((p) => PARTS.includes(p)) : [],
+                playNow: before.playNow === true,
+                wifiOnly: before.wifiOnly === true,
+              },
+            }
+          : {}),
         updating: parsed.updating === true,
         whySeen: parsed.whySeen === true,
         finished: parsed.finished === true,
@@ -133,7 +159,7 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
 export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
-    const now = readMediaSetup(storage);
+    const { before: _before, ...now } = readMediaSetup(storage);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
@@ -153,14 +179,28 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
  * Settings' "Run first launch again": rewrites the record so the flow runs from its start (Language, the "why" note where the
  * player is updating, the parts, the download). Nothing installed is touched. `updating` and `removed` are facts about the
  * player's history, not about this run, so they stay; the rest is a fresh run's. While `finished` and `playNow` are off the
- * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end.
+ * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end,
+ * or `endMediaRestart` puts the earlier record back.
  */
 export function restartMediaSetup(storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
     const now = readMediaSetup(storage);
+    // A second press keeps the first one's snapshot; a player who had not finished has nothing to go back to.
+    const before: MediaSetupBefore | undefined =
+      now.before ??
+      (now.finished || now.playNow
+        ? {
+            whySeen: now.whySeen,
+            finished: now.finished,
+            parts: now.parts,
+            playNow: now.playNow,
+            wifiOnly: now.wifiOnly,
+          }
+        : undefined);
     const next: MediaSetupRecord = {
       ...now,
+      ...(before ? { before } : {}),
       whySeen: false,
       finished: false,
       parts: [],
@@ -170,6 +210,22 @@ export function restartMediaSetup(storage: Storage | null = browserStorage()): v
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(next));
   } catch {
     // A full or blocked store: the flow opens on the old record, which may end it at once.
+  }
+}
+
+/**
+ * Ends a rerun that did not finish (Not now, a refused hand-over, or a relaunch mid-rerun): the record goes back to what
+ * it was before, so the player stays a finished one (the quiet catch-up, the language watch, the parts they chose). Does
+ * nothing when no rerun is under way.
+ */
+export function endMediaRestart(storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const { before, ...now } = readMediaSetup(storage);
+    if (!before) return;
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, ...before }));
+  } catch {
+    // A full or blocked store: the rerun's record stays until the flow finishes.
   }
 }
 
@@ -201,7 +257,7 @@ export function markPlayNow(
 ): void {
   if (!storage) return;
   try {
-    const now = readMediaSetup(storage);
+    const { before: _before, ...now } = readMediaSetup(storage);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({

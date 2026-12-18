@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { announceLanguageChange } from "../../language-change.js";
 import { SCENES } from "../../scenes/keys.js";
 import { state } from "../../shared/stores/signals.js";
-import { MEDIA_SETUP_KEY, noteMediaSetupShown, resetMediaSetupShownForTests } from "../../view/media-setup-model.js";
+import {
+  endMediaRestart,
+  MEDIA_SETUP_KEY,
+  noteMediaSetupShown,
+  readMediaSetup,
+  resetMediaSetupShownForTests,
+  restartMediaSetup,
+} from "../../view/media-setup-model.js";
 
 let artLanguage = "en";
 vi.mock("../../art/art-source.js", () => ({ artLanguageNow: () => artLanguage }));
@@ -191,6 +198,36 @@ describe("when the media flow is due", () => {
     expect(fake.waitCancelled).toBe(1);
     expect(fake.started[0]).toMatchObject({ 0: "es", 2: { wifiOnly: true } });
     fake.packs.pop();
+  });
+
+  it("keeps a finished player's catch-up after a rerun's Not now: a language change still fetches the new cards", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    fake.installed = [
+      { name: "music-title", sha256: "aa" },
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+    ];
+    fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+    restartMediaSetup();
+    endMediaRestart(); // the page's Not now
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    artLanguage = "es";
+    announceLanguageChange();
+    await vi.waitFor(() => expect(fake.started).toHaveLength(1));
+    expect(fake.started[0]).toMatchObject({ 0: "es" });
+    expect(readMediaSetup().parts).toEqual(["cards", "music"]);
+    fake.packs.pop();
+  });
+
+  it("puts a finished player back when the app was closed mid-rerun", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    restartMediaSetup();
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    expect(readMediaSetup()).toMatchObject({ finished: true, parts: ["cards", "music"] });
+    expect(goToScreen).not.toHaveBeenCalled();
+    // The music they chose and never got is fetched, not lost.
+    expect(fake.started).toHaveLength(1);
   });
 
   it("restarts the music a cancelled run carried with that run's own mobile data choice", async () => {

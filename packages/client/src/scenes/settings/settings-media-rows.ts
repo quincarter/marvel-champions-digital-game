@@ -17,6 +17,7 @@ import type { MediaDownloadStore } from "../../shared/stores/media-download.stor
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import {
   bytesLabel,
+  endMediaRestart,
   markPartChoice,
   minutesLeft,
   missingCardPacks,
@@ -108,13 +109,13 @@ export function mediaRow(
     };
   });
   press["media:cancel"] = () => void store.cancel();
-  // The first-launch flow again, from Title's Settings only; it waits for a running download (the flow's own download would queue behind it).
+  // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
+  // download would queue behind it).
   const restartOpen = host.doors?.canOpenMediaSetup() === true;
   if (restartOpen) {
     press["media:restart"] = () => {
       if (store.running.get() || store.removing.get()) return;
-      restartMediaSetup();
-      host.doors.openMediaSetup();
+      host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
     };
   }
 
@@ -158,7 +159,7 @@ export function mediaRow(
           label: t("media.settings.restart"),
           detail: t("media.settings.restartDetail"),
           disabled: busy,
-          reason: busy ? t("media.settings.restartBusy") : "",
+          reason: busy ? t(running ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
         }
       : null,
   };

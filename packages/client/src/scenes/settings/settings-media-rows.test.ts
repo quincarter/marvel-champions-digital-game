@@ -120,12 +120,24 @@ describe("the Settings media row", () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
     expect(rowOf({}).media.restart).toBeNull();
     expect(rowOf({}, { canOpenMediaSetup: () => false, openMediaSetup: vi.fn() }).media.restart).toBeNull();
-    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    // Like the door: prepare, then (accepted) leave the record rewritten.
+    const doors = {
+      canOpenMediaSetup: () => true,
+      openMediaSetup: vi.fn((prepare: () => void) => void prepare()),
+    };
     const { item, media } = rowOf({}, doors);
     expect(media.restart).toMatchObject({ label: "Run first launch again", disabled: false });
     item.press!["media:restart"]!();
     expect(readMediaSetup()).toMatchObject({ finished: false, parts: [], whySeen: false });
     expect(doors.openMediaSetup).toHaveBeenCalledTimes(1);
+    // A refused hand-over undoes it: the player is the finished one they were.
+    const refused = {
+      canOpenMediaSetup: () => true,
+      openMediaSetup: vi.fn((prepare: () => void, undo: () => void) => (prepare(), undo())),
+    };
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    rowOf({}, refused).item.press!["media:restart"]!();
+    expect(readMediaSetup()).toMatchObject({ finished: true, parts: ["cards", "music"] });
   });
 
   it("holds Run first launch again while a download runs", () => {
@@ -133,10 +145,25 @@ describe("the Settings media row", () => {
     const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
     const { item, media } = rowOf({ running: true, summary: { finished: false, fraction: 0.5 } }, doors);
     expect(media.restart).toMatchObject({ disabled: true });
-    expect(media.restart?.reason).not.toBe("");
+    expect(media.restart?.reason).toContain("download");
     item.press!["media:restart"]!();
     expect(doors.openMediaSetup).not.toHaveBeenCalled();
     expect(readMediaSetup().finished).toBe(true);
+  });
+
+  it("holds Run first launch again while a removal runs, and says so", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true }));
+    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    const { store } = fakeStore({});
+    (store as never as { removing: { get: () => boolean } }).removing = { get: () => true };
+    const items = new Map<string, SettingsItem>();
+    mediaRow({ redraw: vi.fn(), doors } as never, items as never, store);
+    const item = items.get("media")!;
+    if (item.row.kind !== "media") throw new Error("not a media row");
+    expect(item.row.media.restart).toMatchObject({ disabled: true });
+    expect(item.row.media.restart?.reason).toContain("removal");
+    item.press!["media:restart"]!();
+    expect(doors.openMediaSetup).not.toHaveBeenCalled();
   });
 
   it("shows the bar and Cancel while it runs, and Cancel presses the store", () => {

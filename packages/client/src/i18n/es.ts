@@ -5453,5 +5453,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.restart": "Repetir el primer inicio",
   "media.settings.restartDetail":
     "Elige tu idioma y lo que quieres descargar, como la primera vez que abriste la app. No se quita nada de lo que ya tienes.",
+  "media.settings.restartRemoving": "Espera a que termine de quitarse.",
   "media.settings.restartBusy": "Espera a que termine la descarga, o cancélala antes.",
 };

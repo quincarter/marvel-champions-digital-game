@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  endMediaRestart,
   markPartChoice,
   openingLanguage,
   bytesLabel,
@@ -229,7 +230,7 @@ describe("restartMediaSetup", () => {
       }),
     });
     restartMediaSetup(s);
-    expect(readMediaSetup(s)).toEqual({
+    expect(readMediaSetup(s)).toMatchObject({
       updating: true,
       whySeen: false,
       finished: false,
@@ -245,5 +246,47 @@ describe("restartMediaSetup", () => {
     expect(mediaSetupStillDue(readMediaSetup(s))).toBe(false);
     restartMediaSetup(s);
     expect(mediaSetupStillDue(readMediaSetup(s))).toBe(true);
+  });
+});
+
+describe("a rerun that does not finish", () => {
+  const FINISHED = {
+    updating: false,
+    whySeen: true,
+    finished: true,
+    parts: ["cards", "music"],
+    playNow: false,
+    wifiOnly: false,
+    removed: [],
+  };
+
+  it("goes back to the finished record, parts and all", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    restartMediaSetup(s);
+    restartMediaSetup(s); // a second press keeps the first snapshot
+    expect(readMediaSetup(s)).toMatchObject({ finished: false, parts: [] });
+    endMediaRestart(s);
+    expect(readMediaSetup(s)).toEqual(FINISHED);
+    expect(JSON.parse(s.getItem(MEDIA_SETUP_KEY)!)).not.toHaveProperty("before");
+  });
+
+  it("drops the snapshot once the flow finishes or plays now", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    restartMediaSetup(s);
+    markSetupFinished(new Set(["cards"]), s);
+    expect(readMediaSetup(s)).toMatchObject({ finished: true, parts: ["cards"] });
+    expect(readMediaSetup(s).before).toBeUndefined();
+    restartMediaSetup(s);
+    markPlayNow(new Set(["cards"]), false, s);
+    expect(readMediaSetup(s).before).toBeUndefined();
+    endMediaRestart(s);
+    expect(readMediaSetup(s)).toMatchObject({ playNow: true });
+  });
+
+  it("has nothing to go back to for a player who had not finished", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ ...FINISHED, finished: false, parts: ["music"] }) });
+    restartMediaSetup(s);
+    endMediaRestart(s);
+    expect(readMediaSetup(s)).toMatchObject({ finished: false, parts: [] });
   });
 });

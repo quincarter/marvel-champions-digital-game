@@ -9,7 +9,7 @@ import type { SyncLinkAddress } from "../../sync/sync-link.js";
 import type { ControlsTab } from "../../view/controls-rows.js";
 import type { StatsTab } from "../../view/player-stats-tabs.js";
 import { appRouter } from "../../router/app-router.js";
-import { goToScreen } from "../../ui/transitions.js";
+import { requestScreen } from "../../ui/transitions.js";
 import { DOWNLOADS_URL } from "../../view/language-button.js";
 import { STEAM_UPDATE_CLOSED } from "../../view/steam-update.js";
 import type { ControlsSceneData } from "../controls.js";
@@ -60,12 +60,21 @@ export class SettingsDoors {
     return appRouter().current.scene === SCENES.title && this.#scene.scene.isActive(SCENES.title);
   }
 
-  /** "Run first launch again": Settings closes and Title hands over to the flow's page, as Title's own offer does. */
-  openMediaSetup(): void {
-    if (!this.canOpenMediaSetup()) return;
+  /**
+   * "Run first launch again": Title hands over to the flow's page, as Title's own offer does, and Settings closes. `prepare`
+   * writes what the page reads on entry and runs just before the request; `undo` puts it back if the request is refused (a
+   * hand-over or chunk load already under way), in which case Settings stays up. Answers whether it opened.
+   */
+  openMediaSetup(prepare: () => void, undo: () => void): boolean {
+    if (!this.canOpenMediaSetup()) return false;
     const under = this.#scene.scene.get(SCENES.title);
+    prepare();
+    if (!requestScreen(under, SCENES.mediaSetup, {})) {
+      undo();
+      return false;
+    }
     this.#scene.scene.stop(SCENES.settings);
-    goToScreen(under, SCENES.mediaSetup, {});
+    return true;
   }
 
   openUnlocks(data: UnlocksSceneData = {}): void {

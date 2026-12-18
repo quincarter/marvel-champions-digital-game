@@ -5351,5 +5351,6 @@ export const en = {
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":
     "Choose your language and what to download, as on first launch. Nothing you have is removed.",
+  "media.settings.restartRemoving": "Wait for the removal to finish.",
   "media.settings.restartBusy": "Wait for the download to finish, or cancel it first.",
 } as const;
