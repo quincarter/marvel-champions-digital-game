@@ -37,7 +37,6 @@ import {
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
 import { languageNow, t, type MessageKey } from "../i18n/translate.js";
-import { artLanguageNow } from "../art/art-source.js";
 import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
@@ -610,7 +609,7 @@ export function abilityNameOf(state: GameState, instanceId: InstanceId, abilityI
 export function printedAbilityLabel(state: GameState, instanceId: InstanceId, abilityId: AbilityId): string | null {
   const label = activeAbilityRefs(state, instanceId).find((ref) => ref.id === abilityId)?.label;
   if (label === undefined) return null;
-  return localizedAbilityName(cardOf(state, instanceId), abilityId, label, artLanguageNow()) ?? label;
+  return localizedAbilityName(cardOf(state, instanceId), abilityId, label, languageNow()) ?? label;
 }
 
 /**

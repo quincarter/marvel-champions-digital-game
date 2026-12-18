@@ -32,7 +32,7 @@ import {
   type InstanceId,
 } from "@mc/engine";
 import { faceUpName } from "./names.js";
-import { artLanguageNow } from "../art/art-source.js";
+import { languageNow } from "../i18n/translate.js";
 import { localizedAbilityName } from "./printed-ability-name.js";
 
 /**
@@ -87,7 +87,7 @@ export function abilityShortLabelOf(
   // The data keeps icons as bracket tokens ("[star] Gather Intel"); every surface draws the label verbatim. A Spanish
   // player reads the name the Spanish card prints (#1560).
   if (printed) {
-    const local = localizedAbilityName(cardOf(state, instanceId), abilityId, printed, artLanguageNow());
+    const local = localizedAbilityName(cardOf(state, instanceId), abilityId, printed, languageNow());
     return local !== null ? cardTextDisplayEs(local) : cardTextDisplay(printed);
   }
   const keyword = keywordAbilityLabel(abilityId);

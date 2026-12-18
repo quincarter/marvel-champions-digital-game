@@ -32,6 +32,7 @@ import {
 import { gameEncounterSetName } from "../content/game-deps.js";
 import { type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
+import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
 import { unavailableOptionLines, unofferedReason } from "./ability-refusal.js";
@@ -1770,7 +1771,8 @@ function describe(
       if (!options) return { text: say(event.playerId, "logLine.enemyChoiceBy"), voice: "scenario" };
       const chosen = event.selectedOptionIds.map((id) => {
         const option = options.find((o) => o.optionId === id);
-        return option ? optionLabelOf(state, option) : id;
+        // Worded in each language (the label is translated as it is made), so the log can switch language (#1560).
+        return option ? helperWords(() => optionLabelOf(state, option)) : id;
       });
       const named = chosen.length === 0 ? t("logLine.nothing") : listWord(chosen, "andOrComma");
       return { text: say(event.playerId, "logLine.enemyChose", { named }), voice: "scenario" };
@@ -1882,7 +1884,9 @@ function describe(
      * already on the board with nothing new to say.
      */
     case "abilityResolved": {
-      const short = abilityShortLabelOf(state, event.instanceId, event.abilityId, deps);
+      // The printed name is translated as it is made: kept for every language, so the log can switch language (#1560).
+      const shortIn = (): string | null => abilityShortLabelOf(state, event.instanceId, event.abilityId, deps);
+      const short = shortIn();
       // A Forced Action the player had to use (Trance, Temptation): always told, so the log shows it was paid.
       if (event.forced) {
         // A "must play it" Forced Action (Alluring Call, Trance of Greed; `playFromHand.mustPay`) that found no card
@@ -1895,7 +1899,7 @@ function describe(
         return {
           text: t("logLine.forcedAction", {
             card: card(event.instanceId),
-            short: short ? t("logLine.paren", { text: short }) : "",
+            short: short ? t("logLine.paren", { text: helperWords(() => shortIn() ?? "") }) : "",
             unplayed: unplayed ? t("logLine.forcedAction.unplayed") : "",
           }),
           voice: "player",
@@ -1906,8 +1910,8 @@ function describe(
       if (String(event.abilityId) === "keyword:temporary") return null;
       // "Remove each energy counter" (Bishop) is labelled with a stand-in count, and the `counterRemoved` beside it says
       // how many really came off (#1006 1.4): that line stays, the label drops its counter clause.
-      const label = withoutCounterClause(short, event.instanceId, burst);
-      if (!label) return null;
+      if (!withoutCounterClause(short, event.instanceId, burst)) return null;
+      const label = helperWords(() => withoutCounterClause(shortIn() ?? "", event.instanceId, burst));
       // A Special that blanked a text box (Blizzard) names whose, from the lasting effect it just added.
       // A per-player blank (`forPlayers`) is blank to those players only, and the line says whose.
       const blanked = blankedBy(burst, state, event.instanceId);
@@ -2251,9 +2255,10 @@ function describe(
       };
     // docs/phase7-wave8.md §3.21: an ability that had triggered but a rule says to ignore.
     case "abilityIgnored": {
-      const label = abilityShortLabelOf(state, event.instanceId, event.abilityId, deps);
+      const labelIn = (): string | null => abilityShortLabelOf(state, event.instanceId, event.abilityId, deps);
+      const label = labelIn() === null ? t("logLine.abilityWord") : helperWords(() => labelIn() ?? "");
       return {
-        text: t("logLine.abilityIgnored", { card: card(event.instanceId), label: label ?? t("logLine.abilityWord") }),
+        text: t("logLine.abilityIgnored", { card: card(event.instanceId), label }),
         voice: "scenario",
       };
     }
@@ -2640,7 +2645,9 @@ function describe(
       // With more than one player, say whose choice it was: in "each player chooses" one player's line follows another's
       // (Under Attack 01151), and an unnamed "Only option left" read as the first player's pick being forced on them.
       const chooser = event.unavailable.chooserId;
-      const params = { label: event.label, why: why.join(" ") };
+      // The option as the choice sheet's notice words it, in each language (option-notice.ts).
+      const label = perLanguage((lang) => localizedOptionLabel(event.label, lang, cardNameResolverOf(state, lang)));
+      const params = { label, why: why.join(" ") };
       return {
         text:
           chooser === null || state.players.length <= 1

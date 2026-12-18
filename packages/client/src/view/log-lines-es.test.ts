@@ -18,6 +18,9 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { placeholdersOf } from "../i18n/translate.js";
 import { SessionStore } from "../store/session-store.js";
 import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
+import { localizedOptionLabel } from "./option-label-text.js";
+import { localizedAbilityName } from "./printed-ability-name.js";
 import { cardMentionsOf } from "./log-card-mentions.js";
 import { appendEvents, logLine, plainLogLine, withSeedLine, emptyLog } from "./log-lines.js";
 import { playerName } from "./names.js";
@@ -335,5 +338,50 @@ describe("a helper's words in a line, worded when drawn (review of #1573, round 
     const spanish = inLanguage("es", () => fullLogLines([event], state, POOL_DEPS).at(-1)!.text);
     expect(spanish).toContain("Vengador");
     expect(artLanguageNow()).toBe("en");
+  });
+});
+
+describe("printed ability names and option labels in a line, worded when drawn (#1574 merged in)", () => {
+  afterEach(() => resetCardTextForTest());
+
+  const scientist = { abilityId: "01001b.scientist" };
+  const lineOf = (event: object) =>
+    appendEvents(emptyLog(), [event as GameEvent], state, viewer, POOL_DEPS).lines.at(-1)!;
+
+  test("an ability's printed name follows the language the line is read in, whichever it was logged in", async () => {
+    await loadCardText("es");
+    const spanishName = localizedAbilityName(cardOf(state, hero), "01001b.scientist", "Scientist", "es");
+    expect(spanishName).toBeTruthy();
+    for (const event of [
+      { type: "abilityResolved", ...scientist, forced: false },
+      { type: "abilityIgnored", ...scientist },
+    ]) {
+      useSpanish();
+      const entry = lineOf({ ...event, instanceId: hero });
+      expect(shownLine(entry).text).toContain(spanishName!);
+      useEnglish();
+      expect(shownLine(entry).text).toContain("Scientist");
+      expect(shownLine(entry).text).not.toContain(spanishName!);
+      const logged = lineOf({ ...event, instanceId: hero });
+      useSpanish();
+      expect(shownLine(logged).text).toContain(spanishName!);
+    }
+  }, 60_000);
+
+  test("an only-option line words its option as the choice sheet does, in the language it is read in", () => {
+    const event = {
+      type: "optionChosen",
+      label: "Remove 1 threat from a scheme",
+      index: 0,
+      onlyOption: true,
+      unavailable: { chooserId: null, sourceInstanceId: null, abilityId: null, options: [] },
+    };
+    const spanishLabel = localizedOptionLabel("Remove 1 threat from a scheme", "es");
+    expect(spanishLabel).not.toBe("Remove 1 threat from a scheme");
+    const entry = lineOf(event);
+    expect(shownLine(entry).text).toContain("Remove 1 threat from a scheme");
+    useSpanish();
+    expect(shownLine(entry).text).toContain(spanishLabel);
+    expect(shownLine(entry).text).not.toContain("Remove 1 threat from a scheme");
   });
 });
