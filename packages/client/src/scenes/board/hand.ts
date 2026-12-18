@@ -16,7 +16,7 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
-import { McSelectionRing, fitText, fitWrapped, label, paintPanel } from "../../ui/widgets.js";
+import { McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
@@ -58,6 +58,7 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { addTapTarget } from "./tap-target.js";
 
 import type { HandScroll } from "../../view/hand-scroll.js";
+import { fillCardShape, strokeCardShape, paintCardPanel } from "../../ui/card-frame.js";
 export { HandScroll } from "../../view/hand-scroll.js";
 
 /** The hand's caption row height. */
@@ -291,10 +292,10 @@ function drawHiddenHand(ctx: BoardDrawContext, inner: Rect, model: BoardModel, t
   const key = ctx.art.request(scene, CARD_BACKS.player);
   for (const slot of row.slots) {
     const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 1).fillRect(slot.x - 1, slot.y - 1, slot.width + 2, slot.height + 2);
-    g.fillStyle(surface.parchment.hex, 1).fillRect(slot.x, slot.y, slot.width, slot.height);
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), slot, 1);
+    fillCardShape(g.fillStyle(surface.parchment.hex, 1), slot);
     drawArt(scene, key, slot, { fit: "cover" });
-    g.lineStyle(1, surface.paper.hex, 0.9).strokeRect(slot.x - 0.5, slot.y - 0.5, slot.width + 1, slot.height + 1);
+    strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), slot, 0.5);
   }
   drawMyPiles(ctx, row, model);
 }
@@ -365,6 +366,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
     drawTableTile(ctx, tile, game, subject, "selected");
     tableTag(scene, tile, "paying for", accent.heroRed.hex, "top");
     const ring = new McSelectionRing(scene);
+    ring.cardShaped = true;
     ring.show(tile, "static", true);
     ctx.frame.rings.push(ring);
   }
@@ -446,7 +448,7 @@ function drawTableTile(
 ): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  paintPanel(g, tile, "card", state);
+  paintCardPanel(g, tile, state);
   const inner: Rect = { x: tile.x + 3, y: tile.y + 3, width: tile.width - 6, height: tile.height - 6 };
   const card = cardOf(game, id);
   const art = card ? artFor(card, faceOf(game, id)) : null;
@@ -526,10 +528,11 @@ function paintHandSlot(
     const available = isSubject || picked || discard.candidates.includes(card.instanceId);
     const alpha = available ? 1 : ink.illegal;
     const g = ctx.scene.add.graphics();
-    paintPanel(g, slot, "card", isSubject || picked ? "selected" : available ? "rest" : "unavailable");
+    paintCardPanel(g, slot, isSubject || picked ? "selected" : available ? "rest" : "unavailable");
     if (isSubject) {
       // The card whose cost this is gets the same static ring a payment's subject does.
       const ring = new McSelectionRing(ctx.scene);
+      ring.cardShaped = true;
       ring.show(slot, "static", true);
       ctx.frame.rings.push(ring);
     }
@@ -554,10 +557,11 @@ function paintHandSlot(
   const alpha = available ? 1 : ink.illegal;
 
   const g = ctx.scene.add.graphics();
-  paintPanel(g, slot, "card", subject ? "selected" : available ? "rest" : "unavailable");
+  paintCardPanel(g, slot, subject ? "selected" : available ? "rest" : "unavailable");
   if (subject) {
     // The design's treatment for the card being paid for: the red ring.
     const ring = new McSelectionRing(ctx.scene);
+    ring.cardShaped = true;
     ring.show(slot, "static", true);
     ctx.frame.rings.push(ring);
   }
@@ -594,8 +598,8 @@ function drawHandCard(
   // (the owner, 2026-10-14): over the scan, so the frame reads at a glance.
   if (!payment && !discard && ctx.villainHandTags?.get(card.instanceId)?.kind === "now") {
     const glow = scene.add.graphics();
-    glow.lineStyle(8, signal.caution.hex, 0.35).strokeRect(slot.x - 2, slot.y - 2, slot.width + 4, slot.height + 4);
-    glow.lineStyle(4, signal.caution.hex, 1).strokeRect(slot.x + 1, slot.y + 1, slot.width - 2, slot.height - 2);
+    strokeCardShape(glow.lineStyle(8, signal.caution.hex, 0.35), slot, 2);
+    strokeCardShape(glow.lineStyle(4, signal.caution.hex, 1), slot, -1);
   }
 
   // Chrome the scan cannot carry, because it is about this game rather than

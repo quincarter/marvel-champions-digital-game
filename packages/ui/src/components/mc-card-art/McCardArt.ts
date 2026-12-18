@@ -60,6 +60,7 @@ export class McCardArt extends LitElement {
 
   override render() {
     return html`<mc-picture-tile
+      corners
       .picture=${this.picture}
       .frame=${this.frame}
       .ground=${this.ground}

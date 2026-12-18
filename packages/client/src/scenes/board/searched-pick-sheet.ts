@@ -15,6 +15,7 @@ import type { SearchedPickView } from "../../view/play-aim.js";
 import { searchedPickLayout } from "../../view/searched-pick-layout.js";
 import { SCENES } from "../keys.js";
 import type { BoardDrawContext } from "./context.js";
+import { fillCardShape } from "../../ui/card-frame.js";
 
 export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pick: SearchedPickView, top = 0): void {
   const { scene, controller } = ctx;
@@ -102,7 +103,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     const index = layout.first + onPage;
     const option = pick.options[index]!;
     const { face, tag, caption, inspect } = rects;
-    g.fillStyle(surface.parchment.hex, 1).fillRect(face.x, face.y, face.width, face.height);
+    fillCardShape(g.fillStyle(surface.parchment.hex, 1), face);
     const drawn = drawArt(scene, ctx.art.request(scene, option.art), face, { fit: "contain" }) !== null;
     if (!drawn) {
       // No scan for this card: its name on the parchment, so the tile is still a card you can read.

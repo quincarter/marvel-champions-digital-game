@@ -10,6 +10,7 @@ import { border, ink, signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { FLIP_MS, flipFrameAt } from "../view/villain-phase-reveal.js";
 import { textStyle } from "./theme.js";
+import { fillCardShape } from "./card-frame.js";
 
 /**
  * Draws one card side in `rect`: the scan, or a labelled blank when it has not arrived. `elapsedMs` null draws the
@@ -27,7 +28,7 @@ export function drawFlipCard(
   if (rect.width <= 0 || rect.height <= 0) return;
   const side = (art: ArtSource | null, name: string): Phaser.GameObjects.GameObject[] => {
     const ground = scene.add.graphics();
-    ground.fillStyle(signal.spent.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    fillCardShape(ground.fillStyle(signal.spent.hex, 1), rect);
     const objects: Phaser.GameObjects.GameObject[] = [ground];
     const image = drawArt(scene, cardArt(scene).request(scene, art), rect);
     if (image) objects.push(image);

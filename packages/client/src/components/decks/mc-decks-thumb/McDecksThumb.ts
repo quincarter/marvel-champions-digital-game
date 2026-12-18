@@ -40,6 +40,7 @@ export class McDecksThumb extends LitElement {
   override render() {
     const picture = this.picture ? { ...this.picture, missing: this.picture.missing ?? this.missing } : null;
     return html`<mc-picture-tile
+      corners
       .picture=${picture}
       .fit=${"contain"}
       .frame=${0}
