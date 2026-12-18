@@ -127,6 +127,38 @@ describe("loadModularCombo", () => {
     expect(load.unavailable).toEqual([own, "no-such-set"]);
   });
 
+  test("a saved nemesis set (#1559) comes back as the counted pick with its option on, and is refused with it off", () => {
+    const scenario = scenarioOf("rhino");
+    // Saved from a draft where Random took Iron Man's nemesis set as Rhino's one modular set.
+    const saved = modularComboSetIdsOf(setModularSetIds(draftFor("rhino"), ["iron_man_nemesis"]), scenario, false);
+    expect(saved).toEqual(["iron_man_nemesis"]);
+
+    const on = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, saved, {}, { seatedIdentityIds: ["01001a"] });
+    expect(effectiveModularSetIds(on.draft, scenario)).toEqual(["iron_man_nemesis"]);
+    expect(on.counted).toBe(1);
+    expect(on.unavailable).toEqual([]);
+    expect(on.nemesisRefused).toEqual([]);
+
+    const off = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, saved);
+    expect(off.nemesisRefused).toEqual(["iron_man_nemesis"]);
+    expect(off.nemesisOff).toBe(true);
+    expect(off.unavailable).toEqual([]);
+
+    // Iron Man at the table: his own set is never a modular set.
+    const seated = loadModularCombo(
+      draftFor("rhino"),
+      scenario,
+      CARDS_BY_ID,
+      saved,
+      {},
+      {
+        seatedIdentityIds: ["01029a"],
+      },
+    );
+    expect(seated.nemesisRefused).toEqual(["iron_man_nemesis"]);
+    expect(seated.nemesisOff).toBe(false);
+  });
+
   test("a full count takes no more without the house rule, and adds them beyond the count with it", () => {
     const scenario = scenarioOf("rhino");
     const sets = pickable("rhino", 3);

@@ -127,13 +127,13 @@ export function nemesisModularCandidatesFor(
   encounterSets: readonly EncounterSet[] = currentEncounterSets(),
 ): readonly string[] {
   if (!scenarioTakesNemesisSets(scenario)) return [];
-  const seated = new Set(seatedIdentityIds);
+  const seated = new Set(seatedIdentityIds.map(heroOf));
   const own = new Set(scenario.encounterSetIds.map((id) => id as string));
   const eligible = encounterSets
     .filter(
       (set) =>
         set.nemesisOfIdentityId !== undefined &&
-        !seated.has(set.nemesisOfIdentityId as string) &&
+        !seated.has(heroOf(set.nemesisOfIdentityId as string)) &&
         !own.has(set.id as string) &&
         !UNSCRIPTED_ENCOUNTER_SET_IDS.has(set.id as string) &&
         !isPackEncounterSet(set.id as string) &&

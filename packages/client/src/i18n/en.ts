@@ -4457,6 +4457,10 @@ export const en = {
   "tableSetup.comboSaved": "Saved “{name}”.",
   "tableSetup.comboLoaded": "Loaded “{name}”.",
   "tableSetup.comboUnavailable": "Not available for this scenario: {sets}.",
+  "tableSetup.comboNemesisOff":
+    "Nemesis sets need the Nemesis sets as modular sets house option (Settings, Gameplay): {sets}.",
+  "tableSetup.comboNemesisRefused":
+    "Not a modular set at this table (a hero here, this villain or a locked pack): {sets}.",
   "tableSetup.comboLeftOver": "Left out, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboFilled": "Also kept in, since this scenario takes {takes}: {sets}.",
   "tableSetup.comboHouseHint": "Turn on Allow extra modular sets in Settings to play them all.",

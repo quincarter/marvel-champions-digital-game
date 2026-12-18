@@ -7,6 +7,8 @@ const load = (over: Partial<ModularComboLoad>): ModularComboLoad => ({
   draft: {} as SetupDraft,
   loaded: [],
   unavailable: [],
+  nemesisRefused: [],
+  nemesisOff: false,
   leftOver: [],
   filled: [],
   counted: 1,
@@ -29,6 +31,15 @@ describe("comboLoadNotice", () => {
     expect(text).toContain("Allow extra modular sets");
     const noHouse = comboLoadNotice("Hydra", load({ leftOver: ["moe"], houseAllowed: false }), name);
     expect(noHouse).not.toContain("Allow extra modular sets");
+  });
+
+  test("a saved nemesis set the table cannot take says why: the option off, or this table (#1559)", () => {
+    const off = comboLoadNotice("N", load({ nemesisRefused: ["iron"], nemesisOff: true, counted: 0 }), name);
+    expect(off).toContain("Nemesis sets as modular sets");
+    expect(off).toContain("IRON");
+    const here = comboLoadNotice("N", load({ nemesisRefused: ["iron"], counted: 0 }), name);
+    expect(here).not.toContain("Nemesis sets as modular sets");
+    expect(here).toContain("Not a modular set at this table");
   });
 
   test("The Hood loaded with fewer of its sets names the ones kept in to fill its count", () => {

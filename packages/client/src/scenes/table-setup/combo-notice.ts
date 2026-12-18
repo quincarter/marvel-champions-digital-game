@@ -10,6 +10,12 @@ export function comboLoadNotice(name: string, load: ModularComboLoad, nameOf: (s
   const names = (ids: readonly string[]): string => ids.map(nameOf).join(", ");
   const parts = [t("tableSetup.comboLoaded", { name })];
   if (load.unavailable.length > 0) parts.push(t("tableSetup.comboUnavailable", { sets: names(load.unavailable) }));
+  if (load.nemesisRefused.length > 0)
+    parts.push(
+      t(load.nemesisOff ? "tableSetup.comboNemesisOff" : "tableSetup.comboNemesisRefused", {
+        sets: names(load.nemesisRefused),
+      }),
+    );
   if (load.leftOver.length > 0) {
     parts.push(t("tableSetup.comboLeftOver", { sets: names(load.leftOver), takes: load.range.max }));
     // The setting only adds sets where the house rule applies (not a pool, Mojo's set-aside picks or a range).

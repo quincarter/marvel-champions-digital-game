@@ -94,12 +94,7 @@ export class TableSetupFlow {
       scenario: () => scenarioOf(st.draft),
       scope: () => this.#scope(),
       allowMoreModular: () => appSession().settings.allowExtraModularSets,
-      randomOptions: () =>
-        randomDrawOptionsOf(
-          appSession().settings,
-          (st.model?.seats ?? []).flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : [])),
-          roomSetupActive(),
-        ),
+      randomOptions: () => randomDrawOptionsOf(appSession().settings, this.#seatedIdentityIds(), roomSetupActive()),
       redraw: () => this.#changed(),
       openGroups: () => st.openGroups,
       rerolled: (seed) => {
@@ -130,6 +125,13 @@ export class TableSetupFlow {
 
   #scope(): ModularScope {
     return { ...progressionScope(), hiddenSets: this.#hidden };
+  }
+
+  /** The heroes at the table, by identity card id, as the last page input saw them. */
+  #seatedIdentityIds(): string[] {
+    return (this.#deps.store.st.model?.seats ?? []).flatMap((seat) =>
+      seat.identityCardId ? [seat.identityCardId] : [],
+    );
   }
 
   #changed(): void {
@@ -201,10 +203,19 @@ export class TableSetupFlow {
       onLoad: (combo) => {
         if (st.leaving) return;
         const scenario = scenarioOf(st.draft);
-        const load = loadModularCombo(st.draft, scenario, currentCardsById(), combo.setIds, {
-          scope: this.#scope(),
-          allowMore: appSession().settings.allowExtraModularSets,
-        });
+        // A saved nemesis set (#1559) comes back only with its house option on, outside an online room.
+        const nemesis =
+          appSession().settings.nemesisModularSets && !roomSetupActive()
+            ? { seatedIdentityIds: this.#seatedIdentityIds() }
+            : null;
+        const load = loadModularCombo(
+          st.draft,
+          scenario,
+          currentCardsById(),
+          combo.setIds,
+          { scope: this.#scope(), allowMore: appSession().settings.allowExtraModularSets },
+          nemesis,
+        );
         st.draft = load.draft;
         st.comboNotice = comboLoadNotice(combo.name, load, (id) =>
           comboSetNameOf(combo, id, (set) => this.#setNameOf(set)),
