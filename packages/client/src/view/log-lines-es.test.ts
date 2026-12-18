@@ -1,0 +1,186 @@
+/**
+ * The game log in Spanish (issue #1560): the same events worded from `i18n/log-lines-es.ts`, the viewer addressed with
+ * Spanish verb forms rather than a "Tú" bolted onto an English sentence, and card names in Spanish once their table is
+ * loaded. The English lines stay as the other log tests pin them.
+ */
+import { readFileSync } from "node:fs";
+import { activeVillain, cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import { POOL_DEPS } from "../content/pool.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
+import { LOG_LINES_ES } from "../i18n/log-lines-es.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { placeholdersOf } from "../i18n/translate.js";
+import { SessionStore } from "../store/session-store.js";
+import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
+import { cardMentionsOf } from "./log-card-mentions.js";
+import { logLine, plainLogLine, withSeedLine, emptyLog } from "./log-lines.js";
+import { playerName } from "./names.js";
+
+let state: GameState;
+let viewer: PlayerId;
+let rhino: InstanceId;
+let hero: InstanceId;
+
+beforeAll(async () => {
+  const store = new SessionStore(new LocalEngineHost());
+  await store.start({
+    scenarioId: "rhino",
+    difficulty: "standard",
+    players: [{ starterDeckId: "core-spider-man-justice" }],
+    seed: 2026,
+  });
+  state = store.state.game!;
+  viewer = state.players[0]!.playerId;
+  rhino = activeVillain(state).instanceId;
+  hero = state.players[0]!.identity.instanceId;
+}, 60_000);
+
+afterEach(() => {
+  useEnglish();
+  resetCardNamesForTest();
+});
+
+/** The line `event` gets, for `seen` (the viewer by default; null words every seat by name). */
+const line = (event: GameEvent, seen: PlayerId | null = viewer): string | undefined =>
+  logLine(event, state, seen, POOL_DEPS)?.text;
+
+/** Spanish names for the cards these tests name: the real table is a generated module, loaded on demand. */
+const loadNames = async (): Promise<void> => {
+  const rhinoCard = cardOf(state, rhino)!.id as string;
+  await loadCardNames("es", async () => ({ [rhinoCard]: "Rinoceronte" }));
+};
+
+describe("the game log in Spanish", () => {
+  test("words the round, the turn and the villain's activations, the viewer in the second person", () => {
+    useSpanish();
+    expect(line({ type: "roundStarted", round: 3 } as GameEvent)).toBe("Empieza la ronda 3.");
+    expect(line({ type: "turnStarted", playerId: viewer } as GameEvent)).toBe("Es tu turno.");
+    expect(line({ type: "turnStarted", playerId: viewer } as GameEvent, null)).toBe(
+      `Turno de ${playerName(state, viewer)}.`,
+    );
+    const attack = { type: "enemyActivated", enemyInstanceId: rhino, playerId: viewer, activation: "attack" };
+    const scheme = { ...attack, activation: "scheme" };
+    expect(line(attack as GameEvent)).toMatch(/^.+ te ataca\.$/);
+    expect(line(scheme as GameEvent)).toMatch(/^.+ ejecuta el Plan contra ti\.$/);
+    expect(line(attack as GameEvent, null)?.endsWith(` ataca a ${playerName(state, viewer)}.`)).toBe(true);
+  });
+
+  test("puts a card's Spanish name in the line once the names are loaded, and links it", async () => {
+    useSpanish();
+    await loadNames();
+    const event = { type: "enemyActivated", enemyInstanceId: rhino, playerId: viewer, activation: "attack" };
+    const text = line(event as GameEvent)!;
+    expect(text).toBe("Rinoceronte te ataca.");
+    const mentions = cardMentionsOf(text, state, [event as GameEvent], 0);
+    expect(mentions.map((m) => text.slice(m.start, m.end))).toEqual(["Rinoceronte"]);
+  });
+
+  test("keeps the English card name in English", async () => {
+    await loadNames();
+    const event = { type: "enemyActivated", enemyInstanceId: rhino, playerId: viewer, activation: "attack" };
+    expect(line(event as GameEvent)).toBe(`${cardOf(state, rhino)!.name} attacks you.`);
+  });
+
+  test("words damage, threat and the end of the game in the guide's terms", async () => {
+    useSpanish();
+    await loadNames();
+    const scheme = state.mainScheme.instanceId;
+    expect(
+      line({ type: "damageDealt", targetInstanceId: rhino, sourceInstanceId: hero, amount: 3 } as GameEvent),
+    ).toMatch(/^Rinoceronte recibió 3 de daño de .+\.$/);
+    expect(line({ type: "threatPlaced", schemeInstanceId: scheme, amount: 2 } as GameEvent)).toMatch(
+      /^Se colocan 2 de Amenaza sobre .+\.$/,
+    );
+    expect(line({ type: "characterDefeated", instanceId: rhino } as GameEvent)).toBe("Se derrota a Rinoceronte.");
+    expect(
+      line({ type: "gameEnded", outcome: { result: "win", reason: "villainDefeated" } } as unknown as GameEvent),
+    ).toBe("El Villano ha sido derrotado. Victoria.");
+  });
+
+  test("counts in Spanish plurals, with the viewer's own verb form", () => {
+    useSpanish();
+    const refill = (drawn: number, seen: PlayerId | null) =>
+      line({ type: "handRefilled", playerId: viewer, drawn, handSize: 5 } as GameEvent, seen);
+    expect(refill(1, viewer)).toBe("Robas 1 carta hasta un tamaño de mano de 5.");
+    expect(refill(3, viewer)).toBe("Robas 3 cartas hasta un tamaño de mano de 5.");
+    expect(refill(0, viewer)).toBe("No robas nada: la mano ya está en su tamaño de mano de 5.");
+    expect(refill(2, null)).toBe(`${playerName(state, viewer)} roba 2 cartas hasta un tamaño de mano de 5.`);
+    expect(line({ type: "accelerationTokenAdded", total: 2 } as GameEvent)).toBe(
+      "Aceleración: 2 fichas sobre el plan principal.",
+    );
+  });
+
+  test("a status reads as Spanish words where no chip is drawn", () => {
+    useSpanish();
+    const beat = logLine(
+      { type: "statusGiven", instanceId: rhino, status: "stunned" } as GameEvent,
+      state,
+      viewer,
+      POOL_DEPS,
+    )!;
+    expect(beat.text.endsWith(" queda")).toBe(true);
+    const plain = plainLogLine({ id: "x", ref: "R1.1", round: 1, text: beat.text, tags: beat.tags!, voice: "player" });
+    expect(plain.text.endsWith(" queda aturdido.")).toBe(true);
+  });
+
+  test("the viewer named in a list is lower case mid-sentence, as English's 'you' is", () => {
+    useSpanish();
+    const owed = {
+      type: "forcedActionsRequired",
+      actions: [{ playerId: viewer, instanceId: hero }],
+    } as unknown as GameEvent;
+    expect(line(owed)).toMatch(/^Acción forzada pendiente, tú: .+\. Úsala para terminar la fase\.$/);
+  });
+
+  test("the seed line opens the log in Spanish", () => {
+    useSpanish();
+    expect(withSeedLine(emptyLog(), 7).lines[0]!.text).toBe(
+      "Semilla 7. La misma semilla y las mismas jugadas repiten esta partida tal cual.",
+    );
+  });
+});
+
+describe("the log's Spanish catalog", () => {
+  const en = LOG_LINES_EN as Readonly<Record<string, string>>;
+  const es = LOG_LINES_ES as Readonly<Record<string, string | undefined>>;
+
+  test("has no key English lacks, and keeps each message's {placeholders}", () => {
+    expect(Object.keys(es).filter((key) => !(key in en))).toEqual([]);
+    const mismatched = Object.entries(es)
+      .filter(([key, text]) => placeholdersOf(text!).join() !== placeholdersOf(en[key]!).join())
+      .map(([key]) => key);
+    expect(mismatched).toEqual([]);
+  });
+
+  test("translates every English line (a new line without Spanish is listed here)", () => {
+    expect(Object.keys(en).filter((key) => es[key] === undefined)).toEqual([]);
+  });
+
+  test("gives every viewer form (`.you`) its seat form, so `say` always finds both", () => {
+    const keys = new Set(Object.keys(en));
+    const base = (key: string) => key.replace(/\.you(?=_one$|_other$|$)/, "");
+    const lonely = [...keys].filter(
+      (key) => key !== "logLine.you" && /\.you(_one|_other)?$/.test(key) && !keys.has(base(key)),
+    );
+    expect(lonely).toEqual([]);
+  });
+
+  test("no sentence is written in log-lines.ts itself: every line goes through the catalog", () => {
+    const source = readFileSync(new URL("./log-lines.ts", import.meta.url), "utf8")
+      // Comments and doc comments name sentences on purpose; only code counts.
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    // A string literal holding two English words in a row ("took 0 damage", "the encounter deck") is a sentence that
+    // skipped the catalog. Keys, regexes and engine values have none.
+    const literals = [...source.matchAll(/(["`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map((m) => m[2]!);
+    const prose = literals.filter((text) => !text.startsWith("logLine.") && /\b[a-z]{2,} [a-z]{2,}\b/.test(text));
+    // `cardName`'s own placeholder, matched to translate it, and a printed rule's icon spoken (English rule text).
+    expect(prose).toEqual(["a facedown card", " per hero"]);
+  });
+});
+
+afterAll(() => {
+  useEnglish();
+});

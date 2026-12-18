@@ -104,6 +104,8 @@ import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
 import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
+import { loadCardNames } from "../view/card-names.js";
+import { artLanguageNow } from "../art/art-source.js";
 import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
@@ -756,6 +758,8 @@ export class BoardScene extends Phaser.Scene {
 
   create(): void {
     holdGameArt(this);
+    // The log names cards in the app language once that language's names are in (#1560); English needs none.
+    void loadCardNames(artLanguageNow());
     this.#replay = activeReplay();
     this.#visit = new AbortController();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
