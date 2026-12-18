@@ -11,17 +11,17 @@ import type { DecksState } from "./decks-state.js";
 import { inDeckWriteOrder, readBack, withDeck } from "./decks-writes.js";
 
 export class DecksImport {
-  /** The deck the job under way imported, once it is saved. */
-  #imported: string | null = null;
+  /** The deck the job under way imported, once it is saved, and how many of its lines were skipped. */
+  #imported: { readonly deckId: string; readonly skipped: number } | null = null;
 
   /**
-   * `imported` hears each deck saved, once the import is over (Decks opened by Take your seats' Tinkerer goes back with it,
-   * #1558).
+   * `imported` hears each deck saved, once the import is over, with how many lines it skipped (Decks opened by Take your
+   * seats' Tinkerer goes back with it, #1558, once the player has seen what was skipped).
    */
   constructor(
     private readonly st: DecksState,
     private readonly rebuild: () => void,
-    private readonly imported: (deckId: string) => void = () => undefined,
+    private readonly imported: (deckId: string, skipped: number) => void = () => undefined,
   ) {}
 
   /** The pasted decklist, imported as a new deck. */
@@ -55,9 +55,15 @@ export class DecksImport {
       st.busy = false;
       this.rebuild();
     }
+    const imported = this.#takeImported();
+    if (imported !== null) this.imported(imported.deckId, imported.skipped);
+  }
+
+  /** The deck the job saved, if any, forgotten as it is read (the job set it across an await, out of the narrowing's sight). */
+  #takeImported(): { readonly deckId: string; readonly skipped: number } | null {
     const imported = this.#imported;
     this.#imported = null;
-    if (imported !== null) this.imported(imported);
+    return imported;
   }
 
   #env(): ImportEnv {
@@ -89,6 +95,6 @@ export class DecksImport {
     st.status = { text: importedDeckNote(outcome.deck.name, outcome.warnings), tone: "success" };
     st.selectedDeckId = outcome.deck.id as string;
     st.scrollToDeckId = outcome.deck.id as string;
-    this.#imported = outcome.deck.id as string;
+    this.#imported = { deckId: outcome.deck.id as string, skipped: outcome.warnings.length };
   }
 }

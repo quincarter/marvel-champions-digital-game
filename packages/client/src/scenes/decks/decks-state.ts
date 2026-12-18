@@ -23,9 +23,12 @@ export interface DecksSceneData {
   readonly openImport?: "paste" | "marvelcdb";
   /**
    * Where Back goes instead of Title, for Decks opened from another screen (Take your seats' Tinkerer, #1558). A deck
-   * imported there goes back at once, with its id as `focusDeckId`.
+   * imported there goes back at once, with its id as `focusDeckId`, unless the import skipped lines: then Decks stays to
+   * show them, and Back takes it (`returnDeckId`). A side trip to Deck check or the builder keeps both.
    */
   readonly returnTo?: CampaignReturn;
+  /** The deck imported for `returnTo`, handed back on Back as its `focusDeckId`. */
+  readonly returnDeckId?: string;
 }
 
 /** The banner under the list heading. */

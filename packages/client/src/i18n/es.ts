@@ -549,6 +549,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "extras.back": "◂ INICIO",
   "extras.credits": "Créditos ▸",
   "decks.back": "◂ Inicio",
+  "decks.backReturn": "◂ Atrás",
+  "decks.import.backToSeat": "Atrás lleva este mazo a tu asiento.",
   "decks.yourStats": "Tus estadísticas",
   "decks.poolMeta": "Reserva de cartas · {count} cartas",
   "decks.title": "MAZOS Y COLECCIÓN",

@@ -535,6 +535,8 @@ export const en = {
   "extras.back": "◂ TITLE",
   "extras.credits": "Credits ▸",
   "decks.back": "◂ Title",
+  "decks.backReturn": "◂ Back",
+  "decks.import.backToSeat": "Back takes this deck to your seat.",
   "decks.yourStats": "Your stats",
   "decks.poolMeta": "Card pool · {count} cards",
   "decks.title": "DECKS & COLLECTION",

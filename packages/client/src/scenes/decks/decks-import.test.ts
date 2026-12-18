@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   stored: [] as unknown[],
   putError: null as Error | null,
   listError: null as Error | null,
+  warnings: [] as string[],
 }));
 vi.mock("../../session.js", () => ({
   deckStorage: () => ({
@@ -26,10 +27,10 @@ vi.mock("../../session.js", () => ({
 vi.mock("../../content/pool.js", () => ({ POOL_VERSION: "test", currentPool: () => ({}) }));
 vi.mock("../../platform/marvelcdb-import.js", () => ({
   importedDeckNote: (name: string) => `Imported ${name}`,
-  importMarvelCdbDeck: async () => ({ ok: true, deck: { id: "imported", name: "Imported" }, warnings: [] }),
+  importMarvelCdbDeck: async () => ({ ok: true, deck: { id: "imported", name: "Imported" }, warnings: h.warnings }),
 }));
 vi.mock("../../view/deck-import-model.js", () => ({
-  importFromPasteText: () => ({ ok: true, deck: { id: "imported", name: "Imported" }, warnings: [] }),
+  importFromPasteText: () => ({ ok: true, deck: { id: "imported", name: "Imported" }, warnings: h.warnings }),
 }));
 
 const { DecksImport } = await import("./decks-import.js");
@@ -55,6 +56,7 @@ describe("Decks import when the read-back fails after the put", () => {
     h.stored = [];
     h.putError = null;
     h.listError = null;
+    h.warnings = [];
     errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
   afterEach(() => errors.mockRestore());
@@ -94,17 +96,22 @@ describe("Decks import when the read-back fails after the put", () => {
 
     test(`${name}: the deck saved is handed on once the import is over, and a failed one hands on nothing (#1558)`, async () => {
       const st = visit().st;
-      const heard: [string, boolean][] = [];
+      const heard: [string, number, boolean][] = [];
       const imports = new DecksImport(
         st,
         () => {},
-        (id) => heard.push([id, st.busy]),
+        (id, skipped) => heard.push([id, skipped, st.busy]),
       );
       await run(imports);
-      expect(heard).toEqual([["imported", false]]);
+      expect(heard).toEqual([["imported", 0, false]]);
       h.putError = new Error("IndexedDB said no");
       await run(imports);
       expect(heard).toHaveLength(1);
+      // Skipped lines are counted, so Decks can stay to show them before going back.
+      h.putError = null;
+      h.warnings = ["Line 2 skipped", "Line 3 skipped"];
+      await run(imports);
+      expect(heard.at(-1)).toEqual(["imported", 2, false]);
     });
   }
 });
