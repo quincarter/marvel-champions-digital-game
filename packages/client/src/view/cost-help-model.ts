@@ -84,7 +84,7 @@ export function costHelpPromptsFor(state: GameState, entry: LegalAction, deps?: 
       title: t("board.costPart.who", { ask: partWord(help.part, "ask") }),
       options: help.payers.map((playerId) => ({
         playerId,
-        label: playerId === userId ? "You" : nameOf(state, playerId),
+        label: playerId === userId ? t("board.costPart.you") : nameOf(state, playerId),
       })),
       unavailable: deps
         ? state.players
@@ -95,7 +95,13 @@ export function costHelpPromptsFor(state: GameState, entry: LegalAction, deps?: 
                 (candidate) => candidate.part === help.part,
               );
               return answer && !answer.ok
-                ? [{ playerId, label: playerId === userId ? "You" : nameOf(state, playerId), reason: answer.message }]
+                ? [
+                    {
+                      playerId,
+                      label: playerId === userId ? t("board.costPart.you") : nameOf(state, playerId),
+                      reason: answer.message,
+                    },
+                  ]
                 : [];
             })
         : [],

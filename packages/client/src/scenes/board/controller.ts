@@ -2857,13 +2857,28 @@ export class BoardController {
   }
 }
 
+/** The verb in "Choose a target for Spider-Man's recover", for the basic powers other than attack and thwart. */
+const AIM_VERBS: Readonly<Record<Exclude<BasicAction, "attack" | "thwart">, MessageKey>> = {
+  recover: "board.aimVerb.recover",
+  changeForm: "board.aimVerb.changeForm",
+  endTurn: "board.aimVerb.endTurn",
+};
+
+/** "Choose a target to attack" and the rest, when no card names who acts. */
+const AIM_TO: Readonly<Record<BasicAction, MessageKey>> = {
+  attack: "board.aim.toAttack",
+  thwart: "board.aim.toThwart",
+  recover: "board.aim.toRecover",
+  changeForm: "board.aim.toChangeForm",
+  endTurn: "board.aim.toEndTurn",
+};
+
 /** The targeting bar's question for a basic power: "Choose a target for Spider-Man's attack". */
 function targetPromptFor(who: string | null, action: BasicAction | null): string {
-  if (who && action === "attack") return t("board.aim.attack", { who });
-  if (who && action === "thwart") return t("board.aim.thwart", { who });
-  // Recover, a form change or end turn: the same words as before, worded per language.
-  if (who && action) return t("board.aim.forAction", { who, action: t(`board.aimVerb.${action}` as MessageKey) });
-  return t(
-    action ? (`board.aim.to${action.charAt(0).toUpperCase()}${action.slice(1)}` as MessageKey) : "board.aim.toAct",
-  );
+  if (who && action) {
+    if (action === "attack") return t("board.aim.attack", { who });
+    if (action === "thwart") return t("board.aim.thwart", { who });
+    return t("board.aim.forAction", { who, action: t(AIM_VERBS[action]) });
+  }
+  return t(action ? AIM_TO[action] : "board.aim.toAct");
 }
