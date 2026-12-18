@@ -255,6 +255,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const all = preconDecks(POOL_VERSION);
     const deck = all.find((d) => (d.id as string) === params.get("deck")) ?? all[0]!;
     if (screen === "deck-check") {
+      // `&fixture=usage`: one won game with this deck, every card played, for the Showcase's "Show usage".
+      if (params.get("fixture") === "usage") await (await import("../store/dev-past-games.js")).seedDeckUsageGame(deck);
       const tab = params.get("tab");
       const data: DeckCheckSceneData = { deck, ...(tab === "cards" || tab === "aspect" ? { tab } : {}) };
       return { key: SCENES.deckCheck, data };
