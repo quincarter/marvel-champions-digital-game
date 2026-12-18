@@ -61,17 +61,17 @@ describe("the campaign banner", () => {
   });
 
   it("tells the host the played issue's result waits to be recorded, instead of naming it as next (issue #1568)", () => {
-    setResultToRecord({ runId: "run-1", result: "win" });
+    setResultToRecord({ runId: "run-1", nodeId: "n1", result: "win" });
     try {
       expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Won: Rise. Open the Briefing to record the win.");
       // A guest reads the room's summary, not the host's device: without the field, the room's line.
       expect(campaignBannerModel(ctx({ host: false }))!.issue).toBe("Next: Rise");
-      setResultToRecord({ runId: "run-1", result: "loss" });
+      setResultToRecord({ runId: "run-1", nodeId: "n1", result: "loss" });
       expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe(
         "Lost: Rise. Open the Briefing to record the result.",
       );
       // Another run's result says nothing about this one.
-      setResultToRecord({ runId: "other", result: "win" });
+      setResultToRecord({ runId: "other", nodeId: "n1", result: "win" });
       expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Next: Rise");
     } finally {
       setResultToRecord(null);
@@ -81,9 +81,11 @@ describe("the campaign banner", () => {
 
   it("tells a guest from the room's summary that the played issue's result waits to be recorded (issue #1568)", () => {
     const won = ctx({ host: false, campaign: { ...CAMPAIGN, toRecord: "win" } as never });
-    expect(campaignBannerModel(won)!.issue).toBe("Won: Rise. Open the Briefing to record the win.");
+    expect(campaignBannerModel(won)!.issue).toBe("Won: Rise. The host records the win when they open the Briefing.");
     const lost = ctx({ host: false, campaign: { ...CAMPAIGN, toRecord: "loss" } as never });
-    expect(campaignBannerModel(lost)!.issue).toBe("Lost: Rise. Open the Briefing to record the result.");
+    expect(campaignBannerModel(lost)!.issue).toBe(
+      "Lost: Rise. The host records the result when they open the Briefing.",
+    );
     // The host goes by its own device, which a fold clears before the room's summary catches up.
     expect(campaignBannerModel(ctx({ host: true, campaign: { ...CAMPAIGN, toRecord: "win" } as never }))!.issue).toBe(
       "Next: Rise",

@@ -2001,6 +2001,8 @@ export const en = {
   "room.campaign.next": "Next: {issue}",
   "room.campaign.toRecord.win": "Won: {issue}. Open the Briefing to record the win.",
   "room.campaign.toRecord.loss": "Lost: {issue}. Open the Briefing to record the result.",
+  "room.campaign.toRecord.guest.win": "Won: {issue}. The host records the win when they open the Briefing.",
+  "room.campaign.toRecord.guest.loss": "Lost: {issue}. The host records the result when they open the Briefing.",
   "room.campaign.heroes": "Heroes: {heroes}",
   "room.campaign.holdingUp": "Waiting on {heroes} between scenarios.",
   "room.seat.holdingUp": "Holding up the between-scenarios step",

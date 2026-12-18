@@ -27,11 +27,15 @@ const won = {
 function setup(bound: string | null = "run-1") {
   const said: (ResultToRecord | null)[] = [];
   const pending: ((saves: readonly SaveMeta[]) => void)[] = [];
-  const state = { bound };
+  const state: { bound: string | null; held: ResultToRecord | null } = { bound, held: null };
   const reader = createResultToRecordReader({
     listSaves: () => new Promise((resolve) => pending.push(resolve)),
     boundRunId: () => state.bound,
-    set: (next) => said.push(next),
+    current: () => state.held,
+    set: (next) => {
+      state.held = next;
+      said.push(next);
+    },
   });
   return { reader, said, pending, state };
 }
@@ -42,11 +46,24 @@ describe("the host's result to record (issue #1568)", () => {
     const first = reader.refresh(record(true));
     pending[0]!([won]);
     await first;
-    expect(said).toEqual([{ runId: "run-1", result: "win" }]);
+    expect(said).toEqual([{ runId: "run-1", nodeId: "crossbones", result: "win" }]);
     // The fold's record has no composed issue any more: nothing is left to record.
     const second = reader.refresh(record(false));
     pending[1]!([won]);
     await second;
+    expect(said.at(-1)).toBeNull();
+  });
+
+  it("clears a held result at once when the record has moved past that issue, before the saves are read", async () => {
+    const { reader, said, pending } = setup();
+    const first = reader.refresh(record(true));
+    pending[0]!([won]);
+    await first;
+    // The fold: the publish that follows reconciles the lobby right after this call, so the clear cannot wait for a read.
+    const folded = reader.refresh(record(false));
+    expect(said.at(-1)).toBeNull();
+    pending[1]!([won]);
+    await folded;
     expect(said.at(-1)).toBeNull();
   });
 
@@ -81,6 +98,7 @@ describe("the host's result to record (issue #1568)", () => {
     const reader = createResultToRecordReader({
       listSaves: () => Promise.reject(new Error("storage")),
       boundRunId: () => "run-1",
+      current: () => null,
       set: (next) => said.push(next),
     });
     await reader.refresh(record(true));

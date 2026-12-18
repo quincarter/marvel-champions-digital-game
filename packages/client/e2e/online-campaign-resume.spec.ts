@@ -671,7 +671,7 @@ test("a win the host left by Back to title is shown as not recorded yet and is r
     await waitFor(() => shown(second.page, /^CAMPAIGN$/i), "the guest's campaign banner", 30000);
     // The guest's lobby says it too: the room's summary carries the result to record.
     await waitFor(
-      () => shownLive(second.page, /^Won: .+\. Open the Briefing to record the win\.$/),
+      () => shownLive(second.page, /^Won: .+\. The host records the win when they open the Briefing\.$/),
       "the guest's win to record",
       30000,
     );
@@ -713,6 +713,7 @@ test("a win the host left by Back to title is shown as not recorded yet and is r
       60000,
     );
     expect(await shown(host.page, /Open the Briefing to record/)).toBeNull();
+    expect(await shown(second.page, /^Won: /)).toBeNull();
   } finally {
     await second.context.close();
     await guest.context.close().catch(() => undefined);

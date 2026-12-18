@@ -2037,6 +2037,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.campaign.next": "Siguiente: {issue}",
   "room.campaign.toRecord.win": "Ganado: {issue}. Abre el informe para anotar la victoria.",
   "room.campaign.toRecord.loss": "Perdido: {issue}. Abre el informe para anotar el resultado.",
+  "room.campaign.toRecord.guest.win": "Ganado: {issue}. El anfitrión anota la victoria al abrir el informe.",
+  "room.campaign.toRecord.guest.loss": "Perdido: {issue}. El anfitrión anota el resultado al abrir el informe.",
   "room.campaign.heroes": "Héroes: {heroes}",
   "room.campaign.holdingUp": "Esperando a {heroes} entre escenarios.",
   "room.seat.holdingUp": "Retrasa el paso entre escenarios",

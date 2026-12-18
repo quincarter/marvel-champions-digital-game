@@ -38,6 +38,8 @@ export function onCampaignCopyTooLarge(listener: (tooLarge: boolean) => void): (
 /** The bound run's issue already played to the end whose result waits to be folded (issue #1568), on the host only. */
 export interface ResultToRecord {
   readonly runId: string;
+  /** The issue that was played: once the fold moves the run on, the result is no longer this run's to record. */
+  readonly nodeId: string;
   readonly result: "win" | "loss";
 }
 
@@ -52,7 +54,7 @@ const toRecordListeners = new Set<() => void>();
 export const resultToRecord = (): ResultToRecord | null => toRecord;
 
 export function setResultToRecord(next: ResultToRecord | null): void {
-  if (toRecord?.runId === next?.runId && toRecord?.result === next?.result) return;
+  if (toRecord?.runId === next?.runId && toRecord?.nodeId === next?.nodeId && toRecord?.result === next?.result) return;
   toRecord = next;
   for (const listener of [...toRecordListeners]) listener();
 }

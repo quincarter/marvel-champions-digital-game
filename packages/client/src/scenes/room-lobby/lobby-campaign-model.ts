@@ -58,9 +58,15 @@ function issueLine(
       : null
     : (campaign.toRecord ?? null);
   if (result) {
-    return t(result === "win" ? "room.campaign.toRecord.win" : "room.campaign.toRecord.loss", {
-      issue: campaign.issue,
-    });
+    // Only the host can open the Briefing: a guest is told the host records it.
+    const key = ctx.st.isHost()
+      ? result === "win"
+        ? "room.campaign.toRecord.win"
+        : "room.campaign.toRecord.loss"
+      : result === "win"
+        ? "room.campaign.toRecord.guest.win"
+        : "room.campaign.toRecord.guest.loss";
+    return t(key, { issue: campaign.issue });
   }
   return t("room.campaign.next", { issue: campaign.issue });
 }

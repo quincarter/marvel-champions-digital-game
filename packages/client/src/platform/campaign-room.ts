@@ -259,10 +259,10 @@ const resync = createCopyResync({
       finished.add(record.id);
       setRoomBoundRunId(visibleBound(roomState()));
     }
-    reconciler.reconcile();
     // A host back in its room with the copy already current (a reload or app close at Game over, a handed-back room): the
-    // result to record is read here, since nothing is published.
+    // result to record is read here, since nothing is published. Before the reconcile, which a stale result would join.
     void refreshResultToRecord(record);
+    reconciler.reconcile();
   },
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
@@ -286,9 +286,10 @@ export function publishCampaignCopy(record: CampaignRecord): void {
     finished.add(record.id);
     setRoomBoundRunId(visibleBound(roomState()));
   }
+  // Before the reconcile: a fold clears the played issue's result at once, so the next issue is never sent as won.
+  void refreshResultToRecord(record);
   // The lobby names the run's issue, heroes and mods: keep them current (a fold, a deck edit, a composed issue).
   reconciler.reconcile();
-  void refreshResultToRecord(record);
 }
 
 /**
@@ -300,6 +301,7 @@ export function publishCampaignCopy(record: CampaignRecord): void {
 const resultReader = createResultToRecordReader({
   listSaves: () => appSession().store.listSaves(),
   boundRunId: () => viewOf(roomState()).boundRunId ?? null,
+  current: () => resultToRecord(),
   set: (next) => {
     setResultToRecord(next);
     // The lobby summary names it for the guests too: send the change.

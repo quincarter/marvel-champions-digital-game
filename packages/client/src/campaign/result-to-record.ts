@@ -12,11 +12,16 @@ export interface ResultToRecordDeps {
   readonly listSaves: () => Promise<readonly SaveMeta[]>;
   /** The run the room is bound to now, or null. */
   readonly boundRunId: () => string | null;
+  /** The result to record held now. */
+  readonly current: () => ResultToRecord | null;
   readonly set: (next: ResultToRecord | null) => void;
 }
 
 export interface ResultToRecordReader {
-  /** Reads `record` again; resolves once its answer has landed or been dropped. */
+  /**
+   * Reads `record` again; resolves once its answer has landed or been dropped. A held result for another of the run's issues
+   * (the fold moved the run on) is cleared at once, before the call returns, so the lobby never names the next issue as won.
+   */
   readonly refresh: (record: CampaignRecord) => Promise<void>;
   /** Drops any read in flight and clears the result (the room plays no run any more). */
   readonly clear: () => void;
@@ -27,6 +32,8 @@ export function createResultToRecordReader(deps: ResultToRecordDeps): ResultToRe
   return {
     async refresh(record) {
       const read = ++reads;
+      const held = deps.current();
+      if (held && held.runId === record.id && held.nodeId !== record.attempt?.nodeId) deps.set(null);
       let result: ReturnType<typeof unfoldedResultOf> = null;
       try {
         result = unfoldedResultOf(record, await deps.listSaves());
@@ -35,7 +42,8 @@ export function createResultToRecordReader(deps: ResultToRecordDeps): ResultToRe
       }
       // A newer record was read meanwhile, or the room moved to another run (or none): this answer is about the past.
       if (read !== reads || deps.boundRunId() !== record.id) return;
-      deps.set(result ? { runId: record.id, result } : null);
+      const nodeId = record.attempt?.nodeId;
+      deps.set(result && nodeId ? { runId: record.id, nodeId, result } : null);
     },
     clear() {
       reads += 1;
