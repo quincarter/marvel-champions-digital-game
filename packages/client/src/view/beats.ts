@@ -44,6 +44,11 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
     beats.push({ id: `${beats.length}`, anchor, text, tone });
   };
 
+  const toughSpent = new Set(
+    events.flatMap((event) =>
+      event.type === "damagePrevented" && event.reason === "tough" ? [event.targetInstanceId] : [],
+    ),
+  );
   for (const event of events) {
     switch (event.type) {
       case "damageDealt":
@@ -76,6 +81,13 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
         break;
       case "statusGiven":
         push(event.instanceId, event.status.toUpperCase(), "status");
+        break;
+      case "statusRemoved":
+        // A status card leaving says so over its card, as one arriving does (#1589 follow-up). A tough card spent on
+        // damage already floats "TOUGH" from its `damagePrevented`, so it does not say it twice. Keyed by card: one
+        // that loses a tough to damage and another to an effect in the same batch shows only "TOUGH" (rare, acceptable).
+        if (event.status === "tough" && toughSpent.has(event.instanceId)) break;
+        push(event.instanceId, `−${event.status.toUpperCase()}`, "status");
         break;
       case "characterDefeated":
       case "schemeDefeated":

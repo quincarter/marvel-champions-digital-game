@@ -1669,6 +1669,18 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "confirm.guardAttackAnyway": "Pagar de todos modos",
   "confirm.guardAttack":
     "Guardia: no puedes atacar a {villain} mientras {minion} esté enfrentado a ti. Aún puedes atacar a los esbirros.",
+  "confirm.stunnedTitle": "Aturdido: {character}",
+  "confirm.confusedTitle": "Confundido: {character}",
+  "confirm.statusCancelAnyway": "Pagar de todos modos",
+  "confirm.confusedToo": "También se descartaría la carta de Confundido.",
+  "confirm.stunnedEvent":
+    "Aturdido cancela este ataque de {character}. {card} se jugaría y se pagaría igualmente, pero no haría nada, y se descartaría la carta de Aturdido.",
+  "confirm.stunnedAbility":
+    "Aturdido cancela este ataque de {character}. La capacidad de {card} se pagaría igualmente, pero no haría nada, y se descartaría la carta de Aturdido.",
+  "confirm.confusedEvent":
+    "Confundido cancela esta intervención de {character}. {card} se jugaría y se pagaría igualmente, pero no haría nada, y se descartaría la carta de Confundido.",
+  "confirm.confusedAbility":
+    "Confundido cancela esta intervención de {character}. La capacidad de {card} se pagaría igualmente, pero no haría nada, y se descartaría la carta de Confundido.",
   "confirm.wontCountTitle": "Esta partida no contará",
   "confirm.wontCountWarning":
     "Si sigues adelante, esta partida dejará de contar para tus estadísticas y logros, aunque ganes.",

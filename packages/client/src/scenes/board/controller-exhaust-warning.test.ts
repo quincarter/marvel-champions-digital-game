@@ -19,6 +19,21 @@ vi.mock("../../view/exhaust-before-defense.js", () => ({
   exhaustBeforeDefenseOf: () => ({ heroName: "Hercules", cardName: "Protect Humanity", sentence: "warn" }),
 }));
 
+// The stunned/confused warning (#1589) is off unless a test turns it on; it then goes before the exhaust warning.
+const statusWarning = vi.hoisted(() => ({ on: false }));
+vi.mock("../../view/status-cancel-warning.js", () => ({
+  statusCancelWarningOf: () =>
+    statusWarning.on
+      ? {
+          status: "stunned",
+          characterName: "She-Hulk",
+          cardName: "One by One",
+          title: "She-Hulk is stunned",
+          sentence: "s",
+        }
+      : null,
+}));
+
 class NoopWorker {
   addEventListener(): void {}
   removeEventListener(): void {}
@@ -56,6 +71,7 @@ beforeEach(async () => {
   game = realStore.state.game!;
   me = realStore.state.perspectiveId!;
   appSession().settings = defaultSettings();
+  statusWarning.on = false;
 });
 
 function install(): StubStore {
@@ -106,5 +122,25 @@ describe("BoardController exhaust warning", () => {
     const stub = install();
     await send(new BoardController(host()));
     expect(stub.dispatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("BoardController stunned warning (#1589)", () => {
+  test("is asked instead of the exhaust warning, with Pay anyway, and sends the command on confirm", async () => {
+    statusWarning.on = true;
+    const stub = install();
+    const confirmExhaust = vi.fn<ConfirmExhaust>((_title, _sentence, _label, onConfirm) => onConfirm());
+    await send(new BoardController(host(confirmExhaust)));
+    expect(confirmExhaust).toHaveBeenCalledTimes(1);
+    expect(confirmExhaust.mock.calls[0]!.slice(0, 3)).toEqual(["She-Hulk is stunned", "s", "Pay anyway"]);
+    expect(stub.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test("Cancel sends nothing", async () => {
+    statusWarning.on = true;
+    const stub = install();
+    const cancel: ConfirmExhaust = (_title, _sentence, _label, _onConfirm, onCancel) => onCancel();
+    await send(new BoardController(host(cancel)));
+    expect(stub.dispatch).not.toHaveBeenCalled();
   });
 });

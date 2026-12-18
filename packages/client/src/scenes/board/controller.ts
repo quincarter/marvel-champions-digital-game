@@ -66,6 +66,7 @@ import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from 
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
+import { statusCancelWarningOf } from "../../view/status-cancel-warning.js";
 import { smallHandSizeConfirmOf } from "../../view/hand-size-note.js";
 import {
   advanceInPlayCostChoice,
@@ -2811,6 +2812,20 @@ export class BoardController {
     const { game } = appSession().store.state;
     const host = this.#host;
     if (!game || !host.confirmExhaust) return null;
+    const ask = host.confirmExhaust.bind(host);
+    // A stunned or confused character's labelled play is cancelled whole (#1589; RRG 1.8 "Labeled Ability", p. 26):
+    // that outweighs the warnings below, which are about what the play would still do. A guide step stays out of it.
+    const status = host.guideStepActive?.() ? null : statusCancelWarningOf(game, gameDeps(), command);
+    if (status)
+      return new Promise((resolve) => {
+        ask(
+          status.title,
+          status.sentence,
+          t("confirm.statusCancelAnyway"),
+          () => resolve(true),
+          () => resolve(false),
+        );
+      });
     const exhaust = exhaustBeforeDefenseOf(game, gameDeps(), command);
     // RRG 1.8 Guard p.21 (blocks attacks on villains only); Initiating Abilities p.24 step 2 (a valid target must exist
     // before paying); the target is picked after paying (step 6; ruling #175, May 10, 2024).
@@ -2820,7 +2835,6 @@ export class BoardController {
     if (guard) this.#guardWarned.add(guard.guardInstanceId);
     const warning = exhaust ?? guard;
     if (!warning) return null;
-    const ask = host.confirmExhaust.bind(host);
     return new Promise((resolve) => {
       ask(
         exhaust ? t("confirm.exhaustHeroTitle", { hero: exhaust.heroName }) : t("confirm.guardAttackTitle"),

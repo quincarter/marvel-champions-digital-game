@@ -40,7 +40,13 @@ import {
   minionSlots,
   type Rect,
 } from "../../view/layout.js";
-import { drawCharacter, drawFootStrip, type DrawCharacterOptions, type LeadChip } from "./character-panel.js";
+import {
+  drawCharacter,
+  drawFootStrip,
+  drawStatusClearFlash,
+  type DrawCharacterOptions,
+  type LeadChip,
+} from "./character-panel.js";
 import { villainPanelPlan } from "../../view/villain-panel-layout.js";
 import { drawScheme } from "./schemes.js";
 import { missionSlots, neutralRow, neutralStack } from "../../view/mission-area-layout.js";
@@ -2420,6 +2426,8 @@ function drawLiveSeat(
   const rg = scene.add.graphics();
   paintPanel(rg, row, "card", targetState(ctx.controller.selection, seat.identityInstanceId));
   const dim = dimAlpha(ctx.controller.selection, seat.identityInstanceId);
+  // A status card leaving this seat's hero flashes the whole row, even when the row is too short for its pips.
+  drawStatusClearFlash(scene, row, ctx.motion.statusClearFlash(seat.identityInstanceId));
   const rightColumn = 58;
   const offsets = seatLineOffsets(row.height);
   const hp = seat.hp ? `${seat.hp.current}/${seat.hp.max} HP` : "\u2014";

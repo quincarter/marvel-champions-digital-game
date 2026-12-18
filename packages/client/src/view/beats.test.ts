@@ -83,4 +83,38 @@ describe("beatsFrom", () => {
     // Zero damage is a real event and a useless beat.
     expect(beatsFrom(events)).toHaveLength(0);
   });
+
+  describe("beatsFrom: a status card leaving (#1589 follow-up)", () => {
+    test("floats the lost status over the card that lost it, for any status", () => {
+      const beats = beatsFrom([
+        { type: "statusRemoved", instanceId: id("hero-1"), status: "stunned", reason: "cancelledAttack" },
+        { type: "statusRemoved", instanceId: id("minion-1"), status: "confused", reason: "cancelledSchemeOrThwart" },
+        { type: "statusRemoved", instanceId: id("ally-1"), status: "tough", reason: "effect" },
+      ]);
+      expect(beats.map((beat) => [beat.anchor, beat.text, beat.tone])).toEqual([
+        ["hero-1", "−STUNNED", "status"],
+        ["minion-1", "−CONFUSED", "status"],
+        ["ally-1", "−TOUGH", "status"],
+      ]);
+    });
+
+    test("a tough card spent on damage says TOUGH once, not again as it leaves", () => {
+      const beats = beatsFrom([
+        { type: "damagePrevented", targetInstanceId: id("villain-1"), amount: 3, reason: "tough" },
+        { type: "statusRemoved", instanceId: id("villain-1"), status: "tough", reason: "preventedDamage" },
+      ]);
+      expect(beats.map((beat) => beat.text)).toEqual(["TOUGH"]);
+    });
+
+    test("a tough card spent on another card's damage does not hide this card's −TOUGH", () => {
+      const beats = beatsFrom([
+        { type: "damagePrevented", targetInstanceId: id("villain-1"), amount: 3, reason: "tough" },
+        { type: "statusRemoved", instanceId: id("ally-1"), status: "tough", reason: "effect" },
+      ]);
+      expect(beats.map((beat) => [beat.anchor, beat.text])).toEqual([
+        ["villain-1", "TOUGH"],
+        ["ally-1", "−TOUGH"],
+      ]);
+    });
+  });
 });

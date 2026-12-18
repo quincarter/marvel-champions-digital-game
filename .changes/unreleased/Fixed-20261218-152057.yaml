@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Playing an attack event while your hero is stunned (or a thwart event while confused) now warns first: the status card cancels the whole card, so no target prompt appears (#1589).'
+time: 2026-12-18T15:20:57.4707553-05:00
