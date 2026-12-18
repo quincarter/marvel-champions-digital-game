@@ -105,5 +105,16 @@ describe("beatsFrom", () => {
       ]);
       expect(beats.map((beat) => beat.text)).toEqual(["TOUGH"]);
     });
+
+    test("a tough card spent on another card's damage does not hide this card's −TOUGH", () => {
+      const beats = beatsFrom([
+        { type: "damagePrevented", targetInstanceId: id("villain-1"), amount: 3, reason: "tough" },
+        { type: "statusRemoved", instanceId: id("ally-1"), status: "tough", reason: "effect" },
+      ]);
+      expect(beats.map((beat) => [beat.anchor, beat.text])).toEqual([
+        ["villain-1", "TOUGH"],
+        ["ally-1", "−TOUGH"],
+      ]);
+    });
   });
 });

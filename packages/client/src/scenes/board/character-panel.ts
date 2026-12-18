@@ -1070,12 +1070,14 @@ function drawCardShapedPanel(
   // as one container inside another.
   nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
 
+  // Before the turn, so a card that exhausts and loses a status in one command flashes over its turned footprint.
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
+
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
   if (panel.exhausted || exhaustMotion)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion);
 
-  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
@@ -1268,7 +1270,7 @@ function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashStat
  * thick border in the hue, pulsing twice and fading, so a spent stun, confuse or tough is seen on the card that lost it
  * — hero, villain, minion or ally alike — not only as a pip quietly gone.
  */
-function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: StatusClearFlashState | null): void {
+export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: StatusClearFlashState | null): void {
   if (!flash) return;
   const hue = statusTokens[flash.status].hex;
   const g = scene.add.graphics();
@@ -1281,13 +1283,15 @@ function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: StatusClea
   const strengthAt = (progress: number): number => Math.abs(Math.cos(progress * Math.PI * 2)) * (1 - progress);
   const state = { progress: flash.progress };
   paint(strengthAt(state.progress));
-  scene.tweens.add({
+  const tween = scene.tweens.add({
     targets: state,
     progress: 1,
     duration: flash.remainingMs,
     onUpdate: () => paint(strengthAt(state.progress)),
     onComplete: () => g.destroy(),
   });
+  // The board redraws often and destroys `g` each time: stop this tween with it, so redraws never pile tweens up.
+  g.once("destroy", () => tween.remove());
 }
 
 /** A plain 0 -> 1 alpha fade-in for objects drawn since `firstDrawn` are already `drawn`, resuming from `state.progress`. */
@@ -1358,7 +1362,7 @@ function stampFade(
     y: cy - rise,
     alpha: 0,
     duration: state.remainingMs,
-    ease: "Cubic.easeIn",
+    // Linear, so a redraw mid-pop resumes from the same pose its `lerp` start pose assumes.
     onComplete: () => container.destroy(),
   });
 }
