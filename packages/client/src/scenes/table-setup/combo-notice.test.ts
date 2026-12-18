@@ -9,6 +9,7 @@ const load = (over: Partial<ModularComboLoad>): ModularComboLoad => ({
   unavailable: [],
   nemesisRefused: [],
   nemesisOff: false,
+  nemesisLeftOver: [],
   leftOver: [],
   filled: [],
   counted: 1,
@@ -40,6 +41,13 @@ describe("comboLoadNotice", () => {
     const here = comboLoadNotice("N", load({ nemesisRefused: ["iron"], counted: 0 }), name);
     expect(here).not.toContain("Nemesis sets as modular sets");
     expect(here).toContain("Not a modular set at this table");
+  });
+
+  test("a saved nemesis set left out by a full count gets no Allow extra modular sets hint (#1559)", () => {
+    const text = comboLoadNotice("N", load({ nemesisLeftOver: ["iron"] }), name);
+    expect(text).toContain("IRON");
+    expect(text).toContain("nemesis set only takes one of those places");
+    expect(text).not.toContain("Allow extra modular sets");
   });
 
   test("The Hood loaded with fewer of its sets names the ones kept in to fill its count", () => {

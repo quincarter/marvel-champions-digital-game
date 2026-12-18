@@ -4459,6 +4459,8 @@ export const en = {
   "tableSetup.comboUnavailable": "Not available for this scenario: {sets}.",
   "tableSetup.comboNemesisOff":
     "Nemesis sets need the Nemesis sets as modular sets house option (Settings, Gameplay): {sets}.",
+  "tableSetup.comboNemesisLeftOver":
+    "Left out, since this scenario takes {takes} and a nemesis set only takes one of those places: {sets}.",
   "tableSetup.comboNemesisRefused":
     "Not a modular set at this table (a hero here, this villain or a locked pack): {sets}.",
   "tableSetup.comboLeftOver": "Left out, since this scenario takes {takes}: {sets}.",

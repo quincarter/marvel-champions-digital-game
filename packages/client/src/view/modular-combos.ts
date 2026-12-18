@@ -147,6 +147,8 @@ export interface ModularComboLoad {
    */
   readonly nemesisRefused: readonly string[];
   readonly nemesisOff: boolean;
+  /** Nemesis sets it could take, but the count was already full: one never goes beyond the count, house rule or not. */
+  readonly nemesisLeftOver: readonly string[];
   /** Sets it could take, but the count was already full (the house rule is off). */
   readonly leftOver: readonly string[];
   /** Sets the combination did not name, kept in so the count is full (The Hood, loaded with fewer of its sets). */
@@ -246,6 +248,7 @@ export function loadModularCombo(
       : [],
   );
   const nemesisRefused: string[] = [];
+  const nemesisLeftOver: string[] = [];
   let range = modularPickRangeFor(scenario, draft.seats.length);
   let next = clearedOf(draft, scenario);
   const offered = new Map(modularSetOptionsFor(next, scenario, cardsById, context).map((o) => [o.id, o]));
@@ -274,7 +277,7 @@ export function loadModularCombo(
   for (const id of rest) {
     if (isNemesisSetId(id, context.encounterSets)) {
       if (!nemesisOpen.has(id)) nemesisRefused.push(id);
-      else if (counted >= range.max) leftOver.push(id);
+      else if (counted >= range.max) nemesisLeftOver.push(id);
       else {
         next = setModularSetIds(next, [...(next.modularSetIds ?? []), id]);
         loaded.push(id);
@@ -307,6 +310,7 @@ export function loadModularCombo(
     unavailable,
     nemesisRefused,
     nemesisOff: nemesis === null,
+    nemesisLeftOver,
     leftOver,
     filled,
     counted,

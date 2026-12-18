@@ -4547,6 +4547,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.comboUnavailable": "No disponibles en este escenario: {sets}.",
   "tableSetup.comboNemesisOff":
     "Los conjuntos de Archienemigo necesitan la opción de la casa Conjuntos de Archienemigo como modulares (Ajustes, Juego): {sets}.",
+  "tableSetup.comboNemesisLeftOver":
+    "Se quedan fuera, porque este escenario usa {takes} y un conjunto de Archienemigo solo ocupa uno de esos huecos: {sets}.",
   "tableSetup.comboNemesisRefused":
     "No puede ser un conjunto modular en esta mesa (un héroe de la mesa, este villano o un pack bloqueado): {sets}.",
   "tableSetup.comboLeftOver": "Se quedan fuera, porque este escenario usa {takes}: {sets}.",

@@ -157,6 +157,19 @@ describe("loadModularCombo", () => {
     );
     expect(seated.nemesisRefused).toEqual(["iron_man_nemesis"]);
     expect(seated.nemesisOff).toBe(false);
+
+    // Rhino's one place already taken by a set named first: the nemesis set is left over, never added beyond the count.
+    const full = loadModularCombo(
+      draftFor("rhino"),
+      scenario,
+      CARDS_BY_ID,
+      [...pickable("rhino", 1), "iron_man_nemesis"],
+      { allowMore: true },
+      { seatedIdentityIds: ["01001a"] },
+    );
+    expect(full.nemesisLeftOver).toEqual(["iron_man_nemesis"]);
+    expect(full.leftOver).toEqual([]);
+    expect(effectiveModularSetIds(full.draft, scenario)).not.toContain("iron_man_nemesis");
   });
 
   test("a full count takes no more without the house rule, and adds them beyond the count with it", () => {

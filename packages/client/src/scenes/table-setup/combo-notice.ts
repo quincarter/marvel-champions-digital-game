@@ -21,6 +21,9 @@ export function comboLoadNotice(name: string, load: ModularComboLoad, nameOf: (s
     // The setting only adds sets where the house rule applies (not a pool, Mojo's set-aside picks or a range).
     if (load.houseAllowed) parts.push(t("tableSetup.comboHouseHint"));
   }
+  // A nemesis set only ever takes one of the scenario's places, so the house rule's hint would not help it.
+  if (load.nemesisLeftOver.length > 0)
+    parts.push(t("tableSetup.comboNemesisLeftOver", { sets: names(load.nemesisLeftOver), takes: load.range.max }));
   // The Hood keeps a fixed number in: the sets that filled the places the combination left open are named.
   if (load.filled.length > 0)
     parts.push(t("tableSetup.comboFilled", { sets: names(load.filled), takes: load.range.max }));
