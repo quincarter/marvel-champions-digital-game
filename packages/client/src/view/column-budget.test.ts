@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptOptionalRows, largestFit, tagRowsHeight } from "./column-budget.js";
+import { columnRowsMode, keptOptionalRows, largestFit, tagRowsHeight } from "./column-budget.js";
 
 const rows = [
   { key: "trait", height: 20 },
@@ -56,5 +56,37 @@ describe("tagRowsHeight (#1576)", () => {
 
   it("a tag wider than the column still takes one row", () => {
     expect(tagRowsHeight([200], 100, false)).toBe(18 + 5);
+  });
+});
+
+describe("columnRowsMode (#1576)", () => {
+  // Drax in the report: stunned and Retaliate 1 on two full rows (45), the hand size note (19), exhausted, and below
+  // them 2 vengeance counters (25) and the "4 attached" count row (20). Compact, the three tags take three small rows.
+  const drax = { fullTags: 45, compactTags: 60, handNote: 19, exhausted: true, tucked: false, rest: 45 };
+
+  it("keeps the full rows while they fit above readable badges", () => {
+    expect(columnRowsMode(drax, 161, false)).toEqual({ compact: false, handNote: true });
+  });
+
+  it("folds the tags small first and keeps the hand size note when that is enough", () => {
+    expect(columnRowsMode(drax, 130, false)).toEqual({ compact: true, handNote: true });
+  });
+
+  it("drops the hand size note only when the small tags are still not enough", () => {
+    expect(columnRowsMode(drax, 111, false)).toEqual({ compact: true, handNote: false });
+  });
+
+  it("a short panel is always compact and leaves the hand size to the hand's header", () => {
+    expect(columnRowsMode({ ...drax, exhausted: false, rest: 0 }, 500, true)).toEqual({
+      compact: true,
+      handNote: false,
+    });
+  });
+
+  it("counts the exhausted chip and the tucked strip on the full rows", () => {
+    const calm = { fullTags: 0, compactTags: 0, handNote: 19, exhausted: false, tucked: false, rest: 40 };
+    expect(columnRowsMode(calm, 59, false).compact).toBe(false);
+    expect(columnRowsMode({ ...calm, exhausted: true }, 59, false).compact).toBe(true);
+    expect(columnRowsMode({ ...calm, tucked: true }, 59, false).compact).toBe(true);
   });
 });

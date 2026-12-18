@@ -74,3 +74,47 @@ export function tagRowsHeight(captionWidths: readonly number[], maxWidth: number
   }
   return rows * size.height + (rows - 1) * size.rowGap + size.after;
 }
+
+/** The exhausted chip a roomy column draws on a row of its own (`drawExhaustedBadge`), gap included. */
+export const EXHAUSTED_CHIP_HEIGHT = 26;
+/** The one-line "UNDER n" strip a column without room for the tucked cards' row draws, gap included. */
+export const TUCKED_STRIP_HEIGHT = 19;
+
+export interface ColumnRows {
+  /** The status tags at full size, each a tag of its own (`tagRowsHeight`). */
+  readonly fullTags: number;
+  /** The status tags at the small size, the exhausted tag among them. */
+  readonly compactTags: number;
+  /** The hand size note, gap included; 0 when the panel has none. */
+  readonly handNote: number;
+  readonly exhausted: boolean;
+  readonly tucked: boolean;
+  /**
+   * Every other row the column must draw, whatever its mode: the other notes, keyword tags, counters, damage and
+   * threat notes, the ability line, and the least the attachments take (their count row).
+   */
+  readonly rest: number;
+}
+
+export interface ColumnRowsMode {
+  /** Small status tags with "EXHAUSTED" among them, instead of full-size tags and the exhausted chip on its own row. */
+  readonly compact: boolean;
+  /** The hand size note is drawn (the hand's own "HAND n · SIZE n" header says it when it is not). */
+  readonly handNote: boolean;
+}
+
+/**
+ * How a wide panel's text column draws its rows so the stat badges under them keep `room` (#1576). A short panel is
+ * always compact and leaves the hand size to the hand's header. A taller one keeps the full rows while they fit; when
+ * they do not (a stunned Drax with Retaliate, exhausted, counters and four upgrades), it folds the tags small first,
+ * and drops the hand size note only when that is still not enough, since a seat whose hand is hidden reads it nowhere
+ * else.
+ */
+export function columnRowsMode(rows: ColumnRows, room: number, short: boolean): ColumnRowsMode {
+  if (short) return { compact: true, handNote: false };
+  const tucked = rows.tucked ? TUCKED_STRIP_HEIGHT : 0;
+  const full = rows.fullTags + rows.handNote + (rows.exhausted ? EXHAUSTED_CHIP_HEIGHT : 0) + tucked + rows.rest;
+  if (full <= room) return { compact: false, handNote: true };
+  const compactWithNote = rows.compactTags + rows.handNote + tucked + rows.rest;
+  return { compact: true, handNote: compactWithNote <= room };
+}

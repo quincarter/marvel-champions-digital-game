@@ -33,8 +33,10 @@ const readPanel = (page: import("@playwright/test").Page): Promise<PanelRead | n
       text?: string;
       style?: { fontSize: string };
       list?: Obj[];
-      getBounds(): Bounds;
+      getBounds?: () => Bounds;
     }
+    // Drax's four upgrades: a chip strip laid over his card picture names one of them (not the empty slot's "art").
+    const UPGRADE_WORDS = /knife|mastery|indomitable|attached/i;
     const debug = (
       window as unknown as {
         __mcBoardDebug?: {
@@ -50,26 +52,33 @@ const readPanel = (page: import("@playwright/test").Page): Promise<PanelRead | n
       window as unknown as { __mcGame?: { scene: { getScene(key: string): { children: { list: Obj[] } } } } }
     ).__mcGame?.scene.getScene("Board");
     if (!rect || !scene) return null;
-    const inside = (bounds: Bounds): boolean =>
-      bounds.x >= rect.x && bounds.x < rect.x + rect.width && bounds.y >= rect.y && bounds.y < rect.y + rect.height;
+    // A Graphics object has no bounds of its own: only texts, images and containers are read.
+    const boundsOf = (object: Obj): Bounds | null => (object.getBounds ? object.getBounds() : null);
+    // Anything that overlaps the panel counts, so an HP plate run right out of it is still read.
+    const inside = (bounds: Bounds | null): boolean =>
+      bounds !== null &&
+      bounds.x + bounds.width > rect.x &&
+      bounds.x < rect.x + rect.width &&
+      bounds.y + bounds.height > rect.y &&
+      bounds.y < rect.y + rect.height;
     const badgeFonts: number[] = [];
     let hp: PanelRead["hp"] = null;
     const overArt: string[] = [];
     // The text column starts where the hero's name does, the panel's topmost text, right of the card picture.
-    const texts = scene.children.list.filter((o) => o.visible && o.type === "Text" && inside(o.getBounds()));
-    const columnLeft = [...texts].sort((a, b) => a.getBounds().y - b.getBounds().y)[0]?.getBounds().x ?? rect.x;
+    const texts = scene.children.list.filter((o) => o.visible && o.type === "Text" && inside(boundsOf(o)));
+    const columnLeft = [...texts].sort((a, b) => boundsOf(a)!.y - boundsOf(b)!.y)[0]?.getBounds?.().x ?? rect.x;
     for (const object of scene.children.list) {
-      if (!object.visible || !inside(object.getBounds())) continue;
+      const bounds = boundsOf(object);
+      if (!object.visible || !bounds || !inside(bounds)) continue;
       if (object.type === "Container") {
         const words = (object.list ?? []).filter((child) => child.type === "Text");
         const captions = words.map((child) => child.text ?? "");
         if (captions.includes("HP")) {
-          const bounds = object.getBounds();
           hp = { y: bounds.y, bottom: bounds.y + bounds.height };
         } else if (captions.some((caption) => ["THW", "ATK", "DEF"].includes(caption))) {
           badgeFonts.push(Number.parseFloat(words[0]?.style?.fontSize ?? "0"));
         }
-      } else if (object.type === "Text" && object.getBounds().x < columnLeft - 8) {
+      } else if (object.type === "Text" && bounds.x < columnLeft - 8 && UPGRADE_WORDS.test(object.text ?? "")) {
         overArt.push(object.text ?? "");
       }
     }

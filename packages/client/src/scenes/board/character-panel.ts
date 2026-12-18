@@ -9,7 +9,15 @@
 
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
-import { TAG_ROW, keptOptionalRows, largestFit, tagRowsHeight } from "../../view/column-budget.js";
+import {
+  EXHAUSTED_CHIP_HEIGHT,
+  TAG_ROW,
+  TUCKED_STRIP_HEIGHT,
+  columnRowsMode,
+  keptOptionalRows,
+  largestFit,
+  tagRowsHeight,
+} from "../../view/column-budget.js";
 import { cardRectInRow } from "../../view/card-hover.js";
 import { footStripLayout, FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js";
@@ -255,10 +263,9 @@ export function drawCharacter(
   // part of its condition that failed (`view/ability-refusal.ts`): all notes in words.
   // A seat's hand size, in the wide panel (Iron Man's grows with his Tech upgrades; the engine's number): the stat it is
   // read against is the one the table is watching.
-  // The compact column (a short panel, a phone, or a full one) leaves the hand size to the hand's own
-  // "HAND n · SIZE n" header, which shows it there.
-  const handNoteFor = (compactRows: boolean): string[] =>
-    panel.handSize && !compactRows ? [handSizeChipText(panel.handSize)] : [];
+  // A short panel (a phone), or a full one that needs the room, leaves the hand size to the hand's own
+  // "HAND n · SIZE n" header (`columnRowsMode`).
+  const handNoteFor = (drawn: boolean): string[] => (panel.handSize && drawn ? [handSizeChipText(panel.handSize)] : []);
   const refusedLines = controller.refusedAbilityLines(panel.instanceId);
   const otherNotes = [...panel.effects, ...(panel.countNote ? [panel.countNote] : []), ...refusedLines];
   const noteHeight = (effect: string): number => Math.max(16, footStripLayout(effect, textWidth).height) + 3;
@@ -300,22 +307,25 @@ export function drawCharacter(
 
   // A tall panel can still be a full one: a stunned Drax with Retaliate, exhausted, vengeance counters and four
   // upgrades filled the column with full-size rows and the stat badges and HP plate under them were squeezed past
-  // readable, the plate running out of the panel (#1576). When the full-size rows (each status its own tag, the hand
-  // size note, the exhausted chip) and the least the attachments take (their count row) cannot all sit above readable
-  // badges, the column draws the compact rows a short panel does: the stats are what the table is reading.
+  // readable, the plate running out of the panel (#1576). `columnRowsMode` folds the rows small, then drops the hand size
+  // note, until the rows and the least the attachments take (their count row) sit above readable badges.
   const minChipRows = panel.handSize !== undefined && panel.attachments.length > 0 ? COUNT_ROW_HEIGHT : 0;
-  const fullRowsHeight =
-    tagRowsHeight(statusTagCaptionWidths(ctx, panel, false), textWidth, false) +
-    notesHeight([...handNoteFor(false), ...otherNotes]) +
-    (panel.tuckedCount > 0 ? 19 : 0) +
-    (panel.exhausted ? 26 : 0) +
-    steadyRowsHeight +
-    abilityHeight(baseAbilityLine) +
-    minChipRows;
-  const compact = short || fullRowsHeight > roomFrom(top);
+  const rowsMode = columnRowsMode(
+    {
+      fullTags: tagRowsHeight(statusTagCaptionWidths(ctx, panel, false), textWidth, false),
+      compactTags: tagRowsHeight(statusTagCaptionWidths(ctx, panel, true), textWidth, true),
+      handNote: notesHeight(handNoteFor(true)),
+      exhausted: panel.exhausted,
+      tucked: panel.tuckedCount > 0,
+      rest: notesHeight(otherNotes) + steadyRowsHeight + abilityHeight(baseAbilityLine) + minChipRows,
+    },
+    roomFrom(top),
+    short,
+  );
+  const compact = rowsMode.compact;
 
   top = drawStatusTags(ctx, left, top, textWidth, panel, dim, compact);
-  const handNote = handNoteFor(compact);
+  const handNote = handNoteFor(rowsMode.handNote);
   const requiredNotes = [...handNote, ...otherNotes];
 
   // Attachment chips are measured first (a name that does not fit one row wraps and its chip grows, never
@@ -336,8 +346,12 @@ export function drawCharacter(
     (top + notesHeight(requiredNotes) + keywordRows * (FOOT_STRIP_HEIGHT + 3)) -
     TUCKED_STAT_RESERVE;
   const tuckedHeight =
-    panel.tuckedCount === 0 ? 0 : compact || tuckedRoom <= 0 ? 19 : Math.max(19, Math.min(tuckedRoom, 70) + 4);
-  const belowNotesHeight = steadyRowsHeight + tuckedHeight + (panel.exhausted && !compact ? 26 : 0);
+    panel.tuckedCount === 0
+      ? 0
+      : compact || tuckedRoom <= 0
+        ? TUCKED_STRIP_HEIGHT
+        : Math.max(TUCKED_STRIP_HEIGHT, Math.min(tuckedRoom, 70) + 4);
+  const belowNotesHeight = steadyRowsHeight + tuckedHeight + (panel.exhausted && !compact ? EXHAUSTED_CHIP_HEIGHT : 0);
 
   // The trait note and the limit's period are the optional words: when the chips, the ability line and the stats
   // cannot all keep their room, they go (the limit suffix first, then the trait notes) before a chip is pushed onto
@@ -1544,7 +1558,8 @@ function statusTagCaptionWidths(ctx: BoardDrawContext, panel: CharacterPanel, co
   const { scene } = ctx;
   const retaliate = retaliateBadge(panel, false);
   const words = [
-    ...statusEntries(ctx, panel).map(({ status, count }) => ({ text: statusTagWords(status, count), spacing: 0 })),
+    // The live statuses only: a fading ghost is not counted, so the column does not re-lay out twice as it fades.
+    ...panel.statuses.map(({ status, count }) => ({ text: statusTagWords(status, count), spacing: 0 })),
     ...(retaliate ? [{ text: retaliate.toUpperCase(), spacing: 0 }] : []),
     ...(compact && panel.exhausted ? [{ text: "EXHAUSTED", spacing: 0.3 }] : []),
   ];
