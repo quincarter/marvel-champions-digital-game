@@ -42,7 +42,7 @@ import { cardName, faceUpName, optionLabelOf, playerName, seatName } from "./nam
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
-import { localizedNameOf } from "./card-names.js";
+import { cardNamesReady, localizedNameOf } from "./card-names.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 
 /**
@@ -137,6 +137,71 @@ export interface LogState {
    * villain phase walkthrough opened after them can say where they came from (issue #984).
    */
   readonly dealtBefore?: readonly DealtBefore[];
+  /**
+   * How the log was built, newest step first (issue #1560): its lines are worded in the language of the moment they
+   * were added, so `rewordLog` builds them again from these steps when the language, or the card names it shows, change.
+   */
+  readonly recipe?: LogRecipe | null;
+  /** The wording the lines are in (`wordingNow`). */
+  readonly wording?: string;
+}
+
+/** One change `rewordLog` makes again: a command's events folded on, the seed line, or the round a resumed log starts at. */
+type LogStep =
+  | {
+      readonly kind: "events";
+      readonly events: readonly GameEvent[];
+      readonly state: GameState;
+      readonly perspectiveId: PlayerId | null;
+      readonly deps: EngineDeps;
+      readonly limit: number;
+      readonly links: boolean;
+    }
+  | { readonly kind: "seed"; readonly seed: number }
+  | { readonly kind: "round"; readonly round: number };
+
+/** The log's steps as a list sharing its tail, so a log kept per version (the board's undo cache) costs one step each. */
+export interface LogRecipe {
+  readonly step: LogStep;
+  readonly before: LogRecipe | null;
+}
+
+/**
+ * The wording a line is put in now: the app language, and for a language with its own card names whether their table
+ * is in (`card-names.ts`), since a line worded before it arrived names cards in English.
+ */
+export function wordingNow(): string {
+  const lang = artLanguageNow();
+  return lang === "en" ? lang : `${lang}:${cardNamesReady(lang) ? "names" : "no-names"}`;
+}
+
+/** `log`'s steps and one more; a log built by hand (no steps) stays without, since its lines can't be built again. */
+const withStep = (log: LogState, step: LogStep): { recipe?: LogRecipe } =>
+  log.recipe === undefined ? {} : { recipe: { step, before: log.recipe } };
+
+/** A resumed log counts beats from round `round` (a resumed game's first state arrives mid-round with no round event). */
+export function withRound(log: LogState, round: number): LogState {
+  log = rewordLog(log);
+  return { ...log, round, ...withStep(log, { kind: "round", round }) };
+}
+
+/**
+ * The log worded again in the app's wording now, from the steps that built it, when its lines are in another: a
+ * language switched mid-game, or the card names that arrived after its first lines (issue #1560). The same steps give
+ * the same lines, ids and links, so only the words change. A log with no steps (built by hand) is returned as it is.
+ */
+export function rewordLog(log: LogState): LogState {
+  const wording = wordingNow();
+  if (log.wording === wording || log.recipe === undefined) return log;
+  const steps: LogStep[] = [];
+  for (let at = log.recipe; at; at = at.before) steps.push(at.step);
+  let next = emptyLog();
+  for (const step of steps.reverse()) {
+    if (step.kind === "seed") next = withSeedLine(next, step.seed);
+    else if (step.kind === "round") next = withRound(next, step.round);
+    else next = appendEvents(next, step.events, step.state, step.perspectiveId, step.deps, step.limit, step.links);
+  }
+  return next;
 }
 
 /** What dealt an encounter card facedown (`encounterCardDealt`'s source, the engine's own word). */
@@ -157,7 +222,14 @@ export interface DealtBefore {
 export const keepsDealtBefore = (source: EncounterDealSource): boolean =>
   source !== "surge" && source !== "villainPhase" && source !== "hazard";
 
-export const emptyLog = (): LogState => ({ lines: [], round: 0, beat: 0, nextId: 1 });
+export const emptyLog = (): LogState => ({
+  lines: [],
+  round: 0,
+  beat: 0,
+  nextId: 1,
+  recipe: null,
+  wording: wordingNow(),
+});
 
 /** What a single event says, or null when it is engine bookkeeping. */
 interface Beat {
@@ -175,6 +247,7 @@ export const SEED_LINE_ID = "line-seed";
  */
 export function withSeedLine(log: LogState, seed: number): LogState {
   if (log.lines.length > 0) return log;
+  log = rewordLog(log);
   const line: LogLine = {
     id: SEED_LINE_ID,
     ref: "SEED",
@@ -183,7 +256,7 @@ export function withSeedLine(log: LogState, seed: number): LogState {
     tags: [],
     voice: "scenario",
   };
-  return { ...log, lines: [line] };
+  return { ...log, lines: [line], ...withStep(log, { kind: "seed", seed }) };
 }
 
 /**
@@ -202,6 +275,9 @@ export function appendEvents(
   /** Find the card names each line prints (`LogLine.cards`); off for a log no one clicks (the exported text). */
   links = true,
 ): LogState {
+  // Lines worded before a language switch or before the card names came in are worded again first, so one log never
+  // mixes two wordings.
+  log = rewordLog(log);
   let round = log.round;
   let beat = log.beat;
   let nextId = log.nextId;
@@ -281,6 +357,8 @@ export function appendEvents(
     nextId,
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
+    ...withStep(log, { kind: "events", events, state, perspectiveId, deps, limit, links }),
+    wording: wordingNow(),
   };
 }
 

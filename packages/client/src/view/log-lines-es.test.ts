@@ -15,7 +15,7 @@ import { placeholdersOf } from "../i18n/translate.js";
 import { SessionStore } from "../store/session-store.js";
 import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
 import { cardMentionsOf } from "./log-card-mentions.js";
-import { logLine, plainLogLine, withSeedLine, emptyLog } from "./log-lines.js";
+import { appendEvents, logLine, plainLogLine, rewordLog, withRound, withSeedLine, emptyLog } from "./log-lines.js";
 import { playerName } from "./names.js";
 
 let state: GameState;
@@ -183,4 +183,64 @@ describe("the log's Spanish catalog", () => {
 
 afterAll(() => {
   useEnglish();
+});
+
+describe("a log worded again (review of #1573)", () => {
+  const attack = (): GameEvent =>
+    ({ type: "enemyActivated", enemyInstanceId: rhino, playerId: viewer, activation: "attack" }) as GameEvent;
+  const build = () =>
+    appendEvents(
+      appendEvents(
+        withRound(withSeedLine(emptyLog(), 7), 2),
+        [{ type: "roundStarted", round: 2 } as GameEvent],
+        state,
+        viewer,
+        POOL_DEPS,
+      ),
+      [attack()],
+      state,
+      viewer,
+      POOL_DEPS,
+    );
+
+  test("names the cards of lines written before the Spanish names arrived, once they are in", async () => {
+    useSpanish();
+    const early = build();
+    expect(early.lines.at(-1)!.text).toBe(`${cardOf(state, rhino)!.name} te ataca.`);
+    await loadNames();
+    const later = appendEvents(
+      early,
+      [{ type: "turnStarted", playerId: viewer } as GameEvent],
+      state,
+      viewer,
+      POOL_DEPS,
+    );
+    expect(later.lines.slice(1).map((l) => l.text)).toEqual([
+      "Empieza la ronda 2.",
+      "Rinoceronte te ataca.",
+      "Es tu turno.",
+    ]);
+    expect(later.lines[2]!.cards?.map((m) => later.lines[2]!.text.slice(m.start, m.end))).toEqual(["Rinoceronte"]);
+    // The same ids and references: only the words change.
+    expect(later.lines.slice(0, 3).map((l) => [l.id, l.ref])).toEqual(early.lines.map((l) => [l.id, l.ref]));
+  });
+
+  test("words the whole log in the new language after a switch, and back", async () => {
+    const english = build();
+    const englishTexts = english.lines.map((l) => l.text);
+    expect(englishTexts.at(-1)).toBe(`${cardOf(state, rhino)!.name} attacks you.`);
+    useSpanish();
+    await loadNames();
+    const spanish = rewordLog(english);
+    expect(spanish.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
+    expect(spanish.lines.map((l) => l.id)).toEqual(english.lines.map((l) => l.id));
+    expect(spanish.round).toBe(2);
+    useEnglish();
+    expect(rewordLog(spanish).lines.map((l) => l.text)).toEqual(englishTexts);
+  });
+
+  test("leaves a log already in the app's wording as it is", () => {
+    const log = build();
+    expect(rewordLog(log)).toBe(log);
+  });
 });

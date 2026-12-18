@@ -44,7 +44,7 @@ import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phas
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { cardArt, type CardArt } from "../art/card-art.js";
 import { appSession, holdGameArt } from "../session.js";
-import { onArtChange } from "../language-change.js";
+import { onArtChange, onLanguageChange } from "../language-change.js";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
 import {
   answerRequest,
@@ -103,8 +103,8 @@ import { withForcedActions } from "../view/forced-actions.js";
 import { withDefenseLockout } from "../view/defense-lockout.js";
 import { appendCardHistory, emptyCardHistoryLog, type CardHistoryLog } from "../view/card-history.js";
 import { blindRevealOf, eventsForBlindLog } from "../view/civil-war-blind.js";
-import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log-lines.js";
-import { loadCardNames } from "../view/card-names.js";
+import { appendEvents, withSeedLine, withRound, emptyLog, rewordLog, type LogState } from "../view/log-lines.js";
+import { cardNamesReady, loadCardNames } from "../view/card-names.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
@@ -758,8 +758,6 @@ export class BoardScene extends Phaser.Scene {
 
   create(): void {
     holdGameArt(this);
-    // The log names cards in the app language once that language's names are in (#1560); English needs none.
-    void loadCardNames(artLanguageNow());
     this.#replay = activeReplay();
     this.#visit = new AbortController();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -768,6 +766,14 @@ export class BoardScene extends Phaser.Scene {
       setTableLogLine(null);
       this.#decisionLogCue = false;
     });
+    // The log is worded in the app language, naming cards in it once that language's names are in (#1560): a switch
+    // from Pause, or the names arriving after the first lines, words the whole log again.
+    this.#loadLogNames();
+    const offLanguage = onLanguageChange(() => {
+      this.#loadLogNames();
+      this.#rewordLog();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offLanguage);
     this.#leaving = false;
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
@@ -1453,12 +1459,14 @@ export class BoardScene extends Phaser.Scene {
     if (fresh) this.#previousGame = state.game;
     // Back out rewound the game: put the log back as it was at that version, and skip this update's replay events.
     const rewound = fresh && state.version < this.#version ? this.#logAt.get(state.version) : undefined;
+    // A names table that failed to load is asked for again with each command, rather than never.
+    if (!cardNamesReady(artLanguageNow())) this.#loadLogNames();
     /** The log as it stood before this command's lines, for a villain phase this command begins (`#logBeforePhase`). */
     let logBefore = this.#log;
     /** A reload mid-phase: the phase the walkthrough comes back with (`view/villain-phase-resume.ts`). */
     let resumedPhase: ResumedPhase | null = null;
     if (rewound) {
-      this.#log = rewound.log;
+      this.#log = rewordLog(rewound.log);
       this.#cardHistory = rewound.cardHistory;
       appSession().gameLog = this.#log;
       for (const version of [...this.#logAt.keys()]) if (version > state.version) this.#logAt.delete(version);
@@ -1481,7 +1489,7 @@ export class BoardScene extends Phaser.Scene {
     } else if (fresh) {
       // A resumed game arrives mid-round with no events saying which round, so
       // an empty log starts counting from the state's round rather than "R0".
-      if (this.#log.round === 0) this.#log = { ...this.#log, round: state.game.round };
+      if (this.#log.round === 0) this.#log = withRound(this.#log, state.game.round);
       // The log opens on the game's seed, so a bug report or a replay can name it.
       if (state.config) this.#log = withSeedLine(this.#log, state.config.seed);
       // A resumed game's first state carries the whole game so far: fold it first, so the panel opens on the recent lines.
@@ -4682,6 +4690,26 @@ export class BoardScene extends Phaser.Scene {
    * rail's own phase log tells the phase (issue #311). Null when no phase has begun since the table opened.
    */
   #logBeforePhase: LogState | null = null;
+
+  /** Loads the app language's card names for the log, and words it again once they are in. */
+  #loadLogNames(): void {
+    const visit = this.#visit;
+    const lang = artLanguageNow();
+    void loadCardNames(lang).then((loaded) => {
+      if (loaded && !visit.signal.aborted && lang === artLanguageNow()) this.#rewordLog();
+    });
+  }
+
+  /** The log worded again in the app's wording now (`rewordLog`), when it is in another, and drawn. */
+  #rewordLog(): void {
+    const log = rewordLog(this.#log);
+    const before = this.#logBeforePhase && rewordLog(this.#logBeforePhase);
+    if (log === this.#log && before === this.#logBeforePhase) return;
+    this.#log = log;
+    this.#logBeforePhase = before;
+    appSession().gameLog = this.#tableLog();
+    this.#draw();
+  }
 
   /** The log the table shows: the live one, or the one from before the phase while the rail is behind the engine. */
   #tableLog(): LogState {
