@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type Phaser from "phaser";
+import { installStartupWatchdog } from "./startup-watchdog.js";
+
+/** A game that never draws: Phaser's loop asleep under a Lit page. */
+function sleepingGame(): Phaser.Game {
+  const listeners = new Map<string, Set<() => void>>();
+  const on = (name: string, fn: () => void): void =>
+    void listeners.set(name, (listeners.get(name) ?? new Set()).add(fn));
+  const events = { on, once: on, off: (name: string, fn: () => void) => void listeners.get(name)?.delete(fn) };
+  return {
+    events,
+    canvas: document.createElement("canvas"),
+    scene: { getScenes: () => [] },
+  } as unknown as Phaser.Game;
+}
+
+const panel = (): HTMLElement | null => document.getElementById("mc-startup-failure");
+const boot = (): { stage: string } => (globalThis as unknown as { __mcBoot: { stage: string } }).__mcBoot;
+
+describe("a Lit page as the first screen (the installed app's first launch, #1486)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    (globalThis as unknown as { __mcBoot: { stage: string } }).__mcBoot = { stage: "page" };
+    document.body.innerHTML = "<mc-app></mc-app>";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = "";
+  });
+
+  test("reaches a screen and shows no failure while the page hides the canvas", async () => {
+    installStartupWatchdog()(sleepingGame());
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boot().stage).toBe("screen");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(panel()).toBeNull();
+  });
+
+  test("a page already up when the game starts counts too", async () => {
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    installStartupWatchdog()(sleepingGame());
+    expect(boot().stage).toBe("screen");
+  });
+
+  test("once the page goes and the canvas still never draws, the failure shows", async () => {
+    installStartupWatchdog()(sleepingGame());
+    const app = document.querySelector("mc-app");
+    app?.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(30_000);
+    app?.removeAttribute("data-canvas");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(panel()?.textContent).toContain("nothing was drawn");
+  });
+
+  test("a canvas that never draws with no page still shows the failure", async () => {
+    installStartupWatchdog()(sleepingGame());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(panel()?.textContent).toContain("nothing was drawn");
+  });
+});

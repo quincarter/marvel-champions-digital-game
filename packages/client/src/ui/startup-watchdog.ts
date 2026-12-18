@@ -8,7 +8,10 @@
  * screenshot from the phone says why. Evidence is any of:
  *  - an uncaught error or rejection before the first screen after Boot (Phaser's own "WebGL unsupported" included);
  *  - the WebGL context lost and not restored within `RESTORE_GRACE_MS`;
- *  - no frame rendered at all `FIRST_FRAME_MS` after the page started.
+ *  - no frame rendered at all `FIRST_FRAME_MS` after the page started, not counting time under a routed Lit page.
+ *
+ * A routed Lit page over the hidden canvas is a screen of its own (the installed app's first-launch flow is the first
+ * screen, #1486): Phaser's loop sleeps under it and draws nothing, which is not a failed start.
  *
  * It reads and reports; it never changes the game. Errors also go to `recordError`, so Ctrl+Shift+D carries them.
  *
@@ -22,6 +25,7 @@ import { SCENES } from "../scenes/keys.js";
 import { recordError } from "./error-log.js";
 import { t } from "../i18n/translate.js";
 import { webglHelpText } from "../view/webgl-help.js";
+import { canvasHidden } from "../dom/canvas-hidden.js";
 
 const FIRST_FRAME_MS = 20_000;
 const RESTORE_GRACE_MS = 3_000;
@@ -221,9 +225,14 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   window.addEventListener("error", (event) => onError(event.error ?? event.message, "window error"));
   window.addEventListener("unhandledrejection", (event) => onError(event.reason, "unhandled rejection"));
 
-  const firstFrame = window.setTimeout(() => {
-    if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
-  }, FIRST_FRAME_MS);
+  // Waits again while a Lit page hides the canvas: the canvas gets its full time once it is on screen.
+  const armFirstFrame = (): number =>
+    window.setTimeout(() => {
+      if (rendered) return;
+      if (canvasHidden()) firstFrame = armFirstFrame();
+      else show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
+    }, FIRST_FRAME_MS);
+  let firstFrame = armFirstFrame();
 
   return (game) => {
     reach("game");
@@ -232,11 +241,21 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
       rendered = true;
       window.clearTimeout(firstFrame);
     });
+    const screenReached = (): void => {
+      started = true;
+      reach("screen");
+      pages.disconnect();
+    };
+    // A routed Lit page shown over the hidden canvas is a screen too, though Phaser's loop sleeps under it.
+    const pages = new MutationObserver(() => {
+      if (canvasHidden()) screenReached();
+    });
+    pages.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-canvas"] });
+    if (canvasHidden()) screenReached();
     // Any scene past Boot and Music running means the game reached a screen of its own.
     const reachedScreen = (): void => {
       if (!game.scene.getScenes(true).some((scene) => !BOOT_SCENES.has(scene.scene.key))) return;
-      started = true;
-      reach("screen");
+      screenReached();
       game.events.off("poststep", reachedScreen);
       // Read in the frame after the screen first draws, while its drawing buffer still holds it.
       if (diagnose) window.setTimeout(() => game.events.once("postrender", () => showDiagnostics(game)), 2000);
