@@ -115,7 +115,7 @@ export function mediaRow(
   if (restartOpen) {
     press["media:restart"] = () => {
       if (store.running.get() || store.removing.get()) return;
-      host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
+      void host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
     };
   }
 

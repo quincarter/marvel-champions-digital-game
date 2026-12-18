@@ -123,7 +123,7 @@ describe("the Settings media row", () => {
     // Like the door: prepare, then (accepted) leave the record rewritten.
     const doors = {
       canOpenMediaSetup: () => true,
-      openMediaSetup: vi.fn((prepare: () => void) => void prepare()),
+      openMediaSetup: vi.fn(async (prepare: () => void) => void prepare()),
     };
     const { item, media } = rowOf({}, doors);
     expect(media.restart).toMatchObject({ label: "Run first launch again", disabled: false });
@@ -133,7 +133,7 @@ describe("the Settings media row", () => {
     // A refused hand-over undoes it: the player is the finished one they were.
     const refused = {
       canOpenMediaSetup: () => true,
-      openMediaSetup: vi.fn((prepare: () => void, undo: () => void) => (prepare(), undo())),
+      openMediaSetup: vi.fn(async (prepare: () => void, undo: () => void) => (prepare(), undo())),
     };
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
     rowOf({}, refused).item.press!["media:restart"]!();

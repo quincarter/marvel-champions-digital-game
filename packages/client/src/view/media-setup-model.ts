@@ -159,7 +159,7 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
 export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
-    const { before: _before, ...now } = readMediaSetup(storage);
+    const { before, ...now } = readMediaSetup(storage);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
@@ -170,6 +170,7 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
         removed: now.removed.filter((p) => !parts.has(p)),
       }),
     );
+    if (before) announceRestartEnd("finished");
   } catch {
     // A full or blocked store: the full flow may show once more.
   }
@@ -182,14 +183,29 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
  * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end,
  * or `endMediaRestart` puts the earlier record back.
  */
+/** How a rerun ended: `abandoned` (the earlier record is back) or `finished` (the flow marked its own end). */
+export type MediaRestartEnd = "abandoned" | "finished";
+
+const restartEndListeners = new Set<(end: MediaRestartEnd) => void>();
+
+/** Hears every end of a rerun (the launch's language watch re-checks the language the rerun may have changed). */
+export function onMediaRestartEnd(listener: (end: MediaRestartEnd) => void): () => void {
+  restartEndListeners.add(listener);
+  return () => void restartEndListeners.delete(listener);
+}
+
+function announceRestartEnd(end: MediaRestartEnd): void {
+  for (const listener of [...restartEndListeners]) listener(end);
+}
+
 export function restartMediaSetup(storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
     const now = readMediaSetup(storage);
-    // A second press keeps the first one's snapshot; a player who had not finished has nothing to go back to.
+    // A second press keeps the first one's snapshot; a record with nothing chosen yet has nothing to go back to.
     const before: MediaSetupBefore | undefined =
       now.before ??
-      (now.finished || now.playNow
+      (now.finished || now.playNow || now.parts.length > 0
         ? {
             whySeen: now.whySeen,
             finished: now.finished,
@@ -224,6 +240,7 @@ export function endMediaRestart(storage: Storage | null = browserStorage()): voi
     const { before, ...now } = readMediaSetup(storage);
     if (!before) return;
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, ...before }));
+    announceRestartEnd("abandoned");
   } catch {
     // A full or blocked store: the rerun's record stays until the flow finishes.
   }
@@ -257,7 +274,7 @@ export function markPlayNow(
 ): void {
   if (!storage) return;
   try {
-    const { before: _before, ...now } = readMediaSetup(storage);
+    const { before, ...now } = readMediaSetup(storage);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
@@ -268,6 +285,7 @@ export function markPlayNow(
         removed: now.removed.filter((p) => !parts.has(p)),
       }),
     );
+    if (before) announceRestartEnd("finished");
   } catch {
     // A full or blocked store: the full flow may show once more.
   }

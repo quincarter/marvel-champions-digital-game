@@ -5,6 +5,7 @@ import { SCENES } from "../../scenes/keys.js";
 import { state } from "../../shared/stores/signals.js";
 import {
   endMediaRestart,
+  markSetupFinished,
   MEDIA_SETUP_KEY,
   noteMediaSetupShown,
   readMediaSetup,
@@ -19,6 +20,7 @@ vi.mock("../../ui/transitions.js", () => ({ goToScreen: (...args: unknown[]) => 
 vi.mock("./mount-media-strip.js", () => ({ startMediaStrip: () => {} }));
 
 const runningSignal = state(false);
+const stateTick = state(0);
 const pack = (name: string, dir: string) => ({ name, dir, size: 10, url: "", sha256: "aa" });
 const fake = {
   available: true,
@@ -46,7 +48,7 @@ const store = {
   },
   packs: fake.packs,
   refresh: async () => {},
-  mediaState: { get: () => fake.state },
+  mediaState: { get: () => (stateTick.get(), fake.state) },
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },
   presentNames: { get: () => new Set(fake.installed.map((p) => p.name)) },
   running: { get: () => fake.running },
@@ -217,6 +219,60 @@ describe("when the media flow is due", () => {
     expect(fake.started[0]).toMatchObject({ 0: "es" });
     expect(readMediaSetup().parts).toEqual(["cards", "music"]);
     fake.packs.pop();
+  });
+
+  it("downloads the language a rerun picked once Not now ends it", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+      { name: "music-title", sha256: "aa" },
+    ];
+    fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    restartMediaSetup();
+    artLanguage = "es"; // the page applies the language on Next
+    announceLanguageChange();
+    expect(fake.started).toHaveLength(0);
+    endMediaRestart(); // Not now on the parts step
+    await vi.waitFor(() => expect(fake.started).toHaveLength(1));
+    expect(fake.started[0]).toMatchObject({ 0: "es" });
+    fake.packs.pop();
+  });
+
+  it("takes a language a finished rerun picked as the one in effect, so changing back is noticed", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "card-art-wave2", sha256: "aa" },
+    ];
+    fake.packs.push(pack("card-art-es", "assets/card-art-locales/es/bundles/cards"));
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    restartMediaSetup();
+    artLanguage = "es";
+    announceLanguageChange();
+    markSetupFinished(new Set(["cards"])); // the flow's own end: it downloaded the Spanish cards itself
+    expect(fake.started).toHaveLength(0);
+    artLanguage = "en";
+    announceLanguageChange();
+    await vi.waitFor(() => expect(readMediaSetup().finished).toBe(true));
+    // English is installed: nothing to fetch, but the change was seen (no stale "en" that hid it).
+    expect(fake.started).toHaveLength(0);
+    fake.packs.pop();
+  });
+
+  it("leaves a rerun's record alone when the cards are in but its page never opened", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
+    fake.installed = [
+      { name: "card-art-core", sha256: "aa" },
+      { name: "music-title", sha256: "aa" },
+    ];
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    restartMediaSetup();
+    stateTick.set(stateTick.get() + 1); // the store changes: finishWhenCardsIn checks
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(readMediaSetup()).toMatchObject({ finished: false, parts: [] });
+    expect(readMediaSetup().before).toMatchObject({ finished: true, parts: ["cards", "music"] });
   });
 
   it("puts a finished player back when the app was closed mid-rerun", async () => {

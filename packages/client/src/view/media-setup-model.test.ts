@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   endMediaRestart,
   markPartChoice,
+  onMediaRestartEnd,
   openingLanguage,
   bytesLabel,
   catchUpPlan,
@@ -283,10 +284,27 @@ describe("a rerun that does not finish", () => {
     expect(readMediaSetup(s)).toMatchObject({ playNow: true });
   });
 
-  it("has nothing to go back to for a player who had not finished", () => {
+  it("brings back what an unfinished player had chosen, and has nothing to go back to with nothing chosen", () => {
     const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ ...FINISHED, finished: false, parts: ["music"] }) });
     restartMediaSetup(s);
     endMediaRestart(s);
-    expect(readMediaSetup(s)).toMatchObject({ finished: false, parts: [] });
+    expect(readMediaSetup(s)).toMatchObject({ finished: false, parts: ["music"] });
+    const bare = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ ...FINISHED, finished: false, parts: [] }) });
+    restartMediaSetup(bare);
+    expect(readMediaSetup(bare).before).toBeUndefined();
+  });
+
+  it("tells the language watch how a rerun ended", () => {
+    const heard: string[] = [];
+    const stop = onMediaRestartEnd((end) => heard.push(end));
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    endMediaRestart(s); // no rerun: silent
+    restartMediaSetup(s);
+    endMediaRestart(s);
+    restartMediaSetup(s);
+    markSetupFinished(new Set(["cards"]), s);
+    markSetupFinished(new Set(["cards"]), s); // no rerun: silent
+    stop();
+    expect(heard).toEqual(["abandoned", "finished"]);
   });
 });

@@ -26,6 +26,7 @@ import type { MediaPart } from "../../view/media-download-model.js";
 import {
   catchUpPlan,
   endMediaRestart,
+  onMediaRestartEnd,
   markSetupFinished,
   mediaSetupShownThisLaunch,
   missingCardPacks,
@@ -107,7 +108,9 @@ export function finishWhenCardsIn(store: MediaDownloadStore): () => void {
   const check = (): void => {
     if (store.mediaState.get() === null || document.querySelector("mc-media-setup-route") !== null) return;
     const record = readMediaSetup();
-    if (record.finished || record.playNow) return;
+    // A rerun from Settings ends itself (the flow's own end, Not now, or the next launch), never by this watch: the cards
+    // being in says nothing about a flow that has not opened yet or whose hand-over fell through.
+    if (record.finished || record.playNow || record.before) return;
     if (missingCardPacks(store.packs, artLanguageNow(), store.installedNames.get()).length > 0) return;
     markSetupFinished(new Set(record.parts));
   };
@@ -186,11 +189,14 @@ function whenIdle(store: MediaDownloadStore, go: () => void): () => void {
 function watchLanguage(store: MediaDownloadStore): void {
   if (stopWatchingLanguage) return;
   let last = artLanguageNow();
-  stopWatchingLanguage = onLanguageChange(() => {
+  const onChange = (): void => {
     const lang = artLanguageNow();
     if (lang === last) return;
-    last = lang;
     const record = readMediaSetup();
+    // A rerun from Settings downloads what it picks itself. Its end comes back here (`onMediaRestartEnd`): Not now hands
+    // a language it picked to the catch-up below, and a finished rerun just takes the language as the one in effect.
+    if (record.before) return;
+    last = lang;
     if (!record.finished && !record.playNow) return;
     dropPendingCatchUp?.();
     dropPendingCatchUp = null;
@@ -207,7 +213,16 @@ function watchLanguage(store: MediaDownloadStore): void {
         if (lang === last) void catchUpMedia(store, carried).catch(() => undefined);
       });
     })().catch(() => undefined);
+  };
+  const stopLanguage = onLanguageChange(onChange);
+  const stopRestart = onMediaRestartEnd((end) => {
+    if (end === "abandoned") onChange();
+    else last = artLanguageNow();
   });
+  stopWatchingLanguage = () => {
+    stopLanguage();
+    stopRestart();
+  };
 }
 
 /**
