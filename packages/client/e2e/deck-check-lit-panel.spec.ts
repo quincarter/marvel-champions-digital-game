@@ -137,16 +137,28 @@ test("an open aspect tip sits over the filter chips, inside the screen, and a ta
   expect(await page.locator(`${panel} mc-card-sections [data-key^="card:"]`).count()).toBe(before);
 });
 
+/** The Showcase preview's picture: its URL and its size once it has loaded, or null while there is none. */
+async function previewPicture(page: Page): Promise<{ src: string; width: number; height: number } | null> {
+  return page.evaluate(() => {
+    const host = document.querySelector("mc-deck-check-page")?.shadowRoot?.querySelector("mc-showcase-preview");
+    const img = host?.shadowRoot?.querySelector<HTMLImageElement>("img.picture");
+    return img && img.complete && img.naturalWidth > 0
+      ? { src: img.src, width: img.naturalWidth, height: img.naturalHeight }
+      : null;
+  });
+}
+
 /**
- * Showcase (#1443): the deck as one picture. A computer saves it and copies it to the clipboard in one press; a phone
- * makes it, then a second press opens the share sheet (stubbed here: the test only checks a PNG of the deck is handed
- * to it). Which of the two a device does is its pointer's answer, not its width.
+ * Showcase (#1443, #1556): the deck as one readable picture, shown in a preview before it leaves the game. A computer
+ * saves it (a JPEG) and copies it from the preview; a phone shares it (the share sheet is stubbed: the test checks a
+ * JPEG of the deck is handed to it). Which of the two a device does is its pointer's answer, not its width. The usage
+ * switch makes the picture again, and Escape (B) closes the preview before it leaves the screen.
  */
-test("Showcase hands out the deck's picture: saved and copied on a computer, shared on a phone", async ({
+test("Showcase previews the deck's picture, then saves and copies it on a computer or shares it on a phone", async ({
   page,
   context,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
   await page.addInitScript(() => {
     const shared: [string, string, number][] = [];
@@ -158,23 +170,47 @@ test("Showcase hands out the deck's picture: saved and copied on a computer, sha
   });
   const errors = trackPageErrors(page);
   await open(page);
+  await clickStop(page, "showcase", "DeckCheck");
+  // The preview takes the route: its controls are the only stops.
+  await waitFor(async () => ((await hasStop(page, "showcase-close", "DeckCheck")) ? true : null), "preview open");
+  expect(await hasStop(page, "back", "DeckCheck")).toBe(false);
+  const first = await waitFor(() => previewPicture(page), "the picture is made", 90_000);
+  // Cards at a readable size: six columns of 440 px cards at the least.
+  expect(first.width).toBeGreaterThan(2_800);
+
   const phone = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
   if (!phone) {
+    expect(await hasStop(page, "showcase-share", "DeckCheck")).toBe(false);
     const download = page.waitForEvent("download", { timeout: 60_000 });
-    await clickStop(page, "showcase", "DeckCheck");
+    await clickStop(page, "showcase-save", "DeckCheck");
     const file = await download;
-    expect(file.suggestedFilename()).toMatch(/-showcase\.png$/);
+    expect(file.suggestedFilename()).toMatch(/-showcase\.jpg$/);
     await waitForText(page, "Picture saved", { sceneKey: "DeckCheck", timeoutMs: 30_000 });
+    await clickStop(page, "showcase-copy", "DeckCheck");
   } else {
-    await clickStop(page, "showcase", "DeckCheck");
-    await waitForText(page, "Share picture", { sceneKey: "DeckCheck", timeoutMs: 60_000 });
-    await clickStop(page, "showcase", "DeckCheck");
+    expect(await hasStop(page, "showcase-save", "DeckCheck")).toBe(false);
+    await clickStop(page, "showcase-share", "DeckCheck");
     await waitForText(page, "Picture shared.", { sceneKey: "DeckCheck", timeoutMs: 15_000 });
     const shared = await page.evaluate(() => (window as unknown as { __shared: [string, string, number][] }).__shared);
     expect(shared).toHaveLength(1);
-    expect(shared[0]![0]).toMatch(/-showcase\.png$/);
-    expect(shared[0]![1]).toBe("image/png");
+    expect(shared[0]![0]).toMatch(/-showcase\.jpg$/);
+    expect(shared[0]![1]).toBe("image/jpeg");
     expect(shared[0]![2]).toBeGreaterThan(100_000);
   }
+
+  // Show usage makes the picture again.
+  await clickStop(page, "showcase-usage", "DeckCheck");
+  await waitFor(
+    async () => {
+      const now = await previewPicture(page);
+      return now && now.src !== first.src ? now : null;
+    },
+    "the picture is made again",
+    90_000,
+  );
+
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "preview closed");
+  expect(await hasStop(page, "showcase-close", "DeckCheck")).toBe(false);
   expect(errors).toEqual([]);
 });
