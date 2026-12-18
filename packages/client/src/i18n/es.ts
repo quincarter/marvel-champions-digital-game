@@ -595,7 +595,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "decks.stats.curve": "Curva de costes",
   "decks.stats.avg": "media {avg}",
   "decks.stats.composition": "Composición",
-  "decks.stats.check": "Comprobar",
+  "decks.stats.check": "Comprobar mazo",
   "decks.stats.edit": "Editar",
   "decks.stats.editCopy": "Editar una copia",
   "decks.stats.delete": "Borrar",
