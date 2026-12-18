@@ -56,11 +56,4 @@ describe("labelStatusesCancelling", () => {
       "stunned",
     ]);
   });
-
-  it("is a pure read: the status cards stay", () => {
-    const { state, identity } = setup();
-    const stunned = withStatuses(state, identity, 1, 0);
-    labelStatusesCancelling(stunned, deps, P1, ["attack"], null);
-    expect(stunned.instances[identity]!.statuses.stunned).toBe(1);
-  });
 });

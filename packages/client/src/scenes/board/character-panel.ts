@@ -68,7 +68,13 @@ import { lerp } from "../../view/motion-math.js";
 import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
-import type { DefeatFlashState, ExhaustMotionState, HpTickState, StatusStampState } from "./motion.js";
+import type {
+  DefeatFlashState,
+  ExhaustMotionState,
+  HpTickState,
+  StatusClearFlashState,
+  StatusStampState,
+} from "./motion.js";
 import { dimAlpha, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
@@ -662,6 +668,7 @@ export function drawCharacter(
   // card-shaped panel (`drawCardShapedPanel`) — wrapped from `firstDrawn`, so
   // it also catches the art column, header and attachment chips above.
   nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
@@ -1068,6 +1075,7 @@ function drawCardShapedPanel(
   if (panel.exhausted || exhaustMotion)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion);
 
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
@@ -1255,6 +1263,33 @@ function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashStat
   });
 }
 
+/**
+ * The card lighting up in a status's hue as that status card leaves it (#1589 follow-up): a wash over the card and a
+ * thick border in the hue, pulsing twice and fading, so a spent stun, confuse or tough is seen on the card that lost it
+ * — hero, villain, minion or ally alike — not only as a pip quietly gone.
+ */
+function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: StatusClearFlashState | null): void {
+  if (!flash) return;
+  const hue = statusTokens[flash.status].hex;
+  const g = scene.add.graphics();
+  const paint = (strength: number): void => {
+    g.clear();
+    g.fillStyle(hue, 0.28 * strength).fillRect(rect.x, rect.y, rect.width, rect.height);
+    g.lineStyle(5, hue, strength).strokeRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+  };
+  // Two pulses that fade: |cos| over two half-turns, scaled down as the flash runs out.
+  const strengthAt = (progress: number): number => Math.abs(Math.cos(progress * Math.PI * 2)) * (1 - progress);
+  const state = { progress: flash.progress };
+  paint(strengthAt(state.progress));
+  scene.tweens.add({
+    targets: state,
+    progress: 1,
+    duration: flash.remainingMs,
+    onUpdate: () => paint(strengthAt(state.progress)),
+    onComplete: () => g.destroy(),
+  });
+}
+
 /** A plain 0 -> 1 alpha fade-in for objects drawn since `firstDrawn` are already `drawn`, resuming from `state.progress`. */
 function animateAlphaFrom(
   scene: Phaser.Scene,
@@ -1309,12 +1344,21 @@ function stampFade(
     return;
   }
 
-  container.setAlpha(1 - state.progress);
+  // Off: the pip/tag pops up and out, tipping and fading, rather than just going faint (#1589 follow-up).
+  const rise = Math.max(12, pinRect.height);
+  container
+    .setScale(lerp(1, 1.7, state.progress))
+    .setRotation(lerp(0, 0.35, state.progress))
+    .setY(cy - lerp(0, rise, state.progress))
+    .setAlpha(1 - state.progress);
   scene.tweens.add({
     targets: container,
+    scale: 1.7,
+    rotation: 0.35,
+    y: cy - rise,
     alpha: 0,
     duration: state.remainingMs,
-    ease: "Quad.easeOut",
+    ease: "Cubic.easeIn",
     onComplete: () => container.destroy(),
   });
 }
