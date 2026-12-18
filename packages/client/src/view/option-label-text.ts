@@ -5,12 +5,13 @@
  * whose card names are put in Spanish too. Anything without a Spanish entry shows in English, as before.
  */
 import type { GameState } from "@mc/engine";
-import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { COUNTER_TYPES_ES } from "../i18n/counter-types-es.js";
+import { languageNow } from "../i18n/translate.js";
 import { OPTION_LABEL_TEMPLATES_ES, OPTION_LABELS_ES } from "../i18n/option-labels-es.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
+import { cardWord, namingCardsAsWords } from "./log-words.js";
 
 /** A card's Spanish name by its English one, or null when it has none (the English stays). */
 export type CardNameIn = (english: string) => string | null;
@@ -65,7 +66,7 @@ export const hasSpanishOptionLabel = (label: string): boolean =>
  */
 export function localizedOptionLabel(
   label: string,
-  lang: CardLanguage = artLanguageNow(),
+  lang: CardLanguage = languageNow(),
   cardNameIn?: CardNameIn,
 ): string {
   if (lang !== "es") return label;
@@ -96,7 +97,7 @@ export function localizedOptionLabel(
  */
 export function localizedShownLabel(
   shown: string,
-  lang: CardLanguage = artLanguageNow(),
+  lang: CardLanguage = languageNow(),
   cardNameIn?: CardNameIn,
 ): string {
   const cut = shown.indexOf("\n");
@@ -106,15 +107,21 @@ export function localizedShownLabel(
 
 /**
  * Card names in `lang` for the cards of this game, by their English name: the Spanish card-name table where it has the
- * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one.
+ * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one. Worded
+ * for a log line (`namingCardsAsWords`), a card is named by `cardWord` instead, so the line names it (and links it) in
+ * the language it is read in, once that language's names are loaded (#1573 review).
  */
 export function cardNameResolverOf(
   state: GameState | null | undefined,
-  lang: CardLanguage = artLanguageNow(),
+  lang: CardLanguage = languageNow(),
 ): CardNameIn {
   let byName: Map<string, string> | null = null;
   return (english) => {
     if (!state || lang === "en") return null;
+    if (namingCardsAsWords()) {
+      const card = Object.values(state.cardPool).find((c) => c.name === english);
+      return card ? cardWord(card.id as string, english) : null;
+    }
     if (!byName) {
       byName = new Map();
       for (const card of Object.values(state.cardPool)) {

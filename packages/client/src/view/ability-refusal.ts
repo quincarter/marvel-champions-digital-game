@@ -36,8 +36,8 @@ import {
   type ValueSpec,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { t, type MessageKey } from "../i18n/translate.js";
-import { artLanguageNow } from "../art/art-source.js";
+import { languageNow, t, type MessageKey } from "../i18n/translate.js";
+import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName } from "./names-shown.js";
 import { playerName } from "./names.js";
@@ -50,8 +50,9 @@ export { cardName };
 
 /** A card named in a query, by its English name, as this notice shows it (Spanish when the table has it). */
 function namedCard(state: GameState, name: string): string {
-  const lang = artLanguageNow();
+  const lang = languageNow();
   const card = Object.values(state.cardPool).find((c) => c.name === name);
+  if (card && namingCardsAsWords()) return cardWord(card.id as string, name);
   return (card && localizedFaceOf(card.id as string, lang)?.n) || name;
 }
 
@@ -190,7 +191,7 @@ const alreadyWords = (name: string, status: "confused" | "stunned"): string =>
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */
 export const traitWord = (trait: string): string =>
-  localizedTraitOf(trait, artLanguageNow()) ??
+  localizedTraitOf(trait, languageNow()) ??
   (trait.includes(".")
     ? trait
     : trait.replace(/[A-Za-z]+/g, (word, at: number) =>
@@ -608,7 +609,7 @@ export function abilityNameOf(state: GameState, instanceId: InstanceId, abilityI
 export function printedAbilityLabel(state: GameState, instanceId: InstanceId, abilityId: AbilityId): string | null {
   const label = activeAbilityRefs(state, instanceId).find((ref) => ref.id === abilityId)?.label;
   if (label === undefined) return null;
-  return localizedAbilityName(cardOf(state, instanceId), abilityId, label, artLanguageNow()) ?? label;
+  return localizedAbilityName(cardOf(state, instanceId), abilityId, label, languageNow()) ?? label;
 }
 
 /**

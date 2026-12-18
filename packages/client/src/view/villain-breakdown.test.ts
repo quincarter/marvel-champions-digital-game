@@ -1,4 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
+import { logLine } from "./log-lines.js";
+import { POOL_DEPS } from "../content/pool.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
+import { railBodyTells } from "./villain-phase-reveal.js";
+import type { WalkthroughBeat } from "./villain-walkthrough.js";
+import type { GameEvent } from "@mc/engine";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -29,6 +36,11 @@ async function table() {
 }
 
 describe("the activation's headline and breakdown", () => {
+  afterEach(() => {
+    useEnglish();
+    resetCardNamesForTest();
+  });
+
   test("a headline names the hero by the short name, the viewer as you", async () => {
     const game = await table();
     const [spider, shehulk] = game.players;
@@ -43,6 +55,34 @@ describe("the activation's headline and breakdown", () => {
     });
     expect(activationHeadline(attack(spider!.playerId), game, shehulk!.playerId)).toBe("Rhino attacks Spider-Man");
     expect(activationHeadline(attack(spider!.playerId), game, spider!.playerId)).toBe("Rhino attacks You");
+  });
+
+  test("in Spanish, the headline is the log's own line, so the rail never says it twice (#1560)", async () => {
+    const game = await table();
+    const [spider, shehulk] = game.players;
+    const villain = game.villains[0]!;
+    useSpanish();
+    await loadCardNames("es", async () => ({ [villain.cardId as string]: "Rinoceronte" }));
+    const attack: ActivationBeat = {
+      kind: "attack",
+      enemyInstanceId: villain.instanceId,
+      attackedPlayerId: spider!.playerId,
+      boosts: [],
+      defender: null,
+      resolved: null,
+    };
+    const headline = activationHeadline(attack, game, spider!.playerId);
+    expect(headline).toBe("Rinoceronte te ataca");
+    expect(activationHeadline(attack, game, shehulk!.playerId)).toBe("Rinoceronte ataca a Spider-Man");
+    const event = {
+      type: "enemyActivated",
+      enemyInstanceId: villain.instanceId,
+      playerId: spider!.playerId,
+      activation: "attack",
+    } as GameEvent;
+    const text = logLine(event, game, spider!.playerId, POOL_DEPS)!.text;
+    const beat = { id: "b", text, pause: null, activation: null } as unknown as WalkthroughBeat;
+    expect(railBodyTells({ kind: "happening", headline, text: "" }, beat)).toBe(true);
   });
 
   test("a scheme's breakdown line says which scheme took the threat", async () => {

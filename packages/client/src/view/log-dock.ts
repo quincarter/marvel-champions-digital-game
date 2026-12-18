@@ -5,7 +5,9 @@
  * tabbed layouts it takes the tab area, between the title bar and the hand. Pure: the scenes draw into what this says.
  */
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
-import type { LogLine, LogState } from "./log-lines.js";
+import type { LogState } from "./log-lines.js";
+import type { LogEntry } from "./log-lines.js";
+import { linksByName, shownLine } from "./log-words.js";
 import type { LogCardMention } from "./log-card-mentions.js";
 
 /** The docked log's width: a bit more than a third of the screen, within readable bounds. */
@@ -59,7 +61,8 @@ export function logTickerOf(
   gate: { readonly locked: boolean; readonly reason: string | null },
 ): LogTicker {
   if (gate.locked) return { text: `Unlocks after ${gate.reason ?? "this lesson"}`, enabled: false };
-  return { text: log.lines.at(-1)?.text ?? "What happens at the table is written here.", enabled: true };
+  const newest = log.lines.at(-1);
+  return { text: newest ? shownLine(newest).text : "What happens at the table is written here.", enabled: true };
 }
 
 /** A beat the villain phase has shown, for the log while the phase replays. */
@@ -84,14 +87,15 @@ export const shownBeatsOf = (beats: readonly ShownBeat[], facedownPending: boole
  */
 export function logWithShownBeats(log: LogState, round: number, beats: readonly ShownBeat[]): LogState {
   if (beats.length === 0) return log;
-  const shown = beats.map((beat, index): LogLine => ({
+  // A beat is already worded: it is kept as its text, its links by name.
+  const shown = beats.map((beat, index): LogEntry => ({
     id: `phase-beat-${index}`,
     ref: `R${round} · step ${beat.step}`,
     round,
-    text: beat.text,
+    words: beat.text,
+    links: linksByName(beat.text, beat.cards ?? []),
     tags: [],
     voice: "villain",
-    ...(beat.cards && beat.cards.length > 0 ? { cards: beat.cards } : {}),
   }));
   return { ...log, lines: [...log.lines, ...shown] };
 }

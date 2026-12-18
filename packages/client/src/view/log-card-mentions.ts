@@ -12,7 +12,8 @@
 
 import type { AnyCard, HeroIdentityCard } from "@mc/content";
 import { cardOf, getCard, getInstance, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
-import type { CardFace } from "../art/art-source.js";
+import { artLanguageNow, type CardFace } from "../art/art-source.js";
+import { localizedNameOf } from "./card-names.js";
 import { faceOf } from "./board-model.js";
 import { otherFaceVisible } from "./hidden-reverse.js";
 import { heroFaceNameAt } from "./hero-names.js";
@@ -267,6 +268,20 @@ function pick(name: string, own: readonly Candidate[], near: readonly Candidate[
   return tier.find((c) => c.current) ?? tier.find((c) => c.face) ?? tier[0]!;
 }
 
+/**
+ * A line worded in another language prints a card's name in that language (`log-lines.ts`'s `localName`, #1560): each
+ * candidate going by its printed English name also answers to the translated one.
+ */
+function withLocalNames(state: GameState, list: Candidate[]): void {
+  const lang = artLanguageNow();
+  if (lang === "en") return;
+  for (const candidate of [...list]) {
+    if (getCard(state, candidate.cardId as never)?.name !== candidate.name) continue;
+    const local = localizedNameOf(candidate.cardId, lang);
+    if (local && local !== candidate.name) list.push({ ...candidate, name: local });
+  }
+}
+
 /** The event types `faceAtLine` undoes: a case added to its switch must be added here too, or it never sees one. */
 const FACE_CHANGES: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
   "cardFlippedToOtherFace",
@@ -326,6 +341,8 @@ export function cardMentionsOf(
   for (let i = Math.max(0, at - NEAR_BEFORE); i <= Math.min(events.length - 1, at + NEAR_AFTER); i++) {
     if (i !== at) candidatesOfEvent(state, events[i]!, later, near);
   }
+  withLocalNames(state, own);
+  withLocalNames(state, near);
   // A card hidden now counts only for its own line: one dealt facedown nearby and never shown must not link a title
   // a neighbouring line happens to print.
   const nearShown = near.filter((c) => !c.hiddenNow);

@@ -241,9 +241,15 @@ export function railBodyTells(body: RailBodyWords, beat: WalkthroughBeat | null)
   if (!beat || beat.pause) return true;
   if (body.kind === "reveal")
     return beat.eventType === "encounterCardRevealed" || beat.eventType === "boostCardFlipped";
-  if (beat.text === body.headline) return true;
+  // The headline words the log's own line without its full stop ("Rhino attacks You" for "Rhino attacks you."), in
+  // whichever language the app is in.
+  if (sameWords(beat.text, body.headline)) return true;
   return body.text.includes(beat.text) || (body.cutText?.includes(beat.text) ?? false);
 }
+
+/** Two lines that say the same, but for a closing full stop and capitals. */
+const sameWords = (a: string, b: string): boolean =>
+  a.replace(/[.!]$/, "").toLocaleLowerCase() === b.replace(/[.!]$/, "").toLocaleLowerCase();
 
 /**
  * A boost card's rules text with its Boost ability first (#1342): a minion's Boost line is printed last, under its own

@@ -231,7 +231,10 @@ test("Coordinated Effort: the helper pays a resource, agrees in turn, and the lo
   // The log says who helped.
   const lines: string[] = await page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => Json };
-    return appSession().gameLog.lines.map((line: Json) => line.text);
+    const { shownLines } = (await import("/src/view/log-words.ts")) as unknown as {
+      shownLines: (log: Json) => { text: string }[];
+    };
+    return shownLines(appSession().gameLog).map((line) => line.text);
   });
   expect(
     lines.filter((text) => /discards Genius to help pay/i.test(text)),

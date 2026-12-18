@@ -26,7 +26,7 @@ import {
 import { cardDisplayName, heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { facedownRoleName } from "./facedown-history.js";
 import { faceVisible } from "./visibility.js";
-import { artLanguageNow } from "../art/art-source.js";
+import { languageNow } from "../i18n/translate.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
 import { localizedAbilityName } from "./printed-ability-name.js";
 
@@ -111,7 +111,7 @@ type OptionLike = {
  */
 export function optionLabelOf(state: GameState | null | undefined, option: OptionLike): string {
   const english = englishOptionLabelOf(state, option);
-  const lang = artLanguageNow();
+  const lang = languageNow();
   if (lang === "en") return english;
   const { ref } = option;
   if (state && ref.instanceId && (ref.kind === "card" || ref.kind === "ability")) {

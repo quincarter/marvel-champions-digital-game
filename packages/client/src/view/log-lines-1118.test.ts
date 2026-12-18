@@ -9,6 +9,7 @@
  * bring one back.
  */
 import { readFileSync } from "node:fs";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import {
   applyCommands,
@@ -51,14 +52,16 @@ beforeAll(async () => {
     log = appendEvents(log, result.events, state, p1, POOL_DEPS, Number.POSITIVE_INFINITY);
   }
   end = state;
-  live = log.lines.map((line) => line.text);
+  live = log.lines.map(shownLine).map((line) => line.text);
   history = events;
 }, 60_000);
 
 const heroOf = (state: GameState): InstanceId => state.players[0]!.identity.instanceId;
 
 const folded = (): string[] =>
-  appendEvents(emptyLog(), history, end, p1, POOL_DEPS, Number.POSITIVE_INFINITY).lines.map((line) => line.text);
+  appendEvents(emptyLog(), history, end, p1, POOL_DEPS, Number.POSITIVE_INFINITY)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 
 describe("issue #1118: the reporter's game", () => {
   test("Fireball's last counter defeats Hercules, and the game is lost", () => {
@@ -110,7 +113,9 @@ describe("issue #1118: the log reads the move's reason", () => {
     ...(eliminated ? { why: { kind: "playerEliminated" as const } } : {}),
   });
   const textsOf = (events: readonly GameEvent[], viewer: PlayerId | null): string[] =>
-    appendEvents(emptyLog(), events, end, viewer, POOL_DEPS).lines.map((line) => line.text);
+    appendEvents(emptyLog(), events, end, viewer, POOL_DEPS)
+      .lines.map(shownLine)
+      .map((line) => line.text);
 
   test("a mill keeps its line, for its player and for everyone else", () => {
     const [a] = end.players[0]!.discard;

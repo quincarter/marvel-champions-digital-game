@@ -3,6 +3,7 @@
  */
 
 import { activeVillain, cardOf } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -51,7 +52,7 @@ const linked = (text: string, mentions: readonly { start: number; end: number }[
 describe("log card mentions", () => {
   test("an attack line links the villain, on the stage it is at", () => {
     const log = appendEvents(emptyLog(), [attack()], state, p1, POOL_DEPS);
-    const line = log.lines.find((l) => / attacks /.test(l.text))!;
+    const line = log.lines.map(shownLine).find((l) => / attacks /.test(l.text))!;
     expect(line).toBeDefined();
     expect(linked(line.text, line.cards ?? [])).toContain("Rhino");
     const rhino = line.cards!.find((m) => line.text.slice(m.start, m.end) === "Rhino")!;
@@ -154,7 +155,7 @@ describe("log card mentions", () => {
     const log = appendEvents(emptyLog(), events, state, p1, POOL_DEPS);
     const took = performance.now() - started;
     expect(log.lines.length).toBe(400);
-    expect(log.lines.some((line) => (line.cards?.length ?? 0) > 0)).toBe(true);
+    expect(log.lines.map(shownLine).some((line) => (line.cards?.length ?? 0) > 0)).toBe(true);
     // Finding names for 400 kept lines costs little next to wording 5,000 events; quadratic work cost many times it.
     expect(took).toBeLessThan(plain * 2 + 1_000);
   });
@@ -189,6 +190,6 @@ describe("log card mentions", () => {
 
   test("a line that names no card carries no links", () => {
     const log = appendEvents(emptyLog(), [{ type: "roundStarted", round: 2 } as GameEvent], state, p1, POOL_DEPS);
-    for (const line of log.lines) expect(line.cards).toBeUndefined();
+    for (const line of log.lines.map(shownLine)) expect(line.cards).toBeUndefined();
   });
 });

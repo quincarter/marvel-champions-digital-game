@@ -1,5 +1,6 @@
 /** Multi-villain QA: main scheme names, a mid-sentence "You", status words where there are no chips. */
 import { beforeAll, describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import type { GameState, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -73,7 +74,8 @@ describe("a capital You", () => {
   // Reported by GarethMagis: "You revealed "I Have you Now!"." was drawn with no link, because the line changed the
   // name's own "You" and the name was then not found in it.
   test.each(["16086", "02030"])("a card's name keeps its own You, and is linked (%s)", (cardId) => {
-    const { card, line } = revealed(cardId);
+    const { card, line: entry } = revealed(cardId);
+    const line = shownLine(entry);
     expect(line.text).toContain(card.name);
     expect((line.cards ?? []).map((m) => line.text.slice(m.start, m.end))).toContain(card.name);
   });

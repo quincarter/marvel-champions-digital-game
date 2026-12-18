@@ -4,6 +4,7 @@
  * player would, so a line that names the wrong card or says nothing shows here.
  */
 import type { GameEvent } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
@@ -54,7 +55,7 @@ describe("the shatter, read as a log", () => {
   test("the whole burst is kept in the log, in order", async () => {
     const { store, events } = await shatterGame();
     const log = appendEvents(emptyLog(), events, store.state.game!, store.state.perspectiveId!, POOL_DEPS);
-    const text = log.lines.map((line) => line.text);
+    const text = log.lines.map(shownLine).map((line) => line.text);
     expect(text.findIndex((line) => line.startsWith("An Avatar of Loki would be defeated"))).toBeLessThan(
       text.findIndex((line) => line === "Loki, God of Lies takes 7 damage."),
     );
@@ -66,7 +67,7 @@ describe("the Avatar's name on the lines before its swap", () => {
   test("the counters, the damage and the loss are the Avatar that held them, the swap names both", async () => {
     const { store, events } = await shatterGame();
     const log = appendEvents(emptyLog(), events, store.state.game!, store.state.perspectiveId!, POOL_DEPS);
-    const text = log.lines.map((line) => line.text);
+    const text = log.lines.map(shownLine).map((line) => line.text);
     const swap = text.find((line) => / swaps to /.test(line))!;
     const [from, to] = swap.replace(/\.$/, "").split(" swaps to ") as [string, string];
     expect(from).not.toBe(to);

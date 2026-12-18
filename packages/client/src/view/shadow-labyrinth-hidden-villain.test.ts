@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { SHADOWLAND_SCENARIOS, cardId, trait, type VillainCard } from "@mc/content";
 import { playableStarterDeckSetup, wave11Scenario } from "@mc/cards";
 import { createGame, type GameState, type InstanceId } from "@mc/engine";
@@ -43,7 +44,10 @@ describe("Shadow Labyrinth's drawn villain stays hidden", () => {
 
     // Nor does a line of the setup log.
     const log = appendEvents(emptyLog(), events, state, player, POOL_DEPS);
-    const text = log.lines.map((line) => line.text).join("\n");
+    const text = log.lines
+      .map(shownLine)
+      .map((line) => line.text)
+      .join("\n");
     const chosenName = CARDS_BY_ID.get(state.instances[id]!.cardId as string)!.name;
     expect(text).not.toContain(chosenName);
   });

@@ -6,6 +6,7 @@
  */
 
 import { activeVillain } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { AbilityId } from "@mc/content";
 import type { EncounterDeckId, GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
@@ -45,7 +46,9 @@ beforeAll(async () => {
 }, 30_000);
 
 const lines = (events: readonly GameEvent[], viewer: PlayerId = p1): string[] =>
-  appendEvents(emptyLog(), events, state, viewer, POOL_DEPS).lines.map((line) => line.text);
+  appendEvents(emptyLog(), events, state, viewer, POOL_DEPS)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 const cardIdOf = (id: InstanceId) => state.instances[id]!.cardId;
 const ability = (id: string) => id as AbilityId;
 const dealt = (id: InstanceId, source: string): GameEvent[] => [
@@ -220,7 +223,9 @@ describe("lines for what happened silently (1.3)", () => {
     const events = store.state.lastEvents;
     expect(events.some((e) => e.type === "cardDrawn" && e.playerId === mate)).toBe(true);
     const read = (viewer: PlayerId) =>
-      appendEvents(emptyLog(), events, store.state.game!, viewer, POOL_DEPS).lines.map((line) => line.text);
+      appendEvents(emptyLog(), events, store.state.game!, viewer, POOL_DEPS)
+        .lines.map(shownLine)
+        .map((line) => line.text);
     expect(read(me.playerId).filter((l) => /draw/.test(l))).toEqual([expect.stringMatching(/ draws a card\.$/)]);
     expect(read(mate).filter((l) => /draw/.test(l))).toEqual(["You draw a card."]);
   }, 30_000);
@@ -360,7 +365,7 @@ describe("help paying, read from the engine's own payment (1.1 review)", () => {
     expect(accepted).toBe(true);
     const events = store.state.lastEvents;
     const text = appendEvents(emptyLog(), events, store.state.game!, payer!.playerId, POOL_DEPS).lines.map(
-      (line) => line.text,
+      (line) => shownLine(line).text,
     );
     expect(events.some((e) => e.type === "paymentCommitted")).toBe(true);
     expect(text.filter((l) => l.endsWith("to help pay.")).length).toBeGreaterThan(0);

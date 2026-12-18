@@ -1,6 +1,8 @@
 import type { GameState, PlayerId } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { facedownRoleName, isDroneRole } from "./facedown-history.js";
+import { t } from "../i18n/translate.js";
+import { shownCardName } from "./log-lines.js";
 import { cardName, shortSeatName } from "./names.js";
 import type { ActivationBeat } from "./villain-walkthrough.js";
 
@@ -91,12 +93,24 @@ export function breakdownTotalFirstOf(activation: ActivationBeat, state: GameSta
   return `${total.label} ${total.value}${scheme} = ${terms}`;
 }
 
-/** "Klaw attacks Captain Marvel" / "Klaw schemes against Black Panther": the activation the events named, the hero short. */
-export function activationHeadline(activation: ActivationBeat, state: GameState, viewer: PlayerId | null): string {
-  const enemy = activationEnemyName(activation, state);
-  return activation.kind === "attack"
-    ? `${enemy} attacks ${shortSeatName(state, activation.attackedPlayerId, viewer)}`
-    : `${enemy} schemes against ${shortSeatName(state, activation.playerId, viewer)}`;
+/**
+ * "Klaw attacks Captain Marvel" / "Klaw schemes against Black Panther": the activation the events named, the hero short,
+ * in the app language with the log's own verbs (`logLine.headline.*`), so the rail's check for a beat its body already
+ * says (`railBodyTells`) matches the log line in any language. `lowerYou` words the viewer "you", as the recap does.
+ */
+export function activationHeadline(
+  activation: ActivationBeat,
+  state: GameState,
+  viewer: PlayerId | null,
+  lowerYou = false,
+): string {
+  const enemy = activation.enemyFacedownAs
+    ? facedownRoleName(activation.enemyFacedownAs)
+    : shownCardName(state, activation.enemyInstanceId);
+  const target = activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId;
+  const base = activation.kind === "attack" ? "logLine.headline.attack" : "logLine.headline.scheme";
+  if (target !== viewer) return t(base, { enemy, who: shortSeatName(state, target, viewer) });
+  return t(lowerYou ? `${base}.youLower` : `${base}.you`, { enemy });
 }
 
 /** The enemy's name as it was when it acted: a Drone that left play facedown later in the command is still "Drone" (#291). */

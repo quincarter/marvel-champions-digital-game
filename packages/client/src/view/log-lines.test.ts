@@ -4,6 +4,7 @@
  */
 
 import { activeVillain, cardOf } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -54,7 +55,7 @@ describe("game log", () => {
   }, 60_000);
 
   test("produces readable beats with round references", () => {
-    const { lines } = played.log;
+    const lines = played.log.lines.map(shownLine);
 
     expect(lines.length).toBeGreaterThan(5);
     for (const line of lines) {
@@ -66,7 +67,7 @@ describe("game log", () => {
   });
 
   test("addresses the perspective seat in the second person and names the rest", () => {
-    const mine = played.log.lines.find((line) => line.text.startsWith("You "));
+    const mine = played.log.lines.map(shownLine).find((line) => line.text.startsWith("You "));
     expect(mine).toBeDefined();
   });
 
@@ -303,7 +304,7 @@ describe("game log", () => {
     const capped = appendEvents(emptyLog(), many, played.state, played.viewer, POOL_DEPS, 10);
 
     expect(capped.lines).toHaveLength(10);
-    expect(capped.lines.at(-1)!.text).toContain("Round 30");
+    expect(capped.lines.map(shownLine).at(-1)!.text).toContain("Round 30");
     // Ids stay unique across the trim, so a virtualized list can key on them.
     expect(new Set(capped.lines.map((line) => line.id)).size).toBe(10);
   });
@@ -373,7 +374,7 @@ describe("a card moving into a scenario area", () => {
       },
     ];
     const log = appendEvents(emptyLog(), events, played.state, played.viewer, POOL_DEPS);
-    const moveLine = log.lines.find((line) => line.text.includes("The Collection"));
+    const moveLine = log.lines.map(shownLine).find((line) => line.text.includes("The Collection"));
     expect(moveLine!.text).toContain("instead of a discard pile");
   });
 
@@ -390,7 +391,7 @@ describe("a card moving into a scenario area", () => {
       },
     ];
     const log = appendEvents(emptyLog(), events, played.state, played.viewer, POOL_DEPS);
-    const moveLine = log.lines.find((line) => line.text.includes("The Collection"));
+    const moveLine = log.lines.map(shownLine).find((line) => line.text.includes("The Collection"));
     expect(moveLine!.text).not.toContain("instead of a discard pile");
     expect(moveLine!.text).toContain("is put into The Collection");
   });
@@ -450,7 +451,7 @@ describe("game log: abilityResolved", () => {
       afterLegal = store.state.legal?.actions;
     }
 
-    const texts = log.lines.map((line) => line.text);
+    const texts = log.lines.map(shownLine).map((line) => line.text);
     // Whichever Invocation card was on top, its Special is named — never left silent because it has no printed
     // ability label of its own (RRG "Special" is the only name it has).
     expect(texts.some((text) => text.endsWith(" — Special."))).toBe(true);
@@ -495,7 +496,7 @@ describe("wave 8 rows 79 and 82 log lines", () => {
 describe("withSeedLine", () => {
   test("opens an empty log on the seed, once", () => {
     const log = withSeedLine(emptyLog(), 54472);
-    expect(log.lines.map((line) => [line.id, line.ref, line.text])).toEqual([
+    expect(log.lines.map(shownLine).map((line) => [line.id, line.ref, line.text])).toEqual([
       [SEED_LINE_ID, "SEED", "Seed 54472. The same seed and the same moves replay this game exactly."],
     ]);
     expect(withSeedLine(log, 1)).toBe(log);

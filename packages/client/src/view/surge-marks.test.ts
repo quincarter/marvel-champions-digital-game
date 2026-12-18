@@ -4,6 +4,7 @@
  * come from the engine's `surgeTriggered` and the `encounterCardDealt` source, never from the order cards came up in.
  */
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { CARDS_BY_ID, POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
@@ -72,7 +73,7 @@ describe("surge marks in the log and the recap (#764)", () => {
 
     let log = emptyLog();
     for (const u of updates) log = appendEvents(log, u.events, u.state, me, POOL_DEPS);
-    const texts = log.lines.map((line) => line.text);
+    const texts = log.lines.map(shownLine).map((line) => line.text);
     const name = (instanceId: InstanceId) => CARDS_BY_ID.get(store.state.game!.instances[instanceId]!.cardId)!.name;
     expect(texts).toContain(`${name(surger)} surges — You are dealt another encounter card.`);
     expect(texts).toContain(`You revealed ${name(id)} (from surge).`);
@@ -97,7 +98,7 @@ describe("surge marks in the log and the recap (#764)", () => {
     // The deal in one command, the reveal alone in the next.
     let log = appendEvents(emptyLog(), [dealt], game, me, POOL_DEPS);
     log = appendEvents(log, [reveal], game, me, POOL_DEPS);
-    expect(log.lines.at(-1)?.text).toMatch(/\(from surge\)\.$/);
+    expect(log.lines.map(shownLine).at(-1)?.text).toMatch(/\(from surge\)\.$/);
     expect(log.surgeDealt).toEqual([]);
   });
 
@@ -120,15 +121,15 @@ describe("surge marks in the log and the recap (#764)", () => {
     const game = store.state.game!;
     // Revealed normally first, surge-dealt and revealed later: a look-ahead would mark both.
     const early = appendEvents(emptyLog(), [normalDeal, reveal, surgeDeal, reveal], game, me, POOL_DEPS);
-    const earlyReveals = early.lines.filter((line) => line.text.startsWith("You revealed"));
+    const earlyReveals = early.lines.map(shownLine).filter((line) => line.text.startsWith("You revealed"));
     expect(earlyReveals.map((line) => line.text.includes("(from surge)"))).toEqual([false, true]);
     // Surge-dealt and revealed, then dealt normally and revealed again: the mark does not outlive its reveal.
     const later = appendEvents(emptyLog(), [surgeDeal, reveal, normalDeal, reveal], game, me, POOL_DEPS);
-    const laterReveals = later.lines.filter((line) => line.text.startsWith("You revealed"));
+    const laterReveals = later.lines.map(shownLine).filter((line) => line.text.startsWith("You revealed"));
     expect(laterReveals.map((line) => line.text.includes("(from surge)"))).toEqual([true, false]);
     // A normal deal clears a mark the reveal never used.
     const cleared = appendEvents(emptyLog(), [surgeDeal, normalDeal, reveal], game, me, POOL_DEPS);
-    expect(cleared.lines.at(-1)?.text).not.toMatch(/from surge/);
+    expect(cleared.lines.map(shownLine).at(-1)?.text).not.toMatch(/from surge/);
   });
 
   test("the recap marks a card surge-dealt outside the villain phase when its reveal comes, as the log does", async () => {
@@ -210,8 +211,8 @@ describe("surge marks in the log and the recap (#764)", () => {
       to: { kind: "encounterDiscard", deckId: "scenario" },
     } as unknown as GameEvent;
     const log = appendEvents(emptyLog(), [surgeDeal, discard, reveal], game, me, POOL_DEPS);
-    expect(log.lines.at(-1)?.text).toMatch(/^You revealed /);
-    expect(log.lines.at(-1)?.text).not.toMatch(/from surge/);
+    expect(log.lines.map(shownLine).at(-1)?.text).toMatch(/^You revealed /);
+    expect(log.lines.map(shownLine).at(-1)?.text).not.toMatch(/from surge/);
     const stateBefore = appendEvents(emptyLog(), [surgeDeal], game, me, POOL_DEPS);
     expect(stateBefore.surgeDealt).toEqual([id]);
     const kept = appendEvents(stateBefore, [discard], game, me, POOL_DEPS);

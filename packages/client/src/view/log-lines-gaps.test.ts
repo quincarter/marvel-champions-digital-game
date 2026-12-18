@@ -12,6 +12,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { POOL_DEPS, CARDS_BY_ID } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -49,7 +50,9 @@ const as = (id: InstanceId, cardId: string, flipped = false): GameState => {
 };
 
 const lines = (events: readonly GameEvent[], at: GameState = state): readonly string[] =>
-  appendEvents(emptyLog(), events, at, me, POOL_DEPS).lines.map((line) => line.text);
+  appendEvents(emptyLog(), events, at, me, POOL_DEPS)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 
 describe("a refused unique card", () => {
   test("names each card by its type and says why, even when both share a title", () => {
