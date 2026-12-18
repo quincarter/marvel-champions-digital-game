@@ -1,9 +1,10 @@
-import { expect, type Page } from "@playwright/test";
-import { activeScenes, settle, waitFor } from "./helpers.js";
-import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { expect } from "@playwright/test";
+import { waitFor } from "./helpers.js";
+import { installWave6Helpers } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 import { test } from "./live-room-helpers.js";
 import { expectFooterFits, footerFit } from "./lobby-footer-fit-helpers.js";
+import { hostCampaignRoom, storageFor } from "./campaign-room-helpers.js";
 
 /**
  * The room lobby's footer fits its buttons (#1544, reported by @GarethMagi): a host with the Ready check beside Open the
@@ -28,53 +29,6 @@ const SIZES = {
     { name: "small-phone", width: 320, height: 640 },
   ],
 } as const;
-
-const storageFor = (baseURL: string) => ({
-  cookies: [],
-  origins: [
-    {
-      origin: baseURL,
-      localStorage: [
-        {
-          name: "mc-settings",
-          value: JSON.stringify({ version: 1, villainAutoAdvance: "on", onlineName: "Hosty" }),
-        },
-      ],
-    },
-  ],
-});
-
-const stopKeys = async (page: Page, scene: string): Promise<string[]> =>
-  (await routeStops(page, scene))?.stops.map((s) => s.key) ?? [];
-
-/** The host's fresh Shadowland run, brought into a newly hosted room: the footer reads Ready check and Open the Briefing. */
-async function hostCampaignRoom(page: Page, phone: boolean): Promise<void> {
-  await page.goto("/?screen=shadowland-dossier&fresh=1");
-  await waitForScene(page, "CampaignBriefing", 60000);
-  await settle(page);
-  await page.goto("/?screen=online");
-  await waitForScene(page, "Online", 30000);
-  await clickStop(page, "host", "Online");
-  await waitForScene(page, "RoomLobby", 30000);
-  // A phone shows the room's settings (where the game mode is) on a tab of their own.
-  if (phone) await clickStop(page, "tab:settings", "RoomLobby");
-  await clickStop(page, "epicmode:change", "RoomLobby");
-  await waitForScene(page, "RoomModePickerOverlay", 15000);
-  await clickStop(page, "mode:campaign", "RoomModePickerOverlay");
-  await clickStop(page, "play", "RoomModePickerOverlay");
-  await waitForScene(page, "RoomRunPickerOverlay", 15000);
-  const run = await waitFor(
-    async () => (await stopKeys(page, "RoomRunPickerOverlay")).find((k) => k.startsWith("run:")),
-    "the run on the shelf",
-    15000,
-  );
-  await clickStop(page, run, "RoomRunPickerOverlay");
-  await waitFor(
-    async () => ((await activeScenes(page)).includes("RoomRunPickerOverlay") ? null : true),
-    "the run picker closing",
-    30000,
-  );
-}
 
 for (const locale of ["en-US", "es-ES"] as const) {
   test(`the footer holds Ready check and Open the Briefing whole at every size (${locale})`, async ({

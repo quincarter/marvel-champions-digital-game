@@ -595,3 +595,24 @@ describe("MC27 p. 22's Enhanced S.H.I.E.L.D. Tech face, on `CampaignDeckEditRow.
     expect(row?.face).toBeNull();
   });
 });
+
+describe("campaignDeckContextOf: the run's other heroes, for the Team-Up replacement (RRG 1.8 p. 50)", () => {
+  const bishop = AOA_STARTER_DECKS[0]! as unknown as StarterDeck;
+  const teamLog = (): CampaignLog =>
+    createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
+      id: "deck-model-team-test",
+      seats: [seatFor(STARTER, 1), seatFor(bishop, 2)],
+      modes: { campaign: { campaignId: TRORS_CAMPAIGN_DEFINITION.campaignId } },
+      poolVersion: "deck-model-test",
+      seed: 1,
+    });
+
+  it("names each other seat's identity, never the seat's own", () => {
+    expect(campaignDeckContextOf(TRORS_CAMPAIGN, teamLog(), 1).teammateIdentityIds).toEqual([bishop.identityCardId]);
+    expect(campaignDeckContextOf(TRORS_CAMPAIGN, teamLog(), 2).teammateIdentityIds).toEqual([STARTER.identityCardId]);
+  });
+
+  it("carries none for a run of one hero", () => {
+    expect(campaignDeckContextOf(TRORS_CAMPAIGN, freshLog(), 1).teammateIdentityIds).toBeUndefined();
+  });
+});
