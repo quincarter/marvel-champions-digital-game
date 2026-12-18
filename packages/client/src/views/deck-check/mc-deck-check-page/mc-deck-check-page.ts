@@ -5,6 +5,8 @@
  * (shared `@mc/ui` elements are defined by the ui entry) and holds only what crosses them: which tab and filter the
  * scene says is current, and where the open aspect tip's plate goes.
  *
+ * The Showcase preview (`mc-showcase-preview`, #1556) is drawn over the lot while `model.preview` is set.
+ *
  * In: `size`, `tab`, `typeFilter`, `openTip` and the `model`. Out: `mc-deck-check` (`DeckCheckEventDetail`) from the
  * parts, `mc-image-error` and the card hover and Inspect events from the card pictures.
  */
@@ -21,6 +23,7 @@ import "../../../components/deck-check/mc-deck-group-tiles/mc-deck-group-tiles.j
 import "../../../components/deck-check/mc-deck-actions/mc-deck-actions.js";
 import "../../../components/deck-check/mc-deck-list-panel/mc-deck-list-panel.js";
 import "../../../components/deck-check/mc-deck-card-sections/mc-deck-card-sections.js";
+import "../../../components/deck-check/mc-showcase-preview/mc-showcase-preview.js";
 import { McDeckCheckPageStyles } from "./mc-deck-check-page.styles.js";
 import { DeckCheckResponsiveStyles } from "./responsive.styles.js";
 import type { DeckCheckPageModel, DeckCheckSize, DeckCheckTab } from "./mc-deck-check-page.types.js";
@@ -120,10 +123,6 @@ export class McDeckCheckPage extends DeckCheckElement {
       .layout=${layout}
       .editLabel=${model.actions.editLabel}
       .showcaseLabel=${model.actions.showcaseLabel}
-      .showcaseBusy=${model.actions.showcaseBusy}
-      .showcaseBusyLabel=${model.actions.showcaseBusyLabel}
-      .showcaseStatus=${model.actions.showcaseStatus}
-      .showcaseTone=${model.actions.showcaseTone}
       .startLabel=${model.actions.startLabel}
       .startUnavailable=${model.actions.startUnavailable}
     ></mc-deck-actions>`;
@@ -226,7 +225,8 @@ export class McDeckCheckPage extends DeckCheckElement {
               }}
             ></mc-tip-plate>`
           : nothing
-      }`;
+      }
+      ${model.preview ? html`<mc-showcase-preview .preview=${model.preview}></mc-showcase-preview>` : nothing}`;
   }
 }
 

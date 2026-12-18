@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { AnyCard, Deck } from "@mc/content";
+import { cardId, type AnyCard, type Deck, type HeroIdentityCard } from "@mc/content";
+import { setPackArtResolver } from "../art/art-source.js";
 import { CARDS_BY_ID, POOL_CARDS } from "../content/pool.js";
 import { cardFaceTiles, deckFaceGroupLayout, deckFaceGroups, identityFaceTiles } from "./deck-faces.js";
 
@@ -74,5 +75,62 @@ describe("face group layout", () => {
   test("every tile stays inside the width", () => {
     for (const width of [300, 343, 600, 900])
       for (const rect of deckFaceGroupLayout(width, 4).tiles) expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+  });
+});
+
+describe("the deck's identity printing (issue #1555)", () => {
+  const spider = CARDS_BY_ID.get("01001a")!;
+  if (spider.type !== "hero_identity") throw new Error("not an identity");
+  const printed = {
+    ...spider,
+    alternatePrintings: [
+      {
+        id: cardId("x.t.1g"),
+        name: "Lost Traits",
+        hero: { faceName: "Printed Hero" },
+        alterEgo: { id: cardId("x.t.1h"), faceName: "Printed Alter-Ego" },
+      },
+    ],
+  } as HeroIdentityCard;
+  const cards = new Map<string, AnyCard>([...CARDS_BY_ID, [printed.id as string, printed]]);
+  const withPrinting = (printing?: string) =>
+    ({ ...deckOf(printed.id as string), ...(printing ? { identityPrinting: printing } : {}) }) as unknown as Pick<
+      Deck,
+      "identityCardId" | "cards" | "identityPrinting"
+    >;
+
+  test("the hero and alter-ego tiles name the picked printing, with its faces' names", () => {
+    const [identity] = deckFaceGroups(withPrinting("x.t.1g"), cards);
+    expect(identity!.tiles.map((tile) => tile.face)).toEqual([
+      { kind: "hero", printing: "x.t.1g" },
+      { kind: "alterEgo", printing: "x.t.1g" },
+    ]);
+    expect(identity!.tiles.map((tile) => tile.name)).toEqual(["Printed Hero", "Printed Alter-Ego"]);
+  });
+
+  test("its pictures are the printing's own, where it has them", () => {
+    setPackArtResolver((code) =>
+      code === "x.t.1g" || code === "x.t.1h"
+        ? { key: `art:pack:t@1/cards/en/${code}.webp`, url: `blob:${code}` }
+        : null,
+    );
+    try {
+      const [identity] = deckFaceGroups(withPrinting("x.t.1g"), cards);
+      expect(identity!.tiles.map((tile) => tile.art?.url)).toEqual(["blob:x.t.1g", "blob:x.t.1h"]);
+    } finally {
+      setPackArtResolver(() => null);
+    }
+  });
+
+  test("no printing, or one the identity doesn't have, lists the main printing", () => {
+    const main = identityFaceTiles(spider);
+    for (const deck of [withPrinting(), withPrinting("x.t.unknown")]) {
+      const [identity] = deckFaceGroups(deck, cards);
+      expect(identity!.tiles.map((tile) => tile.name)).toEqual(main.map((tile) => tile.name));
+    }
+    expect(deckFaceGroups(withPrinting(), cards)[0]!.tiles.map((tile) => tile.face)).toEqual([
+      { kind: "hero" },
+      { kind: "alterEgo" },
+    ]);
   });
 });
