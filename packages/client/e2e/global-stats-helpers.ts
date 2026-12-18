@@ -1,3 +1,4 @@
+import { DEV_SYNC_URL } from "../src/save-data/transfer-config.js";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { settle, waitFor } from "./helpers.js";
 import { revealStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
@@ -5,7 +6,8 @@ import type { Rect } from "./wave6-helpers-b.js";
 
 /** Shared driving code for the global win rates specs (`global-stats.spec.ts`) and their screenshots. */
 
-export const WORKER = "http://localhost:8787";
+/** The e2e build's sync address (`DEV_SYNC_URL`): these specs give their pages no address of their own, and route it. */
+export const WORKER = DEV_SYNC_URL;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "*",

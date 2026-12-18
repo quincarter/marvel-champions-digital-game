@@ -11,7 +11,7 @@ import {
   ROOM_BLOCKED_REASON,
   ROOM_JOIN_REASON,
 } from "@mc/sync-worker/room-access-protocol";
-import { DEV_SYNC_URL, syncServiceUrl } from "../save-data/transfer-config.js";
+import { devSyncUrl, syncServiceUrl } from "../save-data/transfer-config.js";
 
 /** What this device may enter: the tokens self-hosted servers gave it. */
 export interface RoomAccess {
@@ -78,7 +78,7 @@ const ENTERED_CHANNEL = "mc-room-access";
  * Whether `server` is the official one, which has no password. The address a dev build takes for it is also where a
  * self-hosted server runs by default, so whatever answers there may well have one.
  */
-const neverLocked = (server: string): boolean => server === syncServiceUrl() && server !== DEV_SYNC_URL;
+const neverLocked = (server: string): boolean => server === syncServiceUrl() && server !== devSyncUrl();
 
 export const deviceRoomAccess: RoomAccess = {
   token: (server) => {
