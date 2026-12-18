@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type Phaser from "phaser";
 import { installStartupWatchdog } from "./startup-watchdog.js";
 
-/** A game that never draws: Phaser's loop asleep under a Lit page. */
-function sleepingGame(): Phaser.Game {
+/** A game that never draws: Phaser's loop asleep under a Lit page; `booting` while its Boot scene still runs. */
+function sleepingGame(booting = false): Phaser.Game {
   const listeners = new Map<string, Set<() => void>>();
   const on = (name: string, fn: () => void): void =>
     void listeners.set(name, (listeners.get(name) ?? new Set()).add(fn));
@@ -12,7 +12,7 @@ function sleepingGame(): Phaser.Game {
   return {
     events,
     canvas: document.createElement("canvas"),
-    scene: { getScenes: () => [] },
+    scene: { getScenes: () => [], isActive: (key: string) => booting && key === "Boot" },
   } as unknown as Phaser.Game;
 }
 
@@ -20,7 +20,14 @@ const panel = (): HTMLElement | null => document.getElementById("mc-startup-fail
 const boot = (): { stage: string } => (globalThis as unknown as { __mcBoot: { stage: string } }).__mcBoot;
 
 describe("a Lit page as the first screen (the installed app's first launch, #1486)", () => {
+  // Each watchdog listens on window: the ones a test installed go with it.
+  const added: [string, EventListenerOrEventListenerObject][] = [];
+  const addEventListener = window.addEventListener.bind(window);
   beforeEach(() => {
+    vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
+      added.push([type, listener]);
+      addEventListener(type, listener, options);
+    });
     vi.useFakeTimers();
     (globalThis as unknown as { __mcBoot: { stage: string } }).__mcBoot = { stage: "page" };
     document.body.innerHTML = "<mc-app></mc-app>";
@@ -29,6 +36,8 @@ describe("a Lit page as the first screen (the installed app's first launch, #148
     vi.useRealTimers();
     document.body.innerHTML = "";
     delete (globalThis as { __mcBoot?: unknown }).__mcBoot;
+    for (const [type, listener] of added.splice(0)) window.removeEventListener(type, listener);
+    vi.restoreAllMocks();
   });
 
   test("reaches a screen and shows no failure while the page hides the canvas", async () => {
@@ -73,12 +82,20 @@ describe("a Lit page as the first screen (the installed app's first launch, #148
     expect(boot().stage).toBe("screen");
   });
 
-  test("an error under the page before Phaser's first screen still reports a failed start", async () => {
-    installStartupWatchdog()(sleepingGame());
+  test("an error under the page while Boot runs still reports a failed start", async () => {
+    installStartupWatchdog()(sleepingGame(true));
     document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
     await vi.advanceTimersByTimeAsync(0);
     window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot broke"), message: "boot broke" }));
     expect(panel()?.textContent).toContain("an error stopped the game before its first screen");
+  });
+
+  test("an error on the page once Boot is done is not a failed start", async () => {
+    installStartupWatchdog()(sleepingGame());
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    window.dispatchEvent(new ErrorEvent("error", { error: new Error("download failed"), message: "download failed" }));
+    expect(panel()).toBeNull();
   });
 
   test("a canvas that never draws with no page still shows the failure", async () => {

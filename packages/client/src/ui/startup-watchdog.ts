@@ -225,16 +225,18 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
 
   // A routed Lit page over the hidden canvas is a screen for `index.html`'s watchdog, and Phaser's loop sleeps under it:
   // the first-frame wait pauses there and starts over, in full, once the canvas shows again. Errors still count as a
-  // failed start until a Phaser screen runs, since Boot may not have finished under the page.
+  // failed start while Boot runs; once it is done, the page is the first screen and an error on it is not one.
   const armFirstFrame = (): number =>
     window.setTimeout(() => {
       if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
     }, FIRST_FRAME_MS);
   let firstFrame: number | undefined = armFirstFrame();
   let paused = false;
+  let booted: Phaser.Game | null = null;
   const onCanvas = (): void => {
     const hidden = canvasHidden();
     if (hidden) reach("screen");
+    if (hidden && booted && !booted.scene.isActive(SCENES.boot)) started = true;
     if (rendered) {
       if (bootRecord()?.stage === "screen") canvasWatch.disconnect();
       return;
@@ -253,6 +255,7 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
 
   return (game) => {
     reach("game");
+    booted = game;
     // A page already up keeps the stage at its end.
     onCanvas();
     game.events.once("postrender", () => {
