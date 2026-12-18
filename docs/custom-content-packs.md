@@ -582,6 +582,10 @@ What this means in practice:
   instead of loading it.
 - The client keeps a list of the DSL features it supports (generated from the engine's effect/cost/trigger kinds),
   and refuses a pack whose scripts use a kind it doesn't know, by walking the JSON before the game starts.
+- `mc-pack build` and `mc-pack validate` (and so the registry) require `requires.dslFeatures` to list exactly the
+  features the scripts use. An app loading an installed pack requires only that every listed feature, and every
+  feature its own walk finds, is one it supports (#1581): a published zip never changes, so an SDK that later reads
+  the same scripts a little differently (a new query field, a reclassified key) must not stop a pack loading.
 - **Card data** a released app would read past without a word is recorded in `requires.dslFeatures` too
   (`CARD_DATA_FEATURES` in `@mc/mod-sdk`): `card:completionToCardText` (a main scheme stage, #1192), `card:limitedTo`
   (a pack's own limit on a player card's decks, #1443),

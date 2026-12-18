@@ -61,8 +61,9 @@ import { sha256Hex } from "./sha256.js";
  * What kind of problem an issue is. Absent means a plain defect. `"unscripted-ability"` means the pack is otherwise
  * well formed but a card names an ability nobody has written yet: the normal state of a pack converted from card data
  * (`importMarvelCdbPack`) before its scripts exist. Tools list these apart from real defects (`splitIssues`).
+ * `"unsupported-feature"` means the pack uses or lists a DSL feature this build lacks: it needs a newer app, not a fix.
  */
-export type PackIssueCategory = "unscripted-ability";
+export type PackIssueCategory = "unscripted-ability" | "unsupported-feature";
 
 /** One problem `validatePack` found: where (a manifest field, a file path, a card code) and what. */
 export interface PackIssue {
@@ -110,6 +111,14 @@ export interface ValidateOptions {
   /** The base game's card records, which a house rule's codes must name (`officialFaceOfCode`). Default: the pool. */
   readonly baseCards?: readonly AnyCard[];
   readonly supportedFeatures?: readonly string[];
+  /**
+   * How `requires.dslFeatures` is checked against the features the pack's abilities use. `"exact"` (the default, for
+   * `mc-pack build` / `validate` and the registry): it must list exactly them, so an older app can refuse what it
+   * lacks. `"supported"` (an app loading an installed pack, #1581): both lists need only be features this build
+   * supports. A published zip never changes, so a later SDK that reads the same abilities a little differently (a new
+   * query field, a reclassified key) must not stop an app from loading a pack it can run.
+   */
+  readonly declaredFeatures?: "exact" | "supported";
   /**
    * The card codes of the packs this one lists in `requires.packs`, so its decks and cards may name them. Without
    * it, only the pack's own cards and the base game's are known.
@@ -347,16 +356,28 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     },
   );
   for (const feature of features) {
-    if (!supported.has(feature)) add("abilities", `uses DSL feature "${feature}", which this game version lacks`);
+    if (!supported.has(feature))
+      add("abilities", `uses DSL feature "${feature}", which this game version lacks`, "unsupported-feature");
   }
   // A pack built with SDK 1.3.0 or earlier also lists the `trigger-option:<option>.<field>` keys later SDKs no longer
   // record (#1259). They claim nothing the walk above does not already check, so the comparison leaves them out.
   const declared = manifest.requires?.dslFeatures;
-  const compared = Array.isArray(declared)
-    ? declared.filter((key) => !RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))
-    : [];
-  if (Array.isArray(declared) && compared.join("\n") !== features.join("\n"))
-    add("pack.json requires.dslFeatures", `must list exactly the features the abilities use: ${features.join(", ")}`);
+  if (options.declaredFeatures === "supported") {
+    // The walk's own features were checked against `supported` above; the declared ones must be supported too.
+    for (const key of Array.isArray(declared) ? declared : [])
+      if (!supported.has(key))
+        add(
+          "pack.json requires.dslFeatures",
+          `needs DSL feature "${key}", which this game version lacks`,
+          "unsupported-feature",
+        );
+  } else {
+    const compared = Array.isArray(declared)
+      ? declared.filter((key) => !RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))
+      : [];
+    if (Array.isArray(declared) && compared.join("\n") !== features.join("\n"))
+      add("pack.json requires.dslFeatures", `must list exactly the features the abilities use: ${features.join(", ")}`);
+  }
 
   checkFiles(input, add);
   checkCover(input, add);
