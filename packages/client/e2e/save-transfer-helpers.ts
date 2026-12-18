@@ -1,3 +1,4 @@
+import { DEV_SYNC_URL } from "../src/save-data/dev-sync-url.js";
 import type { Page } from "@playwright/test";
 import { clickText, hasText, isPhonePage, pressAt, isSceneUp, settle, waitFor } from "./helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
@@ -5,8 +6,8 @@ import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 /** Shared driving code for the save-transfer specs (`save-transfer.spec.ts`, `save-transfer-touch.spec.ts`). */
 
 export const SAVE_DATA = "SaveDataOverlay";
-/** The dev server's sync URL: `VITE_SYNC_URL` is unset in e2e, so `transfer-config.ts` falls back to this. */
-export const SYNC = "http://localhost:8787";
+/** The e2e build's sync address (`DEV_SYNC_URL`): these specs give their pages no address of their own, and route it. */
+export const SYNC = DEV_SYNC_URL;
 export const ROOM = "ABCDEFGH";
 export const KEY_PART = "JKMN";
 

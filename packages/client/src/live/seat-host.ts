@@ -12,6 +12,7 @@
  *
  * `legal` is filled only for a hero this device holds (`setPlayers`); for anyone else's turn the board is read-only.
  */
+import { workerName } from "../save-data/transfer-config.js";
 import type { Command, LegalActions, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type {
@@ -552,7 +553,10 @@ export class WorkerSeatBackend implements SeatBackend {
     feed: MessagePort,
     packs: readonly PackRuntime[],
     factory: () => Worker = () =>
-      new Worker(new URL("../workers/seat.worker.ts", import.meta.url), { type: "module", name: "mc-seat" }),
+      new Worker(new URL("../workers/seat.worker.ts", import.meta.url), {
+        type: "module",
+        name: workerName("mc-seat"),
+      }),
     gameKey?: string,
   ) {
     this.#gameKey = gameKey;
