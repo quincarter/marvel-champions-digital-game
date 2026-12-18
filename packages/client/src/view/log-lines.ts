@@ -29,9 +29,8 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import { artLanguageNow } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
-import { listAnd, t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
@@ -42,7 +41,21 @@ import { cardName, faceUpName, optionLabelOf, playerName, seatName } from "./nam
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
-import { cardNamesReady, localizedNameOf } from "./card-names.js";
+import {
+  ENGLISH,
+  SEAT_MARK,
+  capWord,
+  cardWord,
+  englishOf,
+  listWord,
+  msg,
+  msgPlural,
+  perLanguage,
+  renderWords,
+  wordingKey,
+  wordingNow,
+  type Worded,
+} from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 
 /**
@@ -56,6 +69,13 @@ type YouBase = { [K in LogKey]: K extends `${infer B}.you` ? (B extends LogKey ?
 type PluralYouBase = {
   [K in Extract<PluralBase, `logLine.${string}`>]: `${K}.you` extends PluralBase ? K : never;
 }[Extract<PluralBase, `logLine.${string}`>];
+
+/**
+ * A line is built as words in no language yet (`log-words.ts`) and worded when it is drawn: inside this module `t` and
+ * `tPlural` make those words rather than text, so the builders below read as ordinary catalog lookups.
+ */
+const t = msg;
+const tPlural = msgPlural;
 
 /** A catalog word for an engine value ("power" counters, "side_scheme"), else the value as the engine has it. */
 function wordFor(
@@ -72,10 +92,9 @@ function wordFor(
  * (`card-names.ts`): only a printed name is swapped, so a qualified or role name ("Rhino (2)", "a facedown card") stays.
  */
 function localName(state: GameState, cardId: string | undefined, english: string): string {
-  const lang = artLanguageNow();
-  if (lang === "en" || cardId === undefined) return english;
+  if (cardId === undefined) return english;
   if (getCard(state, cardId as Parameters<typeof getCard>[1])?.name !== english) return english;
-  return localizedNameOf(cardId, lang) ?? english;
+  return cardWord(cardId, english);
 }
 
 /** A card's printed name from its id, in the app language (`localName`); undefined when the pool has no such card. */
@@ -87,21 +106,21 @@ function printedName(state: GameState, cardId: Parameters<typeof getCard>[1]): s
 /** `cardName` in the app language: its placeholder words translated, a printed name in the language's own. */
 function shownName(state: GameState, id: InstanceId): string {
   const english = cardName(state, id);
-  if (artLanguageNow() === "en") return english;
   if (english === "a facedown card") return t("logLine.aFacedownCard");
   if (english === "something") return t("logLine.something");
   return localName(state, state.instances[id]?.cardId as string | undefined, english);
 }
 
 /** A card's name as the log words it now (`cardName` in the app language), for a surface that words beside the log. */
-export const shownCardName = (state: GameState, id: InstanceId): string => shownName(state, id);
+export const shownCardName = (state: GameState, id: InstanceId): string =>
+  renderWords(shownName(state, id), wordingNow(), false).text;
 
 /** `faceUpName` in the app language. */
 const faceUp = (state: GameState, id: InstanceId): string =>
   localName(state, state.instances[id]?.cardId as string | undefined, faceUpName(state, id));
 
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
-const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const cap = capWord;
 
 export type StatusName = "stunned" | "confused" | "tough";
 
@@ -140,71 +159,84 @@ export interface LogState {
    * villain phase walkthrough opened after them can say where they came from (issue #984).
    */
   readonly dealtBefore?: readonly DealtBefore[];
-  /**
-   * How the log was built, newest step first (issue #1560): its lines are worded in the language of the moment they
-   * were added, so `rewordLog` builds them again from these steps when the language, or the card names it shows, change.
-   */
-  readonly recipe?: LogRecipe | null;
-  /** The wording the lines are in (`wordingNow`). */
-  readonly wording?: string;
 }
 
-/** One change `rewordLog` makes again: a command's events folded on, the seed line, or the round a resumed log starts at. */
-type LogStep =
-  | {
-      readonly kind: "events";
-      readonly events: readonly GameEvent[];
-      readonly state: GameState;
-      readonly perspectiveId: PlayerId | null;
-      readonly deps: EngineDeps;
-      readonly limit: number;
-      readonly links: boolean;
+/**
+ * A card name a line links (`LogLine.cards`), kept without its place in the text, which depends on the language the
+ * line is worded in: either the line's `index`-th card name (`log-words.ts`'s `cardWord`), or a name the line prints
+ * as it is (a seat's hero), the `nth` time it appears.
+ */
+type LineLink = { readonly cardId: string; readonly face?: LogCardMention["face"] } & (
+  | { readonly index: number }
+  | { readonly name: string; readonly nth: number }
+);
+
+/** A line's fields other than its words. */
+type LineFields = Omit<LogLine, "text" | "cards">;
+
+/**
+ * A log line kept as language-neutral words (issue #1560): `text` and `cards` are worded when read, in the app's
+ * language and with the card names it has loaded then (memoized per wording), so a language switch or a names table
+ * arriving late needs no rebuild. The line holds only plain values: its words, its links, never a game state.
+ */
+function wordedLine(fields: LineFields, words: string, links: readonly LineLink[]): LogLine {
+  let cached: { key: string; worded: Worded; cards: readonly LogCardMention[] } | null = null;
+  const view = () => {
+    const wording = wordingNow();
+    const key = wordingKey(wording);
+    if (cached?.key !== key) {
+      const worded = renderWords(words, wording);
+      cached = { key, worded, cards: placeLinks(worded, links) };
     }
-  | { readonly kind: "seed"; readonly seed: number }
-  | { readonly kind: "round"; readonly round: number };
-
-/** The log's steps as a list sharing its tail, so a log kept per version (the board's undo cache) costs one step each. */
-export interface LogRecipe {
-  readonly step: LogStep;
-  readonly before: LogRecipe | null;
+    return cached;
+  };
+  const line = { ...fields } as LogLine;
+  Object.defineProperty(line, "text", { get: () => view().worded.text, enumerable: true });
+  if (links.length > 0) Object.defineProperty(line, "cards", { get: () => view().cards, enumerable: true });
+  return line;
 }
 
-/**
- * The wording a line is put in now: the app language, and for a language with its own card names whether their table
- * is in (`card-names.ts`), since a line worded before it arrived names cards in English.
- */
-export function wordingNow(): string {
-  const lang = artLanguageNow();
-  return lang === "en" ? lang : `${lang}:${cardNamesReady(lang) ? "names" : "no-names"}`;
-}
-
-/** `log`'s steps and one more; a log built by hand (no steps) stays without, since its lines can't be built again. */
-const withStep = (log: LogState, step: LogStep): { recipe?: LogRecipe } =>
-  log.recipe === undefined ? {} : { recipe: { step, before: log.recipe } };
-
-/** A resumed log counts beats from round `round` (a resumed game's first state arrives mid-round with no round event). */
-export function withRound(log: LogState, round: number): LogState {
-  log = rewordLog(log);
-  return { ...log, round, ...withStep(log, { kind: "round", round }) };
-}
-
-/**
- * The log worded again in the app's wording now, from the steps that built it, when its lines are in another: a
- * language switched mid-game, or the card names that arrived after its first lines (issue #1560). The same steps give
- * the same lines, ids and links, so only the words change. A log with no steps (built by hand) is returned as it is.
- */
-export function rewordLog(log: LogState): LogState {
-  const wording = wordingNow();
-  if (log.wording === wording || log.recipe === undefined) return log;
-  const steps: LogStep[] = [];
-  for (let at = log.recipe; at; at = at.before) steps.push(at.step);
-  let next = emptyLog();
-  for (const step of steps.reverse()) {
-    if (step.kind === "seed") next = withSeedLine(next, step.seed);
-    else if (step.kind === "round") next = withRound(next, step.round);
-    else next = appendEvents(next, step.events, step.state, step.perspectiveId, step.deps, step.limit, step.links);
+/** Where a line's links sit in its worded text; a name the wording no longer prints is left unlinked. */
+function placeLinks(worded: Worded, links: readonly LineLink[]): readonly LogCardMention[] {
+  const out: LogCardMention[] = [];
+  for (const link of links) {
+    const face = link.face ? { face: link.face } : {};
+    if ("index" in link) {
+      const at = worded.cards.find((card) => card.index === link.index);
+      if (at) out.push({ start: at.start, end: at.end, cardId: link.cardId, ...face });
+      continue;
+    }
+    let from = -1;
+    for (let n = 0; n <= link.nth; n++) {
+      from = worded.text.indexOf(link.name, from + 1);
+      if (from < 0) break;
+    }
+    if (from >= 0) out.push({ start: from, end: from + link.name.length, cardId: link.cardId, ...face });
   }
-  return next;
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The card names a line links, found in its English wording (`cardMentionsOf`, which reads the game as it stood) and
+ * kept as plain values: each by the card name piece it is, else by its text and which time the line prints it.
+ */
+function linksOf(words: string, state: GameState, events: readonly GameEvent[], at: number): readonly LineLink[] {
+  const english = renderWords(words, ENGLISH);
+  return cardMentionsOf(english.text, state, events, at).map((mention): LineLink => {
+    const face = mention.face ? { face: mention.face } : {};
+    const piece = english.cards.find((card) => card.start === mention.start && card.end === mention.end);
+    if (piece) return { cardId: mention.cardId, ...face, index: piece.index };
+    const name = english.text.slice(mention.start, mention.end);
+    let nth = 0;
+    for (
+      let from = english.text.indexOf(name);
+      from >= 0 && from < mention.start;
+      from = english.text.indexOf(name, from + 1)
+    ) {
+      nth++;
+    }
+    return { cardId: mention.cardId, ...face, name, nth };
+  });
 }
 
 /** What dealt an encounter card facedown (`encounterCardDealt`'s source, the engine's own word). */
@@ -225,14 +257,7 @@ export interface DealtBefore {
 export const keepsDealtBefore = (source: EncounterDealSource): boolean =>
   source !== "surge" && source !== "villainPhase" && source !== "hazard";
 
-export const emptyLog = (): LogState => ({
-  lines: [],
-  round: 0,
-  beat: 0,
-  nextId: 1,
-  recipe: null,
-  wording: wordingNow(),
-});
+export const emptyLog = (): LogState => ({ lines: [], round: 0, beat: 0, nextId: 1 });
 
 /** What a single event says, or null when it is engine bookkeeping. */
 interface Beat {
@@ -250,16 +275,12 @@ export const SEED_LINE_ID = "line-seed";
  */
 export function withSeedLine(log: LogState, seed: number): LogState {
   if (log.lines.length > 0) return log;
-  log = rewordLog(log);
-  const line: LogLine = {
-    id: SEED_LINE_ID,
-    ref: "SEED",
-    round: 0,
-    text: t("logLine.seed", { seed }),
-    tags: [],
-    voice: "scenario",
-  };
-  return { ...log, lines: [line], ...withStep(log, { kind: "seed", seed }) };
+  const line = wordedLine(
+    { id: SEED_LINE_ID, ref: "SEED", round: 0, tags: [], voice: "scenario" },
+    t("logLine.seed", { seed }),
+    [],
+  );
+  return { ...log, lines: [line] };
 }
 
 /**
@@ -278,15 +299,11 @@ export function appendEvents(
   /** Find the card names each line prints (`LogLine.cards`); off for a log no one clicks (the exported text). */
   links = true,
 ): LogState {
-  // Lines worded before a language switch or before the card names came in are worded again first, so one log never
-  // mixes two wordings.
-  log = rewordLog(log);
   let round = log.round;
   let beat = log.beat;
   let nextId = log.nextId;
-  const lines = [...log.lines];
-  /** The new lines whose card names are found once the loop is done: where each sits in `lines`, and its event. */
-  const linked: { index: number; at: number }[] = [];
+  /** The new lines, made once the loop is done: their fields, their words and the event each says. */
+  const fresh: { fields: LineFields; words: string; at: number }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
   // source clears the mark (encounter instance ids survive the deck reset), and a reveal uses it up.
@@ -332,36 +349,34 @@ export function appendEvents(
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
     beat += 1;
-    const text = settleSeatYou(described.text);
-    if (links) linked.push({ index: lines.length, at });
-    lines.push({
-      id: `line-${nextId++}`,
-      ref: `R${round}.${beat}`,
-      round,
-      text,
-      tags: described.tags ?? [],
-      voice: described.voice,
+    fresh.push({
+      fields: {
+        id: `line-${nextId++}`,
+        ref: `R${round}.${beat}`,
+        round,
+        tags: described.tags ?? [],
+        voice: described.voice,
+      },
+      words: described.text,
+      at,
     });
   }
 
-  // Card names are found only for the lines kept: a resumed game rebuilds its whole history here.
-  const kept = Math.max(0, lines.length - limit);
-  for (const { index, at } of linked) {
-    if (index < kept) continue;
-    const line = lines[index]!;
-    const cards = cardMentionsOf(line.text, state, events, at);
-    if (cards.length > 0) lines[index] = { ...line, cards };
-  }
+  // Only the lines kept are made, and their card names found: a resumed game folds its whole history here.
+  const dropped = Math.max(0, log.lines.length + fresh.length - limit);
+  const lines = log.lines.slice(Math.min(dropped, log.lines.length));
+  fresh.forEach((line, i) => {
+    if (log.lines.length + i < dropped) return;
+    lines.push(wordedLine(line.fields, line.words, links ? linksOf(line.words, state, events, line.at) : []));
+  });
 
   return {
-    lines: kept > 0 ? lines.slice(kept) : lines,
+    lines,
     round,
     beat,
     nextId,
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
-    ...withStep(log, { kind: "events", events, state, perspectiveId, deps, limit, links }),
-    wording: wordingNow(),
   };
 }
 
@@ -380,26 +395,7 @@ export function logLine(
   burst?: Burst,
 ): Beat | null {
   const beat = describe(event, state, perspectiveId, deps, redirected, faceNames, burst);
-  return beat ? { ...beat, text: settleSeatYou(beat.text) } : beat;
-}
-
-/** Marks the viewer's "You" while `describe` words a line, so it is never taken for a "You" in a card's name. */
-const SEAT_MARK = "\u{E000}";
-const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z\u00DF-\u00FF,;] )${SEAT_MARK}(\\p{Lu})`, "gu");
-
-/**
- * "Wrecker schemes against You." becomes "...against you.": the viewer's seat is named "You", which stays capital
- * only at the start of a sentence. A "You" after a lowercase word and a space is mid-sentence. Only the seat's own
- * "You" is touched: "You revealed "I Have You Now!"." keeps the card's printed name, which the name's link is found by
- * (`log-card-mentions.ts`).
- */
-function settleSeatYou(text: string): string {
-  const settled = text
-    .replaceAll(MID_SENTENCE_SEAT_YOU, (_, first: string) => first.toLowerCase())
-    .replaceAll(SEAT_MARK, "");
-  // A translation puts a lower-case word ("una carta", "ninguna carta") wherever its sentence needs it, so only the
-  // line's first letter is raised. English lines keep the capitals their builders give them.
-  return artLanguageNow() === "en" ? settled : cap(settled);
+  return beat ? { ...beat, text: renderWords(beat.text, wordingNow()).text } : beat;
 }
 
 /** A beat's text with its status tags written as words, for a surface that draws no chips (the rail, the recap). */
@@ -418,17 +414,15 @@ export function plainLogLine(line: LogLine): LogLine {
   return { ...line, text: `${line.text} ${statusWords(line.tags)}.`, tags: [] };
 }
 
-/** "stunned and tough", for a surface that draws no chips. */
+/** "stunned and tough" ("el estado Aturdido", "los estados Aturdido y Duro"), for a surface that draws no chips. */
 const statusWords = (tags: readonly LogTag[]): string =>
-  joinAnd(tags.map((tag) => t(`logLine.statusWord.${tag.status}`)));
-
-/**
- * "stunned and tough": English joins every item with "and", as the log always has; another language lists them its own
- * way (`listAnd`: Spanish "A, B y C", "e" before an i-sound).
- */
-function joinAnd(words: readonly string[]): string {
-  return artLanguageNow() === "en" ? words.join(t("logLine.and")) : listAnd(words);
-}
+  renderWords(
+    tPlural("logLine.statusWords", tags.length, {
+      names: listWord(tags.map((tag) => t(`logLine.statusWord.${tag.status}`))),
+    }),
+    wordingNow(),
+    false,
+  ).text;
 
 /** True when an ability's effects hold a play the player must make (`playFromHand.mustPay`, owner rulings 62B and 63B). */
 const mustPlayCardIn = (definition: unknown): boolean =>
@@ -547,10 +541,10 @@ function describe(
     shownName(state, id);
   const host = (id: InstanceId): string => faceUp(state, id);
   const foe = (id: InstanceId | undefined): string =>
-    foeWord(id ? cardOf(state, id) : undefined, { lower: true, lang: artLanguageNow() });
+    perLanguage((lang) => foeWord(id ? cardOf(state, id) : undefined, { lower: true, lang }));
   /** A seat as the object of a phrase: "for you", "para ti". */
   const whom = (id: PlayerId): string =>
-    id === viewer && artLanguageNow() !== "en" ? t("logLine.youObject") : who(id);
+    id === viewer ? perLanguage((lang) => (lang === "en" ? who(id) : t("logLine.youObject"))) : who(id);
 
   switch (event.type) {
     case "roundStarted":
@@ -776,7 +770,7 @@ function describe(
       return { text: t("logLine.villainSetAside", { card: card(event.instanceId) }), voice: "villain" };
     case "villainReplaced": {
       const foeOf = (id: typeof event.fromCardId): string =>
-        foeWord(getCard(state, id), { lower: true, lang: artLanguageNow() });
+        perLanguage((lang) => foeWord(getCard(state, id), { lower: true, lang }));
       const from = printedName(state, event.fromCardId);
       const to = printedName(state, event.toCardId);
       if (event.reason === "swap") {
@@ -1020,7 +1014,7 @@ function describe(
         text: t("logLine.tokensDiscarded", {
           card: card(event.instanceId),
           what:
-            joinAnd(
+            listWord(
               [
                 event.damage > 0 ? t("logLine.tokens.damage", { amount: event.damage }) : null,
                 event.threat > 0 ? t("logLine.tokens.threat", { amount: event.threat }) : null,
@@ -1164,7 +1158,12 @@ function describe(
       };
     // #431: an interrupt or response that answered what happened but could not be used says why nothing was asked.
     case "abilityNotOffered": {
-      const why = unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps);
+      // The helper translates as it goes, so its words are kept for every language the line may be shown in.
+      const why = perLanguage((lang) =>
+        inLanguage(lang, () =>
+          unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps),
+        ),
+      );
       return {
         text: t("logLine.notOffered", {
           card: card(event.instanceId),
@@ -1179,8 +1178,9 @@ function describe(
     // may be gone by now: Taunting Presence leaves with its defeated host). Any other choice that found nothing stays
     // unworded.
     case "choiceFoundNothing": {
-      const why = event.blocked ? threatBlockedClause(state, event.blocked) : null;
-      if (!why) return null;
+      const blocked = event.blocked;
+      if (!blocked || !threatBlockedClause(state, blocked)) return null;
+      const why = perLanguage((lang) => inLanguage(lang, () => threatBlockedClause(state, blocked) ?? ""));
       // The ability whose choice it was: the last one to start resolving before it in this burst. A When Defeated's
       // villain has left play by now (the Sinister Six set themselves aside), so it is named by its printed name.
       const resolving = burst ? resolvingAbilityBefore(burst) : null;
@@ -1251,10 +1251,11 @@ function describe(
         : typeWord(state, event.instanceId);
       const matchedType = typeWord(state, event.matchedInstanceId);
       const inPlay =
-        blockedType === matchedType && blocked === card(event.matchedInstanceId)
+        englishOf(blockedType) === englishOf(matchedType) &&
+        englishOf(blocked) === englishOf(card(event.matchedInstanceId))
           ? t("logLine.unique.another")
           : t("logLine.unique.inPlay", { type: matchedType, card: card(event.matchedInstanceId) });
-      const subject = t(/^the /i.test(blocked) ? "logLine.unique.subjectThe" : "logLine.unique.subject", {
+      const subject = t(/^the /i.test(englishOf(blocked)) ? "logLine.unique.subjectThe" : "logLine.unique.subject", {
         card: blocked,
         type: blockedType,
       });
@@ -1806,12 +1807,7 @@ function describe(
         const option = options.find((o) => o.optionId === id);
         return option ? optionLabelOf(state, option) : id;
       });
-      const named =
-        chosen.length === 0
-          ? t("logLine.nothing")
-          : artLanguageNow() === "en"
-            ? chosen.join(chosen.length === 2 ? t("logLine.and") : ", ")
-            : listAnd(chosen);
+      const named = chosen.length === 0 ? t("logLine.nothing") : listWord(chosen, "andOrComma");
       return { text: say(event.playerId, "logLine.enemyChose", { named }), voice: "scenario" };
     }
     case "firstPlayerChanged":
@@ -1952,7 +1948,7 @@ function describe(
       const blanked = blankedBy(burst, state, event.instanceId);
       const forWhom = blanked.forPlayers
         ? t("logLine.blanked.for", {
-            players: joinAnd(blanked.forPlayers.map((id) => seatOf(state, id, playerName(state, id)))),
+            players: listWord(blanked.forPlayers.map((id) => seatOf(state, id, playerName(state, id)))),
           })
         : "";
       const blankedNote =
@@ -1976,7 +1972,9 @@ function describe(
     // Double-sided cards whose other side nobody may read until each flips (Hypnotic Gaze). Only the front's name is
     // told: the event names the instances, and they all share one front.
     case "reversesHidden": {
-      const names = [...new Set(event.instanceIds.map((id) => card(id)))];
+      // One name per printed name, however many cards share it.
+      const all = event.instanceIds.map((id) => card(id));
+      const names = all.filter((name, at) => all.findIndex((other) => englishOf(other) === englishOf(name)) === at);
       return { text: t("logLine.reversesHidden", { names: names.join(", ") }), voice: "scenario" };
     }
     // The pod's shared record (docs/phase7-wave9.md section 3.66; God of Lies): Loki's hit points and Worlds Collide's
@@ -2212,10 +2210,9 @@ function describe(
     case "villainRowSet":
       return {
         text: t("logLine.villainRow", {
-          foes: foeWord(event.order[0] ? cardOf(state, event.order[0]) : undefined, {
-            plural: true,
-            lang: artLanguageNow(),
-          }),
+          foes: perLanguage((lang) =>
+            foeWord(event.order[0] ? cardOf(state, event.order[0]) : undefined, { plural: true, lang }),
+          ),
           names: event.order.map((id) => card(id)).join(", "),
         }),
         voice: "scenario",
@@ -2667,7 +2664,16 @@ function describe(
     // nobody thinks an option was skipped by mistake (#412). One with every option offered is the answer, not a line.
     case "optionChosen": {
       if (!event.onlyOption || !event.unavailable) return null;
-      const why = unavailableOptionLines(state, event.unavailable, deps).map((line) => `${line}.`);
+      const unavailable = event.unavailable;
+      const why = [
+        perLanguage((lang) =>
+          inLanguage(lang, () =>
+            unavailableOptionLines(state, unavailable, deps)
+              .map((line) => `${line}.`)
+              .join(" "),
+          ),
+        ),
+      ];
       // With more than one player, say whose choice it was: in "each player chooses" one player's line follows another's
       // (Under Attack 01151), and an unnamed "Only option left" read as the first player's pick being forced on them.
       const chooser = event.unavailable.chooserId;
@@ -2703,7 +2709,7 @@ function plainRuleText(text: string): string {
 /** A card's type as a word for a log sentence: "minion", "villain", "side scheme". */
 function typeWord(state: GameState, id: InstanceId): string {
   const card = cardOf(state, id);
-  if (card?.type === "villain") return foeWord(card, { lower: true, lang: artLanguageNow() });
+  if (card?.type === "villain") return perLanguage((lang) => foeWord(card, { lower: true, lang }));
   const type = card?.type ?? "card";
   return wordFor("logLine.type.", type, type.replace(/_/g, " "));
 }

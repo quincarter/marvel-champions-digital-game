@@ -20,6 +20,8 @@ export const LOG_LINES_EN = {
   "logLine.and": " and ",
   "logLine.paren": " ({text})",
   "logLine.prefixed": "{source}: {text}",
+  "logLine.statusWords_one": "{names}",
+  "logLine.statusWords_other": "{names}",
   "logLine.statusWord.stunned": "stunned",
   "logLine.statusWord.confused": "confused",
   "logLine.statusWord.tough": "tough",

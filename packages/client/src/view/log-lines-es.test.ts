@@ -15,7 +15,7 @@ import { placeholdersOf } from "../i18n/translate.js";
 import { SessionStore } from "../store/session-store.js";
 import { loadCardNames, resetCardNamesForTest } from "./card-names.js";
 import { cardMentionsOf } from "./log-card-mentions.js";
-import { appendEvents, logLine, plainLogLine, rewordLog, withRound, withSeedLine, emptyLog } from "./log-lines.js";
+import { appendEvents, logLine, plainLogLine, withSeedLine, emptyLog } from "./log-lines.js";
 import { playerName } from "./names.js";
 
 let state: GameState;
@@ -120,7 +120,7 @@ describe("the game log in Spanish", () => {
       viewer,
       POOL_DEPS,
     )!;
-    expect(beat.text.endsWith(" recibe el estado")).toBe(true);
+    expect(beat.text.endsWith(" recibe")).toBe(true);
     const plain = plainLogLine({ id: "x", ref: "R1.1", round: 1, text: beat.text, tags: beat.tags!, voice: "player" });
     expect(plain.text.endsWith(" recibe el estado Aturdido.")).toBe(true);
     const two = plainLogLine({
@@ -135,7 +135,7 @@ describe("the game log in Spanish", () => {
       ],
       voice: "player",
     });
-    expect(two.text.endsWith(" recibe el estado Aturdido, Confundido y Duro.")).toBe(true);
+    expect(two.text.endsWith(" recibe los estados Aturdido, Confundido y Duro.")).toBe(true);
   });
 
   test("words the review's lines with the guide's terms and lower-case fragments mid-sentence", () => {
@@ -219,13 +219,13 @@ afterAll(() => {
   useEnglish();
 });
 
-describe("a log worded again (review of #1573)", () => {
+describe("a log worded when it is read (review of #1573)", () => {
   const attack = (): GameEvent =>
     ({ type: "enemyActivated", enemyInstanceId: rhino, playerId: viewer, activation: "attack" }) as GameEvent;
   const build = () =>
     appendEvents(
       appendEvents(
-        withRound(withSeedLine(emptyLog(), 7), 2),
+        withSeedLine(emptyLog(), 7),
         [{ type: "roundStarted", round: 2 } as GameEvent],
         state,
         viewer,
@@ -239,42 +239,45 @@ describe("a log worded again (review of #1573)", () => {
 
   test("names the cards of lines written before the Spanish names arrived, once they are in", async () => {
     useSpanish();
-    const early = build();
-    expect(early.lines.at(-1)!.text).toBe(`${cardOf(state, rhino)!.name} te ataca.`);
+    const log = build();
+    const last = log.lines.at(-1)!;
+    expect(last.text).toBe(`${cardOf(state, rhino)!.name} te ataca.`);
     await loadNames();
-    const later = appendEvents(
-      early,
-      [{ type: "turnStarted", playerId: viewer } as GameEvent],
-      state,
-      viewer,
-      POOL_DEPS,
-    );
-    expect(later.lines.slice(1).map((l) => l.text)).toEqual([
-      "Empieza la ronda 2.",
-      "Rinoceronte te ataca.",
-      "Es tu turno.",
-    ]);
-    expect(later.lines[2]!.cards?.map((m) => later.lines[2]!.text.slice(m.start, m.end))).toEqual(["Rinoceronte"]);
-    // The same ids and references: only the words change.
-    expect(later.lines.slice(0, 3).map((l) => [l.id, l.ref])).toEqual(early.lines.map((l) => [l.id, l.ref]));
+    // The same line objects, read again: no rebuild.
+    expect(log.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
+    expect(last.cards?.map((m) => last.text.slice(m.start, m.end))).toEqual(["Rinoceronte"]);
   });
 
-  test("words the whole log in the new language after a switch, and back", async () => {
-    const english = build();
-    const englishTexts = english.lines.map((l) => l.text);
+  test("reads in the new language after a switch, and back, with the same ids and links", async () => {
+    const log = build();
+    const englishTexts = log.lines.map((l) => l.text);
+    const last = log.lines.at(-1)!;
     expect(englishTexts.at(-1)).toBe(`${cardOf(state, rhino)!.name} attacks you.`);
+    expect(last.cards?.map((m) => last.text.slice(m.start, m.end))).toEqual([cardOf(state, rhino)!.name]);
     useSpanish();
     await loadNames();
-    const spanish = rewordLog(english);
-    expect(spanish.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
-    expect(spanish.lines.map((l) => l.id)).toEqual(english.lines.map((l) => l.id));
-    expect(spanish.round).toBe(2);
+    expect(log.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
     useEnglish();
-    expect(rewordLog(spanish).lines.map((l) => l.text)).toEqual(englishTexts);
+    expect(log.lines.map((l) => l.text)).toEqual(englishTexts);
   });
 
-  test("leaves a log already in the app's wording as it is", () => {
-    const log = build();
-    expect(rewordLog(log)).toBe(log);
+  test("a 2,000-command game's log keeps plain words, never a game state", () => {
+    let log = withSeedLine(emptyLog(), 7);
+    for (let round = 1; round <= 2000; round++) {
+      log = appendEvents(log, [{ type: "roundStarted", round } as GameEvent, attack()], state, viewer, POOL_DEPS);
+    }
+    expect(log.lines.length).toBe(400);
+    // Every value a line holds is plain data: no object of the game (a state, an instance, a card) is reachable.
+    const json = JSON.stringify(log);
+    expect(json.length).toBeLessThan(200_000);
+    const seen = new Set<unknown>();
+    const plain = (value: unknown): boolean => {
+      if (value === null || typeof value !== "object") return true;
+      if (seen.has(value)) return true;
+      seen.add(value);
+      if (value === state || "instances" in value || "players" in value) return false;
+      return Object.values(value).every(plain);
+    };
+    expect(plain(log)).toBe(true);
   });
 });

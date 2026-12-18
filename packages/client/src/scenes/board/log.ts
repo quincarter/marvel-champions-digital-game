@@ -32,6 +32,7 @@ import type { Rect } from "../../view/layout.js";
 import type { ShortcutId } from "../../view/input-shortcuts.js";
 import type { LogType } from "../../view/log-dock.js";
 import type { LogLine, LogState } from "../../view/log-lines.js";
+import { wordingKey, wordingNow } from "../../view/log-words.js";
 import type { FocusRing } from "../focus-route.js";
 
 const HEADER_HEIGHT = 50;
@@ -124,6 +125,8 @@ export class LogPanel {
   #onClose: () => void = () => undefined;
   /** What the words and the close button were last set to, so a draw that changes nothing renders nothing. */
   #wordsKey = "";
+  /** The wording the panel's lines were last handed over in. */
+  #linesWording = "";
   #closeKey = "";
 
   constructor(redraw: () => void, config: LogPanelConfig = {}) {
@@ -279,7 +282,13 @@ export class LogPanel {
       this.#closeKey = closeKey;
       element.closeGlyph = closeGlyph;
     }
-    if (!sameLines(element.lines as readonly LogLine[], log.lines)) element.lines = log.lines;
+    // A line is worded as it is read (`view/log-words.ts`): the same lines read in a new language, or with card names
+    // that came in since, are handed over again so the panel words them afresh.
+    const wording = wordingKey(wordingNow());
+    if (wording !== this.#linesWording) {
+      this.#linesWording = wording;
+      element.lines = [...log.lines];
+    } else if (!sameLines(element.lines as readonly LogLine[], log.lines)) element.lines = log.lines;
   }
 
   /** The panel's DOM, made once per visit of the scene (its region goes with the scene). */
@@ -327,5 +336,6 @@ export class LogPanel {
     this.#rect = null;
     this.#wordsKey = "";
     this.#closeKey = "";
+    this.#linesWording = "";
   }
 }
