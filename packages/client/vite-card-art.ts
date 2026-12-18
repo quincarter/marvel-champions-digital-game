@@ -130,7 +130,7 @@ async function readArt(
  * external, so Node would be handed `.ts` source it cannot link. The runner
  * resolves it exactly as the app does — and the dev server never pays for it.
  */
-async function poolArtPaths(): Promise<{ readonly cardCount: number; readonly paths: readonly string[] }> {
+async function bundledArtModule(): Promise<typeof import("./src/art/bundled-art.js")> {
   const entry = path.resolve(import.meta.dirname, "src/art/bundled-art.ts");
   const { module } = await runnerImport<typeof import("./src/art/bundled-art.js")>(entry, {
     root: import.meta.dirname,
@@ -138,7 +138,15 @@ async function poolArtPaths(): Promise<{ readonly cardCount: number; readonly pa
     configFile: false,
     logLevel: "silent",
   });
-  return module.poolArtPaths();
+  return module;
+}
+
+async function poolArtPaths(): Promise<{ readonly cardCount: number; readonly paths: readonly string[] }> {
+  return (await bundledArtModule()).poolArtPaths();
+}
+
+async function alwaysArtPaths(): Promise<readonly string[]> {
+  return (await bundledArtModule()).alwaysBundledArtPaths();
 }
 
 /**
@@ -247,7 +255,12 @@ async function copyArt(outDir: string, log: (message: string) => void, warn: (me
   const carried = carriedLanguagesOf(lang);
   const target = path.join(outDir, CARD_ART_ROUTE);
   if (mode === "none") {
-    log("card art: skipped (MC_CARD_ART=none) — every card will draw its generated frame");
+    // The backs and stand-ins still go in: a pile, a hidden card and the loading screen draw them from the first launch.
+    const always = await alwaysArtPaths();
+    const { missing } = await copyPool(lang, artRoots(lang), always, target, 0, log);
+    if (missing.length > 0)
+      warn(`card art: ${missing.length} card back or stand-in scan(s) missing: ${missing.join(", ")}`);
+    log("card art: only the card backs and stand-ins (MC_CARD_ART=none); every card face draws its generated frame");
     return;
   }
   const roots = artRoots(lang);

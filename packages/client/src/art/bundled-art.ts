@@ -29,3 +29,11 @@ export function bundledArtPaths(cards: readonly AnyCard[]): readonly string[] {
 export function poolArtPaths(): { readonly cardCount: number; readonly paths: readonly string[] } {
   return { cardCount: POOL_CARDS.length, paths: bundledArtPaths(POOL_CARDS) };
 }
+
+/**
+ * The pictures every build carries, even one that ships no card pictures (`MC_CARD_ART=none`, #1486): the three card
+ * backs and the stand-ins. A hidden card, a deck pile and the loading screen draw them before (or without) a download.
+ */
+export function alwaysBundledArtPaths(): readonly string[] {
+  return [...new Set([...Object.values(CARD_BACKS), ...STAND_IN_ART].map(artPathOf))].sort();
+}

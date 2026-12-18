@@ -3,7 +3,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { POOL_CARDS as POOL_CARDS_FROM_POOL } from "../content/pool.js";
 import { CARD_BACKS, STAND_IN_ART, artFor, artPathOf, type CardFace } from "./art-source.js";
 import { PROMO_ART } from "./promo-art.js";
-import { bundledArtPaths } from "./bundled-art.js";
+import { alwaysBundledArtPaths, bundledArtPaths } from "./bundled-art.js";
 
 /**
  * What is actually in `assets/card-art/`, as paths relative to it. A lazy glob:
@@ -79,5 +79,12 @@ describe("bundledArtPaths", () => {
     const missing = bundledArtPaths(POOL_CARDS).filter((relative) => !ON_DISK.has(relative));
     const unexpected = missing.filter((relative) => !KNOWN_MISSING.includes(relative));
     expect(unexpected).toEqual([]);
+  });
+
+  test("a build with no card pictures still carries the three card backs and every stand-in, and nothing else", () => {
+    const always = alwaysBundledArtPaths();
+    expect(always).toEqual(expect.arrayContaining([...Object.values(CARD_BACKS), ...STAND_IN_ART].map(artPathOf)));
+    expect(always).toHaveLength(3 + STAND_IN_ART.length);
+    expect(always.every((p) => bundledArtPaths(POOL_CARDS).includes(p))).toBe(true);
   });
 });
