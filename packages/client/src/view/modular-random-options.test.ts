@@ -195,6 +195,27 @@ describe("Nemesis sets as modular sets", () => {
     expect(nemesisModularCandidatesFor(taskmaster, CARDS_BY_ID, ALL_OPEN, [])).not.toContain("black_widow_nemesis");
   });
 
+  test("every set Random may draw is one the card builder takes and deals, in every wave (no drift)", () => {
+    const players = [{ starterDeckId: "core-spider-man-justice" }];
+    const candidates = nemesisModularCandidatesFor(scenarioOf("rhino"), CARDS_BY_ID, ALL_OPEN, [SPIDER_MAN]);
+    // Wave 11's (Fear No Evil's heroes) are among them, as the pool lists them.
+    expect(candidates).toEqual(expect.arrayContaining(["daredevil_nemesis", "luke_cage_nemesis"]));
+    const refused = candidates.flatMap((id) => {
+      try {
+        buildScenario("rhino", {
+          seed: 1,
+          players,
+          modularSetIds: [],
+          nemesisModularSetIds: [id],
+        });
+        return [];
+      } catch (error) {
+        return [`${id}: ${(error as Error).message}`];
+      }
+    });
+    expect(refused).toEqual([]);
+  });
+
   test("only the nemesis sets of open packs", () => {
     const coreOnly = { isCycleOpen: (id: string) => id === "core" };
     const open = nemesisModularCandidatesFor(scenarioOf("rhino"), CARDS_BY_ID, coreOnly, []);

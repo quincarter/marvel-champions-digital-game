@@ -8,7 +8,10 @@
  * it aside), never one whose nemesis is the scenario's own villain, never a custom pack's, and none at a scenario whose
  * modular sets are not a plain count (a pool, set-aside sets, a Civil War side or range) or a custom pack's scenario.
  */
-import { UNSCRIPTED_ENCOUNTER_SET_IDS } from "@mc/cards";
+import { PLAYABLE_NEMESIS_SETS } from "@mc/cards";
+
+/** The nemesis sets the card builder takes as modular sets: Random offers no other, so the two never drift apart. */
+const BUILDABLE_NEMESIS_SET_IDS: ReadonlySet<string> = new Set(PLAYABLE_NEMESIS_SETS.map((set) => set.id as string));
 import type { AnyCard, EncounterSet, Scenario } from "@mc/content";
 import { currentEncounterSets, isPackEncounterSet, isPackScenario } from "../content/pool.js";
 import { houseModularAllowed } from "./house-modular-sets.js";
@@ -135,7 +138,7 @@ export function nemesisModularCandidatesFor(
         set.nemesisOfIdentityId !== undefined &&
         !seated.has(heroOf(set.nemesisOfIdentityId as string)) &&
         !own.has(set.id as string) &&
-        !UNSCRIPTED_ENCOUNTER_SET_IDS.has(set.id as string) &&
+        BUILDABLE_NEMESIS_SET_IDS.has(set.id as string) &&
         !isPackEncounterSet(set.id as string) &&
         setIsUnlocked(set, scope),
     )

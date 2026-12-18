@@ -38,6 +38,7 @@ import {
   WAVE11_STARTER_DECKS,
   autoIncludedSetsOf,
   type AnyCard,
+  type EncounterSet,
   type Scenario,
   type StarterDeck,
 } from "@mc/content";
@@ -70,7 +71,7 @@ import { wave9Scenario } from "../wave9/setup.js";
 import { WAVE10_ABILITIES } from "../wave10/index.js";
 import { wave10Scenario } from "../wave10/setup.js";
 import { WAVE11_ABILITIES } from "../wave11/index.js";
-import { wave11Scenario, type Wave11ScenarioOptions } from "../wave11/setup.js";
+import { WAVE11_GAME_ENCOUNTER_SETS, wave11Scenario, type Wave11ScenarioOptions } from "../wave11/setup.js";
 import { checkPlayableDifficultySets, scenarioGameSetIds, skirmishOffer } from "./scenario-options.js";
 import { UNSCRIPTED_ENCOUNTER_SET_IDS } from "./unscripted.js";
 import {
@@ -403,6 +404,15 @@ function withHouseModularSets(
 }
 
 /**
+ * Every hero's nemesis set a game can take as a modular set under the house option (#1559): the playable pool's and
+ * wave 11's (not joined to `PLAYABLE_ENCOUNTER_SETS` yet), minus the unscripted ones. The app offers only these, so what
+ * Random may draw and what the builder takes are one list.
+ */
+export const PLAYABLE_NEMESIS_SETS: readonly EncounterSet[] = WAVE11_GAME_ENCOUNTER_SETS.filter(
+  (set) => set.nemesisOfIdentityId !== undefined && !UNSCRIPTED_ENCOUNTER_SET_IDS.has(set.id),
+);
+
+/**
  * The "Nemesis sets as modular sets" house option (#1559; `HouseModularOptions.nemesisModularSetIds`): each set is a
  * hero's nemesis set (`EncounterSet.nemesisOfIdentityId`) of a hero not seated, built as a counted modular set is. Only
  * at a scenario that shuffles in a fixed number of modular sets (no pool, no side, no 3-or-4 range).
@@ -427,9 +437,8 @@ function withNemesisModularSets(
   const seated = new Set(built.players.map((player) => player.identityCardId as string));
   const dealt = new Set<string>([...scenario.encounterSetIds, ...added]);
   for (const id of nemesis) {
-    const set = PLAYABLE_ENCOUNTER_SETS.find((candidate) => candidate.id === id);
-    if (!set?.nemesisOfIdentityId) throw new Error(`${scenarioId}: ${id} is not a nemesis set`);
-    if (UNSCRIPTED_ENCOUNTER_SET_IDS.has(id)) throw new Error(`${scenarioId}: ${id} is not playable yet`);
+    const set = PLAYABLE_NEMESIS_SETS.find((candidate) => candidate.id === id);
+    if (!set) throw new Error(`${scenarioId}: ${id} is not a playable nemesis set`);
     if (seated.has(set.nemesisOfIdentityId as string))
       throw new Error(`${scenarioId}: ${id} belongs to a hero at the table`);
     if (dealt.has(id)) throw new Error(`${scenarioId}: ${id} is already in the game`);

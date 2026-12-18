@@ -153,7 +153,13 @@ export type {
   VillainChoice,
   VillainChoiceOffer,
 } from "./playable/scenario-options.js";
-export { PLAYABLE_ABILITIES, PLAYABLE_DEPS, playableScenario, playableStarterDeckSetup } from "./playable/index.js";
+export {
+  PLAYABLE_ABILITIES,
+  PLAYABLE_DEPS,
+  PLAYABLE_NEMESIS_SETS,
+  playableScenario,
+  playableStarterDeckSetup,
+} from "./playable/index.js";
 export { randomCivilWarScenario } from "./playable/random-civil-war.js";
 export type { RandomCivilWarOptions, RandomCivilWarScenario } from "./playable/random-civil-war.js";
 export type { PlayableScenarioOptions } from "./playable/index.js";
