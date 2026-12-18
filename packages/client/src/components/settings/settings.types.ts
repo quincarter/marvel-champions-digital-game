@@ -86,7 +86,15 @@ export interface SettingsMediaProgressInput {
   readonly cancelLabel: string;
 }
 
-/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:cancel`. */
+/** "Run first launch again": the button, a line saying what it does, and, while it cannot be pressed, why. */
+export interface SettingsMediaRestartInput {
+  readonly label: string;
+  readonly detail: string;
+  readonly disabled: boolean;
+  readonly reason: string;
+}
+
+/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:restart`, `media:cancel`. */
 export interface SettingsMediaInput {
   readonly title: string;
   readonly detail: string;
@@ -96,6 +104,8 @@ export interface SettingsMediaInput {
   readonly free: string;
   /** A notice (a failed download, cards missing for the language), or "". */
   readonly notice: string;
+  /** The first-launch flow again, where Settings can open it; absent elsewhere. */
+  readonly restart?: SettingsMediaRestartInput | null;
 }
 
 /** The Resolution row: a dropdown field showing the pick, Apply, and the open list. */

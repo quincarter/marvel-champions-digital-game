@@ -4,6 +4,7 @@ import {
   type SettingsEventDetail,
   type SettingsMediaInput,
   type SettingsMediaPartInput,
+  type SettingsMediaRestartInput,
 } from "../settings.types.js";
 import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
 
@@ -12,11 +13,11 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  * The Downloaded media row of the installed app (#1486): a heading and detail, one line per part (the cards of the card
  * language, the English cards beside another language, the music) with whether it is installed, its size and a Download or
  * Remove button (a button that cannot be pressed now says why under the part), the download under way with a bar and
- * Cancel, the free space, and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove` and `row:media:cancel`.
+ * Cancel, the free space, and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove`, `row:media:restart` and `row:media:cancel`.
  *
  * @element mc-settings-media
  * @prop input - `SettingsMediaInput`.
- * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`, `media:<part>:remove` and `media:cancel`.
+ * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`, `media:<part>:remove`, `media:restart` and `media:cancel`.
  */
 export class McSettingsMedia extends LitElement {
   static override styles = [McSettingsMediaStyles];
@@ -94,6 +95,24 @@ export class McSettingsMedia extends LitElement {
     </div>`;
   }
 
+  #restart(restart: SettingsMediaRestartInput) {
+    return html`<div class="part restart" data-part="restart">
+      <div class="text">
+        <span class="sub">${restart.detail}</span>
+        ${restart.disabled && restart.reason ? html`<span class="reason">${restart.reason}</span>` : nothing}
+      </div>
+      <div class="buttons">
+        <mc-hint-button
+          kind="secondary"
+          data-stop="row:media:restart"
+          .label=${restart.label}
+          ?disabled=${restart.disabled}
+          @mc-press=${this.#press("media:restart")}
+        ></mc-hint-button>
+      </div>
+    </div>`;
+  }
+
   override render() {
     const input = this.input;
     if (!input) return nothing;
@@ -130,6 +149,7 @@ export class McSettingsMedia extends LitElement {
             </div>`
           : nothing
       }
-      ${input.free ? html`<span class="free">${input.free}</span>` : nothing}`;
+      ${input.free ? html`<span class="free">${input.free}</span>` : nothing}
+      ${input.restart ? this.#restart(input.restart) : nothing}`;
   }
 }

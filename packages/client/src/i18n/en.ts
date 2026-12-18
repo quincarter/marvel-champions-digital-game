@@ -5348,4 +5348,8 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.restart": "Run first launch again",
+  "media.settings.restartDetail":
+    "Choose your language and what to download, as on first launch. Nothing you have is removed.",
+  "media.settings.restartBusy": "Wait for the download to finish, or cancel it first.",
 } as const;

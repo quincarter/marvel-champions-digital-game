@@ -83,6 +83,22 @@ describe("mc-settings-media", () => {
     expect(el.shadowRoot!.querySelector("[data-stop='row:media:cards:wifi']")).toBeNull();
   });
 
+  it("draws Run first launch again only when offered, says why it is off, and presses it", async () => {
+    expect((await mount(INPUT)).shadowRoot!.querySelector("[data-stop='row:media:restart']")).toBeNull();
+    const restart = { label: "Run first launch again", detail: "As on first launch.", disabled: false, reason: "" };
+    const el = await mount({ ...INPUT, restart });
+    const heard: SettingsEventDetail[] = [];
+    el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
+    el.shadowRoot!.querySelector("[data-stop='row:media:restart']")!.dispatchEvent(
+      new CustomEvent("mc-press", { bubbles: true }),
+    );
+    expect(heard).toEqual([{ type: "press", key: "media:restart" }]);
+    const off = await mount({ ...INPUT, restart: { ...restart, disabled: true, reason: "Wait." } });
+    const root = off.shadowRoot!;
+    expect(root.querySelector("[data-stop='row:media:restart']")!.hasAttribute("disabled")).toBe(true);
+    expect(root.querySelector("[data-part=restart] .reason")!.textContent).toBe("Wait.");
+  });
+
   it("draws a running download with its bar and Cancel", async () => {
     const el = await mount({
       ...INPUT,

@@ -43,10 +43,10 @@ function fakeStore(over: {
   return { store: store as never, calls };
 }
 
-function rowOf(over: Parameters<typeof fakeStore>[0]) {
+function rowOf(over: Parameters<typeof fakeStore>[0], doors?: unknown) {
   const { store, calls } = fakeStore(over);
   const items = new Map<string, SettingsItem>();
-  mediaRow({ redraw: vi.fn() } as never, items as never, store);
+  mediaRow({ redraw: vi.fn(), doors } as never, items as never, store);
   const item = items.get("media")!;
   if (item.row.kind !== "media") throw new Error("not a media row");
   return { item, media: item.row.media, calls };
@@ -114,6 +114,29 @@ describe("the Settings media row", () => {
     expect(media.parts.find((p) => p.id === "music")?.waitWifi?.disabled).toBe(false);
     item.press!["media:music:wifi"]!();
     expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: true }]);
+  });
+
+  it("offers Run first launch again only from Title, and a press rewinds the record and opens the flow", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    expect(rowOf({}).media.restart).toBeNull();
+    expect(rowOf({}, { canOpenMediaSetup: () => false, openMediaSetup: vi.fn() }).media.restart).toBeNull();
+    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    const { item, media } = rowOf({}, doors);
+    expect(media.restart).toMatchObject({ label: "Run first launch again", disabled: false });
+    item.press!["media:restart"]!();
+    expect(readMediaSetup()).toMatchObject({ finished: false, parts: [], whySeen: false });
+    expect(doors.openMediaSetup).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds Run first launch again while a download runs", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true }));
+    const doors = { canOpenMediaSetup: () => true, openMediaSetup: vi.fn() };
+    const { item, media } = rowOf({ running: true, summary: { finished: false, fraction: 0.5 } }, doors);
+    expect(media.restart).toMatchObject({ disabled: true });
+    expect(media.restart?.reason).not.toBe("");
+    item.press!["media:restart"]!();
+    expect(doors.openMediaSetup).not.toHaveBeenCalled();
+    expect(readMediaSetup().finished).toBe(true);
   });
 
   it("shows the bar and Cancel while it runs, and Cancel presses the store", () => {

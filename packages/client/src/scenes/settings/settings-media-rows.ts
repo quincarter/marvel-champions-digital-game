@@ -21,6 +21,7 @@ import {
   minutesLeft,
   missingCardPacks,
   percentLabel,
+  restartMediaSetup,
   speedLabel,
 } from "../../view/media-setup-model.js";
 import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
@@ -107,6 +108,15 @@ export function mediaRow(
     };
   });
   press["media:cancel"] = () => void store.cancel();
+  // The first-launch flow again, from Title's Settings only; it waits for a running download (the flow's own download would queue behind it).
+  const restartOpen = host.doors?.canOpenMediaSetup() === true;
+  if (restartOpen) {
+    press["media:restart"] = () => {
+      if (store.running.get() || store.removing.get()) return;
+      restartMediaSetup();
+      host.doors.openMediaSetup();
+    };
+  }
 
   const speed = store.speed.get();
   const secs = store.secondsLeft.get();
@@ -143,6 +153,14 @@ export function mediaRow(
       : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
+    restart: restartOpen
+      ? {
+          label: t("media.settings.restart"),
+          detail: t("media.settings.restartDetail"),
+          disabled: busy,
+          reason: busy ? t("media.settings.restartBusy") : "",
+        }
+      : null,
   };
   items.set("media", {
     title: t("media.settings.title"),

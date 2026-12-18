@@ -150,6 +150,30 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
 }
 
 /**
+ * Settings' "Run first launch again": rewrites the record so the flow runs from its start (Language, the "why" note where the
+ * player is updating, the parts, the download). Nothing installed is touched. `updating` and `removed` are facts about the
+ * player's history, not about this run, so they stay; the rest is a fresh run's. While `finished` and `playNow` are off the
+ * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end.
+ */
+export function restartMediaSetup(storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    const next: MediaSetupRecord = {
+      ...now,
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+    };
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(next));
+  } catch {
+    // A full or blocked store: the flow opens on the old record, which may end it at once.
+  }
+}
+
+/**
  * Keeps the record's parts in step with Settings: a part the player downloads there is wanted from now on, and one they
  * remove is left removed (the catch-up would otherwise bring it back from `parts`).
  */

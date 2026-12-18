@@ -5450,4 +5450,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
+  "media.settings.restart": "Repetir el primer inicio",
+  "media.settings.restartDetail":
+    "Elige tu idioma y lo que quieres descargar, como la primera vez que abriste la app. No se quita nada de lo que ya tienes.",
+  "media.settings.restartBusy": "Espera a que termine la descarga, o cancélala antes.",
 };

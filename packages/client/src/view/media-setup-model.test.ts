@@ -12,9 +12,11 @@ import {
   MEDIA_SETUP_KEY,
   minutesLeft,
   missingCardPacks,
+  mediaSetupStillDue,
   offeredParts,
   percentLabel,
   readMediaSetup,
+  restartMediaSetup,
   speedLabel,
 } from "./media-setup-model.js";
 
@@ -210,5 +212,38 @@ describe("a finished setup", () => {
   it("asks for the parts a Play now chose even before any of them is installed", () => {
     const plan = catchUpPlan(PACKS, "en", new Set(), new Set(), ["music"]);
     expect(plan.packs.map((p) => p.name)).toEqual(PACKS.map((p) => p.name));
+  });
+});
+
+describe("restartMediaSetup", () => {
+  it("rewinds a finished record to a fresh run and keeps what is history", () => {
+    const s = storage({
+      [MEDIA_SETUP_KEY]: JSON.stringify({
+        updating: true,
+        whySeen: true,
+        finished: true,
+        parts: ["cards", "music"],
+        playNow: true,
+        wifiOnly: true,
+        removed: ["keepEnglish"],
+      }),
+    });
+    restartMediaSetup(s);
+    expect(readMediaSetup(s)).toEqual({
+      updating: true,
+      whySeen: false,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+      removed: ["keepEnglish"],
+    });
+  });
+
+  it("makes the flow due again for the routed page", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ finished: true }) });
+    expect(mediaSetupStillDue(readMediaSetup(s))).toBe(false);
+    restartMediaSetup(s);
+    expect(mediaSetupStillDue(readMediaSetup(s))).toBe(true);
   });
 });

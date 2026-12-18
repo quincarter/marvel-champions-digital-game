@@ -8,6 +8,8 @@ import type { TransferCode } from "@mc/sync-worker/protocol";
 import type { SyncLinkAddress } from "../../sync/sync-link.js";
 import type { ControlsTab } from "../../view/controls-rows.js";
 import type { StatsTab } from "../../view/player-stats-tabs.js";
+import { appRouter } from "../../router/app-router.js";
+import { goToScreen } from "../../ui/transitions.js";
 import { DOWNLOADS_URL } from "../../view/language-button.js";
 import { STEAM_UPDATE_CLOSED } from "../../view/steam-update.js";
 import type { ControlsSceneData } from "../controls.js";
@@ -51,6 +53,19 @@ export class SettingsDoors {
       if (this.#scene.scene.isActive(SCENES.board)) this.#scene.scene.stop(SCENES.board);
       this.#scene.scene.start(SCENES.howToPlay, {});
     });
+  }
+
+  /** Whether the first-launch flow can open from here: Settings is over Title (over the table it would drop the game). */
+  canOpenMediaSetup(): boolean {
+    return appRouter().current.scene === SCENES.title && this.#scene.scene.isActive(SCENES.title);
+  }
+
+  /** "Run first launch again": Settings closes and Title hands over to the flow's page, as Title's own offer does. */
+  openMediaSetup(): void {
+    if (!this.canOpenMediaSetup()) return;
+    const under = this.#scene.scene.get(SCENES.title);
+    this.#scene.scene.stop(SCENES.settings);
+    goToScreen(under, SCENES.mediaSetup, {});
   }
 
   openUnlocks(data: UnlocksSceneData = {}): void {
