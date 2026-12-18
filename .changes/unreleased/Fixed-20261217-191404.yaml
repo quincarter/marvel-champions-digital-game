@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'One press of Open the Briefing opens the Briefing in an online campaign room: the footer''s overflow that dropped the first press is gone, and an end-to-end check now guards it (#1561, reported by @GarethMagi).'
+time: 2026-12-17T19:14:04.8255873-05:00
