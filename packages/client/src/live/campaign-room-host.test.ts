@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { SessionConfig } from "../engine/host.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { RoomAdmission } from "./campaign-admission.js";
+import { campaignSeatsOf, lobbyCampaignOf } from "./campaign-room.js";
 import {
   boundCampaignRunOf,
   campaignStartWords,
@@ -118,6 +119,22 @@ describe("hostCampaignRunWith", () => {
     });
     expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "mods" });
     expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a bound run whose summary differs only in the result to record does not wait for the room (issue #1568)", async () => {
+    // A room server older than `toRecord` drops it, so the change brings no new revision to wait for.
+    const heroName = (id: string) => `Hero ${id}`;
+    const shown = lobbyCampaignOf(record(), { heroName, issueName: () => "Issue One", choiceLabel: "chosen" });
+    const seats = campaignSeatsOf(record(), heroName).map((seat) => ({ ...seat, holder: null }));
+    const settled = vi.fn(async () => false);
+    const { made, setLobby } = deps({ settled, toRecord: () => "win" }, () =>
+      view({ boundRunId: "run-1", campaign: shown, seats: seats as unknown as CampaignRoomView["seats"] }),
+    );
+    expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: true });
+    expect(setLobby).toHaveBeenCalledTimes(1);
+    expect(setLobby.mock.calls[0]![0]).toMatchObject({ settings: { campaign: { ...shown, toRecord: "win" } } });
+    expect(setLobby.mock.calls[0]![0].seats).toBeUndefined();
+    expect(settled).not.toHaveBeenCalled();
   });
 
   test("binds the summary, the heroes as seats and the run's mods in one change, not kept for the next room", async () => {
