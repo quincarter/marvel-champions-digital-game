@@ -447,7 +447,8 @@ describe("dslFeatures", () => {
 
   it("records no query field added after SDK 1.8.0 from a pattern's result or event keys", () => {
     // Carnage 3.0.7, Mephisto 1.2.5 and Throg 0.2.4 wait on `requireResults: { defeated: 1 }` and do not list
-    // `query:defeated`; once `defeated` became a query field (#1547) all three failed to load.
+    // `query:defeated`; once `defeated` became a query field (#1547) all three failed to load. The other four maps
+    // hold the same key only so every open map is covered; no event field is named `defeated`.
     const registry = {
       "x.p.01.a": {
         trigger: {
