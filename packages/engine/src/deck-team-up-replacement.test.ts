@@ -7,7 +7,16 @@
  * Real data: Quicksilver's identity set holds the Scarlet Witch ally (14002), which matches the Scarlet Witch identity
  * (15001a); Order and Chaos (14018) is Team-Up (Quicksilver and Scarlet Witch).
  */
-import { WAVE2_CARDS, WAVE2_STARTER_DECKS, cardId, type CardId, type DeckContents, type PlayerCard } from "@mc/content";
+import {
+  LUKE_CAGE_STARTER_DECKS,
+  PLAYABLE_CARDS,
+  WAVE2_CARDS,
+  WAVE2_STARTER_DECKS,
+  cardId,
+  type CardId,
+  type DeckContents,
+  type PlayerCard,
+} from "@mc/content";
 import { cardLegalForIdentity, validateDeck } from "./deck.js";
 import { illegalDecksOf } from "./setup.js";
 
@@ -94,6 +103,57 @@ describe("Team-Up replacement (RRG v1.8 p.50, Appendix I)", () => {
     const verdict = validateDeck(deck, [...WAVE2_CARDS, wrongPair], { otherSeatIdentityIds: [SCARLET_WITCH] });
     expect(problemsOf(verdict).map((p) => p.code)).toContain("identity_set_mismatch");
     expect(problemsOf(verdict).find((p) => p.code === "identity_set_mismatch")?.cardIds).toEqual([SCARLET_WITCH_ALLY]);
+  });
+
+  it("in a campaign, the run's other heroes count as the other players' identities between scenarios", () => {
+    const campaign = (teammates?: readonly string[]) => ({
+      campaign: {
+        campaignId: "test-run",
+        campaignSetIds: [],
+        identityCardId: QUICKSILVER,
+        grantedCardIds: [],
+        ...(teammates ? { teammateIdentityIds: teammates } : {}),
+      },
+    });
+    expect(codes(REPLACED, campaign([SCARLET_WITCH]))).toEqual([]);
+    expect(codes(REPLACED, campaign([SPIDER_MAN]))).toEqual(["identity_set_mismatch"]);
+    expect(codes(REPLACED, campaign())).toEqual(["identity_set_mismatch"]);
+  });
+
+  // Reported by @GarethMagi: Luke Cage's deck in a campaign with Jessica Jones on the team. Unbreakable Bond (62024) is a
+  // basic card, "Team-Up (Jessica Jones and Luke Cage). Max 1 per deck.": the Jessica Jones ally (62002) may go, with the
+  // deck's Bond standing in for her and any legal card in Bond's place, but a second Bond is past its printed limit
+  // (RRG 1.8 "Max", p. 28), replacement or not.
+  it("Luke Cage's campaign deck may drop the Jessica Jones ally with Jessica Jones on the team, never for a second Bond", () => {
+    const luke = LUKE_CAGE_STARTER_DECKS[0]!;
+    const starter: DeckContents = { identityCardId: luke.identityCardId, aspects: luke.aspects, cards: luke.cards };
+    const lukeIdentity = PLAYABLE_CARDS.find((card) => (card.id as string) === "62001a");
+    if (lukeIdentity?.type !== "hero_identity") throw new Error("no Luke Cage identity");
+    const filler = PLAYABLE_CARDS.find(
+      (card) =>
+        "aspect" in card &&
+        card.aspect === "basic" &&
+        !card.unique &&
+        !(card as PlayerCard).keywords.some((k) => k.name === "teamUp" || k.name === "permanent") &&
+        cardLegalForIdentity(card, lukeIdentity) &&
+        !starter.cards.some((entry) => entry.cardId === card.id),
+    );
+    if (!filler) throw new Error("no filler card");
+    const campaign = {
+      campaign: {
+        campaignId: "test-run",
+        campaignSetIds: [],
+        identityCardId: "62001a",
+        grantedCardIds: [],
+        teammateIdentityIds: ["61001a"],
+      },
+    };
+    const lukeCodes = (deck: DeckContents) =>
+      problemsOf(validateDeck(deck, PLAYABLE_CARDS, campaign)).map((p) => p.code);
+    expect(starter.cards.some((entry) => entry.cardId === "62024")).toBe(true);
+    expect(lukeCodes(starter)).toEqual([]);
+    expect(lukeCodes(plus(without(starter, "62002"), filler.id))).toEqual([]);
+    expect(lukeCodes(plus(without(starter, "62002"), cardId("61027")))).toEqual(["copy_limit"]);
   });
 
   it("setup judges each seat against the other seats' identities", () => {

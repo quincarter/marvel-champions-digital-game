@@ -245,6 +245,7 @@ const resultOf = (composed: CampaignLog, state: GameState, events: readonly Game
   campaignResultOf(DEF, composed, state, events, WAVE6_DEPS);
 
 const inst = (state: GameState, id: InstanceId) => state.instances[id]!;
+const cardName = (id: string): string => MUT_GEN_CARDS.find((card) => (card.id as string) === id)?.name ?? id;
 const cardOfInstance = (state: GameState, id: InstanceId): string => inst(state, id).cardId as string;
 const nameOf = (code: string): string | undefined => WAVE6_CARDS.find((card) => (card.id as string) === code)?.name;
 /** The cards attached to a seat's identity: an upgrade put into play is attached there, as when it is played. */
@@ -370,11 +371,18 @@ describe("a full standard campaign: a real game at every node, the log checked a
       // may be shuffled into any player's deck." (p. 12; Q14: the first player chooses the deck)
       expect(start.input.setAsideCards).toEqual(expect.arrayContaining(["32088b", "32089", "32091"]));
       expect(start.input.setAsideCards).not.toContain("32090");
+      // Each offer shows the ally it names, so the table can read the card before deciding (#1563).
+      const shown: Record<string, string> = {};
       const shuffleCaptives: Picker = (s) => {
         const shuffle = s.pendingChoice?.options.find((option) => option.label.startsWith("Shuffle"));
+        if (shuffle?.ref.kind === "card") shown[shuffle.label] = inst(s, shuffle.ref.instanceId).cardId;
         return shuffle ? [shuffle.optionId] : firstLegal(s);
       };
       const settled = settleGame(state, shuffleCaptives, (s) => s.step.phase === "player", WAVE6_DEPS);
+      expect(Object.values(shown).sort()).toEqual(["32089", "32091"]);
+      for (const [label, card] of Object.entries(shown)) {
+        expect(label).toBe(`Shuffle ${cardName(card)} into a player's deck`);
+      }
       const jubilee = anywhere(settled, "32088b");
       expect(jubilee).toHaveLength(1);
       expect(settled.players[0]?.playArea).toContain(jubilee[0]);

@@ -488,6 +488,8 @@ function captivesShuffle(id: string, citation: string): CampaignInstruction {
             firstPlayer,
             option(
               `Shuffle ${name} into a player's deck`,
+              // The ally's card beside the option, so the table can read it before deciding (#1563).
+              { shows: encounterSetAside({ name, categories: ["ally"] }) },
               choosePlayer(`captive-${name}-deck`, firstPlayer),
               grantOwnedCards(
                 encounterSetAside({ name, categories: ["ally"] }),
