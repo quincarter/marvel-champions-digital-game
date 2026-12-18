@@ -12,8 +12,15 @@ function encoder(full: number) {
 }
 
 describe("the clipboard PNG", () => {
-  test("stays under Discord's limit, with room to spare", () => {
-    expect(CLIPBOARD_PNG_MAX_BYTES).toBeLessThanOrEqual(8_000_000);
+  test("of a big deck's picture stays under Discord's 10 MB limit, with room to spare, by default", async () => {
+    // A 16 MB PNG at full size, the size a readable 40-card deck's picture runs to.
+    const { scales, encodeAt } = encoder(16_000_000);
+    const blob = await fittedPng(encodeAt);
+    expect(blob!.size).toBeLessThanOrEqual(CLIPBOARD_PNG_MAX_BYTES);
+    expect(blob!.size).toBeLessThan(10_000_000 * 0.85);
+    // Encoded full size first, then made smaller.
+    expect(scales[0]).toBe(1);
+    expect(scales.at(-1)!).toBeLessThan(1);
   });
 
   test("a PNG that fits is encoded once, at full size", async () => {
