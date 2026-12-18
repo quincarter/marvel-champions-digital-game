@@ -211,6 +211,7 @@ describe("Rocket Raccoon kit", () => {
     expect(result.ok).toBe(false);
     // A refused command changes nothing, so the exhaust cost was not paid.
     expect(!result.ok && result.error.code).toBe("no_valid_target");
+    expect(!result.ok && result.error.message).toContain("there are no counters of that type to move");
   });
 
   it("Cybernetic Skeleton: you get +3 hit points; Rocket Raccoon gets +1 ATK while in hero form (16035.cybernetic-skeleton-constant, 16035.cybernetic-skeleton-constant-2)", () => {

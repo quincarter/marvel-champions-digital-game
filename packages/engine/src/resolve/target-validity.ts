@@ -1332,10 +1332,11 @@ function choiceCandidates(
 
 /**
  * Why an ability cannot be initiated: `target`, no valid target for it; `moveSource`, no scheme its move of threat
- * could take the threat from (`moveThreatLacksSource`); `tuckFull`, the card it tucks under holds its maximum
+ * could take the threat from (`moveThreatLacksSource`); `counterSource`, no card its move of counters takes them from
+ * holds any (`moveCountersNamesEmptySource`); `tuckFull`, the card it tucks under holds its maximum
  * (`tuckUnderFullHost`).
  */
-export type TargetFault = "target" | "moveSource" | "tuckFull";
+export type TargetFault = "target" | "moveSource" | "counterSource" | "tuckFull";
 
 /**
  * The id of the ability being judged, when an active `threatCannotBeRemoved` rule excepts it (`exceptAbility`, issue
@@ -1594,7 +1595,7 @@ function inlinedTargetFault(
   if (tuckNamesNoCard(state, deps, effects, context)) return "target";
   if (tuckUnderFullHost(state, deps, effects, context)) return "tuckFull";
   if (gainNamesEmptyPile(state, effects)) return "target";
-  if (moveCountersNamesEmptySource(state, effect, context)) return "target";
+  if (moveCountersNamesEmptySource(state, effect, context)) return "counterSource";
   if (judge && attackThreatRemovalInvalid(state, deps, effects, context)) return "target";
   if (judge && context.thwartLabeled && thwartNamesNoValidScheme(state, deps, effects, context)) return "target";
   if (context.attackLabeled && labeledAttackBarred(state, deps, effects, context)) return "target";
@@ -1663,6 +1664,7 @@ export function lacksOnlyExhaustedCard(
 export const TARGET_FAULT_MESSAGE: Readonly<Record<TargetFault, string>> = {
   target: "that ability has no valid target",
   moveSource: "there is no scheme this could move threat from: threat cannot be removed from it, or it has none",
+  counterSource: "there are no counters of that type to move",
   tuckFull: "no more cards can be tucked under that card: it holds its maximum",
 };
 

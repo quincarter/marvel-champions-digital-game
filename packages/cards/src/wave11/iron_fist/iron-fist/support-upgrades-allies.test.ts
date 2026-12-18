@@ -1,4 +1,4 @@
-import { keywordTotal, legalActions, type GameState, type InstanceId } from "@mc/engine";
+import { applyCommand, keywordTotal, legalActions, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import { P1, identityOf, inst, patchInstance, play, playerOf, resourceAbility, use } from "../../../testing/harness.js";
@@ -172,6 +172,8 @@ describe(`${EMBODY_C} / ${EMBODY_A}: move chi onto the card; retaliate X`, () =>
     expect(chiOf(spent)).toBe(0);
     expect(offered(spent, up.id)).toBe(false);
     expect(rejected(spent, use(P1, up.id, EMBODY_A))).toBe(true);
+    const result = applyCommand(spent, use(P1, up.id, EMBODY_A), IF_DEPS);
+    expect(!result.ok && result.error.message).toContain("there are no counters of that type to move");
     expect(inst(spent, up.id).counters["chi"]).toBe(1);
   });
 });
