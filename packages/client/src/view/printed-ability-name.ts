@@ -31,24 +31,29 @@ export function headingIn(english: string, localized: string, label: string): st
   return index < 0 ? null : to[index]!;
 }
 
-/** Every English rules text printed on the card, on any face: the card's own and each face's (hero, alter-ego, …). */
-function englishTextsOf(card: AnyCard): string[] {
-  const texts: string[] = [];
-  const add = (holder: unknown): void => {
-    const text = (holder as { text?: { printed?: unknown; current?: unknown } } | null)?.text;
-    if (!text || typeof text !== "object") return;
-    for (const value of [text.printed, text.current]) {
-      if (typeof value === "string" && value !== "" && !texts.includes(value)) texts.push(value);
-    }
-  };
-  add(card);
-  for (const value of Object.values(card)) if (value && typeof value === "object" && !Array.isArray(value)) add(value);
-  return texts;
+/**
+ * The English rules texts of the face that prints `abilityId`: the card itself or one of its faces (hero, alter-ego, …),
+ * whichever lists the ability. Empty when no face lists it.
+ */
+function ownFaceTextsOf(card: AnyCard, abilityId: string): string[] {
+  const holders: unknown[] = [
+    card,
+    ...Object.values(card).filter((v) => v && typeof v === "object" && !Array.isArray(v)),
+  ];
+  const face = holders.find((holder) => {
+    const abilities = (holder as { abilities?: unknown }).abilities;
+    return Array.isArray(abilities) && abilities.some((ref) => (ref as { id?: unknown } | null)?.id === abilityId);
+  }) as { text?: { printed?: unknown; current?: unknown } } | undefined;
+  const text = face?.text;
+  if (!text || typeof text !== "object") return [];
+  return [...new Set([text.printed, text.current])].filter((v): v is string => typeof v === "string" && v !== "");
 }
 
 /**
  * The printed ability `abilityId` (labelled `label` in English) named in `lang`, or null when the card text has no
- * name for it there (English, a table not loaded yet, a face it lacks, headings that do not line up).
+ * name for it there (English, a table not loaded yet, a face it lacks, headings that do not line up). Only the ability's
+ * own face is read, English against that face's Spanish (its code is the ability id's head, "44001b"): a face with no
+ * Spanish text keeps the English rather than borrowing the other side's headings (#1574 review).
  */
 export function localizedAbilityName(
   card: AnyCard | undefined,
@@ -57,23 +62,18 @@ export function localizedAbilityName(
   lang: CardLanguage,
 ): string | null {
   if (!card || lang === "en") return null;
-  const face = abilityId.split(".")[0]!;
-  const codes = [...new Set([face, card.id as string])];
-  const english = englishTextsOf(card);
-  const entries = codes.flatMap((code) => {
-    const entry = localizedFaceOf(code, lang);
-    return entry?.t ? [{ t: entry.t, e: entry.e }] : [];
-  });
-  // The face whose Spanish translates this very printing first; then any face whose headings line up one for one (the
-  // data's printing and MarvelCDB's English can differ in a word, which leaves the names in the same places).
-  for (const sameText of [true, false]) {
-    for (const entry of entries) {
-      for (const text of english) {
-        if (sameText && entry.e !== textFingerprint(text)) continue;
-        const name = headingIn(text, entry.t, label);
-        if (name !== null) return name;
-      }
-    }
+  const entry = localizedFaceOf(abilityId.split(".")[0]!, lang);
+  if (!entry?.t) return null;
+  const english = ownFaceTextsOf(card, abilityId);
+  // The printing this Spanish translates first; then the face's other printing (data and MarvelCDB's English can
+  // differ in a word, which leaves the headings in the same places).
+  const ordered = [
+    ...english.filter((text) => entry.e === textFingerprint(text)),
+    ...english.filter((text) => entry.e !== textFingerprint(text)),
+  ];
+  for (const text of ordered) {
+    const name = headingIn(text, entry.t, label);
+    if (name !== null) return name;
   }
   return null;
 }
