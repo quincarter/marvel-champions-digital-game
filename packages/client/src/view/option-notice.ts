@@ -7,6 +7,7 @@
 import type { EngineDeps, GameEvent, GameState, PlayerId } from "@mc/engine";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { cardName, printedAbilityLabel, unavailableOptionReasons, unofferedReason } from "./ability-refusal.js";
+import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
 
 export type OptionNoticeRow =
   | { readonly kind: "taken"; readonly label: string }
@@ -43,7 +44,10 @@ export function optionNoticesOf(
     const unavailable = event.unavailable;
     if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
     const placed: { readonly at: number; readonly row: OptionNoticeRow }[] = [
-      { at: event.index, row: { kind: "taken", label: event.label } },
+      {
+        at: event.index,
+        row: { kind: "taken", label: localizedOptionLabel(event.label, undefined, cardNameResolverOf(state)) },
+      },
       ...unavailableOptionReasons(state, unavailable, deps).map(({ index, label, why }) => ({
         at: index,
         row: { kind: "unavailable" as const, label, why },

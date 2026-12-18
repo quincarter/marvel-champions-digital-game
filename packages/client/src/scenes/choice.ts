@@ -160,7 +160,8 @@ import {
 } from "../view/choice-source-panel-layout.js";
 import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight } from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
-import { optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
+import { englishOptionLabelOf, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
+import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
 import { boostLabelOf, defeatLineOf, defendChoiceViewOf, type DefendOptionView } from "../view/defend-choice.js";
 import { drawDefendReminders, drawDefendTag, makeDefendWindowsShort } from "../ui/defend-notes.js";
 import {
@@ -1652,15 +1653,21 @@ export class ChoiceOverlay extends Phaser.Scene {
       ? thwartStatCaptionsOf(state.game, choice, gameDeps())
       : new Map<string, string>();
     const optionText = (option: (typeof shown.options)[number]): string => {
-      const text = aosOptionLabelOf(
-        state.game,
-        // The engine labels a seat by its id; the table knows it by its hero.
+      // The engine labels a seat by its id; the table knows it by its hero. A branch's label is read in English for its
+      // notes (`aosOptionLabelOf`), then shown in the app language (#1560).
+      const text =
         option.ref.kind === "player" && state.game
-          ? playerOptionLabel(state.game, option.ref.playerId, state.perspectiveId)
+          ? aosOptionLabelOf(state.game, playerOptionLabel(state.game, option.ref.playerId, state.perspectiveId))
           : option.ref.kind === "none"
-            ? groupOptionLabel(roomState().epic, optionLabelOf(state.game, option))
-            : optionLabelOf(state.game, option),
-      );
+            ? localizedShownLabel(
+                aosOptionLabelOf(
+                  state.game,
+                  groupOptionLabel(roomState().epic, englishOptionLabelOf(state.game, option)),
+                ),
+                undefined,
+                cardNameResolverOf(state.game),
+              )
+            : aosOptionLabelOf(state.game, optionLabelOf(state.game, option));
       // Who a minion is engaged with and what it holds each take a line of their own (issue #1001).
       const notes = [
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
