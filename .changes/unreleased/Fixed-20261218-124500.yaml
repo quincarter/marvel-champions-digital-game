@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Eight e2e tests that failed on main pass again: the Steam rows and Break Time''s cost are scrolled to, Play online is checked offline against an internet room server, and the SP//dr replay follows the newer ready rule (#1585)'
+time: 2026-12-18T12:45:00.2831654-05:00
