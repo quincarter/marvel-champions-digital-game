@@ -75,6 +75,11 @@ export interface DeckCheckSceneData {
   /** Where Back returns — defaults to the Decks screen, so a caller that only has a deck can still open this. */
   readonly returnTo?: { readonly scene: SceneKey; readonly data?: object };
   /**
+   * Where the builder Edit deck opens goes back to, when not to Decks: Decks opened by Take your seats' Tinkerer (#1558)
+   * hands its own way back on, so Decks still returns to the seat afterwards. Unused when `returnTo` is the builder.
+   */
+  readonly editReturnTo?: { readonly key: SceneKey; readonly data?: object };
+  /**
    * "Start game ▸"'s handler; W2's Seats supplies one that continues to Table setup. It receives *this* scene so
    * the handler can `from.scene.start(...)` and thereby stop Deck check — a closure over the caller's own (already
    * stopped) scene would start the next screen underneath this one. Absent: Start game draws unavailable with its
@@ -115,6 +120,7 @@ function editableCopyOf(deck: Deck): Deck {
 export class DeckCheckScene extends Phaser.Scene {
   #deck!: Deck;
   #returnTo!: { readonly scene: SceneKey; readonly data?: object };
+  #editReturnTo: DeckCheckSceneData["editReturnTo"];
   #deckSort: DeckListSort = "aspect";
   #onStartGame: ((from: Phaser.Scene) => void) | undefined;
   #verdict: DeckCheckSceneData["verdict"];
@@ -154,6 +160,7 @@ export class DeckCheckScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#deck = data.deck;
     this.#returnTo = data.returnTo ?? { scene: SCENES.decks };
+    this.#editReturnTo = data.editReturnTo;
     this.#deckSort = deckBuilderView().deckSort;
     this.#onStartGame = data.onStartGame;
     this.#verdict = data.verdict;
@@ -305,7 +312,11 @@ export class DeckCheckScene extends Phaser.Scene {
   #edit(): void {
     this.#leaving = true;
     if (this.#returnTo.scene === SCENES.deckBuilder) goToScreen(this, SCENES.deckBuilder, this.#returnTo.data);
-    else goToScreen(this, SCENES.deckBuilder, { deck: editableCopyOf(this.#deck) } satisfies DeckBuilderSceneData);
+    else
+      goToScreen(this, SCENES.deckBuilder, {
+        deck: editableCopyOf(this.#deck),
+        ...(this.#editReturnTo ? { returnTo: this.#editReturnTo } : {}),
+      } satisfies DeckBuilderSceneData);
   }
 
   #start(): void {

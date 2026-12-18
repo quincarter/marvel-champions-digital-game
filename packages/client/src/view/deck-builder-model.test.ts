@@ -28,6 +28,7 @@ import {
   identityOptions,
   legalityOf,
   newDeck,
+  presetAspectsFor,
   removeCard,
   resetToIdentitySet,
   resetToPrecon,
@@ -92,6 +93,23 @@ describe("identityOptions", () => {
 describe("aspectCountFor", () => {
   test("defaults to 1 when the identity has no deckbuilding override", () => {
     expect(aspectCountFor(spiderMan)).toBe(1);
+  });
+});
+
+describe("presetAspectsFor (the Tinkerer's Create deck, #1558)", () => {
+  const spiderWoman = identityOptions(TRORS_CARDS).find((c) => c.deckbuilding?.aspectCount === 2)!;
+
+  test("keeps the rolled aspects a deck for the hero can choose", () => {
+    expect(presetAspectsFor(spiderMan, ["protection"])).toEqual(["protection"]);
+    expect(presetAspectsFor(spiderWoman, ["aggression", "justice"])).toEqual(["aggression", "justice"]);
+  });
+
+  test("drops what is not a choosable aspect, a repeat, and any past the hero's own count", () => {
+    expect(presetAspectsFor(spiderMan, ["basic", "justice", "justice", "leadership"])).toEqual(["justice"]);
+    expect(presetAspectsFor(spiderWoman, ["hero", "leadership", "leadership", "pool", "protection"])).toEqual([
+      "leadership",
+      "pool",
+    ]);
   });
 });
 

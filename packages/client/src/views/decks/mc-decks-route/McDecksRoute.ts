@@ -166,6 +166,11 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     // Title only sends a message here when a deck could not be seated.
     st.status = data.message ? { text: data.message, tone: "error" } : null;
     st.selectedDeckId = st.data.focusDeckId ?? null;
+    // Sent to import a deck (Take your seats' Tinkerer, #1558): the box opens on its field, with focus in it.
+    if (data.openImport) {
+      st.importExportOpen = data.openImport;
+      this.#pendingFocus = `${data.openImport}-field`;
+    }
     // One worker holds the pool and the search documents: the card search ranks in it, and the pool, verdicts and
     // suggestions come from it.
     const poolWorker = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);

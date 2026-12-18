@@ -19,6 +19,13 @@ export interface SeatsDebugSource {
   readonly insights: () => SeatInsights;
   readonly hover: (deckId: string | null) => void;
   readonly decksOpen: () => boolean;
+  /** The Tinkerer's roll its sheet shows (#1558), or null while it is shut. */
+  readonly tinkerer: () => {
+    readonly identityCardId: string;
+    readonly aspects: readonly string[];
+    readonly kind: string;
+    readonly deckId?: string;
+  } | null;
   /** The page's card hover popover (`HoverService.debugPopover`), or null while none shows. */
   readonly hoverPopover: () => PageHoverPopover | null;
 }
@@ -47,6 +54,17 @@ export function installSeatsDebug(source: SeatsDebugSource): void {
         .map((o) => o.deck.id as string),
     activeSeat: () => source.draft().activeSeatIndex,
     decksOpen: () => source.decksOpen(),
+    tinkerer: () => {
+      const roll = source.tinkerer();
+      return roll
+        ? {
+            identityCardId: roll.identityCardId,
+            aspects: [...roll.aspects],
+            kind: roll.kind,
+            deckId: roll.deckId ?? null,
+          }
+        : null;
+    },
     hoverPopover: () => source.hoverPopover(),
     drilledPack: () => source.drill().packId,
     listRect: () => {
