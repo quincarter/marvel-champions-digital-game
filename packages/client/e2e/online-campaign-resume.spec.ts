@@ -604,8 +604,8 @@ test("the host's copy is older than the guest's: Start is blocked and the lobby 
 
 /**
  * Issue #1568: the host leaves Game over by Back to title instead of Continue the campaign (so the win is not folded yet), then
- * opens a room for the run again. The run picker and the lobby say the win waits to be recorded rather than naming the played
- * issue as next, and Open the Briefing records it: the Aftermath, then the next issue for the host and the new guest.
+ * opens a room for the run again. The run picker and the host's and the guest's lobbies say the win waits to be recorded rather
+ * than naming the played issue as next, and Open the Briefing records it: the Aftermath, then the next issue for the host and the new guest.
  */
 test("a win the host left by Back to title is shown as not recorded yet and is recorded when the room opens the run", async ({
   browser,
@@ -669,6 +669,14 @@ test("a win the host left by Back to title is shown as not recorded yet and is r
     await openJoinLink(second.page, code);
     await waitForScene(second.page, "RoomLobby", 30000);
     await waitFor(() => shown(second.page, /^CAMPAIGN$/i), "the guest's campaign banner", 30000);
+    // The guest's lobby says it too: the room's summary carries the result to record.
+    await waitFor(
+      () => shownLive(second.page, /^Won: .+\. Open the Briefing to record the win\.$/),
+      "the guest's win to record",
+      30000,
+    );
+    expect(await bannerNext(second.page)).toBeNull();
+    if (dir) await second.page.screenshot({ path: `${dir}/online-campaign-1568-guest-lobby.png` });
     const seats = await waitFor(
       async () => {
         const keys = await seatKeys(second.page);

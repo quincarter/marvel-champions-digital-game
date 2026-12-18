@@ -64,7 +64,7 @@ describe("the campaign banner", () => {
     setResultToRecord({ runId: "run-1", result: "win" });
     try {
       expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Won: Rise. Open the Briefing to record the win.");
-      // Only the host's device holds the finished game: a guest keeps the room's line.
+      // A guest reads the room's summary, not the host's device: without the field, the room's line.
       expect(campaignBannerModel(ctx({ host: false }))!.issue).toBe("Next: Rise");
       setResultToRecord({ runId: "run-1", result: "loss" });
       expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe(
@@ -77,6 +77,17 @@ describe("the campaign banner", () => {
       setResultToRecord(null);
     }
     expect(campaignBannerModel(ctx({ host: true }))!.issue).toBe("Next: Rise");
+  });
+
+  it("tells a guest from the room's summary that the played issue's result waits to be recorded (issue #1568)", () => {
+    const won = ctx({ host: false, campaign: { ...CAMPAIGN, toRecord: "win" } as never });
+    expect(campaignBannerModel(won)!.issue).toBe("Won: Rise. Open the Briefing to record the win.");
+    const lost = ctx({ host: false, campaign: { ...CAMPAIGN, toRecord: "loss" } as never });
+    expect(campaignBannerModel(lost)!.issue).toBe("Lost: Rise. Open the Briefing to record the result.");
+    // The host goes by its own device, which a fold clears before the room's summary catches up.
+    expect(campaignBannerModel(ctx({ host: true, campaign: { ...CAMPAIGN, toRecord: "win" } as never }))!.issue).toBe(
+      "Next: Rise",
+    );
   });
 
   it("shows the finished line instead of the next issue for a finished run", () => {

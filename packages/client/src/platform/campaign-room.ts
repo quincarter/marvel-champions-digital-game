@@ -10,7 +10,12 @@ import { createResultToRecordReader } from "../campaign/result-to-record.js";
 import { issueTitleIn } from "../campaign/campaign-text.js";
 import { issueStoryFor } from "../campaign/story.js";
 import { onCampaignWritten } from "../campaign/campaign-writes.js";
-import { setCampaignCopyTooLarge, setResultToRecord, setRoomBoundRunId } from "../campaign/room-binding.js";
+import {
+  resultToRecord,
+  setCampaignCopyTooLarge,
+  setResultToRecord,
+  setRoomBoundRunId,
+} from "../campaign/room-binding.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
@@ -200,6 +205,11 @@ const lobbyNames = {
   get choiceLabel(): string {
     return t("briefing.room.issueChosen");
   },
+  // The room's summary carries it too, so every seat's lobby says the result waits to be recorded (issue #1568).
+  toRecord: (runId: string) => {
+    const pending = resultToRecord();
+    return pending && pending.runId === runId ? pending.result : null;
+  },
 };
 
 const reconciler = createLobbyReconciler({
@@ -290,7 +300,11 @@ export function publishCampaignCopy(record: CampaignRecord): void {
 const resultReader = createResultToRecordReader({
   listSaves: () => appSession().store.listSaves(),
   boundRunId: () => viewOf(roomState()).boundRunId ?? null,
-  set: setResultToRecord,
+  set: (next) => {
+    setResultToRecord(next);
+    // The lobby summary names it for the guests too: send the change.
+    reconciler.reconcile();
+  },
 });
 const refreshResultToRecord = (record: CampaignRecord): Promise<void> => resultReader.refresh(record);
 
@@ -555,6 +569,8 @@ function subscribe(): void {
       latest = null;
       finished.clear();
       setCampaignCopyTooLarge(false);
+      // The run's result to record belongs to this binding: a later room for the run reads it again.
+      resultReader.clear();
     }
     // Back from a drop: whatever was lost or kept waiting goes out again, the lobby summary included.
     const now = state.connection === "connected";

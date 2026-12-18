@@ -41,17 +41,24 @@ function holdingUpLine(ctx: Pick<ModelCtx, "st">, heroes: readonly string[]): st
 }
 
 /**
- * "Next: <issue>", or on the host, while that issue was already played to the end and its result waits to be folded (issue
- * #1568), the result and how to record it: the played issue is never named as the one to play next.
+ * "Next: <issue>", or, while that issue was already played to the end and its result waits to be folded (issue #1568), the
+ * result and how to record it, on every seat: the played issue is never named as the one to play next.
  */
 function issueLine(
   ctx: ModelCtx,
-  campaign: { readonly runId: string; readonly issue?: string | undefined },
+  campaign: { readonly runId: string; readonly issue?: string | undefined; readonly toRecord?: "win" | "loss" },
 ): string | null {
   if (!campaign.issue) return null;
-  const pending = ctx.st.isHost() ? resultToRecord() : null;
-  if (pending && pending.runId === campaign.runId) {
-    return t(pending.result === "win" ? "room.campaign.toRecord.win" : "room.campaign.toRecord.loss", {
+  // A guest reads it in the room's summary; the host reads its own device, which knows first and also on a room server
+  // that predates the field (the summary sent there drops it).
+  const own = ctx.st.isHost() ? resultToRecord() : null;
+  const result = ctx.st.isHost()
+    ? own && own.runId === campaign.runId
+      ? own.result
+      : null
+    : (campaign.toRecord ?? null);
+  if (result) {
+    return t(result === "win" ? "room.campaign.toRecord.win" : "room.campaign.toRecord.loss", {
       issue: campaign.issue,
     });
   }

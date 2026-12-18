@@ -12,8 +12,7 @@ import "@mc/ui";
 import "../views/room-mode/mc-room-run-picker/mc-room-run-picker.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import { onRoomState, roomState } from "../platform/room.js";
-import { unfoldedResultOf, type UnfoldedResult } from "../campaign/unfolded-game.js";
-import type { CampaignSummary } from "../engine/campaign-storage.js";
+import { resultsToRecordOf } from "../campaign/result-to-record.js";
 import { appSession, campaignService } from "../session.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import type { CampaignBindFailure } from "../view/room-campaign-model.js";
@@ -32,30 +31,6 @@ const heroName = (identityCardId: string): string => {
   const card = campaignCardsById().get(identityCardId);
   return card ? cardDisplayName(card) : identityCardId;
 };
-
-/**
- * Each run's issue already played to the end whose result waits to be folded (issue #1568), so its row does not read as if that
- * issue were still to play. A run that cannot be read is left out: the row then shows its position as before.
- */
-async function resultsToRecord(summaries: readonly CampaignSummary[]): Promise<Map<string, UnfoldedResult>> {
-  const found = new Map<string, UnfoldedResult>();
-  const withAttempt = summaries.filter((summary) => summary.status === "active");
-  if (withAttempt.length === 0) return found;
-  // Saves that cannot be read only lose the note: the runs are still listed and can be chosen.
-  const saves = await appSession()
-    .store.listSaves()
-    .catch(() => null);
-  if (!saves) return found;
-  for (const summary of withAttempt) {
-    // The store's own read: the service's \`load\` also makes the run the open one (its packs), which a list must never do.
-    const record = await campaignService()
-      .storage.load(summary.id)
-      .catch(() => null);
-    const result = record ? unfoldedResultOf(record, saves) : null;
-    if (result) found.set(summary.id, result);
-  }
-  return found;
-}
 
 export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
   #data: RoomRunPickerData = {};
@@ -102,7 +77,11 @@ export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
       this.#runs = runPickRows(summaries, heroName);
       if (this.sys.isActive()) this.#draw();
       // The rows are up; a run whose result waits to be recorded says so once its record is read.
-      const toRecord = await resultsToRecord(summaries);
+      const toRecord = await resultsToRecordOf(summaries, {
+        listSaves: () => appSession().store.listSaves(),
+        // The store's own read: the service's `load` also makes the run the open one (its packs), which a list must never do.
+        loadRecord: (id) => campaignService().storage.load(id),
+      });
       if (toRecord.size === 0) return;
       this.#runs = runPickRows(summaries, heroName, undefined, toRecord);
     } catch {

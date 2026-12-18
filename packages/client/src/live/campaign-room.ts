@@ -45,6 +45,8 @@ export interface LobbyCampaignSummary {
   readonly issue?: string;
   /** The campaign is over (won or lost): the one state with nothing left to open. */
   readonly finished?: true;
+  /** The issue was played to the end and this result waits to be recorded (issue #1568); see the Worker's `LobbyCampaign`. */
+  readonly toRecord?: "win" | "loss";
   readonly heroes: readonly string[];
 }
 
@@ -62,17 +64,21 @@ export function lobbyCampaignOf(
     readonly issueName: (nodeId: string) => string | undefined;
     /** What a choice graph's next issue is called before it is picked. */
     readonly choiceLabel: string;
+    /** The result of `issue`'s game waiting to be recorded, when it was played to the end and not folded (issue #1568). */
+    readonly toRecord?: (runId: string) => "win" | "loss" | null;
   },
 ): LobbyCampaignSummary {
   const finished = record.status !== "active";
   const nodeId = currentNodeIdOf(record);
   const issue = finished ? undefined : nodeId ? names.issueName(nodeId) : names.choiceLabel;
+  const toRecord = finished || !issue ? null : (names.toRecord?.(record.id) ?? null);
   return {
     runId: record.id,
     campaignId: record.campaignId as string,
     name: clip(record.name),
     ...(issue ? { issue: clip(issue) } : {}),
     ...(finished ? { finished: true as const } : {}),
+    ...(toRecord ? { toRecord } : {}),
     heroes: record.seats.map((seat) => clip(names.heroName(seat.identityCardId as string))),
   };
 }

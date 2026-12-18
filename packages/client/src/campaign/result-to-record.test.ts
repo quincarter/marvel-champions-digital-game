@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { ResultToRecord } from "./room-binding.js";
-import { createResultToRecordReader } from "./result-to-record.js";
+import { createResultToRecordReader, resultsToRecordOf } from "./result-to-record.js";
+import type { CampaignSummary } from "../engine/campaign-storage.js";
 
 const record = (attempt: boolean, id = "run-1"): CampaignRecord =>
   ({
@@ -84,5 +85,36 @@ describe("the host's result to record (issue #1568)", () => {
     });
     await reader.refresh(record(true));
     expect(said).toEqual([null]);
+  });
+});
+
+describe("the run picker's notes (issue #1568)", () => {
+  const summary = (id: string, status = "active") => ({ id, status }) as unknown as CampaignSummary;
+  const records: Record<string, CampaignRecord> = { "run-1": record(true), "run-2": record(true, "run-2") };
+
+  it("names each run in progress with a finished, unfolded game, and reads no finished run", async () => {
+    const asked: string[] = [];
+    const found = await resultsToRecordOf([summary("run-1"), summary("run-2", "won"), summary("run-3")], {
+      listSaves: async () => [won],
+      loadRecord: async (id) => {
+        asked.push(id);
+        return id === "run-3" ? record(false, "run-3") : (records[id] ?? null);
+      },
+    });
+    expect([...found]).toEqual([["run-1", "win"]]);
+    expect(asked).toEqual(["run-1", "run-3"]);
+  });
+
+  it("leaves the notes out when the saves or a run cannot be read", async () => {
+    const noSaves = await resultsToRecordOf([summary("run-1")], {
+      listSaves: () => Promise.reject(new Error("storage")),
+      loadRecord: async (id) => records[id] ?? null,
+    });
+    expect(noSaves.size).toBe(0);
+    const noRun = await resultsToRecordOf([summary("run-1")], {
+      listSaves: async () => [won],
+      loadRecord: () => Promise.reject(new Error("storage")),
+    });
+    expect(noRun.size).toBe(0);
   });
 });

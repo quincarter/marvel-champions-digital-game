@@ -52,6 +52,8 @@ export interface CampaignLobbyNames {
   readonly heroName: (identityCardId: string) => string;
   readonly issueName: (record: Pick<CampaignRecord, "campaignId">, nodeId: string) => string | undefined;
   readonly choiceLabel: string;
+  /** The bound run's result waiting to be recorded (issue #1568), or null; absent means none. */
+  readonly toRecord?: (runId: string) => "win" | "loss" | null;
 }
 
 /**
@@ -67,6 +69,7 @@ export function campaignLobbyChange(
     heroName: names.heroName,
     issueName: (nodeId) => names.issueName(record, nodeId),
     choiceLabel: names.choiceLabel,
+    ...(names.toRecord ? { toRecord: names.toRecord } : {}),
   });
   const mods = campaignRoomMods(record);
   const seats = campaignSeatsOf(record, names.heroName);

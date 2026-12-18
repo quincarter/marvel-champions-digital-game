@@ -3,10 +3,10 @@
  * the room is sent or adopts is read against the device's saves (`unfoldedResultOf`); only the newest read lands, and only while
  * the room is still bound to that run. Plain dependencies, so it is tested without a room or storage.
  */
-import type { CampaignRecord } from "../engine/campaign-storage.js";
+import type { CampaignRecord, CampaignSummary } from "../engine/campaign-storage.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { ResultToRecord } from "./room-binding.js";
-import { unfoldedResultOf } from "./unfolded-game.js";
+import { unfoldedResultOf, type UnfoldedResult } from "./unfolded-game.js";
 
 export interface ResultToRecordDeps {
   readonly listSaves: () => Promise<readonly SaveMeta[]>;
@@ -42,4 +42,30 @@ export function createResultToRecordReader(deps: ResultToRecordDeps): ResultToRe
       deps.set(null);
     },
   };
+}
+
+/**
+ * The run picker's notes (issue #1568): each run in progress whose issue was played to the end and whose result waits to be
+ * folded, so its row does not read as if that issue were still to play. Saves that cannot be read, or a run that cannot be,
+ * only lose the note: the runs are still listed and can be chosen.
+ */
+export async function resultsToRecordOf(
+  summaries: readonly CampaignSummary[],
+  deps: {
+    readonly listSaves: () => Promise<readonly SaveMeta[]>;
+    /** A plain read of the stored run: never one that opens it. */
+    readonly loadRecord: (id: string) => Promise<CampaignRecord | null>;
+  },
+): Promise<Map<string, UnfoldedResult>> {
+  const found = new Map<string, UnfoldedResult>();
+  const active = summaries.filter((summary) => summary.status === "active");
+  if (active.length === 0) return found;
+  const saves = await deps.listSaves().catch(() => null);
+  if (!saves) return found;
+  for (const summary of active) {
+    const record = await deps.loadRecord(summary.id).catch(() => null);
+    const result = record ? unfoldedResultOf(record, saves) : null;
+    if (result) found.set(summary.id, result);
+  }
+  return found;
 }
