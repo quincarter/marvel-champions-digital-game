@@ -177,6 +177,60 @@ describe("the Showcase picture's worker job", () => {
     expect(workers).toHaveLength(2);
   });
 
+  test("a computer's job stays not done (its scan URLs held) after a failed PNG, until a PNG is made", async () => {
+    const workers: FakeWorker[] = [];
+    const deps: ShowcaseDeps = {
+      spawn: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker as unknown as Worker;
+      },
+      fonts: () => [],
+      onMainThread: () => Promise.resolve(null),
+    };
+    const job = startShowcase(spec, { keepForPng: true }, deps);
+    let done = false;
+    void job.done.then(() => (done = true));
+    workers[0]!.reply("jpeg", jpeg);
+    const picture = (await job.picture)!;
+    await flush();
+    expect(done).toBe(false);
+    const first = picture.png();
+    workers[0]!.reply("png", null);
+    expect(await first).toBeNull();
+    await flush();
+    // The next Copy paints again from the same URLs: they must still be held.
+    expect(done).toBe(false);
+    const second = picture.png();
+    await flush();
+    workers[1]!.reply("jpeg", jpeg);
+    await flush();
+    await flush();
+    workers[1]!.reply("png", png);
+    expect(await second).toBe(png);
+    await flush();
+    expect(done).toBe(true);
+  });
+
+  test("a job is done once cancelled, and a phone's once its picture is made", async () => {
+    const kept = setup();
+    const cancelled = startShowcase(spec, { keepForPng: true }, kept.deps);
+    kept.worker.reply("jpeg", jpeg);
+    await cancelled.picture;
+    cancelled.cancel();
+    await cancelled.done;
+    const phone = setup();
+    const shared = startShowcase(spec, { keepForPng: false }, phone.deps);
+    let done = false;
+    void shared.done.then(() => (done = true));
+    await flush();
+    expect(done).toBe(false);
+    phone.worker.reply("jpeg", jpeg);
+    await shared.picture;
+    await flush();
+    expect(done).toBe(true);
+  });
+
   test("cancelling a job still painting ends its worker and gives no picture", async () => {
     const { worker, deps } = setup();
     const job = startShowcase(spec, { keepForPng: true }, deps);

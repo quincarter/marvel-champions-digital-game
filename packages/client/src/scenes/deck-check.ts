@@ -349,8 +349,9 @@ export class DeckCheckScene extends Phaser.Scene {
   }
 
   /**
-   * The deck's picture, made in a worker; the pack pictures it shows are held until it is made. A computer's job keeps
-   * its painted picture for Copy; a phone's shares the JPEG and stops at once.
+   * The deck's picture, made in a worker. A computer's job keeps its painted picture for Copy, and the pack pictures it
+   * shows are held until the job is done (`ShowcaseJob.done`: cancelled, or its PNG made), since a failed PNG paints the
+   * picture again from the same URLs; a phone's shares the JPEG and lets them go once it is made.
    */
   #startShowcase(usage: ShowcaseUsage | null, keepForPng: boolean): PreviewJob {
     const deck = this.#deck;
@@ -376,7 +377,7 @@ export class DeckCheckScene extends Phaser.Scene {
     const job = startShowcase(spec, { keepForPng });
     const marks = showcaseMarks(spec);
     const picture = job.picture.then((made) => (made ? { picture: made, marks } : null));
-    void picture.finally(() => {
+    void job.done.then(() => {
       for (const lease of held) lease.release();
     });
     return { picture, cancel: job.cancel };

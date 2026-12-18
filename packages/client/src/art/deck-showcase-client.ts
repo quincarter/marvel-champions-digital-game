@@ -28,6 +28,12 @@ export interface ShowcaseJob {
   readonly picture: Promise<ShowcasePicture | null>;
   /** Ends the job: its worker stops, an unmade picture resolves null and `png()` answers null from now on. */
   cancel(): void;
+  /**
+   * Settles once the job will never paint again, so the scan URLs its spec names may be let go: when it is cancelled,
+   * when a phone's picture (never copied) or a main-thread one is made or fails, or when a computer's PNG is made (until
+   * then a failed PNG paints the picture again, from the same URLs).
+   */
+  readonly done: Promise<void>;
 }
 
 export interface ShowcaseOptions {
@@ -91,8 +97,12 @@ export function startShowcase(
       cancelled,
       new Promise<null>((resolve) => setTimeout(() => resolve(null), SHOWCASE_TIMEOUT_MS)),
     ]);
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => (finish = resolve));
+  signal.addEventListener("abort", () => finish());
+  // Painted here, the canvas is kept for Copy: nothing paints again once it is made or has failed.
   const fallback = (): Promise<ShowcasePicture | null> =>
-    withLimit(deps.onMainThread(spec, options, signal).catch(() => null));
+    withLimit(deps.onMainThread(spec, options, signal).catch(() => null)).finally(() => finish());
 
   let worker: Worker | null = null;
   try {
@@ -100,7 +110,7 @@ export function startShowcase(
   } catch {
     worker = null;
   }
-  if (!worker) return { picture: fallback(), cancel: () => abort.abort() };
+  if (!worker) return { picture: fallback(), cancel: () => abort.abort(), done };
 
   const live = worker;
   const id = nextId++;
@@ -156,7 +166,10 @@ export function startShowcase(
     asking ??= (ended ? repainted() : fromWorker()).then((blob) => {
       asking = null;
       if (signal.aborted) return null;
-      if (blob) madePng = blob;
+      if (blob) {
+        madePng = blob;
+        finish();
+      }
       return blob;
     });
     return asking;
@@ -175,16 +188,22 @@ export function startShowcase(
     if (signal.aborted) return null;
     if (answer === null) {
       end();
+      finish();
       return null;
     }
     if (answer.kind === "failed") {
       end();
       return fallback();
     }
-    if (!options.keepForPng || answer.kind !== "jpeg" || !answer.blob) end();
-    return answer.kind === "jpeg" && answer.blob ? { jpeg: answer.blob, png: askPng } : null;
+    const made = answer.kind === "jpeg" && answer.blob ? { jpeg: answer.blob, png: askPng } : null;
+    // A phone's picture is never copied, so never painted again; a computer's waits for its PNG.
+    if (!options.keepForPng || !made) {
+      end();
+      finish();
+    }
+    return made;
   })();
-  return { picture, cancel: () => abort.abort() };
+  return { picture, cancel: () => abort.abort(), done };
 }
 
 function loadedImage(url: string): Promise<HTMLImageElement | null> {
