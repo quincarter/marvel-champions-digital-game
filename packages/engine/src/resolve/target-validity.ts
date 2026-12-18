@@ -2085,9 +2085,10 @@ function gainNamesEmptyPile(state: GameState, effects: readonly EffectSpec[]): b
  * made", so an ability that does nothing but move counters of one named type (its choices and bindings aside) from
  * cards holding none of them could resolve nothing and cannot be initiated, and its cost is not paid (RRG 1.8 "Cost",
  * p. 13), as an empty pile stops a gain (`gainNamesEmptyPile`). Battery Pack (`gmw` 16034) with no charge left is the
- * same case. `effects` is what follows the printed cost. Only a fixed source is judged: one bound to a slot or a binding is known only as the ability
- * resolves, and a move of every type, of any counter or of acceleration tokens (kept on a main scheme apart from its
- * counters) is left alone. A source that names nothing right now is not judged either.
+ * same case. `effects` is what follows the printed cost. Only a fixed source is judged: one bound to a slot or a
+ * binding is known only as the ability resolves, and a move of every type, of any counter or of acceleration tokens
+ * (kept on a main scheme apart from its counters) is left alone. A source that names nothing right now is not judged
+ * either.
  */
 function moveCountersNamesEmptySource(
   state: GameState,
