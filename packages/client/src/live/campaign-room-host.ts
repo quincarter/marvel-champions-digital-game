@@ -153,6 +153,9 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   const baseline = room.refusalSeq;
   const rev = room.rev;
   deps.setLobby({ ...change, ifRev: rev, keep: false });
+  // The run is bound already and only the result waiting to be recorded differs (issue #1568). A room server older than
+  // that field drops it, so no new revision would come and the wait would time out on a run that is bound.
+  if (room.boundRunId === runId && onlyToRecordDiffers(room, change)) return { ok: true };
   const answered = await deps.settled(
     (now) => now.roomId === roomId && ((now.boundRunId === runId && now.rev > rev) || now.refusalSeq !== baseline),
     BIND_TIMEOUT_MS,
@@ -161,6 +164,15 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   const after = current();
   if (!after) return { ok: false, reason: "lobby" };
   return answered && after.boundRunId === runId ? { ok: true } : { ok: false, reason: "lobby" };
+}
+
+/** Whether `change` only sets the room's campaign summary, and differs from it in `toRecord` alone. */
+function onlyToRecordDiffers(room: Pick<CampaignRoomView, "campaign">, change: CampaignLobbyChange): boolean {
+  const next = change.settings?.campaign;
+  if (change.seats || change.settings?.mods || !next || !room.campaign) return false;
+  const { toRecord: _now, ...now } = room.campaign;
+  const { toRecord: _next, ...rest } = next;
+  return JSON.stringify(now) === JSON.stringify(rest);
 }
 
 /** What `startCampaignIssue` answers; the Briefing shows `campaignStartWords` of a failure. */
