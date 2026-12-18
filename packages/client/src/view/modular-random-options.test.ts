@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { buildScenario, CARDS_BY_ID, POOL_ENCOUNTER_SETS, POOL_SCENARIOS } from "../content/pool.js";
 import { ALL_OPEN } from "./modular-candidates.js";
-import { modularSetOptionsFor } from "./modular-sets.js";
+import { modularSetOptionsFor, toggleModularSet } from "./modular-sets.js";
 import {
   RANDOM_EXTRA_SET_CHANCE,
   RANDOM_UNCOUNTED_SET_CHANCE,
@@ -138,6 +138,24 @@ describe("Random extra set", () => {
     const plain = withRandomModularSets(first, rhino, CARDS_BY_ID, always(0.999));
     expect(plain.houseModularSetIds).toEqual(first.houseModularSetIds);
     expect(plain.extraModularSetIds).toEqual(first.extraModularSetIds);
+  });
+
+  test("a set Random added that the player takes out and puts back is theirs, and the next Random keeps it", () => {
+    const options = { extraSet: true, allowMore: true } as const;
+    const first = withRandomModularSets(draftFor("rhino"), rhino, CARDS_BY_ID, always(0), {}, options);
+    const [house] = first.houseModularSetIds!;
+    const [extra] = first.extraModularSetIds;
+    expect(first.randomAddedSetIds).toEqual(expect.arrayContaining([house, extra]));
+    // Out and back in by hand, each through the picker's own toggle.
+    const out = toggleModularSet(toggleModularSet(first, rhino, house!, 1, true), rhino, extra!, 1, true);
+    expect(out.houseModularSetIds ?? []).not.toContain(house);
+    expect(out.extraModularSetIds).not.toContain(extra);
+    const back = toggleModularSet(toggleModularSet(out, rhino, house!, 1, true), rhino, extra!, 1, true);
+    expect(back.randomAddedSetIds).toBeUndefined();
+    // No chance comes up: Random adds nothing and keeps both.
+    const second = withRandomModularSets(back, rhino, CARDS_BY_ID, always(0.999), {}, options);
+    expect(second.houseModularSetIds).toContain(house);
+    expect(second.extraModularSetIds).toContain(extra);
   });
 
   test("the draft a drawn extra set makes deals", () => {

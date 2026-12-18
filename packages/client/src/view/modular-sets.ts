@@ -508,6 +508,21 @@ export function toggleModularSet(
   /** The "Allow extra modular sets" house rule (#761) is on: a set past the count is added beside the picks instead of replacing one. */
   allowMore = false,
 ): SetupDraft {
+  const next = toggledModularSet(draft, scenario, setId, playerCount, allowMore);
+  // A set the player toggles is theirs from now on: the next "Random extra set" draw keeps it (#1559).
+  if (next === draft || !next.randomAddedSetIds?.includes(setId)) return next;
+  const { randomAddedSetIds, ...rest } = next;
+  const left = randomAddedSetIds.filter((id) => id !== setId);
+  return left.length > 0 ? { ...rest, randomAddedSetIds: left } : rest;
+}
+
+function toggledModularSet(
+  draft: SetupDraft,
+  scenario: Scenario,
+  setId: string,
+  playerCount: number,
+  allowMore: boolean,
+): SetupDraft {
   // Mojo sets its picks aside, so they go to the set-aside field; every other scenario's are the modular sets.
   const write = modularPicksAreSetAside(scenario) ? setSetAsideModularSetIds : setModularSetIds;
   if (setId === RANDOM_MODULAR_OPTION_ID) return scenario.modularSetPool ? write(draft, null) : draft;
