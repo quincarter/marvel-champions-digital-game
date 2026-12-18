@@ -5,6 +5,7 @@
  */
 
 import { beforeAll, describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import type { EncounterDeckId, GameEvent, GameState, HandDiscardWhy, InstanceId, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -38,7 +39,9 @@ beforeAll(async () => {
 }, 30_000);
 
 const lines = (events: readonly GameEvent[], viewer: PlayerId = p1): string[] =>
-  appendEvents(emptyLog(), events, state, viewer, POOL_DEPS).lines.map((line) => line.text);
+  appendEvents(emptyLog(), events, state, viewer, POOL_DEPS)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 const cardIdOf = (id: InstanceId) => state.instances[id]!.cardId;
 const discard = (playerId: PlayerId, id: InstanceId, why?: HandDiscardWhy): GameEvent[] => [
   {

@@ -9,6 +9,7 @@
  * one pass reads each discard exactly as the live log did. This replays the reporter's game.
  */
 import { readFileSync } from "node:fs";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import {
   applyCommands,
@@ -53,19 +54,14 @@ function play(commands: readonly Command[], from: GameState = start): Played {
     history.push(...result.events);
     log = appendEvents(log, result.events, state, p1, POOL_DEPS);
   }
-  return { end: state, live: log.lines.map((line) => line.text), history };
+  return { end: state, live: log.lines.map(shownLine).map((line) => line.text), history };
 }
 
 /** The whole history folded in one pass, as a resume or an export does, from p1's seat. */
 const folded = (played: Played, before: readonly GameEvent[] = []): string[] =>
-  appendEvents(
-    emptyLog(),
-    [...before, ...played.history],
-    played.end,
-    p1,
-    POOL_DEPS,
-    Number.POSITIVE_INFINITY,
-  ).lines.map((line) => line.text);
+  appendEvents(emptyLog(), [...before, ...played.history], played.end, p1, POOL_DEPS, Number.POSITIVE_INFINITY)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 const discardLines = (lines: readonly string[]): string[] => lines.filter((line) => line.startsWith("You discard "));
 
 let reported: Played;
@@ -195,7 +191,9 @@ describe("issue #1060: each kind of hand discard, through the engine", () => {
         ],
       },
     ];
-    const text = appendEvents(emptyLog(), events, start, p1, POOL_DEPS).lines.map((line) => line.text);
+    const text = appendEvents(emptyLog(), events, start, p1, POOL_DEPS)
+      .lines.map(shownLine)
+      .map((line) => line.text);
     expect(discardLines(text)).toEqual([`You discard ${nameOf(start, id)}.`]);
   });
 
@@ -220,7 +218,9 @@ describe("issue #1060: each kind of hand discard, through the engine", () => {
         to: { phase: "player", kind: "turn", activePlayerId: p1, remainingPlayerIds: [] },
       } as GameEvent,
     ];
-    const text = appendEvents(emptyLog(), events, start, p1, POOL_DEPS).lines.map((line) => line.text);
+    const text = appendEvents(emptyLog(), events, start, p1, POOL_DEPS)
+      .lines.map(shownLine)
+      .map((line) => line.text);
     expect(discardLines(text)).toEqual([
       `You discard ${nameOf(start, first)}.`,
       `You discard ${nameOf(start, second)} in the mulligan.`,

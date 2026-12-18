@@ -4,6 +4,7 @@
  */
 import type { EngineDeps, GameEvent, GameState } from "@mc/engine";
 import { appendEvents, emptyLog, plainLogLine, type LogLine } from "./log-lines.js";
+import { shownLines } from "./log-words.js";
 
 /** The heading's facts: the game as lists name it ("Rhino · Spider-Man"), its difficulty, result and day. */
 export interface LogHeading {
@@ -24,7 +25,7 @@ export const ADJUSTED_LOG_LINE =
 
 /** Every log line of a game: its history folded in one pass with no cap, names read from `state`'s card pool. */
 export function fullLogLines(history: readonly GameEvent[], state: GameState, deps: EngineDeps): readonly LogLine[] {
-  return appendEvents(emptyLog(), history, state, null, deps, Number.POSITIVE_INFINITY, false).lines;
+  return shownLines(appendEvents(emptyLog(), history, state, null, deps, Number.POSITIVE_INFINITY, false));
 }
 
 /** The file's text: the heading, a blank line, then one line per beat as `R3.5  text`. */

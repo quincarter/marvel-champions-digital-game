@@ -11,8 +11,18 @@
  * `renderWords` turns them into text, with where each card name sits in it.
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
-import { languageNow, t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import {
+  inLanguage,
+  languageNow,
+  t,
+  tPlural,
+  type MessageKey,
+  type Params,
+  type PluralBase,
+} from "../i18n/translate.js";
 import { cardNamesReady, localizedNameOf } from "./card-names.js";
+import type { LogCardMention } from "./log-card-mentions.js";
+import type { LogEntry, LogLine, LogState } from "./log-lines.js";
 
 const MSG_OPEN = "\u{E010}";
 const MSG_SEP = "\u{E011}";
@@ -56,6 +66,29 @@ export const capWord = (words: string): string => `${CAP_OPEN}${words}${CAP_CLOS
  */
 export const listWord = (items: readonly string[], style: "and" | "andOrComma" = "and"): string =>
   `${LIST_OPEN}${JSON.stringify({ style, items })}${LIST_CLOSE}`;
+
+let namingCards = false;
+
+/**
+ * Whether a helper that names cards (`names-shown.ts`, `ability-refusal.ts`) is wording for a log line, and so names
+ * a card by `cardWord` for the line to word when it is drawn, rather than in the language of the moment.
+ */
+export const namingCardsAsWords = (): boolean => namingCards;
+
+/**
+ * What a helper that translates as it goes says for a log line (issue #1560): kept for every language, each copy
+ * worded in that language (`inLanguage`: its messages and traits), its card names as `cardWord`s named when drawn.
+ */
+export const helperWords = (word: () => string): string =>
+  perLanguage((lang) => {
+    const was = namingCards;
+    namingCards = true;
+    try {
+      return inLanguage(lang, word);
+    } finally {
+      namingCards = was;
+    }
+  });
 
 /** Words a helper gives only for one language at a time (it translates as it goes): kept for every language. */
 export const perLanguage = (word: (lang: CardLanguage) => string): string =>
@@ -268,3 +301,74 @@ export function renderWords(words: string, wording: Wording, sentence = true): W
 
 /** `words` in English with the printed names, as plain text: for a builder that compares or tests what words say. */
 export const englishOf = (words: string): string => renderWords(words, ENGLISH).text;
+
+/**
+ * A card name a line links (`LogLine.cards`), kept without its place in the text, which depends on the language the
+ * line is worded in: either the line's `index`-th card name (`cardWord`, counted in build order), or a name the line
+ * prints as it is (a seat's hero), the `nth` time it appears.
+ */
+export type LineLink = { readonly cardId: string; readonly face?: LogCardMention["face"] } & (
+  | { readonly index: number }
+  | { readonly name: string; readonly nth: number }
+);
+
+/** Where a line's links sit in its worded text; a name the wording no longer prints is left unlinked. */
+function placeLinks(worded: Worded, links: readonly LineLink[]): readonly LogCardMention[] {
+  const out: LogCardMention[] = [];
+  for (const link of links) {
+    const face = link.face ? { face: link.face } : {};
+    if ("index" in link) {
+      const at = worded.cards.find((card) => card.index === link.index);
+      if (at) out.push({ start: at.start, end: at.end, cardId: link.cardId, ...face });
+      continue;
+    }
+    let from = -1;
+    for (let n = 0; n <= link.nth; n++) {
+      from = worded.text.indexOf(link.name, from + 1);
+      if (from < 0) break;
+    }
+    if (from >= 0) out.push({ start: from, end: from + link.name.length, cardId: link.cardId, ...face });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** `mentions` of plain `text` as links by name: for a line made from text already worded (a villain phase beat). */
+export function linksByName(text: string, mentions: readonly LogCardMention[]): readonly LineLink[] {
+  return mentions.map((mention): LineLink => {
+    const face = mention.face ? { face: mention.face } : {};
+    const name = text.slice(mention.start, mention.end);
+    let nth = 0;
+    for (let from = text.indexOf(name); from >= 0 && from < mention.start; from = text.indexOf(name, from + 1)) nth++;
+    return { cardId: mention.cardId, ...face, name, nth };
+  });
+}
+
+/** Each line's last wording, kept per line and wording: a draw rewords only what changed language or names. */
+const shownCache = new WeakMap<LogEntry, { readonly key: string; readonly line: LogLine }>();
+
+/**
+ * A log line as it is shown now (issue #1560): its words in the app's language, with the card names that language has
+ * loaded, and its links placed in that text. The only place a kept line (`LogEntry`) becomes text.
+ */
+export function shownLine(entry: LogEntry): LogLine {
+  const wording = wordingNow();
+  const key = wordingKey(wording);
+  const cached = shownCache.get(entry);
+  if (cached?.key === key) return cached.line;
+  const worded = renderWords(entry.words, wording);
+  const cards = placeLinks(worded, entry.links);
+  const line: LogLine = {
+    id: entry.id,
+    ref: entry.ref,
+    round: entry.round,
+    text: worded.text,
+    tags: entry.tags,
+    voice: entry.voice,
+    ...(cards.length > 0 ? { cards } : {}),
+  };
+  shownCache.set(entry, { key, line });
+  return line;
+}
+
+/** Every line of `log` as shown now (`shownLine`). */
+export const shownLines = (log: LogState): readonly LogLine[] => log.lines.map(shownLine);

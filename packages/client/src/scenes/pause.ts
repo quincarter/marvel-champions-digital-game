@@ -13,6 +13,7 @@
  * Launched over the Board by its own MENU/≡ chrome button, or by Escape when nothing else owns it (`scenes/board.ts`). The
  * board keeps running underneath, like every other overlay.
  */
+import { shownLines } from "../view/log-words.js";
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/pause/mc-pause-page/mc-pause-page.js";
@@ -347,7 +348,7 @@ export class PauseOverlay extends Phaser.Scene {
       cardSize: cardSizeRowInfoOf(settings),
       guideRows: actions.guideRows,
       entries: actions.entries,
-      logLines: appSession().gameLog.lines,
+      logLines: shownLines(appSession().gameLog),
       undoable: actions.undoable(),
       cancelGlyph: this.#glyphs.glyph("cancel", ["cancel"], "ink", mode === "phone" ? 44 : 48),
     };

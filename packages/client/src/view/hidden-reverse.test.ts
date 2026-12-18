@@ -15,6 +15,7 @@ import {
   type LegalAction,
 } from "@mc/engine";
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { POOL_DEPS, buildScenario } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -157,7 +158,12 @@ describe("a Hypnotic Gaze whose reverse is hidden", () => {
     // Its art is the front's, as the table draws it.
     expect(JSON.stringify(v.inspect.art)).not.toMatch(/55\d{3}b/);
     // The log told that the reverses were hidden, and said nothing of what they are.
-    expect(v.log.lines.map((line) => line.text).some((text) => /other side hidden/.test(text))).toBe(true);
+    expect(
+      v.log.lines
+        .map(shownLine)
+        .map((line) => line.text)
+        .some((text) => /other side hidden/.test(text)),
+    ).toBe(true);
   }, 120_000);
 
   test("asked for its other face, Inspect still reads the front", async () => {

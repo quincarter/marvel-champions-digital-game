@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { CORE_CARDS } from "@mc/content";
 import { CORE_DEPS, coreScenario } from "@mc/cards";
 import { activeVillain, applyCommand, cardOf, createGame, playerId, type GameEvent, type GameState } from "@mc/engine";
@@ -379,7 +380,10 @@ describe("withTrailMulligans (#1358): the counts come from every command run, no
 describe("trackSetupWalkthrough (#1358): what the setup screen does with each store update", () => {
   type Trail = { events: readonly GameEvent[] }[];
   const discardLines = (tracker: SetupWalkthroughTracker): string[] =>
-    tracker.log.log.lines.map((line) => line.text).filter((text) => text.includes("in the mulligan"));
+    tracker.log.log.lines
+      .map(shownLine)
+      .map((line) => line.text)
+      .filter((text) => text.includes("in the mulligan"));
 
   function twoSeats() {
     const config = coreScenario("rhino", {
@@ -531,7 +535,7 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     const { game, trail } = answer(created.state, [2, 4]);
     let tracker = track(emptySetupWalkthroughTracker(), ordinary(0, created.events, []), created.state);
     const reveals = tracker.log.revealedInstanceIds;
-    const creationLines = tracker.log.log.lines.map((line) => line.text);
+    const creationLines = tracker.log.log.lines.map(shownLine).map((line) => line.text);
     expect(reveals).toHaveLength(1);
     expect(creationLines.length).toBeGreaterThan(0);
 
@@ -542,7 +546,12 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
       game,
     );
     expect(tracker.log.revealedInstanceIds).toEqual(reveals);
-    expect(tracker.log.log.lines.map((line) => line.text).slice(0, creationLines.length)).toEqual(creationLines);
+    expect(
+      tracker.log.log.lines
+        .map(shownLine)
+        .map((line) => line.text)
+        .slice(0, creationLines.length),
+    ).toEqual(creationLines);
     expect(discardLines(tracker)).toHaveLength(6);
     expect(tracker.base).toBe(created.events);
 
@@ -553,7 +562,12 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
       answer(created.state, [2]).game,
     );
     expect(tracker.log.revealedInstanceIds).toEqual(reveals);
-    expect(tracker.log.log.lines.map((line) => line.text).slice(0, creationLines.length)).toEqual(creationLines);
+    expect(
+      tracker.log.log.lines
+        .map(shownLine)
+        .map((line) => line.text)
+        .slice(0, creationLines.length),
+    ).toEqual(creationLines);
     expect(discardLines(tracker)).toHaveLength(2);
     expect(tracker.log.mulliganedCounts).toEqual({ [playerId("p1")]: 2 });
   });

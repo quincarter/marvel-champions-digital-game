@@ -30,7 +30,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { gameEncounterSetName } from "../content/game-deps.js";
-import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import { type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
@@ -50,11 +50,11 @@ import {
   listWord,
   msg,
   msgPlural,
+  helperWords,
   perLanguage,
   renderWords,
-  wordingKey,
   wordingNow,
-  type Worded,
+  type LineLink,
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 
@@ -146,8 +146,23 @@ export interface LogLine {
   readonly cards?: readonly LogCardMention[];
 }
 
+/**
+ * A line as the log keeps it (issue #1560): plain data, worded in no language yet. `words` is a catalog message with
+ * its plain values (`log-words.ts`), `links` the card names it links, by their place in those words; neither holds a
+ * game state. `shownLine` words it, in the app's language with the card names it has loaded, when it is drawn.
+ */
+export interface LogEntry {
+  readonly id: string;
+  readonly ref: string;
+  readonly round: number;
+  readonly words: string;
+  readonly links: readonly LineLink[];
+  readonly tags: readonly LogTag[];
+  readonly voice: LogVoice;
+}
+
 export interface LogState {
-  readonly lines: readonly LogLine[];
+  readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
   readonly round: number;
   readonly beat: number;
@@ -161,60 +176,8 @@ export interface LogState {
   readonly dealtBefore?: readonly DealtBefore[];
 }
 
-/**
- * A card name a line links (`LogLine.cards`), kept without its place in the text, which depends on the language the
- * line is worded in: either the line's `index`-th card name (`log-words.ts`'s `cardWord`), or a name the line prints
- * as it is (a seat's hero), the `nth` time it appears.
- */
-type LineLink = { readonly cardId: string; readonly face?: LogCardMention["face"] } & (
-  | { readonly index: number }
-  | { readonly name: string; readonly nth: number }
-);
-
 /** A line's fields other than its words. */
-type LineFields = Omit<LogLine, "text" | "cards">;
-
-/**
- * A log line kept as language-neutral words (issue #1560): `text` and `cards` are worded when read, in the app's
- * language and with the card names it has loaded then (memoized per wording), so a language switch or a names table
- * arriving late needs no rebuild. The line holds only plain values: its words, its links, never a game state.
- */
-function wordedLine(fields: LineFields, words: string, links: readonly LineLink[]): LogLine {
-  let cached: { key: string; worded: Worded; cards: readonly LogCardMention[] } | null = null;
-  const view = () => {
-    const wording = wordingNow();
-    const key = wordingKey(wording);
-    if (cached?.key !== key) {
-      const worded = renderWords(words, wording);
-      cached = { key, worded, cards: placeLinks(worded, links) };
-    }
-    return cached;
-  };
-  const line = { ...fields } as LogLine;
-  Object.defineProperty(line, "text", { get: () => view().worded.text, enumerable: true });
-  if (links.length > 0) Object.defineProperty(line, "cards", { get: () => view().cards, enumerable: true });
-  return line;
-}
-
-/** Where a line's links sit in its worded text; a name the wording no longer prints is left unlinked. */
-function placeLinks(worded: Worded, links: readonly LineLink[]): readonly LogCardMention[] {
-  const out: LogCardMention[] = [];
-  for (const link of links) {
-    const face = link.face ? { face: link.face } : {};
-    if ("index" in link) {
-      const at = worded.cards.find((card) => card.index === link.index);
-      if (at) out.push({ start: at.start, end: at.end, cardId: link.cardId, ...face });
-      continue;
-    }
-    let from = -1;
-    for (let n = 0; n <= link.nth; n++) {
-      from = worded.text.indexOf(link.name, from + 1);
-      if (from < 0) break;
-    }
-    if (from >= 0) out.push({ start: from, end: from + link.name.length, cardId: link.cardId, ...face });
-  }
-  return out.sort((a, b) => a.start - b.start);
-}
+type LineFields = Omit<LogEntry, "words" | "links">;
 
 /**
  * The card names a line links, found in its English wording (`cardMentionsOf`, which reads the game as it stood) and
@@ -275,11 +238,15 @@ export const SEED_LINE_ID = "line-seed";
  */
 export function withSeedLine(log: LogState, seed: number): LogState {
   if (log.lines.length > 0) return log;
-  const line = wordedLine(
-    { id: SEED_LINE_ID, ref: "SEED", round: 0, tags: [], voice: "scenario" },
-    t("logLine.seed", { seed }),
-    [],
-  );
+  const line: LogEntry = {
+    id: SEED_LINE_ID,
+    ref: "SEED",
+    round: 0,
+    words: t("logLine.seed", { seed }),
+    links: [],
+    tags: [],
+    voice: "scenario",
+  };
   return { ...log, lines: [line] };
 }
 
@@ -367,7 +334,7 @@ export function appendEvents(
   const lines = log.lines.slice(Math.min(dropped, log.lines.length));
   fresh.forEach((line, i) => {
     if (log.lines.length + i < dropped) return;
-    lines.push(wordedLine(line.fields, line.words, links ? linksOf(line.words, state, events, line.at) : []));
+    lines.push({ ...line.fields, words: line.words, links: links ? linksOf(line.words, state, events, line.at) : [] });
   });
 
   return {
@@ -1159,10 +1126,8 @@ function describe(
     // #431: an interrupt or response that answered what happened but could not be used says why nothing was asked.
     case "abilityNotOffered": {
       // The helper translates as it goes, so its words are kept for every language the line may be shown in.
-      const why = perLanguage((lang) =>
-        inLanguage(lang, () =>
-          unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps),
-        ),
+      const why = helperWords(() =>
+        unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps),
       );
       return {
         text: t("logLine.notOffered", {
@@ -1180,7 +1145,7 @@ function describe(
     case "choiceFoundNothing": {
       const blocked = event.blocked;
       if (!blocked || !threatBlockedClause(state, blocked)) return null;
-      const why = perLanguage((lang) => inLanguage(lang, () => threatBlockedClause(state, blocked) ?? ""));
+      const why = helperWords(() => threatBlockedClause(state, blocked) ?? "");
       // The ability whose choice it was: the last one to start resolving before it in this burst. A When Defeated's
       // villain has left play by now (the Sinister Six set themselves aside), so it is named by its printed name.
       const resolving = burst ? resolvingAbilityBefore(burst) : null;
@@ -2666,12 +2631,10 @@ function describe(
       if (!event.onlyOption || !event.unavailable) return null;
       const unavailable = event.unavailable;
       const why = [
-        perLanguage((lang) =>
-          inLanguage(lang, () =>
-            unavailableOptionLines(state, unavailable, deps)
-              .map((line) => `${line}.`)
-              .join(" "),
-          ),
+        helperWords(() =>
+          unavailableOptionLines(state, unavailable, deps)
+            .map((line) => `${line}.`)
+            .join(" "),
         ),
       ];
       // With more than one player, say whose choice it was: in "each player chooses" one player's line follows another's

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { shownLine } from "./log-words.js";
 import {
   boardLayout,
   CHROME_HEIGHT,
@@ -8,11 +9,19 @@ import {
   type Rect,
 } from "./layout.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor, logWithShownBeats, shownBeatsOf } from "./log-dock.js";
-import { emptyLog, type LogLine, type LogState } from "./log-lines.js";
+import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";
 
-const line = (id: string, text: string): LogLine => ({ id, ref: "R1.1", round: 1, text, tags: [], voice: "player" });
-const logOf = (...lines: LogLine[]): LogState => ({ ...emptyLog(), lines });
+const line = (id: string, text: string): LogEntry => ({
+  id,
+  ref: "R1.1",
+  round: 1,
+  words: text,
+  links: [],
+  tags: [],
+  voice: "player",
+});
+const logOf = (...lines: LogEntry[]): LogState => ({ ...emptyLog(), lines });
 const open = { locked: false, reason: null };
 
 describe("the docked log", () => {
@@ -141,7 +150,7 @@ describe("logWithShownBeats", () => {
     const lines = logWithShownBeats(logOf(line("a", "Before the phase")), 2, [
       { step: 1, text: "Threat placed." },
       { step: 2, text: "Rhino attacks." },
-    ]).lines;
+    ]).lines.map(shownLine);
     expect(lines.map((one) => one.text)).toEqual(["Before the phase", "Threat placed.", "Rhino attacks."]);
     expect(new Set(lines.map((one) => one.id)).size).toBe(3);
     expect(lines[2]).toMatchObject({ ref: "R2 · step 2", voice: "villain", round: 2 });

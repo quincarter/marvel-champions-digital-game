@@ -4,6 +4,7 @@
  * round recap, because all three read the state after the whole command, where the card is faceup in a discard pile.
  */
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { cardOf, getInstance, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { CARD_BACKS, artFor, setShownStandIns, standInArt } from "../art/art-source.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -119,9 +120,9 @@ describe("a Drone that leaves play in the command it attacked in (#291)", () => 
 
   test("the log says the Drone attacked", () => {
     const log = appendEvents(emptyLog(), events, after, table.owner, POOL_DEPS);
-    const attack = log.lines.find((line) => line.text.includes("attacks"));
+    const attack = log.lines.map(shownLine).find((line) => line.text.includes("attacks"));
     expect(attack?.text).toMatch(/^DRONE attacks/);
-    expect(log.lines.some((line) => line.text.includes(`${printed} attacks`))).toBe(false);
+    expect(log.lines.map(shownLine).some((line) => line.text.includes(`${printed} attacks`))).toBe(false);
   });
 
   test("the round recap's row says the Drone attacked, as a minion, and draws a card back", () => {

@@ -7,6 +7,7 @@
  * checks the log now names the boost card, its attaching, and the ignored retaliate.
  */
 import { readFileSync } from "node:fs";
+import { shownLine } from "./log-words.js";
 import { describe, expect, test } from "vitest";
 import { applyCommands, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -73,7 +74,7 @@ describe("issue #623: a boost card that makes the attack ranged", () => {
       state = result.state;
       log = appendEvents(log, result.events, state, "p1" as PlayerId, POOL_DEPS);
     }
-    const lines = log.lines.map((line) => line.text);
+    const lines = log.lines.map(shownLine).map((line) => line.text);
     const boost = lines.findIndex((text) => text === "Boost: Red Skull's Luger, 0 icons for Red Skull.");
     const attached = lines.indexOf("Red Skull's Luger attaches to Red Skull.");
     const ignored = lines.indexOf("Red Skull's attack is ranged, so it ignores Captain America's retaliate 1.");

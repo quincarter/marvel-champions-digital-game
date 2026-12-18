@@ -4,6 +4,10 @@
  * loaded. The English lines stay as the other log tests pin them.
  */
 import { readFileSync } from "node:fs";
+import { artLanguageNow } from "../art/art-source.js";
+import { inLanguage } from "../i18n/translate.js";
+import { fullLogLines } from "./log-export.js";
+import { shownLine } from "./log-words.js";
 import { activeVillain, cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
@@ -170,7 +174,7 @@ describe("the game log in Spanish", () => {
 
   test("the seed line opens the log in Spanish", () => {
     useSpanish();
-    expect(withSeedLine(emptyLog(), 7).lines[0]!.text).toBe(
+    expect(withSeedLine(emptyLog(), 7).lines.map(shownLine)[0]!.text).toBe(
       "Semilla 7. La misma semilla y las mismas jugadas repiten esta partida tal cual.",
     );
   });
@@ -240,25 +244,36 @@ describe("a log worded when it is read (review of #1573)", () => {
   test("names the cards of lines written before the Spanish names arrived, once they are in", async () => {
     useSpanish();
     const log = build();
-    const last = log.lines.at(-1)!;
-    expect(last.text).toBe(`${cardOf(state, rhino)!.name} te ataca.`);
+    const entry = log.lines.at(-1)!;
+    expect(shownLine(entry).text).toBe(`${cardOf(state, rhino)!.name} te ataca.`);
     await loadNames();
     // The same line objects, read again: no rebuild.
-    expect(log.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
+    expect(
+      log.lines
+        .map(shownLine)
+        .slice(1)
+        .map((l) => l.text),
+    ).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
+    const last = shownLine(entry);
     expect(last.cards?.map((m) => last.text.slice(m.start, m.end))).toEqual(["Rinoceronte"]);
   });
 
   test("reads in the new language after a switch, and back, with the same ids and links", async () => {
     const log = build();
-    const englishTexts = log.lines.map((l) => l.text);
-    const last = log.lines.at(-1)!;
+    const englishTexts = log.lines.map(shownLine).map((l) => l.text);
+    const last = shownLine(log.lines.at(-1)!);
     expect(englishTexts.at(-1)).toBe(`${cardOf(state, rhino)!.name} attacks you.`);
     expect(last.cards?.map((m) => last.text.slice(m.start, m.end))).toEqual([cardOf(state, rhino)!.name]);
     useSpanish();
     await loadNames();
-    expect(log.lines.slice(1).map((l) => l.text)).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
+    expect(
+      log.lines
+        .map(shownLine)
+        .slice(1)
+        .map((l) => l.text),
+    ).toEqual(["Empieza la ronda 2.", "Rinoceronte te ataca."]);
     useEnglish();
-    expect(log.lines.map((l) => l.text)).toEqual(englishTexts);
+    expect(log.lines.map(shownLine).map((l) => l.text)).toEqual(englishTexts);
   });
 
   test("a 2,000-command game's log keeps plain words, never a game state", () => {
@@ -267,17 +282,58 @@ describe("a log worded when it is read (review of #1573)", () => {
       log = appendEvents(log, [{ type: "roundStarted", round } as GameEvent, attack()], state, viewer, POOL_DEPS);
     }
     expect(log.lines.length).toBe(400);
-    // Every value a line holds is plain data: no object of the game (a state, an instance, a card) is reachable.
-    const json = JSON.stringify(log);
-    expect(json.length).toBeLessThan(200_000);
-    const seen = new Set<unknown>();
-    const plain = (value: unknown): boolean => {
-      if (value === null || typeof value !== "object") return true;
-      if (seen.has(value)) return true;
-      seen.add(value);
-      if (value === state || "instances" in value || "players" in value) return false;
-      return Object.values(value).every(plain);
-    };
-    expect(plain(log)).toBe(true);
+    // Every line is plain data: its words and links, no getter, closure or game object. It survives a JSON round trip
+    // and a structured clone unchanged, and the whole log stays small.
+    const json = JSON.stringify(log.lines);
+    expect(json.length).toBeLessThan(300_000);
+    expect(structuredClone(log.lines)).toEqual(JSON.parse(json));
+    for (const line of log.lines) {
+      expect(Object.keys(line).sort()).toEqual(["id", "links", "ref", "round", "tags", "voice", "words"]);
+      expect(Object.getOwnPropertyNames(line).sort()).toEqual(Object.keys(line).sort());
+      expect(typeof line.words).toBe("string");
+    }
+  });
+});
+
+describe("a helper's words in a line, worded when drawn (review of #1573, round 3)", () => {
+  const onlyOption = (missing: object): GameEvent =>
+    ({
+      type: "optionChosen",
+      label: "Place 1 threat",
+      index: 0,
+      onlyOption: true,
+      unavailable: {
+        chooserId: viewer,
+        sourceInstanceId: null,
+        abilityId: null,
+        options: [{ index: 1, label: "Stun", reason: "noTarget", missing }],
+      },
+    }) as GameEvent;
+
+  test("an only-option line names its card in the language it is read in, both ways", async () => {
+    const event = onlyOption({
+      target: { categories: ["minion"] },
+      blocked: { instanceId: rhino, status: "stunned", cause: "statusHeld" },
+    });
+    const entry = appendEvents(emptyLog(), [event], state, viewer, POOL_DEPS).lines.at(-1)!;
+    const english = shownLine(entry).text;
+    expect(english).toContain(cardOf(state, rhino)!.name);
+    useSpanish();
+    await loadNames();
+    const spanish = shownLine(entry).text;
+    expect(spanish).toContain("Rinoceronte");
+    expect(spanish).not.toContain(cardOf(state, rhino)!.name);
+    expect(spanish).not.toContain("already");
+    useEnglish();
+    expect(shownLine(entry).text).toBe(english);
+  });
+
+  test("a Spanish export words a helper's trait in Spanish, with the app left in English", () => {
+    const event = onlyOption({ target: { categories: ["ally"], trait: "AVENGER" } });
+    const english = fullLogLines([event], state, POOL_DEPS).at(-1)!.text;
+    expect(english).toContain("Avenger");
+    const spanish = inLanguage("es", () => fullLogLines([event], state, POOL_DEPS).at(-1)!.text);
+    expect(spanish).toContain("Vengador");
+    expect(artLanguageNow()).toBe("en");
   });
 });
