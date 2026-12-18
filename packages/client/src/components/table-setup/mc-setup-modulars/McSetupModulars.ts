@@ -21,7 +21,8 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
 
 /**
  * # Setup modular sets section
- * The Modular sets section: the header with its Random draw, the picker (the scenario's required set(s), then every
+ * The Modular sets section: the header with its Random draw (with Random (thematic) on, both draws in a row of their own
+ * under it, #1559), the picker (the scenario's required set(s), then every
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
  * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
@@ -245,6 +246,15 @@ export class McSetupModulars extends LitElement {
     </div>`;
   }
 
+  /** The Random draw's chip (`modular-random`). */
+  #randomChip() {
+    return html`<mc-chip
+      .stop=${"modular:random-draw"}
+      label=${t("tableSetup.random")}
+      .action=${{ type: "modular-random" } as const}
+    ></mc-chip>`;
+  }
+
   /** Save these sets / Load saved sets, and the line saying what the last save or load did. */
   #combos(combos: ModularCombosInput | null, notice: string | null) {
     if (!combos) return nothing;
@@ -276,25 +286,22 @@ export class McSetupModulars extends LitElement {
         right=${input.right}
         ?onink=${this.onink}
       >
-        ${
-          input.randomSets
-            ? html`<mc-chip
-                .stop=${"modular:random-draw"}
-                label=${t("tableSetup.random")}
-                .action=${{ type: "modular-random" } as const}
-              ></mc-chip>`
-            : nothing
-        }
-        ${
-          input.randomSets && input.thematicRandom
-            ? html`<mc-chip
+        ${input.randomSets && !input.thematicRandom ? this.#randomChip() : nothing}
+      </mc-section-heading>
+      ${
+        // Two draws do not fit the heading's row on a phone (375 px, or the longer Spanish heading): they get a row of
+        // their own under it, as Save and Load do.
+        input.randomSets && input.thematicRandom
+          ? html`<div class="randoms">
+              ${this.#randomChip()}
+              <mc-chip
                 .stop=${"modular:random-thematic"}
                 label=${t("tableSetup.randomThematic")}
                 .action=${{ type: "modular-random-thematic" } as const}
-              ></mc-chip>`
-            : nothing
-        }
-      </mc-section-heading>
+              ></mc-chip>
+            </div>`
+          : nothing
+      }
       ${input.cw ? nothing : this.#combos(input.combos, input.notice)}
       ${input.cw ? this.#summary(input, phone) : phone ? this.#list(input) : this.#grid(input)}
       ${this.#hood(input, phone)}
