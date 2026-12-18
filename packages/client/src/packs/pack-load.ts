@@ -64,6 +64,8 @@ export function loadPackRuntime(
       return { ok: false, reason: `This game can't play ${manifest.kind} packs yet` };
     const input = readPackInput(manifest, files);
     const issues = validatePack(input, {
+      // A published pack's list stays as its SDK wrote it; this app needs only to support it (#1581).
+      declaredFeatures: "supported",
       requiredPackCards: new Set(required.cards.map((card) => card.id as string)),
       requiredPackContent: required,
     });

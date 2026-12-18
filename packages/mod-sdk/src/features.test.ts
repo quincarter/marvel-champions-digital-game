@@ -812,6 +812,25 @@ describe("packs built with a released SDK still load (#1259)", () => {
     ]);
   });
 
+  it("an app loading a pack needs only every listed feature supported; a build still needs the exact list (#1581)", async () => {
+    const built = assemblePack(await loadPackSource(TINY_PACK_DIR));
+    const declared = built.manifest.requires.dslFeatures;
+    const listing = (dslFeatures: readonly string[]) => ({
+      ...built,
+      manifest: { ...built.manifest, requires: { ...built.manifest.requires, dslFeatures: [...dslFeatures] } },
+    });
+    const extra = SUPPORTED_DSL_FEATURES.find((key) => !declared.includes(key))!;
+    for (const stale of [declared.slice(1), [...declared, extra].sort()]) {
+      expect(validatePack(listing(stale), { declaredFeatures: "supported" })).toEqual([]);
+      expect(validatePack(listing(stale)).map((issue) => issue.path)).toEqual(["pack.json requires.dslFeatures"]);
+    }
+    expect(
+      validatePack(listing([...declared, "effect:fromTheFuture"]), { declaredFeatures: "supported" }).map(
+        (issue) => issue.message,
+      ),
+    ).toEqual(['needs DSL feature "effect:fromTheFuture", which this game version lacks']);
+  });
+
   it("new builds still record none of them, so rebuilding a kept pack changes nothing", () => {
     const features = dslFeatures({ ...PLAYABLE_DEPS.abilities, ...ENGINE_ONLY_DSL_EXAMPLES });
     expect(features.filter((key) => RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))).toEqual([]);

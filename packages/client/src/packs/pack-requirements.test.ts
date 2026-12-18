@@ -14,6 +14,7 @@ import { loadPackRuntime } from "./pack-load.js";
 import { loadedPacks, setLoadedPacks } from "./pack-registry.js";
 import type { PackRuntime } from "./pack-runtime.js";
 import { IdbPackStore, type PackStorage } from "./pack-store.js";
+import { SUPPORTED_DSL_FEATURES } from "./supported-features.js";
 
 const SAMPLE_DIR = fileURLToPath(new URL("../../../../content-packs/sample-scenario", import.meta.url));
 const A_ID = "sample-scenario";
@@ -211,5 +212,33 @@ describe("a pack file that cannot be read", () => {
     expect(statuses.find((s) => s.id === A_ID)).toMatchObject({ loaded: false });
     expect(statuses.find((s) => s.id === A_ID)?.reason).toMatch(/Damaged: .*disk gone/);
     expect(statuses.find((s) => s.id === "readable")).toMatchObject({ loaded: true });
+  });
+});
+
+describe("requires.dslFeatures at load time (#1581)", () => {
+  const withFeatures = (dslFeatures: readonly string[]): PackManifest => ({
+    ...manifest,
+    requires: { ...manifest.requires, dslFeatures: [...dslFeatures] },
+  });
+
+  it("loads a published pack whose list no longer matches what this SDK reads, when this app supports it all", () => {
+    // A later SDK reading the same abilities a little differently (a new query field) must not refuse a published zip.
+    const declared = manifest.requires.dslFeatures ?? [];
+    expect(declared.length).toBeGreaterThan(1);
+    expect(loadPackRuntime(withFeatures(declared.slice(1)), files).ok).toBe(true);
+    expect(
+      loadPackRuntime(
+        withFeatures([...declared, SUPPORTED_DSL_FEATURES.find((key) => !declared.includes(key))!].sort()),
+        files,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("still refuses a pack that lists a feature this app lacks", () => {
+    const result = loadPackRuntime(
+      withFeatures([...(manifest.requires.dslFeatures ?? []), "effect:fromTheFuture"]),
+      files,
+    );
+    expect(result).toMatchObject({ ok: false, waitsFor: "game" });
   });
 });

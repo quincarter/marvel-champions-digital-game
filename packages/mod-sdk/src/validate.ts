@@ -111,6 +111,14 @@ export interface ValidateOptions {
   readonly baseCards?: readonly AnyCard[];
   readonly supportedFeatures?: readonly string[];
   /**
+   * How `requires.dslFeatures` is checked against the features the pack's abilities use. `"exact"` (the default, for
+   * `mc-pack build` / `validate` and the registry): it must list exactly them, so an older app can refuse what it
+   * lacks. `"supported"` (an app loading an installed pack, #1581): both lists need only be features this build
+   * supports. A published zip never changes, so a later SDK that reads the same abilities a little differently (a new
+   * query field, a reclassified key) must not stop an app from loading a pack it can run.
+   */
+  readonly declaredFeatures?: "exact" | "supported";
+  /**
    * The card codes of the packs this one lists in `requires.packs`, so its decks and cards may name them. Without
    * it, only the pack's own cards and the base game's are known.
    */
@@ -352,11 +360,18 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   // A pack built with SDK 1.3.0 or earlier also lists the `trigger-option:<option>.<field>` keys later SDKs no longer
   // record (#1259). They claim nothing the walk above does not already check, so the comparison leaves them out.
   const declared = manifest.requires?.dslFeatures;
-  const compared = Array.isArray(declared)
-    ? declared.filter((key) => !RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))
-    : [];
-  if (Array.isArray(declared) && compared.join("\n") !== features.join("\n"))
-    add("pack.json requires.dslFeatures", `must list exactly the features the abilities use: ${features.join(", ")}`);
+  if (options.declaredFeatures === "supported") {
+    // The walk's own features were checked against `supported` above; the declared ones must be supported too.
+    for (const key of Array.isArray(declared) ? declared : [])
+      if (!supported.has(key))
+        add("pack.json requires.dslFeatures", `needs DSL feature "${key}", which this game version lacks`);
+  } else {
+    const compared = Array.isArray(declared)
+      ? declared.filter((key) => !RELEASED_TRIGGER_OPTION_FIELD_KEYS.includes(key))
+      : [];
+    if (Array.isArray(declared) && compared.join("\n") !== features.join("\n"))
+      add("pack.json requires.dslFeatures", `must list exactly the features the abilities use: ${features.join(", ")}`);
+  }
 
   checkFiles(input, add);
   checkCover(input, add);
