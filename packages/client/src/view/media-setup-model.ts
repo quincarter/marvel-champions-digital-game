@@ -265,6 +265,16 @@ export function endMediaRestart(storage: Storage | null = browserStorage()): voi
 }
 
 /**
+ * Ends a rerun this launch did not start (its page was lost with a reload or a relaunch): the earlier record comes back.
+ * Answers whether it ended one. A rerun started in this launch, and a record with none, are left alone.
+ */
+export function endStaleMediaRestart(storage: Storage | null = browserStorage()): boolean {
+  if (rerunThisLaunch || !readMediaSetup(storage).before) return false;
+  endMediaRestart(storage);
+  return true;
+}
+
+/**
  * Keeps the record's parts in step with Settings: a part the player downloads there is wanted from now on, and one they
  * remove is left removed (the catch-up would otherwise bring it back from `parts`).
  */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   endMediaRestart,
+  endStaleMediaRestart,
+  resetMediaRestartForTests,
   markPartChoice,
   onMediaRestartEnd,
   openingLanguage,
@@ -306,5 +308,32 @@ describe("a rerun that does not finish", () => {
     markSetupFinished(new Set(["cards"]), s); // no rerun: silent
     stop();
     expect(heard).toEqual(["abandoned", "finished"]);
+  });
+});
+
+describe("endStaleMediaRestart", () => {
+  const FINISHED = { finished: true, whySeen: true, parts: ["cards", "music"], playNow: false };
+
+  it("ends a rerun this launch did not start, and says so", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    restartMediaSetup(s);
+    resetMediaRestartForTests(); // a reload forgets it
+    expect(endStaleMediaRestart(s)).toBe(true);
+    expect(readMediaSetup(s)).toMatchObject({ finished: true, parts: ["cards", "music"] });
+    expect(readMediaSetup(s).before).toBeUndefined();
+  });
+
+  it("leaves a rerun started this launch alone", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    restartMediaSetup(s);
+    expect(endStaleMediaRestart(s)).toBe(false);
+    expect(readMediaSetup(s)).toMatchObject({ finished: false, before: { finished: true } });
+  });
+
+  it("does nothing without a rerun", () => {
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify(FINISHED) });
+    resetMediaRestartForTests();
+    expect(endStaleMediaRestart(s)).toBe(false);
+    expect(readMediaSetup(s)).toMatchObject({ finished: true });
   });
 });

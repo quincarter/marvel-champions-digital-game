@@ -26,6 +26,7 @@ import type { MediaPart } from "../../view/media-download-model.js";
 import {
   catchUpPlan,
   endMediaRestart,
+  endStaleMediaRestart,
   mediaRestartThisLaunch,
   onMediaRestartEnd,
   markSetupFinished,
@@ -240,7 +241,7 @@ export async function mountMediaSetup(
   if (shown) return false;
   // A rerun from Settings that never ended (the app closed or reloaded in it) is a finished player's launch again. One
   // started in this launch is the open flow's own, and is left alone.
-  if (!mediaRestartThisLaunch()) endMediaRestart();
+  endStaleMediaRestart();
   stopRestartWatch ??= router.onChange((change) => {
     // The flow ends its rerun before it leaves for Title, so a rerun still open at Title is one whose hand-over was cancelled.
     if (change.route.scene === SCENES.title && mediaRestartThisLaunch()) endMediaRestart();
