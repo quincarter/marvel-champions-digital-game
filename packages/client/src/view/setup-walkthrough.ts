@@ -53,6 +53,7 @@ import { foeWord } from "./foe-words.js";
 import { hpNumber } from "./hp-format.js";
 import { inspectModel } from "./inspect-model.js";
 import { appendEvents, emptyLog, plainLogLine, type LogLine, type LogState } from "./log-lines.js";
+import { shownLines } from "./log-words.js";
 import { playerName } from "./names.js";
 export { creationEventsOf } from "./creation-events.js";
 
@@ -530,7 +531,7 @@ export function setupWalkthroughViewOf(
     revealedCard: revealedCardOf(state, accumulator, deps),
     setupLog: [
       ...staticSetupLines(state, deps, cardsById, accumulator.seed),
-      ...accumulator.log.lines.map(plainLogLine),
+      ...shownLines(accumulator.log).map(plainLogLine),
     ],
     complete: state.step.phase !== "setup",
   };

@@ -4,6 +4,7 @@
  * and Alluring Call's pick, each with a hand that can pay and one that cannot.
  */
 import type { GameEvent, GameState, LegalAction, PendingChoice } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -35,7 +36,8 @@ async function usedForcedAction(at: EnchantressAt) {
 const linesOf = (batches: readonly (readonly GameEvent[])[], game: GameState): string[] =>
   batches
     .reduce((log, batch) => appendEvents(log, batch, game, game.players[0]!.playerId, POOL_DEPS), emptyLog())
-    .lines.map((line) => line.text);
+    .lines.map(shownLine)
+    .map((line) => line.text);
 const pendingOf = (store: SessionStore): PendingChoice => store.state.game!.pendingChoice!;
 
 describe("a required payment (Trance of Greed draws a card it can pay for)", () => {

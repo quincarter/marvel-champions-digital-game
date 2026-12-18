@@ -18,6 +18,10 @@ import {
 } from "./replay-file.js";
 import { ReplaySession, withoutPacks, type ReplayInfo, type ReplayLog, type ReplaySource } from "./replay-session.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { inLanguage } from "../i18n/translate.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { loadCardNames } from "../view/card-names.js";
 
 /** Where a replay comes from: a file's bytes, a game saved on this device, or a log in hand. */
 export type ReplayOpenSource =
@@ -199,10 +203,13 @@ export class ReplayCore {
   }
 
   /** The game's log as a text file, named like the replay. */
-  exportLog(): ReplayLogExport {
+  async exportLog(lang: CardLanguage = artLanguageNow()): Promise<ReplayLogExport> {
+    // The worker has no settings of its own: the log is worded in the player's language, the one the request names,
+    // with its card names, as the board words it (#1560).
+    await loadCardNames(lang);
     const session = this.#require();
     const name = replayFileNameOf(session.toFile(this.#now())).replace(/\.mcreplay$/, "-log.txt");
-    return { text: session.logText(), name };
+    return { text: inLanguage(lang, () => session.logText()), name };
   }
 
   async #resolve(source: ReplayOpenSource): Promise<ReplaySource> {
