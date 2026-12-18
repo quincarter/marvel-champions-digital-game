@@ -22,6 +22,7 @@ import {
   RELEASED_EVENT_PATTERN_FIELDS,
   RELEASED_TRIGGER_OPTION_FIELD_KEYS,
   SUPPORTED_DSL_FEATURES,
+  QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0,
   TARGET_QUERY_FIELDS,
 } from "./features.js";
 import { definePackAbilities } from "./define.js";
@@ -442,6 +443,57 @@ describe("dslFeatures", () => {
       },
     } as unknown as AbilityRegistry;
     expect(dslFeatures(registry).filter((f) => f.startsWith("pattern"))).toEqual([]);
+  });
+
+  it("records no query field added after SDK 1.8.0 from a pattern's result or event keys", () => {
+    // Carnage 3.0.7, Mephisto 1.2.5 and Throg 0.2.4 wait on `requireResults: { defeated: 1 }` and do not list
+    // `query:defeated`; once `defeated` became a query field (#1547) all three failed to load. The other four maps
+    // hold the same key only so every open map is covered; no event field is named `defeated`.
+    const registry = {
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: {
+            on: "attack",
+            requireResults: { defeated: 1 },
+            resultsAtMost: { defeated: 0 },
+            eventAtLeast: { defeated: 1 },
+            eventAtMost: { defeated: 0 },
+            eventIs: { defeated: "yes" },
+            anyOf: [{ on: "thwart", requireResults: { defeated: 1 } }],
+          },
+        },
+        effects: [],
+      },
+    } as unknown as AbilityRegistry;
+    expect(dslFeatures(registry).filter((f) => f.startsWith("query:"))).toEqual([]);
+  });
+
+  it("still records the query keys SDK 1.8.0 read in a pattern's event keys, as published packs list them", () => {
+    // Namor (`namor-ody` 0.1.3) lists `query:abilityTiming` for `eventIs: { abilityTiming: "action", ... }`.
+    const registry = {
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: { on: "abilityUsed", eventIs: { abilityTiming: "action", performer: "other" } },
+        },
+        effects: [],
+      },
+    } as unknown as AbilityRegistry;
+    expect(dslFeatures(registry).filter((f) => f.startsWith("query:"))).toEqual(["query:abilityTiming"]);
+  });
+
+  it("names every query field added after SDK 1.8.0, so a pattern's maps never record a new one", () => {
+    const released = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("./fixtures/released-packs/sdk-1.8.0-query-fields.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as { fields: readonly string[] };
+    // A failure names a query field that is new since 1.8.0: add it to QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0.
+    expect(TARGET_QUERY_FIELDS.filter((field) => !QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0.includes(field))).toEqual(
+      released.fields,
+    );
   });
 
   it("records the pattern fields, result keys, event fields and enum values added since", () => {
