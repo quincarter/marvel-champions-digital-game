@@ -29,17 +29,73 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
+import { artLanguageNow } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
+import { t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
 import { unavailableOptionLines, unofferedReason } from "./ability-refusal.js";
 import { threatBlockedClause } from "./threat-block.js";
 import { heroFaceNameAt } from "./hero-names.js";
-import { cardName, faceUpName, formWords, optionLabelOf, playerName, seatName } from "./names.js";
+import { cardName, faceUpName, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
+import { localizedNameOf } from "./card-names.js";
+import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
+
+/**
+ * The log's sentences are catalog messages (`i18n/log-lines-en.ts`, issue #1560): a line about a player has a `.you`
+ * form for the viewer ("You draw", "Rhino attacks you"), which other languages word with their own verb forms.
+ */
+type LogKey = Extract<MessageKey, `logLine.${string}`>;
+/** A line key with a `<key>.you` form. */
+type YouBase = { [K in LogKey]: K extends `${infer B}.you` ? (B extends LogKey ? B : never) : never }[LogKey];
+/** A plural line (`<key>_one` / `_other`) with a `<key>.you` plural too. */
+type PluralYouBase = {
+  [K in Extract<PluralBase, `logLine.${string}`>]: `${K}.you` extends PluralBase ? K : never;
+}[Extract<PluralBase, `logLine.${string}`>];
+
+/** A catalog word for an engine value ("power" counters, "side_scheme"), else the value as the engine has it. */
+function wordFor(
+  prefix: "logLine.counterType." | "logLine.type." | "logLine.stat.",
+  value: string,
+  fallback = value,
+): string {
+  const key = `${prefix}${value}`;
+  return Object.hasOwn(LOG_LINES_EN, key) ? t(key as LogKey) : fallback;
+}
+
+/**
+ * `english`, the printed name of card `cardId`, in the app language when that language's name table is loaded
+ * (`card-names.ts`): only a printed name is swapped, so a qualified or role name ("Rhino (2)", "a facedown card") stays.
+ */
+function localName(state: GameState, cardId: string | undefined, english: string): string {
+  const lang = artLanguageNow();
+  if (lang === "en" || cardId === undefined) return english;
+  if (getCard(state, cardId as Parameters<typeof getCard>[1])?.name !== english) return english;
+  return localizedNameOf(cardId, lang) ?? english;
+}
+
+/** A card's printed name from its id, in the app language (`localName`); undefined when the pool has no such card. */
+function printedName(state: GameState, cardId: Parameters<typeof getCard>[1]): string | undefined {
+  const printed = getCard(state, cardId)?.name;
+  return printed === undefined ? undefined : localName(state, cardId as string, printed);
+}
+
+/** `cardName` in the app language: its placeholder words translated, a printed name in the language's own. */
+function shownName(state: GameState, id: InstanceId): string {
+  const english = cardName(state, id);
+  if (artLanguageNow() === "en") return english;
+  if (english === "a facedown card") return t("logLine.aFacedownCard");
+  if (english === "something") return t("logLine.something");
+  return localName(state, state.instances[id]?.cardId as string | undefined, english);
+}
+
+/** `faceUpName` in the app language. */
+const faceUp = (state: GameState, id: InstanceId): string =>
+  localName(state, state.instances[id]?.cardId as string | undefined, faceUpName(state, id));
 
 /** A line that opens with a card named only as far as the table may see it ("a facedown card") starts with a capital. */
 const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -123,7 +179,7 @@ export function withSeedLine(log: LogState, seed: number): LogState {
     id: SEED_LINE_ID,
     ref: "SEED",
     round: 0,
-    text: `Seed ${seed}. The same seed and the same moves replay this game exactly.`,
+    text: t("logLine.seed", { seed }),
     tags: [],
     voice: "scenario",
   };
@@ -248,7 +304,7 @@ export function logLine(
 
 /** Marks the viewer's "You" while `describe` words a line, so it is never taken for a "You" in a card's name. */
 const SEAT_MARK = "\u{E000}";
-const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z,;] )${SEAT_MARK}You`, "gu");
+const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z\u00DF-\u00FF,;] )${SEAT_MARK}(\\p{Lu})`, "gu");
 
 /**
  * "Wrecker schemes against You." becomes "...against you.": the viewer's seat is named "You", which stays capital
@@ -257,14 +313,14 @@ const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z,;] )${SEAT_MARK}You`, "gu");
  * (`log-card-mentions.ts`).
  */
 function settleSeatYou(text: string): string {
-  return text.replaceAll(MID_SENTENCE_SEAT_YOU, "you").replaceAll(SEAT_MARK, "");
+  return text.replaceAll(MID_SENTENCE_SEAT_YOU, (_, first: string) => first.toLowerCase()).replaceAll(SEAT_MARK, "");
 }
 
 /** A beat's text with its status tags written as words, for a surface that draws no chips (the rail, the recap). */
 export function beatTextWithStatus(beat: { readonly text: string; readonly tags?: readonly LogTag[] }): string {
   const tags = beat.tags ?? [];
   if (tags.length === 0 || /[.!]$/.test(beat.text)) return beat.text;
-  return `${beat.text} ${tags.map((tag) => tag.status).join(" and ")}.`;
+  return `${beat.text} ${statusWords(tags)}.`;
 }
 
 /**
@@ -273,9 +329,12 @@ export function beatTextWithStatus(beat: { readonly text: string; readonly tags?
  */
 export function plainLogLine(line: LogLine): LogLine {
   if (line.tags.length === 0 || /[.!]$/.test(line.text)) return { ...line, tags: [] };
-  const words = line.tags.map((tag) => tag.status).join(" and ");
-  return { ...line, text: `${line.text} ${words}.`, tags: [] };
+  return { ...line, text: `${line.text} ${statusWords(line.tags)}.`, tags: [] };
 }
+
+/** "stunned and tough", for a surface that draws no chips. */
+const statusWords = (tags: readonly LogTag[]): string =>
+  tags.map((tag) => t(`logLine.statusWord.${tag.status}`)).join(t("logLine.and"));
 
 /** True when an ability's effects hold a play the player must make (`playFromHand.mustPay`, owner rulings 62B and 63B). */
 const mustPlayCardIn = (definition: unknown): boolean =>
@@ -312,12 +371,12 @@ function swappedOutName(state: GameState, id: InstanceId, event: GameEvent, burs
   for (let i = burst.at + 1; i < burst.events.length; i++) {
     const later = burst.events[i]!;
     if (later.type === "villainReplaced" && later.instanceId === id && later.reason === "swap") {
-      return getCard(state, later.fromCardId)?.name ?? null;
+      return printedName(state, later.fromCardId) ?? null;
     }
     // A card turned over to another card later in the command (Secure the Landing Pad's When Defeated turns it into
     // Cosmo): the threat came off, and the defeat was, the side scheme, not the ally (issue #700).
     if (later.type === "cardFlippedToOtherFace" && later.instanceId === id) {
-      return faceVisible(state, id) ? (getCard(state, later.from)?.name ?? null) : null;
+      return faceVisible(state, id) ? (printedName(state, later.from) ?? null) : null;
     }
   }
   return null;
@@ -341,7 +400,7 @@ function returnedName(id: InstanceId, event: GameEvent, state: GameState, burst:
       // from anywhere, a hidden zone included (an eliminated player's dealt encounter cards), and stays unnamed.
       candidate.type === "returnedToSeparateDeck" && candidate.instanceId === id && candidate.replaced === true,
   );
-  return returned ? (getCard(state, returned.cardId)?.name ?? null) : null;
+  return returned ? (printedName(state, returned.cardId) ?? null) : null;
 }
 
 /** The command's whole event list and where `event` sits in it: a few lines read the events around them. */
@@ -374,41 +433,49 @@ function describe(
   faceNames?: ReadonlyMap<InstanceId, string>,
   burst?: Burst,
 ): Beat | null {
-  const who = (id: PlayerId): string => `${id === viewer ? SEAT_MARK : ""}${seatName(state, id, viewer)}`;
-  /** "You draw" vs "Spider-Man draws": the second person takes no -s. */
-  const verb = (id: PlayerId, plural: string, singular: string): string => (id === viewer ? plural : singular);
-  /** "Your deck" vs "Spider-Man's deck": "you" possessive isn't "you's". */
-  const possessive = (id: PlayerId): string => (id === viewer ? "Your" : `${who(id)}'s`);
+  const who = (id: PlayerId): string =>
+    id === viewer ? `${SEAT_MARK}${t("logLine.you")}` : seatOf(state, id, seatName(state, id, viewer));
+  /** "You draw" vs "Spider-Man draws": the line's `.you` form for the viewer, else its own with the seat as `{who}`. */
+  const say = (id: PlayerId, base: YouBase, params?: Params): string =>
+    id === viewer ? t(`${base}.you` as LogKey, params) : t(base, { ...params, who: who(id) });
+  const sayCount = (id: PlayerId, base: PluralYouBase, count: number, params?: Params): string =>
+    id === viewer
+      ? tPlural(`${base}.you` as PluralBase, count, params)
+      : tPlural(base, count, { ...params, who: who(id) });
+  /** "your" deck vs "their" deck. */
+  const own = (id: PlayerId | null | undefined): string => t(id === viewer ? "logLine.your" : "logLine.their");
   const card = (id: Parameters<typeof cardName>[1]): string =>
     faceNames?.get(id) ??
     hiddenThenName(id, burst) ??
     swappedOutName(state, id, event, burst) ??
     returnedName(id, event, state, burst) ??
     openThenName(id, state, burst) ??
-    cardName(state, id);
+    shownName(state, id);
+  const host = (id: InstanceId): string => faceUp(state, id);
+  const foe = (id: InstanceId | undefined): string =>
+    foeWord(id ? cardOf(state, id) : undefined, { lower: true, lang: artLanguageNow() });
+  /** A seat as the object of a phrase: "for you", "para ti". */
+  const whom = (id: PlayerId): string =>
+    id === viewer && artLanguageNow() !== "en" ? t("logLine.youObject") : who(id);
 
   switch (event.type) {
     case "roundStarted":
-      return { text: `Round ${event.round} begins.`, voice: "scenario" };
+      return { text: t("logLine.round", { round: event.round }), voice: "scenario" };
     // Competitive play (MC56 p. 17): a team met a win condition; the game goes on until both sides have played as many
     // phases. A generic line until the competitive screens word each condition.
     case "teamResultRecorded": {
       const side = state.teams?.find((team) => team.teamId === event.trigger.teamId)?.side;
-      const team = side ? `The ${side[0]!.toUpperCase()}${side.slice(1)} team` : "A team";
+      const team = side ? t(`logLine.team.${side}`) : t("logLine.team.a");
       return {
-        text: `${team} has met a win condition. The game ends once both sides have played as many phases.`,
+        text: t("logLine.teamResult", { team }),
         voice: "scenario",
       };
     }
     // Competitive play (MC56 p. 16): each team's phase in turn; during setup, each team's game area sets up in turn.
     case "activeTeamChanged": {
       const side = state.teams?.find((team) => team.teamId === event.teamId)?.side;
-      const team = side ? `The ${side[0]!.toUpperCase()}${side.slice(1)} team` : "The other team";
-      const phase =
-        event.phase === "setup"
-          ? "sets up its side of the table"
-          : `begins its ${event.phase === "player" ? "hero" : "villain"} phase`;
-      return { text: `${team} ${phase}.`, voice: "scenario" };
+      const team = side ? t(`logLine.team.${side}`) : t("logLine.team.other");
+      return { text: t(`logLine.activeTeam.${event.phase}`, { team }), voice: "scenario" };
     }
     /**
      * Most `cardMoved`s are bookkeeping the player watches happen on the board
@@ -430,7 +497,10 @@ function describe(
       // A boost card whose Boost ability attaches it (Red Skull's Luger: "[star] Boost: Attach to Red Skull") moved
       // with no line, so the keyword it gave the attack in progress came from nowhere on the log (issue #623).
       if (event.from.kind === "boost" && event.to.kind === "attachment") {
-        return { text: `${card(event.instanceId)} attaches to ${card(event.to.hostInstanceId)}.`, voice: "villain" };
+        return {
+          text: t("logLine.boostAttaches", { card: card(event.instanceId), host: card(event.to.hostInstanceId) }),
+          voice: "villain",
+        };
       }
       if (event.to.kind === "dealtEncounter") {
         // A card parked there from anywhere but an encounter deck (`revealCard`: MojoMania 1B's SHOW environment from
@@ -449,8 +519,12 @@ function describe(
         const deckRanOut = dealSource === "deckReset";
         // A card effect's deal names the effect (#1006 1.5): the defeat or ability it follows in this command.
         const dealtBy = burst && dealSource === "ability" ? effectDealtBy(burst, card) : null;
+        const dealt = event.to.playerId;
         return {
-          text: `${who(event.to.playerId)} ${verb(event.to.playerId, "are", "is")} dealt a facedown encounter card${deckRanOut ? ` because ${event.to.playerId === viewer ? "your" : "their"} deck ran out` : ""}${dealtBy ? ` (${dealtBy})` : ""}.`,
+          text: say(dealt, "logLine.dealt", {
+            because: deckRanOut ? t(dealt === viewer ? "logLine.dealt.because.you" : "logLine.dealt.because") : "",
+            by: dealtBy ? t("logLine.paren", { text: dealtBy }) : "",
+          }),
           voice: "villain",
         };
       }
@@ -459,7 +533,9 @@ function describe(
       if (event.from.kind === "encounterDiscard" && event.to.kind === "playArea") {
         const engages = cardOf(state, event.instanceId)?.type === "minion";
         return {
-          text: `${card(event.instanceId)} is put into play from the encounter discard${engages ? ` and engages ${who(event.to.playerId)}` : ""}.`,
+          text: engages
+            ? say(event.to.playerId, "logLine.fromEncounterDiscard.engages", { card: card(event.instanceId) })
+            : t("logLine.fromEncounterDiscard", { card: card(event.instanceId) }),
           voice: "villain",
         };
       }
@@ -474,14 +550,18 @@ function describe(
         )
       ) {
         return {
-          text: `${cardIdName(state, event.cardId)} is discarded from the top of ${event.from.playerId === viewer ? "your" : "their"} deck.`,
+          text: t("logLine.milled", { card: cardIdName(state, event.cardId), own: own(event.from.playerId) }),
           voice: "player",
         };
       }
       // A card taken back from a discard pile (Black Cat adds the [mental] ones): it sat faceup, so it is named.
       if (event.from.kind === "discard" && event.to.kind === "hand") {
         return {
-          text: `${cardIdName(state, event.cardId)} goes from ${event.from.playerId === viewer ? "your" : "their"} discard pile to ${event.to.playerId === viewer ? "your" : "their"} hand.`,
+          text: t("logLine.discardToHand", {
+            card: cardIdName(state, event.cardId),
+            from: own(event.from.playerId),
+            to: own(event.to.playerId),
+          }),
           voice: "player",
         };
       }
@@ -493,17 +573,17 @@ function describe(
       if (event.to.kind === "scenarioArea") {
         return redirected
           ? {
-              text: `${card(event.instanceId)} goes into ${event.to.name} instead of a discard pile.`,
+              text: t("logLine.intoAreaInstead", { card: card(event.instanceId), area: event.to.name }),
               voice: "villain",
             }
-          : { text: `${card(event.instanceId)} is put into ${event.to.name}.`, voice: "villain" };
+          : { text: t("logLine.intoArea", { card: card(event.instanceId), area: event.to.name }), voice: "villain" };
       }
       // The mission area (wave 8 §3.33): in play, under no player's control. A move into it that the area's own
       // `scenarioPlayAreaEntered` already words (the event beside it) is left to that line.
       if (event.to.kind === "scenarioPlayArea") {
         if (event.from.kind === "scenarioPlayArea") {
           return {
-            text: `${card(event.instanceId)} moves from the ${event.from.name} area to the ${event.to.name} area.`,
+            text: t("logLine.areaMove", { card: card(event.instanceId), from: event.from.name, to: event.to.name }),
             voice: "villain",
           };
         }
@@ -514,10 +594,13 @@ function describe(
             Math.abs(at - burst.at) <= 2,
         );
         if (worded) return null;
-        return { text: `${card(event.instanceId)} is put into the ${event.to.name} area.`, voice: "villain" };
+        return { text: t("logLine.areaPut", { card: card(event.instanceId), area: event.to.name }), voice: "villain" };
       }
       if (event.from.kind === "scenarioPlayArea") {
-        return { text: `${card(event.instanceId)} leaves the ${event.from.name} area.`, voice: "villain" };
+        return {
+          text: t("logLine.areaLeave", { card: card(event.instanceId), area: event.from.name }),
+          voice: "villain",
+        };
       }
       // docs/phase7-wave10.md §3.15: a defeated ally goes facedown under the main scheme. Seen when it was defeated.
       if (
@@ -525,7 +608,10 @@ function describe(
         burst?.events.some((other) => other.type === "characterDefeated" && other.instanceId === event.instanceId)
       ) {
         return {
-          text: `${cardOf(state, event.instanceId)?.name ?? "A card"} was defeated and placed facedown under ${faceUpName(state, event.to.hostInstanceId)}.`,
+          text: t("logLine.defeatedTucked", {
+            card: instancePrintedName(state, event.instanceId) ?? t("logLine.aCardCap"),
+            host: host(event.to.hostInstanceId),
+          }),
           voice: "villain",
         };
       }
@@ -538,7 +624,7 @@ function describe(
         !burst?.events.some((other) => other.type === "cardNotTucked" && other.instanceId === event.instanceId)
       ) {
         return {
-          text: cap(`${card(event.instanceId)} is tucked under ${faceUpName(state, event.to.hostInstanceId)}.`),
+          text: cap(t("logLine.tucked", { card: card(event.instanceId), host: host(event.to.hostInstanceId) })),
           voice: "player",
         };
       }
@@ -548,15 +634,13 @@ function describe(
         !burst?.events.some((other) => other.type === "tuckedCardSpent" && other.instanceId === event.instanceId)
       ) {
         return {
-          text: cap(
-            `${card(event.instanceId)} is discarded from under ${faceUpName(state, event.from.hostInstanceId)}.`,
-          ),
+          text: cap(t("logLine.untucked", { card: card(event.instanceId), host: host(event.from.hostInstanceId) })),
           voice: "player",
         };
       }
       // A Labor card (an encounter card a player owns, H3.1) that is defeated or completed reaches the victory display.
       if (event.to.kind === "victoryDisplay" && isOwnedEncounterCard(state, event.instanceId)) {
-        return { text: cap(`${card(event.instanceId)} goes to the victory display.`), voice: "player" };
+        return { text: cap(t("logLine.toVictoryDisplay", { card: card(event.instanceId) })), voice: "player" };
       }
       // A minion a card held (Thunderbolt Backup's end-of-round swap) comes off it and engages a player: the engine
       // records only the move, so without this line the swap read as one minion being held and nothing else.
@@ -567,7 +651,10 @@ function describe(
         !burst?.events.some((other) => other.type === "cardDetached" && other.instanceId === event.instanceId)
       ) {
         return {
-          text: `${card(event.instanceId)} leaves ${faceUpName(state, event.from.hostInstanceId)} and engages ${who(event.to.playerId)}.`,
+          text: say(event.to.playerId, "logLine.leavesHost", {
+            card: card(event.instanceId),
+            host: host(event.from.hostInstanceId),
+          }),
           voice: "villain",
         };
       }
@@ -577,82 +664,88 @@ function describe(
       return {
         text:
           event.placement === "shuffledOnTop"
-            ? `The set-aside ${setLabel(event.encounterSetId)} set is shuffled and placed on top of the encounter deck.`
-            : `The set-aside ${setLabel(event.encounterSetId)} set is shuffled into the encounter deck.`,
+            ? t("logLine.setShuffledOnTop", { set: setLabel(event.encounterSetId) })
+            : t("logLine.setShuffledIn", { set: setLabel(event.encounterSetId) }),
         voice: "scenario",
       };
     case "villainAdded":
       return {
         // A card in play as a minion that is a villain again where it is (Whisper in the Dark leaving it).
         text: event.asStatusChange
-          ? `${card(event.instanceId)} is a ${foeWord(cardOf(state, event.instanceId), { lower: true })} again.`
-          : `${card(event.instanceId)} joins the fight as another ${foeWord(cardOf(state, event.instanceId), { lower: true })}.`,
+          ? t("logLine.villainAgain", { card: card(event.instanceId), foe: foe(event.instanceId) })
+          : t("logLine.villainJoins", { card: card(event.instanceId), foe: foe(event.instanceId) }),
         voice: "villain",
       };
     case "villainRemoved":
-      return { text: `${card(event.instanceId)} leaves the game.`, voice: "villain" };
+      return { text: t("logLine.villainRemoved", { card: card(event.instanceId) }), voice: "villain" };
     case "villainSetAside":
-      return { text: `${card(event.instanceId)} is set aside.`, voice: "villain" };
-    case "villainReplaced":
+      return { text: t("logLine.villainSetAside", { card: card(event.instanceId) }), voice: "villain" };
+    case "villainReplaced": {
+      const foeOf = (id: typeof event.fromCardId): string =>
+        foeWord(getCard(state, id), { lower: true, lang: artLanguageNow() });
+      const from = printedName(state, event.fromCardId);
+      const to = printedName(state, event.toCardId);
+      if (event.reason === "swap") {
+        return {
+          text: t("logLine.villainSwap", {
+            from: from ?? t("logLine.theFoe", { foe: foeOf(event.fromCardId) }),
+            to: to ?? t("logLine.anotherCard"),
+          }),
+          voice: "villain",
+        };
+      }
+      const incoming = to ?? t("logLine.anotherFoe", { foe: foeOf(event.toCardId) });
       return {
-        text:
-          event.reason === "swap"
-            ? `${getCard(state, event.fromCardId)?.name ?? `The ${foeWord(getCard(state, event.fromCardId), { lower: true })}`} swaps to ${getCard(state, event.toCardId)?.name ?? "another card"}.`
-            : `${getCard(state, event.toCardId)?.name ?? `Another ${foeWord(getCard(state, event.toCardId), { lower: true })}`} takes the place of ${getCard(state, event.fromCardId)?.name ?? `the defeated ${foeWord(getCard(state, event.fromCardId), { lower: true })}`}.`,
+        text: from
+          ? t("logLine.villainReplace", { to: incoming, from })
+          : t("logLine.villainReplace.defeatedFoe", { to: incoming, foe: foeOf(event.fromCardId) }),
         voice: "villain",
       };
+    }
     case "scenarioDeckReset":
-      return { text: `${event.name} was empty: its discard pile is shuffled back into it.`, voice: "scenario" };
+      return { text: t("logLine.scenarioDeckReset", { name: event.name }), voice: "scenario" };
     case "separateDeckReset":
       return {
-        text: `${possessive(event.playerId)} ${event.name} deck was empty: its discard pile is shuffled back into it.`,
+        text: say(event.playerId, "logLine.separateDeckReset", { name: event.name }),
         voice: "player",
       };
     // RRG 1.8 FAQ "Hercules Hero Pack - Labor Cards" (p. 65): a revealed attachment that found nothing to attach to.
     case "revealedCardDiscarded":
       return {
-        text: cap(
-          `${card(event.instanceId)} had nothing to attach to when ${who(event.playerId)} revealed it, so it is discarded.`,
-        ),
+        text: cap(say(event.playerId, "logLine.revealedNoHost", { card: card(event.instanceId) })),
         voice: "villain",
       };
     // docs/phase7-wave10-box-heroes.md B3.1 (Hunted): the board shows nothing change for the upgrade, so say why.
     case "playedUpgradeHasNoHost":
       return {
-        text: cap(`${card(event.instanceId)} has nothing to attach to, so it is discarded. What was paid stays paid.`),
+        text: cap(t("logLine.upgradeNoHost", { card: card(event.instanceId) })),
         voice: "player",
       };
     // Issue #1235: the card left the table without entering play, so say why.
     case "playCostNotPaid":
       return {
-        text: cap(
-          `${card(event.instanceId)}'s cost was not paid in full, so it is not played and is discarded. What was paid stays paid.`,
-        ),
+        text: cap(t("logLine.playCostNotPaid", { card: card(event.instanceId) })),
         voice: "player",
       };
     // Issue #1235 (owner ruling B): a resource ability's own cost failed, so its resources were not generated.
     case "resourceCostNotPaid": {
-      const lost = poolWords(event.lost) || "nothing";
+      const lost = poolWords(event.lost) || t("logLine.nothing");
       const rest =
         event.stillCovered === null
           ? ""
-          : event.stillCovered
-            ? " The rest of the payment still covers the cost."
-            : " The payment is now short.";
+          : t(event.stillCovered ? "logLine.resourceCostNotPaid.covered" : "logLine.resourceCostNotPaid.short");
       return {
-        text: cap(
-          `${card(event.instanceId)}'s cost was not paid, so its resources (${lost}) were not generated.${rest}`,
-        ),
+        text: cap(t("logLine.resourceCostNotPaid", { card: card(event.instanceId), lost, rest })),
         voice: "player",
       };
     }
     case "paymentShortfallSettled": {
-      const target = event.payingForInstanceId === null ? "the ability" : card(event.payingForInstanceId);
+      const target = event.payingForInstanceId === null ? t("logLine.theAbility") : card(event.payingForInstanceId);
       return {
         text: cap(
           event.covered
-            ? `${who(event.playerId)} covered the shortfall for ${target} with ${poolWords(event.pool)}.`
-            : `${who(event.playerId)} did not cover the shortfall for ${target}.`,
+            ? say(event.playerId, "logLine.shortfallCovered", { target, pool: poolWords(event.pool) })
+            : say(event.playerId, "logLine.shortfallNotCovered", { target }),
         ),
         voice: "player",
       };
@@ -662,23 +755,12 @@ function describe(
       // An "(attack)" ability's attack goes on without the one enemy whose additional cost to attack was not paid.
       if (event.targetInstanceId !== undefined) {
         return {
-          text: cap(
-            `${card(event.instanceId)}'s cost to attack ${card(event.targetInstanceId)} was not paid in full, so ` +
-              `that enemy is not attacked. What was paid stays paid.`,
-          ),
+          text: cap(t("logLine.unpaid.target", { card: card(event.instanceId), target: card(event.targetInstanceId) })),
           voice: "player",
         };
       }
-      const what = {
-        basicAttack: "basic attack is",
-        basicThwart: "basic thwart is",
-        changeForm: "change of form is",
-        attack: "attack is",
-      }[event.stopped];
       return {
-        text: cap(
-          `${card(event.instanceId)}'s cost was not paid in full, so the ${what} not made. What was paid stays paid.`,
-        ),
+        text: cap(t(`logLine.unpaid.${event.stopped}`, { card: card(event.instanceId) })),
         voice: "player",
       };
     }
@@ -687,7 +769,9 @@ function describe(
       const limit = tuckLimitOf(state, deps, event.hostInstanceId);
       return {
         text: cap(
-          `${card(event.instanceId)} is not tucked under ${faceUpName(state, event.hostInstanceId)}: it holds ${limit === null ? "no more" : `at most ${limit}`}.`,
+          limit === null
+            ? t("logLine.notTucked.noMore", { card: card(event.instanceId), host: host(event.hostInstanceId) })
+            : t("logLine.notTucked.max", { card: card(event.instanceId), host: host(event.hostInstanceId), limit }),
         ),
         voice: "player",
       };
@@ -695,7 +779,7 @@ function describe(
     // RRG 1.8 "Interrupt" (p. 25): the damage changed under it, so it does not initiate (owner decision 29B).
     case "interruptConditionLapsed":
       return {
-        text: cap(`${card(event.instanceId)}'s interrupt does not resolve: the damage it was to answer has changed.`),
+        text: cap(t("logLine.interruptLapsed", { card: card(event.instanceId) })),
         voice: "player",
       };
     // docs/phase7-wave10-box-heroes.md B3.3 (Skrull Business): taken away from the discard, still counted as discarded.
@@ -703,29 +787,30 @@ function describe(
       return {
         text:
           event.takenByInstanceId === null
-            ? cap(`${card(event.instanceId)} was taken from the discard pile and still counts as discarded.`)
-            : cap(
-                `${card(event.instanceId)} was taken by ${card(event.takenByInstanceId)} and still counts as discarded.`,
-              ),
+            ? cap(t("logLine.stillCounted", { card: card(event.instanceId) }))
+            : cap(t("logLine.stillCounted.by", { card: card(event.instanceId), by: card(event.takenByInstanceId) })),
         voice: "player",
       };
     case "returnedToSeparateDeck":
       return {
-        text: `${card(event.instanceId)} goes back into ${possessive(event.playerId)} ${event.name} deck, facedown, instead of leaving it.`,
+        text: say(event.playerId, "logLine.backToDeck", { card: card(event.instanceId), name: event.name }),
         voice: "player",
       };
     case "attackRetargeted":
       return {
-        text: `${card(event.enemyInstanceId)}'s attack now targets ${card(event.targetInstanceId)}.`,
+        text: t("logLine.attackRetargeted", {
+          enemy: card(event.enemyInstanceId),
+          target: card(event.targetInstanceId),
+        }),
         voice: "villain",
       };
     case "accelerationTokenRedirected":
       return {
-        text: `The acceleration token goes on ${card(event.to)} instead of ${card(event.from)}.`,
+        text: t("logLine.accelerationRedirected", { to: card(event.to), from: card(event.from) }),
         voice: "villain",
       };
     case "turnStarted":
-      return { text: `${who(event.playerId)} ${verb(event.playerId, "take", "takes")} a turn.`, voice: "player" };
+      return { text: say(event.playerId, "logLine.turn"), voice: "player" };
     case "formChanged": {
       // An identity with more than one hero face names the face it changed to ("You changed to Giant Ant-Man."), and
       // a change between two hero faces is not a flip to hero form.
@@ -735,16 +820,27 @@ function describe(
         event.to === "hero" && identity?.type === "hero_identity" && (identity.additionalHeroForms ?? []).length > 0
           ? heroFaceNameAt(identity, event.heroFormIndex ?? 0)
           : null;
-      const moved = face !== null && event.fromHeroFormIndex != null ? "changed" : "flipped";
-      const done = event.byEffect ? verb(event.playerId, `were ${moved}`, `was ${moved}`) : moved;
+      const changed = face !== null && event.fromHeroFormIndex != null;
+      const key = event.byEffect
+        ? changed
+          ? "logLine.form.wasChanged"
+          : "logLine.form.wasFlipped"
+        : changed
+          ? "logLine.form.changed"
+          : "logLine.form.flipped";
       return {
-        text: `${who(event.playerId)} ${done} to ${face ?? (event.to === "hero" ? "hero form" : "alter-ego form")}.`,
+        text: say(event.playerId, key, {
+          form: face ?? t(event.to === "hero" ? "logLine.formWord.hero" : "logLine.formWord.alter-ego"),
+        }),
         voice: "player",
       };
     }
     case "cardPlayed":
       return {
-        text: `${who(event.playerId)} played ${card(event.instanceId)}${event.resourcesPaid > 0 ? ` for ${event.resourcesPaid}` : ""}.`,
+        text:
+          event.resourcesPaid > 0
+            ? say(event.playerId, "logLine.playedFor", { card: card(event.instanceId), cost: event.resourcesPaid })
+            : say(event.playerId, "logLine.played", { card: card(event.instanceId) }),
         voice: "player",
       };
     // Star-Lord's "What could go wrong?" and its own shape of ability (docs/phase7-wave3.md §3.20): the reduction
@@ -753,16 +849,25 @@ function describe(
     // price, but not why.
     case "playCostReduced":
       return {
-        text: `${card(event.instanceId)} reduces the cost of ${card(event.cardInstanceId)} by ${event.amount}.`,
+        text: t("logLine.costReduced", {
+          card: card(event.instanceId),
+          target: card(event.cardInstanceId),
+          amount: event.amount,
+        }),
         voice: "player",
       };
     case "damageDealt": {
       // An ally's consequential damage (RRG 1.8 "Consequential Damage", p. 13) is dealt to it by itself, after what
       // its attack or thwart triggered, so a response's choices can put it in a later command than that attack or thwart.
       if (event.consequentialFrom) {
-        const doing = event.consequentialFrom === "attack" ? "attacking" : "thwarting";
         return {
-          text: `${card(event.targetInstanceId)} took ${event.amount} consequential damage for ${doing}.`,
+          text: t(
+            event.consequentialFrom === "attack" ? "logLine.consequential.attack" : "logLine.consequential.thwart",
+            {
+              card: card(event.targetInstanceId),
+              amount: event.amount,
+            },
+          ),
           voice: "player",
         };
       }
@@ -770,19 +875,33 @@ function describe(
       // Named, so a player can see the keyword worked (#444: "Rhino took 1 damage from Black Panther" read as nothing).
       if (event.retaliate && event.sourceInstanceId) {
         return {
-          text: `Retaliate: ${card(event.targetInstanceId)} took ${event.amount} damage from ${card(event.sourceInstanceId)}.`,
+          text: t("logLine.retaliate", {
+            card: card(event.targetInstanceId),
+            amount: event.amount,
+            source: card(event.sourceInstanceId),
+          }),
           voice: "player",
         };
       }
       return {
-        text: `${card(event.targetInstanceId)} took ${event.amount} damage${event.sourceInstanceId ? ` from ${selfDealt ? "itself" : card(event.sourceInstanceId)}` : ""}.`,
+        text: !event.sourceInstanceId
+          ? t("logLine.damage", { card: card(event.targetInstanceId), amount: event.amount })
+          : selfDealt
+            ? t("logLine.damage.self", { card: card(event.targetInstanceId), amount: event.amount })
+            : t("logLine.damage.from", {
+                card: card(event.targetInstanceId),
+                amount: event.amount,
+                source: card(event.sourceInstanceId),
+              }),
         voice: "player",
       };
     }
     case "damagePrevented":
       return {
         // "Cannot be dealt damage" (The Red House on Red Skull): without the reason an overkill into it reads as a bug.
-        text: `${card(event.targetInstanceId)} took 0 damage${event.reason === "cannotTakeDamage" ? ": it cannot take damage" : ""}.`,
+        text: t(event.reason === "cannotTakeDamage" ? "logLine.prevented.cannot" : "logLine.prevented", {
+          card: card(event.targetInstanceId),
+        }),
         // "Tough" is the only prevention with a token to strike through.
         ...(event.reason === "tough" ? { tags: [{ status: "tough", spent: true } as const] } : {}),
         voice: "player",
@@ -792,132 +911,174 @@ function describe(
     case "damagePlaced":
       if (event.sourceInstanceId === null) return null;
       return {
-        text: `${event.amount} damage is placed on ${card(event.targetInstanceId)}${event.sourceInstanceId === event.targetInstanceId ? "" : ` by ${card(event.sourceInstanceId)}`}.`,
+        text:
+          event.sourceInstanceId === event.targetInstanceId
+            ? t("logLine.damagePlaced", { amount: event.amount, card: card(event.targetInstanceId) })
+            : t("logLine.damagePlaced.by", {
+                amount: event.amount,
+                card: card(event.targetInstanceId),
+                source: card(event.sourceInstanceId),
+              }),
         voice: "player",
       };
     case "tokensDiscarded":
       return {
-        text: `${card(event.instanceId)} loses ${
-          [event.damage > 0 ? `${event.damage} damage` : null, event.threat > 0 ? `${event.threat} threat` : null]
-            .filter((part): part is string => part !== null)
-            .join(" and ") || "its tokens"
-        } (discarded, not healed).`,
+        text: t("logLine.tokensDiscarded", {
+          card: card(event.instanceId),
+          what:
+            [
+              event.damage > 0 ? t("logLine.tokens.damage", { amount: event.damage }) : null,
+              event.threat > 0 ? t("logLine.tokens.threat", { amount: event.threat }) : null,
+            ]
+              .filter((part): part is string => part !== null)
+              .join(t("logLine.and")) || t("logLine.tokens.none"),
+        }),
         voice: "scenario",
       };
     case "manualAdjustment":
       // Issue #791: a correction by hand, not a game event, so it is worded apart from the rules' own lines.
-      return { text: `Manual adjust: ${adjustmentText(event.adjustment, card, who)}.`, voice: "player" };
+      return {
+        text: t("logLine.manualAdjust", { what: adjustmentText(event.adjustment, card, whom) }),
+        voice: "player",
+      };
     case "damageHealed":
-      return { text: `${card(event.targetInstanceId)} healed ${event.amount} damage.`, voice: "player" };
+      return {
+        text: t("logLine.healed", { card: card(event.targetInstanceId), amount: event.amount }),
+        voice: "player",
+      };
     // A tough status card has timing priority over every other interrupt that would otherwise fire first
     // (docs/phase7-wave3.md §3.12) — logged only when some other interrupt was actually waiting, so the ordinary
     // "took 0 damage — TOUGH spent" line stays the whole story the rest of the time.
     // docs/phase7-wave6.md §3.12: the board shows no change, so say why the heal did nothing.
     case "healBlocked":
       return {
-        text: `${card(event.targetInstanceId)} can't be healed${event.sourceInstanceId ? ` by ${card(event.sourceInstanceId)}` : ""}.`,
+        text: event.sourceInstanceId
+          ? t("logLine.healBlocked.by", { card: card(event.targetInstanceId), source: card(event.sourceInstanceId) })
+          : t("logLine.healBlocked", { card: card(event.targetInstanceId) }),
         voice: "scenario",
       };
     // §3.3: a cap on sustained damage, not a prevention.
     case "damageCapped":
       return {
-        text: `${card(event.targetInstanceId)} can't take more damage — ${event.amount} not taken.`,
+        text: t("logLine.damageCapped", { card: card(event.targetInstanceId), amount: event.amount }),
         voice: "scenario",
       };
     // An interrupt lowered the damage dealt (Metal Bracer; ruling August 26, 2026 - Ruling 2), not a prevention.
     case "damageReduced":
-      return { text: `Damage to ${card(event.targetInstanceId)} reduced by ${event.amount}.`, voice: "player" };
+      return {
+        text: t("logLine.damageReduced", { card: card(event.targetInstanceId), amount: event.amount }),
+        voice: "player",
+      };
     // docs/phase7-wave11-scenarios.md §S3.5: "cannot be dealt damage", so none was dealt (not a prevention).
     case "damageNotDealt":
       return {
-        text: `${card(event.targetInstanceId)} can't be dealt damage — ${event.amount} not dealt.`,
+        text: t("logLine.damageNotDealt", { card: card(event.targetInstanceId), amount: event.amount }),
         voice: "scenario",
       };
     // Ruling Oct 10, 2025: a sustained-damage cap back in effect lowers the damage already on the card.
     case "damageAboveCapRemoved":
       return {
-        text: `${card(event.instanceId)} can't have more than ${event.damage} damage — ${event.amount} removed.`,
+        text: t("logLine.damageAboveCap", { card: card(event.instanceId), damage: event.damage, amount: event.amount }),
         voice: "scenario",
       };
     // §3.68: say why the damage is more than was dealt.
     case "damageDoubled":
       return {
-        text: `Damage to ${card(event.targetInstanceId)} is doubled — ${event.from} becomes ${event.to}.`,
+        text: t("logLine.damageDoubled", { card: card(event.targetInstanceId), from: event.from, to: event.to }),
         voice: "scenario",
       };
     // §3.15: an activation that dealt no boost card, so a missing boost isn't read as a bug.
     case "boostWithheld":
       return {
-        text: `No boost card is dealt for ${card(event.enemyInstanceId)}'s ${event.activation}.`,
+        text: t("logLine.boostWithheld", {
+          enemy: card(event.enemyInstanceId),
+          activation: t(`logLine.activation.${event.activation}`),
+        }),
         voice: "villain",
       };
     // A boost card's "Boost: … cancel this activation" (mephisto-nep Blackheart): say why no damage or threat followed.
     case "activationCancelled": {
       const others = event.discardedBoostCards.filter((id) => id !== event.byInstanceId).length;
-      const rest = others === 0 ? "" : ` ${others} other boost card${others === 1 ? " is" : "s are"} discarded.`;
+      const rest = others === 0 ? "" : tPlural("logLine.otherBoostsDiscarded", others);
       return {
-        text: `${card(event.byInstanceId)} cancels ${card(event.enemyInstanceId)}'s ${event.activation}.${rest}`,
+        text: t("logLine.activationCancelled", {
+          by: card(event.byInstanceId),
+          enemy: card(event.enemyInstanceId),
+          activation: t(`logLine.activation.${event.activation}`),
+          rest,
+        }),
         voice: "villain",
       };
     }
     // §3.34: the activation never began.
     case "activationBlocked":
       return {
-        text: `${card(event.enemyInstanceId)} can't ${event.activation === "attack" ? "attack" : "scheme"}.`,
+        text: t(event.activation === "attack" ? "logLine.cannotAttack" : "logLine.cannotScheme", {
+          enemy: card(event.enemyInstanceId),
+        }),
         voice: "villain",
       };
     case "consequentialDamageModified":
       return {
-        text: `${card(event.instanceId)}'s consequential damage changes from ${event.from} to ${event.to}.`,
+        text: t("logLine.consequentialChanged", { card: card(event.instanceId), from: event.from, to: event.to }),
         voice: "player",
       };
     // §3.18: the order is for the replay log only; never name a stage here.
     case "mainSchemeStagesShuffled":
-      return { text: `The main scheme stages are shuffled.`, voice: "scenario" };
+      return { text: t("logLine.stagesShuffled"), voice: "scenario" };
     case "mainSchemeStageToVictoryDisplay":
       return {
-        text: `${card(event.schemeInstanceId)}'s stage ${event.stageIndex + 1} goes to the victory display.`,
+        text: t("logLine.stageToVictory", { card: card(event.schemeInstanceId), stage: event.stageIndex + 1 }),
         voice: "player",
       };
     // docs/phase7-wave6.md §3.69: "any number of …" - say what was chosen, so the effect that follows reads.
     case "numberChosen":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "choose", "chooses")} ${event.amount}.`,
+        text: say(event.playerId, "logLine.numberChosen", { amount: event.amount }),
         voice: "player",
       };
     // docs/phase7-wave7.md §3.33: "choose a card type" - the type the rest of the ability reads.
     case "cardTypeChosen":
       return {
-        text: `${who(event.playerId)} chose the card type ${cardTypeName(event.cardType)}.`,
+        text: say(event.playerId, "logLine.cardTypeChosen", { type: cardTypeName(event.cardType) }),
         voice: "player",
       };
     // docs/phase7-wave7.md §3.83: a reported fact from outside the game - the number the next effect reads.
     case "factReported": {
-      const minutes = `${event.amount} ${event.amount === 1 ? "minute" : "minutes"}`;
       return {
         text:
           event.fact === "minutesAway"
-            ? `${who(event.playerId)} ${verb(event.playerId, "were", "was")} away for ${minutes}.`
-            : `${who(event.playerId)} ${event.amount === 1 ? "talked" : "did not talk"} this phase.`,
+            ? say(event.playerId, "logLine.away", { minutes: tPlural("logLine.minutes", event.amount) })
+            : say(event.playerId, event.amount === 1 ? "logLine.talked" : "logLine.notTalked"),
         voice: "player",
       };
     }
     // docs/phase7-wave7.md §3.81: the found card is not named; where it goes (facedown or not) is the next effect's.
     case "cardAddedFromCollection":
       return {
-        text: `${who(event.ownerId)} ${verb(event.ownerId, "add", "adds")} a card from ${verb(event.ownerId, "your", "their")} collection.`,
+        text: say(event.ownerId, "logLine.fromCollection"),
         voice: "player",
       };
     // §3.66: the board shows no change, so say why the card's ability did nothing.
     case "scenarioDeckClosed":
       return {
-        text: `${event.name} is closed to player card effects — ${getCard(state, event.sourceCardId)?.name ?? "a card"} has no effect on it.`,
+        text: t("logLine.deckClosed", {
+          name: event.name,
+          card: printedName(state, event.sourceCardId) ?? t("logLine.aCard"),
+        }),
         voice: "scenario",
       };
     // #431: an interrupt or response that answered what happened but could not be used says why nothing was asked.
     case "abilityNotOffered": {
       const why = unofferedReason(state, event.instanceId, event.playerId, event.abilityId, event.reason, deps);
-      return { text: `${card(event.instanceId)}'s ${event.timing} was not offered: ${why}.`, voice: "player" };
+      return {
+        text: t("logLine.notOffered", {
+          card: card(event.instanceId),
+          timing: t(`logLine.timing.${event.timing}`),
+          why,
+        }),
+        voice: "player",
+      };
     }
     // #1295: a "remove threat from a side scheme" that found every scheme blocked (Taunting Presence on Light at the End)
     // changes nothing on the board, so say what stopped it, as the engine read it when the choice was made (the blocker
@@ -934,14 +1095,16 @@ function describe(
         ? null
         : faceVisible(state, resolving.instanceId)
           ? card(resolving.instanceId)
-          : ((source && getCard(state, source.cardId)?.name) ?? card(resolving.instanceId));
+          : ((source && printedName(state, source.cardId)) ?? card(resolving.instanceId));
       return {
-        text: named ? `${named}: no threat removed — ${why}.` : `No threat removed — ${why}.`,
+        text: named
+          ? t("logLine.noThreatRemoved.source", { source: named, why })
+          : t("logLine.noThreatRemoved", { why }),
         voice: "scenario",
       };
     }
     case "interruptsPreempted":
-      return { text: `Toughness has interrupt priority — no other interrupt fires first.`, voice: "scenario" };
+      return { text: t("logLine.toughPriority"), voice: "scenario" };
     case "threatPlaced": {
       // Issue 182: Security Cameras on an exhausted character places the threat with no prompt, and a bare "2 threat
       // placed on Alert Level." reads as threat from nowhere.
@@ -950,15 +1113,30 @@ function describe(
         forced === undefined
           ? ""
           : forced === null
-            ? " (the only option left)"
-            : ` (the only option left for ${card(forced)})`;
-      return { text: `${event.amount} threat placed on ${card(event.schemeInstanceId)}${why}.`, voice: "scenario" };
+            ? t("logLine.onlyOptionLeft")
+            : t("logLine.onlyOptionLeft.for", { card: card(forced) });
+      return {
+        text: t("logLine.threatPlaced", { amount: event.amount, card: card(event.schemeInstanceId), why }),
+        voice: "scenario",
+      };
     }
     case "threatRemoved":
-      return { text: `${event.amount} threat removed from ${card(event.schemeInstanceId)}.`, voice: "player" };
+      return {
+        text: t("logLine.threatRemoved", { amount: event.amount, card: card(event.schemeInstanceId) }),
+        voice: "player",
+      };
     case "threatRemovalBlocked":
       return {
-        text: `Threat can't be removed from ${card(event.schemeInstanceId)} — ${event.reason === "crisis" ? "Crisis" : event.reason === "patrol" ? "Patrol" : "a rule"}.`,
+        text: t("logLine.removalBlocked", {
+          card: card(event.schemeInstanceId),
+          reason: t(
+            event.reason === "crisis"
+              ? "logLine.removalBlocked.crisis"
+              : event.reason === "patrol"
+                ? "logLine.removalBlocked.patrol"
+                : "logLine.removalBlocked.rule",
+          ),
+        }),
         voice: "scenario",
       };
     /**
@@ -973,29 +1151,35 @@ function describe(
       // A blocked flip names the face that could not enter (`event.cardId`), not the card still showing its old one.
       const face = getCard(state, event.cardId);
       const flipped = face !== undefined && getInstance(state, event.instanceId)?.cardId !== event.cardId;
-      const blocked = face?.name ?? card(event.instanceId);
-      const blockedType = face ? face.type.replace(/_/g, " ") : typeWord(state, event.instanceId);
+      const blocked = face ? localName(state, face.id as string, face.name) : card(event.instanceId);
+      const blockedType = face
+        ? wordFor("logLine.type.", face.type, face.type.replace(/_/g, " "))
+        : typeWord(state, event.instanceId);
       const matchedType = typeWord(state, event.matchedInstanceId);
       const inPlay =
         blockedType === matchedType && blocked === card(event.matchedInstanceId)
-          ? "another is already in play"
-          : `the ${matchedType} ${card(event.matchedInstanceId)} is in play`;
-      const subject = /^the /i.test(blocked) ? `${blocked} ${blockedType}` : `The ${blocked} ${blockedType}`;
+          ? t("logLine.unique.another")
+          : t("logLine.unique.inPlay", { type: matchedType, card: card(event.matchedInstanceId) });
+      const subject = t(/^the /i.test(blocked) ? "logLine.unique.subjectThe" : "logLine.unique.subject", {
+        card: blocked,
+        type: blockedType,
+      });
       if (flipped) {
         const before = card(event.instanceId);
         return {
-          text:
-            event.disposition === "discarded"
-              ? `${before} can't flip to ${subject}, so it is discarded: unique, and ${inPlay}.`
-              : `${before} can't flip to ${subject}: unique, and ${inPlay}.`,
+          text: t(event.disposition === "discarded" ? "logLine.unique.flipDiscarded" : "logLine.unique.flipBlocked", {
+            before,
+            subject,
+            inPlay,
+          }),
           voice: event.disposition === "discarded" ? "scenario" : "player",
         };
       }
       return {
-        text:
-          event.disposition === "discarded"
-            ? `${subject} is discarded: unique, and ${inPlay}.`
-            : `${subject} has no effect: unique, and ${inPlay}.`,
+        text: t(event.disposition === "discarded" ? "logLine.unique.discarded" : "logLine.unique.noEffect", {
+          subject,
+          inPlay,
+        }),
         voice: event.disposition === "discarded" ? "scenario" : "player",
       };
     }
@@ -1003,33 +1187,37 @@ function describe(
     case "putIntoPlayRefused":
       if (event.reason === "cannotEnterPlay")
         return {
-          text: event.exceptRevealed
-            ? `${card(event.instanceId)} cannot enter play unless it is revealed.`
-            : `${card(event.instanceId)} cannot enter play during this game.`,
+          text: t(event.exceptRevealed ? "logLine.refused.unlessRevealed" : "logLine.refused.thisGame", {
+            card: card(event.instanceId),
+          }),
           voice: "player",
         };
       if (event.reason === "noSuchArea")
-        return { text: `${card(event.instanceId)} stays where it was: there is no such area.`, voice: "player" };
+        return { text: t("logLine.refused.noSuchArea", { card: card(event.instanceId) }), voice: "player" };
       if (event.reason === "cardType")
         return {
-          text: `${card(event.instanceId)} stays where it was: that kind of card can't go there.`,
+          text: t("logLine.refused.cardType", { card: card(event.instanceId) }),
           voice: "player",
         };
       // RRG 1.8 "Max, Maximum" (p. 28): no one can take control of another copy of a "Max 1 per player" card.
       if (event.reason === "maxPerPlayer")
         return {
-          text: `${card(event.instanceId)} stays where it was: no one can control another copy (max per player).`,
+          text: t("logLine.refused.maxPerPlayer", { card: card(event.instanceId) }),
           voice: "player",
         };
       // RRG 1.8 "Play, Put into Play" (p. 32): a "[type] form only" card needs its player in that form.
       if (event.reason === "wrongForm")
         return {
-          text: `${card(event.instanceId)} stays where it was: its player is in the wrong form.`,
+          text: t("logLine.refused.wrongForm", { card: card(event.instanceId) }),
           voice: "player",
         };
-      return { text: `${card(event.instanceId)} has nothing to attach to and stays where it was.`, voice: "player" };
+      return { text: t("logLine.refused.noHost", { card: card(event.instanceId) }), voice: "player" };
     case "statusGiven":
-      return { text: `${card(event.instanceId)} is`, tags: [{ status: event.status, spent: false }], voice: "player" };
+      return {
+        text: t("logLine.statusGiven", { card: card(event.instanceId) }),
+        tags: [{ status: event.status, spent: false }],
+        voice: "player",
+      };
     case "statusRemoved":
       // The `damagePrevented` just before already says "took 0 damage" with the tough chip (#1006 1.4).
       if (event.reason === "preventedDamage" && event.status === "tough" && toughAlreadyTold(burst, event.instanceId)) {
@@ -1052,9 +1240,12 @@ function describe(
       const began = attackBegan(burst, started.enemyInstanceId, started.attackedPlayerId);
       if (began === "ownActivation") return null;
       // A quickstrike attack says so (issue #1135): it comes as the minion engages, with no activation to explain it.
-      const why = started.keyword === "quickstrike" ? " (Quickstrike)" : "";
       return {
-        text: `${card(started.enemyInstanceId)} attacks ${who(started.attackedPlayerId)}${began === "again" ? " again" : ""}${why}.`,
+        text: say(started.attackedPlayerId, "logLine.attacks", {
+          card: card(started.enemyInstanceId),
+          again: began === "again" ? t("logLine.again") : "",
+          why: started.keyword === "quickstrike" ? t("logLine.quickstrike") : "",
+        }),
         voice: "villain",
       };
     }
@@ -1062,13 +1253,19 @@ function describe(
       if (event.reason !== "playerEliminated" || event.activation !== "attack") return null;
       const eliminated = eliminatedTargetOf(burst, event.enemyInstanceId);
       return {
-        text: `The attack ends: ${eliminated ? `${who(eliminated)} ${verb(eliminated, "were", "was")}` : "a player was"} eliminated.`,
+        text: eliminated ? say(eliminated, "logLine.attackEnds") : t("logLine.attackEnds.someone"),
         voice: "villain",
       };
     }
     case "enemyActivated":
       return {
-        text: `${card(event.enemyInstanceId)} ${event.activation === "attack" ? "attacks" : "schemes against"} ${who(event.playerId)}.`,
+        text: say(
+          event.playerId,
+          event.activation === "attack" ? "logLine.activated.attack" : "logLine.activated.scheme",
+          {
+            card: card(event.enemyInstanceId),
+          },
+        ),
         voice: "villain",
       };
     case "boostCardFlipped":
@@ -1077,14 +1274,21 @@ function describe(
         // the attack ranged, so retaliate is ignored; issue #623), and an unnamed card left that unexplained.
         // By its printed name: the card was faceup when flipped, even if it is back in a hidden deck by the end of the
         // command (a reshuffle later in the same burst), where `card()` would only say "a facedown card".
-        text: `Boost: ${cardOf(state, event.instanceId)?.name ?? card(event.instanceId)}, ${event.boostIcons} icon${event.boostIcons === 1 ? "" : "s"} for ${card(event.enemyInstanceId)}.`,
+        text: tPlural("logLine.boost", event.boostIcons, {
+          card: instancePrintedName(state, event.instanceId) ?? card(event.instanceId),
+          enemy: card(event.enemyInstanceId),
+        }),
         voice: "villain",
       };
     // docs/phase7-wave11-scenarios.md §S3.7: a villainous ally or hero turns up its boost card as its basic power
     // resolves; the icons go to the stat powering that use.
     case "characterBoostCardFlipped":
       return {
-        text: `Villainous: ${card(event.characterInstanceId)} turns up ${card(event.instanceId)}, ${event.boostIcons} boost icon${event.boostIcons === 1 ? "" : "s"} to ${event.stat.toUpperCase()}.`,
+        text: tPlural("logLine.villainousBoost", event.boostIcons, {
+          character: card(event.characterInstanceId),
+          card: card(event.instanceId),
+          stat: wordFor("logLine.stat.", event.stat, event.stat.toUpperCase()),
+        }),
         voice: "scenario",
       };
     // A player card (Attacrobatics, Target Acquired) cancelling all or part of a just-flipped boost card
@@ -1093,10 +1297,10 @@ function describe(
       return {
         text:
           event.scope === "ability"
-            ? `${card(event.instanceId)}'s Boost ability is cancelled.`
+            ? t("logLine.boostCancelled.ability", { card: card(event.instanceId) })
             : event.scope === "discarded"
-              ? `${card(event.instanceId)} is discarded instead of being turned faceup.`
-              : `${card(event.instanceId)}'s boost icons are cancelled.`,
+              ? t("logLine.boostCancelled.discarded", { card: card(event.instanceId) })
+              : t("logLine.boostCancelled.icons", { card: card(event.instanceId) }),
         voice: "player",
       };
     // "Ignore each 'Boost' ability" (`ignoreBoost` `only: "abilities"`, The Punisher community scenario): say why the
@@ -1105,29 +1309,43 @@ function describe(
     case "boostIgnored":
       return event.abilityOnly
         ? {
-            text: `${card(event.instanceId)}'s Boost ability is ignored; its boost icons still count.`,
+            text: t("logLine.boostIgnored", { card: card(event.instanceId) }),
             voice: "villain",
           }
         : null;
     // "Each boost icon counts twice" (`RuleSpec boostIconsMultiplied`): the count the boost card adds, after the flip.
     case "boostIconsMultiplied":
       return {
-        text: `${card(event.instanceId)}'s boost icons count ${event.factor === 2 ? "twice" : `${event.factor} times`}: ${event.icons} for ${card(event.enemyInstanceId)} instead of ${event.counted}.`,
+        text: t("logLine.boostMultiplied", {
+          card: card(event.instanceId),
+          times: event.factor === 2 ? t("logLine.twice") : t("logLine.times", { factor: event.factor }),
+          icons: event.icons,
+          enemy: card(event.enemyInstanceId),
+          counted: event.counted,
+        }),
         voice: "villain",
       };
     case "defenderDeclared":
       // A card ability declared the defender (`byEffect`): no exhaustion or choice is implied, so it is not "defends".
       return {
         text: event.byEffect
-          ? `${card(event.defenderInstanceId)} is declared the defender against ${card(event.attackInstanceId)}.`
-          : `${card(event.defenderInstanceId)} defends${event.withoutExhausting ? " without exhausting" : ""}.`,
+          ? t("logLine.declaredDefender", {
+              defender: card(event.defenderInstanceId),
+              attacker: card(event.attackInstanceId),
+            })
+          : t(event.withoutExhausting ? "logLine.defends.ready" : "logLine.defends", {
+              defender: card(event.defenderInstanceId),
+            }),
         voice: "player",
       };
     case "defenseDeclined":
       // By name once there is more than one seat: a line baked in under one seat's perspective would otherwise read
       // "You did not defend" to the seat that was not even attacked.
       return {
-        text: `${state.players.length > 1 ? playerName(state, event.playerId) : who(event.playerId)} did not defend.`,
+        text:
+          state.players.length > 1
+            ? t("logLine.noDefense", { who: seatOf(state, event.playerId, playerName(state, event.playerId)) })
+            : say(event.playerId, "logLine.noDefense"),
         voice: "player",
       };
     // Psychic Misdirection (`modifyAttack.damageTo`, docs/phase7-wave6.md §3.36): the whole amount lands on another
@@ -1138,12 +1356,28 @@ function describe(
       if (event.removesThreatFrom !== undefined) {
         const amount = event.threatInstead ?? 0;
         return {
-          text: `${card(event.enemyInstanceId)} attacked ${card(event.targetInstanceId)}, but removed ${amount} threat from ${card(event.removesThreatFrom)} instead of dealing damage (ATK ${event.baseAtk} + ${event.boostIcons} boost − ${event.defenseReduction} defense).`,
+          text: t("logLine.attackRemovedThreat", {
+            enemy: card(event.enemyInstanceId),
+            target: card(event.targetInstanceId),
+            amount,
+            scheme: card(event.removesThreatFrom),
+            atk: event.baseAtk,
+            boost: event.boostIcons,
+            def: event.defenseReduction,
+          }),
           voice: "villain",
         };
       }
       return {
-        text: `${card(event.enemyInstanceId)} hit ${card(event.damageTo ?? event.targetInstanceId)} for ${event.damageDealt}${event.damageTo ? ` instead of ${card(event.targetInstanceId)}` : ""} (ATK ${event.baseAtk} + ${event.boostIcons} boost − ${event.defenseReduction} defense).`,
+        text: t(event.damageTo ? "logLine.attackHit.instead" : "logLine.attackHit", {
+          enemy: card(event.enemyInstanceId),
+          target: card(event.damageTo ?? event.targetInstanceId),
+          damage: event.damageDealt,
+          original: card(event.targetInstanceId),
+          atk: event.baseAtk,
+          boost: event.boostIcons,
+          def: event.defenseReduction,
+        }),
         voice: "villain",
       };
     // Moondragon's "that minion attacks another enemy of your choice" (docs/phase7-wave3.md §3.23) — an enemy
@@ -1151,21 +1385,36 @@ function describe(
     case "enemyAttackedEnemy":
       return {
         text: event.skipped
-          ? `${card(event.attackerInstanceId)}'s attack on ${card(event.targetInstanceId)} doesn't happen — ${enemyAttackSkipReason(event.skipped)}.`
-          : `${card(event.attackerInstanceId)} attacks ${card(event.targetInstanceId)} for ${event.damageDealt}.`,
+          ? t("logLine.enemyAttackSkipped", {
+              attacker: card(event.attackerInstanceId),
+              target: card(event.targetInstanceId),
+              reason: t(`logLine.enemyAttackSkipped.${event.skipped}`),
+            })
+          : t("logLine.enemyAttacksEnemy", {
+              attacker: card(event.attackerInstanceId),
+              target: card(event.targetInstanceId),
+              damage: event.damageDealt,
+            }),
         voice: "villain",
       };
     // A player's attack whose attacker left play first (Speed Demon's attack defeating the attacking ally;
     // docs/phase7-wave4.md §4 Q20): without this line the attack silently does nothing.
     case "playerAttackEnded":
       return {
-        text: `${card(event.attackerInstanceId)}'s attack on ${card(event.targetInstanceId)} ends — ${card(event.reason === "targetLeftPlay" ? event.targetInstanceId : event.attackerInstanceId)} left play first.`,
+        text: t("logLine.playerAttackEnded", {
+          attacker: card(event.attackerInstanceId),
+          target: card(event.targetInstanceId),
+          gone: card(event.reason === "targetLeftPlay" ? event.targetInstanceId : event.attackerInstanceId),
+        }),
         voice: "player",
       };
     // A basic thwart whose scheme left play first (RRG 1.8 p. 13): without this line the thwart silently does nothing.
     case "playerThwartEnded":
       return {
-        text: `${card(event.thwarterInstanceId)}'s thwart of ${card(event.schemeInstanceId)} ends — ${card(event.schemeInstanceId)} left play first.`,
+        text: t("logLine.playerThwartEnded", {
+          thwarter: card(event.thwarterInstanceId),
+          scheme: card(event.schemeInstanceId),
+        }),
         voice: "player",
       };
     // An attack (an "(attack)" ability's damage instruction, or an unlabeled "attack the villain" effect) skipped an
@@ -1175,19 +1424,28 @@ function describe(
       // canceled, so the instruction's damage to it isn't dealt. Not "can't attack": that is the guard reading below.
       if (event.reason === "attackCancelled") {
         return {
-          text: `${card(event.attackerInstanceId)}'s attack on ${card(event.targetInstanceId)} was canceled, so it takes no damage.`,
+          text: t("logLine.targetSkipped.cancelled", {
+            attacker: card(event.attackerInstanceId),
+            target: card(event.targetInstanceId),
+          }),
           voice: "player",
         };
       }
       // An attack ability that moved to a new target (A.I.M. Grunt's Preparation): the other targets aren't attacked.
       if (event.reason === "attackRetargeted") {
         return {
-          text: `${card(event.attackerInstanceId)}'s attack moved to another target, so ${card(event.targetInstanceId)} takes no damage.`,
+          text: t("logLine.targetSkipped.retargeted", {
+            attacker: card(event.attackerInstanceId),
+            target: card(event.targetInstanceId),
+          }),
           voice: "player",
         };
       }
       return {
-        text: `${card(event.attackerInstanceId)} can't attack ${card(event.targetInstanceId)}, so it takes no damage from that attack.`,
+        text: t("logLine.targetSkipped.cannot", {
+          attacker: card(event.attackerInstanceId),
+          target: card(event.targetInstanceId),
+        }),
         voice: "player",
       };
     // Bookkeeping: the attack's own damage line and its "after the attack" lines say everything a player reads.
@@ -1198,9 +1456,12 @@ function describe(
     // and amount now); the damage itself has its own line right after.
     case "attackResumed":
       return {
-        text: `${card(event.attackerInstanceId)} attacks ${card(event.targetInstanceId)} for ${event.amount}${
-          event.keywords.length > 0 ? ` (${event.keywords.join(", ")})` : ""
-        }.`,
+        text: t(event.keywords.length > 0 ? "logLine.attackResumed.keywords" : "logLine.attackResumed", {
+          attacker: card(event.attackerInstanceId),
+          target: card(event.targetInstanceId),
+          amount: event.amount,
+          keywords: event.keywords.join(", "),
+        }),
         voice: "player",
       };
     // The scheme half of the same breakdown, worded the same way. The third term only appears when something actually
@@ -1210,7 +1471,13 @@ function describe(
       // Part of the total went on another card (`enemyScheme.divert`): its own `threatPlaced` line comes first.
       if (event.diverted) {
         return {
-          text: `${card(event.enemyInstanceId)} schemed: ${event.diverted.amount} threat goes on ${card(event.diverted.toInstanceId)}, ${event.threatPlaced} on ${card(event.schemeInstanceId)}.`,
+          text: t("logLine.schemeDiverted", {
+            enemy: card(event.enemyInstanceId),
+            diverted: event.diverted.amount,
+            to: card(event.diverted.toInstanceId),
+            placed: event.threatPlaced,
+            scheme: card(event.schemeInstanceId),
+          }),
           voice: "villain",
         };
       }
@@ -1218,21 +1485,38 @@ function describe(
       if (event.removesThreat) {
         const total = Math.max(0, event.baseSch + event.boostIcons + event.threatBonus);
         return {
-          text: `${card(event.enemyInstanceId)} schemed, but removed ${total} threat from ${card(event.schemeInstanceId)} instead of placing it.`,
+          text: t("logLine.schemeRemoved", {
+            enemy: card(event.enemyInstanceId),
+            total,
+            scheme: card(event.schemeInstanceId),
+          }),
           voice: "player",
         };
       }
       return {
-        text: `${card(event.enemyInstanceId)} schemed for ${event.threatPlaced} threat on ${card(event.schemeInstanceId)} (SCH ${event.baseSch} + ${event.boostIcons} boost${event.threatBonus === 0 ? "" : ` ${event.threatBonus < 0 ? "−" : "+"} ${Math.abs(event.threatBonus)} threat`}).`,
+        text: t("logLine.schemed", {
+          enemy: card(event.enemyInstanceId),
+          threat: event.threatPlaced,
+          scheme: card(event.schemeInstanceId),
+          sch: event.baseSch,
+          boost: event.boostIcons,
+          bonus:
+            event.threatBonus === 0
+              ? ""
+              : t("logLine.schemeBonus", {
+                  sign: event.threatBonus < 0 ? "−" : "+",
+                  amount: Math.abs(event.threatBonus),
+                }),
+        }),
         voice: "villain",
       };
     case "characterDefeated":
-      return { text: `${card(event.instanceId)} was defeated.`, voice: "player" };
+      return { text: t("logLine.defeated", { card: card(event.instanceId) }), voice: "player" };
     case "schemeDefeated":
-      return { text: `${card(event.instanceId)} was cleared.`, voice: "player" };
+      return { text: t("logLine.cleared", { card: card(event.instanceId) }), voice: "player" };
     case "villainStageAdvanced":
       return {
-        text: `The ${foeWord(cardOf(state, event.instanceId), { lower: true })} advances to stage ${event.stageIndex + 1}.`,
+        text: t("logLine.villainStage", { foe: foe(event.instanceId), stage: event.stageIndex + 1 }),
         voice: "villain",
       };
     // The Wrecking Crew's active counter moving to another villain (`state.activeVillainId`) is otherwise silent —
@@ -1242,8 +1526,8 @@ function describe(
       return {
         text:
           event.reason === "nextInRow"
-            ? `The active counter moves along the row to ${card(event.to)}.`
-            : `The active ${foeWord(cardOf(state, event.to), { lower: true })} is now ${card(event.to)}.`,
+            ? t("logLine.activeCounter", { card: card(event.to) })
+            : t("logLine.activeFoe", { foe: foe(event.to), card: card(event.to) }),
         voice: "villain",
       };
     // The Collector flipping between its finite front and ∞ back (docs/phase7-wave3.md §3.1) — `hitPointsReset`
@@ -1254,16 +1538,22 @@ function describe(
     case "villainFlipped":
       // An Avatar of Loki that would be defeated flips to its Fading Figment (the pod's neutral cards are in play).
       if (state.pod?.neutral && event.from === "A" && event.to === "B")
-        return { text: "An Avatar of Loki would be defeated: it flips to a Fading Figment.", voice: "villain" };
+        return { text: t("logLine.lokiFigment"), voice: "villain" };
       return {
-        text: `${card(event.instanceId)} flips${event.hitPointsReset ? ", hit points reset," : ""} to side ${event.to}.`,
+        text: t(event.hitPointsReset ? "logLine.villainFlips.reset" : "logLine.villainFlips", {
+          card: card(event.instanceId),
+          side: event.to,
+        }),
         voice: "villain",
       };
     // docs/phase7-wave11-scenarios.md §S3.4: the face a villain is put into play on (Disturbed Psyche's Setup). Not a
     // flip, so it reads as where the villain starts.
     case "villainSideSet":
       return {
-        text: `${card(event.instanceId)} starts on side ${event.to}${event.random ? " (drawn at random)" : ""}.`,
+        text: t(event.random ? "logLine.villainSide.random" : "logLine.villainSide", {
+          card: card(event.instanceId),
+          side: event.to,
+        }),
         voice: "villain",
       };
     // Control of a card moved. "firstPlayer": it followed the token to a new seat (the Milano, docs/phase7-wave3.md
@@ -1272,13 +1562,15 @@ function describe(
     // state changes, only who may use its ability.
     case "controllerChanged": {
       // The host at emission: the upgrade may have moved or been discarded since (older logs carry none).
-      const host = event.hostInstanceId;
+      const attachedTo = event.hostInstanceId;
       const text =
         event.reason === "attachedTo"
-          ? `${who(event.to)} now controls ${card(event.instanceId)}${host ? ` (attached to ${card(host)})` : ""}.`
+          ? attachedTo
+            ? say(event.to, "logLine.control.attachedHost", { card: card(event.instanceId), host: card(attachedTo) })
+            : say(event.to, "logLine.control.attached", { card: card(event.instanceId) })
           : event.reason === "effect"
-            ? `${who(event.to)} takes control of ${card(event.instanceId)}.`
-            : `${card(event.instanceId)} now follows the first player, ${who(event.to)}.`;
+            ? say(event.to, "logLine.control.effect", { card: card(event.instanceId) })
+            : say(event.to, "logLine.control.firstPlayer", { card: card(event.instanceId) });
       return { text, voice: "scenario" };
     }
     case "mainSchemeAdvanced": {
@@ -1286,32 +1578,41 @@ function describe(
       // main scheme deck is chosen stages of the card (docs/phase7-wave10.md §3.2).
       const scheme = cardOf(state, event.schemeInstanceId ?? state.mainScheme.instanceId);
       const printed = scheme?.type === "main_scheme" ? scheme.stages[event.stageIndex]?.stageNumber : undefined;
-      return { text: `The main scheme advances to stage ${printed ?? event.stageIndex + 1}.`, voice: "villain" };
+      return { text: t("logLine.schemeAdvances", { stage: printed ?? event.stageIndex + 1 }), voice: "villain" };
     }
     case "mainSchemeCompleted":
-      return { text: `The main scheme is complete.`, voice: "loss" };
+      return { text: t("logLine.schemeComplete"), voice: "loss" };
     // docs/phase7-wave10.md §3.2: the stages picked for this game, by name, in the order they are played.
     case "mainSchemeStagesChosen": {
       const scheme = cardOf(state, event.schemeInstanceId);
       const stages = scheme?.type === "main_scheme" ? scheme.stages : [];
       const names = event.order.map(
-        (index) => stages[index]?.name ?? `stage ${stages[index]?.stageNumber ?? index + 1}`,
+        (index) => stages[index]?.name ?? t("logLine.stageN", { stage: stages[index]?.stageNumber ?? index + 1 }),
       );
-      return { text: `Main scheme stages for this game: ${names.join(", then ")}.`, voice: "scenario" };
+      return { text: t("logLine.stagesChosen", { stages: names.join(t("logLine.then")) }), voice: "scenario" };
     }
     // docs/phase7-wave11-scenarios.md §S3.1: a main scheme per player, each in its play area.
     case "mainSchemesChosen": {
-      const picks = event.picks.map((pick) => `${who(pick.playerId)}: ${card(pick.schemeInstanceId)}`);
-      const random = event.picks.some((pick) => pick.random) ? " (drawn at random)" : "";
-      return { text: `Main schemes for this game${random}: ${picks.join("; ")}.`, voice: "scenario" };
+      const picks = event.picks.map((pick) =>
+        t("logLine.pick", { who: who(pick.playerId), card: card(pick.schemeInstanceId) }),
+      );
+      const random = event.picks.some((pick) => pick.random);
+      return {
+        text: t(random ? "logLine.schemesChosen.random" : "logLine.schemesChosen", { picks: picks.join("; ") }),
+        voice: "scenario",
+      };
     }
     // docs/phase7-wave10.md §3.19 (MC56 p. 20): a permanent attachment (Cap's Shield) whose holder left play moves on.
     case "permanentAttachmentRehosted":
       return {
         text:
           event.fromInstanceId === null
-            ? `${card(event.instanceId)} is attached to ${faceUpName(state, event.hostInstanceId)}.`
-            : `${card(event.instanceId)} moves from ${faceUpName(state, event.fromInstanceId)} to ${faceUpName(state, event.hostInstanceId)}.`,
+            ? t("logLine.attachedTo", { card: card(event.instanceId), host: host(event.hostInstanceId) })
+            : t("logLine.attachmentMoves", {
+                card: card(event.instanceId),
+                from: host(event.fromInstanceId),
+                to: host(event.hostInstanceId),
+              }),
         voice: "villain",
       };
     // docs/phase7-wave10.md §3.10: a defeated minion given to a foe as a facedown boost card. It was seen when it was
@@ -1323,8 +1624,11 @@ function describe(
       );
       return {
         text: seen
-          ? `${cardOf(state, event.instanceId)?.name ?? "A card"} was given to ${faceUpName(state, event.enemyInstanceId)} as a facedown boost card.`
-          : `${faceUpName(state, event.enemyInstanceId)} was dealt a facedown boost card.`,
+          ? t("logLine.boostGiven", {
+              card: instancePrintedName(state, event.instanceId) ?? t("logLine.aCardCap"),
+              enemy: host(event.enemyInstanceId),
+            })
+          : t("logLine.boostDealt", { enemy: host(event.enemyInstanceId) }),
         voice: "scenario",
       };
     }
@@ -1333,19 +1637,35 @@ function describe(
       const owned = getInstance(state, event.instanceId);
       if (isOwnedEncounterCard(state, event.instanceId) && owned?.home.kind === "separateDeck" && owned.ownerId) {
         return {
-          text: `${who(event.playerId)} revealed ${card(event.instanceId)} from ${owned.ownerId === viewer ? "your" : `${who(owned.ownerId)}'s`} ${owned.home.name} deck.`,
+          text:
+            owned.ownerId === viewer
+              ? say(event.playerId, "logLine.revealedFromYourDeck", {
+                  card: card(event.instanceId),
+                  deck: owned.home.name,
+                })
+              : say(event.playerId, "logLine.revealedFromDeck", {
+                  card: card(event.instanceId),
+                  owner: who(owned.ownerId),
+                  deck: owned.home.name,
+                }),
           voice: "villain",
         };
       }
       return {
-        text: `${who(event.playerId)} revealed ${card(event.instanceId)}${dealtBySurge(burst, event.instanceId) ? " (from surge)" : ""}.`,
+        text: say(
+          event.playerId,
+          dealtBySurge(burst, event.instanceId) ? "logLine.revealedSurge" : "logLine.revealed",
+          {
+            card: card(event.instanceId),
+          },
+        ),
         voice: "villain",
       };
     }
     case "surgeTriggered":
       return {
         // Owner decision 22B: a surge deals a facedown encounter card that waits for the reveal step.
-        text: `${card(event.instanceId)} surges — ${who(event.playerId)} ${verb(event.playerId, "are", "is")} dealt another encounter card.`,
+        text: say(event.playerId, "logLine.surges", { card: card(event.instanceId) }),
         voice: "villain",
       };
     // "The first [Technique] attachment revealed each round gains surge" (Nebula I-III) or "the first treachery the
@@ -1355,22 +1675,21 @@ function describe(
     case "surgeGranted":
       return {
         // From a printed rule (the first of its kind each round) or another card's ability: the event names neither.
-        text: `${card(event.instanceId)} gains surge.`,
+        text: t("logLine.gainsSurge", { card: card(event.instanceId) }),
         voice: "villain",
       };
     // Run Them to Ground (`jj` 61020): the round ends with no villain phase (hero-pack spec H3.7).
     case "villainPhaseSkipped":
       // A player phase played in its place, within the same round (custom content: Out of the Game).
-      if (event.playerPhaseInstead)
-        return { text: "Another player phase is played before the villain phase.", voice: "villain" };
-      return { text: `The villain phase is skipped this round.`, voice: "villain" };
+      if (event.playerPhaseInstead) return { text: t("logLine.extraPlayerPhase"), voice: "villain" };
+      return { text: t("logLine.villainPhaseSkipped"), voice: "villain" };
     case "accelerationTokenAdded":
       return {
-        text: `Acceleration: ${event.total} token${event.total === 1 ? "" : "s"} on the main scheme.`,
+        text: tPlural("logLine.acceleration", event.total),
         voice: "villain",
       };
     case "overkillSpilled":
-      return { text: `Overkill: ${event.amount} damage spills to ${card(event.toInstanceId)}.`, voice: "player" };
+      return { text: t("logLine.overkill", { amount: event.amount, card: card(event.toInstanceId) }), voice: "player" };
     // MC56 p. 6: a choice the first player made for "the enemy team" (the grim rule). The chosen names come from the
     // matching `choiceRequested` earlier in the same burst; without it the line says only who decided.
     case "choiceResolved": {
@@ -1379,18 +1698,18 @@ function describe(
         (other) => other.type === "choiceRequested" && other.choice.choiceId === event.choiceId,
       );
       const options = requested?.type === "choiceRequested" ? requested.choice.options : null;
-      if (!options)
-        return { text: `The enemy team's choice was decided by ${who(event.playerId)}.`, voice: "scenario" };
+      if (!options) return { text: say(event.playerId, "logLine.enemyChoiceBy"), voice: "scenario" };
       const chosen = event.selectedOptionIds.map((id) => {
         const option = options.find((o) => o.optionId === id);
         return option ? optionLabelOf(state, option) : id;
       });
-      const named = chosen.length === 0 ? "nothing" : chosen.join(chosen.length === 2 ? " and " : ", ");
-      return { text: `The enemy team (decided by ${who(event.playerId)}) chose ${named}.`, voice: "scenario" };
+      const named =
+        chosen.length === 0 ? t("logLine.nothing") : chosen.join(chosen.length === 2 ? t("logLine.and") : ", ");
+      return { text: say(event.playerId, "logLine.enemyChose", { named }), voice: "scenario" };
     }
     case "firstPlayerChanged":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "are", "is")} the first player.`,
+        text: say(event.playerId, "logLine.firstPlayer"),
         voice: "scenario",
       };
     case "playerEliminated":
@@ -1402,12 +1721,12 @@ function describe(
       // RRG 1.8 "Player Elimination" (p. 34) steps 4 and 5: every card the player owns goes to their discard pile, and
       // that pile leaves the game with the rest. Said here once, not as a mill line per card of the deck (#1118).
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "are", "is")} out of the game, with ${event.playerId === viewer ? "your" : "their"} hand, deck and discard pile.`,
+        text: say(event.playerId, "logLine.eliminated"),
         voice: "loss",
       };
     case "playerSatOut":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "sit", "sits")} this scenario out. Set for ${event.startingPlayerCount} ${event.startingPlayerCount === 1 ? "player" : "players"}.`,
+        text: sayCount(event.playerId, "logLine.satOut", event.startingPlayerCount),
         voice: "scenario",
       };
     case "cardDiscardedFromPlay":
@@ -1419,47 +1738,46 @@ function describe(
       ) {
         return null;
       }
-      return { text: `${card(event.instanceId)} left play.`, voice: "player" };
+      return { text: t("logLine.leftPlay", { card: card(event.instanceId) }), voice: "player" };
     // A draw a card effect makes (Unflappable's response): the hand refill and the turn's draws have their own lines.
     case "cardDrawn": {
       const drawn = drawRunBy(burst, event.playerId);
       if (!drawn) return null;
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "draw", "draws")} ${drawn === 1 ? "a card" : `${drawn} cards`}.`,
+        text: sayCount(event.playerId, "logLine.draws", drawn),
         voice: "player",
       };
     }
     // "Treat the next card you spend as if it has double the resources" (yondu-dh Jackpot!): why it counted for more.
     case "spentCardDoubled":
       return {
-        text: `${card(event.instanceId)} counts ${event.factor === 2 ? "double" : `${event.factor} times`} its resources (the next card ${who(event.playerId)} spent).`,
+        text: say(event.playerId, "logLine.spentDoubled", {
+          card: card(event.instanceId),
+          times: event.factor === 2 ? t("logLine.double") : t("logLine.times", { factor: event.factor }),
+        }),
         voice: "player",
       };
     case "playerSideSchemeLimitDiscard":
       return {
-        text: `${who(event.chosenBy)} discarded ${card(event.instanceId)} for the player side scheme limit.`,
+        text: say(event.chosenBy, "logLine.sideSchemeLimit", { card: card(event.instanceId) }),
         voice: "player",
       };
     // RRG 1.8 "Player Deck" (p. 33): a deck that empties reshuffles its discard pile at once, and the player is
     // dealt a facedown encounter card for it — a rule that used to run silently, with only the following draw or
     // discard-cost payment as any evidence it happened.
     case "playerDeckReset":
-      return { text: `${possessive(event.playerId)} deck is shuffled from the discard pile.`, voice: "scenario" };
+      return { text: say(event.playerId, "logLine.deckReset"), voice: "scenario" };
     // An optional search that found no card the player could take (owner decision 2026-11-08): said, not silent.
     case "searchFoundNothing":
       return {
-        text: `${who(event.playerId)} found no card to take in ${event.playerId === viewer ? "your" : "their"} search.`,
+        text: say(event.playerId, "logLine.searchNothing"),
         voice: "player",
       };
     case "cardPutIntoPlayFacedown":
-      return { text: `A facedown ${event.as} entered play engaged with ${who(event.playerId)}.`, voice: "villain" };
+      return { text: say(event.playerId, "logLine.facedownEngaged", { as: event.as }), voice: "villain" };
     case "gameEnded":
       return {
-        text: outcomeText(
-          event.outcome,
-          card,
-          foeWord(cardOf(state, activeVillain(state).instanceId), { lower: true }),
-        ),
+        text: outcomeText(event.outcome, card, foe(activeVillain(state).instanceId)),
         // A concession is neither a win nor a defeat (the RRG has no concede rule; see `GameOutcome`), so it takes
         // the neutral voice rather than being colored as a loss.
         voice:
@@ -1504,7 +1822,11 @@ function describe(
             .slice(burst.at + 1)
             .some((later) => later.type === "cardPlayed" || later.type === "choiceRequested");
         return {
-          text: `${card(event.instanceId)}: Forced Action used${short ? ` (${short})` : ""}.${unplayed ? " No card could be played." : ""}`,
+          text: t("logLine.forcedAction", {
+            card: card(event.instanceId),
+            short: short ? t("logLine.paren", { text: short }) : "",
+            unplayed: unplayed ? t("logLine.forcedAction.unplayed") : "",
+          }),
           voice: "player",
         };
       }
@@ -1519,24 +1841,33 @@ function describe(
       // A per-player blank (`forPlayers`) is blank to those players only, and the line says whose.
       const blanked = blankedBy(burst, state, event.instanceId);
       const forWhom = blanked.forPlayers
-        ? ` for ${blanked.forPlayers.map((id) => playerName(state, id)).join(" and ")} only`
+        ? t("logLine.blanked.for", {
+            players: blanked.forPlayers.map((id) => seatOf(state, id, playerName(state, id))).join(t("logLine.and")),
+          })
         : "";
       const blankedNote =
-        blanked.targets.length > 0 ? `: ${blanked.targets.map(card).join(", ")} has a blank text box${forWhom}` : "";
-      return { text: `${card(event.instanceId)} — ${label}${blankedNote}.`, voice: "player" };
+        blanked.targets.length > 0
+          ? t("logLine.blanked", { targets: blanked.targets.map(card).join(", "), forWhom })
+          : "";
+      return {
+        text: t("logLine.ability", { card: card(event.instanceId), label, blanked: blankedNote }),
+        voice: "player",
+      };
     }
 
     // Forced Actions still owed when the last turn ended (RRG 1.8 "Action", p. 6): each is put to its player before the
     // phase can end.
     case "forcedActionsRequired": {
-      const owed = event.actions.map((action) => `${who(action.playerId)}: ${card(action.instanceId)}`);
-      return { text: `Forced Action owed, ${owed.join("; ")}. Use it to end the phase.`, voice: "scenario" };
+      const owed = event.actions.map((action) =>
+        t("logLine.pick", { who: who(action.playerId), card: card(action.instanceId) }),
+      );
+      return { text: t("logLine.forcedOwed", { owed: owed.join("; ") }), voice: "scenario" };
     }
     // Double-sided cards whose other side nobody may read until each flips (Hypnotic Gaze). Only the front's name is
     // told: the event names the instances, and they all share one front.
     case "reversesHidden": {
       const names = [...new Set(event.instanceIds.map((id) => card(id)))];
-      return { text: `${names.join(", ")}: other side hidden until it flips.`, voice: "scenario" };
+      return { text: t("logLine.reversesHidden", { names: names.join(", ") }), voice: "scenario" };
     }
     // The pod's shared record (docs/phase7-wave9.md section 3.66; God of Lies): Loki's hit points and Worlds Collide's
     // threat live in the pod, not on their cards, so these two events are the only trace of a change to either. A
@@ -1544,38 +1875,47 @@ function describe(
     case "sharedEventEmitted": {
       const neutral = state.pod?.neutral;
       if (event.event.type === "sharedVillainDamaged") {
-        const loki = neutral ? card(neutral.villainInstanceId) : "The shared villain";
+        const loki = neutral ? card(neutral.villainInstanceId) : t("logLine.sharedVillain");
         return {
-          text: `${loki} takes ${event.event.amount} damage.`,
+          text: t("logLine.sharedDamage", { loki, amount: event.event.amount }),
           voice: "villain",
         };
       }
-      const worlds = neutral ? card(neutral.mainSchemeInstanceId) : "The shared scheme";
-      const n = event.event.amount;
+      const worlds = neutral ? card(neutral.mainSchemeInstanceId) : t("logLine.sharedScheme");
       return {
-        text:
-          event.event.cause === "identityDefeated"
-            ? `${worlds} gets ${n} threat instead of a hero's defeat.`
-            : `${worlds} gets ${n} threat instead of the scheme completing.`,
+        text: t(
+          event.event.cause === "identityDefeated" ? "logLine.sharedThreat.defeat" : "logLine.sharedThreat.scheme",
+          {
+            worlds,
+            amount: event.event.amount,
+          },
+        ),
         voice: "villain",
       };
     }
     case "sharedResultApplied": {
       const neutral = state.pod?.neutral;
-      const loki = neutral ? card(neutral.villainInstanceId) : "The shared villain";
-      const worlds = neutral ? card(neutral.mainSchemeInstanceId) : "The shared scheme";
+      const loki = neutral ? card(neutral.villainInstanceId) : t("logLine.sharedVillain");
+      const worlds = neutral ? card(neutral.mainSchemeInstanceId) : t("logLine.sharedScheme");
       if (event.result === "sharedVillainFlipped")
-        return { text: `${loki} flips: defeat him to win the game.`, voice: "scenario" };
-      if (event.result === "sharedVillainDefeated") return { text: `${loki} is defeated.`, voice: "scenario" };
-      return { text: `${worlds} is complete: defeat ${loki} or the players lose.`, voice: "loss" };
+        return { text: t("logLine.sharedFlips", { loki }), voice: "scenario" };
+      if (event.result === "sharedVillainDefeated")
+        return { text: t("logLine.sharedDefeated", { loki }), voice: "scenario" };
+      return { text: t("logLine.sharedComplete", { worlds, loki }), voice: "loss" };
     }
     // A dial set rather than damaged or healed: an Avatar swapped in starts at its printed hit points.
     case "hitPointsSet":
-      return { text: `${card(event.instanceId)}'s hit points are set to ${event.remaining}.`, voice: "villain" };
+      return {
+        text: t("logLine.hitPointsSet", { card: card(event.instanceId), remaining: event.remaining }),
+        voice: "villain",
+      };
     // A counter limit ("Max 1 synergy counter here"): the counters that did not fit are not placed.
     case "countersNotPlaced":
       return {
-        text: `${event.amount} ${event.counterType} counter${event.amount === 1 ? "" : "s"} not placed on ${card(event.instanceId)} (its limit).`,
+        text: tPlural("logLine.countersNotPlaced", event.amount, {
+          type: counterWord(event.counterType),
+          card: card(event.instanceId),
+        }),
         voice: "player",
       };
     // A double-sided card turned over by a card (Phoenix Force, RRG 1.8 "Flip", p. 20): without a line its face, its
@@ -1585,7 +1925,10 @@ function describe(
       const face = event.flipped ? (pooled && "flipSide" in pooled ? pooled.flipSide : undefined) : pooled;
       const named = face && "traits" in face ? face.traits[0] : undefined;
       return {
-        text: `${card(event.instanceId)} flipped to ${named ? named.toUpperCase() : event.flipped ? "its other side" : "its front side"}.`,
+        text: t("logLine.cardFlipped", {
+          card: card(event.instanceId),
+          face: named ? named.toUpperCase() : t(event.flipped ? "logLine.otherSide" : "logLine.frontSide"),
+        }),
         voice: "player",
       };
     }
@@ -1597,7 +1940,9 @@ function describe(
       // The face's first trait is its printed side name on the campaign environments (COMPLETED / FAILED, MC60 205-209).
       const named = face && "traits" in face ? face.traits[0] : undefined;
       return {
-        text: `${card(event.instanceId)} enters play ${named ? `${named.toUpperCase()} side` : "on its other side"} faceup.`,
+        text: named
+          ? t("logLine.enteredOnSide", { card: card(event.instanceId), side: named.toUpperCase() })
+          : t("logLine.enteredOnOtherSide", { card: card(event.instanceId) }),
         voice: "scenario",
       };
     }
@@ -1607,13 +1952,19 @@ function describe(
       // RRG 1.8 "Main Scheme" (p. 27), step 1: a main scheme's counters go back to the pool as it advances.
       if (event.type === "counterRemoved" && event.returnedOnAdvance) {
         return {
-          text: `${event.amount} ${event.counterType} counter${event.amount === 1 ? "" : "s"} return${event.amount === 1 ? "s" : ""} to the pool as ${card(event.instanceId)} advances.`,
+          text: tPlural("logLine.countersReturn", event.amount, {
+            type: counterWord(event.counterType),
+            card: card(event.instanceId),
+          }),
           voice: "villain",
         };
       }
       const added = event.type === "counterAdded";
       return {
-        text: `${card(event.instanceId)} ${added ? "gets" : "loses"} ${event.amount} ${event.counterType} counter${event.amount === 1 ? "" : "s"}.`,
+        text: tPlural(added ? "logLine.countersGained" : "logLine.countersLost", event.amount, {
+          card: card(event.instanceId),
+          type: counterWord(event.counterType),
+        }),
         voice: "player",
       };
     }
@@ -1626,7 +1977,7 @@ function describe(
     case "cardExhausted": {
       const source = event.sourceInstanceId;
       if (!source || source === event.instanceId || playerCardOwnerOf(state, source) !== null) return null;
-      return { text: `${card(source)} exhausts ${card(event.instanceId)}.`, voice: "villain" };
+      return { text: t("logLine.exhausts", { source: card(source), card: card(event.instanceId) }), voice: "villain" };
     }
     // A card ability's ready is told too ("discard Indomitable → ready your hero"): the log showed only the cost, so a
     // ready mid villain phase read as a response that did nothing.
@@ -1636,28 +1987,30 @@ function describe(
       const cause = at >= 0 ? burst!.events[at] : undefined;
       if (cause?.type !== "formChanged" && cause?.type !== "cardFlipped" && cause?.type !== "abilityResolved")
         return null;
-      return { text: `${card(event.instanceId)} readies.`, voice: "player" };
+      return { text: t("logLine.readies", { card: card(event.instanceId) }), voice: "player" };
     }
     // Storm's Weather Control / Weather Goddess, and every other swap (RRG 1.8 "Swap", p. 42).
     case "cardsSwapped":
       return {
         text:
           event.how === "outOfPlay"
-            ? `${card(event.outgoing)} and ${card(event.incoming)} swapped places.`
-            : `${card(event.outgoing)} leaves play; ${card(event.incoming)} enters play.`,
+            ? t("logLine.swapped", { outgoing: card(event.outgoing), incoming: card(event.incoming) })
+            : t("logLine.swappedInPlay", { outgoing: card(event.outgoing), incoming: card(event.incoming) }),
         voice: "player",
       };
     case "swapRefused":
       return {
-        text: `The swap can't happen: ${swapRefusedReason(event.reason, event.exceptRevealed === true)}.`,
+        text: t("logLine.swapRefused", { reason: swapRefusedReason(event.reason, event.exceptRevealed === true) }),
         voice: "player",
       };
     // docs/phase7-wave11-scenarios.md §S3.2 (Change of Venue): a main scheme swapped with a set-aside one.
     case "mainSchemeSwapped": {
-      const owner = event.playArea === viewer ? "your" : event.playArea === null ? "" : `${who(event.playArea)}'s`;
-      const where = event.playArea === null ? "" : ` in ${owner} play area`;
+      const swapped = { incoming: card(event.incoming), outgoing: card(event.outgoing) };
       return {
-        text: `${card(event.incoming)} replaces ${card(event.outgoing)}${where}; ${card(event.outgoing)} is set aside.`,
+        text:
+          event.playArea === null
+            ? t("logLine.schemeSwapped", swapped)
+            : say(event.playArea, "logLine.schemeSwapped.area", swapped),
         voice: "scenario",
       };
     }
@@ -1666,73 +2019,95 @@ function describe(
     // The cards that print it are not named: they are in the form-change prompt's header and in Inspect.
     case "formChangeCostAsked":
       return {
-        text: `Changing to ${formWords(event.to)} costs extra.`,
+        text: t("logLine.formCostAsked", { form: formWord(event.to) }),
         voice: "player",
       };
     case "formChangeCostSettled":
       return {
         text:
           event.outcome === "paid"
-            ? `${who(event.playerId)} paid the extra cost to change to ${formWords(event.to)}.`
+            ? say(event.playerId, "logLine.formCost.paid", { form: formWord(event.to) })
             : event.outcome === "declined"
-              ? `${who(event.playerId)} declined the extra cost; the form stays.`
-              : `${who(event.playerId)} can't pay the extra cost; the form stays.`,
+              ? say(event.playerId, "logLine.formCost.declined")
+              : say(event.playerId, "logLine.formCost.cannot"),
         voice: "player",
       };
     // docs/phase7-wave8.md §3.64: a card has a player make a basic attack or thwart.
     case "basicPowerInstructed": {
-      const from = `${event.sourceInstanceId ? `${card(event.sourceInstanceId)}: ` : ""}${card(event.characterInstanceId)}`;
-      const verbWord = event.power === "attack" ? "attacks" : "thwarts";
+      const from = event.sourceInstanceId
+        ? t("logLine.prefixed", { source: card(event.sourceInstanceId), text: card(event.characterInstanceId) })
+        : card(event.characterInstanceId);
+      const attack = event.power === "attack";
       // Owner row 82: a divided basic power names each share ("Spider-Man attacks Rhino 2, Vulture 1").
       if (event.divide && event.divide.length > 1) {
-        const shares = event.divide.map((share) => `${card(share.targetInstanceId)} ${share.amount}`).join(", ");
-        return { text: `${from} ${verbWord} ${shares}.`, voice: "player" };
+        const shares = event.divide
+          .map((share) => t("logLine.basic.share", { card: card(share.targetInstanceId), amount: share.amount }))
+          .join(", ");
+        return {
+          text: t(attack ? "logLine.basic.attackShares" : "logLine.basic.thwartShares", { from, shares }),
+          voice: "player",
+        };
       }
+      const key = attack
+        ? event.useAtk
+          ? "logLine.basic.attackAtk"
+          : "logLine.basic.attack"
+        : event.useAtk
+          ? "logLine.basic.thwartAtk"
+          : "logLine.basic.thwart";
       return {
-        text: `${from} ${verbWord} ${card(event.targetInstanceId)}${event.useAtk ? " with ATK" : ""}.`,
+        text: t(key, { from, target: card(event.targetInstanceId) }),
         voice: "player",
       };
     }
     case "basicPowerNotMade":
       return {
-        text: `${event.sourceInstanceId ? `${card(event.sourceInstanceId)}: ` : ""}${
-          event.reason === "noLegalUse"
-            ? "no basic attack or thwart is possible."
-            : event.reason === "costNotPaid"
-              ? "the extra cost wasn't paid, so no basic power."
-              : "the basic power couldn't be declared."
-        }`,
+        text: ((reason: string) =>
+          event.sourceInstanceId
+            ? t("logLine.prefixed", { source: card(event.sourceInstanceId), text: reason })
+            : reason)(
+          t(
+            event.reason === "noLegalUse"
+              ? "logLine.noBasic.noLegalUse"
+              : event.reason === "costNotPaid"
+                ? "logLine.noBasic.costNotPaid"
+                : "logLine.noBasic.other",
+          ),
+        ),
         voice: "player",
       };
     // docs/phase7-wave8.md §3.54: "ready [a card] →".
     case "readyCardsCostSettled": {
-      const names = event.instanceIds.map((id) => card(id)).join(", ");
+      const names = event.instanceIds.map((id) => card(id)).join(", ") || t("logLine.noCard");
       return {
-        text: event.paid
-          ? `${names || "No card"} readied as a cost.`
-          : `${names || "No card"} didn't ready, so the cost wasn't paid.`,
+        text: t(event.paid ? "logLine.readiedCost" : "logLine.readiedCost.not", { names }),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.55: "discard up to N cards from the top of your deck →".
     case "deckDiscardCostSettled": {
-      const count = (n: number): string => `${n} card${n === 1 ? "" : "s"}`;
-      const subject = event.playerId ? who(event.playerId) : "A player";
-      const own = event.playerId ? (event.playerId === viewer ? "your" : "their") : "the";
+      const params = event.paid
+        ? { count: tPlural("logLine.cards", event.discarded.length) }
+        : { discarded: event.discarded.length, count: tPlural("logLine.cards", event.chosen) };
+      const key = event.paid ? "logLine.deckDiscardCost" : "logLine.deckDiscardShort";
       return {
-        text: event.paid
-          ? `${subject} discarded ${count(event.discarded.length)} from the top of ${own} deck as a cost.`
-          : `${subject} could discard only ${event.discarded.length} of ${count(event.chosen)}, so the cost wasn't paid.`,
+        text: event.playerId ? say(event.playerId, key, params) : t(`${key}.anyone`, params),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.5: an optional setup rule, with the amount the players stated.
     case "setupOptionApplied":
-      return { text: `Setup option: ${plainRuleText(event.text)}`, voice: "scenario" };
+      return { text: t("logLine.setupOption", { text: plainRuleText(event.text) }), voice: "scenario" };
     // docs/phase7-wave8.md §3.7: villains laid out in a row, left to right.
     case "villainRowSet":
       return {
-        text: `${foeWord(event.order[0] ? cardOf(state, event.order[0]) : undefined, { plural: true })} in a row, left to right: ${event.order.map((id) => card(id)).join(", ")}.`,
+        text: t("logLine.villainRow", {
+          foes: foeWord(event.order[0] ? cardOf(state, event.order[0]) : undefined, {
+            plural: true,
+            lang: artLanguageNow(),
+          }),
+          names: event.order.map((id) => card(id)).join(", "),
+        }),
         voice: "scenario",
       };
     // docs/phase7-wave8.md §3.39 / §3.71: a raised moment is bookkeeping, except one that carries a count of cards
@@ -1741,24 +2116,26 @@ function describe(
       const pulled = event.carriedVars?.["pulled.count"];
       if (pulled === undefined) return null;
       return {
-        text: `${who(event.playerId)} discarded ${pulled} card${pulled === 1 ? "" : "s"}.`,
+        text: sayCount(event.playerId, "logLine.discardedCards", pulled),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.48: the top card of a deck is public while a rule says so.
     case "deckTopShown":
       return {
-        text: `${possessive(event.playerId)} top card is faceup: ${getCard(state, event.cardId)?.name ?? "a card"}.`,
+        text: say(event.playerId, "logLine.topShown", { card: printedName(state, event.cardId) ?? t("logLine.aCard") }),
         voice: "player",
       };
     case "deckTopHidden":
-      return { text: `${possessive(event.playerId)} top card is facedown again.`, voice: "player" };
+      return { text: say(event.playerId, "logLine.topHidden"), voice: "player" };
     // docs/phase7-wave8.md §3.62: the declared types of a payment's wilds. A declaration the engine skipped as
     // equivalent was not the player's decision, so it says nothing.
     case "wildTypesDeclared":
       if (event.skipped) return null;
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "count", "counts")} the wild${event.declared.length === 1 ? "" : "s"} as ${event.declared.join(", ")}.`,
+        text: sayCount(event.playerId, "logLine.wilds", event.declared.length, {
+          types: event.declared.map((type) => resourceWord(type)).join(", "),
+        }),
         voice: "player",
       };
     // Owner row 79: the player said which resources of a payment were the paid ones; the rest is overpaid.
@@ -1766,30 +2143,37 @@ function describe(
       const paid = poolWords(event.paidAs);
       const over = poolWords(event.overpaidAs);
       return {
-        text: `${who(event.playerId)} paid ${card(event.instanceId)} with ${paid}${over ? `; ${over} overpaid` : ""}.`,
+        text: over
+          ? say(event.playerId, "logLine.paidWithOver", { card: card(event.instanceId), paid, over })
+          : say(event.playerId, "logLine.paidWith", { card: card(event.instanceId), paid }),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.11: "resolve its 'Forced Response' / 'Special' →" as the cost.
     case "resolveAbilityCostSettled": {
-      const what = event.trigger === "special" ? "Special" : "Forced Response";
+      const what = t(event.trigger === "special" ? "logLine.trigger.special" : "logLine.trigger.forcedResponse");
       return {
-        text: event.paid
-          ? `${card(event.ofInstanceId)}'s ${what} resolved as a cost.`
-          : `${card(event.ofInstanceId)}'s ${what} didn't resolve, so the cost wasn't paid.`,
+        text: t(event.paid ? "logLine.abilityCost" : "logLine.abilityCost.not", {
+          card: card(event.ofInstanceId),
+          what,
+        }),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.18: a villain's next stage revealed with no defeat.
     case "villainStageRevealed":
       return {
-        text: `${card(event.instanceId)} moves to stage ${event.toStageNumber}, at full hit points.`,
+        text: t("logLine.stageRevealed", { card: card(event.instanceId), stage: event.toStageNumber }),
         voice: "villain",
       };
     // RRG 1.8 "Ranged" (p. 36): the attack ignores the attacked character's retaliate (issue #623).
     case "retaliateIgnoredByRanged":
       return {
-        text: `${card(event.attackerInstanceId)}'s attack is ranged, so it ignores ${card(event.targetInstanceId)}'s retaliate ${event.amount}.`,
+        text: t("logLine.rangedIgnores", {
+          attacker: card(event.attackerInstanceId),
+          target: card(event.targetInstanceId),
+          amount: event.amount,
+        }),
         // A player's ranged attack (Hawkeye) against an enemy with retaliate reads as the player's, not the villain's.
         voice: getInstance(state, event.attackerInstanceId)?.controllerId ? "player" : "villain",
       };
@@ -1797,60 +2181,74 @@ function describe(
     case "abilityIgnored": {
       const label = abilityShortLabelOf(state, event.instanceId, event.abilityId, deps);
       return {
-        text: `${card(event.instanceId)}'s ${label ?? "ability"} is ignored.`,
+        text: t("logLine.abilityIgnored", { card: card(event.instanceId), label: label ?? t("logLine.abilityWord") }),
         voice: "scenario",
       };
     }
     // docs/phase7-wave8.md §3.10: a "considered to have hit points" rule stopped applying with the dial at zero.
     case "hitPointsFell":
       return {
-        text: `${card(event.instanceId)}'s hit points fell to ${event.to}, below its ${event.damage} damage.`,
+        text: t("logLine.hitPointsFell", { card: card(event.instanceId), to: event.to, damage: event.damage }),
         voice: "player",
       };
     // docs/phase7-wave8.md §3.33: the mission area.
     case "scenarioPlayAreaCreated":
       return {
-        text: `The ${event.name} area is set up${event.closed ? ", closed to most card abilities" : ""}.`,
+        text: t(event.closed ? "logLine.areaCreated.closed" : "logLine.areaCreated", { name: event.name }),
         voice: "scenario",
       };
     case "scenarioPlayAreaEntered":
       return {
         text:
           event.from === "inPlay"
-            ? `${card(event.instanceId)} moves to the ${event.name} area; no player controls it now.`
-            : `${card(event.instanceId)} enters play in the ${event.name} area, under no player's control.`,
+            ? t("logLine.areaEntered.moved", { card: card(event.instanceId), area: event.name })
+            : t("logLine.areaEntered", { card: card(event.instanceId), area: event.name }),
         voice: "villain",
       };
     // docs/phase7-wave8.md §3.36: a pairing; a pair that doesn't match is said in words, never by color alone.
     case "cardsPaired": {
-      const subject = event.playerId ? who(event.playerId) : "A player";
-      if (event.pairs.length === 0) return { text: `${subject} had no cards to pair.`, voice: "player" };
+      const pairer = event.playerId;
+      if (event.pairs.length === 0)
+        return { text: pairer ? say(pairer, "logLine.noPairs") : t("logLine.noPairs.anyone"), voice: "player" };
       const pairs = event.pairs
-        .map(
-          (pair) =>
-            `${card(pair.cardInstanceId)} with ${card(pair.characterInstanceId)} (${pair.matched ? "match" : "no match"})`,
+        .map((pair) =>
+          t("logLine.pair", {
+            card: card(pair.cardInstanceId),
+            character: card(pair.characterInstanceId),
+            match: t(pair.matched ? "logLine.pair.match" : "logLine.pair.noMatch"),
+          }),
         )
         .join(", ");
       return {
-        text: `${subject} paired ${pairs}.`,
+        text: pairer ? say(pairer, "logLine.paired", { pairs }) : t("logLine.paired.anyone", { pairs }),
         voice: "player",
       };
     }
     // docs/phase7-wave8.md §3.37: a pool of damage dealt out one character at a time.
     case "damagePoolResolved":
       return {
-        text: `Damage pool of ${event.pool}: ${event.dealt} dealt${event.lost > 0 ? `, ${event.lost} lost` : ""}.`,
+        text: t(event.lost > 0 ? "logLine.damagePool.lost" : "logLine.damagePool", {
+          pool: event.pool,
+          dealt: event.dealt,
+          lost: event.lost,
+        }),
         voice: "player",
       };
     // docs/phase7-wave8.md §3.44: cards already held that count toward the starting hand.
     case "startingHandCredited":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "count", "counts")} ${event.amount} card${event.amount === 1 ? "" : "s"} toward the starting hand${event.credit !== event.amount ? ` (${event.credit} in all)` : ""}.`,
+        text: sayCount(event.playerId, "logLine.handCredited", event.amount, {
+          all: event.credit !== event.amount ? t("logLine.allTold", { credit: event.credit }) : "",
+        }),
         voice: "player",
       };
     case "startingHandCreditApplied":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "draw", "draws")} ${event.drawn} for a hand of ${event.handSize}; ${event.credit} already counted.`,
+        text: say(event.playerId, "logLine.handCreditApplied", {
+          drawn: event.drawn,
+          size: event.handSize,
+          credit: event.credit,
+        }),
         voice: "player",
       };
     // RRG 1.8 "End of Player Phase" (p. 18) step 2, said for a full hand too, so a hand size of 1 (Iron Man with no
@@ -1859,22 +2257,22 @@ function describe(
       return {
         text:
           event.drawn === 0
-            ? `${who(event.playerId)} ${verb(event.playerId, "draw", "draws")} nothing: the hand is already at its hand size of ${event.handSize}.`
-            : `${who(event.playerId)} ${verb(event.playerId, "draw", "draws")} ${event.drawn} card${event.drawn === 1 ? "" : "s"} up to a hand size of ${event.handSize}.`,
+            ? say(event.playerId, "logLine.handFull", { size: event.handSize })
+            : sayCount(event.playerId, "logLine.refill", event.drawn, { size: event.handSize }),
         voice: "player",
       };
     // RRG 1.8 "Ownership and Control" (p. 31): a player became a card's owner by taking it.
     case "ownershipChanged":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "take", "takes")} ownership of ${card(event.instanceId)}.`,
+        text: say(event.playerId, "logLine.ownership", { card: card(event.instanceId) }),
         voice: "player",
       };
     case "deckDiscardNotCounted":
-      return { text: `${card(event.instanceId)} doesn't count as discarded.`, voice: "player" };
+      return { text: t("logLine.notCountedDiscarded", { card: card(event.instanceId) }), voice: "player" };
 
     case "keywordResolved":
       return event.keyword === "temporary"
-        ? { text: `${card(event.instanceId)} — Temporary: discarded at the end of the round.`, voice: "player" }
+        ? { text: t("logLine.temporary", { card: card(event.instanceId) }), voice: "player" }
         : null;
 
     // Wave 9 (docs/phase7-wave9.md). `card()` names a card only as far as this table may see it, so a facedown card
@@ -1883,29 +2281,38 @@ function describe(
     // §3.31: an extra cost to attack, thwart or defend with a character.
     case "additionalPowerCostPaid":
       return {
-        text: `${who(event.playerId)} paid an extra cost to ${event.power} with ${card(event.characterInstanceId)}.`,
+        text: say(event.playerId, "logLine.powerCostPaid", {
+          power: t(`logLine.power.${event.power}`),
+          card: card(event.characterInstanceId),
+        }),
         voice: "player",
       };
     case "additionalPowerCostAsked":
       return {
-        text: `${card(event.characterInstanceId)} needs an extra cost to defend. ${who(event.playerId)} ${verb(event.playerId, "choose", "chooses")} whether to pay.`,
+        text: say(event.playerId, "logLine.defendCostAsked", { card: card(event.characterInstanceId) }),
         voice: "player",
       };
     case "additionalPowerCostNotPaid":
       return {
-        text: `${card(event.characterInstanceId)} does not defend: the extra cost was not paid.`,
+        text: t("logLine.defendCostNotPaid", { card: card(event.characterInstanceId) }),
         voice: "player",
       };
     // docs/phase7-wave10-hero-packs.md H3.16: an extra cost to attack one enemy (Brother vs. Brother). The discard
     // itself has no line, so this one says why a card left the hand.
     case "additionalAttackCostPaid":
       return {
-        text: `${who(event.playerId)} paid the extra cost of ${card(event.sourceInstanceId)} to attack ${card(event.targetInstanceId)}.`,
+        text: say(event.playerId, "logLine.attackCostPaid", {
+          source: card(event.sourceInstanceId),
+          target: card(event.targetInstanceId),
+        }),
         voice: "player",
       };
     case "additionalAttackCostNotPaid":
       return {
-        text: `The extra cost of ${card(event.sourceInstanceId)} to attack ${card(event.targetInstanceId)} was not paid.`,
+        text: t("logLine.attackCostNotPaid", {
+          source: card(event.sourceInstanceId),
+          target: card(event.targetInstanceId),
+        }),
         voice: "player",
       };
 
@@ -1913,18 +2320,18 @@ function describe(
     // just before `moleIdentified`), so the board members may be named.
     case "accusationMade":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "accuse", "accuses")} ${cardIdName(state, event.accused.boardMember)}.`,
+        text: say(event.playerId, "logLine.accuses", { card: cardIdName(state, event.accused.boardMember) }),
         voice: "player",
       };
     case "moleIdentified": {
-      if (!event.mole) return { text: `The ${pileLabel(event.pile)} cards match no board member.`, voice: "scenario" };
-      const mole = `The mole is ${cardIdName(state, event.mole.boardMember)}.`;
+      if (!event.mole) return { text: t("logLine.noMole", { pile: pileLabel(event.pile) }), voice: "scenario" };
+      const mole = t("logLine.mole", { card: cardIdName(state, event.mole.boardMember) });
       if (!event.accused) return { text: mole, voice: "scenario" };
       return {
         text:
           event.wrong.length === 0
-            ? `${mole} The accusation was correct.`
-            : `${mole} ${event.wrong.length} of 4 guesses ${event.wrong.length === 1 ? "was" : "were"} wrong.`,
+            ? t("logLine.moleRight", { mole })
+            : tPlural("logLine.moleWrong", event.wrong.length, { mole }),
         voice: "scenario",
       };
     }
@@ -1934,54 +2341,68 @@ function describe(
     case "hiddenPilesDealt":
       if (event.kept) return null;
       return {
-        text: `Hidden piles dealt: ${event.piles.map((p) => `${pileLabel(p.pile)} ${p.size}`).join(", ")}.`,
+        text: t("logLine.pilesDealt", {
+          piles: event.piles.map((p) => t("logLine.pileSize", { pile: pileLabel(p.pile), size: p.size })).join(", "),
+        }),
         voice: "scenario",
       };
     case "hiddenPileCardsGained":
       return {
         text:
           event.cardIds.length === 0
-            ? `The ${pileLabel(event.pile)} pile is empty.`
-            : `The players gain ${event.cardIds.map((id) => cardIdName(state, id)).join(", ")} from the ${pileLabel(event.pile)} pile.`,
+            ? t("logLine.pileEmpty", { pile: pileLabel(event.pile) })
+            : t("logLine.pileGained", {
+                cards: event.cardIds.map((id) => cardIdName(state, id)).join(", "),
+                pile: pileLabel(event.pile),
+              }),
         voice: "player",
       };
     case "hiddenPileRevealed":
       return {
         text:
           event.cardIds.length === 0
-            ? `The ${pileLabel(event.pile)} pile is turned faceup: it is empty.`
-            : `The ${pileLabel(event.pile)} pile is turned faceup: ${event.cardIds.map((id) => cardIdName(state, id)).join(", ")}.`,
+            ? t("logLine.pileRevealedEmpty", { pile: pileLabel(event.pile) })
+            : t("logLine.pileRevealed", {
+                pile: pileLabel(event.pile),
+                cards: event.cardIds.map((id) => cardIdName(state, id)).join(", "),
+              }),
         voice: "scenario",
       };
 
     // §3.26: a card that turned over to another card and kept its counters.
     case "cardFlippedToOtherFace": {
       const kept = Object.entries(event.keptCounters ?? {}).filter(([, n]) => n > 0);
-      const keeps = kept.map(([type, n]) => `${n} ${type} counter${n === 1 ? "" : "s"}`).join(", ");
+      const counters = kept
+        .map(([type, n]) => tPlural("logLine.counterCount", n, { type: counterWord(type) }))
+        .join(", ");
+      const keeps = counters ? t("logLine.keeps", { counters }) : "";
       // Named by the face it left and the face it turned to ("Secure the Landing Pad turns over to Cosmo"), since the
       // card is the new face by now and "Cosmo turns over" hides what it was (issue #700).
-      const from = getCard(state, event.from)?.name;
-      const to = getCard(state, event.to)?.name;
+      const from = printedName(state, event.from);
+      const to = printedName(state, event.to);
       // A face the viewer cannot see keeps `card`'s hidden name ("a facedown card turns over").
-      const named =
-        faceVisible(state, event.instanceId) && from !== undefined && to !== undefined && from !== to
-          ? `${from} turns over to ${to}`
-          : null;
+      const named = faceVisible(state, event.instanceId) && from !== undefined && to !== undefined && from !== to;
       return {
-        text: `${named ?? `${card(event.instanceId)} turns over`}${keeps ? ` and keeps ${keeps}` : ""}.`,
+        text: named
+          ? t("logLine.turnsOverTo", { from, to, keeps })
+          : t("logLine.turnsOver", { card: card(event.instanceId), keeps }),
         voice: "scenario",
       };
     }
     // §3.6: counters moved between cards; an all-purpose counter takes the type of its new card.
     case "countersMoved": {
-      const words = (type: string): string => type.replace(/_/g, " ");
-      const noun = (type: string, n: number): string => `${words(type)} counter${n === 1 ? "" : "s"}`;
+      const words = (type: string): string => counterWord(type, type.replace(/_/g, " "));
       const became =
         event.toCounterType && event.toCounterType !== event.counterType
-          ? ` and become${event.amount === 1 ? "s" : ""} ${words(event.toCounterType)}`
+          ? tPlural("logLine.countersBecome", event.amount, { type: words(event.toCounterType) })
           : "";
       return {
-        text: `${event.amount} ${noun(event.counterType, event.amount)} move${event.amount === 1 ? "s" : ""} from ${card(event.from)} to ${card(event.to)}${became}.`,
+        text: tPlural("logLine.countersMoved", event.amount, {
+          type: words(event.counterType),
+          from: card(event.from),
+          to: card(event.to),
+          became,
+        }),
         voice: "player",
       };
     }
@@ -1989,65 +2410,76 @@ function describe(
     // §3.19, §3.21: an ally held captive, a minion held by an environment.
     case "controlReleased":
       return {
-        text: `${card(event.instanceId)} is held captive by ${faceUpName(state, event.hostInstanceId)}.`,
+        text: t("logLine.captive", { card: card(event.instanceId), host: host(event.hostInstanceId) }),
         voice: "villain",
       };
     case "minionHeld":
       // The holder by the face that is up: Thunderbolt Backup is the flipped side of its card, which `cardName` would not name.
       return {
-        text: `${card(event.instanceId)} is held by ${faceUpName(state, event.hostInstanceId)}.`,
+        text: t("logLine.held", { card: card(event.instanceId), host: host(event.hostInstanceId) }),
         voice: "villain",
       };
     // §3.24
     case "engagementRotated":
       return {
-        text: `Engaged minions pass to the next player (${event.moves.length}).`,
+        text: t("logLine.engagementRotated", { count: event.moves.length }),
         voice: "villain",
       };
     // §3.17: the top card of a scenario deck comes into play.
     case "scenarioDeckTopEnteredPlay":
-      return { text: `${card(event.instanceId)} enters play from ${event.name}.`, voice: "villain" };
+      return {
+        text: t("logLine.deckTopEntered", { card: card(event.instanceId), name: event.name }),
+        voice: "villain",
+      };
 
     // §3.42: the encounter deck's top card shown to everyone while a rule says so (`deckTopShown`'s sibling).
     case "encounterTopShown":
-      return { text: `The encounter deck's top card is faceup: ${cardIdName(state, event.cardId)}.`, voice: "villain" };
+      return { text: t("logLine.encounterTopShown", { card: cardIdName(state, event.cardId) }), voice: "villain" };
     case "encounterTopHidden":
-      return { text: `The encounter deck's top card is facedown again.`, voice: "villain" };
+      return { text: t("logLine.encounterTopHidden"), voice: "villain" };
     // §3.43: discards from the top of the encounter deck. The card went to the discard pile faceup; one shuffled into
     // a reset deck is named by `card()` only if this table can see it.
     case "cardDiscardedFromEncounterDeck":
       return {
-        text: `${card(event.instanceId)} is discarded from the encounter deck.`,
+        text: t("logLine.encounterDiscarded", { card: card(event.instanceId) }),
         voice: "villain",
       };
     // #627: the discard is on the board, but a count of nothing is not: "for each boost icon" just stops.
     case "boostIconsCounted": {
-      const icons =
-        event.count === 0 ? "no boost icons" : event.count === 1 ? "1 boost icon" : `${event.count} boost icons`;
+      const icons = event.count === 0 ? t("logLine.boostIcons.none") : tPlural("logLine.boostIcons", event.count);
       const name = discardedThenName(event.cardInstanceId, burst, state) ?? card(event.cardInstanceId);
       return {
         text: event.countedInstanceId
-          ? `${discardedThenName(event.countedInstanceId, burst, state) ?? card(event.countedInstanceId)} is counted instead of ${name}: ${icons}.`
-          : event.adjusted
-            ? `${name} counts as ${icons}.`
-            : `${name} has ${icons}.`,
+          ? t("logLine.iconsCountedInstead", {
+              counted: discardedThenName(event.countedInstanceId, burst, state) ?? card(event.countedInstanceId),
+              card: name,
+              icons,
+            })
+          : t(event.adjusted ? "logLine.iconsCountAs" : "logLine.iconsHas", { card: name, icons }),
         voice: event.byEncounter ? "villain" : "player",
       };
     }
     case "encounterDiscardCostSettled": {
       const n = event.discarded.length;
-      const by = event.playerId ? `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")}` : "Discard";
+      const by = event.playerId;
       return {
         text: event.paid
-          ? `${by} ${n} card${n === 1 ? "" : "s"} from the encounter deck.`
-          : `${by} nothing: the encounter deck cost was not paid.`,
+          ? by
+            ? sayCount(by, "logLine.encounterCost", n)
+            : tPlural("logLine.encounterCost.anyone", n)
+          : by
+            ? say(by, "logLine.encounterCostNot")
+            : t("logLine.encounterCostNot.anyone"),
         voice: "player",
       };
     }
     // §3.46 (c): a tucked card spent as if from hand.
     case "tuckedCardSpent":
       return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "spend", "spends")} ${card(event.instanceId)} from under ${card(event.hostInstanceId)}.`,
+        text: say(event.playerId, "logLine.tuckedSpent", {
+          card: card(event.instanceId),
+          host: card(event.hostInstanceId),
+        }),
         voice: "player",
       };
     // A hand discard, read from what the engine says it was for (`cardDiscardedFromHand.why`), never from the events
@@ -2058,45 +2490,49 @@ function describe(
     // hand size, and an effect's or a cost's (an Outrider boost's random discard, Hunted by Hydra), so a card that
     // leaves a hand never goes without a word.
     case "cardDiscardedFromHand": {
-      const discards = `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")} ${card(event.instanceId)}`;
+      const discards = (base: "logLine.handDiscard" | "logLine.handDiscardHelp" | "logLine.handDiscardMulligan") =>
+        say(event.playerId, base, { card: card(event.instanceId) });
       switch (event.why?.kind) {
         case "spent":
-          return event.why.paidFor === event.playerId ? null : { text: `${discards} to help pay.`, voice: "player" };
+          return event.why.paidFor === event.playerId
+            ? null
+            : { text: discards("logLine.handDiscardHelp"), voice: "player" };
         case "adjust":
           return null;
         case "mulligan":
-          return { text: `${discards} in the mulligan.`, voice: "player" };
+          return { text: discards("logLine.handDiscardMulligan"), voice: "player" };
         case "handSize":
         case "effect":
         case "cost":
         case undefined:
-          return { text: `${discards}.`, voice: "player" };
+          return { text: discards("logLine.handDiscard"), voice: "player" };
       }
     }
     // Hero packs H3.19: another player pays a part of a cost in the user's place (Coordinated Effort).
     case "costPartPaidBy": {
-      const parts = {
-        damageSelf: "the damage",
-        indirectDamage: "the indirect damage",
-        discardFromDeck: "the discard from the deck",
-        discardRandomFromHand: "the random discard from hand",
-        dealEncounterCards: "the encounter card dealt",
-      } as const;
       return {
-        text: `${who(event.helperId)} ${verb(event.helperId, "help", "helps")} pay for ${card(event.sourceInstanceId)}: ${parts[event.part]}.`,
+        text: say(event.helperId, "logLine.helpsPay", {
+          card: card(event.sourceInstanceId),
+          part: t(`logLine.costPart.${event.part}`),
+        }),
         voice: "player",
       };
     }
     // §3.41: a reveal replaced by other reveals (each logs its own `encounterCardRevealed`).
     case "revealReplaced":
       return {
-        text: `${card(event.instanceId)} is replaced: ${who(event.playerId)} ${verb(event.playerId, "reveal", "reveals")} ${event.withInstanceIds.length} other card${event.withInstanceIds.length === 1 ? "" : "s"} instead.`,
+        text: sayCount(event.playerId, "logLine.revealReplaced", event.withInstanceIds.length, {
+          card: card(event.instanceId),
+        }),
         voice: "villain",
       };
     // §3.1: Vulnerable discards a character that became stunned or confused.
     case "vulnerableDiscarded":
       return {
-        text: `${card(event.instanceId)} is ${event.status} and Vulnerable: it is discarded.`,
+        text: t("logLine.vulnerable", {
+          card: card(event.instanceId),
+          status: t(`logLine.statusWord.${event.status}`),
+        }),
         voice: "player",
       };
     // §3.12: a look-at that put the cards back in an order of the player's choosing. Which card went where is not on
@@ -2105,8 +2541,8 @@ function describe(
       return {
         text:
           event.moved === 0
-            ? `${who(event.playerId)} put the cards back in the same order.`
-            : `${who(event.playerId)} rearranged ${event.instanceIds.length} cards.`,
+            ? say(event.playerId, "logLine.sameOrder")
+            : say(event.playerId, "logLine.rearranged", { count: event.instanceIds.length }),
         voice: "player",
       };
 
@@ -2125,9 +2561,16 @@ function describe(
       // With more than one player, say whose choice it was: in "each player chooses" one player's line follows another's
       // (Under Attack 01151), and an unnamed "Only option left" read as the first player's pick being forced on them.
       const chooser = event.unavailable.chooserId;
-      const whose =
-        chooser !== null && state.players.length > 1 ? ` for ${chooser === viewer ? "you" : who(chooser)}` : "";
-      return { text: `Only option left${whose}: ${event.label}. Not available: ${why.join(" ")}`, voice: "player" };
+      const params = { label: event.label, why: why.join(" ") };
+      return {
+        text:
+          chooser === null || state.players.length <= 1
+            ? t("logLine.onlyOption", params)
+            : chooser === viewer
+              ? t("logLine.onlyOption.forYou", params)
+              : t("logLine.onlyOption.for", { ...params, who: who(chooser) }),
+        voice: "player",
+      };
     }
 
     // Bookkeeping the player never reads: the stack, timing windows, trigger
@@ -2150,9 +2593,37 @@ function plainRuleText(text: string): string {
 /** A card's type as a word for a log sentence: "minion", "villain", "side scheme". */
 function typeWord(state: GameState, id: InstanceId): string {
   const card = cardOf(state, id);
-  if (card?.type === "villain") return foeWord(card, { lower: true });
-  return (card?.type ?? "card").replace(/_/g, " ");
+  if (card?.type === "villain") return foeWord(card, { lower: true, lang: artLanguageNow() });
+  const type = card?.type ?? "card";
+  return wordFor("logLine.type.", type, type.replace(/_/g, " "));
 }
+
+/** A seat's name in the app language: its identity's printed name in that language (`localName`). */
+function seatOf(state: GameState, id: PlayerId, english: string): string {
+  const seat = state.players.find((player) => player.playerId === id);
+  return seat
+    ? localName(state, state.instances[seat.identity.instanceId]?.cardId as string | undefined, english)
+    : english;
+}
+
+/** The printed name of the card an instance is, in the app language; undefined when it has none. */
+function instancePrintedName(state: GameState, id: InstanceId): string | undefined {
+  const card = cardOf(state, id);
+  return card ? localName(state, card.id as string, card.name) : undefined;
+}
+
+/** A counter type in words ("power"), else as the card prints it. */
+const counterWord = (type: string, fallback = type): string => wordFor("logLine.counterType.", type, fallback);
+
+/** A resource type in words ("physical"), else as the engine names it. */
+const resourceWord = (type: string): string =>
+  type === "physical" || type === "mental" || type === "energy" || type === "wild"
+    ? t(`logLine.resource.${type}`)
+    : type;
+
+/** "hero form" / "alter-ego form" (`names.ts`'s `formWords`, in the app language). */
+const formWord = (form: string): string =>
+  form === "hero" ? t("logLine.formWord.hero") : t("logLine.formWord.alter-ego");
 
 /** Bookkeeping events that sit between an effect and the one it caused without changing what happened. */
 const isFrameEvent = (event: GameEvent): boolean =>
@@ -2202,17 +2673,15 @@ const swapRefusedReason = (
 ): string => {
   switch (reason) {
     case "cannotEnterPlay":
-      return exceptRevealed
-        ? "the card coming in cannot enter play unless it is revealed"
-        : "the card coming in cannot enter play during this game";
+      return t(exceptRevealed ? "logLine.swapRefused.unlessRevealed" : "logLine.swapRefused.thisGame");
     case "cannotLeavePlay":
-      return "the card in play cannot leave it";
+      return t("logLine.swapRefused.cannotLeavePlay");
     case "unique":
-      return "the card coming in is unique and already in play";
+      return t("logLine.swapRefused.unique");
     case "bothInPlay":
-      return "both cards are already in play";
+      return t("logLine.swapRefused.bothInPlay");
     default:
-      return "a card to swap was missing";
+      return t("logLine.swapRefused.missing");
   }
 };
 
@@ -2378,9 +2847,11 @@ function effectDealtBy(burst: Burst, card: (id: InstanceId) => string): string |
     const earlier = burst.events[i]!;
     if (earlier.type === "stepChanged") return null;
     if (earlier.type === "schemeDefeated" || earlier.type === "characterDefeated") {
-      return `${card(earlier.instanceId)} was defeated`;
+      return t("logLine.dealtBy.defeated", { card: card(earlier.instanceId) });
     }
-    if (earlier.type === "abilityResolved" || earlier.type === "cardPlayed") return `by ${card(earlier.instanceId)}`;
+    if (earlier.type === "abilityResolved" || earlier.type === "cardPlayed") {
+      return t("logLine.dealtBy.card", { card: card(earlier.instanceId) });
+    }
   }
   return null;
 }
@@ -2452,24 +2923,13 @@ function withoutCounterClause(label: string, instanceId: InstanceId, burst: Burs
 
 /** A card's printed name from its id; only for cards an event has already made open to every player. */
 const cardIdName = (state: GameState, cardId: Parameters<typeof getCard>[1]): string =>
-  getCard(state, cardId)?.name ?? "a card";
+  printedName(state, cardId) ?? t("logLine.aCard");
 
 /** A hidden pile's table name: the pile ids are scenario-defined, so only the known envelopes are dressed up. */
 const pileLabel = (pile: string): string => (pile === "aim" ? "A.I.M." : pile === "shield" ? "S.H.I.E.L.D." : pile);
 
 /** An encounter set's display name, or its id when the pool doesn't know it. */
 const setLabel = (id: string): string => gameEncounterSetName(id) ?? id;
-
-const enemyAttackSkipReason = (skipped: "leftPlay" | "cannotAttack" | "dashedStat"): string => {
-  switch (skipped) {
-    case "leftPlay":
-      return "the target already left play";
-    case "cannotAttack":
-      return "the attacker cannot attack";
-    default:
-      return "the attacker has no printed ATK";
-  }
-};
 
 /** Fallback for logs saved before `statusRemoved.cancelled`: a hero identity (either form) or ally: when its confused status is spent the cancelled activity is its thwart, not a scheme. */
 const isPlayerCharacter = (state: GameState, id: InstanceId): boolean => {
@@ -2480,15 +2940,15 @@ const isPlayerCharacter = (state: GameState, id: InstanceId): boolean => {
 const statusRemovedText = (reason: string, name: string, thwart: boolean): string => {
   switch (reason) {
     case "cancelledAttack":
-      return `${name}'s attack cancelled —`;
+      return t("logLine.status.attackCancelled", { card: name });
     case "cancelledSchemeOrThwart":
-      return `${name}'s ${thwart ? "thwart" : "scheme"} cancelled —`;
+      return t(thwart ? "logLine.status.thwartCancelled" : "logLine.status.schemeCancelled", { card: name });
     case "preventedDamage":
-      return `${name} took 0 damage —`;
+      return t("logLine.status.prevented", { card: name });
     case "piercing":
-      return `Piercing ignored ${name}'s`;
+      return t("logLine.status.piercing", { card: name });
     default:
-      return `${name} lost`;
+      return t("logLine.status.lost", { card: name });
   }
 };
 
@@ -2504,31 +2964,31 @@ const outcomeText = (
 ): string => {
   switch (outcome.reason) {
     case "villainDefeated":
-      return `The ${foe} is defeated. You win.`;
+      return t("logLine.end.villainDefeated", { foe });
     case "allVillainsDefeated":
-      return `Every ${foe} is defeated. You win.`;
+      return t("logLine.end.allVillainsDefeated", { foe });
     case "mainSchemeCompleted":
-      return "The main scheme completed. You lose.";
+      return t("logLine.end.mainScheme");
     case "playerConceded":
-      return "The game was conceded.";
+      return t("logLine.end.conceded");
     // Competitive play (MC56 p. 17): a result per team. A generic line until the competitive game-over screen words it.
     case "competitiveEnded":
-      return "The competitive game is over.";
+      return t("logLine.end.competitive");
     // A team gave the competitive game up (N12): it loses and the other team wins at once.
     case "teamConceded":
-      return "A team conceded the competitive game.";
+      return t("logLine.end.teamConceded");
     // A card's own text lost it (The Champion's ratings, Robert Kelly leaving play). The engine names the card, and
     // the card that met its condition when that is another one; a log saved before it always did may name neither.
     case "cardAbility":
-      if (!outcome.sourceInstanceId) return "A card's own text ended the game. You lose.";
+      if (!outcome.sourceInstanceId) return t("logLine.end.cardText");
       return outcome.causeInstanceId
-        ? `${card(outcome.causeInstanceId)} left play. ${card(outcome.sourceInstanceId)} ended the game. You lose.`
-        : `${card(outcome.sourceInstanceId)} ended the game. You lose.`;
+        ? t("logLine.end.cardCause", { cause: card(outcome.causeInstanceId), source: card(outcome.sourceInstanceId) })
+        : t("logLine.end.card", { source: card(outcome.sourceInstanceId) });
     // RRG 1.8 "Encounter Deck" (p. 17): no cards in both the encounter deck and its discard pile.
     case "encounterDeckExhausted":
-      return "The encounter deck and its discard pile are both empty. You lose.";
+      return t("logLine.end.encounterDeck");
     default:
-      return "Every hero is defeated. You lose.";
+      return t("logLine.end.heroes");
   }
 };
 
@@ -2536,6 +2996,6 @@ const outcomeText = (
 function poolWords(pool: Readonly<Record<"physical" | "mental" | "energy" | "wild", number>>): string {
   return (["physical", "mental", "energy", "wild"] as const)
     .filter((type) => pool[type] > 0)
-    .map((type) => `${pool[type]} ${type}`)
+    .map((type) => t("logLine.amount", { amount: pool[type], type: resourceWord(type) }))
     .join(", ");
 }

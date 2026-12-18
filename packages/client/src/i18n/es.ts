@@ -14,6 +14,7 @@
  */
 import type { en } from "./en.js";
 import { ENDINGS_ES } from "./campaign-endings-es.js";
+import { LOG_LINES_ES } from "./log-lines-es.js";
 
 export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.eyebrow": "EDICIÓN DIGITAL",
@@ -4800,6 +4801,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.hint.dismiss": "pulsa en cualquier sitio para cerrar",
   "inspect.hint.toClose": "para cerrar",
   ...ENDINGS_ES,
+  ...LOG_LINES_ES,
   "dossier.back": "◂ Portada",
   "dossier.title": "Expediente",
   "dossier.after": "Tras el número {number}",
