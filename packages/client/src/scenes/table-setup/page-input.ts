@@ -57,6 +57,7 @@ export function pageInputOf(
       options: m.modularOptions,
       hood: m.hoodOptions,
       randomSets: m.randomSets,
+      thematicRandom: m.thematicRandom,
       right: m.modularRight,
       openGroups: s.openGroups,
       combos: m.combos,

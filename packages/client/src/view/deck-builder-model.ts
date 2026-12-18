@@ -693,6 +693,18 @@ export function setAspects(deck: Deck, aspects: readonly CoreAspect[]): Deck {
 }
 
 /**
+ * The aspects a new deck for `identity` starts on when it is opened with some already chosen (the Tinkerer's roll, #1558):
+ * only choosable ones, each once, at most as many as the identity chooses.
+ */
+export function presetAspectsFor(identity: HeroIdentityCard, aspects: readonly string[]): readonly CoreAspect[] {
+  const chosen: CoreAspect[] = [];
+  for (const aspect of aspects)
+    if (SELECTABLE_ASPECTS.includes(aspect as CoreAspect) && !chosen.includes(aspect as CoreAspect))
+      chosen.push(aspect as CoreAspect);
+  return chosen.slice(0, aspectCountFor(identity));
+}
+
+/**
  * The deck with identity printing `printing` (issue #1186; null: the main printing, which omits the field). The same deck
  * back when it already uses it.
  */

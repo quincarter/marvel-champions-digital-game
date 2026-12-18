@@ -42,6 +42,21 @@ describe("the run picker's rows", () => {
     expect(rows).toEqual([{ id: "run-1", name: "Mutants", detail: "Box · Scenario 2 of 2", heroes: "A, Custom Hero" }]);
   });
 
+  it("says when a run's issue was played to the end but its result is not recorded yet (issue #1568)", () => {
+    const definition = { version: "x", graph: { kind: "linear", nodes: [{ id: "n1" }, { id: "n2" }] } };
+    const position = { position: { nextNodeId: "n2", resolved: { n1: "completed" } } as never };
+    const detail = (toRecord: Map<string, "win" | "loss">): string =>
+      runPickRows(
+        [summary(position)],
+        (id) => id,
+        () => definition as never,
+        toRecord,
+      )[0]!.detail;
+    expect(detail(new Map([["run-1", "win"]]))).toBe("Box · Scenario 2 of 2 · Win not recorded yet");
+    expect(detail(new Map([["run-1", "loss"]]))).toBe("Box · Scenario 2 of 2 · Result not recorded yet");
+    expect(detail(new Map([["other-run", "win"]]))).toBe("Box · Scenario 2 of 2");
+  });
+
   it("offers a stored online copy too, marked as one, but not a finished copy", () => {
     const definition = { version: "x", graph: { kind: "linear", nodes: [{ id: "n1" }, { id: "n2" }] } };
     const online = { role: "copy", runId: "run-1", receivedAt: 1 } as never;

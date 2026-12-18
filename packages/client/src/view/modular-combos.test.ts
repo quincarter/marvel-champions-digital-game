@@ -20,6 +20,7 @@ import {
   withoutModularCombo,
   type ModularCombo,
 } from "./modular-combos.js";
+import { withRandomModularSets } from "./modular-random.js";
 import { effectiveModularSetIds, modularPickRangeFor, modularSetOptionsFor } from "./modular-sets.js";
 import { initialSetupDraft, setModularSetIds } from "./setup-draft.js";
 
@@ -125,6 +126,54 @@ describe("loadModularCombo", () => {
     const load = loadModularCombo(draftFor("rhino"), scenario, CARDS_BY_ID, [own, "no-such-set", a]);
     expect(load.loaded).toEqual([a]);
     expect(load.unavailable).toEqual([own, "no-such-set"]);
+  });
+
+  test("a saved nemesis set (#1559) comes back as the counted pick with its option on, else says why not", () => {
+    const scenario = scenarioOf("rhino");
+    // Saved from a draft where Random took Iron Man's nemesis set as Rhino's one modular set.
+    const saved = modularComboSetIdsOf(setModularSetIds(draftFor("rhino"), ["iron_man_nemesis"]), scenario, false);
+    expect(saved).toEqual(["iron_man_nemesis"]);
+    const on = (seatedIdentityIds: readonly string[]) => ({ kind: "on" as const, seatedIdentityIds });
+    const load = (setIds: readonly string[], nemesis?: Parameters<typeof loadModularCombo>[5], at = scenario) =>
+      loadModularCombo(draftFor(at.id as string), at, CARDS_BY_ID, setIds, { allowMore: true }, nemesis);
+
+    const loaded = load(saved, on(["01001a"]));
+    expect(effectiveModularSetIds(loaded.draft, scenario)).toEqual(["iron_man_nemesis"]);
+    expect(loaded.counted).toBe(1);
+    expect(loaded.unavailable).toEqual([]);
+    expect(loaded.nemesisRefused).toEqual([]);
+
+    const reason = (nemesis: Parameters<typeof loadModularCombo>[5], setIds = saved, at = scenario) =>
+      load(setIds, nemesis, at).nemesisRefused.map((r) => r.reason);
+    expect(reason(undefined)).toEqual(["off"]);
+    expect(reason({ kind: "room" })).toEqual(["room"]);
+    // Iron Man at the table: his own set is never a modular set.
+    expect(reason(on(["01029a"]))).toEqual(["seated"]);
+    expect(reason(on(["01001a"]), ["black_widow_nemesis"], scenarioOf("taskmaster"))).toEqual(["villain"]);
+    expect(
+      reason(
+        on(["01001a"]),
+        saved,
+        POOL_SCENARIOS.find((s) => s.modularSetPool !== undefined)!,
+      ),
+    ).toEqual(["scenario"]);
+    const coreOnly = loadModularCombo(
+      draftFor("rhino"),
+      scenario,
+      CARDS_BY_ID,
+      ["groot_nemesis"],
+      {
+        scope: { isCycleOpen: (id: string) => id === "core" },
+      },
+      on(["01001a"]),
+    );
+    expect(coreOnly.nemesisRefused).toEqual([{ setId: "groot_nemesis", reason: "locked" }]);
+
+    // Rhino's one place already taken by a set named first: the nemesis set is left over, never added beyond the count.
+    const full = load([...pickable("rhino", 1), "iron_man_nemesis"], on(["01001a"]));
+    expect(full.nemesisLeftOver).toEqual(["iron_man_nemesis"]);
+    expect(full.leftOver).toEqual([]);
+    expect(effectiveModularSetIds(full.draft, scenario)).not.toContain("iron_man_nemesis");
   });
 
   test("a full count takes no more without the house rule, and adds them beyond the count with it", () => {
@@ -301,5 +350,27 @@ describe("The Hood's sets", () => {
     expect(load.loaded).toEqual([]);
     const rhino = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, candidates.slice(0, 1));
     expect(rhino.unavailable.length + rhino.loaded.length).toBe(1);
+  });
+});
+
+describe("loading a combination after Random extra set (#1559)", () => {
+  test("a set Random added that the combination names is the player's, and the next Random keeps it", () => {
+    const rhino = scenarioOf("rhino");
+    const options = { extraSet: true, allowMore: true } as const;
+    // Every chance comes up: Random adds a set beyond the count and an uncounted one.
+    const drawn = withRandomModularSets(draftFor("rhino"), rhino, CARDS_BY_ID, () => 0, {}, options);
+    const [house] = houseModularSetIdsOf(drawn);
+    const [extra] = drawn.extraModularSetIds;
+    expect(drawn.randomAddedSetIds).toEqual(expect.arrayContaining([house, extra]));
+    const load = loadModularCombo(drawn, rhino, CARDS_BY_ID, [...drawn.modularSetIds!, house!, extra!], {
+      allowMore: true,
+    });
+    expect(houseModularSetIdsOf(load.draft)).toContain(house);
+    expect(load.draft.extraModularSetIds).toContain(extra);
+    expect(load.draft.randomAddedSetIds).toBeUndefined();
+    // No chance comes up: Random adds nothing and keeps both.
+    const second = withRandomModularSets(load.draft, rhino, CARDS_BY_ID, () => 0.999, {}, options);
+    expect(houseModularSetIdsOf(second)).toContain(house);
+    expect(second.extraModularSetIds).toContain(extra);
   });
 });

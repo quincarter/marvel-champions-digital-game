@@ -13,6 +13,8 @@ export type SetupEventDetail =
   | { readonly type: "tower-defense" }
   | { readonly type: "modular-toggle"; readonly id: string }
   | { readonly type: "modular-random" }
+  /** "Random (thematic)" (#1559): a draw that favours sets sharing something with the scenario. */
+  | { readonly type: "modular-random-thematic" }
   /** Save the sets chosen now as a named combination (#1383). */
   | { readonly type: "modular-save" }
   /** Open the saved combinations to load one (#1383). */

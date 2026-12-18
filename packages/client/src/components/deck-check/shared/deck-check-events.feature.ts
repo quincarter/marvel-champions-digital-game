@@ -7,6 +7,16 @@ export const DECK_CHECK_FEATURE = defineFeature<DeckCheckEventDetail>(DECK_CHECK
   back: {},
   edit: {},
   showcase: {},
+  "showcase-preview": {
+    action: oneOfAt<DeckCheckEventDetail, "showcase-preview", "action">()([
+      "copy",
+      "share",
+      "close",
+      "save",
+      "usage",
+      "retry",
+    ]),
+  },
   start: {},
   sort: {},
   tab: {

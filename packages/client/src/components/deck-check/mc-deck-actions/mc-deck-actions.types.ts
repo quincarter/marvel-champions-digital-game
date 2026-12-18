@@ -3,12 +3,6 @@ export interface McDeckActionsProps {
   layout: "stack" | "row";
   editLabel: string;
   showcaseLabel: string;
-  /** True while the picture is being made: the button is disabled and says `showcaseBusyLabel`. */
-  showcaseBusy: boolean;
-  showcaseBusyLabel: string;
-  /** A one-line result under the buttons; empty for none. */
-  showcaseStatus: string;
-  showcaseTone: "success" | "error" | "";
   startLabel: string;
   /** Why Start game cannot be pressed (the screen was not opened from a setup flow); empty when it can. */
   startUnavailable: string;

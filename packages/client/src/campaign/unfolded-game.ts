@@ -23,6 +23,19 @@ export function unfoldedGameOf(record: CampaignRecord, saves: readonly SaveMeta[
   return newest;
 }
 
+/** What a finished, unfolded game of the run waits to record (`unfoldedGameOf`): "win", "loss", or null for nothing. */
+export type UnfoldedResult = "win" | "loss";
+
+/**
+ * The result a run's finished, unfolded game still waits to record (issue #1568): the run's own lists and an online room's
+ * lobby name it, so a won issue is never shown as the one to play next while its fold waits for the next way in.
+ */
+export function unfoldedResultOf(record: CampaignRecord, saves: readonly SaveMeta[]): UnfoldedResult | null {
+  const game = unfoldedGameOf(record, saves);
+  if (!game?.outcome) return null;
+  return game.outcome.result === "win" ? "win" : "loss";
+}
+
 /**
  * The game the record's composed attempt is being played as, still unfinished: the same newest save `unfoldedGameOf`
  * reads, with no outcome yet. The Briefing resumes it on Open issue rather than dealing a fresh game, so leaving the

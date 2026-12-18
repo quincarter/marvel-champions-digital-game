@@ -67,6 +67,9 @@ export const EXACT_ES: Readonly<Record<string, string>> = {
   "one joins at random at setup": "uno se une al azar al preparar",
   "none shuffled in": "ninguno barajado",
   "house rule: add more": "regla de la casa: añadir más",
+  "Nemesis (house option)": "Archienemigo (opción de la casa)",
+  "Nemesis set": "Conjunto de Archienemigo",
+  "house option": "opción de la casa",
   minions: "esbirros",
   hidden: "oculto",
 };

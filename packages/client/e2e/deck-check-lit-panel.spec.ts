@@ -138,43 +138,108 @@ test("an open aspect tip sits over the filter chips, inside the screen, and a ta
 });
 
 /**
- * Showcase (#1443): the deck as one picture. A computer saves it and copies it to the clipboard in one press; a phone
- * makes it, then a second press opens the share sheet (stubbed here: the test only checks a PNG of the deck is handed
- * to it). Which of the two a device does is its pointer's answer, not its width.
+ * The Showcase preview's picture: its URL, its size once it has loaded and how many cards it marks as most used
+ * (`data-marks`), or null while there is none.
  */
-test("Showcase hands out the deck's picture: saved and copied on a computer, shared on a phone", async ({
+async function previewPicture(
+  page: Page,
+): Promise<{ src: string; width: number; height: number; marks: number } | null> {
+  return page.evaluate(() => {
+    const host = document.querySelector("mc-deck-check-page")?.shadowRoot?.querySelector("mc-showcase-preview");
+    const img = host?.shadowRoot?.querySelector<HTMLImageElement>("img.picture");
+    return img && img.complete && img.naturalWidth > 0
+      ? { src: img.src, width: img.naturalWidth, height: img.naturalHeight, marks: Number(img.dataset["marks"]) }
+      : null;
+  });
+}
+
+/**
+ * Showcase (#1443, #1556): the deck as one readable picture, shown in a preview before it leaves the game. A computer
+ * saves it (a JPEG) and copies it from the preview; a phone shares it (the share sheet is stubbed: the test checks a
+ * JPEG of the deck is handed to it; the clipboard is stubbed too, to read the PNG it is given). Which of the two a device
+ * does is its pointer's answer, not its width. With a won game seeded for the deck (`&fixture=usage`), the usage switch
+ * makes the picture again with the deck's most used cards marked, and Escape (B) closes the preview before it leaves
+ * the screen.
+ */
+test("Showcase previews the deck's picture, then saves and copies it on a computer or shares it on a phone", async ({
   page,
   context,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
   await page.addInitScript(() => {
     const shared: [string, string, number][] = [];
     (window as unknown as { __shared: typeof shared }).__shared = shared;
+    const copied: [string, number][] = [];
+    (window as unknown as { __copied: typeof copied }).__copied = copied;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        write: async (items: ClipboardItem[]) => {
+          for (const item of items) {
+            for (const type of item.types) copied.push([type, (await item.getType(type)).size]);
+          }
+        },
+      },
+    });
     navigator.canShare = (data?: ShareData) => Array.isArray(data?.files) && data.files.length > 0;
     navigator.share = async (data?: ShareData) => {
       for (const file of data?.files ?? []) shared.push([file.name, file.type, file.size]);
     };
   });
   const errors = trackPageErrors(page);
-  await open(page);
+  await open(page, `${URL}&fixture=usage`);
+  await clickStop(page, "showcase", "DeckCheck");
+  // The preview takes the route: its controls are the only stops.
+  await waitFor(async () => ((await hasStop(page, "showcase-close", "DeckCheck")) ? true : null), "preview open");
+  expect(await hasStop(page, "back", "DeckCheck")).toBe(false);
+  const first = await waitFor(() => previewPicture(page), "the picture is made", 90_000);
+  // Cards at a readable size: six columns of 440 px cards at the least.
+  expect(first.width).toBeGreaterThan(2_800);
+  // Show usage starts off: no card is marked.
+  expect(first.marks).toBe(0);
+
   const phone = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
   if (!phone) {
+    expect(await hasStop(page, "showcase-share", "DeckCheck")).toBe(false);
     const download = page.waitForEvent("download", { timeout: 60_000 });
-    await clickStop(page, "showcase", "DeckCheck");
+    await clickStop(page, "showcase-save", "DeckCheck");
     const file = await download;
-    expect(file.suggestedFilename()).toMatch(/-showcase\.png$/);
+    expect(file.suggestedFilename()).toMatch(/-showcase\.jpg$/);
     await waitForText(page, "Picture saved", { sceneKey: "DeckCheck", timeoutMs: 30_000 });
+    await clickStop(page, "showcase-copy", "DeckCheck");
+    await waitForText(page, "Picture copied to the clipboard.", { sceneKey: "DeckCheck", timeoutMs: 60_000 });
+    const copied = await page.evaluate(() => (window as unknown as { __copied: [string, number][] }).__copied);
+    // A PNG, made on Copy, under Discord's 10 MB limit.
+    expect(copied).toHaveLength(1);
+    expect(copied[0]![0]).toBe("image/png");
+    expect(copied[0]![1]).toBeGreaterThan(100_000);
+    expect(copied[0]![1]).toBeLessThanOrEqual(8_000_000);
   } else {
-    await clickStop(page, "showcase", "DeckCheck");
-    await waitForText(page, "Share picture", { sceneKey: "DeckCheck", timeoutMs: 60_000 });
-    await clickStop(page, "showcase", "DeckCheck");
+    expect(await hasStop(page, "showcase-save", "DeckCheck")).toBe(false);
+    await clickStop(page, "showcase-share", "DeckCheck");
     await waitForText(page, "Picture shared.", { sceneKey: "DeckCheck", timeoutMs: 15_000 });
     const shared = await page.evaluate(() => (window as unknown as { __shared: [string, string, number][] }).__shared);
     expect(shared).toHaveLength(1);
-    expect(shared[0]![0]).toMatch(/-showcase\.png$/);
-    expect(shared[0]![1]).toBe("image/png");
+    expect(shared[0]![0]).toMatch(/-showcase\.jpg$/);
+    expect(shared[0]![1]).toBe("image/jpeg");
     expect(shared[0]![2]).toBeGreaterThan(100_000);
   }
+
+  // Show usage makes the picture again, now with the seeded game's most used cards marked.
+  await clickStop(page, "showcase-usage", "DeckCheck");
+  const marked = await waitFor(
+    async () => {
+      const now = await previewPicture(page);
+      return now && now.src !== first.src ? now : null;
+    },
+    "the picture is made again",
+    90_000,
+  );
+  expect(marked.marks).toBe(5);
+
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "preview closed");
+  expect(await hasStop(page, "showcase-close", "DeckCheck")).toBe(false);
   expect(errors).toEqual([]);
 });

@@ -54,7 +54,7 @@ import { PREVIEW_API, REAL_API, recordCall, type RoomApi } from "./lobby-api.js"
 import { watchKeyboard } from "./lobby-keyboard.js";
 import { LobbyNav } from "./lobby-nav.js";
 import { buildPage } from "./lobby-page-model.js";
-import { onCampaignCopyTooLarge } from "../../campaign/room-binding.js";
+import { onCampaignCopyTooLarge, onResultToRecord } from "../../campaign/room-binding.js";
 import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { LobbyFlows } from "./lobby-start.js";
@@ -277,6 +277,7 @@ export class LobbyScreen {
     }
     if (!st.preview) {
       undo.push(onCampaignCopyTooLarge(() => this.#redraw()));
+      undo.push(onResultToRecord(() => this.#redraw()));
       undo.push(onRoomState((state) => this.onState(state)));
       // A self-hosted server's own logo and background (#1454): the worker reads them once the lobby asks, and says when they are in.
       undo.push(onRoomBranding(() => this.#redraw()));

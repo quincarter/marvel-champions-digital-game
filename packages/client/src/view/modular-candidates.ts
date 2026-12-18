@@ -101,6 +101,11 @@ export function cycleOfSet(set: EncounterSet): CycleInfo | null {
   return null;
 }
 
+/** The cycle (wave) id a pack belongs to, or null for a pack not in the pool. */
+export function cycleIdOfPack(packCode: string): string | null {
+  return CYCLE_BY_PACK.get(packCode)?.id ?? null;
+}
+
 /** True once any pack the set shipped in is open. A set with no known pack is never hidden. */
 export function setIsUnlocked(set: EncounterSet, scope: ModularScope): boolean {
   const cycles = set.packCodes.map((code) => CYCLE_BY_PACK.get(code as string)).filter((c) => c !== undefined);
