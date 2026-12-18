@@ -563,10 +563,12 @@ export interface OptionSettings {
   readonly tag?: string;
   /** How many of the option's leading effects are its printed cost ("Remove 1 power counter → ready Phoenix": 1). */
   readonly costEffects?: number;
+  /** The card the option is about, shown beside it (engine `chooseOne` option `shows`); display only. */
+  readonly shows?: CardSelector;
 }
 /**
  * One option of `chooseOne`; `when` limits it to states where it can happen, `tag` names it, `costEffects` says how many
- * of its first effects are its cost (`OptionSettings`).
+ * of its first effects are its cost, `shows` names the card to show beside it (`OptionSettings`).
  *
  * A `spendResources` written as one of the option's own effects is made `required` (engine `EffectSpec
  * spendResources.required`): once chosen, the payment is made in full. Whether an unpayable option is offered is the
@@ -580,7 +582,7 @@ export const option = (label: string, ...rest: readonly (EffectArg | OptionSetti
   const isSettings = (r: EffectArg | OptionSettings): r is OptionSettings => !Array.isArray(r) && !("kind" in r);
   const all = rest.filter(isSettings);
   if (all.length > 1)
-    throw new Error(`option "${label}": give its settings ({ when, tag, costEffects }) in one object`);
+    throw new Error(`option "${label}": give its settings ({ when, tag, costEffects, shows }) in one object`);
   const settings = all[0];
   const effects = rest.filter((r): r is EffectArg => !isSettings(r));
   return {
@@ -588,6 +590,7 @@ export const option = (label: string, ...rest: readonly (EffectArg | OptionSetti
     ...(settings?.tag !== undefined ? { tag: settings.tag } : {}),
     ...(settings?.when ? { condition: settings.when } : {}),
     ...(settings?.costEffects !== undefined ? { costEffects: settings.costEffects } : {}),
+    ...(settings?.shows ? { shows: settings.shows } : {}),
     // Not a "spend X" (`spendXResources`): its X is the player's to set, 0 included, as it resolves.
     effects: flatten(effects).map((effect) =>
       effect.kind === "spendResources" && !effect.x ? { ...effect, required: true as const } : effect,
