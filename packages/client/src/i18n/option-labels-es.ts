@@ -771,11 +771,28 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
   Quickstrike: "Ataque veloz",
   Teamwork: "Trabajo en equipo",
   "Facedown boost card 1 (the first dealt)": "Carta de Aumento boca abajo 1 (la primera repartida)",
+
+  // Campaign setup and between-scenario offers.
+  "Heal to full": "Cúrate por completo",
+  "Don't heal": "No te cures",
+  "Deal cards and heal to printed HP": "Reparte cartas y cúrate hasta tu Vida impresa",
+  "Heal to full · +1 acceleration token": "Cúrate por completo · +1 ficha de Aceleración",
+  "Heal to full · +1 facedown card": "Cúrate por completo · +1 carta boca abajo",
+  "Reveal Longshot": "Muestra a Longshot",
+  "Shuffle him into the encounter deck": "Barájalo en el mazo de Encuentros",
+  "Place that damage on Hope Summers": "Coloca ese Daño sobre Hope Summers",
+  "Sit this scenario out": "No juegues este escenario",
+  "Heal REC · +1 secret counter": "Cúrate tanto como tu REC · +1 contador de Secreto",
+  "Rejoin and heal REC · +1 secret counter": "Vuelve y cúrate tanto como tu REC · +1 contador de Secreto",
+  "Heal REC · +1 facedown card": "Cúrate tanto como tu REC · +1 carta boca abajo",
+  "Rejoin and heal REC · +1 facedown card": "Vuelve y cúrate tanto como tu REC · +1 carta boca abajo",
+  "Rejoin and heal to full · +1 facedown card": "Vuelve y cúrate por completo · +1 carta boca abajo",
 };
 
 /**
  * Spanish for the labels the engine builds at run time (`OPTION_LABEL_TEMPLATES_EN`), by the English template. A
- * `{card…}` placeholder is a card name, shown in Spanish where the card has one; any other placeholder is copied as is.
+ * `{card…}` placeholder is a card name, shown in Spanish where the card has one; a `{resource…}` one has its resource
+ * words put in Spanish; any other placeholder is copied as is.
  */
 export const OPTION_LABEL_TEMPLATES_ES: Readonly<Record<string, string>> = {
   "Exhaust {card} → remove this obligation from the game": "Agota a {card} → retira esta Obligación de la partida",
@@ -795,4 +812,18 @@ export const OPTION_LABEL_TEMPLATES_ES: Readonly<Record<string, string>> = {
   "Heal to full · +{n} threat": "Cúrate por completo · +{n} de Amenaza",
   "Place that much threat on {card}": "Coloca esa cantidad de Amenaza sobre {card}",
   "{card} gets +{n} ATK for this attack": "{card} recibe +{n} ATQ para este ataque",
+  "Rejoin at full · +{n} threat": "Vuelve con toda tu Vida · +{n} de Amenaza",
+  "Shuffle {card} into a player's deck": "Baraja a {card} en el mazo de un jugador",
+  "Wild {n}: {resource}": "Universal {n}: {resource}",
+  "Paid: {resources}": "Pagado: {resources}",
+  "Remove {n} {counter} counter": "Quita {n} contador de {counter}",
+  "Remove {n} {counter} counters": "Quita {n} contadores de {counter}",
+  "Game area with {players}": "Zona de juego con {players}",
+  "X = {x}": "X = {x}",
+  "Play {card} to the mission": "Juega {card} en la zona de misión",
+  "Play {card} to the {area}": "Juega {card} en la zona {area}",
+  "{card}: Surge": "{card}: Oleada",
+  "{card}: Incite {n}": "{card}: Incitar {n}",
+  "Quickstrike: {card}": "Ataque veloz: {card}",
+  "Teamwork: {card}": "Trabajo en equipo: {card}",
 };

@@ -24,6 +24,60 @@ export const OPTION_LABEL_TEMPLATES_EN: Readonly<Record<string, string>> = {
   "Heal to full · +{n} threat": "cards/src/campaigns/expert-helpers.ts (a campaign's heal offer)",
   "Place that much threat on {card}": "cards/src/campaigns/next_evol.ts",
   "{card} gets +{n} ATK for this attack": "cards/src/wave7/next_evol/marauders.ts (a Marauder's boost)",
+  "Rejoin at full · +{n} threat": "cards/src/campaigns/expert-helpers.ts (rejoinForThreatLabel)",
+  "Shuffle {card} into a player's deck": "cards/src/campaigns/mut_gen.ts (a captive ally)",
+  "Wild {n}: {resource}": "engine/src/resolve/declare-wilds.ts (declare a wild resource)",
+  "Paid: {resources}": "engine/src/resolve/declare-wilds.ts (which resources were paid)",
+  "Remove {n} {counter} counter": "engine/src/resolve/window.ts (how many counters)",
+  "Remove {n} {counter} counters": "engine/src/resolve/window.ts (how many counters)",
+  "Game area with {players}": "engine/src/resolve/effects-frame.ts (a game area in a split game)",
+  "X = {x}": "engine/src/resolve/window.ts (choose X)",
+  "Play {card} to the mission": "engine/src/resolve/effects-frame.ts (a play destination)",
+  "Play {card} to the {area}": "engine/src/resolve/effects-frame.ts (a play destination)",
+  "{card}: Surge": "engine/src/resolve/effects-frame.ts (order revealed keywords)",
+  "{card}: Incite {n}": "engine/src/resolve/effects-frame.ts (order revealed keywords)",
+  "Quickstrike: {card}": "engine/src/resolve/initiated-activation.ts (order keyword activations)",
+  "Teamwork: {card}": "engine/src/resolve/initiated-activation.ts (order keyword activations)",
+};
+
+/**
+ * Every template-literal label in the engine's actions and resolvers and in the campaigns, by its shape (each `${…}`
+ * written `{}`), with the templates above that translate it; null where it holds nothing to translate (only card or
+ * player names) or is no option at all (a campaign log field). `option-labels-es.test.ts` reads the source and fails on
+ * a shape missing here, so a new run-time label is either translated or marked on purpose.
+ */
+export const LABEL_SHAPES_EN: Readonly<Record<string, readonly string[] | null>> = {
+  "{} ({})": null, // a card with the names it picked or a copy number
+  "{} (under {})": ["{card} (under {card2})"],
+  "{} (remove {} threat)": ["{card} (remove {n} threat)"],
+  "{} (take {} damage)": ["{card} (take {n} damage)"],
+  "{}, {}, {}: {}": null, // the accusation's four card names
+  "{}{}": ["{card} (with ATK)"],
+  "Wild {}: {}": ["Wild {n}: {resource}"],
+  "Paid: {}": ["Paid: {resources}"],
+  "Option {}": ["Option {n}"],
+  "Play {} to your area": ["Play {card} to your area"],
+  "Play {} to the {}": ["Play {card} to the mission", "Play {card} to the {area}"],
+  "Game area with {}": ["Game area with {players}"],
+  "Facedown boost card {} (dealt {}{})": [
+    "Facedown boost card {n} (dealt {k}nd)",
+    "Facedown boost card {n} (dealt {k}rd)",
+    "Facedown boost card {n} (dealt {k}th)",
+  ],
+  "Incite {}": ["Incite {n}"],
+  "{}: {}": ["{card}: Surge", "{card}: Incite {n}", "Quickstrike: {card}", "Teamwork: {card}"],
+  "Resolve {}'s boost cards first": ["Resolve {card}'s boost cards first"],
+  "Facedown card {} from {}'s hand": ["Facedown card {n} from {player}'s hand"],
+  "{} → {}": null, // two card names
+  "X = {}": ["X = {x}"],
+  "Remove {} {} counter{}": ["Remove {n} {counter} counter", "Remove {n} {counter} counters"],
+  "Remaining Secret Counters by Scenario, #{}": null, // a campaign log field
+  "Heal to full · +{} threat": ["Heal to full · +{n} threat"],
+  "Villain: {}": null, // a campaign log field
+  "Completed: {}": null, // a campaign log field
+  "Shuffle {} into a player's deck": ["Shuffle {card} into a player's deck"],
+  "Place that much threat on {}": ["Place that much threat on {card}"],
+  "Player side scheme chosen for scenario {}": null, // a campaign log field
 };
 
 /**

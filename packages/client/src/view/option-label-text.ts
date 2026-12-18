@@ -36,6 +36,16 @@ function compile(template: string, target: string): CompiledTemplate {
   return { key: template, pattern: new RegExp(`^${source}$`, "s"), names, target };
 }
 
+/** Resource words a `{resource…}` placeholder holds ("1 physical, 2 mental"), in Spanish. */
+const RESOURCE_WORDS_ES: Readonly<Record<string, string>> = {
+  physical: "Físico",
+  mental: "Mental",
+  energy: "Energía",
+  wild: "Universal",
+};
+const resourcesEs = (text: string): string =>
+  text.replace(/\b(physical|mental|energy|wild)\b/g, (word) => RESOURCE_WORDS_ES[word] ?? word);
+
 let compiledEs: readonly CompiledTemplate[] | null = null;
 const templatesEs = (): readonly CompiledTemplate[] =>
   (compiledEs ??= Object.entries(OPTION_LABEL_TEMPLATES_ES).map(([en, es]) => compile(en, es)));
@@ -67,7 +77,8 @@ export function localizedOptionLabel(
     return target.replace(/\{(\w+)\}/g, (whole, name: string) => {
       const value = values.get(name);
       if (value === undefined) return whole;
-      return name.startsWith("card") ? (cardNameIn?.(value) ?? value) : value;
+      if (name.startsWith("card")) return cardNameIn?.(value) ?? value;
+      return name.startsWith("resource") ? resourcesEs(value) : value;
     });
   }
   return label;
