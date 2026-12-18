@@ -126,7 +126,7 @@ export function playAimPrompt(state: GameState, deps: EngineDeps, entry: LegalAc
   if (cost?.dealDamage?.choose) return t("board.aim.damage", { name });
   // "Heal 2 damage from an enemy →": the character the cost heals, an enemy or any player's character.
   if (cost?.healCharacter) return t("board.aim.heal", { name });
-  if (cost?.resolveAbility?.choose) return `${name}: choose the Setting`;
+  if (cost?.resolveAbility?.choose) return t("board.aim.setting", { name });
   if (action.kind !== "playCard") return t("choice.title.chooseTarget");
   const card = cardOf(state, action.instanceId);
   return t(card?.type === "upgrade" ? "board.aim.upgrade" : "board.aim.forCard", { name });

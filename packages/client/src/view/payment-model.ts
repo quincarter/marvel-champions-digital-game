@@ -16,7 +16,8 @@
  * a selection is enough. This model counts pips for the bar and nothing else.
  */
 
-import { listAnd, t } from "../i18n/translate.js";
+import { en } from "../i18n/en.js";
+import { listAnd, t, type MessageKey } from "../i18n/translate.js";
 import type { AbilityId, ResourceIconType } from "@mc/content";
 import {
   cardOf,
@@ -1306,8 +1307,8 @@ function helperLinesOf(sources: readonly PaymentSourceView[]): readonly string[]
     byHelper.set(source.helperName, total);
   }
   return [...byHelper].map(([name, pool]) => {
-    const words = Object.entries(pool).map(([type, count]) => `${count} ${type}`);
-    return `Helped by ${name}: ${words.join(", ") || "nothing"}`;
+    const words = Object.entries(pool).map(([type, count]) => resourceCount(count, type));
+    return t("board.costPart.helpedBy", { name, parts: words.join(", ") || t("board.costPart.nothing") });
   });
 }
 
@@ -1359,10 +1360,16 @@ function outstandingTypes(
       wild -= covered;
       missing -= covered;
     }
-    if (missing > 0) short.push(t("board.bar.missing", { count: missing, type: t(`board.bar.resource.${type}`) }));
+    if (missing > 0) short.push(resourceCount(missing, type));
   }
   return short;
 }
 
 const poolTotal = (pool: Readonly<Record<string, number>> | undefined): number =>
   pool ? Object.values(pool).reduce((total, count) => total + count, 0) : 0;
+
+/** "2 energy", Spanish "2 Energía": a count of one resource type, in the game's language. */
+function resourceCount(count: number, type: string): string {
+  const key = `board.bar.resource.${type}`;
+  return t("board.bar.missing", { count, type: Object.hasOwn(en, key) ? t(key as MessageKey) : type });
+}

@@ -27,9 +27,22 @@ import { t, type MessageKey } from "../i18n/translate.js";
 import { faceUpName } from "./names.js";
 
 /** What each part asks of whoever pays it, as the prompt's title and as the bar's line. */
-/** What a delegable part of a cost asks of a helper, and what they agreed to: `board.costPart.<part>.{ask,did}`. */
-const partWord = (part: DelegableCostPart, which: "ask" | "did"): string =>
-  t(`board.costPart.${part}.${which}` as MessageKey);
+/**
+ * What a delegable part of a cost asks of a helper, and what they agreed to. Keyed by `DelegableCostPart`, so a new
+ * part of a cost fails typecheck until it is worded.
+ */
+const PART_WORDS = {
+  damageSelf: { ask: "board.costPart.damageSelf.ask", did: "board.costPart.damageSelf.did" },
+  indirectDamage: { ask: "board.costPart.indirectDamage.ask", did: "board.costPart.indirectDamage.did" },
+  discardFromDeck: { ask: "board.costPart.discardFromDeck.ask", did: "board.costPart.discardFromDeck.did" },
+  discardRandomFromHand: {
+    ask: "board.costPart.discardRandomFromHand.ask",
+    did: "board.costPart.discardRandomFromHand.did",
+  },
+  dealEncounterCards: { ask: "board.costPart.dealEncounterCards.ask", did: "board.costPart.dealEncounterCards.did" },
+} as const satisfies Readonly<Record<DelegableCostPart, { readonly ask: MessageKey; readonly did: MessageKey }>>;
+
+const partWord = (part: DelegableCostPart, which: "ask" | "did"): string => t(PART_WORDS[part][which]);
 
 export interface CostHelpOption {
   readonly playerId: PlayerId;

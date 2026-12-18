@@ -62,7 +62,7 @@ export function lookAtTitleOf(
 }
 
 /** The sheet's small print under the title for a look: what the player may do with it, which is only read it. */
-export const LOOK_AT_ADVISORY = "Only you can see this · it stays where it is";
+export const lookAtAdvisory = (): string => t("choice.lookAt.advisory");
 
 /** The caption over the cards: they can be read, not picked. */
 export const lookAtCaption = (): string => t("choice.hint.tapRead");
@@ -122,5 +122,5 @@ export function lookAtAdvisoryOf(
   choice: Pick<PendingChoice, "prompt" | "playerId" | "options">,
 ): string {
   const gate = lookAtGateOf(state, choice);
-  return gate ? `Only ${gate.looker} can see this · it stays where it is` : LOOK_AT_ADVISORY;
+  return gate ? t("choice.lookAt.advisoryFor", { name: gate.looker }) : lookAtAdvisory();
 }

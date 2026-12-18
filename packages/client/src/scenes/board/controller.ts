@@ -2861,8 +2861,8 @@ export class BoardController {
 function targetPromptFor(who: string | null, action: BasicAction | null): string {
   if (who && action === "attack") return t("board.aim.attack", { who });
   if (who && action === "thwart") return t("board.aim.thwart", { who });
-  // Recover and a form change rarely take a target: the card's name says enough.
-  if (who) return t("board.aim.forCard", { name: who });
+  // Recover, a form change or end turn: the same words as before, worded per language.
+  if (who && action) return t("board.aim.forAction", { who, action: t(`board.aimVerb.${action}` as MessageKey) });
   return t(
     action ? (`board.aim.to${action.charAt(0).toUpperCase()}${action.slice(1)}` as MessageKey) : "board.aim.toAct",
   );

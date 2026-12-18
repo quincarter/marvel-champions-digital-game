@@ -20,7 +20,7 @@ import {
 import { characterPanel } from "./board-model.js";
 import { choiceHeaderText } from "./choice-source.js";
 import { seatFormName } from "./names.js";
-import { LOOK_AT_ADVISORY, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "./look-at-choice.js";
+import { lookAtAdvisory, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "./look-at-choice.js";
 
 async function jessicaDrewLooksAt(option: string, scenarioId = "rhino") {
   const store = new SessionStore(new LocalEngineHost());
@@ -106,7 +106,7 @@ describe("lookAt privacy gate (Q74)", () => {
     expect(gate?.looker).toBe(seatFormName(solo, choice.playerId));
     expect(gate?.looker).toBe(characterPanel(solo, seat.identity.instanceId, POOL_DEPS).name);
     // The small print names the looking seat on a shared screen; alone it stays "you".
-    expect(lookAtAdvisoryOf(solo, choice)).toBe(LOOK_AT_ADVISORY);
+    expect(lookAtAdvisoryOf(solo, choice)).toBe(lookAtAdvisory());
     expect(lookAtAdvisoryOf(two, choice)).toBe(`Only ${gate?.looker} can see this · it stays where it is`);
   });
 

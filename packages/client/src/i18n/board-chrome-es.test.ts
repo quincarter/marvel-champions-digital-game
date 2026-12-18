@@ -59,7 +59,7 @@ describe("the board's chrome in Spanish", () => {
     useSpanish();
     expect(handTagWord("not an action")).toBe("no es una acción");
     expect(handTagWord("can't afford")).toBe("sin recursos");
-    expect(handTagWord("needs Aerial")).toBe("requiere Aerial");
+    expect(handTagWord("needs Aerial")).toBe("requiere Aéreo");
     expect(handTagWord("needs Avenger in play")).toBe("requiere Vengador en juego");
     expect(handTagWord("needs S.H.I.E.L.D. in play")).toBe("requiere S.H.I.E.L.D. en juego");
   });
