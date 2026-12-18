@@ -262,7 +262,7 @@ describe("requires.dslFeatures at load time (#1581)", () => {
     };
     expect(loadPackRuntime(listed, withLacking)).toEqual({
       ok: false,
-      reason: 'Needs a newer app: uses DSL feature "effect:fromTheFuture", which this game version lacks',
+      reason: "Needs newer app features: effect:fromTheFuture",
       waitsFor: "game",
     });
   });

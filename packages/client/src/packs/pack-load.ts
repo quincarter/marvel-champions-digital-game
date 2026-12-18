@@ -70,12 +70,15 @@ export function loadPackRuntime(
       requiredPackContent: required,
     });
     // Features this build lacks that the pack's list leaves out (only the walk finds them) still mean "update the game".
-    if (issues.length > 0 && issues.every((issue) => issue.category === "unsupported-feature"))
+    if (issues.length > 0 && issues.every((issue) => issue.category === "unsupported-feature")) {
+      const keys = [...new Set(issues.map((issue) => /"([^"]+)"/.exec(issue.message)?.[1] ?? issue.message))];
+      const more = keys.length - REASON_ISSUES;
       return {
         ok: false,
-        reason: `Needs a newer app: ${issues.map((issue) => issue.message).join("; ")}`,
+        reason: `Needs newer app features: ${keys.slice(0, REASON_ISSUES).join(", ")}${more > 0 ? ` (and ${more} more)` : ""}`,
         waitsFor: "game",
       };
+    }
     if (issues.length > 0) {
       const shown = issues.slice(0, REASON_ISSUES).map((issue) => `${issue.path}: ${issue.message}`);
       const more = issues.length - shown.length;
