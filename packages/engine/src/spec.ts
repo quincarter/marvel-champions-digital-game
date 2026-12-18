@@ -3631,7 +3631,7 @@ export type EffectSpec =
          * The card the option is about, for a client to show beside it (the CAPTIVE ally a Mutant Genesis setup offers
          * to shuffle into a deck, MC32 p. 12). Display only: the first card it selects becomes the option's `ChoiceRef`
          * (`card`), and the option's effects still name their own cards. A card ref counts as offered, so the table may
-         * read it: a facedown card in a deck, dealt or boosting is skipped rather than revealed. Absent, or selecting
+         * read it: only a card the table may already read is shown (`mayShowBesideOption`), never a closed deck's card. Absent, or selecting
          * nothing shown: the option names no card (`ChoiceRef none`).
          */
         readonly shows?: CardSelector;

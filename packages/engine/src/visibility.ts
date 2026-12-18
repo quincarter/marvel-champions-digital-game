@@ -281,6 +281,19 @@ export const zoneHidden = (state: GameState, id: InstanceId, view?: ViewerContex
 };
 
 /**
+ * Whether a choice option may show this card beside it (`chooseOne` option `shows`), asked before the choice opens.
+ * Naming the card makes it offered, and an offer opens a deck card and a set-aside card to the table, so a card is
+ * shown only when its face is already open: never a closed deck's card or a facedown set-aside nemesis card. A scenario's
+ * set-aside encounter cards are shown (the CAPTIVE allies a Mutant Genesis setup offers, MC32 p. 12): the rulebook names
+ * each one, so naming it hides nothing.
+ */
+export const mayShowBesideOption = (state: GameState, id: InstanceId): boolean => {
+  const zone = locateCard(state, id);
+  if (zone?.kind === "encounterSetAside") return true;
+  return faceVisible(state, id);
+};
+
+/**
  * The card is out of a deck but has never been turned over: a facedown boost card, a dealt encounter card, a facedown
  * Drone, a tucked card, a set-aside nemesis set card. Turning one of these faceup is a reveal.
  */

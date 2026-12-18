@@ -2,7 +2,7 @@
 
 import { executeSettlePayment, executeSettleResourceCost } from "../resource-cost-settle.js";
 import { abilityCostChoiceSets, abilityUsableAsTheirMoment, costHelpFor, type LegalAction } from "../legal.js";
-import { displayNameOf } from "../visibility.js";
+import { displayNameOf, mayShowBesideOption } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
 import { announceDeckTops } from "../deck-top.js";
 import { positionsOf, rearrangeable, rearrangeCards } from "./rearrange.js";
@@ -3699,8 +3699,8 @@ function pushOptionChoosing(
 
 /**
  * The `ChoiceRef` of a `chooseOne` option: the card its `shows` selects, so a client can show it beside the option
- * (MC32 p. 12's CAPTIVE ally), or none. A card ref counts as offered (`visibility.ts` lets the table read it), so a
- * facedown card in a deck or dealt or boosting is never shown: naming it must not reveal it.
+ * (MC32 p. 12's CAPTIVE ally), or none. A card ref counts as offered, which opens some faces to the table, so only a
+ * card the table may already read is shown (`mayShowBesideOption`), judged before the choice opens.
  */
 function optionShownRef(
   ctx: Ctx,
@@ -3708,17 +3708,10 @@ function optionShownRef(
   context: EffectContext,
 ): ChoiceRef {
   const shown = option.shows
-    ? selectCards(ctx, option.shows, context).find((id) => !hiddenCard(ctx.state, id))
+    ? selectCards(ctx, option.shows, context).find((id) => mayShowBesideOption(ctx.state, id))
     : undefined;
   return shown ? { kind: "card", instanceId: shown } : { kind: "none" };
 }
-
-const HIDING_ZONES = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck", "dealtEncounter", "boost"]);
-/** A facedown card in a zone that keeps its face from the table. */
-const hiddenCard = (state: GameState, id: InstanceId): boolean => {
-  const zone = locateCard(state, id);
-  return zone !== null && HIDING_ZONES.has(zone.kind) && getInstance(state, id)?.faceup !== true;
-};
 
 /**
  * "Choose two of the following (you may choose the same option twice)" (Double Time; docs/phase7-wave2.md §3.7): one
