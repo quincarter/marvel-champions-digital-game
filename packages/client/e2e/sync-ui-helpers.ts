@@ -1,4 +1,4 @@
-import { DEV_SYNC_URL } from "../src/save-data/dev-sync-url.js";
+import { DEV_SYNC_URL } from "../src/save-data/local-sync-url.js";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { activeScenes, clickText, hasText, isPhonePage, isSceneUp, pressAt, settle, waitFor } from "./helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";

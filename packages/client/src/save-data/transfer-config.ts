@@ -8,7 +8,7 @@
  * service on a free port and tells its pages where (`runtimeSyncUrl`). A shipped build never reads one.
  */
 
-import { DEV_SYNC_URL } from "./dev-sync-url.js";
+import { DEV_SYNC_URL } from "./local-sync-url.js";
 
 export { DEV_SYNC_URL };
 
