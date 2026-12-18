@@ -1,0 +1,3 @@
+kind: Changed
+body: Deck check's Showcase picture opens in a preview first (Save and Copy, or Share on a phone), draws the cards at a readable size in one grid with the hero first, its setup cards and separate decks beside the deck, and can mark the deck's 5 most used cards. Suggested by @bluefireF5ran (#1556).
+time: 2026-12-17T20:03:25.868064-05:00

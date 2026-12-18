@@ -9,6 +9,7 @@ import type { AbilityId } from "@mc/content";
 import { applyCommand, legalActions, type Command, type GameState } from "@mc/engine";
 import { heroPackGame } from "./hero-pack-fixture.js";
 import {
+  abilityNameOf,
   abilityRefusalReason,
   noMatchClause,
   refusedAbilityLine,
@@ -19,6 +20,7 @@ import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { optionNoticesOf, unofferedNoticesOf } from "./option-notice.js";
 import { playIronLadAttack } from "../store/dev-iron-lad-game.js";
 import { localizedTraitOf } from "./trait-names.js";
+import { abilityShortLabelOf } from "./ability-label.js";
 
 beforeEach(() => vi.stubGlobal("__CARD_LANGS__", "en,es"));
 
@@ -106,8 +108,16 @@ describe("refusal wording in Spanish", () => {
     expect(unavailable).toMatchObject({
       why: "ES Jessica Jones tiene Firmeza y no puede recibir cartas de Estado «Confundido»",
     });
-    // Option labels are the engine's English: no Spanish text exists for them.
-    expect(unavailable!.label).toBe("Confuse your identity");
+    // The card script's English option is shown in Spanish (#1560), and so is the one the engine took.
+    expect(unavailable!.label).toBe("Confunde a tu identidad");
+    expect(notice!.rows.find((row) => row.kind === "taken")!.label).toBe(
+      "Retira de la partida un Aliado que controles",
+    );
+    setArtLanguage("en");
+    expect(optionNoticesOf(events, game, null, POOL_DEPS)[0]!.rows.map((row) => row.label)).toEqual([
+      "Remove an ally you control from the game",
+      "Confuse your identity",
+    ]);
   }, 120_000);
 
   test("New Labors of Hercules refused: the whole sentence is Spanish, for a Labor in play and for an empty deck", () => {
@@ -150,5 +160,17 @@ describe("refusal wording in Spanish", () => {
       "No se puede usar: hay una carta con el rasgo Trabajo en juego",
     );
     expect(abilityRefusalReason(emptied, identity, me, NEW_LABORS, WAVE10_DEPS)).toBe("el mazo de Trabajos está vacío");
+  }, 120_000);
+
+  test("a printed ability is named as the Spanish card prints it (#1560), and in English once the language is English", async () => {
+    const NEW_LABORS = "59001b.new-labors-of-hercules" as AbilityId;
+    const game = heroPackGame("hercules");
+    const identity = game.players[0]!.identity.instanceId;
+    await loadCardText("es");
+    setArtLanguage("es");
+    expect(abilityNameOf(game, identity, NEW_LABORS)).toBe("Los nuevos trabajos de Hércules");
+    expect(abilityShortLabelOf(game, identity, NEW_LABORS, WAVE10_DEPS)).toBe("Los nuevos trabajos de Hércules");
+    setArtLanguage("en");
+    expect(abilityNameOf(game, identity, NEW_LABORS)).toBe("New Labors of Hercules");
   }, 120_000);
 });

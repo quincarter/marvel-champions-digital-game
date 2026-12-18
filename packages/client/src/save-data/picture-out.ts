@@ -36,6 +36,12 @@ export function canShareFile(file: File): boolean {
   return typeof nav?.share === "function" && nav.canShare?.({ files: [file] }) === true;
 }
 
+/** True when this device's share sheet takes a JPEG picture (the Android app's WebView has no file sharing). */
+export function canSharePictures(): boolean {
+  if (typeof File === "undefined") return false;
+  return canShareFile(new File([], "deck-showcase.jpg", { type: "image/jpeg" }));
+}
+
 /**
  * Puts the picture on the clipboard. Takes the picture's promise rather than the picture, and is called in the press:
  * Safari only lets a page write the clipboard in the press that asked, and the picture takes a moment to make.
@@ -75,9 +81,6 @@ export async function sharePicture(file: File): Promise<ShareResult> {
 
 export type SaveResult = "saved" | "closed" | "failed";
 
-/** `SaveResult`, and "unmade" when there was no picture to save (it failed, or took too long). */
-export type HandOutSave = SaveResult | "unmade";
-
 /** Saves the picture by this shell's route (`deliverBinaryFile`): the Save dialog, Android's picker or a download. */
 export async function savePicture(
   name: string,
@@ -93,41 +96,3 @@ export async function savePicture(
     return isAbort(error) ? "closed" : "failed";
   }
 }
-
-export interface SaveAndCopyResult {
-  readonly save: HandOutSave;
-  readonly copied: boolean;
-}
-
-/** A computer's hand-out: the picture saved, and the clipboard copy (`copying`, started in the press) awaited. */
-export async function saveAndCopy(
-  name: string,
-  picture: Promise<Blob | null>,
-  copying: Promise<boolean>,
-  dialog?: SaveDialogWording,
-): Promise<SaveAndCopyResult> {
-  const blob = await picture;
-  const save = blob ? await savePicture(name, blob, dialog) : "unmade";
-  return { save, copied: await copying };
-}
-
-/** What a computer's hand-out says under the buttons: a message key and its tone, or nothing (the player closed it). */
-export function saveAndCopyMessage(
-  result: SaveAndCopyResult,
-): { readonly key: ShowcaseMessageKey; readonly tone: "success" | "error" } | null {
-  const { save, copied } = result;
-  if (save === "unmade") return { key: "failed", tone: "error" };
-  if (save === "saved") return { key: copied ? "savedCopied" : "saved", tone: "success" };
-  if (save === "closed") return copied ? { key: "copied", tone: "success" } : null;
-  return { key: copied ? "copiedNotSaved" : "saveFailed", tone: "error" };
-}
-
-export type ShowcaseMessageKey =
-  | "savedCopied"
-  | "saved"
-  | "copied"
-  | "copiedNotSaved"
-  | "saveFailed"
-  | "shared"
-  | "ready"
-  | "failed";

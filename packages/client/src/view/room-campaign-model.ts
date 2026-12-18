@@ -7,7 +7,8 @@ import { hydrateCampaignRecord } from "../live/campaign-room.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord, CampaignSummary } from "../engine/campaign-storage.js";
-import type { MessageKey } from "../i18n/translate.js";
+import type { UnfoldedResult } from "../campaign/unfolded-game.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { campaignListRows } from "./campaign-list-model.js";
 
 /** The reasons the platform gives for a run that could not be bound to the room (`hostCampaignRun`). */
@@ -43,6 +44,7 @@ export function runPickRows(
   summaries: readonly CampaignSummary[],
   heroName: (identityCardId: string) => string,
   definitionOf?: Parameters<typeof campaignListRows>[1],
+  toRecord: ReadonlyMap<string, UnfoldedResult> = new Map(),
 ): readonly RunPickRow[] {
   const byId = new Map(summaries.map((summary) => [summary.id, summary] as const));
   return campaignListRows(summaries, definitionOf)
@@ -50,7 +52,7 @@ export function runPickRows(
     .map((row) => ({
       id: row.id,
       name: row.name,
-      detail: `${row.box} · ${row.positionLabel}`,
+      detail: [row.box, row.positionLabel, toRecordLabel(toRecord.get(row.id))].filter(Boolean).join(" · "),
       // A custom hero is named by the copy its run carries; a base hero by the pool.
       heroes: (byId.get(row.id)?.seats ?? row.seats)
         .map((seat) => ("identityName" in seat && seat.identityName) || heroName(seat.identityCardId as string))
@@ -58,6 +60,13 @@ export function runPickRows(
       ...(row.copy !== null ? { copy: true } : {}),
     }));
 }
+
+/**
+ * A run whose issue was played to the end but not folded yet (issue #1568): its position still names that issue, so the row
+ * says the result is waiting to be recorded (the Briefing does it once the room opens the run).
+ */
+const toRecordLabel = (result: UnfoldedResult | undefined): string | null =>
+  result ? t(result === "win" ? "room.campaign.pick.toRecord.win" : "room.campaign.pick.toRecord.loss") : null;
 
 /**
  * The run the room's guests are shown: the copy's record, read as the campaign log expects it. Null for no copy, text that

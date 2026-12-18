@@ -59,7 +59,8 @@ export const McSeatsPageStyles = [
       padding: 12px 16px;
       background: var(--mc-fill-ink);
     }
-    .decks {
+    .decks,
+    .tinkerer {
       position: absolute;
       inset: 0;
       z-index: 5;

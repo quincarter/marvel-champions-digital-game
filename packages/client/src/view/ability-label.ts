@@ -19,10 +19,11 @@
  * `AbilityReference.label`, `faceUpName`, or a field on `AbilityCost`.
  */
 
-import { cardTextDisplay } from "./card-text-display.js";
+import { cardTextDisplay, cardTextDisplayEs } from "./card-text-display.js";
 import type { AbilityId } from "@mc/content";
 import {
   activeAbilityRefs,
+  cardOf,
   controllerOf,
   costAsDetermined,
   type AbilityCost,
@@ -31,6 +32,8 @@ import {
   type InstanceId,
 } from "@mc/engine";
 import { faceUpName } from "./names.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { localizedAbilityName } from "./printed-ability-name.js";
 
 /**
  * Abilities the engine owns for a keyword (`keyword-abilities.ts`; ids carry a `keyword:` head) have no card
@@ -81,8 +84,12 @@ export function abilityShortLabelOf(
   deps: EngineDeps,
 ): string | null {
   const printed = activeAbilityRefs(state, instanceId).find((ref) => ref.id === abilityId)?.label;
-  // The data keeps icons as bracket tokens ("[star] Gather Intel"); every surface draws the label verbatim.
-  if (printed) return cardTextDisplay(printed);
+  // The data keeps icons as bracket tokens ("[star] Gather Intel"); every surface draws the label verbatim. A Spanish
+  // player reads the name the Spanish card prints (#1560).
+  if (printed) {
+    const local = localizedAbilityName(cardOf(state, instanceId), abilityId, printed, artLanguageNow());
+    return local !== null ? cardTextDisplayEs(local) : cardTextDisplay(printed);
+  }
   const keyword = keywordAbilityLabel(abilityId);
   if (keyword) return keyword;
   // RRG "Special": a card's own printed sub-heading is literally the word "Special" (Invocation cards, Wakanda

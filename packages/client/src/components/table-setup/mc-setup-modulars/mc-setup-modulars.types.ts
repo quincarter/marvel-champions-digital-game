@@ -22,6 +22,8 @@ export interface ModularsInput {
   readonly hood: readonly HoodModularSetOption[];
   /** Whether the header offers a Random draw. */
   readonly randomSets: boolean;
+  /** Whether the header also offers "Random (thematic)" (#1559): only beside Random, with its setting on. */
+  readonly thematicRandom?: boolean;
   /** The header's right label ("2 of 2 chosen", a Civil War build's "Ready-made"). */
   readonly right: string;
   /** Which phone groups the player has shown or hidden (an absent group follows its own default). */

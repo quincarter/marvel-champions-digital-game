@@ -707,6 +707,7 @@ export function buildScenarioWithLoadedPacks(scenarioId: string, rawOptions: Pla
     ...(options.modularSetIds ?? []),
     ...(options.extraModularSetIds ?? []),
     ...(options.houseModularSetIds ?? []),
+    ...(options.nemesisModularSetIds ?? []),
   ];
   return packsOwningContent(scenarioId, modular, packs).length > 0
     ? scenarioWithPacks(scenarioId, options, packs)

@@ -1,8 +1,9 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
-import { clickStop, installWave6Helpers, routeStops, screens, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
+import { clickStop, installWave6Helpers, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { answerChoice, quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test } from "./live-room-helpers.js";
+import { answerBriefing } from "./briefing-helpers.js";
 
 /**
  * Online campaigns (#1391, docs/online-campaigns.md phase 1): the host brings one of its campaign runs (Shadowland, Daredevil
@@ -71,44 +72,6 @@ async function lobbyCode(page: Page): Promise<string> {
     30000,
   );
   return text.replace(/\s/g, "");
-}
-
-/** Answers the Briefing's calls with the first legal option until Open is offered. */
-async function answerBriefing(page: Page): Promise<void> {
-  let lastSig = "";
-  let repeats = 0;
-  for (let step = 0; step < 60; step++) {
-    const scenes = await screens(page);
-    if (scenes.includes("CampaignOpener")) {
-      await clickStop(page, "skip", "CampaignOpener");
-      await settle(page);
-      continue;
-    }
-    const keys = await stopKeys(page, "CampaignBriefing");
-    if (keys.length === 0) {
-      await settle(page);
-      continue;
-    }
-    if (keys.includes("open")) return;
-    const sig = keys.join("|");
-    repeats = sig === lastSig ? repeats + 1 : 0;
-    lastSig = sig;
-    if (repeats > 12) throw new Error(`the Briefing is stuck, controls: ${sig}`);
-    const first = (prefix: string): string | undefined => keys.find((k) => k.startsWith(prefix));
-    const confirm = ["call-confirm", "rb-confirm", "role-confirm", "call-accept"].find((k) => keys.includes(k));
-    const options = keys.filter((k) => k.startsWith("call-option:"));
-    const pick =
-      confirm ??
-      first("role:") ??
-      first("rb-card:") ??
-      (options.length > 0 ? options[Math.min(repeats, options.length - 1)] : undefined) ??
-      first("rb-chip:") ??
-      keys.find((k) => k === "call-decline");
-    if (!pick) throw new Error(`the Briefing asks something with no answerable control: ${sig}`);
-    await clickStop(page, pick, "CampaignBriefing");
-    await settle(page);
-  }
-  throw new Error("the Briefing never offered Open");
 }
 
 /** Either side of the deal: the Setup deal screen or the board (a seat that already kept its hand). */

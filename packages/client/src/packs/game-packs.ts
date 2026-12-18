@@ -90,7 +90,12 @@ export function withLoadedPacks(
   const rest = { ...restOfConfig, players };
   const owners = packsOwningContent(
     config.scenarioId,
-    [...(config.modularSetIds ?? []), ...(config.extraModularSetIds ?? []), ...(config.houseModularSetIds ?? [])],
+    [
+      ...(config.modularSetIds ?? []),
+      ...(config.extraModularSetIds ?? []),
+      ...(config.houseModularSetIds ?? []),
+      ...(config.nemesisModularSetIds ?? []),
+    ],
     loaded,
   );
   const wanted = new Set([...packsUsedBySeats(players, loaded), ...owners]);

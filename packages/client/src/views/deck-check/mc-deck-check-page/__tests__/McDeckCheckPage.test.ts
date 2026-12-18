@@ -51,10 +51,6 @@ const model: DeckCheckPageModel = {
   actions: {
     editLabel: "Edit deck",
     showcaseLabel: "Showcase",
-    showcaseBusy: false,
-    showcaseBusyLabel: "Making picture...",
-    showcaseStatus: "",
-    showcaseTone: "",
     startLabel: "Start game",
     startUnavailable: "",
   },

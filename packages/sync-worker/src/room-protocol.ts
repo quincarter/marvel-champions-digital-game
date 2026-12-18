@@ -892,6 +892,8 @@ export type CampaignResultRefusal = (typeof CAMPAIGN_RESULT_REFUSALS)[number];
  * never reads the run. `heroes` names the run's heroes, one seat each; `issue` names the issue the run plays next (or a
  * generic "chosen in the Briefing" label for a choice graph), and its absence only means unknown, never finished.
  * `finished` is true once the campaign is over (won or lost): the only state that says there is nothing left to open.
+ * `toRecord` says `issue` was already played to the end and its result ("win" or "loss") waits to be recorded in the run's
+ * log (issue #1568): the table left Game over without Continue the campaign, and the host's Briefing records it.
  */
 export interface LobbyCampaign {
   readonly runId: string;
@@ -899,6 +901,7 @@ export interface LobbyCampaign {
   readonly name: string;
   readonly issue?: string;
   readonly finished?: true;
+  readonly toRecord?: "win" | "loss";
   readonly heroes: readonly string[];
 }
 
@@ -2624,6 +2627,7 @@ export function isLobbyCampaign(v: unknown): v is LobbyCampaign {
     v.name.length > 0 &&
     (v.issue === undefined || (shortString(v.issue, MAX_CAMPAIGN_CHARS) && v.issue.length > 0)) &&
     (v.finished === undefined || v.finished === true) &&
+    (v.toRecord === undefined || v.toRecord === "win" || v.toRecord === "loss") &&
     Array.isArray(v.heroes) &&
     v.heroes.length >= 1 &&
     v.heroes.length <= MAX_CAMPAIGN_HEROES &&

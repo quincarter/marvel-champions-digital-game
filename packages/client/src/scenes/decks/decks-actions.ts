@@ -57,7 +57,19 @@ export class DecksActions {
     private readonly book: DecksBook,
     private readonly host: DecksHost,
   ) {
-    this.imports = new DecksImport(st, () => host.rebuild());
+    this.imports = new DecksImport(
+      st,
+      () => host.rebuild(),
+      (deckId, skipped) => {
+        // Opened by Take your seats' Tinkerer (#1558): the imported deck goes back to the seat that asked for it, at once
+        // when every line was read; with lines skipped Decks stays so the player reads which, and Back takes it.
+        if (!st.data.returnTo || !screen.alive()) return;
+        st.data = { ...st.data, returnDeckId: deckId };
+        if (skipped === 0) return this.#leaveToReturn();
+        if (st.status) st.status = { ...st.status, text: `${st.status.text}\n${t("decks.import.backToSeat")}` };
+        host.rebuild();
+      },
+    );
     this.#writer = { st, book, screen, rebuild: () => host.rebuild() };
   }
 
@@ -113,11 +125,16 @@ export class DecksActions {
     const now = this.selected();
     switch (action) {
       case "back":
+        if (st.data.returnTo) return this.#leaveToReturn();
         return void this.screen.leave(SCENES.title);
       case "player-stats":
-        return void this.screen.leave(SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
+        return void this.screen.leave(SCENES.playerStats, {
+          from: SCENES.decks,
+          // Your stats' Back comes here still knowing the way back (#1558).
+          ...(st.data.returnTo ? { backData: this.#tripBack() } : {}),
+        } satisfies PlayerStatsData);
       case "new-deck":
-        return void this.screen.leave(SCENES.deckBuilder, {} satisfies DeckBuilderSceneData);
+        return this.#openBuilder({});
       case "filters-toggle":
         st.filtersExpanded = !st.filtersExpanded;
         return this.host.rebuild();
@@ -143,11 +160,7 @@ export class DecksActions {
       case "games-against":
         return this.#stepVillain();
       case "games-open":
-        if (now)
-          this.screen.leave(SCENES.deckBuilder, {
-            deck: now.option.deck,
-            railTab: "games",
-          } satisfies DeckBuilderSceneData);
+        if (now) this.#openBuilder({ deck: now.option.deck, railTab: "games" });
         return;
       case "card-back":
         return this.closePaneCard(false);
@@ -158,7 +171,7 @@ export class DecksActions {
         if (now) this.openDeckCheck(now.option.deck);
         return;
       case "stats-edit":
-        if (now) this.screen.leave(SCENES.deckBuilder, { deck: now.option.deck } satisfies DeckBuilderSceneData);
+        if (now) this.#openBuilder({ deck: now.option.deck });
         return;
       case "stats-delete":
         return this.#confirmDelete(now?.option.deck ?? null);
@@ -295,12 +308,50 @@ export class DecksActions {
   /** Opens Deck check (W1) over this deck, returning here on Back. */
   openDeckCheck(deck: Deck): void {
     // Back lands on this deck again, selected, wherever it sits in the list.
-    const returnTo = { scene: SCENES.decks, data: { focusDeckId: deck.id as string } satisfies DecksSceneData };
-    this.screen.leave(SCENES.deckCheck, { deck, returnTo } satisfies DeckCheckSceneData);
+    const trip = this.#tripBack();
+    const data: DecksSceneData = { ...trip, focusDeckId: deck.id as string };
+    this.screen.leave(SCENES.deckCheck, {
+      deck,
+      returnTo: { scene: SCENES.decks, data },
+      // Its Edit deck opens the builder, whose Back then comes here still knowing the way back (#1558).
+      ...(trip.returnTo ? { editReturnTo: { key: SCENES.decks, data: trip } } : {}),
+    } satisfies DeckCheckSceneData);
   }
 
-  /** "Play this deck" (W9): hands the deck to the existing setup flow with it preselected for seat 1. */
+  /**
+   * Where Decks itself goes back to, kept through a side trip (#1558): Decks opened by another screen still returns
+   * there, with the deck imported for it, after a visit to Deck check or the builder.
+   */
+  #tripBack(): Pick<DecksSceneData, "returnTo" | "returnDeckId"> {
+    const { returnTo, returnDeckId } = this.st.data;
+    return { ...(returnTo ? { returnTo } : {}), ...(returnDeckId ? { returnDeckId } : {}) };
+  }
+
+  /** The builder, from Decks: its Back comes here again, still knowing where Decks itself goes back to. */
+  #openBuilder(data: DeckBuilderSceneData): void {
+    const trip = this.#tripBack();
+    const returnTo = trip.returnTo ? { key: SCENES.decks, data: trip satisfies DecksSceneData } : null;
+    this.screen.leave(SCENES.deckBuilder, {
+      ...data,
+      ...(returnTo ? { returnTo } : {}),
+    } satisfies DeckBuilderSceneData);
+  }
+
+  /** Back to the screen that opened Decks, with the deck imported for it. */
+  #leaveToReturn(): void {
+    const { returnTo, returnDeckId } = this.st.data;
+    if (!returnTo) return;
+    this.screen.leave(returnTo.key, { ...returnTo.data, ...(returnDeckId ? { focusDeckId: returnDeckId } : {}) });
+  }
+
+  /**
+   * "Play this deck" (W9): hands the deck to the existing setup flow with it preselected for seat 1. With Take your seats
+   * waiting on a deck (the Tinkerer, #1558), the deck goes to that seat instead, as a press on it there would seat it.
+   */
   #playDeck(deck: Deck): void {
+    const back = this.st.data.returnTo;
+    if (back?.key === SCENES.seats)
+      return void this.screen.leave(back.key, { ...back.data, focusDeckId: deck.id as string });
     this.screen.leave(SCENES.title, {
       initialSeatDeckId: deck.id as string,
       initialSeatDeck: deck,
@@ -389,7 +440,7 @@ export class DecksActions {
           return;
         }
         case "edit":
-          return void screen.leave(SCENES.deckBuilder, { deck } satisfies DeckBuilderSceneData);
+          return this.#openBuilder({ deck });
         case "cards":
           return this.setTab("cards");
         case "stats":

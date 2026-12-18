@@ -601,3 +601,122 @@ test("the host's copy is older than the guest's: Start is blocked and the lobby 
     await host.context.close();
   }
 });
+
+/**
+ * Issue #1568: the host leaves Game over by Back to title instead of Continue the campaign (so the win is not folded yet), then
+ * opens a room for the run again. The run picker and the host's and the guest's lobbies say the win waits to be recorded rather
+ * than naming the played issue as next, and Open the Briefing records it: the Aftermath, then the next issue for the host and the new guest.
+ */
+test("a win the host left by Back to title is shown as not recorded yet and is recorded when the room opens the run", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(900_000);
+  const room = await openCampaignRoom(browser, baseURL!);
+  const { host, guest } = room;
+  const second = await newPlayer(browser, baseURL!, "Second");
+  try {
+    const before = await ownRun(host.page);
+    await openIssue(host);
+    await keepHands(host, guest);
+    await defeatVillain(host, guest);
+    await waitForScene(host.page, "GameOver", 60000);
+    await settle(host.page, { quietMs: 800, maxMs: 5000 });
+    // The host leaves by the title button: the room closes and nothing is folded.
+    await clickText(host.page, "Back to title", { sceneKey: "GameOver" });
+    await waitForScene(host.page, "Title", 60000);
+    expect((await ownRun(host.page)).line?.rev).toBe(before.line?.rev);
+    await guest.context.close();
+
+    // A new room for the run: the picker row says the win is not recorded yet.
+    await host.page.goto("/?screen=online");
+    await waitForScene(host.page, "Online", 30000);
+    await clickStop(host.page, "host", "Online");
+    await waitForScene(host.page, "RoomLobby", 30000);
+    const code = await lobbyCode(host.page);
+    await clickStop(host.page, "epicmode:change", "RoomLobby");
+    await waitForScene(host.page, "RoomModePickerOverlay", 15000);
+    await clickStop(host.page, "mode:campaign", "RoomModePickerOverlay");
+    await clickStop(host.page, "play", "RoomModePickerOverlay");
+    await waitForScene(host.page, "RoomRunPickerOverlay", 15000);
+    await waitFor(
+      () => shown(host.page, /Scenario 1 of \d+ · Win not recorded yet/),
+      "the picker's not recorded line",
+      15000,
+    );
+    const dir = process.env.E2E_SHOT_DIR;
+    if (dir) await host.page.screenshot({ path: `${dir}/online-campaign-1568-picker.png` });
+    const run = (await stopKeys(host.page, "RoomRunPickerOverlay")).find((k) => k.startsWith("run:"))!;
+    await clickStop(host.page, run, "RoomRunPickerOverlay");
+    await waitFor(
+      async () => ((await activeScenes(host.page)).includes("RoomRunPickerOverlay") ? null : true),
+      "the run picker closing",
+      30000,
+    );
+    await clickStop(host.page, "mode:host", "RoomLobby");
+
+    // The host's lobby names the win to record, not the played issue as next.
+    await waitFor(
+      () => shownLive(host.page, /^Won: .+\. Open the Briefing to record the win\.$/),
+      "the lobby's win to record",
+      30000,
+    );
+    expect(await bannerNext(host.page)).toBeNull();
+    if (dir) await host.page.screenshot({ path: `${dir}/online-campaign-1568-lobby.png` });
+
+    // A new guest takes hero 2, the host hero 1, and Open the Briefing records the win.
+    await openJoinLink(second.page, code);
+    await waitForScene(second.page, "RoomLobby", 30000);
+    await waitFor(() => shown(second.page, /^CAMPAIGN$/i), "the guest's campaign banner", 30000);
+    // The guest's lobby says it too: the room's summary carries the result to record.
+    await waitFor(
+      () => shownLive(second.page, /^Won: .+\. The host records the win when they open the Briefing\.$/),
+      "the guest's win to record",
+      30000,
+    );
+    expect(await bannerNext(second.page)).toBeNull();
+    if (dir) await second.page.screenshot({ path: `${dir}/online-campaign-1568-guest-lobby.png` });
+    const seats = await waitFor(
+      async () => {
+        const keys = await seatKeys(second.page);
+        return keys.length >= 2 ? keys : null;
+      },
+      "both seats offered to the guest",
+      15000,
+    );
+    await clickStop(second.page, seats[1]!, "RoomLobby");
+    await waitFor(
+      async () => ((await seatKeys(host.page)).length >= 1 ? true : null),
+      "the host's seat controls",
+      30000,
+    );
+    const hostSeat = (await seatKeys(host.page)).find((k) => k !== seats[1]) ?? seats[0]!;
+    await clickStop(host.page, hostSeat, "RoomLobby");
+    await waitFor(
+      async () => ((await stopKeys(host.page, "RoomLobby")).includes("start") ? true : null),
+      "the host's Start",
+      30000,
+    );
+    await clickStop(host.page, "start", "RoomLobby");
+    await waitForScene(host.page, "CampaignAftermath", 60000);
+    expect(await screens(host.page)).not.toContain("CampaignBriefing");
+    await finishAftermath(host.page, second.page);
+    await waitForScene(host.page, "RoomLobby", 60000);
+
+    // Folded: the run moved on, both lobbies name the next issue, and the guest holds the new copy.
+    const next = await waitFor(() => bannerNext(host.page), "the next issue named in the host's lobby", 60000);
+    expect((await ownRun(host.page)).line?.rev ?? 0).toBeGreaterThan(before.line?.rev ?? 0);
+    await waitFor(
+      async () => ((await bannerNext(second.page)) === next ? true : null),
+      "the same next issue in the guest's lobby",
+      60000,
+    );
+    expect(await shown(host.page, /Open the Briefing to record/)).toBeNull();
+    expect(await shown(second.page, /^Won: /)).toBeNull();
+  } finally {
+    await second.context.close();
+    await guest.context.close().catch(() => undefined);
+    await host.context.close();
+  }
+});

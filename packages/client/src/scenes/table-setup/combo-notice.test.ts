@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { ModularComboLoad } from "../../view/modular-combos.js";
+import type { ModularComboLoad, NemesisComboReason } from "../../view/modular-combos.js";
 import type { SetupDraft } from "../../view/setup-draft.js";
 import { comboLoadNotice } from "./combo-notice.js";
 
@@ -7,6 +7,8 @@ const load = (over: Partial<ModularComboLoad>): ModularComboLoad => ({
   draft: {} as SetupDraft,
   loaded: [],
   unavailable: [],
+  nemesisRefused: [],
+  nemesisLeftOver: [],
   leftOver: [],
   filled: [],
   counted: 1,
@@ -29,6 +31,39 @@ describe("comboLoadNotice", () => {
     expect(text).toContain("Allow extra modular sets");
     const noHouse = comboLoadNotice("Hydra", load({ leftOver: ["moe"], houseAllowed: false }), name);
     expect(noHouse).not.toContain("Allow extra modular sets");
+  });
+
+  test("a saved nemesis set the table cannot take says why, one line for each reason (#1559)", () => {
+    const say = (reason: NemesisComboReason) =>
+      comboLoadNotice("N", load({ nemesisRefused: [{ setId: "iron", reason }], counted: 0 }), name);
+    expect(say("off")).toContain("Nemesis sets as modular sets house option");
+    expect(say("room")).toContain("online room");
+    expect(say("scenario")).toContain("This scenario takes no nemesis set");
+    expect(say("seated")).toContain("hero at the table");
+    expect(say("villain")).toContain("this scenario's villain");
+    expect(say("locked")).toContain("not unlocked");
+    expect(say("notNemesis")).toContain("Not available for this scenario: IRON.");
+    for (const reason of ["room", "scenario", "seated", "villain", "locked"] as const)
+      expect(say(reason), reason).not.toContain("house option");
+    const two = comboLoadNotice(
+      "N",
+      load({
+        nemesisRefused: [
+          { setId: "a", reason: "seated" },
+          { setId: "b", reason: "seated" },
+        ],
+        counted: 0,
+      }),
+      name,
+    );
+    expect(two).toContain("A, B");
+  });
+
+  test("a saved nemesis set left out by a full count gets no Allow extra modular sets hint (#1559)", () => {
+    const text = comboLoadNotice("N", load({ nemesisLeftOver: ["iron"] }), name);
+    expect(text).toContain("IRON");
+    expect(text).toContain("nemesis set only takes one of those places");
+    expect(text).not.toContain("Allow extra modular sets");
   });
 
   test("The Hood loaded with fewer of its sets names the ones kept in to fill its count", () => {

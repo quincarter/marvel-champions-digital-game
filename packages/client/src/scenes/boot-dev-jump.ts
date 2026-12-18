@@ -255,6 +255,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const all = preconDecks(POOL_VERSION);
     const deck = all.find((d) => (d.id as string) === params.get("deck")) ?? all[0]!;
     if (screen === "deck-check") {
+      // `&fixture=usage`: one won game with this deck, every card played, for the Showcase's "Show usage".
+      if (params.get("fixture") === "usage") await (await import("../store/dev-past-games.js")).seedDeckUsageGame(deck);
       const tab = params.get("tab");
       const data: DeckCheckSceneData = { deck, ...(tab === "cards" || tab === "aspect" ? { tab } : {}) };
       return { key: SCENES.deckCheck, data };
@@ -1838,6 +1840,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     });
     if (params.get("view") === "briefing" || fresh) return { key: SCENES.campaignBriefing, data: { runId: record.id } };
     return { key: SCENES.campaignDossier, data: { runId: record.id } };
+  }
+
+  // `?screen=mut-gen-captive`: Mutant Genesis on the Briefing before scenario 3, Rictor recorded as a CAPTIVE ally; its Open
+  // starts a game whose setup offers to shuffle him into a deck (#1563). Dev builds only.
+  if (screen === "mut-gen-captive" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const record = await fixtures.seedMutGenCaptiveRun(campaignService());
+    return { key: SCENES.campaignBriefing, data: { runId: record.id } };
   }
 
   // `?screen=saga-copy`: the Saga with two stored online copies (Shadowland and Galaxy's Most Wanted, after issue #1) under its

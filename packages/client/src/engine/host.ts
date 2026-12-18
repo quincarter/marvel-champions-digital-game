@@ -235,6 +235,12 @@ export interface SessionConfig {
    */
   readonly houseModularSetIds?: readonly string[];
   /**
+   * Heroes' nemesis sets taken as some of the scenario's modular sets (the "Nemesis sets as modular sets" house option,
+   * #1559; `@mc/cards`' `nemesisModularSetIds`): counted with `modularSetIds`, which is then always sent. Absent is none,
+   * and absent on every save written before this field existed. A game with one stays out of the global stats.
+   */
+  readonly nemesisModularSetIds?: readonly string[];
+  /**
    * Optional setup rules the scenario's own rulebook offers, chosen at setup (Tower Defense's setup damage, MC21
    * p. 11, docs/phase7-wave4.md §4 Q4). Absent is none — the same `ScenarioSetupOptions` shape
    * `CoreScenarioOptions.setupOptions` (`@mc/cards`) takes, so this is sent straight through to `scenarioFor`
