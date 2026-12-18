@@ -11,6 +11,7 @@ import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
 import { artFor, type ArtSource, type CardFace } from "../art/art-source.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { identityFaces } from "./card-side-toggle.js";
+import { cardForFace } from "./identity-printing-face.js";
 import type { Rect } from "./layout.js";
 import { t } from "../i18n/translate.js";
 
@@ -32,16 +33,23 @@ export interface DeckFaceGroup {
   readonly tiles: readonly DeckFaceTile[];
 }
 
-/** An identity's faces in toggle order: Hero, Alter-Ego, then each extra hero form. */
-export function identityFaceTiles(card: HeroIdentityCard): readonly DeckFaceTile[] {
-  return identityFaces(card).map((face): DeckFaceTile => {
+/**
+ * An identity's faces in toggle order: Hero, Alter-Ego, then each extra hero form. `printing` is the identity printing
+ * the deck plays (`Deck.identityPrinting`, issue #1555): its hero and alter-ego faces name it, so their pictures, names
+ * and Inspect are the printing's, as at the table. An unknown printing draws the main one.
+ */
+export function identityFaceTiles(card: HeroIdentityCard, printing?: string): readonly DeckFaceTile[] {
+  return identityFaces(card).map((plain): DeckFaceTile => {
+    const face: CardFace =
+      printing && (plain.kind === "hero" || plain.kind === "alterEgo") ? { ...plain, printing } : plain;
+    const printed = cardForFace(card, face);
     const art = artFor(card, face);
-    if (face.kind === "alterEgo") return { face, label: t("deckFaces.alterEgo"), name: card.alterEgo.faceName, art };
+    if (face.kind === "alterEgo") return { face, label: t("deckFaces.alterEgo"), name: printed.alterEgo.faceName, art };
     const index = face.kind === "heroForm" ? face.index : 0;
     return {
       face,
       label: index === 0 ? t("aspect.hero") : t("deckFaces.heroForm"),
-      name: heroFaceNameAt(card, index) ?? card.hero.faceName,
+      name: heroFaceNameAt(printed, index) ?? printed.hero.faceName,
       art,
     };
   });
@@ -66,7 +74,7 @@ export function cardFaceTiles(card: AnyCard): readonly DeckFaceTile[] {
  * in the deck's own order and once however many copies it runs.
  */
 export function deckFaceGroups(
-  deck: Pick<Deck, "identityCardId" | "cards">,
+  deck: Pick<Deck, "identityCardId" | "cards" | "identityPrinting">,
   cardsById: ReadonlyMap<string, AnyCard>,
 ): readonly DeckFaceGroup[] {
   const groups: DeckFaceGroup[] = [];
@@ -77,7 +85,7 @@ export function deckFaceGroups(
       cardId: identity.id as string,
       title: "Identity",
       identity: true,
-      tiles: identityFaceTiles(identity),
+      tiles: identityFaceTiles(identity, deck.identityPrinting as string | undefined),
     });
   }
   const seen = new Set<string>();

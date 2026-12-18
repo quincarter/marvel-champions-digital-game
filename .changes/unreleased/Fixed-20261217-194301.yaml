@@ -1,0 +1,3 @@
+kind: Fixed
+body: Deck check and the deck's Showcase picture show the identity printing picked for the deck (Lost Traits and other printings), not the main one. Reported by @bluefireF5ran (#1555).
+time: 2026-12-17T19:43:01.9822432-05:00
