@@ -20,6 +20,7 @@ import {
   withoutModularCombo,
   type ModularCombo,
 } from "./modular-combos.js";
+import { withRandomModularSets } from "./modular-random.js";
 import { effectiveModularSetIds, modularPickRangeFor, modularSetOptionsFor } from "./modular-sets.js";
 import { initialSetupDraft, setModularSetIds } from "./setup-draft.js";
 
@@ -349,5 +350,27 @@ describe("The Hood's sets", () => {
     expect(load.loaded).toEqual([]);
     const rhino = loadModularCombo(draftFor("rhino"), scenarioOf("rhino"), CARDS_BY_ID, candidates.slice(0, 1));
     expect(rhino.unavailable.length + rhino.loaded.length).toBe(1);
+  });
+});
+
+describe("loading a combination after Random extra set (#1559)", () => {
+  test("a set Random added that the combination names is the player's, and the next Random keeps it", () => {
+    const rhino = scenarioOf("rhino");
+    const options = { extraSet: true, allowMore: true } as const;
+    // Every chance comes up: Random adds a set beyond the count and an uncounted one.
+    const drawn = withRandomModularSets(draftFor("rhino"), rhino, CARDS_BY_ID, () => 0, {}, options);
+    const [house] = houseModularSetIdsOf(drawn);
+    const [extra] = drawn.extraModularSetIds;
+    expect(drawn.randomAddedSetIds).toEqual(expect.arrayContaining([house, extra]));
+    const load = loadModularCombo(drawn, rhino, CARDS_BY_ID, [...drawn.modularSetIds!, house!, extra!], {
+      allowMore: true,
+    });
+    expect(houseModularSetIdsOf(load.draft)).toContain(house);
+    expect(load.draft.extraModularSetIds).toContain(extra);
+    expect(load.draft.randomAddedSetIds).toBeUndefined();
+    // No chance comes up: Random adds nothing and keeps both.
+    const second = withRandomModularSets(load.draft, rhino, CARDS_BY_ID, () => 0.999, {}, options);
+    expect(houseModularSetIdsOf(second)).toContain(house);
+    expect(second.extraModularSetIds).toContain(extra);
   });
 });

@@ -183,8 +183,15 @@ function clearedOf(draft: SetupDraft, scenario: Scenario): SetupDraft {
  * choices are judged against the finished selection only.
  */
 function withModularChoiceOf(draft: SetupDraft, built: SetupDraft): SetupDraft {
+  // Random's record comes from the scratch draft too: a set the combination names is the player's from now on (#1559).
+  const { randomAddedSetIds: _record, ...rest } = draft;
   const merged = withHouseModularSetIds(
-    { ...draft, setAsideModularSetIds: built.setAsideModularSetIds, extraModularSetIds: built.extraModularSetIds },
+    {
+      ...rest,
+      setAsideModularSetIds: built.setAsideModularSetIds,
+      extraModularSetIds: built.extraModularSetIds,
+      ...(built.randomAddedSetIds?.length ? { randomAddedSetIds: built.randomAddedSetIds } : {}),
+    },
     houseModularSetIdsOf(built),
   );
   return setModularSetIds(merged, built.modularSetIds);
