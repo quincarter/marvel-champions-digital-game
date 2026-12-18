@@ -43,7 +43,9 @@ function fakeStore(over: {
   return { store: store as never, calls };
 }
 
-function rowOf(over: Parameters<typeof fakeStore>[0], doors?: unknown) {
+const NO_DOOR = { canOpenMediaSetup: () => false, openMediaSetup: vi.fn() };
+
+function rowOf(over: Parameters<typeof fakeStore>[0], doors: unknown = NO_DOOR) {
   const { store, calls } = fakeStore(over);
   const items = new Map<string, SettingsItem>();
   mediaRow({ redraw: vi.fn(), doors } as never, items as never, store);
@@ -63,7 +65,7 @@ describe("the Settings media row", () => {
     vi.stubGlobal("__MUSIC_BUNDLED__", true);
     vi.stubGlobal("__CARD_LANGS__", "en");
     const items = new Map<string, SettingsItem>();
-    mediaRow({ redraw: vi.fn() } as never, items as never, fakeStore({}).store);
+    mediaRow({ redraw: vi.fn(), doors: NO_DOOR } as never, items as never, fakeStore({}).store);
     expect(items.has("media")).toBe(false);
   });
 
@@ -80,7 +82,7 @@ describe("the Settings media row", () => {
 
   it("is not there without a store (the web)", () => {
     const items = new Map<string, SettingsItem>();
-    mediaRow({ redraw: vi.fn() } as never, items as never, null);
+    mediaRow({ redraw: vi.fn(), doors: NO_DOOR } as never, items as never, null);
     expect(items.size).toBe(0);
   });
 

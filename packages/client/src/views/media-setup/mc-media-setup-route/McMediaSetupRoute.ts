@@ -21,6 +21,8 @@ import { appSession } from "../../../session.js";
 import { storedSettingsOverrides } from "../../../settings-store.js";
 import { mediaDownload } from "../../../shared/stores/media-download.store.js";
 import {
+  endMediaRestart,
+  mediaRestartThisLaunch,
   mediaSetupStillDue,
   noteMediaSetupShown,
   openingLanguage,
@@ -96,6 +98,8 @@ export class McMediaSetupRoute extends McRoutePage {
       this.#leave();
       return;
     }
+    // A rerun's record this launch did not start (the webview reloaded in it): the earlier record comes back, and the flow with it.
+    if (readMediaSetup().before && !mediaRestartThisLaunch()) endMediaRestart();
     const record = readMediaSetup();
     // A reload or a restore on this address after the flow ended (or in a build that carries its media): nothing to set up.
     if (!mediaSetupStillDue(record)) {

@@ -176,13 +176,6 @@ export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storag
   }
 }
 
-/**
- * Settings' "Run first launch again": rewrites the record so the flow runs from its start (Language, the "why" note where the
- * player is updating, the parts, the download). Nothing installed is touched. `updating` and `removed` are facts about the
- * player's history, not about this run, so they stay; the rest is a fresh run's. While `finished` and `playNow` are off the
- * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end,
- * or `endMediaRestart` puts the earlier record back.
- */
 /** How a rerun ended: `abandoned` (the earlier record is back) or `finished` (the flow marked its own end). */
 export type MediaRestartEnd = "abandoned" | "finished";
 
@@ -194,12 +187,36 @@ export function onMediaRestartEnd(listener: (end: MediaRestartEnd) => void): () 
   return () => void restartEndListeners.delete(listener);
 }
 
+let rerunThisLaunch = false;
+
+/**
+ * Whether a rerun from Settings was started in this launch (in memory, so a reload forgets it). A record's `before` without
+ * it is stale: the rerun's page was lost with the webview, and the route and the launch end it instead of opening on it.
+ */
+export function mediaRestartThisLaunch(): boolean {
+  return rerunThisLaunch;
+}
+
+/** Forgets `mediaRestartThisLaunch`, for tests (and as a relaunch would). */
+export function resetMediaRestartForTests(): void {
+  rerunThisLaunch = false;
+}
+
 function announceRestartEnd(end: MediaRestartEnd): void {
+  rerunThisLaunch = false;
   for (const listener of [...restartEndListeners]) listener(end);
 }
 
+/**
+ * Settings' "Run first launch again": rewrites the record so the flow runs from its start (Language, the "why" note where the
+ * player is updating, the parts, the download). Nothing installed is touched. `updating` and `removed` are facts about the
+ * player's history, not about this run, so they stay; the rest is a fresh run's. While `finished` and `playNow` are off the
+ * quiet catch-up stands aside and the flow's page opens when navigated to (`mediaSetupStillDue`); the flow marks its own end,
+ * or `endMediaRestart` puts the earlier record back.
+ */
 export function restartMediaSetup(storage: Storage | null = browserStorage()): void {
   if (!storage) return;
+  rerunThisLaunch = true;
   try {
     const now = readMediaSetup(storage);
     // A second press keeps the first one's snapshot; a record with nothing chosen yet has nothing to go back to.
@@ -238,6 +255,7 @@ export function endMediaRestart(storage: Storage | null = browserStorage()): voi
   if (!storage) return;
   try {
     const { before, ...now } = readMediaSetup(storage);
+    rerunThisLaunch = false;
     if (!before) return;
     storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, ...before }));
     announceRestartEnd("abandoned");

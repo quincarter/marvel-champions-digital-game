@@ -6,6 +6,7 @@ import type {
   MediaState,
   NativeMediaBridge,
 } from "../../../../platform/native-media.js";
+import { restartMediaSetup } from "../../../../view/media-setup-model.js";
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
@@ -244,6 +245,45 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual(["play"]);
     // Play now is not "finished": the cards are still on their way, with the player's Wi-Fi choice kept.
     expect(JSON.parse(localStorage.getItem("mc-media-setup")!)).toMatchObject({ finished: false, playNow: true });
+  });
+
+  describe("in a rerun from Settings", () => {
+    const FINISHED = { finished: true, whySeen: true, parts: ["cards", "music"], playNow: false };
+
+    async function onParts() {
+      localStorage.setItem("mc-media-setup", JSON.stringify(FINISHED));
+      restartMediaSetup();
+      const ctx = setup();
+      document.body.append(ctx.page);
+      await settle(ctx.page);
+      inside(ctx.page, "[data-stop=next]").click();
+      await settle(ctx.page);
+      expect(step(ctx.page).localName).toBe("mc-media-parts");
+      return ctx;
+    }
+
+    it("puts the finished record back on Not now, with no snapshot left", async () => {
+      const { page, exits } = await onParts();
+      expect(JSON.parse(localStorage.getItem("mc-media-setup")!)).toMatchObject({ finished: false, parts: [] });
+      inside(page, "[data-stop=later]").click();
+      expect(exits).toEqual(["later"]);
+      const record = JSON.parse(localStorage.getItem("mc-media-setup")!);
+      expect(record).toMatchObject({ finished: true, parts: ["cards", "music"] });
+      expect(record).not.toHaveProperty("before");
+    });
+
+    it("drops the snapshot on Play now and keeps the download going as a Play now", async () => {
+      const { page, exits, emit } = await onParts();
+      inside(page, "[data-stop=download]").click();
+      await settle(page);
+      emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "network" });
+      await settle(page);
+      inside(page, "[data-stop=play]").click();
+      expect(exits).toEqual(["play"]);
+      const record = JSON.parse(localStorage.getItem("mc-media-setup")!);
+      expect(record).toMatchObject({ finished: false, playNow: true });
+      expect(record).not.toHaveProperty("before");
+    });
   });
 
   it("tells its route each step it draws, so the controls become focus stops", async () => {

@@ -26,6 +26,7 @@ import type { MediaPart } from "../../view/media-download-model.js";
 import {
   catchUpPlan,
   endMediaRestart,
+  mediaRestartThisLaunch,
   onMediaRestartEnd,
   markSetupFinished,
   mediaSetupShownThisLaunch,
@@ -38,6 +39,7 @@ let shown = false;
 let stopWatchingLanguage: (() => void) | null = null;
 let offering = false;
 let stopFinishWatch: (() => void) | null = null;
+let stopRestartWatch: (() => void) | null = null;
 let dropPendingCatchUp: (() => void) | null = null;
 
 /** Tests only: forget that the flow was offered. */
@@ -47,6 +49,8 @@ export function resetMediaSetupForTests(): void {
   stopWatchingLanguage = null;
   stopFinishWatch?.();
   stopFinishWatch = null;
+  stopRestartWatch?.();
+  stopRestartWatch = null;
   dropPendingCatchUp?.();
   dropPendingCatchUp = null;
   offering = false;
@@ -234,8 +238,13 @@ export async function mountMediaSetup(
   router: Pick<AppRouter, "current" | "onChange"> = appRouter(),
 ): Promise<boolean> {
   if (shown) return false;
-  // A rerun from Settings that never ended (the app closed in it) is a finished player's launch again.
-  endMediaRestart();
+  // A rerun from Settings that never ended (the app closed or reloaded in it) is a finished player's launch again. One
+  // started in this launch is the open flow's own, and is left alone.
+  if (!mediaRestartThisLaunch()) endMediaRestart();
+  stopRestartWatch ??= router.onChange((change) => {
+    // The flow ends its rerun before it leaves for Title, so a rerun still open at Title is one whose hand-over was cancelled.
+    if (change.route.scene === SCENES.title && mediaRestartThisLaunch()) endMediaRestart();
+  });
   const store = mediaDownload();
   // The strip that shows a background download over the pages, whichever way the flow ends.
   startMediaStrip(store);

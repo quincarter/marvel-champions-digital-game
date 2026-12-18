@@ -111,7 +111,7 @@ export function mediaRow(
   press["media:cancel"] = () => void store.cancel();
   // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
   // download would queue behind it).
-  const restartOpen = host.doors?.canOpenMediaSetup() === true;
+  const restartOpen = host.doors.canOpenMediaSetup();
   if (restartOpen) {
     press["media:restart"] = () => {
       if (store.running.get() || store.removing.get()) return;

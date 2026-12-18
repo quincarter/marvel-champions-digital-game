@@ -9,6 +9,7 @@ import {
   MEDIA_SETUP_KEY,
   noteMediaSetupShown,
   readMediaSetup,
+  resetMediaRestartForTests,
   resetMediaSetupShownForTests,
   restartMediaSetup,
 } from "../../view/media-setup-model.js";
@@ -93,6 +94,7 @@ beforeEach(() => {
   goToScreen.mockClear();
   resetMediaSetupForTests();
   resetMediaSetupShownForTests();
+  resetMediaRestartForTests();
   artLanguage = "en";
   Object.assign(fake, {
     available: true,
@@ -133,7 +135,7 @@ describe("when the media flow is due", () => {
     r.go(SCENES.title);
     await vi.advanceTimersByTimeAsync(1);
     expect(goToScreen).toHaveBeenCalledWith(scene, SCENES.mediaSetup);
-    expect(r.listeners.size).toBe(0);
+    expect(r.listeners.size).toBe(1); // only the rerun watch is left
     vi.useRealTimers();
   });
 
@@ -147,6 +149,20 @@ describe("when the media flow is due", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(goToScreen).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  it("leaves a rerun started in this launch alone at mount, and ends one a Title commit finds still open", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"] }));
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    restartMediaSetup(); // this launch's own rerun: its page is the one open
+    const r = router(SCENES.mediaSetup);
+    await mountMediaSetup(() => scene, r as never);
+    expect(readMediaSetup()).toMatchObject({ finished: false, before: { finished: true } });
+    expect(fake.started).toHaveLength(0);
+    // Its hand-over was cancelled: Title shows with the rerun still open, which is stale now.
+    r.go(SCENES.title);
+    expect(readMediaSetup()).toMatchObject({ finished: true, parts: ["cards"] });
+    expect(readMediaSetup().before).toBeUndefined();
   });
 
   it("downloads quietly, Wi-Fi only, for a player who finished the flow, with no routing", async () => {
@@ -179,7 +195,7 @@ describe("when the media flow is due", () => {
     r.go(SCENES.title);
     await vi.advanceTimersByTimeAsync(1);
     expect(goToScreen).not.toHaveBeenCalled();
-    expect(r.listeners.size).toBe(0);
+    expect(r.listeners.size).toBe(1); // only the rerun watch is left
     vi.useRealTimers();
   });
 
@@ -279,6 +295,7 @@ describe("when the media flow is due", () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "music"] }));
     fake.installed = [{ name: "card-art-core", sha256: "aa" }];
     restartMediaSetup();
+    resetMediaRestartForTests(); // the relaunch forgets the rerun was started
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(readMediaSetup()).toMatchObject({ finished: true, parts: ["cards", "music"] });
     expect(goToScreen).not.toHaveBeenCalled();
