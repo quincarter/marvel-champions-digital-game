@@ -93,6 +93,9 @@ function shownName(state: GameState, id: InstanceId): string {
   return localName(state, state.instances[id]?.cardId as string | undefined, english);
 }
 
+/** A card's name as the log words it now (`cardName` in the app language), for a surface that words beside the log. */
+export const shownCardName = (state: GameState, id: InstanceId): string => shownName(state, id);
+
 /** `faceUpName` in the app language. */
 const faceUp = (state: GameState, id: InstanceId): string =>
   localName(state, state.instances[id]?.cardId as string | undefined, faceUpName(state, id));
