@@ -2655,7 +2655,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.bar.countOf": "{count} DE {total}",
   "board.bar.approve": "Aprobar",
   "board.bar.whichForm": "¿Qué forma?",
-  "board.bar.thwartWith": "{card}: ¿intervenir con?",
+  "board.bar.thwartWith": "{card}: ¿con qué intervenir?",
   "board.bar.damage": "{count} de daño",
   "board.bar.whichOne": "¿Cuál?",
   "board.bar.cannotHelp": "No puede ayudar: {refusal}",
