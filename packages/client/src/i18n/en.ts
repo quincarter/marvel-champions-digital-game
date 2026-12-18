@@ -1644,6 +1644,7 @@ export const en = {
   "confirm.stunnedTitle": "{character} is stunned",
   "confirm.confusedTitle": "{character} is confused",
   "confirm.statusCancelAnyway": "Pay anyway",
+  "confirm.confusedToo": "The confused card would be removed too.",
   "confirm.stunnedEvent":
     "Stunned cancels this attack by {character}. {card} would still be played and paid for, but it would do nothing, and the stunned card would be removed.",
   "confirm.stunnedAbility":

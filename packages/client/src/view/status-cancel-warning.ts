@@ -56,7 +56,8 @@ export function statusCancelWarningOf(
     labelStatusesCancelling(state, deps, command.playerId, deps.abilities[id]?.label ?? [], command.cardInstanceId),
   );
   const characterId = cancels[0]!.characterId;
-  // Stunned first when both would go (an "attack/thwart" ability): the attack is the part a player looks for.
+  // Stunned first when both would go (an "attack/thwart" ability): the attack is the part a player looks for, and the
+  // sentence adds that the confused card goes too (RRG 1.8 "Labeled Ability", p. 26: both are removed).
   const firstOf = (statuses: readonly ("stunned" | "confused")[]) => statuses[0] ?? null;
   const status = firstOf(cancels[0]!.statuses);
   if (status === null || cancels.some((cancel) => firstOf(cancel.statuses) !== status)) return null;
@@ -69,15 +70,20 @@ export function statusCancelWarningOf(
     characterName,
     cardName: name,
     title: t(status === "stunned" ? "confirm.stunnedTitle" : "confirm.confusedTitle", params),
-    sentence: t(
-      status === "stunned"
-        ? card.type === "event" && command.type === "playCard"
-          ? "confirm.stunnedEvent"
-          : "confirm.stunnedAbility"
-        : card.type === "event" && command.type === "playCard"
-          ? "confirm.confusedEvent"
-          : "confirm.confusedAbility",
-      params,
-    ),
+    sentence: [
+      t(
+        status === "stunned"
+          ? card.type === "event" && command.type === "playCard"
+            ? "confirm.stunnedEvent"
+            : "confirm.stunnedAbility"
+          : card.type === "event" && command.type === "playCard"
+            ? "confirm.confusedEvent"
+            : "confirm.confusedAbility",
+        params,
+      ),
+      ...(cancels.every((cancel) => cancel.statuses.includes("confused")) && status === "stunned"
+        ? [t("confirm.confusedToo")]
+        : []),
+    ].join(" "),
   };
 }

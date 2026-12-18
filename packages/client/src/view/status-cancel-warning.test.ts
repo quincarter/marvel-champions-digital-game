@@ -90,6 +90,25 @@ describe("statusCancelWarningOf", () => {
     expect(warning?.sentence).toContain(`${warning?.cardName} would still be played and paid for`);
   });
 
+  test("a stunned and confused hero is told both cards go before an attack/thwart ability", () => {
+    const { state, command } = playOf(withStatus(withStatus(base, "stunned"), "confused"), "attack");
+    // Every attack-labelled ability relabelled (attack/thwart) for this test.
+    const deps = {
+      ...POOL_DEPS,
+      abilities: Object.fromEntries(
+        Object.entries(POOL_DEPS.abilities).map(([id, definition]) =>
+          definition.label?.includes("attack")
+            ? [id, { ...definition, label: ["attack", "thwart"] }]
+            : [id, definition],
+        ),
+      ),
+    } as EngineDeps;
+    const warning = statusCancelWarningOf(state, deps, command);
+    expect(warning?.status).toBe("stunned");
+    expect(warning?.sentence).toMatch(/The confused card would be removed too\.$/);
+    expect(statusCancelWarningOf(state, POOL_DEPS, command)?.sentence).not.toContain("confused card");
+  });
+
   test("is quiet for an ATTACK event without a stunned card", () => {
     const { state, command } = playOf(base, "attack");
     expect(statusCancelWarningOf(state, POOL_DEPS, command)).toBeNull();
