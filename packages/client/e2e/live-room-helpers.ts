@@ -286,7 +286,7 @@ export async function startRoomServer(options: RoomServerOptions = {}): Promise<
     stop: () =>
       new Promise((resolve) => {
         // `terminate`, not `close`: a close handshake waits on a peer that may already be gone, and one socket left
-        // open keeps the port bound for the next spec.
+        // open keeps the server from closing.
         for (const client of clients) client.terminate();
         server.closeAllConnections();
         server.close(() => resolve());
@@ -361,7 +361,7 @@ export const test = base.extend<{ room: RoomServer; roomOptions: RoomServerOptio
         await server.stop();
       }
     },
-    { timeout: 300_000, auto: true },
+    { timeout: 60_000, auto: true },
   ],
   context: async ({ context, room }, use) => {
     await useSyncAddress(context, room.url);

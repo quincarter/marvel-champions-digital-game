@@ -4,8 +4,8 @@
  * server and in the e2e build the default is `wrangler dev`'s own address (`pnpm dev:sync`). Anywhere else, with nothing set, there is no service and
  * the transfer screens say so rather than guess a host.
  *
- * The dev server and the e2e build also take an address at run time (#1476): each Playwright worker runs its own fake
- * sync service on a port of its own and tells its pages where (`runtimeSyncUrl`). A shipped build never reads one.
+ * The dev server and the e2e build also take an address at run time (#1476): each room e2e test runs its own fake sync
+ * service on a free port and tells its pages where (`runtimeSyncUrl`). A shipped build never reads one.
  */
 
 import { DEV_SYNC_URL } from "./dev-sync-url.js";
