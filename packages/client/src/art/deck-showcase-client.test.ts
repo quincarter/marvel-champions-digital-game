@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  heldPicture,
   SHOWCASE_TIMEOUT_MS,
   startShowcase,
   type ShowcaseDeps,
@@ -157,5 +158,35 @@ describe("the Showcase picture's worker job", () => {
     const job = startShowcase(spec, { keepForPng: false }, { spawn: () => null, fonts: () => [], onMainThread });
     expect(await job.picture).toBe(made);
     expect(onMainThread).toHaveBeenCalledWith(spec, { keepForPng: false }, expect.any(AbortSignal));
+  });
+});
+
+describe("a picture painted on the main thread", () => {
+  test("the first Copy encodes the PNG; every later Copy hands out the same one", async () => {
+    const encodeAt = vi.fn((_scale: number) => Promise.resolve(png));
+    const picture = heldPicture(jpeg, encodeAt, new AbortController().signal);
+    expect(encodeAt).not.toHaveBeenCalled();
+    expect(await picture.png()).toBe(png);
+    expect(await picture.png()).toBe(png);
+    expect(await picture.png()).toBe(png);
+    expect(encodeAt).toHaveBeenCalledOnce();
+  });
+
+  test("a phone's picture never copies", async () => {
+    expect(await heldPicture(jpeg, null, new AbortController().signal).png()).toBeNull();
+  });
+
+  test("a cancelled picture copies nothing, before or after its PNG was made", async () => {
+    const before = new AbortController();
+    const encodeAt = vi.fn((_scale: number) => Promise.resolve(png));
+    const unmade = heldPicture(jpeg, encodeAt, before.signal);
+    before.abort();
+    expect(await unmade.png()).toBeNull();
+    expect(encodeAt).not.toHaveBeenCalled();
+    const after = new AbortController();
+    const made = heldPicture(jpeg, () => Promise.resolve(png), after.signal);
+    expect(await made.png()).toBe(png);
+    after.abort();
+    expect(await made.png()).toBeNull();
   });
 });

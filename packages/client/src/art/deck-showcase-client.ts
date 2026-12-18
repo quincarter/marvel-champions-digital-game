@@ -224,7 +224,7 @@ async function onMainThread(
   signal: AbortSignal,
 ): Promise<ShowcasePicture | null> {
   const layout = showcaseLayout(spec);
-  let canvas: HTMLCanvasElement | null = document.createElement("canvas");
+  const canvas = document.createElement("canvas");
   canvas.width = layout.pixelWidth;
   canvas.height = layout.pixelHeight;
   const ctx = canvas.getContext("2d");
@@ -241,19 +241,33 @@ async function onMainThread(
   paintShowcase(ctx as ShowcaseContext, spec, layout, images);
   const jpeg = await blobOf(canvas, "image/jpeg", SHOWCASE_JPEG_QUALITY);
   if (!jpeg) return null;
-  // The canvas is let go once it can no longer be copied.
+  return heldPicture(jpeg, options.keepForPng ? (scale) => scaledPng(canvas, scale) : null, signal);
+}
+
+/**
+ * A picture painted on the main thread: its JPEG, and its PNG encoded by `encodeAt` (the painted canvas, drawn at a
+ * scale) on the first Copy and handed out again on every later one. The canvas (held by `encodeAt`) is let go once the
+ * PNG is made or the job is cancelled; null `encodeAt` (a phone's job) never copies.
+ */
+export function heldPicture(
+  jpeg: Blob,
+  encodeAt: ((scale: number) => Promise<Blob | null>) | null,
+  signal: AbortSignal,
+): ShowcasePicture {
+  let encode = encodeAt;
   const release = (): void => {
-    canvas = null;
+    encode = null;
   };
-  if (!options.keepForPng) release();
   signal.addEventListener("abort", release);
   let png: Promise<Blob | null> | null = null;
   return {
     jpeg,
     png: () => {
-      const painted = canvas;
-      if (!painted) return Promise.resolve(null);
-      png ??= fittedPng((scale) => scaledPng(painted, scale)).finally(release);
+      // The PNG already made comes first: the canvas it came from is gone by now.
+      if (png) return signal.aborted ? Promise.resolve(null) : png;
+      const painting = encode;
+      if (!painting || signal.aborted) return Promise.resolve(null);
+      png = fittedPng(painting).finally(release);
       return png;
     },
   };
