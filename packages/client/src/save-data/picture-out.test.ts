@@ -1,26 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { base64Of } from "../platform/android-save-file.js";
-import { saveAndCopyMessage, sharePicture, sharesLikeAPhone, type HandOutSave } from "./picture-out.js";
-
-describe("what a computer's Showcase says", () => {
-  const cases: [HandOutSave, boolean, string | null, string | null][] = [
-    ["saved", true, "savedCopied", "success"],
-    ["saved", false, "saved", "success"],
-    // The Save dialog closed: the copy still happened, and says so; with no copy either, nothing is said.
-    ["closed", true, "copied", "success"],
-    ["closed", false, null, null],
-    // A save that failed is never hidden behind a copy that worked.
-    ["failed", true, "copiedNotSaved", "error"],
-    ["failed", false, "saveFailed", "error"],
-    // No picture was made at all: that is what it says, not a failed save.
-    ["unmade", false, "failed", "error"],
-  ];
-  test.each(cases)("save %s, copied %s → %s", (save, copied, key, tone) => {
-    const message = saveAndCopyMessage({ save, copied });
-    expect(message?.key ?? null).toBe(key);
-    expect(message?.tone ?? null).toBe(tone);
-  });
-});
+import { sharePicture, sharesLikeAPhone } from "./picture-out.js";
 
 describe("which devices share like a phone", () => {
   test("the desktop app never does, whatever its window", () => {

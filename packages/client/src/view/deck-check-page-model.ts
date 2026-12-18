@@ -279,12 +279,7 @@ export function deckCheckPageModel(input: DeckCheckModelInput): DeckCheckModelRe
       editLabel: t("deckCheck.editDeck"),
       startLabel: t("deckCheck.startGame"),
       startUnavailable: input.canStart ? "" : t("deckCheck.startUnavailable"),
-      // What comes of the picture is said in its preview, which covers the button while it is open.
       showcaseLabel: t("deckCheck.showcase"),
-      showcaseBusy: false,
-      showcaseBusyLabel: t("deckCheck.showcaseBusy"),
-      showcaseStatus: "",
-      showcaseTone: "",
     },
     preview: showcasePreviewOf(input.showcase, deck.name),
     cards: {

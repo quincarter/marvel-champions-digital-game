@@ -65,12 +65,6 @@ export interface DeckCheckPageModel {
   readonly actions: {
     readonly editLabel: string;
     readonly showcaseLabel: string;
-    /** True while the deck picture is being made. */
-    readonly showcaseBusy: boolean;
-    readonly showcaseBusyLabel: string;
-    /** A one-line result ("Saved and copied to the clipboard"); empty for none. */
-    readonly showcaseStatus: string;
-    readonly showcaseTone: "success" | "error" | "";
     readonly startLabel: string;
     readonly startUnavailable: string;
   };
