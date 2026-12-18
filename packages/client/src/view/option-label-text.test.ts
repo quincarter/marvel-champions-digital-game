@@ -53,10 +53,12 @@ describe("option labels in Spanish (#1560)", () => {
     );
   });
 
-  it("puts a resource placeholder's words in Spanish and keeps a counter's name", () => {
+  it("puts resource and counter words in Spanish; an unknown counter type keeps the label English", () => {
     expect(localizedOptionLabel("Paid: 1 physical, 2 wild", "es")).toBe("Pagado: 1 Físico, 2 Universal");
     expect(localizedOptionLabel("Wild 1: energy", "es")).toBe("Universal 1: Energía");
-    expect(localizedOptionLabel("Remove 2 threat counters", "es")).toBe("Quita 2 contadores de threat");
+    expect(localizedOptionLabel("Remove 2 secret counters", "es")).toBe("Quita 2 contadores de secreto");
+    expect(localizedOptionLabel("Remove 1 toon counter", "es")).toBe("Quita 1 contador de dibujo animado");
+    expect(localizedOptionLabel("Remove 3 mystery counters", "es")).toBe("Remove 3 mystery counters");
     expect(localizedOptionLabel("Rhino: Incite 2", "es", spanishNames)).toBe("Rino: Incitar 2");
     expect(localizedOptionLabel("Rejoin at full · +3 threat", "es")).toBe("Vuelve con toda tu Vida · +3 de Amenaza");
   });
