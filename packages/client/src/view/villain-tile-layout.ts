@@ -231,5 +231,6 @@ export function villainRowSlotsFor(
  * after "VILLAIN ·" and never between "STAGE" and "I" (or "SIDE" and "A"), which read as two unrelated lines.
  */
 export function bindStageWords(subtitle: string): string {
-  return subtitle.replace(/\b(stage|side)\s+(\S+)/gi, "$1 $2");
+  // The Spanish words too: "Villano · Etapa I", "Cara A" (#1579).
+  return subtitle.replace(/(?<![\p{L}])(stage|side|etapa|cara)\s+(\S+)/giu, "$1 $2");
 }

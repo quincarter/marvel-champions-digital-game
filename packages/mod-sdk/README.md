@@ -157,7 +157,11 @@ Browser-safe (`@mc/mod-sdk`):
 
 - `validatePack(input, options?)`: returns `{ path, message, category? }[]`, empty when valid. A card that names an
   ability nobody has written yet is reported with `category: "unscripted-ability"`; `splitIssues(issues)` separates
-  those from real defects, so a converted pack shows "valid, N abilities to script". `input` is `{ manifest, files, cards,
+  those from real defects, so a converted pack shows "valid, N abilities to script". A DSL feature this SDK lacks (used by
+  the scripts or listed in `requires.dslFeatures`) is reported with `category: "unsupported-feature"`: the pack needs a
+  newer app, not a fix. `options.declaredFeatures` is `"exact"` by default (`requires.dslFeatures` must list exactly
+  the features used, as `mc-pack build` writes it); an app loading an installed pack passes `"supported"`, which needs
+  only every listed and used feature to be supported (#1581). `input` is `{ manifest, files, cards,
   abilities, decks?, scenarios?, encounterSets?, campaigns? }` (`PackInput`), so it runs without a disk. `readPackInput(manifest, files)` builds one
   from an unzipped pack.
 - Campaigns (`src/campaigns.ts`, docs/custom-content-packs.md §11.10): `validatePack` checks each `PackCampaign` (ids, declared

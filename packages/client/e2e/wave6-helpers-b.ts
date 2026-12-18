@@ -115,7 +115,8 @@ async function inSetup(page: Page): Promise<boolean> {
  * answer, and "no sheet on screen" is then not "no mulligans left". A game that stays in setup with no sheet for
  * `idleMs` has none to decline (some other setup step is pending) and is left to the caller.
  */
-export async function declineMulligans(page: Page): Promise<void> {
+/** `decline`: the sheet's Decline button in the game's language ("Rechazar" in a Spanish game, #1579). */
+export async function declineMulligans(page: Page, decline = "Decline"): Promise<void> {
   const sheetUp = async (): Promise<boolean> =>
     (await activeScenes(page)).includes("ChoiceOverlay") &&
     (await findText(page, "Mulligan", "ChoiceOverlay")).length > 0;
@@ -130,7 +131,7 @@ export async function declineMulligans(page: Page): Promise<void> {
     lastSheet = Date.now();
     await settle(page);
     try {
-      await clickText(page, "Decline", { sceneKey: "ChoiceOverlay", timeoutMs: 6000 });
+      await clickText(page, decline, { sceneKey: "ChoiceOverlay", timeoutMs: 6000 });
     } catch (error) {
       // The sheet answered the previous press and left while this one looked for its button.
       if (await sheetUp()) throw error;

@@ -64,9 +64,21 @@ export function loadPackRuntime(
       return { ok: false, reason: `This game can't play ${manifest.kind} packs yet` };
     const input = readPackInput(manifest, files);
     const issues = validatePack(input, {
+      // A published pack's list stays as its SDK wrote it; this app needs only to support it (#1581).
+      declaredFeatures: "supported",
       requiredPackCards: new Set(required.cards.map((card) => card.id as string)),
       requiredPackContent: required,
     });
+    // Features this build lacks that the pack's list leaves out (only the walk finds them) still mean "update the game".
+    if (issues.length > 0 && issues.every((issue) => issue.category === "unsupported-feature")) {
+      const keys = [...new Set(issues.map((issue) => /"([^"]+)"/.exec(issue.message)?.[1] ?? issue.message))];
+      const more = keys.length - REASON_ISSUES;
+      return {
+        ok: false,
+        reason: `Needs newer app features: ${keys.slice(0, REASON_ISSUES).join(", ")}${more > 0 ? ` (and ${more} more)` : ""}`,
+        waitsFor: "game",
+      };
+    }
     if (issues.length > 0) {
       const shown = issues.slice(0, REASON_ISSUES).map((issue) => `${issue.path}: ${issue.message}`);
       const more = issues.length - shown.length;

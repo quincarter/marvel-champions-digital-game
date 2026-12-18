@@ -4,7 +4,7 @@
  */
 
 import { countChipText } from "../../view/gift-count.js";
-import { noTargetTag, unpayableTag } from "../../view/hand-reason.js";
+import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -158,7 +158,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       // The hand size beside it, so a hand already at a small hand size (Iron Man's 1) reads as full (#150).
       model.handHidden
         ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
-        : `hand ${model.handLimit} · size ${model.myHandSize}`,
+        : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize }),
       typeRole.label,
       surface.paper.hex,
       ink.label,
@@ -181,7 +181,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const zonesX = caption.x + caption.width + 12;
     if (glyphsFitLayout(tabbed) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
       // The word sits after the glyph's full width and stays put as the glyph closes: nothing shifts.
-      const word = label(scene, 0, 0, "Zones", typeRole.label, surface.paper.hex, ink.label).setOrigin(0, 0.5);
+      const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
+        0,
+        0.5,
+      );
       ctx.hints.inline(zonesX, rect.y + 4 + caption.height / 2, ["zonePrevious", "zoneNext"], 14, { word });
     }
   }
@@ -364,7 +367,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
   if (subject && subjectTile) {
     const tile = subjectTile;
     drawTableTile(ctx, tile, game, subject, "selected");
-    tableTag(scene, tile, "paying for", accent.heroRed.hex, "top");
+    tableTag(scene, tile, t("board.tag.payingFor"), accent.heroRed.hex, "top");
     const ring = new McSelectionRing(scene);
     ring.cardShaped = true;
     ring.show(tile, "static", true);
@@ -607,15 +610,18 @@ function drawHandCard(
   // which side of a payment this card is on.
   const tag = payment
     ? subject
-      ? { text: "paying for", ground: accent.heroRed.hex }
+      ? { text: t("board.tag.payingFor"), ground: accent.heroRed.hex }
       : spent
-        ? { text: source ? spentTagText(source, isCompactTag(slot.width)) : "spent", ground: surface.ink.hex }
+        ? {
+            text: source ? spentTagText(source, isCompactTag(slot.width)) : t("board.tag.spent"),
+            ground: surface.ink.hex,
+          }
         : null
     : discard
       ? subject
-        ? { text: "discarding for", ground: accent.heroRed.hex }
+        ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
         : spent
-          ? { text: "discarding", ground: surface.ink.hex }
+          ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
           : null
       : (() => {
           // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
@@ -627,7 +633,7 @@ function drawHandCard(
             // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
             const text =
               ctx.attackBarTags?.get(card.instanceId) ??
-              shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null);
+              handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
             // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
             // Inspect and in the yellow blurb on that hero.
             if (text !== null) return { text, ground: surface.ink.hex };
@@ -702,7 +708,7 @@ function onTopHover(
 }
 
 /**
- * The hover note over the payment's "on top" card (`ON_TOP_NOTE`), built hidden above the card and only shown or
+ * The hover note over the payment's "on top" card (`onTopNote`), built hidden above the card and only shown or
  * hidden after: a hover must never redraw the board, which would rebuild the card's own tap target under the mouse
  * (the team-up ring's label does the same, `team-up-badge.ts`). Returns the card's hover handler.
  */
@@ -896,7 +902,7 @@ function villainTagGround(kind: VillainHandTagKind): number {
  * The engine's reason as a tag that fits on a card corner. The full sentence
  * stays available — this only picks the short form of a code the engine gave.
  */
-function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | null {
+function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
   if (isDefenseBarMessage(reason.message)) return DEFENSE_LOCKOUT_TAG;
   switch (reason.code) {
     case "wrong_form":
@@ -920,3 +926,6 @@ function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | n
       return "illegal";
   }
 }
+
+/** A short reason in the app's language, or null for none. */
+const handTagOf = (tag: HandTag | null): string | null => (tag === null ? null : handTagWord(tag));

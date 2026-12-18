@@ -799,3 +799,36 @@ describe("choiceHeaderOf: a card pick out of a deck", () => {
     });
   });
 });
+
+describe("promptTitleOf in Spanish (#1579)", () => {
+  test("the sheet's titles read in the game's language", () => {
+    useSpanish();
+    try {
+      expect(promptTitleOf({ kind: "chooseTarget" } as ChoicePrompt, POOL_DEPS)).toBe("Elige un objetivo");
+      expect(promptTitleOf({ kind: "chooseNumber", min: 0, max: 4 }, POOL_DEPS)).toBe("Elige un número del 0 al 4");
+      expect(promptTitleOf({ kind: "chooseNumber", min: 2, max: 2 }, POOL_DEPS)).toBe("Elige un número: 2");
+      expect(promptTitleOf({ kind: "discardRestricted", limit: 2 }, POOL_DEPS)).toBe(
+        "Descarta hasta 2 cartas restringidas",
+      );
+      expect(promptTitleOf({ kind: "chooseOption", forcedAction: true } as ChoicePrompt, POOL_DEPS)).toBe(
+        "Acción forzada: debes usar una",
+      );
+      expect(
+        promptTitleOf(
+          { kind: "chooseBasicPower", powers: ["attack", "thwart"], sourceInstanceId: null } as ChoicePrompt,
+          POOL_DEPS,
+        ),
+      ).toBe("Elige quién ataca o interviene");
+      expect(
+        promptTitleOf({ kind: "discardDownToHandSize", handSize: 5 } as ChoicePrompt, POOL_DEPS, { minSelections: 2 }),
+      ).toBe("Descarta al menos 2 (tamaño de mano 5)");
+      expect(promptTitleOf({ kind: "orderCards", to: "playerDeckTop" } as ChoicePrompt, POOL_DEPS)).toBe(
+        "Vuelve a ordenar la parte superior de tu mazo",
+      );
+      expect(costCardsPromptTitleOf("exhaust")).toBe("Elige una carta que agotar");
+      expect(costCardsPromptTitleOf("damage", 2)).toBe("Elige un personaje que reciba 2 de daño");
+    } finally {
+      useEnglish();
+    }
+  });
+});

@@ -250,7 +250,7 @@ export function drawCharacter(
     drawFootStrip(
       scene,
       { x: left, y: top, width: textWidth, height: 22 },
-      panel.defeat === "sittingOut" ? "SITTING OUT · this scenario" : "DEFEATED · out of the game",
+      t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"),
       "threat",
       1,
     );
@@ -1528,7 +1528,7 @@ function drawStatusTags(
   if (exhaustedTag) {
     const firstDrawn = scene.children.list.length;
     const caption = scene.add
-      .text(0, 0, "EXHAUSTED", { ...textStyle(typeRole.barTitle, surface.paper.hex, dim), fontSize })
+      .text(0, 0, t("board.chip.exhausted"), { ...textStyle(typeRole.barTitle, surface.paper.hex, dim), fontSize })
       .setOrigin(0, 0.5)
       .setLetterSpacing(0.3);
     const width = Math.ceil(caption.width) + pad * 2;
@@ -1561,7 +1561,7 @@ function statusTagCaptionWidths(ctx: BoardDrawContext, panel: CharacterPanel, co
     // The live statuses only: a fading ghost is not counted, so the column does not re-lay out twice as it fades.
     ...panel.statuses.map(({ status, count }) => ({ text: statusTagWords(status, count), spacing: 0 })),
     ...(retaliate ? [{ text: retaliate.toUpperCase(), spacing: 0 }] : []),
-    ...(compact && panel.exhausted ? [{ text: "EXHAUSTED", spacing: 0.3 }] : []),
+    ...(compact && panel.exhausted ? [{ text: t("board.chip.exhausted"), spacing: 0.3 }] : []),
   ];
   return words.map(({ text, spacing }) => {
     const caption = scene.add
