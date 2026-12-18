@@ -1594,7 +1594,7 @@ function inlinedTargetFault(
   if (tuckNamesNoCard(state, deps, effects, context)) return "target";
   if (tuckUnderFullHost(state, deps, effects, context)) return "tuckFull";
   if (gainNamesEmptyPile(state, effects)) return "target";
-  if (moveCountersNamesEmptySource(state, effects, context)) return "target";
+  if (moveCountersNamesEmptySource(state, effect, context)) return "target";
   if (judge && attackThreatRemovalInvalid(state, deps, effects, context)) return "target";
   if (judge && context.thwartLabeled && thwartNamesNoValidScheme(state, deps, effects, context)) return "target";
   if (context.attackLabeled && labeledAttackBarred(state, deps, effects, context)) return "target";
@@ -2082,9 +2082,10 @@ function gainNamesEmptyPile(state: GameState, effects: readonly EffectSpec[]): b
 /**
  * "Hero Action: Move 1 chi counter from Iron Fist to this card." (Embody the Dragon, `iron_fist` 64009; #1575) with no
  * chi on Iron Fist: RRG 1.8 "Move" (p. 30), "If there is no valid source or destination for a move, the move cannot be
- * made", so an ability that does nothing but move counters of one named type (its opening choices aside) from cards
- * holding none of them could resolve nothing and cannot be initiated, as an empty pile stops a gain
- * (`gainNamesEmptyPile`). Only a fixed source is judged: one bound to a slot or a binding is known only as the ability
+ * made", so an ability that does nothing but move counters of one named type (its choices and bindings aside) from
+ * cards holding none of them could resolve nothing and cannot be initiated, and its cost is not paid (RRG 1.8 "Cost",
+ * p. 13), as an empty pile stops a gain (`gainNamesEmptyPile`). Battery Pack (`gmw` 16034) with no charge left is the
+ * same case. `effects` is what follows the printed cost. Only a fixed source is judged: one bound to a slot or a binding is known only as the ability
  * resolves, and a move of every type, of any counter or of acceleration tokens (kept on a main scheme apart from its
  * counters) is left alone. A source that names nothing right now is not judged either.
  */
@@ -2094,8 +2095,8 @@ function moveCountersNamesEmptySource(
   context: EffectContext,
 ): boolean {
   const moves = effects.filter((effect) => effect.kind === "moveCounters");
-  if (moves.length === 0 || !effects.every((effect) => effect.kind === "moveCounters" || isChoice(effect)))
-    return false;
+  const opening = (effect: EffectSpec): boolean => isChoice(effect) || effect.kind === "bindTargets";
+  if (moves.length === 0 || !effects.every((effect) => effect.kind === "moveCounters" || opening(effect))) return false;
   return moves.every((effect) => {
     const { counterType } = effect;
     if (counterType === undefined || counterType === ANY_COUNTER || counterType === ACCELERATION_COUNTER) return false;

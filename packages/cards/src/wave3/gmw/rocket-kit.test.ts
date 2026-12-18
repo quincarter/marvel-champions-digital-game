@@ -201,6 +201,18 @@ describe("Rocket Raccoon kit", () => {
     expect(inst(used, battery).exhausted).toBe(true);
   });
 
+  // #1575: RRG 1.8 "Move" (p. 30), no valid source, no move; "Cost" (p. 13), so Battery Pack is not exhausted for it.
+  it("Battery Pack with no charge left cannot be used: refused, and not exhausted (16034.battery-pack-action)", () => {
+    const { state: withBattery } = playFromHand(rocketVsRhino(), "16034", 1);
+    const battery = instancesOf(withBattery, "16034").find((id) => cardsInPlay(withBattery).includes(id))!;
+    const { state: withBoth } = playFromHand(withBattery, "16038", 1);
+    const empty = patchInstance(withBoth, battery, { counters: {} });
+    const result = applyCommand(empty, use(P1, battery, "16034.battery-pack-action"), WAVE3_DEPS);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.code).toBe("no_valid_target");
+    expect(inst(empty, battery).exhausted).toBe(false);
+  });
+
   it("Cybernetic Skeleton: you get +3 hit points; Rocket Raccoon gets +1 ATK while in hero form (16035.cybernetic-skeleton-constant, 16035.cybernetic-skeleton-constant-2)", () => {
     const { state: withSkeleton } = playFromHand(rocketVsRhino(), "16035", 2);
     const identity = identityOf(withSkeleton);
