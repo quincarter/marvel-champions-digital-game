@@ -39,7 +39,7 @@ export type LanguagePopupMode = "menu" | "info";
 /**
  * What a tap on the button opens: the list when more than one language is on offer (the web, which carries them all, and
  * the installed app that can download them), else the "Other languages" note (an install with one language and no
- * downloader, iOS today). `forceInfo` is the dev-only `?nativelang` link, to look at the native note in a browser.
+ * downloader). `forceInfo` is the dev-only `?nativelang` link, to look at the native note in a browser.
  */
 export function languagePopupMode(carried: number, forceInfo = false): LanguagePopupMode {
   return !forceInfo && carried > 1 ? "menu" : "info";

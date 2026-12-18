@@ -305,7 +305,7 @@ setStartupPacksLoad(import("./packs/active-packs.js").then((m) => m.refreshActiv
 /** After Title's first frame, how long the stats backfill waits, so the first screens load first. */
 const BACKFILL_DELAY_MS = 8000;
 const startAppWork = (): void => {
-  // Only where the app can download (not the web, nor iOS until it has its own downloader).
+  // Only where the app can download: the installed apps, never the web.
   void nativeMedia
     ?.then((available) => (available ? import("./views/media-setup/mount-media-setup.js") : null))
     .then((setup) => setup?.mountMediaSetup(() => game.scene.getScene(appRouter().current.scene)))
