@@ -2,7 +2,7 @@
 
 import { executeSettlePayment, executeSettleResourceCost } from "../resource-cost-settle.js";
 import { abilityCostChoiceSets, abilityUsableAsTheirMoment, costHelpFor, type LegalAction } from "../legal.js";
-import { displayNameOf } from "../visibility.js";
+import { displayNameOf, mayShowBesideOption } from "../visibility.js";
 import type { AbilityId } from "@mc/content";
 import { announceDeckTops } from "../deck-top.js";
 import { positionsOf, rearrangeable, rearrangeCards } from "./rearrange.js";
@@ -68,6 +68,7 @@ import {
   playToAreaOption,
   type ChoiceList,
   type ChoiceOption,
+  type ChoiceRef,
   type ChoicePrompt,
   type MissingTarget,
   type OptionUnavailableReason,
@@ -3633,7 +3634,7 @@ function executeChooseOne(
       options: available.map(({ option, index }) => ({
         optionId: String(index),
         label: option.label,
-        ref: { kind: "none" } as const,
+        ref: optionShownRef(ctx, option, context),
       })),
       minSelections: 1,
       maxSelections: 1,
@@ -3697,6 +3698,22 @@ function pushOptionChoosing(
 }
 
 /**
+ * The `ChoiceRef` of a `chooseOne` option: the card its `shows` selects, so a client can show it beside the option
+ * (MC32 p. 12's CAPTIVE ally), or none. A card ref counts as offered, which opens some faces to the table, so only a
+ * card the table may already read is shown (`mayShowBesideOption`), judged before the choice opens.
+ */
+function optionShownRef(
+  ctx: Ctx,
+  option: Extract<EffectSpec, { kind: "chooseOne" }>["options"][number],
+  context: EffectContext,
+): ChoiceRef {
+  const shown = option.shows
+    ? selectCards(ctx, option.shows, context).find((id) => mayShowBesideOption(ctx.state, id))
+    : undefined;
+  return shown ? { kind: "card", instanceId: shown } : { kind: "none" };
+}
+
+/**
  * "Choose two of the following (you may choose the same option twice)" (Double Time; docs/phase7-wave2.md §3.7): one
  * choice of `count` options. With `allowRepeat` each option is offered `count` times (`<index>#<n>`), so it can be picked
  * again; without it, only distinct options (RRG 1.8 "Choose (Option)", p. 12), as many as are available. The chosen
@@ -3727,9 +3744,9 @@ function executeChooseSeveral(
           ? Array.from({ length: count }, (_, n) => ({
               optionId: `${index}#${n + 1}`,
               label: option.label,
-              ref: { kind: "none" } as const,
+              ref: optionShownRef(ctx, option, context),
             }))
-          : [{ optionId: String(index), label: option.label, ref: { kind: "none" } as const }],
+          : [{ optionId: String(index), label: option.label, ref: optionShownRef(ctx, option, context) }],
       ),
       minSelections: picks,
       maxSelections: picks,

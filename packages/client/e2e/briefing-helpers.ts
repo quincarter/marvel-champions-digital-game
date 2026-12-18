@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { settle } from "./helpers.js";
+import { clickStop, routeStops, screens } from "./wave6-helpers-a.js";
 
 /**
  * Scrolls the Briefing panel so the first element whose own text contains `text` is in view: a text scrolled out of its panel is not
@@ -25,4 +26,45 @@ export async function revealText(page: Page, text: string): Promise<void> {
     if (layer) visit(layer);
   }, text);
   await settle(page);
+}
+
+const stopKeys = async (page: Page, scene: string): Promise<string[]> =>
+  (await routeStops(page, scene))?.stops.map((s) => s.key) ?? [];
+
+/** Answers the Briefing's calls with the first legal option until Open is offered. */
+export async function answerBriefing(page: Page): Promise<void> {
+  let lastSig = "";
+  let repeats = 0;
+  for (let step = 0; step < 60; step++) {
+    const scenes = await screens(page);
+    if (scenes.includes("CampaignOpener")) {
+      await clickStop(page, "skip", "CampaignOpener");
+      await settle(page);
+      continue;
+    }
+    const keys = await stopKeys(page, "CampaignBriefing");
+    if (keys.length === 0) {
+      await settle(page);
+      continue;
+    }
+    if (keys.includes("open")) return;
+    const sig = keys.join("|");
+    repeats = sig === lastSig ? repeats + 1 : 0;
+    lastSig = sig;
+    if (repeats > 12) throw new Error(`the Briefing is stuck, controls: ${sig}`);
+    const first = (prefix: string): string | undefined => keys.find((k) => k.startsWith(prefix));
+    const confirm = ["call-confirm", "rb-confirm", "role-confirm", "call-accept"].find((k) => keys.includes(k));
+    const options = keys.filter((k) => k.startsWith("call-option:"));
+    const pick =
+      confirm ??
+      first("role:") ??
+      first("rb-card:") ??
+      (options.length > 0 ? options[Math.min(repeats, options.length - 1)] : undefined) ??
+      first("rb-chip:") ??
+      keys.find((k) => k === "call-decline");
+    if (!pick) throw new Error(`the Briefing asks something with no answerable control: ${sig}`);
+    await clickStop(page, pick, "CampaignBriefing");
+    await settle(page);
+  }
+  throw new Error("the Briefing never offered Open");
 }
