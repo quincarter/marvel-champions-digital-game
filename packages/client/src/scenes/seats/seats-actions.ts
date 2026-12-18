@@ -16,6 +16,8 @@ import {
   type TinkererAvoid,
 } from "../../view/hero-random.js";
 import { deckDisplayName } from "../../view/deck-names.js";
+import { isCommunityDeckId } from "../../view/community-deck-id.js";
+import { deckListGroupOf } from "../../view/deck-list-open.js";
 import type { SeatOption } from "../../view/seats.js";
 import type { DeckBuilderSceneData } from "../deck-builder.js";
 import type { DecksSceneData } from "../decks/decks-state.js";
@@ -408,10 +410,14 @@ export class SeatsActions {
     readonly onlyRoll: boolean;
   }): TinkererSheetState | null {
     const book = this.st.book;
+    // Only the player's own decks (built or imported, the Your decks list): a precon or a community deck the chips hide is
+    // not "a deck you have", and Create deck / Import deck stay on offer.
     const mine = (options: readonly DeckOption[]): DeckOption[] =>
       options.filter(
         (o) =>
-          (o.deck.identityCardId as string) === rolled.identityCardId && sameAspects(o.deck.aspects, rolled.aspects),
+          deckListGroupOf(o.deck.source.kind === "precon", isCommunityDeckId(o.deck.id as string)) === "build" &&
+          (o.deck.identityCardId as string) === rolled.identityCardId &&
+          sameAspects(o.deck.aspects, rolled.aspects),
       );
     let options = book.deckOptions();
     const unjudged = mine(options).filter((o) => o.checking);

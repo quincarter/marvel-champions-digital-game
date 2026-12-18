@@ -48,7 +48,11 @@ interface Table {
   readonly options: DeckOption[];
   /** Why a deck can't take the active seat, by id; absent is free. */
   readonly blocked?: Readonly<Record<string, string>>;
-  readonly filter?: { readonly text: string; readonly aspect?: "justice" | "protection"; readonly source?: "precon" };
+  readonly filter?: {
+    readonly text: string;
+    readonly aspect?: "justice" | "protection";
+    readonly source?: "precon" | "userBuilt";
+  };
 }
 
 function visit(table: Table) {
@@ -141,6 +145,17 @@ describe("Random under Tinkerer (#1558)", () => {
     actions.onTinkerer("use");
     expect(st.tinkerer).toBeNull();
     expect(st.draft.seats[1]).toBe("storm-agg");
+  });
+
+  test("a precon for the roll that the Yours chip hides is not 'a deck you have': Create and Import stay", () => {
+    const precon = deck("storm-precon", "STORM", ["aggression"]);
+    const hiddenPrecon = { ...precon, deck: { ...precon.deck, source: { kind: "precon" } } } as unknown as DeckOption;
+    const { st, actions } = visit({
+      options: [seated, deck("storm-just", "STORM", ["justice"]), hiddenPrecon],
+      filter: { text: "", source: "userBuilt" },
+    });
+    pressRandom(actions, 0.6, 0);
+    expect(st.tinkerer).toEqual({ kind: "none", identityCardId: "STORM", aspects: ["aggression"], onlyRoll: false });
   });
 
   test("an illegal deck for the roll is named with its reason, and Edit deck opens it with the way back", () => {
