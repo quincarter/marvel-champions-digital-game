@@ -120,6 +120,63 @@ describe("the Showcase picture's worker job", () => {
     expect(worker.terminated).toBe(true);
   });
 
+  test("a PNG that failed is not kept: the next Copy paints the picture again in a fresh worker", async () => {
+    const workers: FakeWorker[] = [];
+    const deps: ShowcaseDeps = {
+      spawn: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker as unknown as Worker;
+      },
+      fonts: () => [],
+      onMainThread: () => Promise.resolve(null),
+    };
+    const job = startShowcase(spec, { keepForPng: true }, deps);
+    workers[0]!.reply("jpeg", jpeg);
+    const picture = (await job.picture)!;
+    const first = picture.png();
+    await vi.advanceTimersByTimeAsync(SHOWCASE_TIMEOUT_MS);
+    expect(await first).toBeNull();
+    expect(workers[0]!.terminated).toBe(true);
+    // The second Copy: a new worker paints the picture again, kept for its PNG.
+    const second = picture.png();
+    await flush();
+    expect(workers).toHaveLength(2);
+    expect(workers[1]!.sent[0]).toEqual(expect.objectContaining({ kind: "paint", keep: true }));
+    workers[1]!.reply("jpeg", jpeg);
+    await flush();
+    await flush();
+    expect(workers[1]!.sent[1]).toEqual({ kind: "png", id: workers[1]!.sent[0]!.id });
+    workers[1]!.reply("png", png);
+    expect(await second).toBe(png);
+    expect(workers[1]!.terminated).toBe(true);
+    // Made now, and kept: a third Copy asks no one.
+    expect(await picture.png()).toBe(png);
+    expect(workers).toHaveLength(2);
+  });
+
+  test("a PNG the worker could not encode is not kept either", async () => {
+    const workers: FakeWorker[] = [];
+    const deps: ShowcaseDeps = {
+      spawn: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker as unknown as Worker;
+      },
+      fonts: () => [],
+      onMainThread: () => Promise.resolve(null),
+    };
+    const job = startShowcase(spec, { keepForPng: true }, deps);
+    workers[0]!.reply("jpeg", jpeg);
+    const picture = (await job.picture)!;
+    const first = picture.png();
+    workers[0]!.reply("png", null);
+    expect(await first).toBeNull();
+    void picture.png();
+    await flush();
+    expect(workers).toHaveLength(2);
+  });
+
   test("cancelling a job still painting ends its worker and gives no picture", async () => {
     const { worker, deps } = setup();
     const job = startShowcase(spec, { keepForPng: true }, deps);
@@ -169,6 +226,16 @@ describe("a picture painted on the main thread", () => {
     expect(await picture.png()).toBe(png);
     expect(await picture.png()).toBe(png);
     expect(encodeAt).toHaveBeenCalledOnce();
+  });
+
+  test("a PNG that failed to encode is not kept: the next Copy encodes the canvas again", async () => {
+    let calls = 0;
+    const encodeAt = vi.fn((_scale: number) => Promise.resolve(calls++ === 0 ? null : png));
+    const picture = heldPicture(jpeg, encodeAt, new AbortController().signal);
+    expect(await picture.png()).toBeNull();
+    expect(await picture.png()).toBe(png);
+    expect(await picture.png()).toBe(png);
+    expect(encodeAt).toHaveBeenCalledTimes(2);
   });
 
   test("a phone's picture never copies", async () => {

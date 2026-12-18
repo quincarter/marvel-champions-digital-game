@@ -126,20 +126,40 @@ export function startShowcase(
   live.onerror = () => hear({ id, kind: "failed" });
   live.onmessageerror = () => hear({ id, kind: "failed" });
 
-  let png: Promise<Blob | null> | null = null;
+  /** The kept canvas's PNG; the worker ends after it either way, the PNG being the last thing it was kept for. */
+  const fromWorker = async (): Promise<Blob | null> => {
+    const reply = next();
+    live.postMessage({ kind: "png", id } satisfies ShowcaseRequest);
+    const answer = await withLimit(reply);
+    end();
+    return answer?.kind === "png" ? answer.blob : null;
+  };
+  /** After a PNG that failed (or took too long), the canvas is gone with its worker: a fresh job paints it again. */
+  const repainted = async (): Promise<Blob | null> => {
+    const again = startShowcase(spec, options, deps);
+    const stop = (): void => again.cancel();
+    signal.addEventListener("abort", stop);
+    try {
+      const made = await again.picture;
+      return made ? await made.png() : null;
+    } finally {
+      signal.removeEventListener("abort", stop);
+      again.cancel();
+    }
+  };
+  let madePng: Blob | null = null;
+  let asking: Promise<Blob | null> | null = null;
   const askPng = (): Promise<Blob | null> => {
-    // A PNG already asked for is handed out again, though the worker has ended since.
-    if (png) return signal.aborted ? Promise.resolve(null) : png;
-    if (!options.keepForPng || ended) return Promise.resolve(null);
-    png = (async () => {
-      const reply = next();
-      live.postMessage({ kind: "png", id } satisfies ShowcaseRequest);
-      const answer = await withLimit(reply);
-      // The PNG was the last thing the worker was kept for.
-      end();
-      return answer?.kind === "png" ? answer.blob : null;
-    })();
-    return png;
+    if (!options.keepForPng || signal.aborted) return Promise.resolve(null);
+    // A PNG made once is handed out again; a failed one is not kept, so the next Copy tries again.
+    if (madePng) return Promise.resolve(madePng);
+    asking ??= (ended ? repainted() : fromWorker()).then((blob) => {
+      asking = null;
+      if (signal.aborted) return null;
+      if (blob) madePng = blob;
+      return blob;
+    });
+    return asking;
   };
 
   const picture = (async (): Promise<ShowcasePicture | null> => {
@@ -227,8 +247,9 @@ async function onMainThread(
 
 /**
  * A picture painted on the main thread: its JPEG, and its PNG encoded by `encodeAt` (the painted canvas, drawn at a
- * scale) on the first Copy and handed out again on every later one. The canvas (held by `encodeAt`) is let go once the
- * PNG is made or the job is cancelled; null `encodeAt` (a phone's job) never copies.
+ * scale) on the first Copy and handed out again on every later one. A PNG that fails is not kept: the canvas stays, and
+ * the next Copy encodes it again. The canvas (held by `encodeAt`) is let go once a PNG is made or the job is cancelled;
+ * null `encodeAt` (a phone's job) never copies.
  */
 export function heldPicture(
   jpeg: Blob,
@@ -240,16 +261,25 @@ export function heldPicture(
     encode = null;
   };
   signal.addEventListener("abort", release);
-  let png: Promise<Blob | null> | null = null;
+  let made: Blob | null = null;
+  let asking: Promise<Blob | null> | null = null;
   return {
     jpeg,
     png: () => {
+      if (signal.aborted) return Promise.resolve(null);
       // The PNG already made comes first: the canvas it came from is gone by now.
-      if (png) return signal.aborted ? Promise.resolve(null) : png;
+      if (made) return Promise.resolve(made);
       const painting = encode;
-      if (!painting || signal.aborted) return Promise.resolve(null);
-      png = fittedPng(painting).finally(release);
-      return png;
+      if (!painting) return Promise.resolve(null);
+      asking ??= fittedPng(painting).then((blob) => {
+        asking = null;
+        if (blob) {
+          made = blob;
+          release();
+        }
+        return signal.aborted ? null : blob;
+      });
+      return asking;
     },
   };
 }
