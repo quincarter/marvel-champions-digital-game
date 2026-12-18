@@ -19,9 +19,9 @@ import type { PictureSource } from "@mc/ui";
 import type { CoreAspect, Deck } from "@mc/content";
 import { POOL_VERSION, currentCardsById, currentDeps, currentPool } from "../content/pool.js";
 import { artLanguageNow, type ArtSource } from "../art/art-source.js";
-import { renderShowcase, type ShowcasePicture } from "../art/deck-showcase-client.js";
+import { startShowcase, type ShowcasePicture } from "../art/deck-showcase-client.js";
 import { cardCorners } from "../art/card-corners.js";
-import { deckShowcaseSpec, showcaseFileName, type ShowcaseUsage } from "../view/deck-showcase-model.js";
+import { deckShowcaseSpec, showcaseFileName, showcaseMarks, type ShowcaseUsage } from "../view/deck-showcase-model.js";
 import { deckOptionOf } from "../view/deck-list-model.js";
 import { identityLabelOf } from "../view/deck-names.js";
 import { deckInsightsNow } from "../progression/card-play.js";
@@ -117,6 +117,10 @@ export class DeckCheckScene extends Phaser.Scene {
   #showcase: ShowcaseProgress = CLOSED_SHOWCASE;
   /** Bumped by each press and each visit, so a picture finished after it was left says nothing. */
   #showcaseGeneration = 0;
+  /** The picture being made, cancelled when another is asked for or the preview shuts. */
+  #making: MadeShowcaseJob | null = null;
+  /** The picture on show, whose job a computer keeps for Copy until it is replaced or the preview shuts. */
+  #shown: MadeShowcaseJob | null = null;
   #activeTab: DeckCheckTab = "curve";
   /** Wide only: the rail's own type filter, applied to the cards (a display filter, never a deckbuilding rule). */
   #typeFilter: PlayerCardType | null = null;
@@ -171,6 +175,7 @@ export class DeckCheckScene extends Phaser.Scene {
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#endShowcaseJobs();
       if (this.#showcase.src) URL.revokeObjectURL(this.#showcase.src);
       this.#showcase = CLOSED_SHOWCASE;
       this.scale.off("resize", this.#compose, this);
@@ -196,7 +201,9 @@ export class DeckCheckScene extends Phaser.Scene {
         else this.#stops.get("back")?.activate();
       },
       // LB / RB step Curve, Cards and Aspect on a narrow screen; the wide layout has no strip, so they page the cards.
+      // None of the screen's own keys reach it under the Showcase preview, which shows its picture whole.
       onTab: (direction) => {
+        if (this.#showcase.open) return;
         if (this.#wide()) {
           this.#pageBy(direction);
           return;
@@ -205,10 +212,14 @@ export class DeckCheckScene extends Phaser.Scene {
         const next = order[order.indexOf(this.#activeTab) + direction];
         if (next) this.#setTab(next);
       },
-      onScroll: (_dx, dy) => this.#page?.element.cardScroller?.scrollBy({ top: dy }),
+      onScroll: (_dx, dy) => {
+        if (!this.#showcase.open) this.#page?.element.cardScroller?.scrollBy({ top: dy });
+      },
       onPage: (direction) => this.#pageBy(direction),
-      onHomeEnd: (edge) =>
-        this.#page?.element.cardScroller?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
+      onHomeEnd: (edge) => {
+        if (this.#showcase.open) return;
+        this.#page?.element.cardScroller?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER });
+      },
     });
     this.#compose();
     fadeScreenIn(this);
@@ -237,6 +248,7 @@ export class DeckCheckScene extends Phaser.Scene {
   }
 
   #pageBy(direction: 1 | -1): void {
+    if (this.#showcase.open) return;
     const scroller = this.#page?.element.cardScroller;
     scroller?.scrollBy({ top: direction * scroller.clientHeight * PAGE });
   }
@@ -318,27 +330,43 @@ export class DeckCheckScene extends Phaser.Scene {
   #onShowcase(): void {
     if (this.#showcase.open) return;
     this.#showcase = { ...CLOSED_SHOWCASE, open: true, phone: sharesLikeAPhone() };
-    this.#makeShowcase();
+    this.#makeShowcase(false);
   }
 
-  /** Makes the picture again for the preview's switch; the last one stays on show, dimmed, until the new one is made. */
-  #makeShowcase(): void {
+  /**
+   * Makes the picture with Show usage `usageOn`. The last picture stays on show, dimmed, until the new one is made; the
+   * switch says its new state only then, so a picture that fails leaves the switch as it was, over the picture it
+   * describes. A picture still being made for an earlier press is cancelled (its worker ended).
+   */
+  #makeShowcase(usageOn: boolean): void {
+    this.#making?.cancel();
+    this.#making = null;
     const generation = ++this.#showcaseGeneration;
     const current = (): boolean => this.#alive && generation === this.#showcaseGeneration && this.#showcase.open;
     this.#setShowcase({ ...this.#showcase, busy: true, message: undefined, tone: undefined });
-    const usageOn = this.#showcase.usage;
     void (async () => {
       const usage = usageOn ? await this.#deckUsage() : null;
       if (!current()) return;
-      const picture = await this.#renderShowcase(usage);
-      if (!current()) return;
-      if (!picture) return this.#setShowcase({ ...this.#showcase, busy: false, message: "failed", tone: "error" });
+      const job = this.#startShowcase(usage);
+      this.#making = job;
+      const made = await job.picture;
+      if (this.#making === job) this.#making = null;
+      if (!current() || !made) {
+        job.cancel();
+        if (current()) this.#setShowcase({ ...this.#showcase, busy: false, message: "failed", tone: "error" });
+        return;
+      }
+      // The picture on show until now is let go: its worker (kept for Copy) ends.
+      this.#shown?.cancel();
+      this.#shown = job;
       if (this.#showcase.src) URL.revokeObjectURL(this.#showcase.src);
       this.#setShowcase({
         ...this.#showcase,
         busy: false,
-        picture,
-        src: URL.createObjectURL(picture.jpeg),
+        usage: usageOn,
+        marks: made.marks,
+        picture: made.picture,
+        src: URL.createObjectURL(made.picture.jpeg),
         // The switch is on, but the deck has no finished games to show.
         ...(usageOn && !usage ? { message: "usageNone" as const, tone: "error" as const } : {}),
       });
@@ -362,10 +390,7 @@ export class DeckCheckScene extends Phaser.Scene {
     if (!showcase.open) return;
     if (action === "close") return this.#closeShowcase();
     if (showcase.busy) return;
-    if (action === "usage") {
-      this.#showcase = { ...showcase, usage: !showcase.usage };
-      return this.#makeShowcase();
-    }
+    if (action === "usage") return this.#makeShowcase(!showcase.usage);
     const picture = showcase.picture;
     if (!picture) return;
     const generation = this.#showcaseGeneration;
@@ -375,8 +400,8 @@ export class DeckCheckScene extends Phaser.Scene {
     };
     const name = showcaseFileName(this.#deck.name);
     if (action === "copy") {
-      // The clipboard takes the PNG, which may still be encoding: its promise goes to the clipboard in this press.
-      void copyPicture(picture.png).then((copied) =>
+      // The PNG is encoded now, for the clipboard only: its promise goes to the clipboard in this press.
+      void copyPicture(picture.png()).then((copied) =>
         copied ? said("copied", "success") : said("copyFailed", "error"),
       );
       return;
@@ -398,14 +423,26 @@ export class DeckCheckScene extends Phaser.Scene {
     );
   }
 
+  /** Shuts the preview: every picture job it started ends, and the picture's URL is let go. */
   #closeShowcase(): void {
     this.#showcaseGeneration++;
+    this.#endShowcaseJobs();
     if (this.#showcase.src) URL.revokeObjectURL(this.#showcase.src);
     this.#setShowcase(CLOSED_SHOWCASE);
   }
 
-  /** The deck's picture, made in a worker; the pack pictures it shows are held until it is made. */
-  #renderShowcase(usage: ShowcaseUsage | null): Promise<ShowcasePicture | null> {
+  #endShowcaseJobs(): void {
+    this.#making?.cancel();
+    this.#shown?.cancel();
+    this.#making = null;
+    this.#shown = null;
+  }
+
+  /**
+   * The deck's picture, made in a worker; the pack pictures it shows are held until it is made. A computer's job keeps
+   * its painted picture for Copy; a phone's shares the JPEG and stops at once.
+   */
+  #startShowcase(usage: ShowcaseUsage | null): MadeShowcaseJob {
     const deck = this.#deck;
     const language = artLanguageNow();
     const held: PackUrlLease[] = [];
@@ -426,11 +463,13 @@ export class DeckCheckScene extends Phaser.Scene {
         return lease?.url ?? source.url;
       },
     });
-    const picture = renderShowcase(spec);
+    const job = startShowcase(spec, { keepForPng: !this.#showcase.phone });
+    const marks = showcaseMarks(spec);
+    const picture = job.picture.then((made) => (made ? { picture: made, marks } : null));
     void picture.finally(() => {
       for (const lease of held) lease.release();
     });
-    return picture;
+    return { picture, cancel: job.cancel };
   }
 
   #setShowcase(state: ShowcaseProgress): void {
@@ -573,6 +612,8 @@ interface ShowcaseProgress {
   readonly picture: ShowcasePicture | null;
   /** The JPEG's object URL, revoked when it is replaced or the preview shuts. */
   readonly src: string;
+  /** How many cards the picture on show marks as most used. */
+  readonly marks: number;
   readonly message?: ShowcaseMessage | undefined;
   readonly tone?: "success" | "error" | undefined;
 }
@@ -584,7 +625,14 @@ const CLOSED_SHOWCASE: ShowcaseProgress = {
   phone: false,
   picture: null,
   src: "",
+  marks: 0,
 };
+
+/** A picture job whose picture also says how many cards it marks. */
+interface MadeShowcaseJob {
+  readonly picture: Promise<{ readonly picture: ShowcasePicture; readonly marks: number } | null>;
+  cancel(): void;
+}
 
 const SHOWCASE_MESSAGES: Readonly<Record<ShowcaseMessage, MessageKey>> = {
   saved: "deckCheck.showcaseSaved",
@@ -611,6 +659,7 @@ function showcaseStateOf(progress: ShowcaseProgress): ShowcaseState {
     src: progress.src,
     usage: progress.usage,
     phone: progress.phone,
+    marks: progress.marks,
     status: progress.message ? t(SHOWCASE_MESSAGES[progress.message]) : "",
     tone: progress.tone ?? "",
   };

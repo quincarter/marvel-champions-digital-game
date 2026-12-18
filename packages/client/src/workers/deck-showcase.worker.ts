@@ -1,13 +1,15 @@
 /**
  * Makes Deck check's Showcase picture off the main thread (#1443, #1556): loads the page's fonts, fetches and decodes
- * every scan the picture shows, paints it on an `OffscreenCanvas` (`art/deck-showcase-paint.ts`) and encodes it twice,
- * a JPEG first (the preview and the saved file) and then a PNG (the clipboard), each sent as soon as it is made. The
- * main thread only hands the files out. A worker that can't (no `OffscreenCanvas` 2D, no worker fonts) answers
+ * every scan the picture shows, paints it on an `OffscreenCanvas` (`art/deck-showcase-paint.ts`) and answers a JPEG (the
+ * preview and the saved file). A job that may be copied keeps the canvas, and encodes the clipboard's PNG only when Copy
+ * asks for it, cut small enough for Discord (`art/showcase-png.ts`); the main thread ends the worker when the job is
+ * done or cancelled. The main thread only hands the files out. A worker that can't (no `OffscreenCanvas` 2D, no worker fonts) answers
  * `failed`, and `art/deck-showcase-client.ts` paints on the main thread instead.
  */
 import { paintShowcase, type ShowcaseContext, type ShowcaseImage } from "../art/deck-showcase-paint.js";
 import { SHOWCASE_JPEG_QUALITY, type ShowcaseReply, type ShowcaseRequest } from "../art/deck-showcase-client.js";
 import type { FontSource } from "../art/card-face-protocol.js";
+import { fittedPng } from "../art/showcase-png.js";
 import { showcaseLayout, showcaseUrls } from "../view/deck-showcase-model.js";
 
 /** The client compiles with the DOM lib only, so this names the members of the worker global that are used. */
@@ -46,7 +48,7 @@ async function decoded(url: string): Promise<ImageBitmap | null> {
   }
 }
 
-async function painted(request: ShowcaseRequest): Promise<OffscreenCanvas | null> {
+async function painted(request: Extract<ShowcaseRequest, { kind: "paint" }>): Promise<OffscreenCanvas | null> {
   const { spec, fonts } = request;
   if (typeof OffscreenCanvas === "undefined") return null;
   await loadFonts(fonts);
@@ -66,14 +68,37 @@ async function painted(request: ShowcaseRequest): Promise<OffscreenCanvas | null
   return canvas;
 }
 
+/** The painted canvas, kept by a job that may be copied until its PNG is asked for. */
+const kept = new Map<number, OffscreenCanvas>();
+
+/** `canvas` drawn at `scale` of its size, as a PNG. */
+async function scaledPng(canvas: OffscreenCanvas, scale: number): Promise<Blob | null> {
+  if (scale >= 1) return canvas.convertToBlob({ type: "image/png" });
+  const small = new OffscreenCanvas(
+    Math.max(1, Math.round(canvas.width * scale)),
+    Math.max(1, Math.round(canvas.height * scale)),
+  );
+  const ctx = small.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(canvas, 0, 0, small.width, small.height);
+  return small.convertToBlob({ type: "image/png" });
+}
+
 worker.addEventListener("message", (event) => {
-  const { id } = event.data;
+  const request = event.data;
+  const { id } = request;
   void (async () => {
-    const canvas = await painted(event.data);
+    if (request.kind === "png") {
+      const canvas = kept.get(id);
+      kept.delete(id);
+      const png = canvas ? await fittedPng((scale) => scaledPng(canvas, scale)) : null;
+      return worker.postMessage({ id, kind: "png", blob: png });
+    }
+    const canvas = await painted(request);
     if (!canvas) return worker.postMessage({ id, kind: "failed" });
     const jpeg = await canvas.convertToBlob({ type: "image/jpeg", quality: SHOWCASE_JPEG_QUALITY });
+    if (request.keep) kept.set(id, canvas);
     worker.postMessage({ id, kind: "jpeg", blob: jpeg });
-    const png = await canvas.convertToBlob({ type: "image/png" }).catch(() => null);
-    worker.postMessage({ id, kind: "png", blob: png });
   })().catch(() => worker.postMessage({ id, kind: "failed" }));
 });

@@ -10,6 +10,7 @@ const model: ShowcasePreviewModel = {
   heading: "Deck picture",
   src: "blob:picture",
   alt: "The picture of the deck Justice",
+  marks: 3,
   busy: false,
   busyLabel: "Making picture…",
   usage: { title: "Show usage", detail: "Marks the deck's 5 most used cards.", state: "OFF", on: false },
@@ -45,6 +46,7 @@ describe("mc-showcase-preview", () => {
     const img = el.shadowRoot!.querySelector<HTMLImageElement>("img.picture")!;
     expect(img.getAttribute("src")).toBe("blob:picture");
     expect(img.alt).toBe("The picture of the deck Justice");
+    expect(img.dataset["marks"]).toBe("3");
     for (const key of ["showcase-usage", "showcase-save", "showcase-copy", "showcase-close"]) {
       expect(stop(el, key)).not.toBeNull();
     }

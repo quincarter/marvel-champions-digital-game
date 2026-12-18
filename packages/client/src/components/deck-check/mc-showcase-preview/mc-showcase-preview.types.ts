@@ -15,6 +15,8 @@ export interface ShowcasePreviewModel {
   readonly src: string;
   /** The picture's text alternative. */
   readonly alt: string;
+  /** How many cards the picture marks as most used (on the picture as `data-marks`, for the tests to read). */
+  readonly marks: number;
   /** The picture is being made: the hand-out buttons and the switch wait. */
   readonly busy: boolean;
   readonly busyLabel: string;

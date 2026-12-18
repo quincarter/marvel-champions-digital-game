@@ -17,6 +17,8 @@ export interface ShowcaseState {
   readonly usage: boolean;
   /** A phone hands the picture out through its share sheet; a computer saves it and copies it. */
   readonly phone: boolean;
+  /** How many cards the picture on show marks as most used. */
+  readonly marks: number;
   /** A one-line result, already worded; empty for none. */
   readonly status: string;
   readonly tone: "success" | "error" | "";
@@ -29,6 +31,7 @@ export function showcasePreviewOf(state: ShowcaseState | undefined, deckName: st
     heading: t("showcase.previewTitle"),
     src: state.src,
     alt: t("showcase.pictureAlt", { title: deckName }),
+    marks: state.marks,
     busy: state.busy,
     busyLabel: t("deckCheck.showcaseBusy"),
     usage: {

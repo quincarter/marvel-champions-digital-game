@@ -7,6 +7,7 @@ const state: ShowcaseState = {
   src: "blob:picture",
   usage: false,
   phone: false,
+  marks: 0,
   status: "",
   tone: "",
 };
@@ -30,5 +31,6 @@ describe("the Showcase preview's model (#1556)", () => {
     expect(showcasePreviewOf({ ...state, usage: true }, "Justice")!.usage).toMatchObject({ on: true, state: "ON" });
     expect(off.alt).toContain("Justice");
     expect(off.src).toBe("blob:picture");
+    expect(showcasePreviewOf({ ...state, usage: true, marks: 5 }, "Justice")!.marks).toBe(5);
   });
 });

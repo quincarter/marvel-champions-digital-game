@@ -58,7 +58,7 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
       <div class="frame" ?data-busy=${preview.busy}>
         ${
           preview.src
-            ? html`<img class="picture" src=${preview.src} alt=${preview.alt} />`
+            ? html`<img class="picture" src=${preview.src} alt=${preview.alt} data-marks=${preview.marks} />`
             : html`<p class="making">${preview.busyLabel}</p>`
         }
       </div>

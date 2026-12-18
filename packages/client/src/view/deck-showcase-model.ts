@@ -351,6 +351,11 @@ export function showcaseLayout(spec: Pick<ShowcaseSpec, "groups">): ShowcaseLayo
   };
 }
 
+/** How many cards the picture marks as most used ("Show usage"). */
+export function showcaseMarks(spec: Pick<ShowcaseSpec, "groups">): number {
+  return spec.groups.reduce((sum, group) => sum + group.cards.filter((card) => card.uses).length, 0);
+}
+
 /** Every distinct scan the picture draws, for the worker to fetch once each. */
 export function showcaseUrls(spec: ShowcaseSpec): readonly string[] {
   const urls = new Set<string>();

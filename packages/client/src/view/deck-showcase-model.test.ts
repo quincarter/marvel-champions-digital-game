@@ -12,6 +12,7 @@ import {
   showcaseColumns,
   showcaseFileName,
   showcaseLayout,
+  showcaseMarks,
   showcaseUrls,
   type ShowcaseCard,
   type ShowcaseSpec,
@@ -147,6 +148,8 @@ describe("Show usage", () => {
     expect(spec.record).toBe("3 games · 1 win");
     const marked = spec.groups.flatMap((group) => group.cards).filter((card) => card.uses);
     expect(marked.map((card) => card.uses)).toEqual(["★ 1 use"]);
+    expect(showcaseMarks(spec)).toBe(1);
+    expect(showcaseMarks(specOf(spider))).toBe(0);
     expect(
       specOf(spider)
         .groups.flatMap((group) => group.cards)
