@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { base64Of } from "../platform/android-save-file.js";
-import { sharePicture, sharesLikeAPhone } from "./picture-out.js";
+import { canSharePictures, sharePicture, sharesLikeAPhone } from "./picture-out.js";
 
 describe("which devices share like a phone", () => {
   test("the desktop app never does, whatever its window", () => {
@@ -33,6 +33,14 @@ describe("the share sheet", () => {
   test("refused without a press it counts, so the caller saves instead", async () => {
     withShare(() => Promise.reject(new DOMException("no press", "NotAllowedError")));
     expect(await sharePicture(file)).toBe("refused");
+  });
+  test("a picture can be shared only where the sheet takes files", () => {
+    withShare(() => Promise.resolve());
+    expect(canSharePictures()).toBe(true);
+    vi.stubGlobal("navigator", { ...globalThis.navigator, share: () => Promise.resolve(), canShare: () => false });
+    expect(canSharePictures()).toBe(false);
+    vi.stubGlobal("navigator", { ...globalThis.navigator, share: undefined, canShare: undefined });
+    expect(canSharePictures()).toBe(false);
   });
   test("refused where the sheet takes no files", async () => {
     vi.stubGlobal("navigator", { ...globalThis.navigator, share: () => Promise.resolve(), canShare: () => false });

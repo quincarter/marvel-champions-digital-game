@@ -27,7 +27,13 @@ import { identityLabelOf } from "../view/deck-names.js";
 import { deckInsightsNow } from "../progression/card-play.js";
 import { deckKeyToString } from "../view/results-history.js";
 import { keyOf } from "./decks/decks-list-model.js";
-import { copyPicture, savePicture, sharePicture, sharesLikeAPhone } from "../save-data/picture-out.js";
+import {
+  canSharePictures,
+  copyPicture,
+  savePicture,
+  sharePicture,
+  sharesLikeAPhone,
+} from "../save-data/picture-out.js";
 import { ShowcasePreviewController, showcaseStateOf, type PreviewJob } from "../view/showcase-preview-controller.js";
 import { PackLeases, isPackArtKey, leasePackUrl, refreshPackArt, type PackUrlLease } from "../art/pack-art.js";
 import { nextDeckListSort, type DeckListSort, type PlayerCardType } from "../view/deck-stats.js";
@@ -317,6 +323,7 @@ export class DeckCheckScene extends Phaser.Scene {
     const name = (): string => showcaseFileName(this.#deck.name);
     return new ShowcasePreviewController({
       phone: sharesLikeAPhone,
+      canShare: canSharePictures,
       usage: () => this.#deckUsage(),
       start: (usage, keepForPng) => this.#startShowcase(usage, keepForPng),
       objectUrl: (blob) => URL.createObjectURL(blob),

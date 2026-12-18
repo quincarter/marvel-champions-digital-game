@@ -17,6 +17,8 @@ export interface ShowcaseState {
   readonly usage: boolean;
   /** A phone hands the picture out through its share sheet; a computer saves it and copies it. */
   readonly phone: boolean;
+  /** The share sheet takes the picture: a phone without one (the Android app) offers Save instead of Share. */
+  readonly share: boolean;
   /** How many cards the picture on show marks as most used. */
   readonly marks: number;
   /** No picture could be made, and none is being made: Try again remakes it. */
@@ -49,7 +51,7 @@ export function showcasePreviewOf(state: ShowcaseState | undefined, deckName: st
       on: state.usage,
     },
     buttons: state.phone
-      ? [{ id: "share", label: t("deckCheck.showcaseShare") }]
+      ? [state.share ? { id: "share", label: t("deckCheck.showcaseShare") } : { id: "save", label: t("showcase.save") }]
       : [
           { id: "save", label: t("showcase.save") },
           { id: "copy", label: t("showcase.copy") },

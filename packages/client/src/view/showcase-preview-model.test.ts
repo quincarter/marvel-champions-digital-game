@@ -7,6 +7,7 @@ const state: ShowcaseState = {
   src: "blob:picture",
   usage: false,
   phone: false,
+  share: false,
   marks: 0,
   failed: false,
   holding: false,
@@ -22,9 +23,14 @@ describe("the Showcase preview's model (#1556)", () => {
 
   test("a computer saves and copies; a phone shares", () => {
     expect(showcasePreviewOf(state, "Justice")!.buttons.map((button) => button.id)).toEqual(["save", "copy"]);
-    expect(showcasePreviewOf({ ...state, phone: true }, "Justice")!.buttons.map((button) => button.id)).toEqual([
-      "share",
-    ]);
+    expect(
+      showcasePreviewOf({ ...state, phone: true, share: true }, "Justice")!.buttons.map((button) => button.id),
+    ).toEqual(["share"]);
+  });
+
+  test("a phone whose share sheet takes no files (the Android app) saves instead of offering Share", () => {
+    const buttons = showcasePreviewOf({ ...state, phone: true, share: false }, "Justice")!.buttons;
+    expect(buttons).toEqual([{ id: "save", label: "Save" }]);
   });
 
   test("the usage switch says its state in words, and the picture is named by the deck", () => {

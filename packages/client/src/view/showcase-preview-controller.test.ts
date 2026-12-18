@@ -53,6 +53,7 @@ function setup(overrides: Partial<ShowcaseControllerDeps> = {}) {
   let usage: () => Promise<ShowcaseUsage | null> = () => Promise.resolve(GAMES);
   const deps: ShowcaseControllerDeps = {
     phone: () => false,
+    canShare: () => false,
     usage: () => usage(),
     start: (forUsage, keepForPng) => {
       const job = fakeJob(forUsage, keepForPng);
@@ -99,10 +100,17 @@ describe("the Showcase preview's run (#1556)", () => {
   });
 
   test("a phone's picture is not kept for Copy", () => {
-    const { controller, jobs } = setup({ phone: () => true });
+    const { controller, jobs } = setup({ phone: () => true, canShare: () => true });
     controller.open();
-    expect(controller.state.phone).toBe(true);
+    expect(controller.state).toMatchObject({ phone: true, share: true });
     expect(jobs[0]!.keepForPng).toBe(false);
+  });
+
+  test("a phone whose share sheet takes no files is told so when the preview opens", () => {
+    const { controller } = setup({ phone: () => true, canShare: () => false });
+    controller.open();
+    expect(controller.state).toMatchObject({ phone: true, share: false });
+    expect(showcaseStateOf(controller.state)).toMatchObject({ phone: true, share: false });
   });
 
   test("Show usage flips the switch only when its picture is on show, and the old picture's URL and job go", async () => {

@@ -36,6 +36,12 @@ export function canShareFile(file: File): boolean {
   return typeof nav?.share === "function" && nav.canShare?.({ files: [file] }) === true;
 }
 
+/** True when this device's share sheet takes a JPEG picture (the Android app's WebView has no file sharing). */
+export function canSharePictures(): boolean {
+  if (typeof File === "undefined") return false;
+  return canShareFile(new File([], "deck-showcase.jpg", { type: "image/jpeg" }));
+}
+
 /**
  * Puts the picture on the clipboard. Takes the picture's promise rather than the picture, and is called in the press:
  * Safari only lets a page write the clipboard in the press that asked, and the picture takes a moment to make.

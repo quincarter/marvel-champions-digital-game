@@ -38,8 +38,10 @@ export interface ShowcaseProgress {
   readonly busy: boolean;
   /** Show usage, as the picture on show was made. */
   readonly usage: boolean;
-  /** A phone shares the picture; a computer saves and copies it. */
+  /** A phone shares the picture (or saves it, with no share sheet for files); a computer saves and copies it. */
   readonly phone: boolean;
+  /** This device's share sheet takes the picture: a phone offers Share, else Save. */
+  readonly share: boolean;
   readonly picture: PreviewPicture | null;
   /** The JPEG's object URL, revoked when it is replaced or the preview shuts. */
   readonly src: string;
@@ -59,6 +61,7 @@ export const CLOSED_SHOWCASE: ShowcaseProgress = {
   busy: false,
   usage: false,
   phone: false,
+  share: false,
   picture: null,
   src: "",
   marks: 0,
@@ -71,6 +74,8 @@ export type PreviewShareResult = "shared" | "closed" | "refused";
 export interface ShowcaseControllerDeps {
   /** Whether this device hands pictures out through its share sheet. */
   readonly phone: () => boolean;
+  /** Whether this device's share sheet takes a picture file. */
+  readonly canShare: () => boolean;
   /** The deck's finished games, or null with none. */
   readonly usage: () => Promise<ShowcaseUsage | null>;
   /** Starts making the picture; `keepForPng` keeps it for Copy. */
@@ -112,7 +117,7 @@ export class ShowcasePreviewController {
   /** The Showcase press: the preview opens and its picture is made, without usage at first. */
   open(): void {
     if (this.#disposed || this.#state.open) return;
-    this.#state = { ...CLOSED_SHOWCASE, open: true, phone: this.#deps.phone() };
+    this.#state = { ...CLOSED_SHOWCASE, open: true, phone: this.#deps.phone(), share: this.#deps.canShare() };
     this.#make(false);
   }
 
@@ -261,6 +266,7 @@ export function showcaseStateOf(progress: ShowcaseProgress): ShowcaseState {
     src: progress.src,
     usage: progress.usage,
     phone: progress.phone,
+    share: progress.share,
     marks: progress.marks,
     failed: progress.open && !progress.busy && progress.src === "",
     holding: progress.copying,
