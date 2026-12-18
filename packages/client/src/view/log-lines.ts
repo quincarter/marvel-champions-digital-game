@@ -31,7 +31,7 @@ import {
 } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
-import { t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import { listAnd, t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
@@ -391,7 +391,12 @@ const MID_SENTENCE_SEAT_YOU = new RegExp(`(?<=[a-z\u00DF-\u00FF,;] )${SEAT_MARK}
  * (`log-card-mentions.ts`).
  */
 function settleSeatYou(text: string): string {
-  return text.replaceAll(MID_SENTENCE_SEAT_YOU, (_, first: string) => first.toLowerCase()).replaceAll(SEAT_MARK, "");
+  const settled = text
+    .replaceAll(MID_SENTENCE_SEAT_YOU, (_, first: string) => first.toLowerCase())
+    .replaceAll(SEAT_MARK, "");
+  // A translation puts a lower-case word ("una carta", "ninguna carta") wherever its sentence needs it, so only the
+  // line's first letter is raised. English lines keep the capitals their builders give them.
+  return artLanguageNow() === "en" ? settled : cap(settled);
 }
 
 /** A beat's text with its status tags written as words, for a surface that draws no chips (the rail, the recap). */
@@ -412,7 +417,15 @@ export function plainLogLine(line: LogLine): LogLine {
 
 /** "stunned and tough", for a surface that draws no chips. */
 const statusWords = (tags: readonly LogTag[]): string =>
-  tags.map((tag) => t(`logLine.statusWord.${tag.status}`)).join(t("logLine.and"));
+  joinAnd(tags.map((tag) => t(`logLine.statusWord.${tag.status}`)));
+
+/**
+ * "stunned and tough": English joins every item with "and", as the log always has; another language lists them its own
+ * way (`listAnd`: Spanish "A, B y C", "e" before an i-sound).
+ */
+function joinAnd(words: readonly string[]): string {
+  return artLanguageNow() === "en" ? words.join(t("logLine.and")) : listAnd(words);
+}
 
 /** True when an ability's effects hold a play the player must make (`playFromHand.mustPay`, owner rulings 62B and 63B). */
 const mustPlayCardIn = (definition: unknown): boolean =>
@@ -1004,12 +1017,12 @@ function describe(
         text: t("logLine.tokensDiscarded", {
           card: card(event.instanceId),
           what:
-            [
-              event.damage > 0 ? t("logLine.tokens.damage", { amount: event.damage }) : null,
-              event.threat > 0 ? t("logLine.tokens.threat", { amount: event.threat }) : null,
-            ]
-              .filter((part): part is string => part !== null)
-              .join(t("logLine.and")) || t("logLine.tokens.none"),
+            joinAnd(
+              [
+                event.damage > 0 ? t("logLine.tokens.damage", { amount: event.damage }) : null,
+                event.threat > 0 ? t("logLine.tokens.threat", { amount: event.threat }) : null,
+              ].filter((part): part is string => part !== null),
+            ) || t("logLine.tokens.none"),
         }),
         voice: "scenario",
       };
@@ -1615,8 +1628,17 @@ function describe(
     // nothing extra to say.
     case "villainFlipped":
       // An Avatar of Loki that would be defeated flips to its Fading Figment (the pod's neutral cards are in play).
-      if (state.pod?.neutral && event.from === "A" && event.to === "B")
-        return { text: t("logLine.lokiFigment"), voice: "villain" };
+      if (state.pod?.neutral && event.from === "A" && event.to === "B") {
+        const cardId = state.instances[event.instanceId]?.cardId;
+        const villain = cardId === undefined ? undefined : getCard(state, cardId);
+        const side = villain?.type === "villain" ? villain.sides.find((each) => each.side === event.to) : undefined;
+        return {
+          text: t("logLine.lokiFigment", {
+            card: localName(state, cardId as string | undefined, side?.name ?? cardName(state, event.instanceId)),
+          }),
+          voice: "villain",
+        };
+      }
       return {
         text: t(event.hitPointsReset ? "logLine.villainFlips.reset" : "logLine.villainFlips", {
           card: card(event.instanceId),
@@ -1782,7 +1804,11 @@ function describe(
         return option ? optionLabelOf(state, option) : id;
       });
       const named =
-        chosen.length === 0 ? t("logLine.nothing") : chosen.join(chosen.length === 2 ? t("logLine.and") : ", ");
+        chosen.length === 0
+          ? t("logLine.nothing")
+          : artLanguageNow() === "en"
+            ? chosen.join(chosen.length === 2 ? t("logLine.and") : ", ")
+            : listAnd(chosen);
       return { text: say(event.playerId, "logLine.enemyChose", { named }), voice: "scenario" };
     }
     case "firstPlayerChanged":
@@ -1852,7 +1878,10 @@ function describe(
         voice: "player",
       };
     case "cardPutIntoPlayFacedown":
-      return { text: say(event.playerId, "logLine.facedownEngaged", { as: event.as }), voice: "villain" };
+      return {
+        text: say(event.playerId, "logLine.facedownEngaged", { as: t(`logLine.facedownAs.${event.as}`) }),
+        voice: "villain",
+      };
     case "gameEnded":
       return {
         text: outcomeText(event.outcome, card, foe(activeVillain(state).instanceId)),
@@ -1920,7 +1949,7 @@ function describe(
       const blanked = blankedBy(burst, state, event.instanceId);
       const forWhom = blanked.forPlayers
         ? t("logLine.blanked.for", {
-            players: blanked.forPlayers.map((id) => seatOf(state, id, playerName(state, id))).join(t("logLine.and")),
+            players: joinAnd(blanked.forPlayers.map((id) => seatOf(state, id, playerName(state, id)))),
           })
         : "";
       const blankedNote =

@@ -112,7 +112,7 @@ describe("the game log in Spanish", () => {
     );
   });
 
-  test("a status reads as Spanish words where no chip is drawn", () => {
+  test("a status reads as its Spanish status card where no chip is drawn, whatever the character's gender", () => {
     useSpanish();
     const beat = logLine(
       { type: "statusGiven", instanceId: rhino, status: "stunned" } as GameEvent,
@@ -120,9 +120,43 @@ describe("the game log in Spanish", () => {
       viewer,
       POOL_DEPS,
     )!;
-    expect(beat.text.endsWith(" queda")).toBe(true);
+    expect(beat.text.endsWith(" recibe el estado")).toBe(true);
     const plain = plainLogLine({ id: "x", ref: "R1.1", round: 1, text: beat.text, tags: beat.tags!, voice: "player" });
-    expect(plain.text.endsWith(" queda aturdido.")).toBe(true);
+    expect(plain.text.endsWith(" recibe el estado Aturdido.")).toBe(true);
+    const two = plainLogLine({
+      id: "y",
+      ref: "R1.2",
+      round: 1,
+      text: beat.text,
+      tags: [
+        { status: "stunned", spent: false },
+        { status: "confused", spent: false },
+        { status: "tough", spent: false },
+      ],
+      voice: "player",
+    });
+    expect(two.text.endsWith(" recibe el estado Aturdido, Confundido y Duro.")).toBe(true);
+  });
+
+  test("words the review's lines with the guide's terms and lower-case fragments mid-sentence", () => {
+    useSpanish();
+    const facedown = line({
+      type: "cardPutIntoPlayFacedown",
+      instanceId: hero,
+      playerId: viewer,
+      as: "minion",
+    } as GameEvent);
+    expect(facedown).toBe("Un esbirro boca abajo entró en juego, enfrentándose a ti.");
+    const readied = line({
+      type: "readyCardsCostSettled",
+      playerId: viewer,
+      instanceIds: [],
+      paid: false,
+    } as unknown as GameEvent);
+    expect(readied).toMatch(/^No se preparó ninguna carta/);
+    expect(line({ type: "formChanged", playerId: viewer, to: "hero" } as unknown as GameEvent)).toMatch(
+      /^Cambiaste a la identidad de héroe\.$/,
+    );
   });
 
   test("the viewer named in a list is lower case mid-sentence, as English's 'you' is", () => {
