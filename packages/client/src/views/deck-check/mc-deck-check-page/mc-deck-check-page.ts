@@ -5,6 +5,8 @@
  * (shared `@mc/ui` elements are defined by the ui entry) and holds only what crosses them: which tab and filter the
  * scene says is current, and where the open aspect tip's plate goes.
  *
+ * The Showcase preview (`mc-showcase-preview`, #1556) is drawn over the lot while `model.preview` is set.
+ *
  * In: `size`, `tab`, `typeFilter`, `openTip` and the `model`. Out: `mc-deck-check` (`DeckCheckEventDetail`) from the
  * parts, `mc-image-error` and the card hover and Inspect events from the card pictures.
  */
