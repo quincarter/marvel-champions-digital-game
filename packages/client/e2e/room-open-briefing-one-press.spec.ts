@@ -37,12 +37,28 @@ async function lobbyCode(page: Page): Promise<string> {
 
 /** Presses Open the Briefing once, where it is drawn, and expects the Briefing. */
 async function pressOnceForBriefing(page: Page): Promise<void> {
-  const start = await waitFor(
-    async () => (await routeStops(page, "RoomLobby"))?.stops.find((s) => s.key === "start") ?? null,
-    "Open the Briefing, open",
+  // The campaign room's footer, not a plain room's Start: its words are up before the press.
+  await waitFor(
+    async () => ((await visibleTexts(page)).some((t) => t.text.trim() === "Open the Briefing") ? true : null),
+    "Open the Briefing in the footer",
     30000,
   );
-  await settle(page, { quietMs: 300, maxMs: 2000 });
+  // Aim only once the button has stopped moving (seats still arriving redraw the footer, and settle() watches the
+  // canvas, not the Lit footer). No scroll into view: a button past the edge is the bug this spec guards.
+  let last = "";
+  const start = await waitFor(
+    async () => {
+      await settle(page, { quietMs: 300, maxMs: 2000 });
+      const stop = (await routeStops(page, "RoomLobby"))?.stops.find((s) => s.key === "start");
+      if (!stop) return null;
+      const where = JSON.stringify(stop.rect);
+      const still = where === last;
+      last = where;
+      return still ? stop : null;
+    },
+    "Open the Briefing, holding still",
+    30000,
+  );
   await page.mouse.click(start.rect.x + start.rect.width / 2, start.rect.y + start.rect.height / 2);
   await waitFor(
     async () => ((await activeScenes(page)).includes("CampaignBriefing") ? true : null),
@@ -77,6 +93,7 @@ for (const reload of [false, true]) {
         });
         await host.reload();
         await waitForScene(host, "RoomLobby", 60000);
+        expect(await lobbyCode(host)).toBe(code);
       }
       await pressOnceForBriefing(host);
     } finally {
