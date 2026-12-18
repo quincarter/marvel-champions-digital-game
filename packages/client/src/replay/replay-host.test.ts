@@ -1,3 +1,4 @@
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, test, vi } from "vitest";
 import type { Command, LegalActions } from "@mc/engine";
 import { EngineSessionCore } from "../engine/session-core.js";
@@ -129,7 +130,7 @@ describe("ReplayHost", () => {
         return core.snapshot(n, played);
       },
       exportFile: () => core.exportFile(),
-      exportLog: async () => core.exportLog(),
+      exportLog: async (lang) => core.exportLog(lang),
       dispose: () => {},
     });
     await host.open({ kind: "stored", gameId });
@@ -166,6 +167,18 @@ describe("ReplayHost", () => {
     expect(name.endsWith("-log.txt")).toBe(true);
     expect(text.startsWith("Marvel Champions: ")).toBe(true);
     expect(text.split("\n").length).toBeGreaterThan(10);
+  });
+
+  test("words the exported log in the player's language, as the worker is told it (#1560)", async () => {
+    const host = await openedHost();
+    useSpanish();
+    try {
+      const { text } = await host.exportLog();
+      expect(text).toMatch(/Empieza la ronda 1\./);
+      expect(text).not.toMatch(/Round 1 begins/);
+    } finally {
+      useEnglish();
+    }
   });
 
   test("a file's own pack data is never run, and a pack it names must be installed here", async () => {

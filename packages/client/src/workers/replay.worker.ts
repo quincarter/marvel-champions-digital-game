@@ -73,7 +73,7 @@ async function handle(request: ReplayRequest): Promise<void> {
         return;
       }
       case "exportLog":
-        worker.postMessage({ kind: "exportedLog", id: request.id, ...core.exportLog() });
+        worker.postMessage({ kind: "exportedLog", id: request.id, ...(await core.exportLog(request.lang)) });
         return;
     }
   } catch (cause) {

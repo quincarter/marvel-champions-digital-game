@@ -7,6 +7,7 @@ import type { RoomPasswordsMode } from "../live/room-health.js";
 import type { LiveWatchEvent } from "../live/watch-events.js";
 import type { ReplayOpenErrorCode, ReplayOpenSource } from "./replay-core.js";
 import type { ReplayInfo } from "./replay-session.js";
+import type { CardLanguage } from "../art/card-language.js";
 
 export type ReplayRequest =
   | { readonly kind: "open"; readonly id: number; readonly source: ReplayOpenSource }
@@ -36,7 +37,8 @@ export type ReplayRequest =
     }
   | { readonly kind: "snapshot"; readonly id: number; readonly n: number; readonly played: boolean }
   | { readonly kind: "export"; readonly id: number }
-  | { readonly kind: "exportLog"; readonly id: number };
+  /** `lang`: the player's language, which the worker words the log in (#1560). */
+  | { readonly kind: "exportLog"; readonly id: number; readonly lang: CardLanguage };
 
 export type ReplayResponse =
   /** A change in a live game being followed (issue #876); not the answer to any request, so it has no id. */
