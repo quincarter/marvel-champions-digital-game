@@ -1,3 +1,6 @@
+import { artLanguageNow } from "../art/art-source.js";
+import type { ReplayRequest, ReplayResponse } from "./replay-protocol.js";
+import { replayRequestHandler } from "./replay-worker-handler.js";
 import { describe, expect, test, vi } from "vitest";
 import type { Command, LegalActions } from "@mc/engine";
 import { EngineSessionCore } from "../engine/session-core.js";
@@ -129,7 +132,7 @@ describe("ReplayHost", () => {
         return core.snapshot(n, played);
       },
       exportFile: () => core.exportFile(),
-      exportLog: async () => core.exportLog(),
+      exportLog: async (lang) => core.exportLog(lang),
       dispose: () => {},
     });
     await host.open({ kind: "stored", gameId });
@@ -166,6 +169,35 @@ describe("ReplayHost", () => {
     expect(name.endsWith("-log.txt")).toBe(true);
     expect(text.startsWith("Marvel Champions: ")).toBe(true);
     expect(text.split("\n").length).toBeGreaterThan(10);
+  });
+
+  test("the worker backend asks for the log in the player's language, and the worker words it in that one (#1560)", async () => {
+    const { storage, gameId } = await savedGame();
+    const core = new ReplayCore(HERE, storage);
+    await core.open({ kind: "stored", gameId });
+    const posted: ReplayRequest[] = [];
+    let listener: ((event: MessageEvent<ReplayResponse>) => void) | null = null;
+    // The worker's own request handler (`replay-worker-handler.ts`, what `workers/replay.worker.ts` runs), with this
+    // process's language left English, as a worker's own is: only the request says Spanish.
+    const handle = replayRequestHandler(core, (message) =>
+      listener?.({ data: message } as MessageEvent<ReplayResponse>),
+    );
+    const fake = {
+      addEventListener: (type: string, handler: (event: MessageEvent<ReplayResponse>) => void) => {
+        if (type === "message") listener = handler;
+      },
+      postMessage: (request: ReplayRequest) => {
+        posted.push(request);
+        void handle(request);
+      },
+      terminate: () => {},
+    } as unknown as Worker;
+    const backend = new WorkerReplayBackend(() => fake);
+    const { text } = await backend.exportLog("es");
+    expect(posted.at(-1)).toMatchObject({ kind: "exportLog", lang: "es" });
+    expect(text).toMatch(/Empieza la ronda 1\./);
+    expect(text).not.toMatch(/Round 1 begins/);
+    expect(artLanguageNow()).toBe("en");
   });
 
   test("a file's own pack data is never run, and a pack it names must be installed here", async () => {

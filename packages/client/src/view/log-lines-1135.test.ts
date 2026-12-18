@@ -3,6 +3,7 @@
  */
 
 import { activeVillain } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -30,7 +31,9 @@ beforeAll(async () => {
 }, 30_000);
 
 const lines = (events: readonly GameEvent[]): string[] =>
-  appendEvents(emptyLog(), events, state, p1, POOL_DEPS).lines.map((line) => line.text);
+  appendEvents(emptyLog(), events, state, p1, POOL_DEPS)
+    .lines.map(shownLine)
+    .map((line) => line.text);
 
 const attack = (keyword?: "quickstrike"): GameEvent => ({
   type: "triggerEvent",

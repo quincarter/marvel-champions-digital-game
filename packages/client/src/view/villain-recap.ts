@@ -11,7 +11,7 @@ import { cardOf, getCard, getInstance, getPlayer, mainSchemeStateOf, schemesInPl
 import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
-import { activationEnemyName, activationHiddenFace } from "./villain-breakdown.js";
+import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
 import { activeVillainWording } from "./villain-active-change.js";
@@ -366,8 +366,6 @@ function activationEntryOf(
   respond: (beat: WalkthroughBeat) => RecapResponse,
 ): RecapEntry {
   const target = activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId;
-  const enemy = activationEnemyName(activation, after);
-  const against = target === viewer ? "you" : shortSeatName(after, target, viewer);
   // A Drone that has left play since is a player card now, but it was a minion when it acted (#291).
   const hiddenFace = activationHiddenFace(activation);
   const cardType = activation.enemyFacedownAs?.kind ?? cardOf(after, activation.enemyInstanceId)?.type ?? null;
@@ -392,7 +390,7 @@ function activationEntryOf(
   return {
     ...blank(),
     kind: "activation",
-    headline: activation.kind === "attack" ? `${enemy} attacks ${against}` : `${enemy} schemes against ${against}`,
+    headline: activationHeadline(activation, after, viewer, true),
     detail,
     cardInstanceId: activation.enemyInstanceId,
     ...(hiddenFace ? { cardFace: hiddenFace } : {}),

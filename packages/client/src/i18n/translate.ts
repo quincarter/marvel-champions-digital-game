@@ -34,8 +34,27 @@ export function messageFrom(catalog: PartialCatalog, key: MessageKey): string {
   return catalog[key] ?? en[key];
 }
 
+let forcedLanguage: CardLanguage | null = null;
+
+/** The language text is worded in: the app's, or the one `inLanguage` asks for while it runs. */
+export const languageNow = (): CardLanguage => forcedLanguage ?? artLanguageNow();
+
+/**
+ * `word()` worded in `lang` rather than the app's language: for a line kept to be worded later in whichever language
+ * is up then (the game log, issue #1560), which asks a helper that translates for every language it may be shown in.
+ */
+export function inLanguage<T>(lang: CardLanguage, word: () => T): T {
+  const was = forcedLanguage;
+  forcedLanguage = lang;
+  try {
+    return word();
+  } finally {
+    forcedLanguage = was;
+  }
+}
+
 /** The message for `key` in `lang`, else in English. */
-export function message(key: MessageKey, lang: CardLanguage = artLanguageNow()): string {
+export function message(key: MessageKey, lang: CardLanguage = languageNow()): string {
   return messageFrom(CATALOGS[lang], key);
 }
 
@@ -47,7 +66,7 @@ export function fill(text: string, params: Params | undefined): string {
 }
 
 /** `key`'s message in the current language (else English), its `{name}` placeholders filled from `params`. */
-export function t(key: MessageKey, params?: Params, lang: CardLanguage = artLanguageNow()): string {
+export function t(key: MessageKey, params?: Params, lang: CardLanguage = languageNow()): string {
   return fill(message(key, lang), params);
 }
 
@@ -66,12 +85,7 @@ export type PluralBase =
  * (`Intl.PluralRules`) picks for `count`, else its `_other`, else English's. `{count}` is filled from `count`.
  * Other forms a language has (`few`, `many`) are not catalogued yet; they use `_other`.
  */
-export function tPlural(
-  base: PluralBase,
-  count: number,
-  params?: Params,
-  lang: CardLanguage = artLanguageNow(),
-): string {
+export function tPlural(base: PluralBase, count: number, params?: Params, lang: CardLanguage = languageNow()): string {
   return pluralFrom(CATALOGS[lang], lang, base, count, params);
 }
 
@@ -113,7 +127,7 @@ export function placeholdersOf(text: string): string[] {
  * "a, b and c" in the current language. English keeps the app's own form (no serial comma); other languages use
  * `Intl.ListFormat` (Spanish "a, b y c", with "e" before an "i" sound).
  */
-export function listAnd(words: readonly string[], lang: CardLanguage = artLanguageNow()): string {
+export function listAnd(words: readonly string[], lang: CardLanguage = languageNow()): string {
   if (lang === "en") {
     return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
   }

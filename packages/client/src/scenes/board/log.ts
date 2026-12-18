@@ -32,6 +32,7 @@ import type { Rect } from "../../view/layout.js";
 import type { ShortcutId } from "../../view/input-shortcuts.js";
 import type { LogType } from "../../view/log-dock.js";
 import type { LogLine, LogState } from "../../view/log-lines.js";
+import { shownLines } from "../../view/log-words.js";
 import type { FocusRing } from "../focus-route.js";
 
 const HEADER_HEIGHT = 50;
@@ -279,7 +280,12 @@ export class LogPanel {
       this.#closeKey = closeKey;
       element.closeGlyph = closeGlyph;
     }
-    if (!sameLines(element.lines as readonly LogLine[], log.lines)) element.lines = log.lines;
+    // A line is worded as it is read (`view/log-words.ts`): the same lines read in a new language, or with card names
+    // that came in since, are handed over again so the panel words them afresh.
+    // Each line is worded as it is drawn (`shownLine`, cached per line and language), so a new language or card names
+    // that came in since show as changed text here.
+    const lines = shownLines(log);
+    if (!sameLines(element.lines as readonly LogLine[], lines)) element.lines = lines;
   }
 
   /** The panel's DOM, made once per visit of the scene (its region goes with the scene). */

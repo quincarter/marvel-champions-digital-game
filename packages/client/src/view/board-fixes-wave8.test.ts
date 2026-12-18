@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -33,7 +34,7 @@ describe("setup log", () => {
     const game = store.state.game!;
     const me = store.state.perspectiveId!;
     const log = appendEvents(emptyLog(), events, game, me, POOL_DEPS);
-    const texts = log.lines.map((line) => line.text);
+    const texts = log.lines.map(shownLine).map((line) => line.text);
     expect(texts.some((text) => /dealt a facedown encounter card/.test(text))).toBe(false);
     expect(texts.some((text) => /revealed/.test(text))).toBe(true);
   });

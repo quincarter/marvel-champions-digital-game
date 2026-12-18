@@ -22,6 +22,8 @@ import type {
   UpdateListener,
 } from "../engine/host.js";
 import type { Snapshot } from "../engine/session-core.js";
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
 import { currentRoomDevice } from "../platform/room-device.js";
 import { recordWatchedGame, wasSeatedInGame } from "../platform/watch-history.js";
 import type { RoomPasswordsMode } from "../live/room-health.js";
@@ -62,7 +64,8 @@ export interface ReplayBackend {
   open(source: ReplayOpenSource): Promise<ReplayOpened>;
   snapshot(n: number, played: boolean): Promise<Snapshot>;
   exportFile(): Promise<ReplayExport>;
-  exportLog(): Promise<ReplayLogExport>;
+  /** The log worded in `lang`, the player's language. */
+  exportLog(lang: CardLanguage): Promise<ReplayLogExport>;
   dispose(): void;
   /** Follows a live game room (issue #876). Absent on a backend that cannot (it then refuses a watch). */
   watch?(
@@ -116,8 +119,8 @@ export class LocalReplayBackend implements ReplayBackend {
     return this.#core.exportFile();
   }
 
-  async exportLog(): Promise<ReplayLogExport> {
-    return this.#core.exportLog();
+  async exportLog(lang: CardLanguage): Promise<ReplayLogExport> {
+    return this.#core.exportLog(lang);
   }
 
   dispose(): void {}
@@ -231,8 +234,8 @@ export class WorkerReplayBackend implements ReplayBackend {
     return { bytes: response.bytes, name: response.name };
   }
 
-  async exportLog(): Promise<ReplayLogExport> {
-    const response = await this.#request({ kind: "exportLog", id: this.#nextId++ });
+  async exportLog(lang: CardLanguage): Promise<ReplayLogExport> {
+    const response = await this.#request({ kind: "exportLog", id: this.#nextId++, lang });
     if (response.kind !== "exportedLog") throw new Error(`unexpected reply ${response.kind}`);
     return { text: response.text, name: response.name };
   }
@@ -498,7 +501,7 @@ export class ReplayHost implements EngineHost {
   /** The game's whole log as a text file's contents and name. */
   exportLog(): Promise<ReplayLogExport> {
     this.#require();
-    return this.#backend.exportLog();
+    return this.#backend.exportLog(artLanguageNow());
   }
 
   /** Publishes the replay's opening position (the store's `resume` calls this; the id is not read). */

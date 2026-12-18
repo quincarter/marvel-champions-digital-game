@@ -3,7 +3,8 @@
  * Spanish and the table's text has the card's printed name.
  */
 import type { GameState, InstanceId } from "@mc/engine";
-import { artLanguageNow } from "../art/art-source.js";
+import { languageNow } from "../i18n/translate.js";
+import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
 import { cardName as englishCardName } from "./names.js";
 
@@ -16,5 +17,7 @@ export function cardName(state: GameState, id: InstanceId): string {
   const shown = englishCardName(state, id);
   const card = state.instances[id] ? state.cardPool[state.instances[id]!.cardId as string] : undefined;
   if (!card || card.name !== shown) return shown;
-  return localizedFaceOf(card.id as string, artLanguageNow())?.n ?? shown;
+  // Worded for a log line: named when the line is drawn, in the language and with the names of that moment.
+  if (namingCardsAsWords()) return cardWord(card.id as string, shown);
+  return localizedFaceOf(card.id as string, languageNow())?.n ?? shown;
 }

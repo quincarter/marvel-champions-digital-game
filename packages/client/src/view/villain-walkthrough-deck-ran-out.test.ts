@@ -7,6 +7,7 @@
  * size empties it, played on the engine's own commands.
  */
 import { describe, expect, test } from "vitest";
+import { shownLine } from "./log-words.js";
 import { type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
@@ -79,7 +80,7 @@ describe("the encounter card a deck running out deals (#984)", () => {
     const { updates, me } = await deckRunsOut();
     let log = emptyLog();
     for (const u of updates) log = appendEvents(log, u.events, u.state, me, POOL_DEPS);
-    const texts = log.lines.map((line) => line.text);
+    const texts = log.lines.map(shownLine).map((line) => line.text);
     expect(texts).toContain("You are dealt a facedown encounter card because your deck ran out.");
     expect(texts).toContain("You are dealt a facedown encounter card.");
     // Revealed since: the log no longer carries it.

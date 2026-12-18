@@ -10,6 +10,7 @@
  * While it is up, every other scene's input is off (and back on when it closes, once no pad button is held, for the
  * scenes it turned off), the same rule every pop-up follows (`scenes/overlay/silenced-input.ts`).
  */
+import { shownLines } from "../view/log-words.js";
 import { cardLanguage } from "../art/card-language.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
@@ -143,7 +144,7 @@ export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
               seed: state.config?.seed ?? null,
               round: game.round ?? null,
               step: game.step ?? null,
-              lines: session.gameLog.lines,
+              lines: shownLines(session.gameLog),
               config: state.config,
               commands: state.commandTrail.map((entry) => ({ playerId: entry.playerId, command: entry.command })),
               adjusted: state.adjusted,

@@ -1,4 +1,5 @@
 import { ENDINGS_EN } from "./campaign-endings-en.js";
+import { LOG_LINES_EN } from "./log-lines-en.js";
 
 /**
  * The English app text, every key the app translates (issue #390, `translate.ts`). Keys are grouped by screen:
@@ -4767,6 +4768,7 @@ export const en = {
   "inspect.hint.dismiss": "click anywhere to dismiss",
   "inspect.hint.toClose": "to close",
   ...ENDINGS_EN,
+  ...LOG_LINES_EN,
   "dossier.back": "◂ Cover",
   "dossier.title": "Dossier",
   "dossier.after": "After issue #{number}",

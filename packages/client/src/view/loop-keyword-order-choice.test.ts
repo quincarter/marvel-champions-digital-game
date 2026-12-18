@@ -6,6 +6,7 @@
  * II's damage are the only things patched; the choice and its answer are the engine's.
  */
 import { applyCommand, type Command, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import { shownLine } from "./log-words.js";
 import { glossaryEntry } from "@mc/content";
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
@@ -155,7 +156,9 @@ describe("ordering the keywords of minions an 'each time' loop put into play", (
 
     const log = appendEvents(emptyLog(), reversed.events, reversed.state, asked.players[0]!.playerId, POOL_DEPS);
     // Each attack is one line with its final amount; the bookkeeping between them has none.
-    expect(log.lines.filter((line) => line.text.startsWith("Kree Private hit Groot for 1 "))).toHaveLength(2);
-    expect(log.lines.some((line) => /await/i.test(line.text))).toBe(false);
+    expect(
+      log.lines.map(shownLine).filter((line) => line.text.startsWith("Kree Private hit Groot for 1 ")),
+    ).toHaveLength(2);
+    expect(log.lines.map(shownLine).some((line) => /await/i.test(line.text))).toBe(false);
   });
 });
