@@ -5,9 +5,8 @@ import {
   startShowcase,
   type ShowcaseDeps,
   type ShowcasePicture,
-  type ShowcaseReply,
-  type ShowcaseRequest,
 } from "./deck-showcase-client.js";
+import type { ShowcaseReply, ShowcaseRequest } from "./deck-showcase-protocol.js";
 import type { ShowcaseSpec } from "../view/deck-showcase-model.js";
 
 /** A stand-in worker: records what it is sent, answers when the test says, and knows whether it was ended. */

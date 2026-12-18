@@ -7,7 +7,7 @@
  * `failed`, and `art/deck-showcase-client.ts` paints on the main thread instead.
  */
 import { paintShowcase, type ShowcaseContext, type ShowcaseImage } from "../art/deck-showcase-paint.js";
-import { SHOWCASE_JPEG_QUALITY, type ShowcaseReply, type ShowcaseRequest } from "../art/deck-showcase-client.js";
+import { SHOWCASE_JPEG_QUALITY, type ShowcaseReply, type ShowcaseRequest } from "../art/deck-showcase-protocol.js";
 import type { FontSource } from "../art/card-face-protocol.js";
 import { fittedPng } from "../art/showcase-png.js";
 import { showcaseLayout, showcaseUrls } from "../view/deck-showcase-model.js";
