@@ -2563,6 +2563,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "showcase.usageDetail": "Marca las 5 cartas más usadas del mazo y muestra sus partidas y victorias.",
   "showcase.usageNone": "Aún no hay partidas terminadas con este mazo.",
   "showcase.copyFailed": "No se pudo copiar la imagen.",
+  "showcase.retry": "Reintentar",
   "deckCheck.startGame": "Empezar partida ▸",
   "deckCheck.unknown": "Desconocido",
   "deckCheck.yourDeckCount": "Tu mazo · {count}",

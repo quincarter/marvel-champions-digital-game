@@ -13,6 +13,10 @@ const model: ShowcasePreviewModel = {
   marks: 3,
   busy: false,
   busyLabel: "Making picture…",
+  failed: false,
+  failedLabel: "Couldn't make the picture.",
+  retryLabel: "Try again",
+  holding: false,
   usage: { title: "Show usage", detail: "Marks the deck's 5 most used cards.", state: "OFF", on: false },
   buttons: [
     { id: "save", label: "Save" },
@@ -51,6 +55,7 @@ describe("mc-showcase-preview", () => {
       expect(stop(el, key)).not.toBeNull();
     }
     expect(stop(el, "showcase-share")).toBeNull();
+    expect(stop(el, "showcase-retry")).toBeNull();
     expect(el.shadowRoot!.querySelector<McDialog>("mc-dialog")!.heading).toBe("Deck picture");
     el.preview = null;
     await el.updateComplete;
@@ -84,6 +89,26 @@ describe("mc-showcase-preview", () => {
     expect((stop(el, "showcase-save") as HTMLElement & { disabled: boolean }).disabled).toBe(true);
     expect((stop(el, "showcase-usage") as HTMLElement & { unavailable: boolean }).unavailable).toBe(true);
     expect((stop(el, "showcase-close") as HTMLElement & { disabled: boolean }).disabled).toBe(false);
+    el.remove();
+  });
+
+  it("a picture that could not be made says so and offers Try again, held while a Copy is in flight", async () => {
+    const el = await mount({ ...model, src: "", failed: true, status: "Couldn't make the picture.", tone: "error" });
+    expect(el.shadowRoot!.querySelector("img.picture")).toBeNull();
+    // Never "Making picture…" once nothing is being made.
+    expect(el.shadowRoot!.querySelector(".failed .making")!.textContent).toBe("Couldn't make the picture.");
+    expect(el.shadowRoot!.textContent).not.toContain("Making picture…");
+    const retry = stop(el, "showcase-retry") as HTMLElement & { disabled: boolean; label: string };
+    expect(retry.label).toBe("Try again");
+    expect(retry.disabled).toBe(false);
+    expect((stop(el, "showcase-copy") as HTMLElement & { disabled: boolean }).disabled).toBe(true);
+    const fn = heard(el);
+    retry.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(fn.mock.calls.map(([detail]) => detail)).toEqual([{ type: "showcase-preview", action: "retry" }]);
+    el.preview = { ...el.preview!, holding: true };
+    await el.updateComplete;
+    expect(retry.disabled).toBe(true);
+    expect((stop(el, "showcase-usage") as HTMLElement & { unavailable: boolean }).unavailable).toBe(true);
     el.remove();
   });
 

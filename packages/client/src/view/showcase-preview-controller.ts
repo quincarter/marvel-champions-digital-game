@@ -5,7 +5,9 @@
  * dialog, the clipboard, the share sheet) comes in through `ShowcaseControllerDeps`; the scene only draws `state`.
  *
  * - A picture asked for while another is still being made cancels the earlier one (its worker ends).
- * - A picture that can't be made keeps the one on show and the switch as they were, and says it failed.
+ * - A picture that can't be made keeps the one on show and the switch as they were, and says it failed; with none on
+ *   show, Try again makes it again.
+ * - While a Copy makes its PNG, Show usage and Try again wait, so the job it copies from is never cancelled under it.
  * - Anything that finishes after Close, a later request or the end is dropped, and cancelled if it was a picture.
  * - The picture's object URL is revoked when another replaces it, on Close and at the end.
  */
@@ -43,6 +45,11 @@ export interface ShowcaseProgress {
   readonly src: string;
   /** How many cards the picture on show marks as most used. */
   readonly marks: number;
+  /**
+   * A Copy is still making its PNG from the picture on show: Show usage and Try again wait, so the job it copies from is
+   * not cancelled under it.
+   */
+  readonly copying: boolean;
   readonly message?: ShowcaseMessage | undefined;
   readonly tone?: Tone | undefined;
 }
@@ -55,6 +62,7 @@ export const CLOSED_SHOWCASE: ShowcaseProgress = {
   picture: null,
   src: "",
   marks: 0,
+  copying: false,
 };
 
 export type PreviewSaveResult = "saved" | "closed" | "failed";
@@ -114,14 +122,24 @@ export class ShowcasePreviewController {
     if (this.#disposed || !state.open) return;
     if (action === "close") return this.close();
     if (state.busy) return;
-    if (action === "usage") return this.#make(!state.usage);
+    if (action === "usage" || action === "retry") {
+      // Held while a Copy makes its PNG: a new picture would cancel the job it copies from.
+      if (state.copying) return;
+      if (action === "usage") return this.#make(!state.usage);
+      // Try again: only when there is no picture to show, with the switch as it is.
+      if (!state.picture) this.#make(state.usage);
+      return;
+    }
     const picture = state.picture;
     if (!picture) return;
     const said = this.#sayer();
     if (action === "copy") {
+      if (state.copying) return;
+      this.#set({ ...state, copying: true, message: undefined, tone: undefined });
+      const copied = this.#sayer({ copying: false });
       void this.#deps.copy(picture.png()).then(
-        (copied) => (copied ? said("copied", "success") : said("copyFailed", "error")),
-        () => said("copyFailed", "error"),
+        (done) => (done ? copied("copied", "success") : copied("copyFailed", "error")),
+        () => copied("copyFailed", "error"),
       );
       return;
     }
@@ -173,11 +191,11 @@ export class ShowcasePreviewController {
     return !this.#disposed && generation === this.#generation && this.#state.open;
   }
 
-  /** Says a press's result, unless the preview has moved on since. */
-  #sayer(): (message: ShowcaseMessage | undefined, tone?: Tone) => void {
+  /** Says a press's result (with lso), unless the preview has moved on since. */
+  #sayer(also: Partial<ShowcaseProgress> = {}): (message: ShowcaseMessage | undefined, tone?: Tone) => void {
     const generation = this.#generation;
     return (message, tone) => {
-      if (this.#current(generation)) this.#set({ ...this.#state, message, tone });
+      if (this.#current(generation)) this.#set({ ...this.#state, ...also, message, tone });
     };
   }
 
@@ -244,6 +262,8 @@ export function showcaseStateOf(progress: ShowcaseProgress): ShowcaseState {
     usage: progress.usage,
     phone: progress.phone,
     marks: progress.marks,
+    failed: progress.open && !progress.busy && progress.src === "",
+    holding: progress.copying,
     status: progress.message ? t(SHOWCASE_MESSAGES[progress.message]) : "",
     tone: progress.tone ?? "",
   };

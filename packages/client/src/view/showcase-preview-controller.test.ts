@@ -299,6 +299,49 @@ describe("the Showcase preview's run (#1556)", () => {
     expect(controller.state.message).toBeUndefined();
   });
 
+  test("Show usage waits while a Copy makes its PNG, so the copy finishes and says how it went", async () => {
+    let copied!: (done: boolean) => void;
+    const { controller, jobs } = setup({ copy: () => new Promise((resolve) => (copied = resolve)) });
+    controller.open();
+    jobs[0]!.finish();
+    await settle();
+    controller.press("copy");
+    expect(controller.state.copying).toBe(true);
+    // Pressed right after Copy: held, so the job the PNG comes from is not cancelled under it.
+    controller.press("usage");
+    controller.press("copy");
+    await settle();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]!.cancelled).toBe(false);
+    expect(controller.state).toMatchObject({ busy: false, usage: false });
+    copied(false);
+    await settle();
+    expect(controller.state).toMatchObject({ copying: false, message: "copyFailed", tone: "error" });
+    // Once the copy is done the switch works again.
+    controller.press("usage");
+    await settle();
+    expect(jobs).toHaveLength(2);
+  });
+
+  test("a picture that could not be made at all is made again by Try again, with the switch as it is", async () => {
+    const { controller, jobs } = setup();
+    controller.open();
+    jobs[0]!.fail();
+    await settle();
+    expect(controller.state).toMatchObject({ busy: false, src: "", picture: null, message: "failed" });
+    expect(showcaseStateOf(controller.state).failed).toBe(true);
+    controller.press("retry");
+    expect(jobs).toHaveLength(2);
+    expect(jobs[1]).toMatchObject({ usage: null, keepForPng: true });
+    expect(showcaseStateOf(controller.state).failed).toBe(false);
+    jobs[1]!.finish();
+    await settle();
+    expect(controller.state).toMatchObject({ src: "blob:1", message: undefined });
+    // With a picture on show, Try again does nothing.
+    controller.press("retry");
+    expect(jobs).toHaveLength(2);
+  });
+
   test("the page's state is worded for the language on show", async () => {
     const { controller, jobs } = setup();
     controller.open();
@@ -310,6 +353,8 @@ describe("the Showcase preview's run (#1556)", () => {
       open: true,
       src: "blob:1",
       marks: 3,
+      failed: false,
+      holding: false,
       status: "Picture copied to the clipboard.",
       tone: "success",
     });

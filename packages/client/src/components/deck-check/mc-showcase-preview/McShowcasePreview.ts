@@ -42,6 +42,25 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
     this.emit({ type: "showcase-preview", action });
   }
 
+  /** The picture; while there is none, "Making picture…", or what failed and Try again. */
+  #frame(preview: ShowcasePreviewModel) {
+    if (preview.src) {
+      return html`<img class="picture" src=${preview.src} alt=${preview.alt} data-marks=${preview.marks} />`;
+    }
+    if (!preview.failed) return html`<p class="making">${preview.busyLabel}</p>`;
+    return html`<div class="failed">
+      <p class="making">${preview.failedLabel}</p>
+      <mc-button
+        kind="primary"
+        data-stop="showcase-retry"
+        data-key="showcase-retry"
+        .label=${preview.retryLabel}
+        ?disabled=${preview.holding}
+        @mc-press=${() => this.#act("retry")}
+      ></mc-button>
+    </div>`;
+  }
+
   override render() {
     const preview = this.preview;
     if (!preview) return nothing;
@@ -55,13 +74,7 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
       }}
       @mc-dialog-tab=${(event: Event) => event.preventDefault()}
     >
-      <div class="frame" ?data-busy=${preview.busy}>
-        ${
-          preview.src
-            ? html`<img class="picture" src=${preview.src} alt=${preview.alt} data-marks=${preview.marks} />`
-            : html`<p class="making">${preview.busyLabel}</p>`
-        }
-      </div>
+      <div class="frame" ?data-busy=${preview.busy}>${this.#frame(preview)}</div>
       <div slot="footer" class="footer">
         <mc-switch-row
           onpaper
@@ -71,7 +84,7 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
           detail=${preview.usage.detail}
           state=${preview.usage.state}
           ?on=${preview.usage.on}
-          ?unavailable=${preview.busy}
+          ?unavailable=${preview.busy || preview.holding}
           .action=${"usage"}
           @mc-pressed=${(event: Event) => {
             event.stopPropagation();

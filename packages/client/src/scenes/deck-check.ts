@@ -496,6 +496,7 @@ const SHOWCASE_STOPS: readonly string[] = [
   "showcase-save",
   "showcase-copy",
   "showcase-share",
+  "showcase-retry",
   "showcase-close",
 ];
 

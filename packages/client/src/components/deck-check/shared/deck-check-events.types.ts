@@ -5,7 +5,7 @@
 export type DeckCheckTab = "curve" | "cards" | "aspect";
 
 /** What the Showcase preview's controls ask for. */
-export type ShowcasePreviewAction = "save" | "copy" | "share" | "usage" | "close";
+export type ShowcasePreviewAction = "save" | "copy" | "share" | "usage" | "retry" | "close";
 
 export type DeckCheckEventDetail =
   /** Back to where the screen was opened from. */

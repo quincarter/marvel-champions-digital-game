@@ -2523,6 +2523,7 @@ export const en = {
   "showcase.usageDetail": "Marks the deck's 5 most used cards and shows its games and wins.",
   "showcase.usageNone": "No finished games with this deck yet.",
   "showcase.copyFailed": "Couldn't copy the picture.",
+  "showcase.retry": "Try again",
   "deckCheck.unknown": "Unknown",
   "deckCheck.yourDeckCount": "Your deck · {count}",
   "deckCheck.yourDeck": "Your deck",

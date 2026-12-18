@@ -19,6 +19,10 @@ export interface ShowcaseState {
   readonly phone: boolean;
   /** How many cards the picture on show marks as most used. */
   readonly marks: number;
+  /** No picture could be made, and none is being made: Try again remakes it. */
+  readonly failed: boolean;
+  /** A Copy is still making its picture: Show usage and Try again wait. */
+  readonly holding: boolean;
   /** A one-line result, already worded; empty for none. */
   readonly status: string;
   readonly tone: "success" | "error" | "";
@@ -34,6 +38,10 @@ export function showcasePreviewOf(state: ShowcaseState | undefined, deckName: st
     marks: state.marks,
     busy: state.busy,
     busyLabel: t("deckCheck.showcaseBusy"),
+    failed: state.failed,
+    failedLabel: t("deckCheck.showcaseFailed"),
+    retryLabel: t("showcase.retry"),
+    holding: state.holding,
     usage: {
       title: t("showcase.usage"),
       detail: t("showcase.usageDetail"),

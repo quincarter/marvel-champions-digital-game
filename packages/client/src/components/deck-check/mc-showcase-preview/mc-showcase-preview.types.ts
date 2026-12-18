@@ -20,6 +20,12 @@ export interface ShowcasePreviewModel {
   /** The picture is being made: the hand-out buttons and the switch wait. */
   readonly busy: boolean;
   readonly busyLabel: string;
+  /** No picture could be made: the frame says so and offers Try again (`retry`), with the switch as it is. */
+  readonly failed: boolean;
+  readonly failedLabel: string;
+  readonly retryLabel: string;
+  /** A Copy is still making its picture: the switch and Try again wait, so the picture it copies stays. */
+  readonly holding: boolean;
   /** The "Show usage" switch. */
   readonly usage: { readonly title: string; readonly detail: string; readonly state: string; readonly on: boolean };
   readonly buttons: readonly ShowcasePreviewButton[];

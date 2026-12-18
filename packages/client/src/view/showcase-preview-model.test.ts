@@ -8,6 +8,8 @@ const state: ShowcaseState = {
   usage: false,
   phone: false,
   marks: 0,
+  failed: false,
+  holding: false,
   status: "",
   tone: "",
 };
@@ -32,5 +34,15 @@ describe("the Showcase preview's model (#1556)", () => {
     expect(off.alt).toContain("Justice");
     expect(off.src).toBe("blob:picture");
     expect(showcasePreviewOf({ ...state, usage: true, marks: 5 }, "Justice")!.marks).toBe(5);
+  });
+
+  test("a picture that could not be made says so and offers Try again; a Copy in flight holds it", () => {
+    const failed = showcasePreviewOf({ ...state, src: "", failed: true, holding: true }, "Justice")!;
+    expect(failed).toMatchObject({
+      failed: true,
+      failedLabel: "Couldn't make the picture.",
+      retryLabel: "Try again",
+      holding: true,
+    });
   });
 });

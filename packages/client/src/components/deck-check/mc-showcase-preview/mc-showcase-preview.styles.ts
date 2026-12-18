@@ -34,6 +34,18 @@ export const McShowcasePreviewStyles = css`
     color: var(--mc-text-paper);
     font: 600 16px/1.3 var(--mc-font-body);
   }
+  .failed {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    text-align: center;
+  }
+  .failed mc-button {
+    min-width: 180px;
+    height: 48px;
+  }
   .footer {
     display: flex;
     flex-direction: column;
