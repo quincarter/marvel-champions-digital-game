@@ -340,6 +340,13 @@ export interface CampaignDeckContext {
   /** MC10 p. 3: the identity is locked for the whole campaign. */
   readonly identityCardId: string;
   /**
+   * The identities the campaign's other seats play, locked for the campaign like this one. They are the identities the
+   * other players choose at each scenario's setup, so Appendix I's Team-Up replacement (RRG 1.8 p. 50; see
+   * `DeckContext.otherSeatIdentityIds`) holds for the deck between scenarios too, as the campaign rulebooks' "following
+   * the deck customization rules in the Rules Reference" reads (MC10 p. 3). Read together with `otherSeatIdentityIds`.
+   */
+  readonly teammateIdentityIds?: readonly string[];
+  /**
    * One entry per granted **copy** (`CampaignSeat.grants`), so two copies of one title are two entries. Granted
    * cards are legal here and are exempt from minimum and maximum deck size (MC10 p. 3: "Cards added to the deck as
    * part of a campaign do not count toward a player's minimum or maximum deck size").
@@ -1239,7 +1246,12 @@ export function validateDeck(
     // `cardsMatch`, no table option) an identity another player chose may be missing, when the deck holds a Team-Up
     // card naming both this identity and that one in its place. Each Team-Up copy stands in for one missing copy.
     const self: HeroIdentityCard = identity;
-    const otherIdentities = (context?.otherSeatIdentityIds ?? []).flatMap((id) => {
+    // The table's other seats, and in a campaign the run's other heroes (`CampaignDeckContext.teammateIdentityIds`).
+    const otherIds = new Set([
+      ...(context?.otherSeatIdentityIds ?? []),
+      ...(context?.campaign?.teammateIdentityIds ?? []),
+    ]);
+    const otherIdentities = [...otherIds].flatMap((id) => {
       const other = cards.get(id);
       return other?.type === "hero_identity" && other.id !== self.id ? [other] : [];
     });

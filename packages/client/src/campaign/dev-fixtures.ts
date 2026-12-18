@@ -489,6 +489,23 @@ function enteredPlayEventsFor(state: GameState, name: string): readonly GameEven
   ];
 }
 
+/**
+ * Mutant Genesis before scenario 3 (Master Mold), with Rictor recorded as a CAPTIVE ally (MC32 p. 10): the Briefing's
+ * Open starts the game, whose setup offers to shuffle him into a player's deck with his card beside the offer (#1563).
+ */
+export async function seedMutGenCaptiveRun(service: CampaignService): Promise<CampaignRecord> {
+  let record = await seedFreshRun(service, "mut_gen");
+  record = await playIssue(service, record, "win");
+  return playIssueWith(
+    service,
+    record,
+    "win",
+    autoAnswer,
+    (state) => state,
+    (state) => enteredPlayEventsFor(state, "Rictor"),
+  );
+}
+
 const mtsDeck = (hero: string): { readonly identityCardId: CardId; readonly deck: Deck } => {
   const decks = preconDecks(POOL_VERSION);
   const found = decks.find((candidate) => (candidate.id as string).includes(hero));
