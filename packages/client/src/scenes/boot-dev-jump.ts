@@ -1164,6 +1164,16 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=crowded-hero`: Drax stunned, exhausted, with Retaliate, vengeance counters and four upgrades, for the
+  // identity panel's stat badges and HP plate under a full column (`store/dev-crowded-hero-game.ts`).
+  if (screen === "board" && params.get("fixture") === "crowded-hero") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startCrowdedHeroGame } = await import("../store/dev-crowded-hero-game.js");
+      await startCrowdedHeroGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
 
   // `&fixture=sinister-six[&step=defeat|agent13]`: Team Leader's crisis icon and Taunting Presence keep threat on both
   // schemes, so the Thwart button, the villain's panel and the log say which card did it (#1295, #1298).

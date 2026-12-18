@@ -9,7 +9,15 @@
 
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
-import { keptOptionalRows, largestFit } from "../../view/column-budget.js";
+import {
+  EXHAUSTED_CHIP_HEIGHT,
+  TAG_ROW,
+  TUCKED_STRIP_HEIGHT,
+  columnRowsMode,
+  keptOptionalRows,
+  largestFit,
+  tagRowsHeight,
+} from "../../view/column-budget.js";
 import { cardRectInRow } from "../../view/card-hover.js";
 import { footStripLayout, FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js";
@@ -209,9 +217,9 @@ export function drawCharacter(
   const textWidth = Math.max(40, rect.x + rect.width - 8 - left);
   // A short panel (a hero beside a busy villain at 560px) tightens its header gaps and keeps its status tags and the
   // exhausted tag on one small row, so the stat badges under them keep their height; a tall one gives each a full chip.
-  const compact = rect.height < COMPACT_PANEL_HEIGHT;
-  const gap = compact ? 2 : 4;
-  let top = rect.y + (compact ? 5 : 6);
+  const short = rect.height < COMPACT_PANEL_HEIGHT;
+  const gap = short ? 2 : 4;
+  let top = rect.y + (short ? 5 : 6);
 
   const rings = ctx.teamUpRings;
   const seatBadges = (options.playerId && rings?.byPlayer.get(options.playerId)) || [];
@@ -250,27 +258,37 @@ export function drawCharacter(
   }
   if (options.leadChips && options.leadChips.length > 0)
     top = drawLeadChips(scene, options.leadChips, left, top, textWidth, dim);
-  top = drawStatusTags(ctx, left, top, textWidth, panel, dim, compact);
+
   // The seat's lasting effects and Gift count, the Gift count a card reads, and an ability the engine refused with the
   // part of its condition that failed (`view/ability-refusal.ts`): all notes in words.
-  // A seat's hand size, always in the wide panel (Iron Man's grows with his Tech upgrades; the engine's number), the
-  // compact one included: the stat it is read against is the one the table is watching.
-  // The compact panel (a short column, a phone) leaves the hand size to the hand's own "HAND n · SIZE n" header, which
-  // shows it there; the taller panel is the only place it is read.
-  const handNote = panel.handSize && !compact ? [handSizeChipText(panel.handSize)] : [];
+  // A seat's hand size, in the wide panel (Iron Man's grows with his Tech upgrades; the engine's number): the stat it is
+  // read against is the one the table is watching.
+  // A short panel (a phone), or a full one that needs the room, leaves the hand size to the hand's own
+  // "HAND n · SIZE n" header (`columnRowsMode`).
+  const handNoteFor = (drawn: boolean): string[] => (panel.handSize && drawn ? [handSizeChipText(panel.handSize)] : []);
   const refusedLines = controller.refusedAbilityLines(panel.instanceId);
-  const requiredNotes = [...handNote, ...panel.effects, ...(panel.countNote ? [panel.countNote] : []), ...refusedLines];
+  const otherNotes = [...panel.effects, ...(panel.countNote ? [panel.countNote] : []), ...refusedLines];
   const noteHeight = (effect: string): number => Math.max(16, footStripLayout(effect, textWidth).height) + 3;
+  const notesHeight = (notes: readonly string[]): number => notes.reduce((total, note) => total + noteHeight(note), 0);
+  // What is drawn between the notes and the ability line whatever the column's shape: the keyword tags, boost,
+  // counters, damage and threat notes and the Team-Up blurb (estimated, as they are laid out after this decision).
+  const wrapped = (text: string): number =>
+    Math.max(14, Math.min(2, Math.ceil((text.length * 6) / textWidth)) * 11 + 3);
+  const keywordRows = [
+    activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(textWidth)),
+    inactiveKeywordNote(panel.inactiveKeywords),
+  ].filter(Boolean).length;
+  const steadyRowsHeight =
+    keywordRows * (FOOT_STRIP_HEIGHT + 3) +
+    (panel.boostCount > 0 ? 14 : 0) +
+    (panel.counters.length > 0 ? wrapped(counterLine(panel.counters)) : 0) +
+    (panel.damageNote ? wrapped(panel.damageNote) : 0) +
+    (panel.threat > 0 ? noteHeight(threatNote(panel.threat)!) : 0) +
+    (options.playerId && rings?.waiting.has(options.playerId) ? 34 : 0);
+  const baseAbilityLine = controller.abilityLine(panel.instanceId);
+  const abilityHeight = (line: string | null): number =>
+    line ? measuredFootStripHeight(scene, line, textWidth) + 4 : 0;
 
-  // Attachment chips are measured first (a name that does not fit one row wraps and its chip grows, never
-  // "STORM'S CRO…"), and each takes its place in the column only while the stat badges under it keep a readable
-  // size: the badges are what the table is reading, so the chips that would squeeze them ride on the card column's
-  // foot instead (below), where they cost no height.
-  const specs = panel.attachments.slice(0, 4).map((attachment) => {
-    const usable =
-      controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false);
-    return measureAttachmentChip(scene, attachment, usable, textWidth, dim, owedWords(ctx, attachment));
-  });
   const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
   const columnBottom = rect.y + rect.height - 8;
   const blockAt = (from: number, reserved: number): StatBlock =>
@@ -287,51 +305,63 @@ export function drawCharacter(
     return largestFit(columnBottom - from, (room) => (blockAt(from, room).badges[0]?.size ?? floor) >= floor);
   };
 
-  // What is drawn between the notes and the ability line: the keyword tags, the tucked strip, the exhausted badge, boost,
-  // counters, damage and threat notes and the Team-Up blurb (estimated, as they are laid out after this decision).
-  const wrapped = (text: string): number =>
-    Math.max(14, Math.min(2, Math.ceil((text.length * 6) / textWidth)) * 11 + 3);
-  const keywordRows = [
-    activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(textWidth)),
-    inactiveKeywordNote(panel.inactiveKeywords),
-  ].filter(Boolean).length;
+  // A tall panel can still be a full one: a stunned Drax with Retaliate, exhausted, vengeance counters and four
+  // upgrades filled the column with full-size rows and the stat badges and HP plate under them were squeezed past
+  // readable, the plate running out of the panel (#1576). `columnRowsMode` folds the rows small, then drops the hand size
+  // note, until the rows and the least the attachments take (their count row) sit above readable badges.
+  const minChipRows = panel.handSize !== undefined && panel.attachments.length > 0 ? COUNT_ROW_HEIGHT : 0;
+  const rowsMode = columnRowsMode(
+    {
+      fullTags: tagRowsHeight(statusTagCaptionWidths(ctx, panel, false), textWidth, false),
+      compactTags: tagRowsHeight(statusTagCaptionWidths(ctx, panel, true), textWidth, true),
+      handNote: notesHeight(handNoteFor(true)),
+      exhausted: panel.exhausted,
+      tucked: panel.tuckedCount > 0,
+      rest: notesHeight(otherNotes) + steadyRowsHeight + abilityHeight(baseAbilityLine) + minChipRows,
+    },
+    roomFrom(top),
+    short,
+  );
+  const compact = rowsMode.compact;
+
+  top = drawStatusTags(ctx, left, top, textWidth, panel, dim, compact);
+  const handNote = handNoteFor(rowsMode.handNote);
+  const requiredNotes = [...handNote, ...otherNotes];
+
+  // Attachment chips are measured first (a name that does not fit one row wraps and its chip grows, never
+  // "STORM'S CRO…"), and each takes its place in the column only while the stat badges under it keep a readable
+  // size: the badges are what the table is reading, so the chips that would squeeze them ride on the card column's
+  // foot instead (below), where they cost no height.
+  const specs = panel.attachments.slice(0, 4).map((attachment) => {
+    const usable =
+      controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false);
+    return measureAttachmentChip(scene, attachment, usable, textWidth, dim, owedWords(ctx, attachment));
+  });
   // The tucked row is laid out as `drawTuckedRow` does below: up to 70 px (and its gap) when the room left after the
   // notes and tags keeps the stat reserve, else the one-line strip.
   const tuckedRoom =
     rect.y +
     rect.height -
     8 -
-    (top +
-      requiredNotes.reduce((total, effect) => total + noteHeight(effect), 0) +
-      keywordRows * (FOOT_STRIP_HEIGHT + 3)) -
+    (top + notesHeight(requiredNotes) + keywordRows * (FOOT_STRIP_HEIGHT + 3)) -
     TUCKED_STAT_RESERVE;
   const tuckedHeight =
-    panel.tuckedCount === 0 ? 0 : compact || tuckedRoom <= 0 ? 19 : Math.max(19, Math.min(tuckedRoom, 70) + 4);
-  const belowNotesHeight =
-    keywordRows * (FOOT_STRIP_HEIGHT + 3) +
-    tuckedHeight +
-    (panel.exhausted && !compact ? 26 : 0) +
-    (panel.boostCount > 0 ? 14 : 0) +
-    (panel.counters.length > 0 ? wrapped(counterLine(panel.counters)) : 0) +
-    (panel.damageNote ? wrapped(panel.damageNote) : 0) +
-    (panel.threat > 0 ? noteHeight(threatNote(panel.threat)!) : 0) +
-    (options.playerId && rings?.waiting.has(options.playerId) ? 34 : 0);
+    panel.tuckedCount === 0
+      ? 0
+      : compact || tuckedRoom <= 0
+        ? TUCKED_STRIP_HEIGHT
+        : Math.max(TUCKED_STRIP_HEIGHT, Math.min(tuckedRoom, 70) + 4);
+  const belowNotesHeight = steadyRowsHeight + tuckedHeight + (panel.exhausted && !compact ? EXHAUSTED_CHIP_HEIGHT : 0);
 
   // The trait note and the limit's period are the optional words: when the chips, the ability line and the stats
   // cannot all keep their room, they go (the limit suffix first, then the trait notes) before a chip is pushed onto
   // the card picture (#1135, `view/column-budget.ts`).
-  const baseAbilityLine = controller.abilityLine(panel.instanceId);
   const fullAbilityLine = readyAbilityLine(controller, panel.instanceId);
-  const abilityHeight = (line: string | null): number =>
-    line ? measuredFootStripHeight(scene, line, textWidth) + 4 : 0;
   const chipsNeeded = specs.reduce((total, spec) => total + spec.height + 3, 0);
   const traitNotes = panel.traitNotes ?? [];
   const keptOptional = keptOptionalRows(
     roomFrom(top),
-    requiredNotes.reduce((total, effect) => total + noteHeight(effect), 0) +
-      abilityHeight(baseAbilityLine) +
-      chipsNeeded +
-      belowNotesHeight,
+    notesHeight(requiredNotes) + abilityHeight(baseAbilityLine) + chipsNeeded + belowNotesHeight,
     [
       ...traitNotes.map((note, index) => ({ key: `trait${index}`, height: noteHeight(note) })),
       {
@@ -1442,21 +1472,21 @@ function drawStatusTags(
   const exhaustedTag = compact && panel.exhausted;
   const retaliate = retaliateBadge(panel, false);
   if (entries.length === 0 && !exhaustedTag && !retaliate) return y;
-  const height = compact ? 16 : 18;
-  const fontSize = compact ? "11px" : "13px";
-  const pad = compact ? 5 : 6;
+  const size = compact ? TAG_ROW.compact : TAG_ROW.full;
+  const { height, pad } = size;
+  const fontSize = tagFontSize(compact);
   let cursor = x;
   let row = y;
   const place = (width: number): void => {
     if (cursor > x && cursor + width > x + maxWidth) {
       cursor = x;
-      row += height + 4;
+      row += height + size.rowGap;
     }
   };
   for (const { status, count, ghost } of entries) {
     const firstDrawn = scene.children.list.length;
     const caption = scene.add
-      .text(0, 0, `${status.toUpperCase()}${count > 1 ? ` ×${count}` : ""}`, {
+      .text(0, 0, statusTagWords(status, count), {
         ...textStyle(typeRole.barTitle, STATUS_TEXT[status], dim),
         fontSize,
       })
@@ -1478,7 +1508,7 @@ function drawStatusTags(
       if (stamp) stampFade(scene, firstDrawn, tagRect, stamp, "in");
     }
 
-    cursor += width + 5;
+    cursor += width + size.gap;
   }
   if (retaliate) {
     const caption = scene.add
@@ -1493,7 +1523,7 @@ function drawStatusTags(
     tag.lineStyle(2, surface.ink.hex, dim).strokeRect(cursor, row, width, height);
     caption.setPosition(cursor + pad, row + height / 2 + 1);
     scene.children.bringToTop(caption);
-    cursor += width + 5;
+    cursor += width + size.gap;
   }
   if (exhaustedTag) {
     const firstDrawn = scene.children.list.length;
@@ -1511,7 +1541,36 @@ function drawStatusTags(
     if (exhaustMotion?.direction === "exhausting")
       animateAlphaFrom(scene, scene.children.list.slice(firstDrawn), exhaustMotion);
   }
-  return row + height + (compact ? 4 : 5);
+  return row + height + size.after;
+}
+
+/** A status tag's words: "STUNNED", "TOUGH ×2". */
+const statusTagWords = (status: PipStatus, count: number): string =>
+  `${status.toUpperCase()}${count > 1 ? ` ×${count}` : ""}`;
+
+const tagFontSize = (compact: boolean): string => (compact ? "11px" : "13px");
+
+/**
+ * The widths of the words `drawStatusTags` would stamp, measured with the same font and spacing and then let go, so
+ * the column can tell how tall the tag rows are before it draws them.
+ */
+function statusTagCaptionWidths(ctx: BoardDrawContext, panel: CharacterPanel, compact: boolean): number[] {
+  const { scene } = ctx;
+  const retaliate = retaliateBadge(panel, false);
+  const words = [
+    // The live statuses only: a fading ghost is not counted, so the column does not re-lay out twice as it fades.
+    ...panel.statuses.map(({ status, count }) => ({ text: statusTagWords(status, count), spacing: 0 })),
+    ...(retaliate ? [{ text: retaliate.toUpperCase(), spacing: 0 }] : []),
+    ...(compact && panel.exhausted ? [{ text: "EXHAUSTED", spacing: 0.3 }] : []),
+  ];
+  return words.map(({ text, spacing }) => {
+    const caption = scene.add
+      .text(0, 0, text, { ...textStyle(typeRole.barTitle, surface.paper.hex, 1), fontSize: tagFontSize(compact) })
+      .setLetterSpacing(spacing || (compact ? 0.3 : 0.6));
+    const width = caption.width;
+    caption.destroy();
+    return width;
+  });
 }
 
 type FootTone = "ability" | "note" | "damage" | "threat";
