@@ -138,6 +138,23 @@ describe("campaign settings", () => {
     expect(g.last("lobby")!.settings.campaign).toEqual(unknown);
   });
 
+  it("relays a result waiting to be recorded, and drops it once the host sends the summary without it (issue #1568)", async () => {
+    const { withCampaign, lobbySet } = await setup();
+    const { h, g } = await withCampaign();
+    const pending = { ...campaign, toRecord: "win" as const };
+    await lobbySet(h, { settings: { campaign: pending } });
+    expect(g.last("lobby")!.settings.campaign).toEqual(pending);
+    await lobbySet(h, { settings: { campaign } });
+    expect(g.last("lobby")!.settings.campaign).toEqual(campaign);
+  });
+
+  it("refuses a result to record that is neither a win nor a loss", async () => {
+    const { host, lobbySet, seats } = await setup();
+    const h = await host();
+    await lobbySet(h, { settings: { campaign: { ...campaign, toRecord: "draw" } }, seats: seats(2) });
+    expect(h.refusals).toEqual(["bad-message"]);
+  });
+
   it("keeps the campaign when a lobby-set omits it, and null clears it", async () => {
     const { withCampaign, lobbySet } = await setup();
     const { h, g } = await withCampaign();

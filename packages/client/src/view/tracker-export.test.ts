@@ -347,6 +347,11 @@ describe("MC Tracker export rows (#757)", () => {
       "Modular sets": "Bomb Scare; Sci-Fi (house rule)",
       "Modular sets source": "Chosen",
     });
+    // A nemesis set taken as the modular set (#1559) is kept apart from the counted picks, which are then empty.
+    expect(withSets({ modularSetIds: [], nemesisModularSetIds: ["iron_man_nemesis"] })).toMatchObject({
+      "Modular sets": expect.stringMatching(/^[^;]+ \(nemesis, house rule\)$/),
+      "Modular sets source": "Chosen",
+    });
   });
 
   test("set-aside modular sets (The Hood, Mojo) are listed, an explicit pick is Chosen, the Hood default is Recommended", () => {

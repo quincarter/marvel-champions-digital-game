@@ -1,7 +1,7 @@
 /** A campaign room's banner (`mc-lobby-campaign`): the run's name, its next issue and heroes, and the log / stop buttons. */
 import type { LobbyCampaignModel } from "../../components/room-lobby/room-lobby.types.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
-import { campaignCopyTooLarge } from "../../campaign/room-binding.js";
+import { campaignCopyTooLarge, resultToRecord } from "../../campaign/room-binding.js";
 import { t } from "../../i18n/translate.js";
 import { betweenBlockers } from "../../live/campaign-between.js";
 import { campaignSeatNumberOf } from "../../live/campaign-between-room.js";
@@ -40,6 +40,37 @@ function holdingUpLine(ctx: Pick<ModelCtx, "st">, heroes: readonly string[]): st
   return t("room.campaign.holdingUp", { heroes: names.join(", ") });
 }
 
+/**
+ * "Next: <issue>", or, while that issue was already played to the end and its result waits to be folded (issue #1568), the
+ * result and how to record it, on every seat: the played issue is never named as the one to play next.
+ */
+function issueLine(
+  ctx: ModelCtx,
+  campaign: { readonly runId: string; readonly issue?: string | undefined; readonly toRecord?: "win" | "loss" },
+): string | null {
+  if (!campaign.issue) return null;
+  // A guest reads it in the room's summary; the host reads its own device, which knows first and also on a room server
+  // that predates the field (the summary sent there drops it).
+  const own = ctx.st.isHost() ? resultToRecord() : null;
+  const result = ctx.st.isHost()
+    ? own && own.runId === campaign.runId
+      ? own.result
+      : null
+    : (campaign.toRecord ?? null);
+  if (result) {
+    // Only the host can open the Briefing: a guest is told the host records it.
+    const key = ctx.st.isHost()
+      ? result === "win"
+        ? "room.campaign.toRecord.win"
+        : "room.campaign.toRecord.loss"
+      : result === "win"
+        ? "room.campaign.toRecord.guest.win"
+        : "room.campaign.toRecord.guest.loss";
+    return t(key, { issue: campaign.issue });
+  }
+  return t("room.campaign.next", { issue: campaign.issue });
+}
+
 export function campaignBannerModel(ctx: ModelCtx): LobbyCampaignModel | null {
   const campaign = roomCampaignOf(ctx);
   if (!campaign) return null;
@@ -65,11 +96,7 @@ export function campaignBannerModel(ctx: ModelCtx): LobbyCampaignModel | null {
   return {
     heading: t("room.campaign.heading").toUpperCase(),
     name: campaign.name,
-    issue: campaignFinished(campaign)
-      ? t("room.campaign.finished")
-      : campaign.issue
-        ? t("room.campaign.next", { issue: campaign.issue })
-        : null,
+    issue: campaignFinished(campaign) ? t("room.campaign.finished") : issueLine(ctx, campaign),
     heroes: t("room.campaign.heroes", { heroes: campaign.heroes.join(", ") }),
     note: ctx.st.isHost() && campaignCopyTooLarge() ? t("room.campaign.tooLarge") : null,
     holdingUp: holdingUpLine(ctx, campaign.heroes),

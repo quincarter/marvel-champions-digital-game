@@ -26,6 +26,11 @@ export interface SeatsData {
   readonly promptConflicts?: boolean;
   /** Back returns to the Civil War builder (the draft came from it) rather than to Scenario select. */
   readonly backTo?: "civil-war-builder";
+  /**
+   * A deck just built or imported for the active seat (the Tinkerer's Create deck / Import deck, #1558): seated once the
+   * saved decks are read, as a press on it would seat it. The deck builder and Decks hand it back under this name.
+   */
+  readonly focusDeckId?: string;
 }
 
 /** The visit in progress: the scene the page launches overlays from and leaves through, and what it was started with. */

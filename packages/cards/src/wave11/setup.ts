@@ -74,6 +74,11 @@ export interface Wave11ScenarioOptions extends Omit<CoreScenarioOptions, "cardPo
   readonly mainSchemePicks?: readonly string[];
   /** Extra modular sets shuffled in on top, never counted (`EncounterSet.extraModular`). */
   readonly extraModularSetIds?: readonly string[];
+  /**
+   * Counted modular picks `playableScenario` builds itself, outside `modularSetIds` (a nemesis set taken as a modular
+   * set under its house option, #1559): they count toward the scenario's number.
+   */
+  readonly picksBuiltElsewhere?: number;
 }
 
 /**
@@ -390,7 +395,7 @@ export function buildWave11Scenario(record: Scenario, options: Wave11ScenarioOpt
       : villainPlan(expertVillain ? expertVillain.villainCardId : scenario.villainCardId, scenario.villainStages);
   if (options.players.length < 1 || options.players.length > 4) throw new Error("a game has 1-4 players");
 
-  checkModularPickCount(scenario, options.modularSetIds);
+  checkModularPickCount(scenario, options.modularSetIds, options.picksBuiltElsewhere ?? 0);
   const modular = chooseModularSets(scenario, WAVE11_GAME_ENCOUNTER_SETS, {
     ...options,
     playerCount: options.players.length,

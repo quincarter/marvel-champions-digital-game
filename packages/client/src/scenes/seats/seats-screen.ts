@@ -47,6 +47,8 @@ export class SeatsScreen {
   readonly leases = new PackLeases();
   readonly #deps: SeatsScreenDeps;
   readonly #backTo: SeatsData["backTo"] | null;
+  /** The deck to seat in the active seat once the saved decks are read (`SeatsData.focusDeckId`), until then. */
+  #arriving: string | null;
   #leaving = false;
   /** The last full build, which a light refresh patches. */
   build: PageBuild | null = null;
@@ -57,6 +59,7 @@ export class SeatsScreen {
   constructor(deps: SeatsScreenDeps, data: SeatsData) {
     this.#deps = deps;
     this.#backTo = data.backTo ?? null;
+    this.#arriving = data.focusDeckId ?? null;
     const st = deps.store.st;
     st.draft = data.draft;
     st.book.savedDecks = data.seedDecks ?? [];
@@ -72,6 +75,7 @@ export class SeatsScreen {
       focusSearchField: () => void deps.afterDraw().then((drawn) => drawn && deps.host.alive() && deps.focusSearch()),
       focusedKey: () => deps.target.focused,
       size: deps.size,
+      returnTrip: () => ({ draft: deps.store.st.draft, ...(this.#backTo ? { backTo: this.#backTo } : {}) }),
     };
     this.actions = new SeatsActions(deps.host, st, hooks);
   }
@@ -240,6 +244,10 @@ export class SeatsScreen {
     const st = this.#deps.store.st;
     st.book.savedDecks = decks;
     this.#changed();
+    // Back from building or importing the Tinkerer's deck (#1558): it takes this seat, once.
+    const arriving = this.#arriving;
+    this.#arriving = null;
+    if (arriving !== null) this.actions.seatArrived(arriving);
     if (promptConflicts && unresolvedConflictsOf(st.draft, st.book.deckOptions()).length > 0)
       this.actions.openConflictSheet();
   }

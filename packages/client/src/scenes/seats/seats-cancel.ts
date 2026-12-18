@@ -34,6 +34,9 @@ export function cancelSeats(deps: CancelDeps): void {
   if (st.decksKey !== null) {
     st.decksKey = null;
     deps.rebuild();
+  } else if (st.tinkerer !== null) {
+    st.tinkerer = null;
+    deps.rebuild();
   } else if (st.tipAspect !== null) {
     st.tipAspect = null;
     deps.rebuild();

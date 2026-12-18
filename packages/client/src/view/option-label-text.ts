@@ -1,0 +1,129 @@
+/**
+ * An option label in the app language (issue #1560). The card scripts and the engine word every "choose one" option in
+ * English (they are the rules data); this swaps the label for its Spanish at display time, from
+ * `i18n/option-labels-es.ts`: an exact label first, then a run-time template ("Resolve Rhino's boost cards first"),
+ * whose card names are put in Spanish too. Anything without a Spanish entry shows in English, as before.
+ */
+import type { GameState } from "@mc/engine";
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { COUNTER_TYPES_ES } from "../i18n/counter-types-es.js";
+import { OPTION_LABEL_TEMPLATES_ES, OPTION_LABELS_ES } from "../i18n/option-labels-es.js";
+import { localizedNameOf } from "./card-names.js";
+import { localizedFaceOf } from "./card-text.js";
+
+/** A card's Spanish name by its English one, or null when it has none (the English stays). */
+export type CardNameIn = (english: string) => string | null;
+
+interface CompiledTemplate {
+  readonly key: string;
+  readonly pattern: RegExp;
+  readonly names: readonly string[];
+  readonly target: string;
+}
+
+const NUMBER_PLACEHOLDERS: ReadonlySet<string> = new Set(["n", "k", "x"]);
+
+/** The placeholder names in a template, in order: "{card} (under {card2})" → ["card", "card2"]. */
+export const placeholdersOf = (template: string): string[] => [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+
+function compile(template: string, target: string): CompiledTemplate {
+  const names = placeholdersOf(template);
+  const pieces = template.split(/\{\w+\}/).map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  let source = pieces[0]!;
+  names.forEach((name, index) => {
+    source += (NUMBER_PLACEHOLDERS.has(name) ? "(\\d+)" : "(.+?)") + pieces[index + 1]!;
+  });
+  return { key: template, pattern: new RegExp(`^${source}$`, "s"), names, target };
+}
+
+/** Resource words a `{resource…}` placeholder holds ("1 physical, 2 mental"), in Spanish. */
+const RESOURCE_WORDS_ES: Readonly<Record<string, string>> = {
+  physical: "Físico",
+  mental: "Mental",
+  energy: "Energía",
+  wild: "Universal",
+};
+const resourcesEs = (text: string): string =>
+  text.replace(/\b(physical|mental|energy|wild)\b/g, (word) => RESOURCE_WORDS_ES[word] ?? word);
+
+let compiledEs: readonly CompiledTemplate[] | null = null;
+const templatesEs = (): readonly CompiledTemplate[] =>
+  (compiledEs ??= Object.entries(OPTION_LABEL_TEMPLATES_ES).map(([en, es]) => compile(en, es)));
+
+/** The English template `label` was built from, or null: for the catalog's coverage check. */
+export const templateOf = (label: string): string | null =>
+  templatesEs().find(({ pattern }) => pattern.test(label))?.key ?? null;
+
+/** Whether the Spanish catalog has `label`, as an exact label or through a template. */
+export const hasSpanishOptionLabel = (label: string): boolean =>
+  Object.hasOwn(OPTION_LABELS_ES, label) || templateOf(label) !== null;
+
+/**
+ * `label` in `lang`, or the English when that language has no entry for it. `cardNameIn` puts a template's card names
+ * in the language (`cardNameResolverOf`); without one they stay as the engine wrote them.
+ */
+export function localizedOptionLabel(
+  label: string,
+  lang: CardLanguage = artLanguageNow(),
+  cardNameIn?: CardNameIn,
+): string {
+  if (lang !== "es") return label;
+  const exact = OPTION_LABELS_ES[label];
+  if (exact !== undefined) return exact;
+  for (const { pattern, names, target } of templatesEs()) {
+    const match = pattern.exec(label);
+    if (!match) continue;
+    const values = new Map(names.map((name, index) => [name, match[index + 1]!]));
+    // A counter type the Spanish table lacks keeps the whole label English, rather than a Spanish sentence around an
+    // engine id ("Quita 3 contadores de toon").
+    const counter = values.get("counter");
+    if (counter !== undefined && COUNTER_TYPES_ES[counter] === undefined) return label;
+    return target.replace(/\{(\w+)\}/g, (whole, name: string) => {
+      const value = values.get(name);
+      if (value === undefined) return whole;
+      if (name.startsWith("card")) return cardNameIn?.(value) ?? value;
+      if (name === "counter") return COUNTER_TYPES_ES[value]!;
+      return name.startsWith("resource") ? resourcesEs(value) : value;
+    });
+  }
+  return label;
+}
+
+/**
+ * A label the choice sheet shows: its first line is the option, any further lines are notes the client added under it
+ * (`aosOptionLabelOf`). Only the first line is looked up.
+ */
+export function localizedShownLabel(
+  shown: string,
+  lang: CardLanguage = artLanguageNow(),
+  cardNameIn?: CardNameIn,
+): string {
+  const cut = shown.indexOf("\n");
+  if (cut < 0) return localizedOptionLabel(shown, lang, cardNameIn);
+  return `${localizedOptionLabel(shown.slice(0, cut), lang, cardNameIn)}${shown.slice(cut)}`;
+}
+
+/**
+ * Card names in `lang` for the cards of this game, by their English name: the Spanish card-name table where it has the
+ * card, else the Spanish card text's name. A name two cards share takes the first card that has a Spanish one.
+ */
+export function cardNameResolverOf(
+  state: GameState | null | undefined,
+  lang: CardLanguage = artLanguageNow(),
+): CardNameIn {
+  let byName: Map<string, string> | null = null;
+  return (english) => {
+    if (!state || lang === "en") return null;
+    if (!byName) {
+      byName = new Map();
+      for (const card of Object.values(state.cardPool)) {
+        if (byName.has(card.name)) continue;
+        const id = card.id as string;
+        const local = localizedNameOf(id, lang) ?? localizedFaceOf(id, lang)?.n;
+        if (local) byName.set(card.name, local);
+      }
+    }
+    return byName.get(english) ?? null;
+  };
+}

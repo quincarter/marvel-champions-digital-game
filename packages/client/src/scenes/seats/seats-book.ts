@@ -6,7 +6,9 @@
  */
 import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
 import { heroHiddenNow, onlyMyPacks } from "../../progression/my-packs.js";
-import type { AnyCard, Deck } from "@mc/content";
+import type { AnyCard, CoreAspect, Deck } from "@mc/content";
+import { SELECTABLE_ASPECTS, aspectCountFor } from "../../view/deck-builder-model.js";
+import type { RosterFilter } from "../../view/roster-filter.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { packPictureFor, packShipsCardImage } from "../../art/pack-art.js";
@@ -69,6 +71,18 @@ const seatPairCatalog = (): PairCatalog => {
   if (pairCatalog?.key !== key) pairCatalog = { key, catalog: pairCatalogOf(currentCardsById()) };
   return pairCatalog.catalog;
 };
+
+/** The aspects a deck may choose that have cards in the pool now (the 'Pool aspect only with its pack), read once per pool. */
+let tinkererAspectsFor: { readonly key: string; readonly aspects: readonly CoreAspect[] } | null = null;
+export function tinkererAspectsInPool(): readonly CoreAspect[] {
+  const key = currentPoolKey();
+  if (tinkererAspectsFor?.key !== key) {
+    const present = new Set<string>();
+    for (const card of currentPool()) if ("aspect" in card && typeof card.aspect === "string") present.add(card.aspect);
+    tinkererAspectsFor = { key, aspects: SELECTABLE_ASPECTS.filter((aspect) => present.has(aspect)) };
+  }
+  return tinkererAspectsFor.aspects;
+}
 
 export interface SeatsBookInput {
   readonly draft: SetupDraft;
@@ -211,6 +225,7 @@ export class SeatsBook {
     seating: ReadonlyMap<string, SeatOption>,
     rankedFor: string | null,
     from: RandomHeroFrom = appSession().settings.randomHeroFrom,
+    filter: RosterFilter = this.draft.heroFilter,
   ): readonly RandomHeroCandidate[] {
     const ownDeckId = this.draft.seats[this.draft.activeSeatIndex];
     const own = ownDeckId ? deckOptions.find((o) => (o.deck.id as string) === ownDeckId) : undefined;
@@ -221,12 +236,31 @@ export class SeatsBook {
         // `blockedBy` is null for a deck at another seat, which the roster lets the player take out; Random takes no second.
         return seat?.blockedBy ?? (seat?.seated ? "seated" : null);
       },
-      this.draft.heroFilter,
+      filter,
       this.ranking,
       own?.deck.identityCardId as string | undefined,
       rankedFor,
       from,
     );
+  }
+
+  /**
+   * The Tinkerer's candidates (#1558): Random's, with the aspect chip lifted so a hero with no deck in that aspect can still
+   * be rolled; the roll itself then always includes the chip's aspect (`tinkererRoll`'s `required`).
+   */
+  tinkererCandidates(
+    deckOptions: readonly DeckOption[],
+    seating: ReadonlyMap<string, SeatOption>,
+    rankedFor: string | null,
+  ): readonly RandomHeroCandidate[] {
+    const { aspect: _aspect, ...rest } = this.draft.heroFilter;
+    return this.randomCandidates(deckOptions, seating, rankedFor, "tinkerer", rest);
+  }
+
+  /** How many aspects the hero's identity chooses (one, Spider-Woman's two, Adam Warlock's four), from its card data. */
+  aspectCountOf(identityCardId: string): number {
+    const card = currentCardsById().get(identityCardId);
+    return card?.type === "hero_identity" ? aspectCountFor(card) : 1;
   }
 
   /** The pack shelves: by wave or A to Z, one tile per hero, ranked by the search, folded as the player left them. */

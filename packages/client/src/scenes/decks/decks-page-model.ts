@@ -35,9 +35,10 @@ export interface PageBuild {
   readonly offers: readonly CommunityOffer[];
 }
 
-function headerOf(phone: boolean, glyphs: ControlGlyphs): DecksHeaderModel {
+function headerOf(phone: boolean, glyphs: ControlGlyphs, returns: boolean): DecksHeaderModel {
   return {
-    backLabel: t("decks.back"),
+    // Decks opened from another screen (Take your seats' Tinkerer, #1558) goes back there, not to Title.
+    backLabel: t(returns ? "decks.backReturn" : "decks.back"),
     backGlyph: glyphs.glyph("back", ["cancel"], "ink", hit.target),
     title: t("decks.title"),
     poolMeta: phone ? null : t("decks.poolMeta", { count: currentPool().length }),
@@ -80,7 +81,7 @@ export function buildDecksPage(input: PageInput): PageBuild {
       { id: "stats", label: t("decks.tab.stats") },
     ],
     tabsGlyph: wide ? undefined : glyphs.glyph("tab-step", ["zonePrevious", "zoneNext"], "paper", 14),
-    header: headerOf(phone, glyphs),
+    header: headerOf(phone, glyphs, st.data.returnTo !== undefined),
     list: list.model,
     cards: cards.model,
     stats,

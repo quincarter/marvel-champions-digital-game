@@ -13,6 +13,7 @@
 import {
   type AbilityDefinition,
   activeAbilityRefs,
+  cardOf,
   cardsInPlay,
   controllerOf,
   hasKeyword,
@@ -42,6 +43,8 @@ import { cardName } from "./names-shown.js";
 import { playerName } from "./names.js";
 import { threatBlockedClause, type SchemeBlock } from "./threat-block.js";
 import { localizedTraitOf } from "./trait-names.js";
+import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
+import { localizedAbilityName } from "./printed-ability-name.js";
 
 export { cardName };
 
@@ -454,6 +457,7 @@ export function unavailableOptionReasons(
   deps: EngineDeps,
 ): { readonly index: number; readonly label: string; readonly why: string }[] {
   const definition = unavailable.abilityId ? deps.abilities[unavailable.abilityId] : undefined;
+  const names = cardNameResolverOf(state);
   return unavailable.options.map(({ index, label, reason, missing }) => {
     let why: string | null = null;
     // A condition is worded from its own shape; a missing target from what the engine recorded when it barred the
@@ -472,7 +476,8 @@ export function unavailableOptionReasons(
     } else if (reason === "noTarget" && missing) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }
-    return { index, label, why: why ?? t(OPTION_REASON_WORDS[reason]) };
+    // The label is shown in the app language; the card script's English found its option above (#1560).
+    return { index, label: localizedOptionLabel(label, undefined, names), why: why ?? t(OPTION_REASON_WORDS[reason]) };
   });
 }
 
@@ -597,9 +602,14 @@ export function abilityNameOf(state: GameState, instanceId: InstanceId, abilityI
   return printedAbilityLabel(state, instanceId, abilityId) ?? t("refusal.thisAbility");
 }
 
-/** The ability's printed name, or null when the card prints none (the model keeps the absence; display words it). */
+/**
+ * The ability's printed name, or null when the card prints none (the model keeps the absence; display words it). In the
+ * card language where its printed text names it there ("Sentido arácnido", #1560), else as the English card prints it.
+ */
 export function printedAbilityLabel(state: GameState, instanceId: InstanceId, abilityId: AbilityId): string | null {
-  return activeAbilityRefs(state, instanceId).find((ref) => ref.id === abilityId)?.label ?? null;
+  const label = activeAbilityRefs(state, instanceId).find((ref) => ref.id === abilityId)?.label;
+  if (label === undefined) return null;
+  return localizedAbilityName(cardOf(state, instanceId), abilityId, label, artLanguageNow()) ?? label;
 }
 
 /**

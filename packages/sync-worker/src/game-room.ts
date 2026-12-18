@@ -5980,7 +5980,7 @@ export class GameRoomLogic {
       const { campaign: _cleared, ...rest } = next;
       next = rest;
     } else if (patch?.campaign !== undefined) {
-      const { runId, campaignId, name, issue, finished, heroes } = patch.campaign;
+      const { runId, campaignId, name, issue, finished, toRecord, heroes } = patch.campaign;
       next = {
         ...next,
         campaign: {
@@ -5989,6 +5989,7 @@ export class GameRoomLogic {
           name,
           ...(issue !== undefined ? { issue } : {}),
           ...(finished === true ? { finished } : {}),
+          ...(toRecord !== undefined ? { toRecord } : {}),
           heroes: [...heroes],
         },
       };

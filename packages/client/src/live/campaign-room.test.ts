@@ -96,6 +96,16 @@ describe("lobbyCampaignOf", () => {
       expect("issue" in summary).toBe(false);
     }
   });
+  test("carries a result waiting to be recorded for the run's issue, and none for a finished run (issue #1568)", () => {
+    const toRecord = (runId: string) => (runId === "run-1" ? ("win" as const) : null);
+    expect(lobbyCampaignOf(record([1]), { ...names, toRecord }).toRecord).toBe("win");
+    expect("toRecord" in lobbyCampaignOf(record([1]), { ...names, toRecord: () => null })).toBe(false);
+    const done = lobbyCampaignOf(
+      record([1], { status: "won", attempt: null, position: { nextNodeId: null, resolved: {} } }),
+      { ...names, toRecord },
+    );
+    expect("toRecord" in done).toBe(false);
+  });
   test("clips long names", () => {
     const s = lobbyCampaignOf(record([1], { name: "n".repeat(120) }), { ...names, issueName: () => "i".repeat(99) });
     expect(s.name).toHaveLength(80);

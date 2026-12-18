@@ -65,8 +65,8 @@ export type DeckSignatureCards = (typeof DECK_SIGNATURE_CARDS_VALUES)[number];
 /** Which deck list the Decks screen opens on (#755): every list at once (as it has always opened), one of the three, or the one left open last. */
 export const DECK_LIST_ON_OPEN_VALUES = ["all", "precon", "build", "community", "last"] as const;
 export type DeckListOnOpen = (typeof DECK_LIST_ON_OPEN_VALUES)[number];
-/** Which decks Take your seats' Random hero draws from (#1135): any deck the roster shows (the default), preconstructed decks only, or decks that are not preconstructed (built, imported, community), or only the decks the Decks screen's Your decks (Build) list shows (built and imported, no community). */
-export const RANDOM_HERO_FROM_VALUES = ["any", "precon", "built", "build"] as const;
+/** Which decks Take your seats' Random hero draws from (#1135): any deck the roster shows (the default), preconstructed decks only, or decks that are not preconstructed (built, imported, community), or only the decks the Decks screen's Your decks (Build) list shows (built and imported, no community). Tinkerer (#1558) rolls a hero and an aspect combination, deck or not (`view/hero-random.ts` `tinkererRoll`). */
+export const RANDOM_HERO_FROM_VALUES = ["any", "precon", "built", "build", "tinkerer"] as const;
 export type RandomHeroFrom = (typeof RANDOM_HERO_FROM_VALUES)[number];
 
 export interface Settings {
@@ -131,6 +131,18 @@ export interface Settings {
    * played with it on is not the scenario as printed.
    */
   readonly allowExtraModularSets: boolean;
+  /**
+   * Table setup's Random sometimes adds one modular set beyond the scenario's number (with `allowExtraModularSets` on),
+   * and now and then a set that never counts (Longshot), #1559. Defaults off.
+   */
+  readonly randomExtraModularSet: boolean;
+  /** Table setup offers "Random (thematic)", a draw that favours sets sharing something with the scenario (#1559). */
+  readonly thematicRandomModular: boolean;
+  /**
+   * House option (#1559): Random may take the nemesis set of a hero not at the table as a modular set, rarely. RRG v1.8
+   * only plays a nemesis set with its own hero, so this defaults off, and such a game leaves the global stats.
+   */
+  readonly nemesisModularSets: boolean;
   /** How far Undo reaches (`UNDO_PAST_TURN_VALUES`, issue #791). Defaults to off. */
   readonly undoPastTurn: UndoPastTurn;
   /**
@@ -637,6 +649,9 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     deckSignatureCards: "free",
     deckCopyLimits: false,
     allowExtraModularSets: false,
+    randomExtraModularSet: false,
+    thematicRandomModular: false,
+    nemesisModularSets: false,
     undoPastTurn: "off",
     allowManualAdjust: false,
     deckListOnOpen: "all",

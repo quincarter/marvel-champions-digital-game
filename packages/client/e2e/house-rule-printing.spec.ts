@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickText, findText, installPageHelpers, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, findText, installPageHelpers, settle, waitFor } from "./helpers.js";
 import { answerModNotice, communityPackIds, serveCatalog, stageCatalog } from "./pack-catalog-helpers.js";
 import { clickStop, hasStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { hook, quietGuide } from "./wave6-helpers-b.js";
@@ -17,6 +17,7 @@ const stopKeys = async (page: Page): Promise<readonly string[]> =>
   ((await routeStops(page, "DeckBuilder"))?.stops ?? []).map((stop) => stop.key);
 
 interface DeckRow {
+  readonly id: string;
   readonly name: string;
   readonly identityPrinting: string | null;
 }
@@ -83,6 +84,36 @@ test("the deck builder offers the Lost Traits printing and the deck saves it (#1
       return rows.find((row) => row.identityPrinting !== null) ?? null;
     }, "a saved deck that carries the printing");
     expect(saved.identityPrinting).toBe(PRINTING);
+
+    // Deck check lists the identity as the deck plays it: its hero and alter-ego faces name the printing (#1555).
+    await settle(page);
+    await clickStop(page, `deck:${saved.id}`, "Decks");
+    const opened = await waitFor(async () => {
+      const scenes = await activeScenes(page);
+      return scenes.includes("DeckCheck") ? "check" : scenes.includes("DeckActionsSheet") ? "sheet" : null;
+    }, "Deck check, or the deck's options");
+    if (opened === "sheet") {
+      await settle(page);
+      await clickStop(page, "action:check", "DeckActionsSheet");
+    }
+    await waitForScene(page, "DeckCheck");
+    // A narrow screen lists the cards (and the identity's faces) on its Cards tab.
+    await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "Deck check is up");
+    if (await hasStop(page, "tab:cards", "DeckCheck")) await clickStop(page, "tab:cards", "DeckCheck");
+    const faces = await waitFor(async () => {
+      const groups = await page
+        .locator(`#mc-ui [data-scene="DeckCheck"] mc-deck-card-sections`)
+        .first()
+        .evaluate(
+          (el) => (el as unknown as { faces: { tiles: { face: { kind: string; printing?: string } }[] }[] }).faces,
+        )
+        .catch(() => null);
+      return groups && groups.length > 0 ? groups[0]!.tiles.map((tile) => tile.face) : null;
+    }, "the identity's faces");
+    expect(faces.filter((face) => face.kind === "hero" || face.kind === "alterEgo")).toEqual([
+      { kind: "hero", printing: PRINTING },
+      { kind: "alterEgo", printing: PRINTING },
+    ]);
   } finally {
     staged.dispose();
   }

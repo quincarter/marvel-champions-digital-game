@@ -1,9 +1,11 @@
 /**
  * Draws Deck check's Showcase picture (`view/deck-showcase-model.ts`) on a 2D context: the worker's `OffscreenCanvas`
  * (`workers/deck-showcase.worker.ts`), or a page canvas where there is no worker. The scans come in already decoded,
- * by URL; a missing one is drawn as a plate with the card's name.
+ * by URL; a missing one is drawn as a plate with the card's name. The context is scaled by the layout's `scale`, so a
+ * picture too big for a phone's canvas is drawn the same, smaller.
  */
 import type { Box, ShowcaseLayout, ShowcaseSpec } from "../view/deck-showcase-model.js";
+import { cardCornerRadiusOf } from "./card-corners.js";
 import { font } from "../tokens.js";
 
 /** What both an `OffscreenCanvasRenderingContext2D` and a `CanvasRenderingContext2D` give. */
@@ -22,6 +24,7 @@ export type ShowcaseContext = Pick<
   | "drawImage"
   | "save"
   | "restore"
+  | "scale"
   | "beginPath"
   | "roundRect"
   | "rect"
@@ -35,7 +38,7 @@ export type ShowcaseImage = CanvasImageSource & { readonly width: number; readon
 
 /** A rounded rectangle's path; square corners where the canvas has no `roundRect` (Safari before 16). */
 function roundedRect(ctx: ShowcaseContext, x: number, y: number, width: number, height: number, radius: number): void {
-  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, width, height, radius);
+  if (radius > 0 && typeof ctx.roundRect === "function") ctx.roundRect(x, y, width, height, radius);
   else ctx.rect(x, y, width, height);
 }
 
@@ -50,18 +53,25 @@ function fitted(ctx: ShowcaseContext, text: string, maxWidth: number): string {
   return `${cut.trimEnd()}…`;
 }
 
-/** `image` drawn whole inside `box` (a landscape side scheme letterboxed), on a rounded clip. */
-function drawContained(ctx: ShowcaseContext, image: ShowcaseImage, box: Box, radius: number): void {
+/** A card's corner radius as the card corners setting cuts it (`art/card-corners.ts`). */
+const cornerOf = (spec: ShowcaseSpec, width: number, height: number): number =>
+  spec.corners === "rounded" ? cardCornerRadiusOf(width, height) : 0;
+
+/** Where `image` goes drawn whole inside `box`: a scan a little off the cell's shape is letterboxed, never cropped. */
+function containedBox(image: ShowcaseImage, box: Box): Box {
   const scale = Math.min(box.width / image.width, box.height / image.height);
   const width = image.width * scale;
   const height = image.height * scale;
-  const x = box.x + (box.width - width) / 2;
-  const y = box.y + (box.height - height) / 2;
+  return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+}
+
+/** `image` drawn at `at`, cut with the card's corners. */
+function drawCard(ctx: ShowcaseContext, spec: ShowcaseSpec, image: ShowcaseImage, at: Box): void {
   ctx.save();
   ctx.beginPath();
-  roundedRect(ctx, x, y, width, height, radius);
+  roundedRect(ctx, at.x, at.y, at.width, at.height, cornerOf(spec, at.width, at.height));
   ctx.clip();
-  ctx.drawImage(image, x, y, width, height);
+  ctx.drawImage(image, at.x, at.y, at.width, at.height);
   ctx.restore();
 }
 
@@ -88,36 +98,62 @@ function wrapped(ctx: ShowcaseContext, text: string, maxWidth: number, maxLines:
 function drawPlate(ctx: ShowcaseContext, spec: ShowcaseSpec, box: Box, name: string): void {
   ctx.fillStyle = spec.colors.plate;
   ctx.beginPath();
-  roundedRect(ctx, box.x, box.y, box.width, box.height, 8);
+  roundedRect(ctx, box.x, box.y, box.width, box.height, cornerOf(spec, box.width, box.height));
   ctx.fill();
   ctx.fillStyle = spec.colors.plateInk;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = body(16, 700);
-  const lines = wrapped(ctx, name, box.width - 16, 4);
-  const top = box.y + box.height / 2 - ((lines.length - 1) * 20) / 2 - 10;
-  lines.forEach((line, i) => ctx.fillText(line, box.x + box.width / 2, top + i * 20));
-  ctx.font = body(12, 500);
-  ctx.fillText(spec.noScan, box.x + box.width / 2, box.y + box.height - 18);
+  ctx.font = body(44, 700);
+  const lines = wrapped(ctx, name, box.width - 48, 5);
+  const top = box.y + box.height / 2 - ((lines.length - 1) * 54) / 2 - 20;
+  lines.forEach((line, i) => ctx.fillText(line, box.x + box.width / 2, top + i * 54));
+  ctx.font = body(30, 500);
+  ctx.fillText(spec.noScan, box.x + box.width / 2, box.y + box.height - 48);
 }
 
-/** "×3" in a red disc at the card's lower right. */
-function drawCopies(ctx: ShowcaseContext, spec: ShowcaseSpec, box: Box, quantity: number): void {
-  const radius = 20;
-  const cx = box.x + box.width - radius + 4;
-  const cy = box.y + box.height - radius + 4;
-  ctx.fillStyle = spec.colors.accent;
+/** A rounded tag of `text` with its lower `edge` corner at (`x`, `bottom`): "×3" at the left, "★ 14 uses" at the right. */
+function drawTag(
+  ctx: ShowcaseContext,
+  spec: ShowcaseSpec,
+  text: string,
+  x: number,
+  bottom: number,
+  edge: "left" | "right",
+  fill: string,
+  ink: string,
+): void {
+  const height = 64;
+  ctx.font = display(48);
+  const width = ctx.measureText(text).width + 36;
+  const left = edge === "left" ? x : x - width;
+  ctx.fillStyle = fill;
   ctx.strokeStyle = spec.colors.ground;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  roundedRect(ctx, cx - radius, cy - radius, radius * 2, radius * 2, radius);
+  roundedRect(ctx, left, bottom - height, width, height, 14);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = display(24);
-  ctx.fillText(`×${quantity}`, cx, cy + 1);
+  ctx.fillText(text, left + width / 2, bottom - height / 2 + 2);
+}
+
+/** The gold frame round one of the deck's most used cards. */
+function drawUsedFrame(ctx: ShowcaseContext, spec: ShowcaseSpec, at: Box): void {
+  const inset = 6;
+  ctx.strokeStyle = spec.colors.gold;
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  roundedRect(
+    ctx,
+    at.x + inset,
+    at.y + inset,
+    at.width - 2 * inset,
+    at.height - 2 * inset,
+    Math.max(0, cornerOf(spec, at.width, at.height) - inset),
+  );
+  ctx.stroke();
 }
 
 export function paintShowcase(
@@ -126,15 +162,12 @@ export function paintShowcase(
   layout: ShowcaseLayout,
   images: ReadonlyMap<string, ShowcaseImage>,
 ): void {
+  if (layout.scale !== 1) ctx.scale(layout.scale, layout.scale);
   ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = spec.colors.ground;
   ctx.fillRect(0, 0, layout.width, layout.height);
 
-  // The header: the hero face, the deck's name, the hero's name and aspects, the count.
-  const heroImage = spec.heroArt ? images.get(spec.heroArt) : undefined;
-  if (heroImage) drawContained(ctx, heroImage, layout.heroArt, 10);
-  else drawPlate(ctx, spec, layout.heroArt, spec.hero);
-
+  // The header: the deck's name, the count, the hero's name (and its games), the aspects.
   ctx.textAlign = "right";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = spec.colors.muted;
@@ -144,7 +177,7 @@ export function paintShowcase(
 
   ctx.textAlign = "left";
   ctx.fillStyle = spec.colors.paper;
-  const titleRoom = layout.countAt.x - countWidth - 32 - layout.titleAt.x;
+  const titleRoom = layout.countAt.x - countWidth - 48 - layout.titleAt.x;
   const title = spec.title.toUpperCase();
   // A long name is set smaller first, down to two thirds of the size, and only then cut.
   let titleSize = layout.titleAt.size;
@@ -155,29 +188,36 @@ export function paintShowcase(
   }
   ctx.fillText(fitted(ctx, title, titleRoom), layout.titleAt.x, layout.titleAt.y);
 
+  const lineRoom = layout.countAt.x - layout.heroAt.x;
   ctx.fillStyle = spec.colors.muted;
   ctx.font = body(layout.heroAt.size, 700);
-  ctx.fillText(fitted(ctx, spec.hero, layout.width - layout.heroAt.x - 40), layout.heroAt.x, layout.heroAt.y);
+  const hero = fitted(ctx, spec.hero, spec.record ? lineRoom / 2 : lineRoom);
+  ctx.fillText(hero, layout.heroAt.x, layout.heroAt.y);
+  if (spec.record) {
+    const x = layout.heroAt.x + ctx.measureText(hero).width + 40;
+    ctx.fillStyle = spec.colors.gold;
+    ctx.fillText(fitted(ctx, spec.record, layout.countAt.x - x), x, layout.heroAt.y);
+  }
 
   let stampX = layout.stampsAt.x;
-  ctx.font = display(26);
+  ctx.font = display(40);
   ctx.textBaseline = "middle";
   for (const stamp of spec.stamps) {
-    const width = ctx.measureText(stamp.label).width + 32;
+    const width = ctx.measureText(stamp.label).width + 44;
     ctx.fillStyle = stamp.fill;
     ctx.beginPath();
-    roundedRect(ctx, stampX, layout.stampsAt.y, width, layout.stampsAt.height, 6);
+    roundedRect(ctx, stampX, layout.stampsAt.y, width, layout.stampsAt.height, 8);
     ctx.fill();
     ctx.fillStyle = stamp.ink;
-    ctx.fillText(stamp.label, stampX + 16, layout.stampsAt.y + layout.stampsAt.height / 2 + 1);
-    stampX += width + 12;
+    ctx.fillText(stamp.label, stampX + 22, layout.stampsAt.y + layout.stampsAt.height / 2 + 2);
+    stampX += width + 16;
   }
 
   const rule = layout.headerRule;
   ctx.fillStyle = spec.colors.accent;
   ctx.fillRect(rule.x, rule.y, rule.width, rule.height);
 
-  // The groups, by type.
+  // The grid: each group's label over its first card, then its cards.
   spec.groups.forEach((group, g) => {
     const placed = layout.groups[g];
     if (!placed) return;
@@ -185,14 +225,22 @@ export function paintShowcase(
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = spec.colors.paper;
     ctx.font = display(placed.labelAt.size);
-    ctx.fillText(group.label, placed.labelAt.x, placed.labelAt.y);
+    ctx.fillText(fitted(ctx, group.label, placed.labelAt.maxWidth), placed.labelAt.x, placed.labelAt.y);
     group.cards.forEach((card, i) => {
       const box = placed.cells[i];
       if (!box) return;
       const image = card.url ? images.get(card.url) : undefined;
-      if (image) drawContained(ctx, image, box, 8);
+      const at = image ? containedBox(image, box) : box;
+      if (image) drawCard(ctx, spec, image, at);
       else drawPlate(ctx, spec, box, card.name);
-      if (card.quantity > 1) drawCopies(ctx, spec, box, card.quantity);
+      if (card.uses) drawUsedFrame(ctx, spec, at);
+      // On the bottom edge: the copies at the left, over the artist credit; the uses at the right.
+      const bottom = at.y + at.height - 14;
+      if (card.quantity > 1) {
+        drawTag(ctx, spec, `×${card.quantity}`, at.x + 18, bottom, "left", spec.colors.accent, "#ffffff");
+      }
+      if (card.uses)
+        drawTag(ctx, spec, card.uses, at.x + at.width - 18, bottom, "right", spec.colors.gold, spec.colors.ground);
     });
   });
 }
