@@ -53,6 +53,14 @@ describe("globalResultOf", () => {
     expect(globalResultOf({ ...m, config: { ...m.config, houseModularSetIds: [] } }, NAMES, ID)).not.toBeNull();
   });
 
+  test("a game with a nemesis set taken as a modular set (#1559) is not sent", () => {
+    const m = meta();
+    expect(
+      globalResultOf({ ...m, config: { ...m.config, nemesisModularSetIds: ["iron_man_nemesis"] } }, NAMES, ID),
+    ).toBeNull();
+    expect(globalResultOf({ ...m, config: { ...m.config, nemesisModularSetIds: [] } }, NAMES, ID)).not.toBeNull();
+  });
+
   test("an older summary, or none, or no seats is null", () => {
     expect(globalResultOf(meta({}, { version: 4 }), NAMES, ID)).toBeNull();
     expect(globalResultOf(meta({}, null), NAMES, ID)).toBeNull();

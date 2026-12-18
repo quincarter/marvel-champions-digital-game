@@ -25,9 +25,11 @@ import type { DeckOption } from "../../view/deck-list-model.js";
 import { seatableDeckOptionsOf } from "../../view/seatable-decks.js";
 import { corePlayerForSeat } from "../../view/deck-seat.js";
 import { roomSetupActive } from "../../view/room-table-setup.js";
+import { seatedNemesisSetIdsAmong } from "../../view/nemesis-modular-sets.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { civilWarTableSummaryOf, type CivilWarTableSummary } from "../../view/civil-war-table-summary.js";
 import {
+  effectiveModularSetIds,
   houseSetCount,
   modularDealBlockOf,
   modularSetOptionsFor,
@@ -104,6 +106,8 @@ export interface TableModel {
   readonly modularRight: string;
   readonly pickedCount: number;
   readonly randomSets: boolean;
+  /** "Random (thematic)" beside Random (#1559): its setting is on. */
+  readonly thematicRandom: boolean;
   /** The saved combinations' Save and Load (#1383); null where the picker is not shown. */
   readonly combos: ModularCombosInput | null;
   readonly seats: readonly SeatCell[];
@@ -168,6 +172,18 @@ function buildModel(
         allowMore: settings.allowExtraModularSets,
       });
   let dealBlocked = cw ? null : modularDealBlockOf(draft, scenario);
+  // A seated hero's own nemesis set taken as a modular set (#1559): the flow takes it back out, so this only says why
+  // Deal waits in the meantime, in the player's language, rather than the builder's refusal.
+  const seatedNemesis = roomSetupActive()
+    ? []
+    : seatedNemesisSetIdsAmong(
+        effectiveModularSetIds(draft, scenario),
+        seatCellsOf(draft, deckOptions).flatMap((seat) => (seat.identityCardId ? [seat.identityCardId] : [])),
+      );
+  if (dealBlocked === null && seatedNemesis.length > 0)
+    dealBlocked = t("tableSetup.nemesisAtTable", {
+      sets: seatedNemesis.map((id) => POOL_SET_NAMES.get(id) ?? id).join(", "),
+    });
   const allOptionRows = setupOptionRowsOf(draft, POOL_SET_NAMES, undefined, installedSetupHouseRules(), scope);
   const { setChoices, cards: optionRows } = splitOptionRows(allOptionRows);
   const hoodOptions = hasSetAsideModularChoice(scenario) ? hoodModularSetOptionsFor(draft, scenario, cards) : [];
@@ -271,6 +287,7 @@ function buildModel(
     // Extra sets (house rule or Longshot-style) are not the scenario's modular sets, so the footer's count leaves them out.
     pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
+    thematicRandom: settings.thematicRandomModular,
     combos:
       // Offered wherever the picker shows a set or an extra set (Longshot) to choose, even at a count of zero, and for
       // The Hood's own sets.

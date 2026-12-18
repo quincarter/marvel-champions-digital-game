@@ -11,6 +11,7 @@ import "../../../components/seats/mc-seats-notice/mc-seats-notice.js";
 import "../../../components/seats/mc-seats-roster/mc-seats-roster.js";
 import "../../../components/seats/mc-seats-table/mc-seats-table.js";
 import "../../../components/seats/mc-seats-team/mc-seats-team.js";
+import "../../../components/seats/mc-tinkerer-sheet/mc-tinkerer-sheet.js";
 import { McSeatsPageStyles } from "./mc-seats-page.styles.js";
 
 /**
@@ -18,7 +19,7 @@ import { McSeatsPageStyles } from "./mc-seats-page.styles.js";
  * The page: it only composes the sections and holds no state. Header, then the main column (the seats and their Team-Up
  * pairs, the same-name notice, the filters and the hero roster, which takes every remaining pixel and scrolls natively) and,
  * wide, the ink detail column with the two ways on at its foot; narrow, the sticky ink footer takes their place. The Pick a
- * deck sheet covers the page while `model.decks` is set. Layout is CSS: `model.wide` (the scene's form factor, which also
+ * deck sheet covers the page while `model.decks` is set, and the Tinkerer sheet while `model.tinkerer` is (#1558). Layout is CSS: `model.wide` (the scene's form factor, which also
  * words the seats) only picks which of the two arrangements applies.
  *
  * @element mc-seats-page
@@ -99,6 +100,9 @@ export class McSeatsPage extends LitElement {
       ${wide ? html`<mc-seats-detail class="detail" .model=${page.detail}></mc-seats-detail>` : nothing}
       <mc-seats-footer class="footer" ?wide=${wide} .model=${page.footer}></mc-seats-footer>
       ${page.decks ? html`<mc-hero-decks-sheet class="decks" .model=${page.decks}></mc-hero-decks-sheet>` : nothing}
+      ${
+        page.tinkerer ? html`<mc-tinkerer-sheet class="tinkerer" .model=${page.tinkerer}></mc-tinkerer-sheet>` : nothing
+      }
     `;
   }
 }

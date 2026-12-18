@@ -21,12 +21,14 @@ export const McSetupModularsStyles = [
       --chip-height: 30px;
       --chip-size: 13px;
     }
-    .combos {
+    .combos,
+    .randoms {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
     }
-    .combos mc-chip {
+    .combos mc-chip,
+    .randoms mc-chip {
       flex: none;
       min-width: 150px;
       --chip-height: 32px;

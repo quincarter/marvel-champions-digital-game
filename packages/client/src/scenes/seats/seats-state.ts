@@ -7,6 +7,27 @@ import { loadShelfFolds } from "../../view/shelf-folds.js";
 import { SeatsBook } from "./seats-book.js";
 import type { SeatsSearch } from "./seats-search.js";
 
+/**
+ * The Tinkerer sheet (#1558): the hero and aspects it is about, and why it is up.
+ * - `none`: the roll seated nothing because the player has no deck for it (Create deck, Import deck).
+ * - `owned`: the player has a deck for the roll, but the roster's filters hide it or it can't take the seat.
+ * - `arrived`: the deck just built or imported for the seat can't take it.
+ */
+export interface TinkererSheetState {
+  readonly kind: "none" | "owned" | "arrived";
+  readonly identityCardId: string;
+  readonly aspects: readonly CoreAspect[];
+  /** `owned` / `arrived`: the deck the sheet is about, and its name. */
+  readonly deckId?: string;
+  readonly deckName?: string;
+  /** Why that deck can't take the seat, in words; null when it could (only the filters hide it, or it can be unlocked). */
+  readonly reason?: string | null;
+  /** That deck is legal for the table (Use this deck seats it, or opens its unlock); false offers Edit deck instead. */
+  readonly usable?: boolean;
+  /** A Reroll found nothing else the roster allows: the same roll came back. */
+  readonly onlyRoll?: boolean;
+}
+
 export class SeatsState {
   draft!: SetupDraft;
   readonly book = new SeatsBook();
@@ -26,6 +47,8 @@ export class SeatsState {
   tipAspect: CoreAspect | null = null;
   /** The hero whose decks the Pick a deck sheet lists (its group key), while it is open. */
   decksKey: string | null = null;
+  /** What the Tinkerer sheet says (#1558), while it is open. */
+  tinkerer: TinkererSheetState | null = null;
   /** `null` until the player chooses; then remembered across visits (`view/seat-prefs.ts`). */
   recCollapsed: boolean | null = loadRecommendedCollapsed();
   /** The pack shelves folded to their header, remembered across visits (#753). */

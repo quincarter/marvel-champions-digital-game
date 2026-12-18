@@ -9,9 +9,11 @@
 
 import type { HeroIdentityCard } from "@mc/content";
 import {
+  activeAbilityRefs,
   cardOf,
   cardsInPlay,
   currentName,
+  displayNameOf,
   getInstance,
   getPlayer,
   identityFace,
@@ -24,6 +26,9 @@ import {
 import { cardDisplayName, heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { facedownRoleName } from "./facedown-history.js";
 import { faceVisible } from "./visibility.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
+import { localizedAbilityName } from "./printed-ability-name.js";
 
 /**
  * A card's name. A card whose face this table can't see is named for what it is
@@ -91,18 +96,48 @@ export function identityNameOf(state: GameState, id: InstanceId): string | null 
   return form === "hero" ? qualifiedHeroName(card, face.faceName) : face.faceName;
 }
 
+/** A pending choice's option, as the label readers see it. */
+type OptionLike = {
+  readonly label: string;
+  readonly ref: { readonly kind: string; readonly instanceId?: InstanceId; readonly abilityId?: string };
+};
+
 /**
- * What to print for a pending choice's option. The engine labels every card option with `displayNameOf` (`resolve/
- * window.ts`'s `candidateOption`, the target and card pickers): the face or stage up now ("Assault on NORAD", "Improved
- * Thwart Upgrade", "Jennifer Walters"; issue #1135), but without the qualifiers the client adds. A card or ability
+ * What to print for a pending choice's option, in the app language (issue #1560): `englishOptionLabelOf`, with an
+ * engine or card-script label put in Spanish (`option-label-text.ts`) and a printed ability named as the Spanish card
+ * prints it (`printed-ability-name.ts`). A card or ability option labelled with a card's name keeps it (a card is named
+ * by `cardName`'s rules); one the engine words around the card ("Resolve Rhino's boost cards first", "Thwart", "Rhino:
+ * Surge") is translated like any other label, its card names in Spanish where they have one (#1574 review).
+ */
+export function optionLabelOf(state: GameState | null | undefined, option: OptionLike): string {
+  const english = englishOptionLabelOf(state, option);
+  const lang = artLanguageNow();
+  if (lang === "en") return english;
+  const { ref } = option;
+  if (state && ref.instanceId && (ref.kind === "card" || ref.kind === "ability")) {
+    if (ref.kind === "ability" && ref.abilityId) {
+      const printed = activeAbilityRefs(state, ref.instanceId).find((r) => r.id === ref.abilityId)?.label;
+      if (printed !== undefined && printed === english) {
+        return localizedAbilityName(cardOf(state, ref.instanceId), ref.abilityId, printed, lang) ?? english;
+      }
+    }
+    // A name: the identity's or a qualified one the client worded, or the card's own (its face up now included).
+    if (english !== option.label || option.label === cardOf(state, ref.instanceId)?.name) return english;
+    if (option.label === displayNameOf(state, ref.instanceId)) return english;
+  }
+  return localizedOptionLabel(english, lang, cardNameResolverOf(state, lang));
+}
+
+/**
+ * What to print for a pending choice's option, in the engine's English. The engine labels every card option with
+ * `displayNameOf` (`resolve/window.ts`'s `candidateOption`, the target and card pickers): the face or stage up now
+ * ("Assault on NORAD", "Improved Thwart Upgrade", "Jennifer Walters"; issue #1135), but without the qualifiers the
+ * client adds. A card or ability
  * option names the card the way `cardName` does (an identity's qualified face, a shared title's subtitle); a seat is
  * named by `playerOptionLabel`'s own callers; everything else keeps the engine's own label ("Remove 1 threat counter",
- * a branch).
+ * a branch). For a caller that reads the English itself (`aosOptionLabelOf`).
  */
-export function optionLabelOf(
-  state: GameState | null | undefined,
-  option: { readonly label: string; readonly ref: { readonly kind: string; readonly instanceId?: InstanceId } },
-): string {
+export function englishOptionLabelOf(state: GameState | null | undefined, option: OptionLike): string {
   if (!state || (option.ref.kind !== "card" && option.ref.kind !== "ability") || !option.ref.instanceId) {
     return option.label;
   }

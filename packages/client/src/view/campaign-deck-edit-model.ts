@@ -34,10 +34,13 @@ export function campaignDeckContextOf(
 ): CampaignDeckContext {
   const seat = log.seats.find((candidate) => candidate.seatNumber === seatNumber);
   if (!seat) throw new Error(`campaign ${log.campaignId} has no seat ${seatNumber}`);
+  // The run's other heroes, for the Team-Up replacement between scenarios (RRG 1.8 p. 50).
+  const teammates = log.seats.filter((other) => other.seatNumber !== seatNumber).map((other) => other.identityCardId);
   return {
     campaignId: log.campaignId as string,
     campaignSetIds: [...campaign.campaignSetIds, ...(campaign.perSeatSetIds ?? [])],
     identityCardId: seat.identityCardId,
+    ...(teammates.length > 0 ? { teammateIdentityIds: teammates } : {}),
     ...grantFieldsOf(seat.grants),
     removedFromCampaign: log.removedFromCampaign,
     ...(campaign.prohibited?.cardIds ? { prohibitedCardIds: campaign.prohibited.cardIds } : {}),

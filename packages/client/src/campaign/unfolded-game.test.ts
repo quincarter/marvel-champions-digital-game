@@ -8,6 +8,7 @@ import {
   isUnfoldedCampaignGame,
   settledGameIdsOf,
   unfoldedGameOf,
+  unfoldedResultOf,
 } from "./unfolded-game.js";
 
 // Only the fields `unfoldedGameOf` reads; the rest of a record or save never matters to it.
@@ -168,5 +169,22 @@ describe("settledGameIdsOf: what Remove from history may delete (#1159)", () => 
     expect(isUnfoldedCampaignGame(orphan, settled)).toBe(false);
     expect(isUnfoldedCampaignGame(saveOf("held"), settledGameIdsOf([], [saveOf("held")]))).toBe(false);
     expect(isUnfoldedCampaignGame(saveOf("held"), settled)).toBe(true);
+  });
+});
+
+describe("unfoldedResultOf (issue #1568)", () => {
+  it("says a finished, unfolded game is a win or a loss to record", () => {
+    expect(unfoldedResultOf(recordOf(), [saveOf("g1")])).toBe("win");
+    const lost = saveOf("g1", { status: "lost", outcome: { result: "loss" } as SaveMeta["outcome"] });
+    expect(unfoldedResultOf(recordOf(), [lost])).toBe("loss");
+    const conceded = saveOf("g2", { status: "abandoned", outcome: { result: "conceded" } as SaveMeta["outcome"] });
+    expect(unfoldedResultOf(recordOf(), [conceded])).toBe("loss");
+  });
+
+  it("has nothing to record once the game is folded, or while it is still being played", () => {
+    expect(unfoldedResultOf(recordOf({ attempt: null }), [saveOf("g1")])).toBeNull();
+    expect(unfoldedResultOf(recordOf(), [saveOf("g1", { status: "active", outcome: null })])).toBeNull();
+    const folded = recordOf({ history: [{ nodeId: "crossbones", at: 50, gameId: "g1" }] });
+    expect(unfoldedResultOf(folded, [saveOf("g1")])).toBeNull();
   });
 });

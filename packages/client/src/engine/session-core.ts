@@ -341,6 +341,7 @@ const scenarioFor = (config: SessionConfig) => {
     ...(config.setAsideModularSetIds ? { setAsideModularSetIds: config.setAsideModularSetIds } : {}),
     ...(config.extraModularSetIds ? { extraModularSetIds: config.extraModularSetIds } : {}),
     ...(config.houseModularSetIds?.length ? { houseModularSetIds: config.houseModularSetIds } : {}),
+    ...(config.nemesisModularSetIds?.length ? { nemesisModularSetIds: config.nemesisModularSetIds } : {}),
     ...(config.setupOptions ? { setupOptions: config.setupOptions } : {}),
     ...(config.mainSchemeStageIds ? { mainSchemeStageIds: config.mainSchemeStageIds } : {}),
     ...(config.gameMode ? { gameMode: config.gameMode } : {}),
@@ -442,7 +443,12 @@ const usesPackContent = (config: SessionConfig, packs: readonly PackRuntime[]): 
   packs.length > 0 &&
   packsOwningContent(
     config.scenarioId,
-    [...(config.modularSetIds ?? []), ...(config.extraModularSetIds ?? []), ...(config.houseModularSetIds ?? [])],
+    [
+      ...(config.modularSetIds ?? []),
+      ...(config.extraModularSetIds ?? []),
+      ...(config.houseModularSetIds ?? []),
+      ...(config.nemesisModularSetIds ?? []),
+    ],
     packs,
   ).length > 0;
 

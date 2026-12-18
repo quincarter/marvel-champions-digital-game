@@ -6,10 +6,16 @@
  * synchronously once this module is loaded.
  */
 import { activeAttemptGamesOf } from "../campaign/unfolded-game.js";
+import { createResultToRecordReader } from "../campaign/result-to-record.js";
 import { issueTitleIn } from "../campaign/campaign-text.js";
 import { issueStoryFor } from "../campaign/story.js";
 import { onCampaignWritten } from "../campaign/campaign-writes.js";
-import { setCampaignCopyTooLarge, setRoomBoundRunId } from "../campaign/room-binding.js";
+import {
+  resultToRecord,
+  setCampaignCopyTooLarge,
+  setResultToRecord,
+  setRoomBoundRunId,
+} from "../campaign/room-binding.js";
 import { campaignCardsById } from "../content/campaign-pool.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { t } from "../i18n/translate.js";
@@ -199,6 +205,11 @@ const lobbyNames = {
   get choiceLabel(): string {
     return t("briefing.room.issueChosen");
   },
+  // The room's summary carries it too, so every seat's lobby says the result waits to be recorded (issue #1568).
+  toRecord: (runId: string) => {
+    const pending = resultToRecord();
+    return pending && pending.runId === runId ? pending.result : null;
+  },
 };
 
 const reconciler = createLobbyReconciler({
@@ -248,6 +259,9 @@ const resync = createCopyResync({
       finished.add(record.id);
       setRoomBoundRunId(visibleBound(roomState()));
     }
+    // A host back in its room with the copy already current (a reload or app close at Game over, a handed-back room): the
+    // result to record is read here, since nothing is published. Before the reconcile, which a stale result would join.
+    void refreshResultToRecord(record);
     reconciler.reconcile();
   },
   after: (ms, run) => {
@@ -272,9 +286,29 @@ export function publishCampaignCopy(record: CampaignRecord): void {
     finished.add(record.id);
     setRoomBoundRunId(visibleBound(roomState()));
   }
+  // Before the reconcile: a fold clears the played issue's result at once, so the next issue is never sent as won.
+  void refreshResultToRecord(record);
   // The lobby names the run's issue, heroes and mods: keep them current (a fold, a deck edit, a composed issue).
   reconciler.reconcile();
 }
+
+/**
+ * Host only (issue #1568): whether the bound run's issue was already played to the end and waits to be folded (the table left
+ * Game over by Back to title, or the app closed there). The lobby then says so instead of naming that issue as the next one;
+ * Open the Briefing folds it (`scenes/campaign/unfolded-game-route.ts`). Read again with every record the room is sent or
+ * adopts as current, so a fold clears it.
+ */
+const resultReader = createResultToRecordReader({
+  listSaves: () => appSession().store.listSaves(),
+  boundRunId: () => viewOf(roomState()).boundRunId ?? null,
+  current: () => resultToRecord(),
+  set: (next) => {
+    setResultToRecord(next);
+    // The lobby summary names it for the guests too: send the change.
+    reconciler.reconcile();
+  },
+});
+const refreshResultToRecord = (record: CampaignRecord): Promise<void> => resultReader.refresh(record);
 
 // ---- A campaign room changed hands (docs/host-migration.md 2.14) ------------------------------------------------------
 
@@ -537,6 +571,8 @@ function subscribe(): void {
       latest = null;
       finished.clear();
       setCampaignCopyTooLarge(false);
+      // The run's result to record belongs to this binding: a later room for the run reads it again.
+      resultReader.clear();
     }
     // Back from a drop: whatever was lost or kept waiting goes out again, the lobby summary included.
     const now = state.connection === "connected";
@@ -623,6 +659,7 @@ async function hostCampaignRunInner(runId: string): Promise<HostCampaignResult> 
 /** Host only: the room plays no campaign again, with the seats and mods a plain host lobby has. */
 export function clearCampaignRun(): void {
   sender.cancel();
+  resultReader.clear();
   setLobby({
     settings: { campaign: null, mods: [] },
     seats: seatSpecsOf(clampSeatCount(readHostSettings().seats ?? ROOM_SEATS_DEFAULT)),

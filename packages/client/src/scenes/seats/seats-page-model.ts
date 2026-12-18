@@ -22,6 +22,12 @@ import type { SeatsState } from "./seats-state.js";
 import { teamModelOf } from "./seats-team-model.js";
 import { detailModelOf, footerModelOf, pairModelsOf, seatModelsOf, summaryModelOf } from "./seats-table-model.js";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
+import type { DeckOption } from "../../view/deck-list-model.js";
+import { tinkererRoll } from "../../view/hero-random.js";
+import type { SeatOption } from "../../view/seats.js";
+import type { RandomHeroFrom } from "../../settings.js";
+import { tinkererAspectsInPool } from "./seats-book.js";
+import { tinkererSheetOf } from "./seats-tinkerer-model.js";
 
 /** Under this game height the page is short (a phone held sideways): see `SeatsPageModel.short`. */
 export const SHORT_HEIGHT = 480;
@@ -72,6 +78,36 @@ function headerOf(
     title: t("seats.title"),
     step,
     ...(backGlyph ? { backGlyph } : {}),
+  };
+}
+
+/**
+ * Whether Random can seat anyone now, and whether it is only the Random hero setting that leaves it nothing. Under Tinkerer
+ * (#1558) it can whenever some offered hero has a legal aspect combination that fits the aspect chip.
+ */
+function randomStateOf(
+  st: SeatsState,
+  options: readonly DeckOption[],
+  seating: ReadonlyMap<string, SeatOption>,
+  from: RandomHeroFrom,
+): { readonly randomAvailable: boolean; readonly randomSettingEmpty: boolean } {
+  const { book } = st;
+  const rankedFor = st.search.rankedFor;
+  if (from === "tinkerer") {
+    const pool = book.tinkererCandidates(options, seating, rankedFor);
+    const roll = tinkererRoll(
+      pool,
+      (id) => book.aspectCountOf(id),
+      tinkererAspectsInPool(),
+      st.draft.heroFilter.aspect ?? null,
+      () => 0,
+    );
+    return { randomAvailable: roll !== null, randomSettingEmpty: false };
+  }
+  const available = book.randomCandidates(options, seating, rankedFor, from).length > 0;
+  return {
+    randomAvailable: available,
+    randomSettingEmpty: !available && book.randomCandidates(options, seating, rankedFor, "any").length > 0,
   };
 }
 
@@ -138,10 +174,7 @@ export function buildSeatsPage(input: PageInput): PageBuild {
       typed: input.typed,
       tipAspect: st.tipAspect,
       heroArt: book.tileArt.choice,
-      randomAvailable: book.randomCandidates(options, seating, st.search.rankedFor).length > 0,
-      randomSettingEmpty:
-        book.randomCandidates(options, seating, st.search.rankedFor).length === 0 &&
-        book.randomCandidates(options, seating, st.search.rankedFor, "any").length > 0,
+      ...randomStateOf(st, options, seating, settings.randomHeroFrom),
       rankedFor: st.search.rankedFor,
     }),
     roster: { ...roster, ...input.paging },
@@ -151,6 +184,7 @@ export function buildSeatsPage(input: PageInput): PageBuild {
     wide,
     hints: wide ? input.hints() : null,
     team: teamModelOf(seats, st.teamOpen),
+    tinkerer: tinkererSheetOf(st.tinkerer),
     short: height < SHORT_HEIGHT,
     notice: conflicts > 0 ? `${conflictNoticeOf(conflicts)} ▸` : null,
   };

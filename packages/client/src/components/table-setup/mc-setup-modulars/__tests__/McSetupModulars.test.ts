@@ -82,6 +82,27 @@ describe("mc-setup-modulars", () => {
     expect(none.el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-draw"]')).toBeNull();
   });
 
+  it("offers Random (thematic) beside Random only with its setting on (#1559), as a focus stop", async () => {
+    const off = await make(input());
+    expect(off.el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-thematic"]')).toBeNull();
+    const { el, seen } = await make(input({ thematicRandom: true }));
+    const chip = el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-thematic"]')!;
+    expect(chip).not.toBeNull();
+    // Both draws leave the heading's row for one of their own, so a 375 px phone keeps the heading whole.
+    const row = el.shadowRoot!.querySelector(".randoms")!;
+    expect([...row.querySelectorAll("mc-chip")].map((c) => c.getAttribute("data-stop"))).toEqual([
+      "modular:random-draw",
+      "modular:random-thematic",
+    ]);
+    expect(el.shadowRoot!.querySelector("mc-section-heading mc-chip")).toBeNull();
+    expect(off.el.shadowRoot!.querySelector("mc-section-heading mc-chip")).not.toBeNull();
+    expect(off.el.shadowRoot!.querySelector(".randoms")).toBeNull();
+    press(chip);
+    expect(seen).toEqual([{ type: "modular-random-thematic" }]);
+    const noRandom = await make(input({ randomSets: false, thematicRandom: true }));
+    expect(noRandom.el.shadowRoot!.querySelector('mc-chip[data-stop="modular:random-thematic"]')).toBeNull();
+  });
+
   it("the villain's own set has a CARDS chip that raises villain-cards (#1387), wide and on a phone", async () => {
     for (const mode of ["wide", "phone"] as const) {
       const { el, seen } = await make(

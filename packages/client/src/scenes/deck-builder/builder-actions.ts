@@ -12,7 +12,7 @@ import {
   type HeroIdentityCard,
   type StarterDeck,
 } from "@mc/content";
-import { POOL_VERSION, currentPool, currentPoolKey, currentStarterDecks } from "../../content/pool.js";
+import { currentPoolKey, currentStarterDecks } from "../../content/pool.js";
 import {
   addCard,
   aspectCountFor,
@@ -23,7 +23,6 @@ import {
   setAspects,
   setIdentityPrinting,
   setName,
-  startingDeckOf,
 } from "../../view/deck-builder-model.js";
 import { nextDeckListSort } from "../../view/deck-stats.js";
 import { oddsGroupsOf, deckCopiesOf } from "../../view/deck-odds.js";
@@ -49,14 +48,13 @@ import {
 import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
-import { appSession, deckStorage } from "../../session.js";
-import { scopedLoadedPacks } from "../../packs/game-packs.js";
-import { defaultPrintingFor } from "../../view/house-rules.js";
+import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
 import { campaignDeckContextWithGrants, loadOverDraft, undoLoad } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
+import { newBuilderDeck } from "./builder-start.js";
 
 /** How long the mouse rests on an aspect's "i" before its tip opens (issue #911: too eager on fast sweeps). */
 const ASPECT_TIP_HOVER_DELAY_MS = 350;
@@ -298,17 +296,7 @@ export class BuilderActions {
     const { state } = this.#host;
     state.identity = identity;
     state.startFor = null;
-    const fresh = startingDeckOf(
-      identity,
-      starter,
-      currentPool(),
-      `deck-${crypto.randomUUID()}`,
-      POOL_VERSION,
-      new Date().toISOString(),
-    );
-    // "House rules on by default" (issue #1443): a NEW deck starts on that rule's printing of this hero, if it has one.
-    const printing = defaultPrintingFor(identity, appSession().settings.houseRulesDefault, scopedLoadedPacks());
-    state.deck = printing === undefined ? fresh : setIdentityPrinting(fresh, printing as CardId);
+    state.deck = newBuilderDeck(identity, starter);
     state.savedDeck = null;
     this.#host.resetPool();
     this.#host.compose();

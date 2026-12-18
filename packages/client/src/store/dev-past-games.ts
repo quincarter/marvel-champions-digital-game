@@ -7,6 +7,7 @@
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
+import type { Deck } from "@mc/content";
 
 const HOUR = 3_600_000;
 
@@ -97,6 +98,56 @@ export async function seedDemoPastGames(): Promise<void> {
     };
     await storage.create(meta, {} as unknown as StateWithoutPool);
   }
+}
+
+/**
+ * `?screen=deck-check&fixture=usage`: one won game played with the opened precon, every one of its cards played once,
+ * so the Showcase preview's "Show usage" switch has games to show and cards to mark (#1556).
+ */
+export async function seedDeckUsageGame(deck: Deck): Promise<void> {
+  if (deck.source.kind !== "precon") return;
+  const now = Date.now();
+  const plays = Object.fromEntries(deck.cards.map((entry) => [entry.cardId as string, 1]));
+  const config = {
+    scenarioId: "rhino",
+    difficulty: "standard",
+    players: [{ starterDeckId: deck.source.starterDeckId, deck: [], aspects: deck.aspects ?? [] }],
+    seed: 11,
+  } as unknown as SessionConfig;
+  const meta: SaveMeta = {
+    id: "demo-deck-usage",
+    schema: SAVE_SCHEMA,
+    config,
+    createdAt: now - 40 * 60_000,
+    updatedAt: now,
+    status: "won",
+    round: 6,
+    commandCount: 60,
+    outcome: { result: "win", reason: "villainDefeated" } as never,
+    campaignId: null,
+    campaignNodeId: null,
+    playedMs: 40 * 60_000,
+    summary: {
+      lossReason: null,
+      heroesDefeated: 0,
+      winners: [],
+      alliesPlayed: 0,
+      seats: [
+        {
+          identityCardId: deck.identityCardId,
+          aspects: deck.aspects ?? [],
+          deck: deck.cards.map((entry) => entry.cardId),
+          plays,
+          activations: {},
+          entered: {},
+          damage: 14,
+          thwart: 6,
+          defeated: false,
+        },
+      ],
+    } as never,
+  };
+  await new IdbGameStorage().create(meta, {} as unknown as StateWithoutPool);
 }
 
 /**

@@ -432,8 +432,13 @@ function factsOf(meta: SaveMeta, names: StatsNames): GameFacts | null {
     difficulty: meta.config.difficulty,
     tier: winTierOf(meta.config),
     // The game's own version of a custom scenario's pack names its default modulars, never a later one's.
-    modulars:
-      meta.config.modularSetIds ?? (names.forSave?.(meta) ?? names).scenarioModulars?.(meta.config.scenarioId) ?? [],
+    // A nemesis set taken as a modular set (#1559) is one of the game's modular sets, kept apart in the config.
+    modulars: [
+      ...(meta.config.modularSetIds ??
+        (names.forSave?.(meta) ?? names).scenarioModulars?.(meta.config.scenarioId) ??
+        []),
+      ...(meta.config.nemesisModularSetIds ?? []),
+    ],
     summary,
     lossReason: lossReason === "conceded" || lossReason === "competitive" ? "other" : lossReason,
     lossCause: lossCauseOfMeta(meta),

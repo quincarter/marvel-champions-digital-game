@@ -298,7 +298,8 @@ describe("parseSettingsOverrides", () => {
     expect(parseSettingsOverrides('{"playAreaOrder":2}')).toEqual({});
   });
 
-  test("randomHeroFrom: only the four known sources are read (#1135)", () => {
+  test("randomHeroFrom: only the known sources are read (#1135, Tinkerer #1558)", () => {
+    expect(parseSettingsOverrides('{"randomHeroFrom":"tinkerer"}')).toEqual({ randomHeroFrom: "tinkerer" });
     expect(parseSettingsOverrides('{"randomHeroFrom":"any"}')).toEqual({ randomHeroFrom: "any" });
     expect(parseSettingsOverrides('{"randomHeroFrom":"built"}')).toEqual({ randomHeroFrom: "built" });
     expect(parseSettingsOverrides('{"randomHeroFrom":"build"}')).toEqual({ randomHeroFrom: "build" });
