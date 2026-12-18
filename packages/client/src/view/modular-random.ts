@@ -113,6 +113,24 @@ function uncountedExtrasFor(scenario: Scenario, context: ModularPickerContext): 
   ).map((set) => set.id as string);
 }
 
+/** The sets an earlier "Random extra set" draw added that the draft still has. */
+const randomAddedOf = (draft: SetupDraft): ReadonlySet<string> => new Set(draft.randomAddedSetIds ?? []);
+
+/**
+ * The sets beyond the count this draw keeps: all of them, unless it redraws those too ("Random extra set"), when only
+ * the ones the player added by hand stay.
+ */
+function handHouseSetIds(draft: SetupDraft, options: RandomDrawOptions): readonly string[] {
+  const added = randomAddedOf(draft);
+  return houseModularSetIdsOf(draft).filter((id) => !options.extraSet || !added.has(id));
+}
+
+/** The uncounted sets (Longshot) the player added by hand, which a "Random extra set" draw keeps. */
+function handExtraSetIds(draft: SetupDraft, options: RandomDrawOptions): readonly string[] {
+  const added = randomAddedOf(draft);
+  return draft.extraModularSetIds.filter((id) => !options.extraSet || !added.has(id));
+}
+
 /**
  * One Random draw, or null when the scenario offers no Random button or has too few candidates. `random` returns a
  * number in [0, 1), like `Math.random`. With no options set this draws exactly as the plain Random always has.
@@ -129,8 +147,9 @@ export function randomModularDraw(
   if (!offersRandomModularSets(scenario, playerCount)) return null;
   const count = modularPickRangeFor(scenario, playerCount).max;
   // With nothing chosen no tile is held back by the cap, so every disabled tile is one the table may never pick. A set
-  // already added beyond the count stays where it is unless this draw replaces those too, so it is not drawn again.
-  const kept = options.extraSet ? [] : houseModularSetIdsOf(draft);
+  // already added beyond the count stays where it is (unless an earlier Random added it and this draw redraws those),
+  // so it is not drawn again.
+  const kept = handHouseSetIds(draft, options);
   const pool = modularSetOptionsFor(setModularSetIds(draft, []), scenario, cardsById, context)
     .filter((option) => option.kind === "set" && option.disabledReason === null && !kept.includes(option.id))
     .map((option) => option.id);
@@ -172,9 +191,10 @@ export function randomModularDraw(
     const rest = pool.filter((id) => !picks.includes(id));
     house = draw(rest, 1);
   }
-  // A set that never counts, rarer, where it is legal at this scenario.
+  // A set that never counts, rarer, where it is legal at this scenario (and not one the player already added).
   let extras: string[] = [];
-  const uncounted = uncountedExtrasFor(scenario, context);
+  const handExtras = handExtraSetIds(draft, options);
+  const uncounted = uncountedExtrasFor(scenario, context).filter((id) => !handExtras.includes(id));
   if (uncounted.length > 0 && random() < RANDOM_UNCOUNTED_SET_CHANCE)
     extras = [uncounted[indexOf(random, uncounted.length)]!];
   return { picks, house, extras };
@@ -241,7 +261,13 @@ export function withRandomModularSets(
   const drawn = randomModularDraw(draft, scenario, cardsById, random, context, options);
   if (!drawn) return draft;
   let next = setModularSetIds(draft, drawn.picks);
-  if (drawn.house !== null) next = withHouseModularSetIds(next, drawn.house);
-  if (drawn.extras !== null) next = { ...next, extraModularSetIds: drawn.extras };
-  return next;
+  if (drawn.house === null || drawn.extras === null) return next;
+  // "Random extra set" redraws only what it added before: the sets the player chose by hand stay, and what it adds now
+  // is remembered for the next press.
+  next = withHouseModularSetIds(next, [...handHouseSetIds(draft, options), ...drawn.house]);
+  next = { ...next, extraModularSetIds: [...handExtraSetIds(draft, options), ...drawn.extras] };
+  const added = [...drawn.house, ...drawn.extras];
+  if (added.length > 0) return { ...next, randomAddedSetIds: added };
+  const { randomAddedSetIds: _gone, ...rest } = next;
+  return rest;
 }

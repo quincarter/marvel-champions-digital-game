@@ -135,6 +135,12 @@ export interface SetupDraft {
    */
   readonly houseModularSetIds?: readonly string[];
   /**
+   * The sets beyond the count and the uncounted sets that "Random extra set" added (#1559), so the next Random press
+   * redraws only those and keeps the ones the player chose by hand. Read against the draft's current sets: one the
+   * player has since taken out is gone either way. Absent is none.
+   */
+  readonly randomAddedSetIds?: readonly string[];
+  /**
    * Tower Defense's own "Modular Difficulty" (MC21 p. 11, docs/phase7-wave4.md §4 Q4): place the printed
    * recommendation (1/2/3 damage per hero for standard/expert/heroic) on Avengers Tower during setup. Off by
    * default. Meaningless — and never sent (`toSessionConfig`) — for any scenario but Tower Defense, the same way

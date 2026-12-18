@@ -117,6 +117,29 @@ describe("Random extra set", () => {
     expect(offered.has(drawn.extras![0]!)).toBe(true);
   });
 
+  test("keeps the sets the player added by hand and redraws only the ones an earlier Random added", () => {
+    const options = { extraSet: true, allowMore: true } as const;
+    const hand = { ...draftFor("rhino"), houseModularSetIds: ["under_attack"], extraModularSetIds: ["longshot"] };
+    // Every chance comes up: Random adds one set beyond the count and one uncounted set, beside the player's own.
+    const first = withRandomModularSets(hand, rhino, CARDS_BY_ID, always(0), {}, options);
+    const randomHouse = first.houseModularSetIds!.filter((id) => id !== "under_attack");
+    const randomExtras = first.extraModularSetIds.filter((id) => id !== "longshot");
+    expect(first.houseModularSetIds).toContain("under_attack");
+    expect(first.extraModularSetIds).toContain("longshot");
+    expect(randomHouse).toHaveLength(1);
+    expect(randomExtras).toHaveLength(1);
+    expect(first.modularSetIds).not.toContain("under_attack");
+    // No chance comes up: Random's own sets go, the player's stay.
+    const second = withRandomModularSets(first, rhino, CARDS_BY_ID, always(0.999), {}, options);
+    expect(second.houseModularSetIds).toEqual(["under_attack"]);
+    expect(second.extraModularSetIds).toEqual(["longshot"]);
+    expect(second.randomAddedSetIds).toBeUndefined();
+    // With the option off, Random leaves every set beyond the count and every uncounted set alone.
+    const plain = withRandomModularSets(first, rhino, CARDS_BY_ID, always(0.999));
+    expect(plain.houseModularSetIds).toEqual(first.houseModularSetIds);
+    expect(plain.extraModularSetIds).toEqual(first.extraModularSetIds);
+  });
+
   test("the draft a drawn extra set makes deals", () => {
     const drawn = withRandomModularSets(
       draftFor("rhino"),
