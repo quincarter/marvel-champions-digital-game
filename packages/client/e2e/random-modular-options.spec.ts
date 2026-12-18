@@ -48,17 +48,54 @@ async function pressPinned(page: Page, stop: string, value: number): Promise<voi
   });
 }
 
-test("Random (thematic) shows only with its setting on, and draws a full pick", async ({ page }) => {
-  test.setTimeout(90_000);
+/** The picks the hook says a draw would bring with every roll at `value`. */
+const expectedDraw = (page: Page, thematic: boolean, value: number) =>
+  page.evaluate(
+    ([t, v]) =>
+      (
+        window as unknown as { __mcTableSetupDebug: { randomDraw(t: boolean, v: number): string[] | null } }
+      ).__mcTableSetupDebug.randomDraw(t as boolean, v as number),
+    [thematic, value] as const,
+  );
+
+test("Random (thematic) shows only with its setting on, and draws with the thematic weights", async ({ page }) => {
+  test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await open(page, { thematicRandomModular: true });
   expect(await stopKeys(page)).toContain("modular:random-thematic");
-  const before = (await hook<string[]>(page, HOOK, "picks"))!;
-  await pressHookStop(page, HOOK, "modular:random-thematic");
-  await settle(page);
-  const after = (await hook<string[]>(page, HOOK, "picks"))!;
-  expect(after).toHaveLength(before.length);
+  // A roll where the weighted draw and the even one part ways: the thematic button must bring the weighted picks.
+  let value: number | null = null;
+  for (let step = 1; step < 20 && value === null; step += 1) {
+    const v = step / 20;
+    const [weighted, even] = [await expectedDraw(page, true, v), await expectedDraw(page, false, v)];
+    if (JSON.stringify(weighted) !== JSON.stringify(even)) value = v;
+  }
+  expect(value).not.toBeNull();
+  const weighted = await expectedDraw(page, true, value!);
+  await pressPinned(page, "modular:random-thematic", value!);
+  expect(await hook<string[]>(page, HOOK, "picks")).toEqual(weighted);
+  // And the plain button, on the same roll, the even draw.
+  const even = await expectedDraw(page, false, value!);
+  await pressPinned(page, "modular:random-draw", value!);
+  expect(await hook<string[]>(page, HOOK, "picks")).toEqual(even);
   expect(errors).toEqual([]);
+});
+
+test("on a 375 px phone both Random chips fit, and the heading is not cut short", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, { thematicRandomModular: true });
+  const fit = await page.evaluate(() => {
+    const section = document.querySelector("mc-setup-modulars")!.shadowRoot!;
+    const title = section.querySelector("mc-section-heading")!.shadowRoot!.querySelector(".title") as HTMLElement;
+    const chips = [...section.querySelectorAll(".randoms mc-chip")].map((chip) => chip.getBoundingClientRect());
+    return {
+      titleWhole: title.scrollWidth <= title.clientWidth,
+      chips: chips.length,
+      inside: chips.every((r) => r.left >= 0 && r.right <= window.innerWidth),
+    };
+  });
+  expect(fit).toEqual({ titleWhole: true, chips: 2, inside: true });
 });
 
 test("without its setting there is no thematic button", async ({ page }) => {

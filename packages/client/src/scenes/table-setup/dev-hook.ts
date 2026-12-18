@@ -4,7 +4,10 @@
  * where the first player token rests and is drawn.
  */
 import type { Rect } from "../../view/layout.js";
+import { currentCardsById } from "../../content/pool.js";
+import { progressionScope } from "../../progression/progression-scope.js";
 import { effectiveModularSetIds } from "../../view/modular-sets.js";
+import { randomModularSetIds } from "../../view/modular-random.js";
 import type { TableModel } from "./model.js";
 
 export interface DevHookInput {
@@ -36,6 +39,18 @@ export function installDevHook(input: DevHookInput): void {
         house: o.house === true,
       })),
     dealBlocked: () => m.dealBlocked,
+    /** The picks Random (or Random (thematic), #1559) would draw now with every roll at `value`. */
+    randomDraw: (thematic: boolean, value: number) =>
+      randomModularSetIds(
+        m.draft,
+        m.scenario,
+        currentCardsById(),
+        () => value,
+        { scope: progressionScope() },
+        {
+          thematic,
+        },
+      ) ?? null,
     picks: () => [...effectiveModularSetIds(m.draft, m.scenario)],
     difficulty: () => m.draft.difficulty,
     firstPlayer: () => m.seats.find((s) => s.selected)?.index ?? null,
