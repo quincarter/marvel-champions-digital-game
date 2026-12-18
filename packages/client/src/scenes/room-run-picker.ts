@@ -47,8 +47,9 @@ async function resultsToRecord(summaries: readonly CampaignSummary[]): Promise<M
     .catch(() => null);
   if (!saves) return found;
   for (const summary of withAttempt) {
+    // The store's own read: the service's \`load\` also makes the run the open one (its packs), which a list must never do.
     const record = await campaignService()
-      .load(summary.id)
+      .storage.load(summary.id)
       .catch(() => null);
     const result = record ? unfoldedResultOf(record, saves) : null;
     if (result) found.set(summary.id, result);
@@ -98,7 +99,12 @@ export class RoomRunPickerOverlay extends OverlayScene<"mc-room-run-picker"> {
   async #read(): Promise<void> {
     try {
       const summaries = await campaignService().storage.list();
-      this.#runs = runPickRows(summaries, heroName, undefined, await resultsToRecord(summaries));
+      this.#runs = runPickRows(summaries, heroName);
+      if (this.sys.isActive()) this.#draw();
+      // The rows are up; a run whose result waits to be recorded says so once its record is read.
+      const toRecord = await resultsToRecord(summaries);
+      if (toRecord.size === 0) return;
+      this.#runs = runPickRows(summaries, heroName, undefined, toRecord);
     } catch {
       this.#runs = "error";
     }
