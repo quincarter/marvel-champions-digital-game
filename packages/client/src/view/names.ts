@@ -13,6 +13,7 @@ import {
   cardOf,
   cardsInPlay,
   currentName,
+  displayNameOf,
   getInstance,
   getPlayer,
   identityFace,
@@ -104,19 +105,26 @@ type OptionLike = {
 /**
  * What to print for a pending choice's option, in the app language (issue #1560): `englishOptionLabelOf`, with an
  * engine or card-script label put in Spanish (`option-label-text.ts`) and a printed ability named as the Spanish card
- * prints it (`printed-ability-name.ts`). A card option keeps its name: a card is named by `cardName`'s rules.
+ * prints it (`printed-ability-name.ts`). A card or ability option labelled with a card's name keeps it (a card is named
+ * by `cardName`'s rules); one the engine words around the card ("Resolve Rhino's boost cards first", "Thwart", "Rhino:
+ * Surge") is translated like any other label, its card names in Spanish where they have one (#1574 review).
  */
 export function optionLabelOf(state: GameState | null | undefined, option: OptionLike): string {
   const english = englishOptionLabelOf(state, option);
   const lang = artLanguageNow();
   if (lang === "en") return english;
   const { ref } = option;
-  if (ref.kind === "ability" && state && ref.instanceId && ref.abilityId) {
-    const printed = activeAbilityRefs(state, ref.instanceId).find((r) => r.id === ref.abilityId)?.label;
-    if (printed === undefined || printed !== english) return english;
-    return localizedAbilityName(cardOf(state, ref.instanceId), ref.abilityId, printed, lang) ?? english;
+  if (state && ref.instanceId && (ref.kind === "card" || ref.kind === "ability")) {
+    if (ref.kind === "ability" && ref.abilityId) {
+      const printed = activeAbilityRefs(state, ref.instanceId).find((r) => r.id === ref.abilityId)?.label;
+      if (printed !== undefined && printed === english) {
+        return localizedAbilityName(cardOf(state, ref.instanceId), ref.abilityId, printed, lang) ?? english;
+      }
+    }
+    // A name: the identity's or a qualified one the client worded, or the card's own (its face up now included).
+    if (english !== option.label || option.label === cardOf(state, ref.instanceId)?.name) return english;
+    if (option.label === displayNameOf(state, ref.instanceId)) return english;
   }
-  if (ref.kind === "card") return english;
   return localizedOptionLabel(english, lang, cardNameResolverOf(state, lang));
 }
 
