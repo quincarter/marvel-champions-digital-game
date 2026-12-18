@@ -1,11 +1,13 @@
 /**
  * Bakes a picture off the main thread: fetches and decodes it, scales it to the slot it is drawn in (issue #722), mixes
- * its pixels to gray when asked (issue #716, `art/grayscale.ts`) on an `OffscreenCanvas`, and hands the bitmap back.
+ * its pixels to gray when asked (issue #716, `art/grayscale.ts`) and cuts a card scan's rounded corners when asked
+ * (`art/card-corners.ts`) on an `OffscreenCanvas`, and hands the bitmap back.
  * The main thread only uploads it.
  */
 import { bakedSizeOf, grayscalePixels, type Size } from "../art/grayscale.js";
 import type { BakeReply, BakeRequest } from "../art/picture-bake-client.js";
 import { pixelatedSizeOf, type PixelateCrop } from "../art/pixelate.js";
+import { roundCardCorners } from "../art/card-corners.js";
 
 /** The client compiles with the DOM lib only, so this names the members of the worker global that are used. */
 interface WorkerGlobal {
@@ -19,6 +21,7 @@ async function bakedBitmapOf(
   slot: Size,
   gray: boolean,
   pixelate?: PixelateCrop,
+  rounded = false,
 ): Promise<ImageBitmap | null> {
   const response = await fetch(url);
   if (!response.ok) return null;
@@ -47,6 +50,7 @@ async function bakedBitmapOf(
   context.imageSmoothingQuality = "high";
   context.drawImage(source, 0, 0, size.width, size.height);
   source.close();
+  if (rounded) roundCardCorners(context, canvas.width, canvas.height);
   if (gray) {
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
     grayscalePixels(pixels.data);
@@ -56,8 +60,8 @@ async function bakedBitmapOf(
 }
 
 worker.addEventListener("message", (event) => {
-  const { id, url, slot, gray, pixelate } = event.data;
-  bakedBitmapOf(url, slot, gray, pixelate).then(
+  const { id, url, slot, gray, pixelate, rounded } = event.data;
+  bakedBitmapOf(url, slot, gray, pixelate, rounded === true).then(
     (bitmap) => worker.postMessage({ id, bitmap }, bitmap ? [bitmap] : []),
     () => worker.postMessage({ id, bitmap: null, failed: true }),
   );

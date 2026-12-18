@@ -18,7 +18,7 @@ import { CARD_BACKS } from "../../art/art-source.js";
 import { drawArt } from "../../art/card-art.js";
 import { accent, ink, pileRunOut, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
-import { fitText, label, paintPanel } from "../../ui/widgets.js";
+import { fitText, label } from "../../ui/widgets.js";
 import type { BoardModel, DeckTopView } from "../../view/board-model.js";
 import type { HandRowLayout } from "../../view/hand-row.js";
 import type { Rect } from "../../view/layout.js";
@@ -34,6 +34,7 @@ import {
   resourceInk,
 } from "../../view/resource-glyphs.js";
 import { addTapTarget } from "./tap-target.js";
+import { paintCardPanel } from "../../ui/card-frame.js";
 
 /** Draws both piles. */
 export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: BoardModel): void {
@@ -200,7 +201,7 @@ export function drawPile(
     // An empty pile keeps its place, as a faint outline on the ink ground.
     g.lineStyle(2, surface.paper.hex, 0.3).strokeRect(box.x, box.y, box.width, box.height);
   } else {
-    paintPanel(g, box, "card", "rest");
+    paintCardPanel(g, box, "rest");
   }
 
   const inner: Rect = { x: box.x + 3, y: box.y + 3, width: box.width - 6, height: box.height - 6 };

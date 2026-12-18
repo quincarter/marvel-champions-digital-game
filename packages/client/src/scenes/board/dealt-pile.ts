@@ -17,6 +17,7 @@ import { dealtChipText, dealtPileParts, type DealtPileKind } from "../../view/de
 import type { Rect } from "../../view/layout.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { addTapTarget } from "./tap-target.js";
+import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 /** The hover key of a player's pile: never an instance id. */
 export const facedownHoverKey = (playerId: PlayerId): string => `facedown:${playerId}`;
@@ -35,10 +36,10 @@ export function drawDealtPile(
   const key = ctx.art.request(scene, CARD_BACKS.encounter);
   const drawBack = (rect: Rect): void => {
     const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 1).fillRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
-    g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    fillCardShape(g.fillStyle(surface.ink.hex, 1), rect, 1);
+    fillCardShape(g.fillStyle(surface.parchment.hex, 1), rect);
     drawArt(scene, key, rect, { fit: "cover" });
-    g.lineStyle(1, surface.paper.hex, 0.9).strokeRect(rect.x - 0.5, rect.y - 0.5, rect.width + 1, rect.height + 1);
+    strokeCardShape(g.lineStyle(1, surface.paper.hex, 0.9), rect, 0.5);
   };
   if (ids.length > 1) drawBack(parts.rear);
   drawBack(parts.front);

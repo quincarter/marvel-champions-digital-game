@@ -51,6 +51,7 @@ import {
   guideRowDetailOf,
   heroArtRowInfoOf,
   coreArtRowInfoOf,
+  cardCornersRowInfoOf,
   inspectCardRowInfoOf,
   longPressCardRowInfoOf,
   liveWatchRowInfoOf,
@@ -74,6 +75,7 @@ import {
   nextSettingsAfterFrameRate,
   nextSettingsAfterHeroArt,
   nextSettingsAfterCoreArt,
+  nextSettingsAfterCardCorners,
   nextSettingsAfterInspectCard,
   nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
@@ -329,6 +331,9 @@ export class SettingsItems {
     );
     choice("core-art", coreArtRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCoreArt(appSession().settings, v)),
+    );
+    choice("card-corners", cardCornersRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterCardCorners(appSession().settings, v)),
     );
     choice("custom-placement", customPlacementRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCustomPlacement(appSession().settings, v)),

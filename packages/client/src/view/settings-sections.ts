@@ -58,6 +58,7 @@ export type SettingsItemId =
   | "achievement-popup-place"
   | "hero-art"
   | "core-art"
+  | "card-corners"
   | "online-name"
   | "room-server"
   | "server-branding"
@@ -180,6 +181,7 @@ export function settingsSectionsOf(input: {
         "play-area-order",
         "hero-art",
         "core-art",
+        "card-corners",
         ...(input.cardLanguage ? (["card-language"] as const) : []),
         ...(input.cardHover ? (["card-hover"] as const) : []),
         ...(input.inspectCard ? (["inspect-card"] as const) : []),

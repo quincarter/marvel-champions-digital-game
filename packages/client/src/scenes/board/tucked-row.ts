@@ -16,6 +16,7 @@ import { tuckedRowLayout } from "../../view/tucked-row-layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { addTapTarget } from "./tap-target.js";
 import { drawFootStrip } from "./character-panel.js";
+import { fillCardShape } from "../../ui/card-frame.js";
 
 export interface TuckedRowDrawn {
   /** The height the header and row used; 0 when `room` cannot hold even a readable row (nothing was drawn). */
@@ -41,8 +42,8 @@ export function drawTuckedRow(
   panel.tucked.forEach((card, index) => {
     const rect = layout.cards[index]!;
     const back = scene.add.graphics();
-    back.fillStyle(surface.ink.hex, dim).fillRect(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2);
-    back.fillStyle(surface.paper.hex, dim).fillRect(rect.x, rect.y, rect.width, rect.height);
+    fillCardShape(back.fillStyle(surface.ink.hex, dim), rect, 1);
+    fillCardShape(back.fillStyle(surface.paper.hex, dim), rect);
     const art = card.faceup ? card.art : null;
     const drawn = drawArt(scene, ctx.art.request(scene, art), rect, { fit: "cover", alpha: dim }) !== null;
     if (!drawn) {

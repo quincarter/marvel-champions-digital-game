@@ -3211,6 +3211,11 @@ export const en = {
     "How the Core Set's cards look everywhere in the game: the original printing, or bluefireF5ran's version 2 style, the same cards in the new Core Set's frame.",
   "settings.coreArt.original": "Original",
   "settings.coreArt.v2": "Version 2 style",
+  "settings.cardCorners.title": "Card corners",
+  "settings.cardCorners.detail":
+    "Every card in the game with square corners, as the scans come, or rounded like a printed card.",
+  "settings.cardCorners.square": "Square",
+  "settings.cardCorners.rounded": "Rounded",
   "settings.displayMode.title": "Window mode",
   "settings.displayMode.detail":
     "Windowed is a normal window. Borderless fills the screen with a window you can switch away from at once. Fullscreen is your computer's own full screen.",

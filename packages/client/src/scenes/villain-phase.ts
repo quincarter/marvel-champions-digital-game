@@ -323,6 +323,7 @@ import {
   type RailBody,
   type RailGate,
 } from "../ui/villain-rail-panel.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 /** What Board hands over when it opens the walkthrough: the game as it stood before the command that began the phase. */
 export interface VillainPhaseLaunchData {
@@ -3269,7 +3270,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
       if (slot.art.width > 0 && slot.art.height > 0) {
         const artFill = this.add.graphics();
-        artFill.fillStyle(surface.parchment.hex, 1).fillRect(slot.art.x, slot.art.y, slot.art.width, slot.art.height);
+        fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, boost.instanceId), { kind: "front" }));
         const art = drawArt(this, key, slot.art);
         if (!art) {
@@ -3658,7 +3659,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
       if (slot.art.width > 0 && slot.art.height > 0) {
         const artFill = this.add.graphics();
-        artFill.fillStyle(surface.parchment.hex, 1).fillRect(slot.art.x, slot.art.y, slot.art.width, slot.art.height);
+        fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, option.instanceId), face));
         if (!drawArt(this, key, slot.art)) {
           this.add

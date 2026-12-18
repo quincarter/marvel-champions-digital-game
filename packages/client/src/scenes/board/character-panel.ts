@@ -67,6 +67,7 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
+import { fillCardShape, paintCardPanel } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -163,7 +164,10 @@ export function drawCharacter(
   // sits in. See `turnSideways`.
   const firstDrawn = scene.children.list.length;
   const g = scene.add.graphics();
-  paintPanel(g, rect, "card", targetState(controller.selection, panel.instanceId));
+  const frameState = targetState(controller.selection, panel.instanceId);
+  // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
+  if (panelShape(rect, options.shape) === "card") paintCardPanel(g, rect, frameState);
+  else paintPanel(g, rect, "card", frameState);
 
   // A panel that is already roughly card-shaped *is* the card: the scan fills
   // it and the live numbers ride on top. A wider panel gives the card a
@@ -1617,7 +1621,7 @@ function drawArtSlot(
 ): void {
   const { scene } = ctx;
   const frame = scene.add.graphics();
-  frame.fillStyle(surface.parchment.hex, dim).fillRect(slot.x, slot.y, slot.width, slot.height);
+  fillCardShape(frame.fillStyle(surface.parchment.hex, dim), slot);
 
   const key = ctx.art.request(scene, source);
   if (!drawArt(scene, key, slot, { fit, alpha: dim }) && slot.height >= 26) {

@@ -55,6 +55,8 @@ import { vi, afterEach } from "vitest";
 import {
   cardLanguageRowInfoOf,
   coreArtRowInfoOf,
+  cardCornersRowInfoOf,
+  nextSettingsAfterCardCorners,
   nextSettingsAfterCardLanguage,
   nextSettingsAfterCoreArt,
   nextSettingsAfterUndoPastTurn,
@@ -123,6 +125,7 @@ const BASE: Settings = {
   promoArtOn: true,
   heroArt: "game",
   coreArt: "original",
+  cardCorners: "square",
   firstPlayerTokenMotion: "toss",
   displayMode: "windowed",
   resolution: "native",
@@ -206,6 +209,7 @@ describe("settingsRowInfoOf", () => {
       promoArtOn: true,
       heroArt: "game",
       coreArt: "v2",
+      cardCorners: "rounded",
       firstPlayerTokenMotion: "toss",
       displayMode: "windowed",
       resolution: "native",
@@ -590,6 +594,29 @@ describe("card size on hover row", () => {
     expect(nextSettingsAfterCardHover(BASE, "off").cardHoverScale).toBe("off");
     expect(nextSettingsAfterCardHover(BASE, "1.5x").cardHoverScale).toBe("1.5x");
     expect(nextSettingsAfterCardHover(BASE, "9x" as never)).toBe(BASE);
+  });
+});
+
+describe("Card corners row", () => {
+  test("offers square and rounded, in English and Spanish, with the selected one marked", () => {
+    const info = cardCornersRowInfoOf({ ...BASE, cardCorners: "rounded" });
+    expect(info.title).toBe("Card corners");
+    expect(info.options.map((o) => o.value)).toEqual(["square", "rounded"]);
+    expect(info.options.map((o) => o.label)).toEqual(["Square", "Rounded"]);
+    expect(info.selected).toBe("rounded");
+    useSpanish();
+    try {
+      expect(cardCornersRowInfoOf(BASE).title).toBe("Esquinas de las cartas");
+      expect(cardCornersRowInfoOf(BASE).options.map((o) => o.label)).toEqual(["Rectas", "Redondeadas"]);
+    } finally {
+      useEnglish();
+    }
+  });
+
+  test("a choice sets it, and a bad value changes nothing", () => {
+    expect(nextSettingsAfterCardCorners(BASE, "rounded").cardCorners).toBe("rounded");
+    expect(nextSettingsAfterCardCorners({ ...BASE, cardCorners: "rounded" }, "square").cardCorners).toBe("square");
+    expect(nextSettingsAfterCardCorners(BASE, "oval" as never)).toBe(BASE);
   });
 });
 

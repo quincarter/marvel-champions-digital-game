@@ -65,6 +65,7 @@ import { McButton, fitText } from "../../ui/widgets.js";
 import { tallGrowthFor } from "../../view/threat-meter-layout.js";
 import { schemeStackLayout, stackOrder } from "../../view/scheme-list-layout.js";
 import { StackSwipe, schemePickIds, stackFlip, stackFrontAfter, stackShowsEligible } from "../../view/scheme-stack.js";
+import { fillCardShape } from "../../ui/card-frame.js";
 
 /**
  * The schemes column's scroll position and what it last scrolled to, kept by the scene across draws (a board redraw
@@ -254,7 +255,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
       "card",
       targetState(selection, scheme.instanceId),
     );
-    frame.fillStyle(surface.parchment.hex, dim).fillRect(slot.card.x, slot.card.y, slot.card.width, slot.card.height);
+    fillCardShape(frame.fillStyle(surface.parchment.hex, dim), slot.card);
     // Only the band above the card in front shows, so the band is cut from the scan where a scheme prints its name.
     drawArt(scene, ctx.art.request(scene, scheme.art), slot.peek, {
       alpha: dim,
@@ -487,7 +488,7 @@ export function drawScheme(
   if (geometry.art) {
     const column = geometry.art;
     const frame = scene.add.graphics();
-    frame.fillStyle(surface.parchment.hex, dim).fillRect(column.x, column.y, column.width, column.height);
+    fillCardShape(frame.fillStyle(surface.parchment.hex, dim), column);
     const key = ctx.art.request(scene, scheme.art);
     artDrawn = drawArt(scene, key, column, { alpha: dim, focusY: 0.3 }) !== null;
     if (!artDrawn) {

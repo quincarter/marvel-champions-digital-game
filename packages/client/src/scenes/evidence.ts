@@ -32,6 +32,7 @@ import { appSession } from "../session.js";
 import { onTap } from "../ui/tap.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 export interface EvidenceOverlayData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -274,7 +275,7 @@ export class EvidenceOverlay extends Phaser.Scene {
     for (const card of pile.faceup) {
       const rect: Rect = { x, y: top, width: thumbWidth, height: thumbHeight };
       const key = cardArt(this).request(this, artFor(lookup(card.cardId), { kind: "front" }));
-      g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+      fillCardShape(g.fillStyle(surface.parchment.hex, 1), rect);
       if (!drawArt(this, key, rect, { fit: "cover" })) {
         const name = this.add
           .text(rect.x + rect.width / 2, rect.y + rect.height / 2, card.name, {

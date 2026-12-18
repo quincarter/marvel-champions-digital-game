@@ -3266,6 +3266,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Cómo se ven las cartas de la Caja básica en todo el juego: la impresión original o el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica.",
   "settings.coreArt.original": "Original",
   "settings.coreArt.v2": "Estilo versión 2",
+  "settings.cardCorners.title": "Esquinas de las cartas",
+  "settings.cardCorners.detail":
+    "Todas las cartas del juego con las esquinas rectas, como vienen los escaneos, o redondeadas como una carta impresa.",
+  "settings.cardCorners.square": "Rectas",
+  "settings.cardCorners.rounded": "Redondeadas",
   "settings.displayMode.title": "Modo de ventana",
   "settings.displayMode.detail":
     "En ventana es una ventana normal. Sin bordes llena la pantalla con una ventana de la que puedes salir al momento. Pantalla completa es la pantalla completa propia de tu equipo.",

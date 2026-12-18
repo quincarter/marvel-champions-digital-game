@@ -31,6 +31,7 @@ import { schemeFanLayout, schemeFanTitle, type SchemeFanLayout } from "../view/s
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { fillCardShape } from "../ui/card-frame.js";
 
 export interface SchemeFanData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -311,7 +312,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
       "card",
       "rest",
     );
-    frame.fillStyle(surface.parchment.hex, 1).fillRect(local.x, local.y, local.width, local.height);
+    fillCardShape(frame.fillStyle(surface.parchment.hex, 1), local);
     card.add(frame);
     const art = drawArt(this, cardArt(this).request(this, scheme.art), local);
     if (art) card.add(art);
