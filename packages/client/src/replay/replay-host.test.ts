@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { artLanguageNow } from "../art/art-source.js";
 import type { ReplayRequest, ReplayResponse } from "./replay-protocol.js";
+import { replayRequestHandler } from "./replay-worker-handler.js";
 import { describe, expect, test, vi } from "vitest";
 import type { Command, LegalActions } from "@mc/engine";
 import { EngineSessionCore } from "../engine/session-core.js";
@@ -177,20 +177,18 @@ describe("ReplayHost", () => {
     await core.open({ kind: "stored", gameId });
     const posted: ReplayRequest[] = [];
     let listener: ((event: MessageEvent<ReplayResponse>) => void) | null = null;
-    // The worker as `workers/replay.worker.ts` answers an export (`core.exportLog(request.lang)`), with this process's
-    // language left English, as a worker's own is: only the request says Spanish.
+    // The worker's own request handler (`replay-worker-handler.ts`, what `workers/replay.worker.ts` runs), with this
+    // process's language left English, as a worker's own is: only the request says Spanish.
+    const handle = replayRequestHandler(core, (message) =>
+      listener?.({ data: message } as MessageEvent<ReplayResponse>),
+    );
     const fake = {
       addEventListener: (type: string, handler: (event: MessageEvent<ReplayResponse>) => void) => {
         if (type === "message") listener = handler;
       },
       postMessage: (request: ReplayRequest) => {
         posted.push(request);
-        if (request.kind !== "exportLog") return;
-        void core
-          .exportLog(request.lang)
-          .then((answer) =>
-            listener?.({ data: { kind: "exportedLog", id: request.id, ...answer } } as MessageEvent<ReplayResponse>),
-          );
+        void handle(request);
       },
       terminate: () => {},
     } as unknown as Worker;
@@ -200,9 +198,6 @@ describe("ReplayHost", () => {
     expect(text).toMatch(/Empieza la ronda 1\./);
     expect(text).not.toMatch(/Round 1 begins/);
     expect(artLanguageNow()).toBe("en");
-    // The worker hands the request's language on, rather than its own.
-    const workerSource = readFileSync(new URL("../workers/replay.worker.ts", import.meta.url), "utf8");
-    expect(workerSource).toContain("core.exportLog(request.lang)");
   });
 
   test("a file's own pack data is never run, and a pack it names must be installed here", async () => {
