@@ -662,7 +662,7 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
   for (const option of choice.options) {
     // A hidden-hand pick (`facedown: true`): the options name an owner, never a card.
     if (option.ref.kind === "facedownCard") {
-      const here = `${seatFormName(state, option.ref.ownerId)}'s hand`;
+      const here = t("choice.deck.hand", { name: seatFormName(state, option.ref.ownerId) });
       if (found !== null && found !== here) return null;
       found = here;
       continue;
@@ -670,9 +670,12 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
     if (option.ref.kind !== "card") return null;
     const zone = locateCard(state, option.ref.instanceId);
     let here: string | null = null;
-    if (zone?.kind === "encounterDeck") here = "the encounter deck";
+    if (zone?.kind === "encounterDeck") here = t("choice.deck.encounter");
     else if (zone?.kind === "deck") {
-      here = zone.playerId === choice.playerId ? "your deck" : `${seatFormName(state, zone.playerId)}'s deck`;
+      here =
+        zone.playerId === choice.playerId
+          ? t("choice.deck.yours")
+          : t("choice.deck.theirs", { name: seatFormName(state, zone.playerId) });
     }
     if (here === null || (found !== null && found !== here)) return null;
     found = here;
@@ -681,7 +684,7 @@ function pickedFromDeck(state: GameState, choice: PendingChoice): string | null 
 }
 
 /** `orderLoopKeywords`' subtitle: why the first player is ordering keywords at all. */
-export const LOOP_KEYWORDS_SUBTITLE = "These minions entered play together: pick the order";
+export const loopKeywordsSubtitle = (): string => t("choice.subtitle.loopKeywords");
 
 /**
  * The sheet's header as two lines. A card pick out of a deck is titled by what the player is doing ("Choose cards from
@@ -698,7 +701,7 @@ export function choiceHeaderOf(
   // Minions an "each time" loop put into play (ruling 38): their keywords wait for the loop, and the player is asked
   // for an order they may not expect, so the subtitle says why.
   if (choice.prompt.kind === "orderLoopKeywords") {
-    return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: LOOP_KEYWORDS_SUBTITLE };
+    return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: loopKeywordsSubtitle() };
   }
   const deck = pickedFromDeck(state, choice);
   if (deck === null) return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: null };
@@ -711,7 +714,7 @@ export function choiceHeaderOf(
     : instruction
       ? instructionHeaderName(instruction)
       : null;
-  return { title: `Choose cards from ${deck}`, subtitle };
+  return { title: t("choice.title.chooseFromDeck", { deck }), subtitle };
 }
 
 /** The card whose art the choice sheet should thumbnail beside the header — `choiceSourceOf`'s own instance, when there is one. */

@@ -879,10 +879,12 @@ export function pauseFor(
           : `${about} · ${who}'s ${windowTimingOf(choice)}`
         : // The design canvas's exact phrase for an ordinary interrupt.
           yours
-          ? `Auto-advance paused for your ${windowTimingOf(choice)}`
-          : `Auto-advance paused for ${who}`
+          ? t("villain.pause.yourWindow", { timing: t(`villain.timing.${windowTimingOf(choice)}`) })
+          : t("villain.pause.forWho", { who })
       : // Another seat's decision starts with that hero's name, which keeps its capital ("Spider-Man declares a defender").
-        `Auto-advance paused — ${yours ? lowerFirst(decisionLabel(choice, state, viewer)) : decisionLabel(choice, state, viewer)}`;
+        t("villain.pause.decision", {
+          what: yours ? lowerFirst(decisionLabel(choice, state, viewer)) : decisionLabel(choice, state, viewer),
+        });
 
   return {
     playerId: choice.playerId,

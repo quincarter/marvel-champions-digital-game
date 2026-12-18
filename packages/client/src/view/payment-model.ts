@@ -16,7 +16,7 @@
  * a selection is enough. This model counts pips for the bar and nothing else.
  */
 
-import { t } from "../i18n/translate.js";
+import { listAnd, t } from "../i18n/translate.js";
 import type { AbilityId, ResourceIconType } from "@mc/content";
 import {
   cardOf,
@@ -425,8 +425,7 @@ export function searchNoteOf(state: GameState, payment: PaymentState): string | 
   const names = [...new Set(findable.map((id) => cardName(state, id)))];
   const subject = cardName(state, payment.action.instanceId);
   if (names.length === 1) return t("board.bar.searchOne", { name: names[0]!, subject });
-  const listed = t("board.bar.listAnd", { rest: names.slice(0, -1).join(", "), last: names.at(-1)! });
-  return t("board.bar.searchMany", { names: listed, subject });
+  return t("board.bar.searchMany", { names: listAnd(names), subject });
 }
 
 /** True for a play of a card printed with an X cost (`specialCost: "X"`), whose X the player names in the pay step. */

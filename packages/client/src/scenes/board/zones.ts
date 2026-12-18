@@ -1207,7 +1207,9 @@ export function drawEncounter(
               art: deck.discardTopArt,
               instanceId: deck.discardTopInstanceId,
               siblings: deck.discard,
-              pileTitle: `${short.charAt(0).toUpperCase()}${short.slice(1)} discard`,
+              pileTitle: t("board.pile.scenarioDiscardTitle", {
+                name: `${short.charAt(0).toUpperCase()}${short.slice(1)}`,
+              }),
             },
           ]
         : []),

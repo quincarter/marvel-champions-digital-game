@@ -3,6 +3,7 @@ import { changeFormButtonLabel } from "../view/change-form-label.js";
 import { choicePeekLabel } from "../view/choice-peek.js";
 import { commitLabelOf } from "../view/choice-focus.js";
 import { handTagWord } from "../view/hand-reason.js";
+import { bindStageWords } from "../view/villain-tile-layout.js";
 import { sourceTagText, underNoteFor, type PaymentSourceView } from "../view/payment-model.js";
 import { lookAtCaption } from "../view/look-at-choice.js";
 import { pileTitle } from "../view/pile-view-layout.js";
@@ -82,5 +83,15 @@ describe("payment strip words in Spanish (#1579)", () => {
     expect(sourceTagText(withSource(source, { overpayOnly: true }), true)).toBe("extra");
     expect(sourceTagText(withSource(source, { notFor: true }))).toBe("no puede pagar");
     expect(underNoteFor("Gamma Slam")).toMatch(/^Gamma Slam se descarta/);
+  });
+});
+
+describe("bindStageWords in Spanish (#1579)", () => {
+  it("keeps Etapa and Cara on one line with their number or letter", () => {
+    expect(bindStageWords("Villano · Etapa II")).toBe("Villano · Etapa\u00a0II");
+    expect(bindStageWords("Líder · Cara A")).toBe("Líder · Cara\u00a0A");
+    expect(bindStageWords("Villain · Stage I")).toBe("Villain · Stage\u00a0I");
+    // Inside a longer word it is not the stage word.
+    expect(bindStageWords("Encara A")).toBe("Encara A");
   });
 });
