@@ -8,13 +8,14 @@
  * it aside), never one whose nemesis is the scenario's own villain, never a custom pack's, and none at a scenario whose
  * modular sets are not a plain count (a pool, set-aside sets, a Civil War side or range) or a custom pack's scenario.
  */
-import { PLAYABLE_NEMESIS_SETS } from "@mc/cards";
-
-/** The nemesis sets the card builder takes as modular sets: Random offers no other, so the two never drift apart. */
-const BUILDABLE_NEMESIS_SET_IDS: ReadonlySet<string> = new Set(PLAYABLE_NEMESIS_SETS.map((set) => set.id as string));
+import {
+  nemesisModularPickProblem,
+  PLAYABLE_NEMESIS_SETS,
+  scenarioTakesNemesisSets as builderTakesNemesisSets,
+  type NemesisModularProblemKind,
+} from "@mc/cards";
 import type { AnyCard, EncounterSet, Scenario } from "@mc/content";
-import { currentEncounterSets, isPackEncounterSet, isPackScenario } from "../content/pool.js";
-import { houseModularAllowed } from "./house-modular-sets.js";
+import { currentEncounterSets, isPackScenario } from "../content/pool.js";
 import { setIsUnlocked, type ModularScope } from "./modular-candidates.js";
 
 /** At most this share of Random draws brings a nemesis set, however many the player has unlocked (#1559). */
@@ -55,67 +56,33 @@ export function seatedNemesisSetIdsAmong(
   });
 }
 
-/** Whether the scenario can take a nemesis set among its modular sets at all. */
+/** Whether the scenario can take a nemesis set among its modular sets at all (never a custom pack's scenario). */
 export function scenarioTakesNemesisSets(scenario: Scenario): boolean {
-  return (
-    houseModularAllowed(scenario) &&
-    scenario.side === undefined &&
-    (scenario.modularSetCount ?? 1) > 0 &&
-    !isPackScenario(scenario.id as string)
-  );
+  return builderTakesNemesisSets(scenario) && !isPackScenario(scenario.id as string);
 }
 
-/** A name as compared: lower case, letters and digits only, words split by one space. */
-const plainName = (name: string): string =>
-  name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-/** "baron zemo" names "zemo", and the other way round: one name's words appear, whole, in the other's. */
-const namesMeet = (a: string, b: string): boolean => {
-  if (a === "" || b === "") return false;
-  return ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
-};
-
-/** The names of the scenario's villains: the villain card's and every villain card in its own sets. */
-function villainNamesOf(scenario: Scenario, cardsById: ReadonlyMap<string, AnyCard>): readonly string[] {
-  const own = new Set(scenario.encounterSetIds.map((id) => id as string));
-  const names = new Set<string>();
-  const main = cardsById.get(scenario.villainCardId as string);
-  if (main) names.add(plainName(main.name));
-  for (const card of cardsById.values()) {
-    if (card.type !== "villain" || !("encounterSetIds" in card)) continue;
-    if ((card.encounterSetIds as readonly string[]).some((id) => own.has(id))) names.add(plainName(card.name));
-  }
-  return [...names];
-}
-
-/** The sets among `setIds` whose minion or villain is one of `villains` (by plain name), in one pass over the cards. */
-function setsNamingVillains(
-  setIds: ReadonlySet<string>,
-  villains: readonly string[],
-  cardsById: ReadonlyMap<string, AnyCard>,
-): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const card of cardsById.values()) {
-    if ((card.type !== "minion" && card.type !== "villain") || !("encounterSetIds" in card)) continue;
-    const ids = (card.encounterSetIds as readonly string[]).filter((id) => setIds.has(id) && !out.has(id));
-    if (ids.length === 0) continue;
-    const name = plainName(card.name);
-    if (villains.some((villain) => namesMeet(name, villain))) for (const id of ids) out.add(id);
-  }
-  return out;
-}
-
-/** Whether the nemesis set's minion or villain is the scenario's own villain (Taskmaster's set at Taskmaster). */
-export function nemesisIsTheVillain(
-  set: EncounterSet,
+/**
+ * Why `setId` cannot be a modular set at this table under the house option, or null when it can: the card builder's
+ * rule (`nemesisModularPickProblem`, so what Random draws is what the game deals) with the player's open packs, and a
+ * custom pack's scenario taking none. Only the builder's own nemesis sets are known to it, so a custom pack's set or one
+ * not scripted yet is `notNemesis`.
+ */
+export function nemesisModularProblemAt(
   scenario: Scenario,
+  setId: string,
   cardsById: ReadonlyMap<string, AnyCard>,
-): boolean {
-  return setsNamingVillains(new Set([set.id as string]), villainNamesOf(scenario, cardsById), cardsById).size > 0;
+  scope: ModularScope,
+  seatedIdentityIds: readonly string[],
+): NemesisModularProblemKind | null {
+  if (!scenarioTakesNemesisSets(scenario)) return "scenario";
+  return (
+    nemesisModularPickProblem(scenario, setId, {
+      encounterSets: PLAYABLE_NEMESIS_SETS,
+      cardsById,
+      seatedIdentityIds,
+      isOpen: (set) => setIsUnlocked(set, scope),
+    })?.kind ?? null
+  );
 }
 
 /**
@@ -130,21 +97,13 @@ export function nemesisModularCandidatesFor(
   encounterSets: readonly EncounterSet[] = currentEncounterSets(),
 ): readonly string[] {
   if (!scenarioTakesNemesisSets(scenario)) return [];
-  const seated = new Set(seatedIdentityIds.map(heroOf));
-  const own = new Set(scenario.encounterSetIds.map((id) => id as string));
-  const eligible = encounterSets
+  return encounterSets
     .filter(
       (set) =>
         set.nemesisOfIdentityId !== undefined &&
-        !seated.has(heroOf(set.nemesisOfIdentityId as string)) &&
-        !own.has(set.id as string) &&
-        BUILDABLE_NEMESIS_SET_IDS.has(set.id as string) &&
-        !isPackEncounterSet(set.id as string) &&
-        setIsUnlocked(set, scope),
+        nemesisModularProblemAt(scenario, set.id as string, cardsById, scope, seatedIdentityIds) === null,
     )
     .map((set) => set.id as string);
-  const theVillain = setsNamingVillains(new Set(eligible), villainNamesOf(scenario, cardsById), cardsById);
-  return eligible.filter((id) => !theVillain.has(id));
 }
 
 /**

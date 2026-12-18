@@ -16,7 +16,7 @@ import { modularThemeOf, setTraitsIndex, thematicWeightOf, themedSetOf } from ".
 import {
   NEMESIS_DRAW_CAP,
   nemesisDrawChance,
-  nemesisIsTheVillain,
+  nemesisModularProblemAt,
   nemesisModularCandidatesFor,
 } from "./nemesis-modular-sets.js";
 import { initialSetupDraft, toSessionConfig } from "./setup-draft.js";
@@ -189,9 +189,8 @@ describe("Nemesis sets as modular sets", () => {
     expect(nemesisModularCandidatesFor(rhino, CARDS_BY_ID, ALL_OPEN, [])).toContain("spider_man_nemesis");
     // Black Widow's nemesis is Taskmaster: never drawn against Taskmaster himself.
     const taskmaster = scenarioOf("taskmaster");
-    const widow = POOL_ENCOUNTER_SETS.find((set) => set.id === "black_widow_nemesis")!;
-    expect(nemesisIsTheVillain(widow, taskmaster, CARDS_BY_ID)).toBe(true);
-    expect(nemesisIsTheVillain(widow, rhino, CARDS_BY_ID)).toBe(false);
+    expect(nemesisModularProblemAt(taskmaster, "black_widow_nemesis", CARDS_BY_ID, ALL_OPEN, [])).toBe("villain");
+    expect(nemesisModularProblemAt(rhino, "black_widow_nemesis", CARDS_BY_ID, ALL_OPEN, [])).toBeNull();
     expect(nemesisModularCandidatesFor(taskmaster, CARDS_BY_ID, ALL_OPEN, [])).not.toContain("black_widow_nemesis");
   });
 

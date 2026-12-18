@@ -6,6 +6,7 @@ import { activeEncounterDeckId, createGame } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { encounterCardsOf } from "../core/setup.js";
 import { PLAYABLE_CARDS } from "@mc/content";
+import { nemesisModularPickProblem, PLAYABLE_SCENARIO_RECORDS } from "../modular-pool.js";
 import { firstLegal, settle } from "../testing/harness.js";
 import { revealOnTurnEnd } from "../testing/modular-matrix.js";
 import { PLAYABLE_DEPS, PLAYABLE_NEMESIS_SETS, playableScenario } from "./index.js";
@@ -98,4 +99,32 @@ describe("every playable nemesis set, taken as a modular set away from its hero"
       expect(seen.size).toBeGreaterThan(0);
     });
   }
+});
+
+describe("nemesisModularPickProblem: one rule for the app's Random and the builder", () => {
+  const taskmaster = PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.id === "taskmaster")!;
+  const rhino = PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.id === "rhino")!;
+  const cardsById = new Map(PLAYABLE_CARDS.map((card) => [card.id as string, card]));
+  const context = { encounterSets: PLAYABLE_NEMESIS_SETS, cardsById, seatedIdentityIds: ["01001a"] };
+  const kind = (scenario: typeof rhino, id: string, over: Partial<typeof context> & { isOpen?: () => boolean } = {}) =>
+    nemesisModularPickProblem(scenario, id, { ...context, ...over })?.kind ?? null;
+
+  it("names each cause", () => {
+    expect(kind(rhino, "iron_man_nemesis")).toBeNull();
+    expect(kind(rhino, "spider_man_nemesis")).toBe("seated");
+    expect(kind(rhino, "spider_man_nemesis", { seatedIdentityIds: ["01001b"] })).toBe("seated");
+    expect(kind(rhino, "bomb_scare")).toBe("notNemesis");
+    // Black Widow's nemesis is Taskmaster: never his own scenario's modular set.
+    expect(kind(taskmaster, "black_widow_nemesis")).toBe("villain");
+    expect(kind(rhino, "black_widow_nemesis")).toBeNull();
+    expect(kind(rhino, "iron_man_nemesis", { isOpen: () => false })).toBe("locked");
+    const pooled = PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.modularSetPool !== undefined)!;
+    expect(kind(pooled, "iron_man_nemesis")).toBe("scenario");
+  });
+
+  it("the builder refuses Black Widow's set at Taskmaster, as Random never draws it", () => {
+    expect(() =>
+      playableScenario("taskmaster", { ...base, modularSetIds: [], nemesisModularSetIds: ["black_widow_nemesis"] }),
+    ).toThrow("villain");
+  });
 });

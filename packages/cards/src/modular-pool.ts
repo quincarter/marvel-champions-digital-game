@@ -227,6 +227,130 @@ export function modularPickProblem(
   return null;
 }
 
+/** Why a nemesis set cannot be one of a scenario's modular sets under the house option (#1559), by cause. */
+export type NemesisModularProblemKind =
+  /** The scenario's modular sets are not a plain count (a pool, set-aside sets, a Civil War side or range, none). */
+  | "scenario"
+  /** Not a hero's nemesis set, or not one the game can play yet. */
+  | "notNemesis"
+  /** Already one of the scenario's own sets. */
+  | "own"
+  /** The set of a hero at the table: that hero's own setup brings it (RRG v1.8 "Nemesis"). */
+  | "seated"
+  /** Its nemesis is the scenario's villain (Black Widow's Taskmaster at the Taskmaster scenario). */
+  | "villain"
+  /** Its pack is not open to the player (the app's progression; the builder takes every pack as open). */
+  | "locked";
+
+export interface NemesisModularProblem {
+  readonly kind: NemesisModularProblemKind;
+  readonly message: string;
+}
+
+export interface NemesisModularPickContext {
+  /** Every encounter set the game knows. */
+  readonly encounterSets: readonly EncounterSet[];
+  /** The card pool, by id: the villain rule reads villain and minion names from it. */
+  readonly cardsById: ReadonlyMap<string, AnyCard>;
+  /** The heroes at the table, by identity card id (either side). */
+  readonly seatedIdentityIds: readonly string[];
+  /** Whether the set's pack is open; every set when left out. */
+  readonly isOpen?: (set: EncounterSet) => boolean;
+}
+
+/** A name as compared: lower case, letters and digits only, words split by one space. */
+const plainName = (name: string): string =>
+  name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** "baron zemo" names "zemo", and the other way round: one name's words appear, whole, in the other's. */
+const namesMeet = (a: string, b: string): boolean =>
+  a !== "" && b !== "" && (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `));
+
+/** An identity's card id without its side letter, so either side of a hero names the same hero. */
+const heroOf = (identityCardId: string): string => identityCardId.replace(/[ab]$/, "");
+
+interface VillainIndex {
+  /** Each encounter set's villain and minion names. */
+  readonly foesBySet: ReadonlyMap<string, readonly string[]>;
+  /** Each encounter set's villain names. */
+  readonly villainsBySet: ReadonlyMap<string, readonly string[]>;
+}
+
+const VILLAIN_INDEXES = new WeakMap<ReadonlyMap<string, AnyCard>, VillainIndex>();
+
+/** The pool's villain and minion names by encounter set, worked out once per pool. */
+function villainIndexOf(cardsById: ReadonlyMap<string, AnyCard>): VillainIndex {
+  const known = VILLAIN_INDEXES.get(cardsById);
+  if (known) return known;
+  const foesBySet = new Map<string, string[]>();
+  const villainsBySet = new Map<string, string[]>();
+  for (const card of cardsById.values()) {
+    if ((card.type !== "minion" && card.type !== "villain") || !("encounterSetIds" in card)) continue;
+    const name = plainName(card.name);
+    for (const setId of card.encounterSetIds as readonly string[]) {
+      foesBySet.set(setId, [...(foesBySet.get(setId) ?? []), name]);
+      if (card.type === "villain") villainsBySet.set(setId, [...(villainsBySet.get(setId) ?? []), name]);
+    }
+  }
+  const index = { foesBySet, villainsBySet };
+  VILLAIN_INDEXES.set(cardsById, index);
+  return index;
+}
+
+/** The names of the scenario's villains: its villain card's and every villain card in its own sets. */
+function scenarioVillainNames(scenario: Scenario, cardsById: ReadonlyMap<string, AnyCard>): readonly string[] {
+  const names = new Set<string>();
+  const main = cardsById.get(scenario.villainCardId as string);
+  if (main) names.add(plainName(main.name));
+  const { villainsBySet } = villainIndexOf(cardsById);
+  for (const setId of scenarioOwnSetIds(scenario)) for (const name of villainsBySet.get(setId) ?? []) names.add(name);
+  return [...names];
+}
+
+/** Whether a nemesis set can be one of a scenario's modular sets at all: a plain count of one or more, no side. */
+export function scenarioTakesNemesisSets(scenario: Scenario): boolean {
+  return (
+    scenario.modularSetPool === undefined &&
+    scenario.modularSetCountRange === undefined &&
+    scenario.setAsideModularSetCount === undefined &&
+    scenario.side === undefined &&
+    modularPickCountRange(scenario).max > 0
+  );
+}
+
+/**
+ * Why `id` cannot be one of `scenario`'s modular sets under the "Nemesis sets as modular sets" house option (#1559), or
+ * null when it can. RRG v1.8 puts a nemesis set in play only with its own hero, so this option is never the printed
+ * game: one rule for what the app's Random may draw and what the builder takes. Whether a nemesis set is wanted at all
+ * (the option, an online room) is the app's to say.
+ */
+export function nemesisModularPickProblem(
+  scenario: Scenario,
+  id: string,
+  context: NemesisModularPickContext,
+): NemesisModularProblem | null {
+  const problem = (kind: NemesisModularProblemKind, message: string): NemesisModularProblem => ({ kind, message });
+  if (!scenarioTakesNemesisSets(scenario))
+    return problem("scenario", `${scenario.name} takes no nemesis set as a modular set`);
+  const set = context.encounterSets.find((candidate) => candidate.id === id);
+  if (!set?.nemesisOfIdentityId || UNSCRIPTED_ENCOUNTER_SET_IDS.has(id))
+    return problem("notNemesis", `${id} is not a playable nemesis set`);
+  if (scenarioOwnSetIds(scenario).has(id)) return problem("own", `${id} is already part of ${scenario.name}`);
+  const seated = new Set(context.seatedIdentityIds.map(heroOf));
+  if (seated.has(heroOf(set.nemesisOfIdentityId as string)))
+    return problem("seated", `${id} belongs to a hero at the table`);
+  const villains = scenarioVillainNames(scenario, context.cardsById);
+  const foes = villainIndexOf(context.cardsById).foesBySet.get(id) ?? [];
+  if (foes.some((foe) => villains.some((villain) => namesMeet(foe, villain))))
+    return problem("villain", `${id}'s nemesis is ${scenario.name}'s villain`);
+  if (context.isOpen && !context.isOpen(set)) return problem("locked", `${id}'s pack is not open`);
+  return null;
+}
+
 /**
  * The picks for a scenario without a modular pool, checked: a scenario that takes no modular set (Breakout, The Hood, The
  * Sinister Six) takes none, each pick is a set `modularPickProblem` accepts, none twice. No picks (`undefined`) is the

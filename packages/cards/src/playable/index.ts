@@ -79,6 +79,7 @@ import {
   PLAYABLE_SCENARIO_RECORDS,
   checkModularPickCount,
   modularPickProblem,
+  nemesisModularPickProblem,
   chooseModularSets,
   extraModularCardIds,
 } from "../modular-pool.js";
@@ -403,6 +404,11 @@ function withHouseModularSets(
   return withModularSetContents(built, modularSetContents(house, PLAYABLE_CARDS));
 }
 
+let PLAYABLE_CARDS_BY_ID: ReadonlyMap<string, AnyCard> | null = null;
+/** The playable card pool by id, made once. */
+const playableCardsById = (): ReadonlyMap<string, AnyCard> =>
+  (PLAYABLE_CARDS_BY_ID ??= new Map(PLAYABLE_CARDS.map((card) => [card.id as string, card])));
+
 /**
  * Every hero's nemesis set a game can take as a modular set under the house option (#1559): the playable pool's and
  * wave 11's (not joined to `PLAYABLE_ENCOUNTER_SETS` yet), minus the unscripted ones. The app offers only these, so what
@@ -426,21 +432,18 @@ function withNemesisModularSets(
   built: GameSetupConfig,
 ): GameSetupConfig {
   if (nemesis.length === 0) return built;
-  if (
-    !scenario ||
-    scenario.modularSetPool !== undefined ||
-    scenario.side !== undefined ||
-    scenario.modularSetCountRange !== undefined
-  )
-    throw new Error(`${scenarioId}: a nemesis set cannot be taken as a modular set at this scenario`);
+  if (!scenario) throw new Error(`${scenarioId}: a nemesis set cannot be taken as a modular set at this scenario`);
   if (new Set(nemesis).size !== nemesis.length) throw new Error(`${scenarioId}: a nemesis set is added twice`);
-  const seated = new Set(built.players.map((player) => player.identityCardId as string));
-  const dealt = new Set<string>([...scenario.encounterSetIds, ...added]);
+  const context = {
+    encounterSets: PLAYABLE_NEMESIS_SETS,
+    cardsById: playableCardsById(),
+    seatedIdentityIds: built.players.map((player) => player.identityCardId as string),
+  };
+  const dealt = new Set<string>(added);
   for (const id of nemesis) {
-    const set = PLAYABLE_NEMESIS_SETS.find((candidate) => candidate.id === id);
-    if (!set) throw new Error(`${scenarioId}: ${id} is not a playable nemesis set`);
-    if (seated.has(set.nemesisOfIdentityId as string))
-      throw new Error(`${scenarioId}: ${id} belongs to a hero at the table`);
+    // The same rule the app's Random draws by (`nemesisModularPickProblem`); every pack counts as open here.
+    const problem = nemesisModularPickProblem(scenario, id, context);
+    if (problem) throw new Error(`${scenarioId}: ${problem.message}`);
     if (dealt.has(id)) throw new Error(`${scenarioId}: ${id} is already in the game`);
   }
   return withModularSetContents(built, modularSetContents(nemesis, PLAYABLE_CARDS));
