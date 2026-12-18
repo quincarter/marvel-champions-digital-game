@@ -204,6 +204,8 @@ function rowOf(row: PastGameRow, input: TrackerExportInput): TrackerExportRow {
   const recommended = names.recommendedSets(save.config.scenarioId, packs) ?? [];
   const extras = save.config.extraModularSetIds ?? [];
   const houseSets = save.config.houseModularSetIds ?? [];
+  // A nemesis set taken as a modular set (#1559) counts toward the number but is kept apart from `modularSetIds`.
+  const nemesisSets = save.config.nemesisModularSetIds ?? [];
   const setLabel = (id: string): string => names.setName(id, packs) ?? id;
   const explicitSetAside = save.config.setAsideModularSetIds;
   const setAside =
@@ -213,10 +215,12 @@ function rowOf(row: PastGameRow, input: TrackerExportInput): TrackerExportRow {
     ...extras.map(setLabel),
     ...setAside.map((id) => `${setLabel(id)} (set aside)`),
     ...houseSets.map((id) => `${setLabel(id)} (house rule)`),
+    ...nemesisSets.map((id) => `${setLabel(id)} (nemesis, house rule)`),
   ];
   const sameAsRecommended =
     extras.length === 0 &&
     houseSets.length === 0 &&
+    nemesisSets.length === 0 &&
     explicitSetAside === undefined &&
     (chosen === undefined || (chosen.length === recommended.length && chosen.every((id) => recommended.includes(id))));
   const houseRules = (save.config.houseRules ?? []).map(

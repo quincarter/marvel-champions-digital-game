@@ -123,6 +123,22 @@ test("Matchups: every finished game on the pool's axes, none before the first ga
   expect(stats.matchups?.modulars.cells).toEqual([{ row: 0, column: 0, wins: { expert: 1 }, losses: 1 }]);
 });
 
+test("Matchups count a nemesis set taken as the modular set (#1559), kept apart in the config", () => {
+  const names: StatsNames = {
+    ...NAMES,
+    matchupAxes: () => ({
+      scenarios: [{ id: "rhino", name: "Rhino" }],
+      heroes: [{ id: "spidey", name: "Spider-Man" }],
+      modulars: [{ id: "iron_man_nemesis", name: "Iron Man (nemesis)" }],
+    }),
+  };
+  const stats = playerStatsOf(
+    [meta({ config: { ...CONFIG, modularSetIds: [], nemesisModularSetIds: ["iron_man_nemesis"] } })],
+    names,
+  );
+  expect(stats.matchups?.modulars.cells).toEqual([{ row: 0, column: 0, wins: { standard: 1 }, losses: 0 }]);
+});
+
 test("Matchups follow the filter chips", () => {
   const stats = playerStatsOf(
     [meta({ config: { ...CONFIG, difficulty: "expert" } }), meta({ status: "lost" })],

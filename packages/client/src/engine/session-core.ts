@@ -443,7 +443,12 @@ const usesPackContent = (config: SessionConfig, packs: readonly PackRuntime[]): 
   packs.length > 0 &&
   packsOwningContent(
     config.scenarioId,
-    [...(config.modularSetIds ?? []), ...(config.extraModularSetIds ?? []), ...(config.houseModularSetIds ?? [])],
+    [
+      ...(config.modularSetIds ?? []),
+      ...(config.extraModularSetIds ?? []),
+      ...(config.houseModularSetIds ?? []),
+      ...(config.nemesisModularSetIds ?? []),
+    ],
     packs,
   ).length > 0;
 
