@@ -327,7 +327,7 @@ function drawSingleVillain(
   else {
     // A short caption so the empty band reads as a state, not a board that failed to draw.
     ctx.scene.add
-      .text(villainRect.x + 8, villainRect.y + 8, "No villain in play", textStyle(typeRole.label, surface.ink.hex, 0.7))
+      .text(villainRect.x + 8, villainRect.y + 8, t("board.noVillain"), textStyle(typeRole.label, surface.ink.hex, 0.7))
       .setOrigin(0, 0);
   }
 
@@ -935,7 +935,15 @@ function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: Environ
     );
   });
   if (environment.counters.length === 0) {
-    label(scene, inner.x + 6, inner.y + inner.height - 18, "no counters", typeRole.label, onArt, ink.meta * dim);
+    label(
+      scene,
+      inner.x + 6,
+      inner.y + inner.height - 18,
+      t("board.noCounters"),
+      typeRole.label,
+      onArt,
+      ink.meta * dim,
+    );
   }
 
   ctx.makeTapTarget(rect, environment.instanceId, () => ctx.controller.onCharacterTap(environment.instanceId));
@@ -1025,7 +1033,7 @@ function drawTuckedFan(ctx: BoardDrawContext, room: Rect, environment: Environme
     .text(
       fan.badge.x + 8,
       fan.badge.y + fan.badge.height / 2,
-      `UNDER ${environment.tuckedCount}`,
+      t("board.under", { count: environment.tuckedCount }),
       textStyle(typeRole.label, surface.paper.hex, dim),
     )
     .setOrigin(0, 0.5);
@@ -1183,7 +1191,7 @@ export function drawEncounter(
     return [
       {
         kind: "scenarioDeck",
-        name: `${short.toUpperCase()} DECK`,
+        name: t("board.pile.scenarioDeck", { name: short.toUpperCase() }),
         count: deck.deckCount,
         art: CARD_BACKS.encounter,
         instanceId: null,
@@ -1194,7 +1202,7 @@ export function drawEncounter(
         ? [
             {
               kind: "scenarioDiscard" as const,
-              name: `${short.toUpperCase()} DISCARD`,
+              name: t("board.pile.scenarioDiscard", { name: short.toUpperCase() }),
               count: deck.discardCount,
               art: deck.discardTopArt,
               instanceId: deck.discardTopInstanceId,
@@ -1237,12 +1245,12 @@ export function drawEncounter(
       ? [
           {
             kind: "victoryDisplay" as const,
-            name: "VICTORY",
+            name: t("board.pile.victory"),
             count: model.victoryDisplay.length,
             art: model.victoryDisplayTop,
             instanceId: model.victoryDisplay[0]!,
             siblings: model.victoryDisplay,
-            pileTitle: "Victory display",
+            pileTitle: t("board.pile.victoryDisplay"),
           },
         ]
       : []),
@@ -2559,7 +2567,7 @@ function drawEliminatedSeat(scene: Phaser.Scene, row: Rect, seat: SeatRow, rowSt
       scene,
       row.x + 6,
       row.y + offsets.detail,
-      seat.sittingOut ? "sitting out this scenario" : "defeated · out of the game",
+      t(seat.sittingOut ? "board.seat.sittingOutLine" : "board.seat.defeatedLine"),
       typeRole.label,
       surface.paper.hex,
       ink.meta,
@@ -2567,11 +2575,16 @@ function drawEliminatedSeat(scene: Phaser.Scene, row: Rect, seat: SeatRow, rowSt
   }
 
   const stamp = scene.add
-    .text(row.x + row.width - 8, row.y + row.height / 2, seat.sittingOut ? "SITTING OUT" : "ELIMINATED", {
-      ...textStyle(typeRole.barTitle, accent.heroRed.hex),
-      stroke: cssOf(surface.ink.hex),
-      strokeThickness: 3,
-    })
+    .text(
+      row.x + row.width - 8,
+      row.y + row.height / 2,
+      t(seat.sittingOut ? "board.seat.sittingOut" : "board.seat.eliminated"),
+      {
+        ...textStyle(typeRole.barTitle, accent.heroRed.hex),
+        stroke: cssOf(surface.ink.hex),
+        strokeThickness: 3,
+      },
+    )
     .setOrigin(1, 0.5)
     .setAngle(-6)
     .setLetterSpacing(1);

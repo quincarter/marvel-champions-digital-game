@@ -11,6 +11,7 @@
  * enemies for X cards discarded) can legitimately want more than the floor.
  */
 
+import { t, tPlural } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
@@ -30,7 +31,7 @@ export function drawDiscardBar(ctx: BoardDrawContext, rect: Rect, discard: Disca
     .text(
       rect.x + 12,
       rect.y + rect.height / 2,
-      `DISCARDING ${discard.picked.size} (${range})`,
+      t("board.bar.discarding", { count: discard.picked.size, range }),
       textStyle(typeRole.barTitle, surface.paper.hex),
     )
     .setOrigin(0, 0.5)
@@ -46,9 +47,7 @@ export function drawDiscardBar(ctx: BoardDrawContext, rect: Rect, discard: Disca
       .text(
         headlineLeft,
         rect.y + rect.height / 2,
-        discard.min === discard.max
-          ? `Tap ${discard.min === 1 ? "the card" : `the ${discard.min} cards`} to discard, then Confirm.`
-          : "Tap cards to choose how many to discard, then Confirm.",
+        discard.min === discard.max ? tPlural("board.bar.discardExact", discard.min) : t("board.bar.discardAny"),
         textStyle(typeRole.emphasis, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -59,7 +58,7 @@ export function drawDiscardBar(ctx: BoardDrawContext, rect: Rect, discard: Disca
     ctx,
     {
       kind: "secondary",
-      label: "Confirm",
+      label: t("choice.confirm"),
       type: typeRole.label,
       rect: { x: buttonsLeft, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
       enabled: discard.command !== null,
@@ -70,7 +69,7 @@ export function drawDiscardBar(ctx: BoardDrawContext, rect: Rect, discard: Disca
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - buttonWidth - 10, y: rect.y + 4, width: buttonWidth, height: rect.height - 8 },
     onClick: () => controller.cancel(),

@@ -11,6 +11,7 @@
  *
  * Pure: the engine's ability definitions say what each card waits for.
  */
+import { t, type MessageKey } from "../i18n/translate.js";
 import type { AbilityDefinition, AbilityTriggerSpec, EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { activeAbilityRefs, cardOf } from "@mc/engine";
 
@@ -26,14 +27,14 @@ export interface VillainHandTag {
   readonly fresh?: boolean;
 }
 
-const TEXT: Record<VillainHandTagKind, string> = {
-  now: "Play now",
-  hit: "When hit",
-  treachery: "On a treachery",
-  threat: "When threat lands",
-  trigger: "When it triggers",
-  resource: "Resource",
-  turn: "Your turn",
+const TEXT: Record<VillainHandTagKind, MessageKey> = {
+  now: "board.villainTag.now",
+  hit: "board.villainTag.hit",
+  treachery: "board.villainTag.treachery",
+  threat: "board.villainTag.threat",
+  trigger: "board.villainTag.trigger",
+  resource: "board.villainTag.resource",
+  turn: "board.villainTag.turn",
 };
 
 const HIT: ReadonlySet<string> = new Set([
@@ -74,7 +75,7 @@ export function villainHandTagOf(
   isResource: boolean,
   playableNow: boolean,
 ): VillainHandTag {
-  const tag = (kind: VillainHandTagKind): VillainHandTag => ({ kind, text: TEXT[kind], ring: kind === "now" });
+  const tag = (kind: VillainHandTagKind): VillainHandTag => ({ kind, text: t(TEXT[kind]), ring: kind === "now" });
   if (playableNow) return tag("now");
   for (const trigger of triggers) {
     const kind = triggerTagKindOf(trigger);
@@ -130,7 +131,7 @@ export function villainHandTagsOf(
       activeAbilityRefs(state, id, deps).map((ref) => deps.abilities[ref.id]),
     );
     const tag = villainHandTagOf(triggers, cardOf(state, id)?.type === "resource", playableNow.has(id));
-    tags.set(id, fresh.has(id) ? { ...tag, text: `New · ${tag.text}`, fresh: true } : tag);
+    tags.set(id, fresh.has(id) ? { ...tag, text: t("board.villainTag.new", { tag: tag.text }), fresh: true } : tag);
   }
   return tags;
 }

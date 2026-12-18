@@ -1596,7 +1596,7 @@ function inactiveKeywordsOf(state: GameState, id: InstanceId, deps: EngineDeps):
  */
 export function tuckedLine(panel: Pick<CharacterPanel, "tucked" | "tuckedCount">, names: boolean): string {
   if (panel.tuckedCount === 0) return "";
-  const head = `UNDER ${panel.tuckedCount}`;
+  const head = t("board.under", { count: panel.tuckedCount });
   return names ? `${head} \u00b7 ${panel.tucked.map((card) => card.name).join(", ")}` : head;
 }
 

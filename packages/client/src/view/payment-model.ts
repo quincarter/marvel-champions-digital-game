@@ -16,6 +16,7 @@
  * a selection is enough. This model counts pips for the bar and nothing else.
  */
 
+import { t } from "../i18n/translate.js";
 import type { AbilityId, ResourceIconType } from "@mc/content";
 import {
   cardOf,
@@ -1066,12 +1067,12 @@ export function spentTagText(
   source: Pick<PaymentSourceView, "discardOrder" | "onTop"> & { readonly underSubject?: string | null },
   compact = false,
 ): string {
-  if (source.discardOrder === null) return "spent";
+  if (source.discardOrder === null) return t("board.tag.spent");
   const n = source.discardOrder;
   if (compact) return source.onTop ? `${n}▲` : source.underSubject ? `${n}▼` : `${n}`;
-  if (source.onTop) return `spent ${n} · on top`;
-  if (source.underSubject) return `spent ${n} · under ${source.underSubject}`;
-  return `spent ${n}`;
+  if (source.onTop) return t("board.tag.spentOnTop", { n });
+  if (source.underSubject) return t("board.tag.spentUnder", { n, card: source.underSubject });
+  return t("board.tag.spentN", { n });
 }
 
 /**

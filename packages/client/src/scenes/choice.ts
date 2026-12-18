@@ -111,7 +111,7 @@ import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../vi
 import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
 import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villain-walkthrough.js";
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { roomState } from "../platform/room.js";
 import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
@@ -3156,7 +3156,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           : divideTally
             ? divideTally
             : this.#selected.length > 0
-              ? `${t("choice.hint.selected", { count: this.#selected.length })}${layout.scrolls ? ` · ${t("choice.hint.scrollMore")}` : ""}`
+              ? `${tPlural("choice.hint.selected", this.#selected.length)}${layout.scrolls ? ` · ${t("choice.hint.scrollMore")}` : ""}`
               : `${t("choice.hint.tapSelect")}${layout.scrolls ? ` · ${t("choice.hint.scrollMore")}` : ""}`,
         typeRole.label,
         surface.ink.hex,

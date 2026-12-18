@@ -250,7 +250,7 @@ export function drawCharacter(
     drawFootStrip(
       scene,
       { x: left, y: top, width: textWidth, height: 22 },
-      panel.defeat === "sittingOut" ? "SITTING OUT · this scenario" : "DEFEATED · out of the game",
+      t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"),
       "threat",
       1,
     );

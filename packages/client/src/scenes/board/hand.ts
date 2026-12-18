@@ -4,7 +4,7 @@
  */
 
 import { countChipText } from "../../view/gift-count.js";
-import { handTagWord, noTargetTag, unpayableTag } from "../../view/hand-reason.js";
+import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -902,7 +902,7 @@ function villainTagGround(kind: VillainHandTagKind): number {
  * The engine's reason as a tag that fits on a card corner. The full sentence
  * stays available — this only picks the short form of a code the engine gave.
  */
-function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | null {
+function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
   if (isDefenseBarMessage(reason.message)) return DEFENSE_LOCKOUT_TAG;
   switch (reason.code) {
     case "wrong_form":
@@ -928,4 +928,4 @@ function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | n
 }
 
 /** A short reason in the app's language, or null for none. */
-const handTagOf = (tag: string | null): string | null => (tag === null ? null : handTagWord(tag));
+const handTagOf = (tag: HandTag | null): string | null => (tag === null ? null : handTagWord(tag));

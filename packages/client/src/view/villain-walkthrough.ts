@@ -15,7 +15,7 @@
  * (docs/phase3-encounter-ai.md).
  */
 
-import { t } from "../i18n/translate.js";
+import { languageNow, t } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
 import {
   activeAbilityRefs,
@@ -821,8 +821,8 @@ export function decisionLabel(choice: ChoiceLike, state: GameState, viewer: Play
       }
       // Wave 7 QA: the sheet said nothing about why it opened. The limit is the prompt's own (Psylocke's is two).
       if (choice.prompt.kind === "discardRestricted") {
-        const over = `over the limit of ${numberWord(choice.prompt.limit)} restricted cards`;
-        return yours ? `You are ${over}` : `${who} is ${over}`;
+        const limit = languageNow() === "en" ? numberWord(choice.prompt.limit) : String(choice.prompt.limit);
+        return yours ? t("decision.overRestricted.you", { limit }) : t("decision.overRestricted.other", { who, limit });
       }
       return yours ? t("decision.yours") : t("decision.theirs", { who });
   }

@@ -37,7 +37,7 @@ export function drawTuckedRow(
   const layout = tuckedRowLayout(room, panel.tuckedCount, CARD_ASPECT);
   if (!layout) return { height: 0, addTapTargets: () => {} };
   const { scene } = ctx;
-  drawFootStrip(scene, layout.header, headerText ?? `UNDER ${panel.tuckedCount}`, "note", dim);
+  drawFootStrip(scene, layout.header, headerText ?? t("board.under", { count: panel.tuckedCount }), "note", dim);
   const siblings: readonly InstanceId[] = panel.tucked.map((card) => card.instanceId);
   panel.tucked.forEach((card, index) => {
     const rect = layout.cards[index]!;

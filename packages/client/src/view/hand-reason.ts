@@ -7,10 +7,11 @@
  * `packages/engine/src/actions.ts` fails that test instead of quietly changing the tag.
  */
 
-import { t, type MessageKey } from "../i18n/translate.js";
+import { languageNow, t, type MessageKey } from "../i18n/translate.js";
+import { localizedTraitOf } from "./trait-names.js";
 
 /** Messages that are the whole sentence, with the tag each one gets. */
-const EXACT: Readonly<Record<string, string>> = {
+const EXACT: Readonly<Record<string, FixedHandTag>> = {
   "this card's play restriction is not met": "restricted",
   "this event's condition is not met": "condition unmet",
   "this event has no valid target": "no target",
@@ -20,7 +21,7 @@ const EXACT: Readonly<Record<string, string>> = {
 export const NEUTRAL_PLAY_TAG = "can't play";
 export const ENTER_PLAY_BARRED_TAG = "can't enter play";
 
-export function noTargetTag(message: string): string {
+export function noTargetTag(message: string): HandTag {
   const exact = EXACT[message.toLowerCase()];
   if (exact) return exact;
   const identityTrait = /^play only if your identity has the (.+) trait$/i.exec(message);
@@ -46,7 +47,7 @@ export const CANT_AFFORD_TAG = "can't afford";
  * costs that are not resources get their own tag, read from the message as `noTargetTag` does; every other message is a
  * resource shortfall. `hand-reason.test.ts` lists each engine message mapped here.
  */
-export function unpayableTag(message: string): string {
+export function unpayableTag(message: string): HandTag {
   if (message === "not enough damage to heal as a cost") return "nothing to heal";
   if (message.endsWith(" cannot be healed")) return "can't heal";
   if (/ damage this cost needs/.test(message)) return "can't take damage";
@@ -59,7 +60,7 @@ export function unpayableTag(message: string): string {
 }
 
 /** Each fixed tag's message, so a hand tag reads in the app's language while the code compares the English one. */
-const TAG_WORDS: Readonly<Record<string, MessageKey>> = {
+const TAG_WORDS = {
   "wrong form": "board.tag.wrongForm",
   exhausted: "board.tag.exhausted",
   limit: "board.tag.limit",
@@ -79,18 +80,28 @@ const TAG_WORDS: Readonly<Record<string, MessageKey>> = {
   "needs counters": "board.tag.needsCounters",
   "no threat": "board.tag.noThreat",
   "locked out": "board.tag.lockedOut",
-};
+} as const satisfies Readonly<Record<string, MessageKey>>;
+
+/**
+ * Every tag a hand card can show: a fixed one above, or one naming a trait. The tag producers (`noTargetTag`,
+ * `unpayableTag`, the hand's `shortReason`) are typed with it, so a new tag that has no Spanish word fails typecheck.
+ */
+export type FixedHandTag = keyof typeof TAG_WORDS;
+export type HandTag = FixedHandTag | `needs ${string}`;
 
 /**
  * A hand tag in the app's language (issue #1579). The tags above stay English, as the code and its tests compare them;
- * this words one for the card corner. A tag naming a trait ("needs Aerial") keeps the trait as the engine printed it.
+ * this words one for the card corner. A tag naming a trait ("needs Avenger") words the trait as the Spanish cards print
+ * it ("Vengador"), or keeps the English one when no Spanish print is known.
  */
-export function handTagWord(tag: string): string {
-  const known = TAG_WORDS[tag];
-  if (known) return t(known);
+export function handTagWord(tag: HandTag): string {
+  if (Object.hasOwn(TAG_WORDS, tag)) return t(TAG_WORDS[tag as FixedHandTag]);
   const inPlay = /^needs (.+) in play$/.exec(tag);
-  if (inPlay) return t("board.tag.needsInPlay", { what: inPlay[1]! });
+  if (inPlay) return t("board.tag.needsInPlay", { what: traitIn(inPlay[1]!) });
   const needs = /^needs (.+)$/.exec(tag);
-  if (needs) return t("board.tag.needs", { what: needs[1]! });
+  if (needs) return t("board.tag.needs", { what: traitIn(needs[1]!) });
   return tag;
 }
+
+/** A trait as the card prints it in the app's language, or as the engine wrote it when no print is known. */
+const traitIn = (trait: string): string => localizedTraitOf(trait, languageNow()) ?? trait;

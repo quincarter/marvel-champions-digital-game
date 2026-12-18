@@ -272,7 +272,12 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   if (notSaving) {
     // A glyph as well as the hue, so the warning never rests on color alone.
     const warning = scene.add
-      .text(anchorX - 8, rect.y + rect.height / 2, "⚠ NOT SAVING", textStyle(typeRole.label, surface.inkOnHue.hex))
+      .text(
+        anchorX - 8,
+        rect.y + rect.height / 2,
+        `⚠ ${t("board.notSaving")}`,
+        textStyle(typeRole.label, surface.inkOnHue.hex),
+      )
       .setOrigin(1, 0.5)
       .setPadding(6, 3, 6, 3)
       .setBackgroundColor(cssOf(signal.caution.hex));

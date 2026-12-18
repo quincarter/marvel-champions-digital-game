@@ -1,5 +1,14 @@
-import { describe, expect, test } from "vitest";
-import { CANT_AFFORD_TAG, NEUTRAL_PLAY_TAG, noTargetTag, unpayableTag } from "./hand-reason.js";
+import { afterEach, describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { DEFENSE_LOCKOUT_TAG } from "./defense-lockout.js";
+import {
+  CANT_AFFORD_TAG,
+  handTagWord,
+  NEUTRAL_PLAY_TAG,
+  noTargetTag,
+  unpayableTag,
+  type HandTag,
+} from "./hand-reason.js";
 
 /** Every `no_valid_target` play message in `packages/engine/src/actions.ts` (and `attach-cost.ts`) this tag knows. */
 const MAPPED: readonly (readonly [string, string])[] = [
@@ -60,5 +69,36 @@ describe("unpayableTag", () => {
   test("a resource shortfall still reads can't afford", () => {
     expect(unpayableTag("need 2, paid 1")).toBe(CANT_AFFORD_TAG);
     expect(unpayableTag("only physical resources can pay for this card")).toBe(CANT_AFFORD_TAG);
+  });
+});
+
+/** The tags the hand's own `shortReason` (`scenes/board/hand.ts`) returns besides the two readers above. */
+const SHORT_REASON_TAGS: readonly HandTag[] = [
+  "wrong form",
+  "exhausted",
+  "limit",
+  "needs partner",
+  "not an action",
+  "already flipped",
+  "illegal",
+  DEFENSE_LOCKOUT_TAG,
+];
+
+describe("handTagWord in Spanish (#1579)", () => {
+  afterEach(useEnglish);
+
+  const produced = [
+    ...new Set<HandTag>([
+      ...MAPPED.map(([message]) => noTargetTag(message)),
+      ...UNPAYABLE.map(([message]) => unpayableTag(message)),
+      unpayableTag("need 2, paid 1"),
+      noTargetTag("nothing to attack"),
+      ...SHORT_REASON_TAGS,
+    ]),
+  ];
+
+  test.each(produced)("words %j in Spanish", (tag) => {
+    useSpanish();
+    expect(handTagWord(tag)).not.toBe(tag);
   });
 });
