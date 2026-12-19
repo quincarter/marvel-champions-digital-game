@@ -504,7 +504,7 @@ describe("the interrupt before a card is discarded from the top of the encounter
     expect(new Set(discardPile(state))).toEqual(new Set([a, c]));
   });
 
-  it("a replaced last card does not end the discard: the deck resets and the rest come off the new deck (Jan 24, 2025 ruling #69)", () => {
+  it("a replaced last card ends the discard: the deck resets and the new deck is not discarded from (owner decision, #1552)", () => {
     const deps = depsWith({
       [HELICARRIER_ACTION]: action(discardEncounterCards(3)),
       "01107.when-revealed": ARMY,
@@ -523,9 +523,8 @@ describe("the interrupt before a card is discarded from the top of the encounter
     };
     const { state, events } = driveEvents(deps, oneLeft, use(P1, start.heli1, HELICARRIER_ACTION));
     expect(putIn(events)).toEqual([expect.objectContaining({ instanceId: last })]);
-    // The army's limit is spent, so the 2 cards left of the 3 are discarded from the reset deck.
-    expect(discardPile(state)).toHaveLength(2);
-    expect(new Set([...deckOf(state), ...discardPile(state)])).toEqual(new Set(deck.slice(1)));
+    expect(discardPile(state)).toEqual([]);
+    expect(new Set(deckOf(state))).toEqual(new Set(deck.slice(1)));
   });
 
   it("a cost's discard is not interrupted (RRG 1.8 'Cost', p. 13)", () => {

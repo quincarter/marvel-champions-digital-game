@@ -24,13 +24,13 @@
  *   cards discarded this way, deal them to yourself" (docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md),
  *   with no extra card discarded. Each card taken off the top is one of the N (`EncounterTopDiscardRun.reached`),
  *   discarded or replaced; the replaced one is simply not discarded.
- * - **Only a discarded last card ends the discard.** RRG 1.8 "Encounter Deck" (p. 17) stops the effect "if the encounter
- *   deck is emptied this way", by its own discard: "Do not continue the discard effect with the newly shuffled encounter
- *   deck." A replaced last card was not discarded; the move that took it reset the deck (`moveCard`,
- *   `resetEncounterDeckIfEmpty`), and the discard goes on from the new deck. NOT SETTLED for the encounter deck: this
- *   follows the January 24, 2025 ruling (docs/rulings/post-rrg-1-6/07-january-2025.md, #69), where Maze of Mirrors
- *   empties Magneto's deck in the middle of Magnetic Pull and "he will keep discarding cards from his newly shuffled
- *   deck". Owner question on #1552 (recommended B, as built; A would stop here).
+ * - **The deck's last card ends the discard, discarded or replaced.** RRG 1.8 "Encounter Deck" (p. 17): "Do not continue
+ *   the discard effect with the newly shuffled encounter deck." A replaced last card leaves the deck empty, and the move
+ *   that took it reset the deck at once (`moveCard`, `resetEncounterDeckIfEmpty`), so carrying on would discard from
+ *   the new deck. OWNER DECISION (#1552, 2026-12-19, A): the same stop as a discarded last card. The rules check
+ *   leaned the other way, by analogy with the January 24, 2025 ruling (docs/rulings/post-rrg-1-6/07-january-2025.md,
+ *   #69: Maze of Mirrors empties Magneto's deck in the middle of Magnetic Pull and "he will keep discarding cards from
+ *   his newly shuffled deck"), which is about a player deck; no ruling covers the encounter deck.
  * - **Each card has its own window** (RRG 1.8 "Triggering Condition", p. 45), opened as its turn comes, so the next
  *   card is the one on top once the window has closed. **The responses wait for all of them** (RRG 1.8 "Discard",
  *   p. 16: "Responses to the discarding of any of those cards are resolved after all discards are made"): the discards
@@ -126,8 +126,6 @@ export function stepEncounterTopDiscard(
   if (waited !== undefined) {
     const { waitingOn: _, ...rest } = run;
     run = rest;
-    // A replaced last card: the deck was emptied by the replacement, not "this way" (see the file comment), so go on.
-    if (run.stopped && !run.discarded.includes(waited)) run = { ...run, stopped: false };
     if (
       effect.kind === "discardEncounterUntil" &&
       run.discarded.includes(waited) &&
