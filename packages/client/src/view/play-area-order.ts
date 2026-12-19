@@ -1,15 +1,22 @@
 /**
- * The order a play area is drawn in (#768). A view preference only: the engine's `player.playArea` keeps the order
- * cards entered play, and the board model sorts what it hands the scene. Every sort is stable and breaks a tie by the
- * order the cards entered play, so "as played" is also what a tie falls back to.
+ * The order a play area is drawn in (#768, #1584). A view preference only: the engine's `player.playArea` keeps the
+ * order cards entered play, and the board model sorts what it hands the scene. Every sort is stable. Past its own key,
+ * every order but "as played" puts copies of the same card side by side (#1584: three Symbiote upgrades read as one
+ * group), where the first copy to enter play stands; what is left ties by the order the cards entered play.
  */
-import type { PlayAreaOrder } from "../settings.js";
+import { PLAY_AREA_ORDER_VALUES, type PlayAreaOrder } from "../settings.js";
 
-/** What a sort reads off one card: its type, printed cost (null for a card with none) and the name shown. */
+/** What a sort reads off one card. */
 export interface PlayAreaSortKey {
   readonly type: string | undefined;
+  /** The printed cost; null for a card with none. */
   readonly cost: number | null;
+  /** The name shown. */
   readonly name: string;
+  /** The printed aspect (`hero:<id>` for a hero's own cards); undefined for a card with none (an encounter card). */
+  readonly aspect?: string | undefined;
+  /** What makes two cards copies of each other (the same printed card, reprints too). Undefined groups with nothing. */
+  readonly copyOf?: string | undefined;
 }
 
 /**
@@ -18,9 +25,32 @@ export interface PlayAreaSortKey {
  */
 export const PLAY_AREA_TYPE_ORDER: readonly string[] = ["ally", "support", "upgrade"];
 
-const typeRank = (type: string | undefined): number => {
-  const rank = type === undefined ? -1 : PLAY_AREA_TYPE_ORDER.indexOf(type);
-  return rank === -1 ? PLAY_AREA_TYPE_ORDER.length : rank;
+/** "By aspect" groups: the hero's own cards first, then each aspect in the deck builder's order, then Basic, then the rest. */
+export const PLAY_AREA_ASPECT_ORDER: readonly string[] = [
+  "hero",
+  "aggression",
+  "justice",
+  "leadership",
+  "protection",
+  "pool",
+  "basic",
+];
+
+const rankIn = (order: readonly string[], value: string | undefined): number => {
+  const rank = value === undefined ? -1 : order.indexOf(value);
+  return rank === -1 ? order.length : rank;
+};
+
+const typeRank = (type: string | undefined): number => rankIn(PLAY_AREA_TYPE_ORDER, type);
+
+const aspectRank = (aspect: string | undefined): number =>
+  rankIn(PLAY_AREA_ASPECT_ORDER, aspect?.startsWith("hero:") ? "hero" : aspect);
+
+const costOrder = (a: number | null, b: number | null): number => {
+  // A card with no printed cost goes last.
+  const left = a ?? Number.POSITIVE_INFINITY;
+  const right = b ?? Number.POSITIVE_INFINITY;
+  return left === right ? 0 : left < right ? -1 : 1;
 };
 
 /** `items` in the order `order` asks for: a new array, the input untouched; "played" returns them as given. */
@@ -30,20 +60,33 @@ export function sortPlayArea<T>(
   keyOf: (item: T) => PlayAreaSortKey,
 ): readonly T[] {
   if (order === "played") return items;
-  const keyed = items.map((item, index) => ({ item, index, key: keyOf(item) }));
+  const firstCopy = new Map<string, number>();
+  const keyed = items.map((item, index) => {
+    const key = keyOf(item);
+    if (key.copyOf !== undefined && !firstCopy.has(key.copyOf)) firstCopy.set(key.copyOf, index);
+    return { item, index, key };
+  });
+  // Where a card's copies stand: the first copy's place in play.
+  const groupAt = (entry: (typeof keyed)[number]): number =>
+    entry.key.copyOf === undefined ? entry.index : firstCopy.get(entry.key.copyOf)!;
   const compare = (a: (typeof keyed)[number], b: (typeof keyed)[number]): number => {
     switch (order) {
       case "type":
         return typeRank(a.key.type) - typeRank(b.key.type);
-      case "cost": {
-        // A card with no printed cost goes last.
-        const left = a.key.cost ?? Number.POSITIVE_INFINITY;
-        const right = b.key.cost ?? Number.POSITIVE_INFINITY;
-        return left === right ? 0 : left < right ? -1 : 1;
-      }
+      case "cost":
+        return costOrder(a.key.cost, b.key.cost);
+      case "aspect":
+        // Each aspect's cards as "by type" lays them out.
+        return aspectRank(a.key.aspect) - aspectRank(b.key.aspect) || typeRank(a.key.type) - typeRank(b.key.type);
       case "name":
         return a.key.name.localeCompare(b.key.name, undefined, { sensitivity: "base", numeric: true });
     }
   };
-  return keyed.sort((a, b) => compare(a, b) || a.index - b.index).map((entry) => entry.item);
+  return keyed.sort((a, b) => compare(a, b) || groupAt(a) - groupAt(b) || a.index - b.index).map((entry) => entry.item);
+}
+
+/** The order after `order`, for the play area's Sort button: each in turn, then back to "as played". */
+export function nextPlayAreaOrder(order: PlayAreaOrder): PlayAreaOrder {
+  const at = PLAY_AREA_ORDER_VALUES.indexOf(order);
+  return PLAY_AREA_ORDER_VALUES[(at + 1) % PLAY_AREA_ORDER_VALUES.length]!;
 }

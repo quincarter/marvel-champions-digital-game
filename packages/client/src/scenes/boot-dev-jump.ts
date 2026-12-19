@@ -1451,10 +1451,11 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
-  // `&fixture=play-area-order[&order=played|type|cost|name]` (#768) and `&fixture=surge` (#764): `store/dev-order-surge-game.ts`.
+  // `&fixture=play-area-order[&order=played|type|cost|aspect|name][&copies=1]` (#768, #1584) and `&fixture=surge` (#764):
+  // `store/dev-order-surge-game.ts`.
   if (screen === "board" && params.get("fixture") === "play-area-order") {
     const { startDevPlayAreaOrderGame } = await import("../store/dev-order-surge-game.js");
-    await startDevPlayAreaOrderGame(params.get("order"));
+    await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
     return { key: SCENES.board, data: {} };
   }
   if (screen === "board" && params.get("fixture") === "surge") {

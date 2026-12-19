@@ -1336,6 +1336,9 @@ export function boardModel(
           type: card?.type,
           cost: card && "cost" in card && typeof card.cost === "number" ? card.cost : null,
           name: faceUpName(state, id),
+          aspect: card && "aspect" in card && typeof card.aspect === "string" ? card.aspect : undefined,
+          // A reprint is its own card id (a Basic card in every pack it comes in), so copies are matched by what is printed.
+          copyOf: card ? [card.type, card.name, card.subtitle ?? ""].join("|") : undefined,
         };
       },
     ).map((id) => characterPanel(state, id, deps)),

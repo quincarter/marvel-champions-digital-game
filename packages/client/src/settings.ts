@@ -484,8 +484,8 @@ export type ThreatMeterStyle = "box" | "tall" | "beside" | "outline";
 export const THREAT_METER_STYLE_VALUES: readonly ThreatMeterStyle[] = ["box", "tall", "beside", "outline"];
 
 /** How your play area is drawn on the table (a view preference only; the engine keeps the order cards entered play). */
-export type PlayAreaOrder = "played" | "type" | "cost" | "name";
-export const PLAY_AREA_ORDER_VALUES: readonly PlayAreaOrder[] = ["played", "type", "cost", "name"];
+export type PlayAreaOrder = "played" | "type" | "cost" | "aspect" | "name";
+export const PLAY_AREA_ORDER_VALUES: readonly PlayAreaOrder[] = ["played", "type", "cost", "aspect", "name"];
 
 export type FirstPlayerTokenMotion = "toss" | "slide" | "bounce" | "spin" | "instant";
 export const FIRST_PLAYER_TOKEN_MOTION_VALUES: readonly FirstPlayerTokenMotion[] = [

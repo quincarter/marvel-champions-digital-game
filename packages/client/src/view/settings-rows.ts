@@ -1135,6 +1135,7 @@ export const playAreaOrderLabels = (): Readonly<Record<PlayAreaOrder, string>> =
   played: t("settings.playAreaOrder.played"),
   type: t("settings.playAreaOrder.type"),
   cost: t("settings.playAreaOrder.cost"),
+  aspect: t("settings.playAreaOrder.aspect"),
   name: t("settings.playAreaOrder.name"),
 });
 
@@ -1200,7 +1201,7 @@ export function playAreaOrderRowInfoOf(settings: Settings): PlayAreaOrderRowInfo
   };
 }
 
-/** `settings` with the play area order set; a value that is not one of the four changes nothing. */
+/** `settings` with the play area order set; a value that is not one of the five changes nothing. */
 export function nextSettingsAfterPlayAreaOrder(settings: Settings, value: PlayAreaOrder): Settings {
   return PLAY_AREA_ORDER_VALUES.includes(value) ? { ...settings, playAreaOrder: value } : settings;
 }

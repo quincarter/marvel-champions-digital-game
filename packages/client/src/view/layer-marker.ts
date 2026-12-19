@@ -15,6 +15,10 @@ export const CAPTION_INSET = 8;
 export const CAPTION_WIDTH = 124;
 /** The "N CARDS" count's room at the header's right end, with its gap. */
 export const COUNT_ROOM = 76;
+/** The widest the play area's Sort button is drawn, at the header's right end (#1584), with the count left of it. */
+export const SORT_CHIP_WIDTH = 140;
+/** Whether the Sort button is drawn: with two cards or more, where an order can change anything. */
+export const sortChipShown = (cards: number): boolean => cards >= 2;
 /** The header row's centre line below the zone's top. */
 export const HEADER_CENTER = 12;
 const GAP = 8;
@@ -28,10 +32,21 @@ export interface MarkerSpot {
 
 export function layerMarkerSpot(
   zone: Rect,
-  marker: { readonly width: number; readonly height: number; readonly countShown: boolean },
+  marker: {
+    readonly width: number;
+    readonly height: number;
+    readonly countShown: boolean;
+    /** The Sort button at the header's right end (#1584). */
+    readonly sortShown?: boolean;
+  },
 ): MarkerSpot {
   const x = zone.x + CAPTION_INSET + CAPTION_WIDTH;
-  const right = zone.x + zone.width - GAP - (marker.countShown ? COUNT_ROOM : 0);
+  const right =
+    zone.x +
+    zone.width -
+    GAP -
+    (marker.countShown ? COUNT_ROOM : 0) -
+    (marker.sortShown === true ? SORT_CHIP_WIDTH + GAP : 0);
   if (x + marker.width <= right) return { x, y: zone.y + HEADER_CENTER };
   return { x: zone.x + CAPTION_INSET, y: Math.max(marker.height / 2, zone.y - marker.height / 2 - 2) };
 }

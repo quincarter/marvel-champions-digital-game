@@ -197,7 +197,7 @@ import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
-import { layerMarkerSpot } from "../view/layer-marker.js";
+import { layerMarkerSpot, sortChipShown } from "../view/layer-marker.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
 import { drawCharacter } from "./board/character-panel.js";
 import { drawDealtPile } from "./board/dealt-pile.js";
@@ -1295,6 +1295,8 @@ export class BoardScene extends Phaser.Scene {
         /** True while an Attack or Thwart press waits for its targets (#1365). */
         queuedPress: () => this.#controller.hasQueuedPress(),
         allFocusRects: () => [...this.#frame.focusRects.entries()],
+        /** The play area's cards in the order they are drawn (`Settings.playAreaOrder`, #1584). */
+        playAreaDrawn: () => this.#model?.myPlayArea.map((panel) => panel.instanceId) ?? [],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
         paymentView: () => this.paymentView(),
@@ -3562,7 +3564,12 @@ export class BoardScene extends Phaser.Scene {
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
     // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
     const spot = (width: number, shown: number) =>
-      layerMarkerSpot(play, { width, height: shown, countShown: this.#playAreaScroll.row.canScroll });
+      layerMarkerSpot(play, {
+        width,
+        height: shown,
+        countShown: this.#playAreaScroll.row.canScroll,
+        sortShown: layout.compactPlayerRow !== true && sortChipShown(this.#model?.myPlayArea.length ?? 0),
+      });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
     this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);
     this.#syncPageWord();

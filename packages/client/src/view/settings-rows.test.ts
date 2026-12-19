@@ -908,10 +908,10 @@ describe("sharper text at the density the game draws at", () => {
 });
 
 describe("Play area order row (#768)", () => {
-  test("offers as played, by type, by cost and by name, as played selected by default", () => {
+  test("offers as played, by type, by cost, by aspect (#1584) and by name, as played selected by default", () => {
     const info = playAreaOrderRowInfoOf(BASE);
     expect(info.title).toBe("Play area order");
-    expect(info.options.map((o) => o.label)).toEqual(["As played", "By type", "By cost", "By name"]);
+    expect(info.options.map((o) => o.label)).toEqual(["As played", "By type", "By cost", "By aspect", "By name"]);
     expect(info.selected).toBe("played");
   });
 

@@ -272,8 +272,9 @@ describe("parseSettingsOverrides", () => {
     expect(parseSettingsOverrides('{"schemeFanBackground":50}')).toEqual({});
   });
 
-  test("playAreaOrder: only the four known orders are read", () => {
+  test("playAreaOrder: only the five known orders are read", () => {
     expect(parseSettingsOverrides('{"playAreaOrder":"cost"}')).toEqual({ playAreaOrder: "cost" });
+    expect(parseSettingsOverrides('{"playAreaOrder":"aspect"}')).toEqual({ playAreaOrder: "aspect" });
     expect(parseSettingsOverrides('{"playAreaOrder":"name"}')).toEqual({ playAreaOrder: "name" });
     expect(parseSettingsOverrides('{"playAreaOrder":"random"}')).toEqual({});
     expect(parseSettingsOverrides('{"playAreaOrder":2}')).toEqual({});
