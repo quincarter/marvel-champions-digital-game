@@ -1213,6 +1213,8 @@ export interface DeckDiscarder {
   readonly how?: "effect" | "cost";
   /** The effects frame making the discard, for a card of a hand it moves (`HandDiscard.madeBy`). */
   readonly madeBy?: FrameId | undefined;
+  /** The player resolving the effect, for a discard from an encounter deck (`EncounterDeckDiscarder.playerId`). */
+  readonly resolvingPlayerId?: PlayerId | null;
 }
 
 const LISTENS_FOR_TUCKED_DISCARD = new WeakMap<EngineDeps, boolean>();
@@ -1448,6 +1450,12 @@ export interface EncounterDeckDiscarder {
   readonly sourceInstanceId: InstanceId | null;
   readonly how: "effect" | "cost";
   readonly boundOn?: DeckDiscard["boundOn"];
+  /**
+   * The player resolving the effect or paying the cost that discards the card (the frame's "you": the player whose card
+   * it is, the revealing player of a treachery, the player an activation is against for a boost ability), if any. It
+   * becomes the event's `resolvingPlayerId`, the first player standing in for none (#1552).
+   */
+  readonly playerId?: PlayerId | null;
 }
 
 /**
@@ -1494,6 +1502,7 @@ export function recordEncounterDeckDiscard(
     ...(side ? { by: side } : {}),
     how: by.how,
     ...(by.boundOn ? { boundOn: by.boundOn } : {}),
+    resolvingPlayerId: by.playerId ?? ctx.state.firstPlayerId,
   };
   ctx.state = { ...ctx.state, pendingDeckDiscards: [...(ctx.state.pendingDeckDiscards ?? []), discard] };
 }
@@ -2242,6 +2251,8 @@ export function destinationZoneKind(destination: CardDestination): ZoneId["kind"
       return "scenarioDeck";
     case "encounterDeckShuffle":
       return "encounterDeck";
+    case "encounterDiscardBottom":
+      return "encounterDiscard";
     default:
       return destination;
   }

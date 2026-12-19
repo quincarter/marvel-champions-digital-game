@@ -2597,19 +2597,24 @@ export const putLinkedAllyIntoPlay = (controller: PlayerRef, slot = "linkedAlly"
 /**
  * "Put the top card of your deck into play facedown, engaged with you as a [Drone] minion." `opts.from: "discard"`:
  * the top card of the player's discard pile instead ("put the top card of your discard pile facedown engaged with you as
- * a Mystic minion", Lilith, community pack `mephisto-nep` 41); an empty pile puts nothing in.
+ * a Mystic minion", Lilith, community pack `mephisto-nep` 41); an empty pile puts nothing in. `opts.from:
+ * "encounterDiscard"`: the top card of the encounter discard pile ("… engaged with you as a Lilin minion", Lilith,
+ * `mephisto-nep` 1.2.6). `opts.cards`: the named out-of-play cards instead of a pile's top ("put that card into play
+ * facedown", Lilin Army: `{ cards: cards(eventTarget) }`), each once, engaged with the first player `player` names;
+ * `count`, when given, caps them.
  */
 export const putIntoPlayFacedown = (
   player: PlayerRef,
   as: FacedownRole,
   count?: Amount,
-  opts: { readonly from?: "deck" | "discard" } = {},
+  opts: { readonly from?: "deck" | "discard" | "encounterDiscard"; readonly cards?: CardSelector } = {},
 ): EffectSpec => ({
   kind: "putIntoPlayFacedown",
   player,
   as,
   ...(count !== undefined ? { count: amount(count) } : {}),
-  ...(opts.from === "discard" ? { from: "discard" as const } : {}),
+  ...(opts.from !== undefined && opts.from !== "deck" ? { from: opts.from } : {}),
+  ...(opts.cards !== undefined ? { cards: opts.cards } : {}),
 });
 export const AS_DRONE: FacedownRole = { kind: "minion", traits: [TRAIT.DRONE] };
 /** "… puts the top card of their deck into play facedown, engaged with them as a Drone minion." */

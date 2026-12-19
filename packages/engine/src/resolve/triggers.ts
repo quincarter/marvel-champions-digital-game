@@ -63,6 +63,7 @@ import { STATUS_NAMES, type Form, type GameState } from "../state.js";
 import {
   carriedByEvent,
   DEFEATED_ATTACHMENT_PREFIX,
+  triggerEventPlayerOf,
   eventSubjects,
   hearsEncounterDeckDiscard,
   hearsHandSizeDiscard,
@@ -943,7 +944,7 @@ function attackIsAgainstIdentityOf(state: GameState, event: TriggerEvent, you: P
 /** Who "you" is when an encounter card's ability triggers on an event. */
 function actingPlayerOf(event: TriggerEvent, pattern: EventPattern, timing: WindowTiming): PlayerId | null {
   if (event.kind === "enemyAttack" && usesAttackedPlayer(pattern, event)) return attackYouOf(event, timing);
-  return eventSubjects(event).players[0] ?? null;
+  return triggerEventPlayerOf(event);
 }
 
 /** `usesAttackedPlayer` on the pattern, or on one of its `anyOf` alternatives that hears this event's kind. */

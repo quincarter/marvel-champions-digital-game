@@ -89,6 +89,7 @@ const eventOf = (discard: DeckDiscard): TriggerEvent => ({
   ...(discard.encounterDeckId !== undefined ? { encounterDeckId: discard.encounterDeckId } : {}),
   ...(discard.by ? { by: discard.by } : {}),
   ...(discard.how ? { how: discard.how } : {}),
+  ...(discard.resolvingPlayerId !== undefined ? { resolvingPlayerId: discard.resolvingPlayerId } : {}),
 });
 
 /**

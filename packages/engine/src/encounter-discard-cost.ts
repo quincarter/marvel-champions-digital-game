@@ -174,6 +174,7 @@ export function executePayEncounterDeckDiscard(
   const taken = discardTopOfEncounterDeck(ctx, Math.max(0, chosen), {
     sourceInstanceId: frame.selfInstanceId,
     how: "cost",
+    playerId: frame.controllerId,
     ...(effect.paidFor ? { boundOn: { frameId: effect.paidFor, slot: effect.slot } } : {}),
   });
   addFrameSlots(ctx, effect.paidFor, { [effect.slot]: taken.discarded });

@@ -11,7 +11,7 @@ import { cardOf, mustPlayer, playerCardOwnerOf } from "../query.js";
 import { abilityIgnored, categoriesOf } from "../select.js";
 import type { GameState } from "../state.js";
 import type { EngineDeps } from "../abilities.js";
-import { eventSubjects, slotsCarriedByResolved, type TriggerEvent } from "../trigger-events.js";
+import { eventSubjects, triggerEventPlayerOf, slotsCarriedByResolved, type TriggerEvent } from "../trigger-events.js";
 import { declareWildTypes } from "./declare-wilds.js";
 import { declareLabeledDefense, declaresDefender, recordDefenseLabel } from "./enemy-activation.js";
 import { announce, type Frame, pushEffects, pushEvent } from "./frames.js";
@@ -65,7 +65,7 @@ export function limitKeyOf(
   if (definition.limit?.per === "player") return `${base}#player:${playerId ?? "none"}`;
   // "Once per phase per player" on a forced ability nobody controls (docs/phase7-wave10.md §3.14): the event's player.
   if (definition.limit?.per === "eventPlayer") {
-    const [eventPlayer] = event ? eventSubjects(event).players : [];
+    const eventPlayer = event ? triggerEventPlayerOf(event) : null;
     return `${base}#eventPlayer:${eventPlayer ?? "none"}`;
   }
   if (definition.limit?.per !== "aspectOfEventCard") return base;

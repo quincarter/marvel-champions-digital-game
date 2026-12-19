@@ -4360,7 +4360,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         effect.to,
         into,
         sourceCardId,
-        { sourceInstanceId: frame.selfInstanceId, ...boundOn, ...madeBy },
+        { sourceInstanceId: frame.selfInstanceId, ...boundOn, ...madeBy, resolvingPlayerId: context.controllerId },
         false,
         effect.facedown === true,
         effect.encounterTop !== undefined ? value(effect.encounterTop) : undefined,
@@ -4879,6 +4879,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         recordEncounterDeckDiscard(ctx, deckId, id, {
           sourceInstanceId: frame.selfInstanceId,
           how: "effect",
+          playerId: context.controllerId,
           boundOn: { frameId: frame.frameId, slot: effect.bind },
         });
         if (matchesQuery(ctx.state, id, effect.filter, context)) found = id;
@@ -4973,6 +4974,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const taken = discardTopOfEncounterDeck(ctx, Math.max(0, value(effect.count)), {
         sourceInstanceId: frame.selfInstanceId,
         how: "effect",
+        playerId: context.controllerId,
         ...(effect.bind ? { boundOn: { frameId: frame.frameId, slot: effect.bind } } : {}),
       });
       const discarded = taken.discarded;
@@ -5060,14 +5062,34 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       return;
     }
     case "putIntoPlayFacedown": {
-      const count = effect.count ? value(effect.count) : 1;
       const entered: TriggerEvent[] = [];
-      for (const playerId of resolvePlayers(ctx.state, effect.player, context)) {
+      const players = resolvePlayers(ctx.state, effect.player, context);
+      // `cards`: the named cards, each once, engaged with the first player named; a card already in play (taken by
+      // something else first) or nowhere is skipped. `count` caps them only when it is given.
+      const named = effect.cards
+        ? (() => {
+            const inPlay = new Set(cardsInPlay(ctx.state));
+            const ids = selectCards(ctx, effect.cards, context).filter(
+              (id) => !inPlay.has(id) && locateCard(ctx.state, id) !== null,
+            );
+            return effect.count ? ids.slice(0, Math.max(0, value(effect.count))) : ids;
+          })()
+        : null;
+      const count = named ? named.length : effect.count ? value(effect.count) : 1;
+      for (const playerId of named ? players.slice(0, 1) : players) {
         for (let i = 0; i < count; i++) {
-          // The top of the discard pile is the first card of its list (`moveCard` puts a discarded card on top).
-          const fromDiscard = effect.from === "discard";
-          const id = fromDiscard ? (mustPlayer(ctx.state, playerId).discard[0] ?? null) : takeTopOfDeck(ctx, playerId);
+          // The top of a discard pile is the first card of its list (`moveCard` puts a discarded card on top). An
+          // encounter card taken from the encounter discard pile keeps no owner and its encounter home.
+          const id = named
+            ? (named[i] ?? null)
+            : effect.from === "discard"
+              ? (mustPlayer(ctx.state, playerId).discard[0] ?? null)
+              : effect.from === "encounterDiscard"
+                ? (encounterDeckOf(ctx.state, effectEncounterDeckId(ctx.state, context)).discard[0] ?? null)
+                : takeTopOfDeck(ctx, playerId);
           if (!id) break;
+          const fromKind = named ? locateCard(ctx.state, id)?.kind : effect.from;
+          const source = fromKind === "discard" || fromKind === "encounterDiscard" ? fromKind : null;
           moveCard(ctx, id, { kind: "playArea", playerId });
           // Engaged with that player like any minion; it belongs to the encounter side while facedown.
           updateInstance(ctx, id, (inst) => ({
@@ -5082,7 +5104,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             instanceId: id,
             playerId,
             as: effect.as.kind,
-            ...(fromDiscard ? { from: "discard" as const } : {}),
+            ...(source !== null ? { from: source } : {}),
           });
           entered.push({ kind: "cardEntersPlay", instanceId: id, playerId }, ...engagedEvent(ctx, id));
         }

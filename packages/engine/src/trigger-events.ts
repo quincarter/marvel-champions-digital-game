@@ -1803,6 +1803,13 @@ export type TriggerEventBody =
       readonly encounterDeckId?: EncounterDeckId;
       readonly by?: LeaveCauseSide;
       readonly how?: "effect" | "cost";
+      /**
+       * An encounter deck's only (#1552): the player resolving the effect or paying the cost that discarded it, else
+       * the first player (RRG 1.8 "First Player", p. 19). It is not `playerId` (which stays null, so `playerIs` still
+       * never matches); it is the "you" of an uncontrolled card's trigger on this event, `eventPlayer`, and a
+       * `limit.per: "eventPlayer"` key (`triggerEventPlayerOf`).
+       */
+      readonly resolvingPlayerId?: PlayerId;
     }
   /**
    * A card was discarded from a player's hand by a card's ability (issue #922): "Response: After an identity-specific
@@ -3053,6 +3060,17 @@ export interface EventSubjects {
   readonly sources: readonly InstanceId[];
   readonly targets: readonly InstanceId[];
   readonly players: readonly PlayerId[];
+}
+
+/**
+ * The player an event is about for "you" on an uncontrolled card's trigger, `PlayerRef eventPlayer` and a
+ * `limit.per: "eventPlayer"` key: its first subject player, else, for a discard from an encounter deck (which names no
+ * player), the player resolving what discarded it (`cardDiscardedFromDeck.resolvingPlayerId`, #1552).
+ */
+export function triggerEventPlayerOf(event: TriggerEvent): PlayerId | null {
+  const [player] = eventSubjects(event).players;
+  if (player) return player;
+  return event.kind === "cardDiscardedFromDeck" ? (event.resolvingPlayerId ?? null) : null;
 }
 
 /** The cards and players an event is "about", used to match ability trigger patterns. */

@@ -1,0 +1,284 @@
+/**
+ * Issue #1552, the community pack `mephisto-nep` 1.2.6's new text, on a real Core game (Rhino with Bomb Scare; Spider-Man
+ * Justice and Captain Marvel Leadership):
+ *
+ * - Lilith: "put the top card of the encounter discard pile into play facedown, engaged with you as a Lilin minion"
+ *   (`putIntoPlayFacedown(…, { from: "encounterDiscard" })`; Spawn Magic puts 2);
+ * - Lilin Army: "When a card is discarded from the top of the encounter deck, put that card into play facedown, engaged
+ *   with you as a Lilin minion" (`putIntoPlayFacedown(…, { cards: cards(eventTarget) })`), whose "you" is the player
+ *   resolving what discarded the card, else the first player (RRG 1.8 "First Player", p. 19; the event's
+ *   `resolvingPlayerId`), and "After a facedown Lilin minion is defeated, place that card at the bottom of the
+ *   encounter discard pile" (`CardDestination "encounterDiscardBottom"`).
+ *
+ * The pack's cards are not here, so test stand-ins rebind Core abilities: Helicarrier's action (01092) is the effect
+ * under test, Avengers Mansion's (01091) a constant giving facedown minions 1 base hit point (without one a facedown
+ * card is defeated as it enters play), Breakin' & Takin' (01107, put in the villain area) is Lilin Army, Bomb Scare
+ * (01109) a forced discard at the villain phase's start that no player resolves, and Hard to Keep Down (01104, a
+ * treachery) discards the top encounter card when revealed.
+ */
+
+import { cardId } from "@mc/content";
+import {
+  activeEncounterDeck,
+  activeEncounterDeckId,
+  type EngineDeps,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+} from "@mc/engine";
+import { describe, expect, it, vi } from "vitest";
+import { CORE_DEPS } from "../core/index.js";
+import { coreScenario } from "../core/setup.js";
+import { P1, P2, endTurn, inst, playerOf, startCoreGame, stackEncounterDeck, use } from "../testing/harness.js";
+import { driveEvents, encounterCardInVillainArea } from "../testing/staging.js";
+import { action, constant, forcedInterrupt, forcedResponse, gets, on, whenRevealed } from "./abilities.js";
+import {
+  cards,
+  discardEncounterCards,
+  moveCards,
+  putIntoPlayFacedown,
+  revealEncounterCard,
+  topOfDeck,
+} from "./effects.js";
+import { defineAbilities } from "./validate.js";
+import { eventTarget, query, you } from "./values.js";
+import { trait } from "@mc/content";
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const HELICARRIER = "01092";
+const HELICARRIER_ACTION = "01092.helicarrier-action";
+const MANSION = "01091";
+const LILIN_ARMY = "01107";
+const NO_PLAYER = "01109";
+const TREACHERY = "01104";
+const AS_LILIN = { kind: "minion", traits: [trait("LILIN")] } as const;
+const FACEDOWN_MINIONS = query("minion", { facedown: true });
+
+/** Test stand-ins shared by every game: facedown minions have 1 base hit point while P1's Avengers Mansion is in play. */
+const BASE = defineAbilities({
+  "01091.avengers-mansion-action": constant(gets("hp", 1, FACEDOWN_MINIONS, { setBase: true })),
+});
+const depsWith = (scripts: Record<string, Parameters<typeof defineAbilities>[0][string]>): EngineDeps => ({
+  abilities: { ...CORE_DEPS.abilities, ...BASE, ...defineAbilities(scripts) },
+});
+
+/** Surgery: `player`'s copy of `code` from their hand, deck or discard straight into their play area. */
+function inPlay(state: GameState, player: PlayerId, code: string): { state: GameState; id: InstanceId } {
+  const seat = playerOf(state, player);
+  const id = [...seat.hand, ...seat.deck, ...seat.discard].find((i) => state.instances[i]?.cardId === cardId(code));
+  if (!id) throw new Error(`${player} has no ${code}`);
+  const strip = (zone: readonly InstanceId[]) => zone.filter((i) => i !== id);
+  return {
+    id,
+    state: {
+      ...state,
+      players: state.players.map((p) =>
+        p.playerId === player
+          ? {
+              ...p,
+              hand: strip(p.hand),
+              deck: strip(p.deck),
+              discard: strip(p.discard),
+              playArea: [...p.playArea, id],
+            }
+          : p,
+      ),
+      instances: { ...state.instances, [id]: { ...inst(state, id), faceup: true, controllerId: player } },
+    },
+  };
+}
+
+/** Surgery: the top `n` cards of the encounter deck onto its discard pile, faceup, the first card on top. */
+function encounterDiscardOf(state: GameState, n: number): GameState {
+  const piles = activeEncounterDeck(state);
+  const moved = piles.deck.slice(0, n);
+  return {
+    ...state,
+    encounterDecks: {
+      ...state.encounterDecks,
+      [activeEncounterDeckId(state)]: { deck: piles.deck.slice(n), discard: [...moved, ...piles.discard] },
+    },
+    instances: {
+      ...state.instances,
+      ...Object.fromEntries(moved.map((id) => [id, { ...inst(state, id), faceup: true }])),
+    },
+  };
+}
+const emptyEncounterDiscard = (state: GameState): GameState => ({
+  ...state,
+  encounterDecks: {
+    ...state.encounterDecks,
+    [activeEncounterDeckId(state)]: {
+      deck: [...activeEncounterDeck(state).discard, ...activeEncounterDeck(state).deck],
+      discard: [],
+    },
+  },
+});
+
+/** A two-player game at P1's turn, both Helicarriers and P1's Avengers Mansion in play, `pile` cards in the encounter discard. */
+function game(deps: EngineDeps, pile: number, opts: { readonly mansion?: boolean } = {}) {
+  const started = startCoreGame(
+    coreScenario("rhino", {
+      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-captain-marvel-leadership" }],
+      seed: 21,
+    }),
+    deps,
+  );
+  const p1 = inPlay(emptyEncounterDiscard(started), P1, HELICARRIER);
+  const p2 = inPlay(p1.state, P2, HELICARRIER);
+  const mansion = opts.mansion === false ? p2.state : inPlay(p2.state, P1, MANSION).state;
+  return { state: encounterDiscardOf(mansion, pile), heli1: p1.id, heli2: p2.id };
+}
+
+const putIn = (events: readonly GameEvent[]) =>
+  events.filter(
+    (e): e is Extract<GameEvent, { type: "cardPutIntoPlayFacedown" }> => e.type === "cardPutIntoPlayFacedown",
+  );
+const discardPile = (state: GameState) => activeEncounterDeck(state).discard;
+
+describe("putIntoPlayFacedown from the encounter discard pile (Lilith, Spawn Magic)", () => {
+  const deps = depsWith({
+    [HELICARRIER_ACTION]: action(putIntoPlayFacedown(you, AS_LILIN, 2, { from: "encounterDiscard" })),
+  });
+  const one = depsWith({
+    [HELICARRIER_ACTION]: action(putIntoPlayFacedown(you, AS_LILIN, 1, { from: "encounterDiscard" })),
+  });
+
+  it("the top card goes facedown into play, engaged with you, controlled by nobody, still the scenario's", () => {
+    const start = game(one, 3);
+    const top = discardPile(start.state)[0]!;
+    const { state, events } = driveEvents(one, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(playerOf(state, P1).playArea).toContain(top);
+    expect(inst(state, top)).toMatchObject({
+      faceup: false,
+      engagedWith: P1,
+      controllerId: null,
+      ownerId: null,
+      facedownAs: AS_LILIN,
+    });
+    expect(discardPile(state)).toEqual(discardPile(start.state).slice(1));
+    expect(putIn(events)).toEqual([
+      { type: "cardPutIntoPlayFacedown", instanceId: top, playerId: P1, as: "minion", from: "encounterDiscard" },
+    ]);
+  });
+
+  it("2 cards: the top two, in order", () => {
+    const start = game(deps, 3);
+    const [first, second] = discardPile(start.state);
+    const { state } = driveEvents(deps, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    for (const id of [first!, second!]) expect(inst(state, id)).toMatchObject({ engagedWith: P1, faceup: false });
+    expect(discardPile(state)).toHaveLength(1);
+  });
+
+  it("a count above the pile's size stops when it is empty; an empty pile puts nothing in", () => {
+    const short = driveEvents(deps, game(deps, 1).state, use(P1, game(deps, 1).heli1, HELICARRIER_ACTION));
+    expect(putIn(short.events)).toHaveLength(1);
+    expect(discardPile(short.state)).toEqual([]);
+    const empty = game(deps, 0);
+    const deck = activeEncounterDeck(empty.state).deck;
+    const none = driveEvents(deps, empty.state, use(P1, empty.heli1, HELICARRIER_ACTION));
+    expect(putIn(none.events)).toEqual([]);
+    expect(activeEncounterDeck(none.state).deck).toEqual(deck);
+  });
+
+  it("defeated, it is itself again, faceup on top of the encounter discard pile", () => {
+    // No Avengers Mansion: no hit points, so the card is defeated as it enters play.
+    const start = game(one, 3, { mansion: false });
+    const top = discardPile(start.state)[0]!;
+    const { state, events } = driveEvents(one, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(events.some((e) => e.type === "characterDefeated" && e.instanceId === top)).toBe(true);
+    expect(discardPile(state)[0]).toBe(top);
+    expect(inst(state, top)).toMatchObject({ faceup: true, facedownAs: null, engagedWith: null, ownerId: null });
+  });
+});
+
+describe("moveCards to 'encounterDiscardBottom' (Lilin Army)", () => {
+  const deps = depsWith({
+    [HELICARRIER_ACTION]: action(putIntoPlayFacedown(you, AS_LILIN, 1, { from: "encounterDiscard" })),
+    "01107.when-revealed": forcedResponse(
+      on.defeated(query("minion", { facedown: true })),
+      moveCards(cards(eventTarget), "encounterDiscardBottom"),
+    ),
+  });
+
+  it("a defeated facedown minion is placed at the bottom of the encounter discard pile, not discarded again", () => {
+    const start = game(deps, 3, { mansion: false });
+    const placed = encounterCardInVillainArea(start.state, LILIN_ARMY);
+    const top = discardPile(placed.state)[0]!;
+    const { state, events } = driveEvents(deps, placed.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(discardPile(state).at(-1)).toBe(top);
+    expect(discardPile(state)).toHaveLength(3);
+    expect(inst(state, top).faceup).toBe(true);
+    const moves = events.filter((e) => e.type === "cardMoved" && e.instanceId === top);
+    expect(moves.at(-1)).toMatchObject({ to: { kind: "encounterDiscard" } });
+  });
+
+  it("a player card is not moved", () => {
+    const own = depsWith({ [HELICARRIER_ACTION]: action(moveCards(topOfDeck(1), "encounterDiscardBottom")) });
+    const start = game(own, 2);
+    const top = playerOf(start.state, P1).deck[0]!;
+    const { state } = driveEvents(own, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(playerOf(state, P1).deck[0]).toBe(top);
+    expect(discardPile(state)).toEqual(discardPile(start.state));
+  });
+});
+
+describe("putIntoPlayFacedown of the discarded card, and the discard's 'you' (Lilin Army)", () => {
+  const ARMY = forcedResponse(
+    on.discardedFromEncounterDeck(),
+    { limit: { count: 1, period: "round", per: "eventPlayer" } },
+    putIntoPlayFacedown(you, AS_LILIN, 1, { cards: cards(eventTarget) }),
+  );
+  const withArmy = (state: GameState) => encounterCardInVillainArea(state, LILIN_ARMY).state;
+
+  it("a player card's discard: that player is 'you', and the limit counts per player", () => {
+    const deps = depsWith({ [HELICARRIER_ACTION]: action(discardEncounterCards(2)), "01107.when-revealed": ARMY });
+    const start = game(deps, 0);
+    const first = driveEvents(deps, withArmy(start.state), use(P1, start.heli1, HELICARRIER_ACTION));
+    const second = driveEvents(deps, first.state, endTurn(P1), use(P2, start.heli2, HELICARRIER_ACTION));
+    const p1 = putIn(first.events);
+    const p2 = putIn(second.events);
+    // Two cards discarded each time; the limit lets one in per player this round.
+    expect(p1.map((e) => e.playerId)).toEqual([P1]);
+    expect(p2.map((e) => e.playerId)).toEqual([P2]);
+    // The discarded card itself, not whatever is on the pile when the response resolves.
+    const discarded = first.events.filter((e) => e.type === "cardDiscardedFromEncounterDeck") as Extract<
+      GameEvent,
+      { type: "cardDiscardedFromEncounterDeck" }
+    >[];
+    expect(discarded).toHaveLength(2);
+    expect(p1[0]!.instanceId).toBe(discarded[0]!.instanceId);
+    expect(inst(second.state, p1[0]!.instanceId)).toMatchObject({ engagedWith: P1, faceup: false });
+  });
+
+  it("a treachery's discard: the revealing player is 'you'", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(revealEncounterCard(you)),
+      "01104.when-revealed": whenRevealed(discardEncounterCards(1)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const p2Turn = driveEvents(deps, withArmy(start.state), endTurn(P1)).state;
+    const { events } = driveEvents(
+      deps,
+      stackEncounterDeck(p2Turn, TREACHERY),
+      use(P2, start.heli2, HELICARRIER_ACTION),
+    );
+    expect(putIn(events).map((e) => e.playerId)).toEqual([P2]);
+  });
+
+  it("a discard no player resolves: the first player is 'you'", () => {
+    const deps = depsWith({
+      "01109.when-revealed": forcedInterrupt(on.phaseBeginning("villain"), discardEncounterCards(1)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const armed = encounterCardInVillainArea(withArmy(start.state), NO_PLAYER).state;
+    const { events } = driveEvents(deps, armed, endTurn(P1), endTurn(P2));
+    const discarded = events.find((e) => e.type === "cardDiscardedFromEncounterDeck");
+    expect(discarded).toBeDefined();
+    expect(putIn(events)[0]).toMatchObject({ playerId: armed.firstPlayerId, instanceId: discarded!.instanceId });
+  });
+});

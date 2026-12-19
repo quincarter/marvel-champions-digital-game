@@ -382,6 +382,23 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.facedown-from-discard": action(
     putIntoPlayFacedown(you, { kind: "minion", traits: [trait("MYSTIC")] }, 1, { from: "discard" }),
   ),
+  // "Put the top card of the encounter discard pile into play facedown, engaged with you as a Lilin minion" (Lilith,
+  // community pack `mephisto-nep` 1.2.6, #1552: `putIntoPlayFacedown.from: "encounterDiscard"`).
+  "engine-only.facedown-from-encounter-discard": action(
+    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { from: "encounterDiscard" }),
+  ),
+  // "When a card is discarded from the top of the encounter deck, put that card into play facedown, engaged with you as
+  // a Lilin minion" (Lilin Army, `mephisto-nep` 1.2.6, #1552: `putIntoPlayFacedown.cards`).
+  "engine-only.facedown-named-cards": forcedResponse(
+    on.discardedFromEncounterDeck(),
+    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { cards: cards(eventTarget) }),
+  ),
+  // "After a facedown Lilin minion is defeated, place that card at the bottom of the encounter discard pile" (Lilin
+  // Army, #1552: `CardDestination "encounterDiscardBottom"`).
+  "engine-only.encounter-discard-bottom": forcedResponse(
+    on.defeated(query("minion", { facedown: true })),
+    moveCards(cards(eventTarget), "encounterDiscardBottom"),
+  ),
   // "When a card is put into Damnation from a player's deck, put 1 additional card into Damnation from that player's
   // deck" (`TriggerEvent cardPutIntoScenarioArea`).
   "engine-only.put-into-area": forcedResponse(

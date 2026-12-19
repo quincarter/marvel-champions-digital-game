@@ -608,6 +608,8 @@ export interface DeckDiscard {
   readonly encounterDeckId?: EncounterDeckId;
   readonly by?: LeaveCauseSide;
   readonly how?: "effect" | "cost";
+  /** An encounter deck's: the player resolving what discarded it, else the first player (`TriggerEvent` field). */
+  readonly resolvingPlayerId?: PlayerId;
   readonly boundOn?: {
     readonly frameId: FrameId;
     readonly slot: string;

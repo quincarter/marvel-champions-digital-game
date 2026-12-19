@@ -360,6 +360,8 @@ describe("§3.43 (b): a card discarded from the top of the encounter deck is ann
         encounterDeckId: activeEncounterDeckId(table.state),
         by: "playerCard",
         how: "cost",
+        // The player paying the cost: the "you" of an uncontrolled card's trigger on it (#1552).
+        resolvingPlayerId: P1,
       },
     ]);
     expect(logged(events)).toEqual([

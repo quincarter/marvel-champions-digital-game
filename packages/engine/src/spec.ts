@@ -4317,13 +4317,27 @@ export type EffectSpec =
    * puts nothing in (nothing resets it), and a count above its size stops when it is empty. Its stats are set as any
    * facedown minion's are, by a constant with `setBase` on the facedown cards (Ultron's Drones; "Each facedown Mystic
    * minion engaged with a player has a base SCH of 1 …", Call of the Demoness 42).
+   *
+   * `from: "encounterDiscard"`: the top card of the encounter discard pile ("put the top card of the encounter discard
+   * pile into play facedown, engaged with you as a Lilin minion", Lilith, `mephisto-nep` 1.2.6; issue #1552), the
+   * active villain's ("the encounter deck" is the active villain's, ruling Jan 17, 2026 (5)). The card stays the
+   * scenario's: no owner, and once it leaves play it goes to its encounter deck's discard pile (`discardZoneFor`). As
+   * with `"discard"`, an empty pile puts nothing in and a count above its size stops when it is empty.
+   *
+   * `cards`: the named cards instead of a pile's top ("When a card is discarded from the top of the encounter deck, put
+   * that card into play facedown, engaged with you as a Lilin minion", Lilin Army, `mephisto-nep` 1.2.6; as a response
+   * to `discardedFromEncounterDeck`, `cards(eventTarget)`), so one effect that discards several cards puts each one in
+   * and not whatever lies on the pile when the response resolves. Each card goes in once, engaged with the first player
+   * `player` names; a card already in play (taken by something else first) is skipped. `from` is not read, and `count`
+   * caps the cards only when it is given.
    */
   | {
       readonly kind: "putIntoPlayFacedown";
       readonly player: PlayerRef;
       readonly count?: ValueSpec;
       readonly as: FacedownRole;
-      readonly from?: "deck" | "discard";
+      readonly from?: "deck" | "discard" | "encounterDiscard";
+      readonly cards?: CardSelector;
     }
   /** Binds the cards a selector names now into `slot` (and `<slot>.count`): "your set-aside nemesis minion", "the Breakin' & Takin' side scheme in the encounter deck or discard". */
   | { readonly kind: "selectCards"; readonly slot: string; readonly cards: CardSelector }
@@ -7167,6 +7181,15 @@ export type CardDestination =
    */
   | "victoryDisplay"
   | "encounterDeckShuffle"
+  /**
+   * "Place that card at the bottom of the encounter discard pile" (Lilin Army, `mephisto-nep` 1.2.6; issue #1552): an
+   * encounter card, in play or not, goes faceup under the cards already in its encounter deck's discard pile (the pile
+   * `discardZoneFor` names; the top of a discard pile is the first card of its list, so the bottom is the end). A card
+   * in play leaves play (its tokens, status cards and attachments go as for any card leaving play) but it is placed,
+   * not discarded: nothing hears a discard. A player card, or an encounter card whose discards go to some other pile (a
+   * scenario deck's own, a player's separate deck's), is not moved.
+   */
+  | "encounterDiscardBottom"
   | "separateDiscard"
   | "separateDeckTop"
   | "separateDeckShuffle"

@@ -497,6 +497,14 @@ export function moveCardsTo(
         case "encounterSetAside":
           to = { kind: "encounterSetAside" };
           break;
+        case "encounterDiscardBottom": {
+          // Under the cards of its own encounter discard pile; any card discarding elsewhere stays where it is.
+          const pile = discardZoneFor(ctx.state, id);
+          if (pile.kind !== "encounterDiscard") continue;
+          to = pile;
+          position = "bottom";
+          break;
+        }
         case "setAside":
           // "Set this card aside, out of play" on a player card (Death-Glow, docs/phase7-wave4.md §3.22): its owner's
           // set-aside area, where "the set-aside Death-Glow" is found again (`CardSelector setAside`).
@@ -582,7 +590,8 @@ export function moveCardsTo(
     // An encounter card from the encounter deck into a player's discard pile is faceup there (MC27 p. 13; §3.5 of
     // docs/phase7-wave5.md).
     // The victory display is faceup too, like the other open out-of-play areas.
-    if (discarding || destination === "victoryDisplay") updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
+    if (discarding || destination === "victoryDisplay" || destination === "encounterDiscardBottom")
+      updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
     if (inPlay.has(id)) leavePlay(ctx, id, to, position, discarding, undefined, sourceCardId, asCost, player);
     else {
       // From a player's deck to that player's discard pile: a discard from the top of the deck (docs/phase7-wave7.md
@@ -622,6 +631,7 @@ export function moveCardsTo(
         recordEncounterDeckDiscard(ctx, fromEncounterDeck.deckId, id, {
           sourceInstanceId: deckDiscardBy.sourceInstanceId,
           how: asCost ? "cost" : "effect",
+          playerId: deckDiscardBy.resolvingPlayerId ?? player ?? null,
           ...(deckDiscardBy.boundOn ? { boundOn: deckDiscardBy.boundOn } : {}),
         });
       recordTuckedDiscard(ctx, id, tuckedUnder, {
@@ -648,7 +658,14 @@ export function moveCardsTo(
     if (typeof destination === "object") showScenarioDeckFace(ctx, id, destination.scenarioDeck);
     const keepsFace =
       typeof destination === "string" &&
-      ["discard", "separateDiscard", "removedFromGame", "setAside", "victoryDisplay"].includes(destination);
+      [
+        "discard",
+        "separateDiscard",
+        "removedFromGame",
+        "setAside",
+        "victoryDisplay",
+        "encounterDiscardBottom",
+      ].includes(destination);
     if (!keepsFace) {
       updateInstance(ctx, id, (i) => ({ ...i, faceup: destination === "hand" ? i.faceup : false }));
     }

@@ -607,6 +607,18 @@ const ADDED_GRANT_UNTIL_VALUES: Readonly<Record<string, ReadonlySet<string>>> = 
   grantTraitUntil: new Set(["whileInPlay"]),
 };
 
+/**
+ * Other string-valued effect fields that took a value after the released baseline, recorded the same way as
+ * `<slot>:<kind>.<field>.<value>` (community pack `mephisto-nep` 1.2.6; #1552):
+ * - `putIntoPlayFacedown.from: "encounterDiscard"`: a released engine reads an unknown `from` as the player's deck, so
+ *   it would put the wrong card into play;
+ * - `moveCards.to: "encounterDiscardBottom"`: a released engine has no zone for it and would move nothing or fail.
+ */
+const ADDED_EFFECT_FIELD_VALUES: Readonly<Record<string, Readonly<Record<string, ReadonlySet<string>>>>> = {
+  putIntoPlayFacedown: { from: new Set(["encounterDiscard"]) },
+  moveCards: { to: new Set(["encounterDiscardBottom"]) },
+};
+
 /** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */
 function recordPatternFields(pattern: Record<string, Json>, found: Set<string>): void {
   for (const [field, value] of Object.entries(pattern)) {
@@ -698,6 +710,10 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
     const until = value.until;
     if (typeof until === "string" && ADDED_GRANT_UNTIL_VALUES[kind]?.has(until))
       found.add(`${slot}:${kind}.until.${until}`);
+    for (const [field, values] of Object.entries(ADDED_EFFECT_FIELD_VALUES[kind] ?? {})) {
+      const one = value[field];
+      if (typeof one === "string" && values.has(one)) found.add(`${slot}:${kind}.${field}.${one}`);
+    }
   }
   // An event pattern: `{ on: "dealDamage" | ["enemyScheme", ...], ... }`, nested in `anyOf`.
   const on = value.on;
