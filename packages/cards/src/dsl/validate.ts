@@ -69,6 +69,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkBoostCards(definition, problems);
   checkMoments(definition, problems);
   checkEncounterDeckDiscard(definition, problems);
+  checkLastingEncounterWouldDiscard(definition.effects, "definition.effects", problems);
   checkSchemeDivert(definition, problems);
   checkCardTotals(definition, problems);
   checkFinds(definition, problems);
@@ -333,6 +334,26 @@ function checkEncounterDeckDiscard(definition: AbilityDefinition, problems: stri
   if (trigger.on.playerIs !== undefined) problems.push(`${told} cannot ask playerIs: the deck is no player's`);
   if (definition.activeIn === "discard")
     problems.push(`${told} is heard by a card in play: inDiscard answers a player deck's discard only`);
+}
+
+/**
+ * A lasting "each time" effect cannot hear `encounterCardBeingDiscarded`: its window is opened only for a registry with
+ * an ability on it (`listensForEncounterWouldDiscard`, `resolve/encounter-would-discard.ts`), which reads abilities and
+ * not lasting effects, so such an effect would never be asked (#1552).
+ */
+function checkLastingEncounterWouldDiscard(value: unknown, path: string, problems: string[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => checkLastingEncounterWouldDiscard(item, `${path}[${i}]`, problems));
+    return;
+  }
+  if (value === null || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  if (
+    record.kind === "eachTimeUntil" &&
+    kindsOfPattern(record.on as EventPattern).includes("encounterCardBeingDiscarded")
+  )
+    problems.push(`${path}: a lasting "each time" effect cannot hear encounterCardBeingDiscarded; use an ability`);
+  for (const [key, item] of Object.entries(record)) checkLastingEncounterWouldDiscard(item, `${path}.${key}`, problems);
 }
 
 const kindsOfPattern = (pattern: EventPattern): readonly string[] =>

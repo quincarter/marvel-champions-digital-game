@@ -38,7 +38,10 @@ export interface EncounterTopDiscardRun {
   readonly boostIcons: number;
   readonly starIcons: number;
   readonly resources: ResourcePool;
-  /** The discarding is over: the deck's last card was reached (RRG 1.8 "Encounter Deck", p. 17). */
+  /**
+   * The deck's last card was reached (RRG 1.8 "Encounter Deck", p. 17). Cleared again when that card was replaced
+   * rather than discarded, so the effect goes on from the reset deck (`stepEncounterTopDiscard`).
+   */
   readonly stopped: boolean;
   /** `discardEncounterUntil`'s match, once one is discarded. */
   readonly found?: InstanceId;

@@ -1685,7 +1685,8 @@ export type TriggerEventBody =
    * cancelled event (RRG 1.8 "Replacement Effect", p. 37) leaves the card on the deck for the replacing ability to
    * take, and it was never discarded: no `cardDiscardedFromDeck`, not counted or found by the discarding effect.
    * `frameId` is the effects frame making the discard, which resumes once the window closes; `last` says the card was
-   * the deck's last, after which the effect discards nothing more either way (RRG 1.8 "Encounter Deck", p. 17).
+   * the deck's last: discarded, it ends the effect (RRG 1.8 "Encounter Deck", p. 17); replaced, it was not discarded and
+   * the effect goes on from the reset deck (January 24, 2025 ruling #69, by analogy).
    *
    * Announced by the effects `EffectSpec discardEncounterCards` and `discardEncounterUntil` only, and only when an
    * ability hears it; a game with no such ability takes neither path. **Not** announced: a cost (RRG 1.8 "Cost",

@@ -50,6 +50,7 @@ import {
   discardEncounterCards,
   discardEncounterUntil,
   draw,
+  eachTimeUntil,
   encounterCards,
   findCard,
   instead,
@@ -59,7 +60,7 @@ import {
   setDefeatDestination,
   topOfDeck,
 } from "./effects.js";
-import { defineAbilities } from "./validate.js";
+import { defineAbilities, validateDefinition } from "./validate.js";
 import { chosen, each, eventTarget, query, you } from "./values.js";
 import { trait } from "@mc/content";
 
@@ -538,6 +539,13 @@ describe("the interrupt before a card is discarded from the top of the encounter
     const { state, events } = driveEvents(deps, armed, use(P1, start.heli1, HELICARRIER_ACTION));
     expect(putIn(events)).toEqual([]);
     expect(discardPile(state)).toEqual([top]);
+  });
+
+  it('a lasting "each time" effect on the window is refused: only abilities open it', () => {
+    const lasting = action(eachTimeUntil("endOfRound", on.wouldBeDiscardedFromEncounterDeck(), draw(1)));
+    expect(validateDefinition(lasting).join("\n")).toMatch(
+      /lasting "each time" effect cannot hear encounterCardBeingDiscarded/,
+    );
   });
 
   it("with no ability that hears it, the discard plays out exactly as before: same events, same piles", () => {

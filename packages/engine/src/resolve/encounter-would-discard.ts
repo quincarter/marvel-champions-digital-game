@@ -67,7 +67,8 @@ const LISTENS = new WeakMap<EngineDeps, boolean>();
 
 /**
  * Whether any ability in the registry triggers on `encounterCardBeingDiscarded`; cached per registry. Only abilities
- * are read: no DSL makes a lasting `eachTime` effect on this event, which `heard` would also hear.
+ * are read: the DSL refuses a lasting `eachTimeUntil` on this event (`checkLastingEncounterWouldDiscard` in
+ * `@mc/cards`' validate.ts), which `heard` would otherwise also hear.
  */
 export function listensForEncounterWouldDiscard(deps: EngineDeps): boolean {
   const cached = LISTENS.get(deps);
