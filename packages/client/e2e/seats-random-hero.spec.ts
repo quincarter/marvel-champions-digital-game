@@ -18,6 +18,17 @@ test("Random seats a hero in the active seat and leaves the other seats alone", 
   const errors = trackPageErrors(page);
   await openApp(page, "screen=seats&players=2", { landing: "Seats" });
   await waitFor(async () => ((await seats(page)).length === 2 ? true : null), "two seats drawn", 30_000);
+  // Random draws from the roster's decks, which load and are judged after the seats are drawn. On a busy machine the
+  // pool worker is still judging them; wait for it, so the unseatable list read below is the whole one.
+  await waitFor(
+    async () => {
+      const decks = (await hook<number>(page, "__mcSeatsDebug", "deckCount")) ?? 0;
+      const judging = (await hook<number>(page, "__mcSeatsDebug", "judging")) ?? 1;
+      return decks > 0 && judging === 0 ? true : null;
+    },
+    "the roster's decks judged",
+    60_000,
+  );
   await settle(page);
 
   const unseatable = (await hook<string[]>(page, "__mcSeatsDebug", "unseatable")) ?? [];

@@ -6,8 +6,8 @@ import { boardUp } from "./x-men-helpers.js";
 /**
  * Issue #1126: on a phone, What Doesn't Kill Me's "nothing to heal" tag wrapped to two lines, and the keyboard / pad
  * focus ring on the card hid the line on its top edge. The tag now fits one line where a smaller size does, and the
- * ring on a hand card is drawn under the hand's tag layer. Ghost-Spider in hero form with no damage, two What Doesn't
- * Kill Me (27016) and Bait and Switch (27013) stacked into the opening hand.
+ * ring on a hand card is drawn under the hand's tag layer. Ghost-Spider in hero form, exhausted, with no damage, two
+ * What Doesn't Kill Me (27016) and Bait and Switch (27013) stacked into the opening hand.
  */
 
 interface TagOrder {
@@ -38,8 +38,9 @@ test("the focus ring on a hand card stays under its tag, and NOTHING TO HEAL fit
           state: {
             game: {
               pendingChoice?: { playerId: string; choiceId: string } | null;
-              players: { playerId: string; hand: string[]; identity: { form: string } }[];
+              players: { playerId: string; hand: string[]; identity: { form: string; instanceId: string } }[];
               instances: Record<string, { cardId: string }>;
+              villains: { instanceId: string }[];
             };
           };
         };
@@ -65,6 +66,24 @@ test("the focus ring on a hand card stays under its tag, and NOTHING TO HEAL fit
     }
     const me = store.state.game.players[0]!;
     if (me.identity.form !== "hero") await store.dispatch({ type: "changeForm", playerId: me.playerId });
+    // What Doesn't Kill Me reads NO TARGET while the hero is ready (#1473), so exhaust Ghost-Spider with a basic
+    // attack on Rhino: then only the missing damage holds it back, and the tag reads NOTHING TO HEAL.
+    await store.dispatch({
+      type: "basicAttack",
+      playerId: me.playerId,
+      attackerInstanceId: me.identity.instanceId,
+      targetInstanceId: store.state.game.villains[0]!.instanceId,
+    });
+    for (let i = 0; i < 4; i++) {
+      const choice = store.state.game.pendingChoice;
+      if (!choice) break;
+      await store.dispatch({
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [],
+      });
+    }
     const scenes = (
       window as unknown as {
         __mcGame: {
