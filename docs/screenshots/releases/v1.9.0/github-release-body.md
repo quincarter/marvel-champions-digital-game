@@ -63,6 +63,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 - Eight e2e tests that failed on main pass again: the Steam rows and Break Time's cost are scrolled to, Play online is checked offline against an internet room server, and the SP//dr replay follows the newer ready rule (#1585)
 - The production build passes its test hook check again: the local sync address module is no longer named like a dev-only file (#1476)
 - Playing an attack event while your hero is stunned (or a thwart event while confused) now warns first: the status card cancels the whole card, so no target prompt appears (#1589).
+- A stunned hero is warned before playing Counter-Punch or another attack response from a trigger window, as from the hand (#1591).
 
 ### Docs
 
