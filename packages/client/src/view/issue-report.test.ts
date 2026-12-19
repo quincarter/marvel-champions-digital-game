@@ -8,6 +8,7 @@ import {
   issueReportText,
   jsonBlock,
   newIssueUrl,
+  handOrderLineOf,
   playAreaOrderLineOf,
   playLineOf,
   screenshotDeviceOf,
@@ -218,6 +219,13 @@ describe("the Play area order line (#1584)", () => {
     const details = new URL(newIssueUrl({ ...environment, playAreaOrder })).searchParams.get("game-details") ?? "";
     expect(details).toContain("Play area order: by type, copies side by side");
     expect(issueReportText({ environment, game: null, snapshot: {} })).not.toContain("Play area order:");
+    expect(handOrderLineOf("played")).toBe("as drawn");
+    const handOrder = handOrderLineOf("cost");
+    expect(issueReportText({ environment: { ...environment, handOrder }, game: null, snapshot: {} })).toContain(
+      "Hand order: by cost, copies side by side",
+    );
+    const handDetails = new URL(newIssueUrl({ ...environment, handOrder })).searchParams.get("game-details") ?? "";
+    expect(handDetails).toContain("Hand order: by cost, copies side by side");
   });
 });
 

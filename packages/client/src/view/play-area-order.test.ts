@@ -234,3 +234,54 @@ describe("boardModel play area order (#768)", () => {
     }
   });
 });
+
+describe("boardModel hand order (#1584)", () => {
+  const handOf = (state: GameState, order: "played" | "type" | "cost" | "aspect" | "name"): string[] =>
+    boardModel(state, state.players[0]!.playerId, POOL_DEPS, null, "played", null, true, order).hand.map(
+      (card) => card.instanceId,
+    );
+
+  /** A real game with the whole deck in hand, in a jumbled order, so it holds every type and copies apart. */
+  const gameWithFullHand = async (): Promise<GameState> => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 7,
+    });
+    const game = store.state.game!;
+    return {
+      ...game,
+      players: game.players.map((p, i) => (i === 0 ? { ...p, hand: [...p.hand, ...p.deck].reverse(), deck: [] } : p)),
+    };
+  };
+
+  test("as drawn follows the engine's hand; the others sort it and leave the engine's hand untouched", async () => {
+    const state = await gameWithFullHand();
+    const engineHand = [...state.players[0]!.hand];
+    expect(engineHand.length).toBeGreaterThan(1);
+    expect(handOf(state, "played")).toEqual(engineHand);
+    const rank = ["ally", "support", "upgrade", "event", "resource"];
+    const typeRanks = handOf(state, "type").map((id) => {
+      const at = rank.indexOf(cardOf(state, id as InstanceId)?.type ?? "");
+      return at === -1 ? rank.length : at;
+    });
+    expect(typeRanks).toEqual([...typeRanks].sort((a, b) => a - b));
+    for (const order of ["type", "cost", "aspect", "name"] as const) {
+      expect([...handOf(state, order)].sort(), order).toEqual([...engineHand].sort());
+    }
+    expect(state.players[0]!.hand).toEqual(engineHand);
+  });
+
+  test("every order but as drawn puts copies of a card side by side", async () => {
+    const state = await gameWithFullHand();
+    const nameOf = (id: string): string => cardOf(state, id as InstanceId)?.name ?? "";
+    const split = (names: readonly string[]): boolean =>
+      names.some((name, index) => index > 0 && names.indexOf(name) < index - 1 && names[index - 1] !== name);
+    expect(split(handOf(state, "played").map(nameOf))).toBe(true);
+    for (const order of ["type", "cost", "aspect", "name"] as const) {
+      expect(split(handOf(state, order).map(nameOf)), order).toBe(false);
+    }
+  });
+});

@@ -5,8 +5,10 @@ const at = (
   playAreaOrder: "played" | "type" | "cost" | "name",
   perilHidesHands = false,
   cardLanguage: "en" | "es" = "en",
+  handOrder: "played" | "type" | "cost" | "aspect" | "name" = "played",
 ) => ({
   playAreaOrder,
+  handOrder,
   perilHidesHands,
   cardLanguage,
 });
@@ -15,6 +17,9 @@ describe("modelIsStale", () => {
   it("is stale when the Play area order changed since the last draw", () => {
     expect(modelIsStale(at("played"), at("type"))).toBe(true);
     expect(modelIsStale(at("cost"), at("name"))).toBe(true);
+  });
+  it("is stale when the Hand order changed since the last draw (#1584)", () => {
+    expect(modelIsStale(at("type", false, "en", "played"), at("type", false, "en", "aspect"))).toBe(true);
   });
   it("is stale when Peril hides the other heroes' hands was switched either way (#1237)", () => {
     expect(modelIsStale(at("type", false), at("type", true))).toBe(true);

@@ -2022,6 +2022,7 @@ export const en = {
   "board.playArea.sort.cost": "Cost",
   "board.playArea.sort.aspect": "Aspect",
   "board.playArea.sort.name": "Name",
+  "board.hand.sort.played": "As drawn",
   "board.threatWord": "THREAT",
   "board.handSize": "HAND SIZE {value}",
   "board.handSizePrinted": "HAND SIZE {value} · printed {printed}",
@@ -3455,6 +3456,10 @@ export const en = {
   "settings.playAreaOrder.cost": "By cost",
   "settings.playAreaOrder.aspect": "By aspect",
   "settings.playAreaOrder.name": "By name",
+  "settings.handOrder.title": "Hand order",
+  "settings.handOrder.detail":
+    "How the cards in your hand are laid out. As drawn keeps the order you drew them in. By type groups allies, supports, upgrades, events, then resources; by aspect groups your hero's own cards, then each aspect, then Basic; by cost and by name sort them. Every order but As drawn puts copies of the same card side by side. The Sort button over your hand switches it too. Only the table changes, never the game.",
+  "settings.handOrder.played": "As drawn",
   "settings.fanBackground.title": "Scheme fan background",
   "settings.fanBackground.detail":
     "What's behind the schemes when Stack schemes fans them out. None leaves the cards over the dimmed table; the others lay a paper sheet behind them, up to solid.",

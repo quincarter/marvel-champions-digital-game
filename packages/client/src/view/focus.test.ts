@@ -316,3 +316,19 @@ describe("a decision's bar on the route", () => {
     expect(primaryPressOf("targeting", [])).toBeNull();
   });
 });
+
+test("the hand's Sort button (#1584) is a stop just after the hand's cards, only while drawn", () => {
+  const route = (handSort: boolean) =>
+    focusOrder(
+      {
+        kind: "idle",
+        hand: [id("h1"), id("h2")],
+        table: [id("ally")],
+        discard: true,
+        ...(handSort ? { handSort: true as const } : {}),
+      },
+      marksWith(["endTurn"]),
+    ).map((target) => target.kind);
+  expect(route(true)).toEqual(["card", "card", "handSort", "discard", "card", "basic"]);
+  expect(route(false)).not.toContain("handSort");
+});

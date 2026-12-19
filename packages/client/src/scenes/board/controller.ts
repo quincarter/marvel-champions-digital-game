@@ -242,6 +242,9 @@ export interface BoardControllerHost {
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;
   stepPlayAreaOrder?(): void;
+  /** True while the hand draws its Sort button (#1584), and what Enter on it does. */
+  hasHandSortStop?(): boolean;
+  stepHandOrder?(): void;
   /** How many buttons the room prompt under the top bar draws (#881), and what Enter on the `index`th does. */
   promptStops?(): number;
   pressPrompt?(index: number): void;
@@ -625,6 +628,7 @@ export class BoardController {
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
+        ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
         table: this.#host.tableCards?.() ?? [],
         ...(this.#host.hasTile
@@ -698,6 +702,10 @@ export class BoardController {
     // The play area's order is only how this device lays out the table: it works on a read-only table too.
     if (focus.kind === "playAreaSort") {
       this.#host.stepPlayAreaOrder?.();
+      return;
+    }
+    if (focus.kind === "handSort") {
+      this.#host.stepHandOrder?.();
       return;
     }
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.

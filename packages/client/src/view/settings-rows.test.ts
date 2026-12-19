@@ -18,6 +18,8 @@ import {
   nextSettingsAfterToggle,
   cardHoverRowInfoOf,
   playAreaOrderRowInfoOf,
+  handOrderRowInfoOf,
+  nextSettingsAfterHandOrder,
   schemeFanBackgroundRowInfoOf,
   threatMeterStyleRowInfoOf,
   nextSettingsAfterThreatMeterStyle,
@@ -120,6 +122,7 @@ const BASE: Settings = {
   schemeFanBackground: "0",
   threatMeterStyle: "box",
   playAreaOrder: "played",
+  handOrder: "played",
   hoverHeroCard: true,
   hoverVillainCard: true,
   ultronDroneArt: true,
@@ -207,6 +210,7 @@ describe("settingsRowInfoOf", () => {
       schemeFanBackground: "0",
       threatMeterStyle: "box",
       playAreaOrder: "played",
+      handOrder: "played",
       hoverHeroCard: true,
       hoverVillainCard: true,
       ultronDroneArt: true,
@@ -918,6 +922,20 @@ describe("Play area order row (#768)", () => {
   test("choosing an order sets it; a value that is not an order changes nothing", () => {
     expect(nextSettingsAfterPlayAreaOrder(BASE, "cost").playAreaOrder).toBe("cost");
     expect(nextSettingsAfterPlayAreaOrder(BASE, "bogus" as never)).toBe(BASE);
+  });
+});
+
+describe("Hand order row (#1584)", () => {
+  test("offers the same orders, as drawn first and selected by default", () => {
+    const info = handOrderRowInfoOf(BASE);
+    expect(info.title).toBe("Hand order");
+    expect(info.options.map((o) => o.label)).toEqual(["As drawn", "By type", "By cost", "By aspect", "By name"]);
+    expect(info.selected).toBe("played");
+  });
+
+  test("choosing an order sets it; a value that is not an order changes nothing", () => {
+    expect(nextSettingsAfterHandOrder(BASE, "aspect").handOrder).toBe("aspect");
+    expect(nextSettingsAfterHandOrder(BASE, "bogus" as never)).toBe(BASE);
   });
 });
 

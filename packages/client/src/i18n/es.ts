@@ -2050,6 +2050,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.playArea.sort.cost": "Coste",
   "board.playArea.sort.aspect": "Aspecto",
   "board.playArea.sort.name": "Nombre",
+  "board.hand.sort.played": "Robadas",
   "board.threatWord": "AMENAZA",
   "board.handSize": "TAMAÑO DE MANO {value}",
   "board.handSizePrinted": "TAMAÑO DE MANO {value} · impreso {printed}",
@@ -3508,6 +3509,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.playAreaOrder.cost": "Por coste",
   "settings.playAreaOrder.aspect": "Por aspecto",
   "settings.playAreaOrder.name": "Por nombre",
+  "settings.handOrder.title": "Orden de la mano",
+  "settings.handOrder.detail":
+    "Cómo se colocan las cartas de tu mano. Como se robaron mantiene el orden en que las robaste. Por tipo agrupa aliados, apoyos, mejoras, eventos y luego recursos; por aspecto agrupa las cartas de tu héroe, luego cada aspecto y luego las básicas; por coste y por nombre las ordenan. Todos los órdenes menos Como se robaron ponen juntas las copias de la misma carta. El botón Ordenar sobre tu mano también lo cambia. Solo cambia la mesa, nunca la partida.",
+  "settings.handOrder.played": "Como se robaron",
   "settings.fanBackground.title": "Fondo del abanico de planes",
   "settings.fanBackground.detail":
     "Qué hay detrás de los planes cuando Apilar planes los despliega. Ninguno deja las cartas sobre la mesa oscurecida; los demás ponen una hoja de papel detrás, hasta opaca.",

@@ -94,6 +94,8 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
       return "actionBar";
     // The discard pile sits on the hand row, so a zone jump reads it as the hand's.
     case "discard":
+    // The hand's Sort button sits on the hand's caption row.
+    case "handSort":
       return "hand";
     // The victory display's pile sits in the encounter column, beside the villain.
     case "victoryDisplay":

@@ -21,10 +21,10 @@ export interface PlayAreaSortKey {
 }
 
 /**
- * "By type" groups: allies, then supports, then upgrades, then every other type together (events and resources do not
- * normally stay in play; a card treated as something else sorts under the type it reads as).
+ * "By type" groups: allies, then supports, then upgrades, then events and resources (in a hand, #1584), then every other
+ * type together (a card treated as something else sorts under the type it reads as).
  */
-export const PLAY_AREA_TYPE_ORDER: readonly string[] = ["ally", "support", "upgrade"];
+export const PLAY_AREA_TYPE_ORDER: readonly string[] = ["ally", "support", "upgrade", "event", "resource"];
 
 const rankIn = (order: readonly string[], value: string | undefined): number => {
   const rank = value === undefined ? -1 : order.indexOf(value);
@@ -84,7 +84,7 @@ export function sortPlayArea<T>(
   return keyed.sort((a, b) => compare(a, b) || groupAt(a) - groupAt(b) || a.index - b.index).map((entry) => entry.item);
 }
 
-/** The order after `order`, for the play area's Sort button: each in turn, then back to "as played". */
+/** The order after `order`, for the play area's and the hand's Sort buttons: each in turn, then back to "as played". */
 export function nextPlayAreaOrder(order: PlayAreaOrder): PlayAreaOrder {
   const at = PLAY_AREA_ORDER_VALUES.indexOf(order);
   return PLAY_AREA_ORDER_VALUES[(at + 1) % PLAY_AREA_ORDER_VALUES.length]!;

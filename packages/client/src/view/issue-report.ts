@@ -65,6 +65,8 @@ export interface ReportEnvironment {
    * player saw.
    */
   readonly playAreaOrder?: string;
+  /** How this device lays out its hand (`Settings.handOrder`, #1584), such as "as drawn". */
+  readonly handOrder?: string;
   /** The screens and overlays running under the report panel, bottom first. */
   readonly screens: readonly string[];
   /** ISO time the report was made. */
@@ -108,6 +110,7 @@ function environmentLines(environment: ReportEnvironment): string[] {
     ...(environment.network ?? []),
     ...(environment.display ? [`Display: ${environment.display}`] : []),
     ...(environment.playAreaOrder ? [`Play area order: ${environment.playAreaOrder}`] : []),
+    ...(environment.handOrder ? [`Hand order: ${environment.handOrder}`] : []),
     ...(environment.layout ?? []).map((line) => `Layout ${line}`),
     `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
     `Browser: ${environment.userAgent}`,
@@ -196,6 +199,7 @@ export function newIssueUrl(environment: ReportEnvironment, replayLink: string |
       `Card language: ${cardLanguageLine(environment.cardLanguage)}`,
       ...(environment.play ? [`Play: ${environment.play}`] : []),
       ...(environment.playAreaOrder ? [`Play area order: ${environment.playAreaOrder}`] : []),
+      ...(environment.handOrder ? [`Hand order: ${environment.handOrder}`] : []),
       `Device: ${environment.formFactor} ${viewport.width}x${viewport.height}`,
       `Browser: ${environment.userAgent}`,
       `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
@@ -212,6 +216,11 @@ export function newIssueUrl(environment: ReportEnvironment, replayLink: string |
  */
 export function playAreaOrderLineOf(order: string): string {
   return order === "played" ? "as played" : `by ${order}, copies side by side`;
+}
+
+/** The report's Hand order line: the hand's "played" order is the order the cards were drawn in. */
+export function handOrderLineOf(order: string): string {
+  return order === "played" ? "as drawn" : playAreaOrderLineOf(order);
 }
 
 /** The parts of `RoomState` (`live/room-state.ts`) a report needs, so `playLineOf` stays plain data. */

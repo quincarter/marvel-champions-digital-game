@@ -227,6 +227,10 @@ export interface BoardDrawContext {
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */
   readonly playAreaShuffle: PlayAreaShuffle;
+  /** The hand's Sort button (#1584): steps this device's hand order (`BoardScene#stepHandOrder`). */
+  readonly stepHandOrder: () => void;
+  /** The hand's cards sliding to their new places when its order steps. */
+  readonly handShuffle: PlayAreaShuffle;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); they only show on the untabbed layouts. */
   readonly hints: GlyphHints;

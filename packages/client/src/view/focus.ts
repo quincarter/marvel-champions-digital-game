@@ -41,6 +41,8 @@ export type FocusTarget =
   | { readonly kind: "victoryDisplay" }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
+  | { readonly kind: "handSort" }
   /** The `index`th button of the room prompt under the top bar (#881): Take over, Accept, Decline. The first stops on the idle route. */
   | { readonly kind: "prompt"; readonly index: number }
   /** The top bar's dark mode button (#735): Enter flips the theme. Just before the music note on the idle route. */
@@ -70,6 +72,8 @@ export type FocusMode =
       readonly victoryDisplay?: true;
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
+      /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
+      readonly handSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
       readonly undo?: boolean;
       /**
@@ -143,6 +147,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   return [
     ...prompts,
     ...cards,
+    ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
     ...tableCards,
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),

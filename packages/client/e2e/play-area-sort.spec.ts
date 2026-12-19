@@ -244,3 +244,97 @@ test.describe("with motion on", () => {
     expect(errors).toEqual([]);
   });
 });
+
+/** The names of the hand's cards, left to right, the engine's own hand, and the hand order setting. */
+const handNow = (page: Page): Promise<{ names: string[]; engine: string[]; order: string }> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        settings: { handOrder: string };
+        store: {
+          state: {
+            game: {
+              players: { hand: string[] }[];
+              instances: Record<string, { cardId: string }>;
+              cardPool: Record<string, { name: string }>;
+            };
+          };
+        };
+      };
+    };
+    const debug = (window as unknown as { __mcBoardDebug: { handDrawn(): string[] } }).__mcBoardDebug;
+    const game = appSession().store.state.game;
+    const nameOf = (id: string): string => game.cardPool[game.instances[id]!.cardId]?.name ?? id;
+    return {
+      names: debug.handDrawn().map(nameOf),
+      engine: [...game.players[0]!.hand],
+      order: appSession().settings.handOrder,
+    };
+  });
+
+test("issue #1584: the hand's Sort button puts copies side by side, and a swipe of the hand that lifts on it does nothing", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=play-area-order&copies=1&order=played");
+  await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+
+  const before = await handNow(page);
+  expect(before.order).toBe("played");
+  expect(split(before.names), "the opening hand holds copies apart").toBe(true);
+  const chip = await sortChip(page, "AS DRAWN");
+
+  if (phone) {
+    // A swipe along the hand that lifts over the button scrolls the hand and never presses it (#227).
+    const zone = (await zoneRect(page, "hand"))!;
+    await swipeOver(
+      page,
+      { x: chip.x - 150, y: zone.y + zone.height / 2, width: 0, height: 0 },
+      { ...chip, width: 0, height: 0 },
+    );
+    await settle(page);
+    expect((await handNow(page)).order).toBe("played");
+  }
+
+  await (phone ? tapAt(page, chip.x, chip.y) : pressAt(page, chip.x, chip.y));
+  await waitFor(
+    async () => ((await handNow(page)).order === "type" ? true : null),
+    "the hand to step to by type",
+    15_000,
+  );
+  await settle(page);
+  const byType = await handNow(page);
+  expect(split(byType.names), "copies side by side").toBe(false);
+  // Only the table changes: the engine keeps the hand in the order it was drawn.
+  expect(byType.engine).toEqual(before.engine);
+  // The play area keeps its own order.
+  expect(await order(page)).toBe("played");
+
+  const name = `hand-sort-${phone ? "phone" : "desktop"}.png`;
+  await page.screenshot({ path: info.outputPath(name) });
+  if (SHOT) await page.screenshot({ path: `${SHOT}/${name}` });
+
+  if (!phone) {
+    // The keyboard reaches it too: Tab walks the route to the button, and Enter steps the order.
+    const focused = (): Promise<string | null> =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
+      );
+    for (let step = 0; step < 80 && (await focused()) !== "handSort"; step += 1) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(60);
+    }
+    expect(await focused()).toBe("handSort");
+    await page.keyboard.press("Enter");
+    await waitFor(
+      async () => ((await handNow(page)).order === "cost" ? true : null),
+      "Enter to step to by cost",
+      15_000,
+    );
+  }
+  expect(errors).toEqual([]);
+});

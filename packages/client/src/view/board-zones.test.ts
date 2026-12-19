@@ -49,6 +49,7 @@ describe("zoneOfTarget", () => {
 
   it("reads the play area's Sort button (#1584) as the play area's", () => {
     expect(zoneOfTarget({ kind: "playAreaSort" }, members)).toBe("playArea");
+    expect(zoneOfTarget({ kind: "handSort" }, members)).toBe("hand");
   });
 
   it("reads the victory display's pile in the encounter column as the villain's", () => {

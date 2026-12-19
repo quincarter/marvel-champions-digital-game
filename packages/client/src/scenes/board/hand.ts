@@ -16,7 +16,8 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
-import { McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { CAPTION_WIDTH, SORT_CHIP_WIDTH } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
@@ -101,6 +102,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   const destinationChoice = ctx.controller.destinationChoice();
   const thwartStatChoice = ctx.controller.thwartStatChoice();
   let top = rect.y + HAND_CAPTION_HEIGHT;
+  let sortButton: { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null = null;
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, thwartStatChoice);
     top = rect.y + BAR_HEIGHT + 4;
@@ -163,14 +165,19 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       surface.paper.hex,
       ink.label,
     );
+    // The Sort button at the caption row's right end (#1584), with two cards or more to sort.
+    const sortRight = rect.x + rect.width - 10;
+    sortButton = model.handHidden ? null : drawHandSort(ctx, rect, top, sortRight, model.handLimit);
+    const sortChip = sortButton?.rect ?? null;
+    const right = sortChip ? sortChip.x - 8 : sortRight;
     // A Forced Action still owed: End turn waits for it, and the caption row says which card (words, in caution yellow).
     const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
     // (The tabbed phone board puts the reason on the End turn button itself.)
-    let noteLeft: number | null = null;
+    let noteLeft: number | null = sortChip ? right : null;
     if (!tabbed && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
       // A long list steps down to fit the room left of the pile column, never over the hand's own tags.
       const note = scene.add
-        .text(rect.x + rect.width - 10, rect.y + 3, endTurn.reason, textStyle(typeRole.label, signal.caution.hex))
+        .text(right, rect.y + 3, endTurn.reason, textStyle(typeRole.label, signal.caution.hex))
         .setOrigin(1, 0)
         .setMaxLines(1);
       fitText(note, Math.min(rect.width * 0.6, 520), typeRole.label.size);
@@ -218,17 +225,26 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     bindDragSurface(scene, dragSurface, hand.drag);
   }
 
+  // A step of the order slides each card from where it was drawn to its new slot (#1584), in the row's own x before its
+  // scroll, as the play area's do (`view/play-area-shuffle.ts`); its rects follow the card as it is drawn.
+  const now = scene.time.now;
+  const places = new Map<string, number>();
+  model.hand.forEach((card, index) => {
+    const slot = slots[index];
+    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now));
+  });
   const drawCards = (scrollX: number): void => {
     model.hand.forEach((card, index) => {
       const slot = slots[index];
       if (!slot) return;
-      const drawn: Rect = { ...slot, x: slot.x - scrollX };
+      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX };
       ctx.frame.hitRects.set(card.instanceId, drawn);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), drawn);
     });
   };
   const drawnAt = hand.scrollX;
   drawCards(drawnAt);
+  ctx.handShuffle.drawn(places, now, drawnAt);
 
   const before = scene.children.list.length;
   // The tabbed hand's clipped strip (the mask below): a card takes presses only where it shows.
@@ -240,7 +256,14 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const slot = slots[index];
     // A card still flying in from the deck leaves its slot empty; its ghost fills it (`BoardMotion#isArriving`).
     if (slot && !ctx.motion.isArriving(card.instanceId))
-      drawHandCard(ctx, { ...slot, x: slot.x - drawnAt }, card, payment, discard, strip);
+      drawHandCard(
+        ctx,
+        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt },
+        card,
+        payment,
+        discard,
+        strip,
+      );
   });
   if (tabbed) {
     // Everything the cards just added (frames, scans, rings, tap zones), reparented into one clipped strip —
@@ -276,8 +299,50 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       hint(scrollX);
     });
   } else drawHandTagLayer(ctx);
+  // Over the cards' tags, which ride up into the caption row (the phone's fanned-out hand): the button stays readable,
+  // and its press area stops above the cards, so it never takes a card's tap.
+  if (sortButton) scene.children.bringToTop(sortButton.container);
 
   drawMyPiles(ctx, row, model);
+}
+
+/**
+ * The hand's Sort button (#1584) at the caption row's right end, ending at `right`: the order it shows
+ * (`Settings.handOrder`), and a tap steps to the next one. Only this device's table changes, never the game. Drawn with
+ * two cards or more and room beside the caption; returns where it sits and its container, or null.
+ */
+function drawHandSort(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  top: number,
+  right: number,
+  cards: number,
+): { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null {
+  if (cards < 2) return null;
+  const { scene } = ctx;
+  const order = appSession().settings.handOrder;
+  const words = t("board.playArea.sort", {
+    order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
+  });
+  const measure = label(scene, 0, 0, words, typeRole.label, surface.paper.hex);
+  const width = Math.min(SORT_CHIP_WIDTH, measure.width + 16);
+  measure.destroy();
+  const chip: Rect = { x: right - width, y: rect.y + 2, width, height: 17 };
+  // Never over the caption's own words ("Hand 6 · size 6").
+  if (chip.x < rect.x + 10 + CAPTION_WIDTH + 8) return null;
+  const button = new McButton(scene, {
+    kind: "secondary",
+    label: words,
+    type: typeRole.label,
+    rect: chip,
+    // The caption row's full height to press, as the play area's Sort button takes its header's (`zones.ts`): the
+    // cards below are tap targets of their own.
+    hit: { ...chip, y: rect.y, height: Math.max(chip.height, top - rect.y - 2) },
+    onClick: ctx.stepHandOrder,
+  });
+  ctx.frame.buttons.push(button);
+  ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
+  return { rect: chip, container: button.container };
 }
 
 /**
