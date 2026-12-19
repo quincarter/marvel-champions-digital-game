@@ -26,7 +26,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @instantfred, @zackburnley, @ZanVanSer, Andr.maks and justincasen1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/442575b46b892d5cc7d8ae35d977e411a373017c/docs/screenshots/releases/v1.9.0/v1-9-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.8.0: 29 pull requests, 505 files, 23,881 lines added and 2,409 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/442575b46b892d5cc7d8ae35d977e411a373017c/docs/screenshots/releases/v1.9.0/v1-9-0-release-11-code-shipped.jpg)
+![Code shipped since v1.8.0: 29 pull requests, 508 files, 23,923 lines added and 2,409 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/442575b46b892d5cc7d8ae35d977e411a373017c/docs/screenshots/releases/v1.9.0/v1-9-0-release-11-code-shipped.jpg)
 
 ---
 
