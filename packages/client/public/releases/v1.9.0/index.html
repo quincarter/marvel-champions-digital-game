@@ -678,15 +678,15 @@
           <b>Let the game pick, then play what it hands you.</b> Random can now roll a hero and its aspects even when
           you have no deck for them, and the modular draw can lean on the villain's theme, add a set or pull in a
           nemesis. A Spanish game now reads in Spanish from the log to the buttons. Cards have rounded corners like the
-          printed ones, the Showcase picture is big enough to read, and the table warns you before a stunned hero wastes
-          a card. Most of it came from your ideas and reports.
+          printed ones, your play area and hand sort with one press, the Showcase picture is big enough to read, and the
+          table warns you before a stunned hero wastes a card. Most of it came from your ideas and reports.
         </p>
       </section>
 
       <section class="grid" aria-label="This release in numbers">
         <div class="tile big">
           <h4>Changes</h4>
-          <div class="n">27</div>
+          <div class="n">28</div>
           <p>new features, changes and fixes in one release.</p>
         </div>
         <div class="tile">
@@ -993,6 +993,60 @@
         </div>
       </div>
 
+      <!-- ============ SORT ============ -->
+      <div class="band">
+        <h2>Your table, in your order</h2>
+        <div class="lab">Issue #1584 · PR #1593</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/sort-play-area.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Peter Parker's play area sorted by type: allies first, then the two Interrogation Rooms and the two Surveillance Teams side by side, with a Sort: Type button"
+          />
+          <figcaption>The play area by type, copies side by side</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/sort-hand.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The hand sorted by type with its own Sort: Type button, the two Enhanced Spider-Sense side by side"
+          />
+          <figcaption>The hand sorts too</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1584 · suggested by @ZanVanSer</div>
+          <h3>One press to tidy up</h3>
+          <p>
+            A <b>Sort</b> button on your play area steps through As played, Type, Cost, Aspect and Name, and the cards
+            slide to their new places. Your choice is remembered.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Copies together</div>
+          <h3>Three of a kind, side by side</h3>
+          <p>
+            Every order but As played puts <b>copies of the same card next to each other</b>, and the new
+            <b>By aspect</b> order lays out your hero's cards, then each aspect, then Basic.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">The hand</div>
+          <h3>Your hand, too</h3>
+          <p>
+            The hand has its own Sort button and its own row in Settings ▸ Cards ▸ <b>Hand order</b>. Only the table
+            changes: the log, undo and online games are untouched.
+          </p>
+        </div>
+      </div>
+
       <!-- ============ KNOW BEFORE ============ -->
       <div class="band">
         <h2>Know before you play</h2>
@@ -1192,7 +1246,10 @@
           </div>
           <div class="person">
             <h3>@ZanVanSer</h3>
-            <p>Showed us a hero panel too crowded to read, <b>#1576</b>, on Discord.</p>
+            <p>
+              Showed us a hero panel too crowded to read, <b>#1576</b>, on Discord, and asked for a way to sort the
+              play area, <b>#1584</b>.
+            </p>
           </div>
           <div class="person">
             <h3>Andr.maks</h3>
@@ -1213,22 +1270,22 @@
       <section class="stats" aria-label="Code shipped since v1.8.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">28</div>
+          <div class="n">29</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">483</div>
+          <div class="n">505</div>
           <p>across the client, the cards, the mod SDK and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">22,211</div>
+          <div class="n c-green">23,881</div>
           <p>the Spanish table, the random draws, the Showcase, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">2,313</div>
+          <div class="n c-red">2,409</div>
           <p>across the same pull requests.</p>
         </div>
       </section>

@@ -16,7 +16,7 @@ Deck check's Showcase opens a preview with cards you can read, and can mark your
 
 ## And more
 
-Cards have rounded corners like the real ones (Settings ▸ Cards ▸ Card corners for square). A status card coming off shows on the card. Inspect a boost or encounter card right from the spotlight. The table warns you before a stunned hero plays an attack event for nothing. Plus fixes for Superhuman Strength, the Team-Up swap in campaigns, online campaign wins, Embody the Dragon and three Mod Store packs.
+Cards have rounded corners like the real ones (Settings ▸ Cards ▸ Card corners for square). A Sort button on your play area and over your hand tidies them up, copies side by side. A status card coming off shows on the card. Inspect a boost or encounter card right from the spotlight. The table warns you before a stunned hero plays an attack event for nothing. Plus fixes for Superhuman Strength, the Team-Up swap in campaigns, online campaign wins, Embody the Dragon and three Mod Store packs.
 
 ## Links
 
@@ -43,7 +43,7 @@ El Escaparate de Comprobar mazo abre una vista previa con cartas que se pueden l
 
 ## Y más
 
-Las cartas tienen esquinas redondeadas como las de verdad (Opciones ▸ Cartas ▸ Esquinas de las cartas para dejarlas rectas). Cuando sale una carta de estado, se ve en la carta. Examina una carta de aumento o de encuentro desde el mismo primer plano. La mesa te avisa antes de que un héroe aturdido juegue un evento de ataque para nada. Y correcciones para Superhuman Strength, el cambio de Team-Up en campaña, las victorias de campañas en línea, Embody the Dragon y tres paquetes de la Tienda de mods.
+Las cartas tienen esquinas redondeadas como las de verdad (Opciones ▸ Cartas ▸ Esquinas de las cartas para dejarlas rectas). Un botón Ordenar en tu zona de juego y sobre tu mano las ordena, con las copias juntas. Cuando sale una carta de estado, se ve en la carta. Examina una carta de aumento o de encuentro desde el mismo primer plano. La mesa te avisa antes de que un héroe aturdido juegue un evento de ataque para nada. Y correcciones para Superhuman Strength, el cambio de Team-Up en campaña, las victorias de campañas en línea, Embody the Dragon y tres paquetes de la Tienda de mods.
 
 ## Enlaces
 
