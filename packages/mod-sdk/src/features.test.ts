@@ -571,6 +571,57 @@ describe("dslFeatures", () => {
       expect(SUPPORTED_DSL_FEATURES).toContain(`effect:${kind}.until.whileInPlay`);
   });
 
+  it("records the later values of putIntoPlayFacedown.from and moveCards.to, and nothing for released ones (#1552)", () => {
+    const features = (effect: object) => dslFeatures(raw({ trigger: { kind: "action" }, effects: [effect] }));
+    const as = { kind: "minion" };
+    const player = { kind: "controller" };
+    expect(features({ kind: "putIntoPlayFacedown", player, as, from: "encounterDiscard" })).toContain(
+      "effect:putIntoPlayFacedown.from.encounterDiscard",
+    );
+    expect(
+      features({ kind: "putIntoPlayFacedown", player, as, from: "discard" }).filter((k) => k.includes(".from.")),
+    ).toEqual([]);
+    const cards = { kind: "zone", zone: "deck", player };
+    expect(features({ kind: "moveCards", cards, to: "encounterDiscardBottom" })).toContain(
+      "effect:moveCards.to.encounterDiscardBottom",
+    );
+    expect(features({ kind: "moveCards", cards, to: "discard" }).filter((k) => k.includes(".to."))).toEqual([]);
+    for (const key of [
+      "effect:putIntoPlayFacedown.from.encounterDiscard",
+      "effect:putIntoPlayFacedown.cards",
+      "effect:moveCards.to.encounterDiscardBottom",
+    ])
+      expect(SUPPORTED_DSL_FEATURES).toContain(key);
+  });
+
+  it("records 'encounterDiscardBottom' on every destination that takes it, and nothing for a released one (#1552)", () => {
+    const of = (definition: object) => dslFeatures(raw(definition));
+    const onlyNew = (keys: readonly string[]) => keys.filter((k) => k.includes(".encounterDiscardBottom"));
+    const minion = { categories: ["minion"] };
+    const find = (to: string) => ({ trigger: { kind: "action" }, effects: [{ kind: "findCard", query: minion, to }] });
+    const defeatTo = (to: string) => ({
+      trigger: { kind: "whenDefeated" },
+      effects: [{ kind: "setDefeatDestination", to }],
+    });
+    const rule = (to: string) => ({ kind: "defeatDestination", target: minion, to });
+    const constantRule = (to: string) => ({ trigger: { kind: "constant", rules: [rule(to)] } });
+    const ruleUntil = (to: string) => ({
+      trigger: { kind: "action" },
+      effects: [{ kind: "applyRuleUntil", rule: rule(to), until: "endOfRound" }],
+    });
+    const cases: readonly [(to: string) => object, string][] = [
+      [find, "effect:findCard.to.encounterDiscardBottom"],
+      [defeatTo, "effect:setDefeatDestination.to.encounterDiscardBottom"],
+      [constantRule, "rule:defeatDestination.to.encounterDiscardBottom"],
+      [ruleUntil, "expr:defeatDestination.to.encounterDiscardBottom"],
+    ];
+    for (const [build, key] of cases) {
+      expect(of(build("encounterDiscardBottom")), key).toContain(key);
+      expect(onlyNew(of(build("discard"))), key).toEqual([]);
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
+    }
+  });
+
   it("records a ranking by remaining hit points and one per engaged player, and nothing for a released one (#1223)", () => {
     const ranked = (rankedBy: object) =>
       dslFeatures(

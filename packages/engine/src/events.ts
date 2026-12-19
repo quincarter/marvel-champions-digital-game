@@ -2492,7 +2492,7 @@ export type GameEvent =
       readonly playerId: PlayerId;
       readonly as: FacedownRole["kind"];
       /** Where it came from when not the top of the player's deck (`putIntoPlayFacedown.from`). */
-      readonly from?: "discard";
+      readonly from?: "discard" | "encounterDiscard";
     }
   /**
    * RRG "Unique Icon": a card that would have entered play matched one already in play.

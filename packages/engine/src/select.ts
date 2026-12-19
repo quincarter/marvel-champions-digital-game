@@ -177,7 +177,7 @@ import type {
 import { characterTitledAs, identityCardTitledAs, sharesTitleWithAny } from "./titles.js";
 import { STATUS_NAMES, type Form, type GameAreaState, type GameState, type ZoneId } from "./state.js";
 import type { TriggerEvent } from "./trigger-events.js";
-import { COUNTED_AWAY_SUFFIX, damageTakenKey, eventSubjects } from "./trigger-events.js";
+import { COUNTED_AWAY_SUFFIX, damageTakenKey, eventSubjects, triggerEventPlayerOf } from "./trigger-events.js";
 
 /**
  * Whether `id` is in `player`'s play area for `inPlayAreaOf`: one of its own cards there, or an attachment on its identity
@@ -3072,8 +3072,8 @@ export function resolvePlayers(state: GameState, ref: PlayerRef, context: Effect
     case "controller":
       return context.controllerId ? [context.controllerId] : [];
     case "eventPlayer": {
-      const players = context.event ? eventSubjects(context.event).players : [];
-      return players.slice(0, 1);
+      const player = context.event ? triggerEventPlayerOf(context.event) : null;
+      return player ? [player] : [];
     }
     case "orElse": {
       const first = resolvePlayers(state, ref.first, context);

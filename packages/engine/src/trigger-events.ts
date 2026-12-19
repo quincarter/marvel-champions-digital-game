@@ -1668,6 +1668,41 @@ export type TriggerEventBody =
       readonly discard: OutOfPlayDiscard;
     }
   /**
+   * The top card of an encounter deck is about to be discarded by a card's effect (#1552): "Forced Interrupt: When a
+   * card is discarded from the top of the encounter deck, put that card into play facedown, engaged with you as a
+   * Lilin minion" (Lilin Army, community pack `mephisto-nep` 1.2.6). The interrupt to `cardDiscardedFromDeck`'s
+   * response, kept a kind of its own because the deck is no player's: `cardBeingDiscarded` speaks of a card a player
+   * controls, and every pattern written for it keeps hearing only that.
+   *
+   * `instanceId` is the card (`eventTarget`), still on top of deck `encounterDeckId` while the window is open: the
+   * card is taken off the top to be discarded, so it is known (as a random discard picks its card first, and as RRG 1.8
+   * "Interrupt", p. 25, needs a triggering condition about "that card"). `sourceInstanceId` is the card whose effect
+   * discards it (`eventSource`), `by` that card's side (`leaveCauseSide`). `resolvingPlayerId` is the player resolving
+   * that effect, else the first player (RRG 1.8 "First Player", p. 19), as on `cardDiscardedFromDeck`: the "you" of an
+   * uncontrolled card's trigger, `eventPlayer`, and a `limit.per: "eventPlayer"` key (`triggerEventPlayerOf`).
+   *
+   * Interrupt only. The discard is this event's apply step (`resolve/encounter-would-discard.ts`); a replaced or
+   * cancelled event (RRG 1.8 "Replacement Effect", p. 37) leaves the card on the deck for the replacing ability to
+   * take, and it was never discarded: no `cardDiscardedFromDeck`, not counted or found by the discarding effect.
+   * `frameId` is the effects frame making the discard, which resumes once the window closes; `last` says the card was
+   * the deck's last, after which the effect discards nothing more, discarded or replaced (RRG 1.8 "Encounter Deck",
+   * p. 17; owner decision on #1552).
+   *
+   * Announced by the effects `EffectSpec discardEncounterCards` and `discardEncounterUntil` only, and only when an
+   * ability hears it; a game with no such ability takes neither path. **Not** announced: a cost (RRG 1.8 "Cost",
+   * p. 13), the `encounterLookDiscard` cost, and a `moveCards` from the encounter deck to its discard pile.
+   */
+  | {
+      readonly kind: "encounterCardBeingDiscarded";
+      readonly instanceId: InstanceId;
+      readonly encounterDeckId: EncounterDeckId;
+      readonly sourceInstanceId: InstanceId | null;
+      readonly by?: LeaveCauseSide;
+      readonly resolvingPlayerId: PlayerId;
+      readonly frameId: FrameId;
+      readonly last: boolean;
+    }
+  /**
    * A card is about to be tucked under another (docs/phase7-wave9.md §3.40; RRG 1.8 "Tuck", p. 45: "When a player is
    * instructed to tuck a card under another card"): "Forced Interrupt: When a card would be tucked under your identity
    * by a player card effect, tuck it under here instead." (Silk Sense Overload, `silk` 52028). `instanceId` is the card
@@ -1803,6 +1838,13 @@ export type TriggerEventBody =
       readonly encounterDeckId?: EncounterDeckId;
       readonly by?: LeaveCauseSide;
       readonly how?: "effect" | "cost";
+      /**
+       * An encounter deck's only (#1552): the player resolving the effect or paying the cost that discarded it, else
+       * the first player (RRG 1.8 "First Player", p. 19). It is not `playerId` (which stays null, so `playerIs` still
+       * never matches); it is the "you" of an uncontrolled card's trigger on this event, `eventPlayer`, and a
+       * `limit.per: "eventPlayer"` key (`triggerEventPlayerOf`).
+       */
+      readonly resolvingPlayerId?: PlayerId;
     }
   /**
    * A card was discarded from a player's hand by a card's ability (issue #922): "Response: After an identity-specific
@@ -2974,6 +3016,8 @@ export function isAnnouncement(event: TriggerEvent): boolean {
     case "cardBeingTucked":
     // "When … would discard a card you control" from a hand or a deck (§4.1 Q20): the discard is still to come.
     case "cardBeingDiscarded":
+    // "When a card is discarded from the top of the encounter deck" (#1552): the discard is still to come.
+    case "encounterCardBeingDiscarded":
     // "When X would gain a stunned status card" (docs/phase7-wave9.md §3.33): the give is still to come.
     case "statusBeingGiven":
     // "When a player would be dealt an encounter card" (docs/phase7-wave9.md §3.45): the deal is still to come.
@@ -3053,6 +3097,22 @@ export interface EventSubjects {
   readonly sources: readonly InstanceId[];
   readonly targets: readonly InstanceId[];
   readonly players: readonly PlayerId[];
+}
+
+/**
+ * The player an event is about for "you" on an uncontrolled card's trigger, `PlayerRef eventPlayer` and a
+ * `limit.per: "eventPlayer"` key: its first subject player, else, for a discard from an encounter deck (which names no
+ * player), the player resolving what discarded it (`cardDiscardedFromDeck.resolvingPlayerId`, #1552; and the one
+ * about to discard it, `encounterCardBeingDiscarded.resolvingPlayerId`). It is the "you"
+ * of uncontrolled cards only: a controlled card's "you" is its controller, and its `playerIs` still reads the event's
+ * subject players, so `resolvingPlayerId` never matches there. No pattern field asks it on a controlled card yet
+ * (`discardedByYou`, the "you discarded it" field, reads `cardLeavesPlay` only).
+ */
+export function triggerEventPlayerOf(event: TriggerEvent): PlayerId | null {
+  const [player] = eventSubjects(event).players;
+  if (player) return player;
+  if (event.kind === "encounterCardBeingDiscarded") return event.resolvingPlayerId;
+  return event.kind === "cardDiscardedFromDeck" ? (event.resolvingPlayerId ?? null) : null;
 }
 
 /** The cards and players an event is "about", used to match ability trigger patterns. */
@@ -3153,6 +3213,10 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
     // The card about to be discarded is the target ("that card"), the discarding card the source, its player "you".
     case "cardBeingDiscarded":
       return of([event.sourceInstanceId], [event.instanceId], [event.playerId]);
+    // The card on top of the encounter deck is the target ("that card"), the discarding card the source; no player's
+    // deck, so no subject player ("you" is `resolvingPlayerId`, `triggerEventPlayerOf`).
+    case "encounterCardBeingDiscarded":
+      return of([event.sourceInstanceId], [event.instanceId], []);
     // The discarded card is the target ("this card"), the discarding card the source, the host's player "you".
     case "tuckedCardDiscarded":
       return of([event.sourceInstanceId], [event.instanceId], [event.playerId]);
