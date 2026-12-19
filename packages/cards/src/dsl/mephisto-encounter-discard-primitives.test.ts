@@ -49,9 +49,11 @@ import {
   discardEncounterCards,
   draw,
   encounterCards,
+  findCard,
   moveCards,
   putIntoPlayFacedown,
   revealEncounterCard,
+  setDefeatDestination,
   topOfDeck,
 } from "./effects.js";
 import { defineAbilities } from "./validate.js";
@@ -240,13 +242,19 @@ describe("moveCards to 'encounterDiscardBottom' (Lilin Army)", () => {
 
   it("a defeated player card given it as its defeat destination goes to its owner's discard pile, not staying in play", () => {
     const BLACK_CAT = "01002";
+    const ALLIES_AND_MINIONS = query(["ally", "minion"]);
+    // One action defeats both: a facedown minion (1 hit point from Avengers Mansion) and Black Cat.
     const rules = depsWith({
-      [HELICARRIER_ACTION]: action(dealDamage(5, each(query("ally")), { fromAttack: false })),
+      [HELICARRIER_ACTION]: action(
+        putIntoPlayFacedown(you, AS_LILIN, 1, { from: "encounterDiscard" }),
+        dealDamage(5, each(ALLIES_AND_MINIONS), { fromAttack: false }),
+      ),
       "01107.when-revealed": constant(
-        rule({ kind: "defeatDestination", target: query("ally"), to: "encounterDiscardBottom" }),
+        rule({ kind: "defeatDestination", target: ALLIES_AND_MINIONS, to: "encounterDiscardBottom" }),
       ),
     });
     const start = game(rules, 2);
+    const minion = discardPile(start.state)[0]!;
     const cat = inPlay(start.state, P1, BLACK_CAT);
     const placed = encounterCardInVillainArea(cat.state, LILIN_ARMY).state;
     const { state, events } = driveEvents(rules, placed, use(P1, start.heli1, HELICARRIER_ACTION));
@@ -254,6 +262,48 @@ describe("moveCards to 'encounterDiscardBottom' (Lilin Army)", () => {
     expect(playerOf(state, P1).playArea).not.toContain(cat.id);
     expect(playerOf(state, P1).discard[0]).toBe(cat.id);
     expect(discardPile(state)).not.toContain(cat.id);
+    // The positive control: the encounter minion defeated under the same rule ends at the bottom of the encounter
+    // discard pile.
+    expect(events.some((e) => e.type === "characterDefeated" && e.instanceId === minion)).toBe(true);
+    expect(playerOf(state, P1).playArea).not.toContain(minion);
+    expect(discardPile(state)).toEqual([discardPile(start.state)[1], minion]);
+  });
+});
+
+describe("'encounterDiscardBottom' as a defeat destination and a find's destination", () => {
+  it("setDefeatDestination: a defeated encounter minion leaves play, last in the encounter discard pile", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(putIntoPlayFacedown(you, AS_LILIN, 1, { from: "encounterDiscard" })),
+      "01107.when-revealed": forcedInterrupt(
+        on.defeated(FACEDOWN_MINIONS),
+        setDefeatDestination("encounterDiscardBottom"),
+      ),
+    });
+    // No Avengers Mansion: no hit points, so the card is defeated as it enters play.
+    const start = game(deps, 3, { mansion: false });
+    const placed = encounterCardInVillainArea(start.state, LILIN_ARMY).state;
+    const [top, ...rest] = discardPile(placed);
+    const { state, events } = driveEvents(deps, placed, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(events.some((e) => e.type === "characterDefeated" && e.instanceId === top)).toBe(true);
+    expect(playerOf(state, P1).playArea).not.toContain(top);
+    expect(discardPile(state)).toEqual([...rest, top]);
+    expect(inst(state, top!)).toMatchObject({ faceup: true, facedownAs: null, engagedWith: null });
+  });
+
+  it("findCard: the found encounter card goes under the encounter discard pile", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(findCard({ name: "Hard to Keep Down" }, "encounterDiscardBottom")),
+    });
+    const start = game(deps, 2);
+    const before = discardPile(start.state);
+    const { state } = driveEvents(deps, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    const after = discardPile(state);
+    expect(after).toHaveLength(3);
+    expect(after.slice(0, 2)).toEqual(before);
+    const found = after.at(-1)!;
+    expect(activeEncounterDeck(start.state).deck).toContain(found);
+    expect(activeEncounterDeck(state).deck).not.toContain(found);
+    expect(inst(state, found).faceup).toBe(true);
   });
 });
 

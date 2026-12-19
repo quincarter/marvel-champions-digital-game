@@ -7188,7 +7188,10 @@ export type CardDestination =
    * in play leaves play (its tokens, status cards and attachments go as for any card leaving play) but it is placed,
    * not discarded: nothing hears a discard. A player card, or an encounter card whose discards go to some other pile (a
    * scenario deck's own, a player's separate deck's), is discarded to that pile as `"discard"` would (so a defeated
-   * card given this destination by `setDefeatDestination` or a `defeatDestination` rule still leaves play).
+   * card given this destination by `setDefeatDestination` or a `defeatDestination` rule still leaves play). That
+   * fallback is an engine reading (authority step 5): no RRG line settles a card told to go to a pile it does not belong
+   * to; the closest is RRG 1.8 "Ownership and Control" (p. 31), under which a card goes to its own owner's out-of-play
+   * areas, so it goes to its own discard pile rather than staying where it is.
    */
   | "encounterDiscardBottom"
   | "separateDiscard"

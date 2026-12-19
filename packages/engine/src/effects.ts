@@ -1890,10 +1890,14 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
       ? tuckHost
       : null;
   // "The bottom of the encounter discard pile" for a card with no encounter discard pile to go to (a player card, a
-  // scenario deck's card with its own pile) is its plain discard, as `moveCardsTo` reads it.
+  // scenario deck's card with its own pile) is its plain discard, as `moveCardsTo` reads it: an engine reading
+  // (authority step 5), no RRG line settles it; the closest is RRG 1.8 "Ownership and Control" (p. 31), a card goes to
+  // its owner's out-of-play areas. That plain discard is what the leaving records (`instead` below), so a replacement
+  // that gives way to a defeat destination (`tuckLeavingCard`, `leaveToSeparateDeck`) still applies to it.
+  const fallsBackToDiscard =
+    placement === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard";
   const insteadTo =
-    (typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement)) ||
-    (placement === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard")
+    (typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement)) || fallsBackToDiscard
       ? undefined
       : placement;
   const going: ZoneId["kind"] = victory
@@ -1906,7 +1910,8 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
           ? destinationZoneKind(insteadTo)
           : leaveDestinationKind(ctx.state, ctx.deps, id, discardZoneFor(ctx.state, id).kind, true);
   const source = sourceCardId !== undefined ? { sourceCardId } : {};
-  const instead = placement !== undefined && tuckHost === undefined ? { insteadTo: placement } : {};
+  const instead =
+    placement !== undefined && tuckHost === undefined && !fallsBackToDiscard ? { insteadTo: placement } : {};
   const defeat: ReplaceableLeave = { kind: "defeat", ...instead, ...source };
   // The tuck takes the defeat's place as a leaving sent under a card does (`LeaveRequest tuck`, RRG 1.8 "Tuck",
   // p. 45): its apply step tucks the card, or makes the defeat it replaced when the host has gone.

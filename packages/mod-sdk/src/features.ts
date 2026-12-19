@@ -617,6 +617,11 @@ const ADDED_GRANT_UNTIL_VALUES: Readonly<Record<string, ReadonlySet<string>>> = 
  *   constant ability, `expr:defeatDestination.…` under an `applyRuleUntil`): a released engine has no zone for it and
  *   would move nothing or fail, which on a defeat leaves the defeated card in play.
  *
+ * `discardFromPlay.insteadTo` takes the same destination but is not listed: it is the engine's own ally and minion
+ * defeat, which no base card or `ENGINE_ONLY_DSL_EXAMPLES` writes, so `effect:discardFromPlay.insteadTo` is outside
+ * `SUPPORTED_DSL_FEATURES` and a pack that writes it is refused by every app, this one included. List its value here
+ * if a base card or example ever uses the field.
+ *
  * The map is keyed by kind alone; the slot the object sits in (`effect`, `rule`, `expr`) prefixes the key.
  *
  * A pack that only listens with `on.discardedFromEncounterDeck()` and reads "you" or `eventPlayer` on that event, with

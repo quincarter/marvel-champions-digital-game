@@ -400,7 +400,9 @@ export function moveCardsTo(
     if (!instance) continue;
     // "Place that card at the bottom of the encounter discard pile" on a card with no encounter discard pile to go to
     // (a player card, a scenario deck's card with its own pile): its own discard pile instead, so a defeated card the
-    // destination was set for still leaves play (`defeatFromPlay`) rather than staying in play.
+    // destination was set for still leaves play (`defeatFromPlay`) rather than staying in play. An engine reading
+    // (authority step 5): no RRG line settles it; the closest is RRG 1.8 "Ownership and Control" (p. 31), a card goes
+    // to its owner's out-of-play areas.
     const destination: CardDestination =
       requested === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard"
         ? "discard"
