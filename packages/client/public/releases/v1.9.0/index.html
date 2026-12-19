@@ -1,0 +1,1346 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.9.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.9.0 of the fan-made Marvel Champions digital game: random heroes and aspects with Tinkerer, new random modular draws, the whole table in Spanish, rounded card corners, a readable Showcase picture, a warning before a stunned hero wastes a card, and fixes from your reports."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.9.0" />
+    <meta
+      property="og:description"
+      content="A Little Chaos Magic: random heroes and modular sets, the whole table in Spanish, and rounded cards."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.9.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.9.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figure video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--gold);
+        background: #000;
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .stats .tile .n {
+          font-size: 36px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            A Little Chaos Magic<span class="g sub"
+              >Random heroes and modular sets, the whole table in Spanish, rounded cards and a Showcase worth
+              sharing</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.9.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1543">#1543</a><br />after v1.8.0
+          (Dec 17)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 19, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.9.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Leave It to Chance</span></div>
+        </div>
+        <p>
+          <b>Let the game pick, then play what it hands you.</b> Random can now roll a hero and its aspects even when
+          you have no deck for them, and the modular draw can lean on the villain's theme, add a set or pull in a
+          nemesis. A Spanish game now reads in Spanish from the log to the buttons. Cards have rounded corners like the
+          printed ones, your play area and hand sort with one press, the Showcase picture is big enough to read, and the
+          table warns you before a stunned hero wastes a card. Most of it came from your ideas and reports.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>Changes</h4>
+          <div class="n">28</div>
+          <p>new features, changes and fixes in one release.</p>
+        </div>
+        <div class="tile">
+          <h4>Players who asked</h4>
+          <div class="n c-blue">7</div>
+          <p>whose ideas and reports shaped this one. They're at the bottom.</p>
+        </div>
+        <div class="tile">
+          <h4>Choices in Spanish</h4>
+          <div class="n">566</div>
+          <p>option labels the cards offer, now in Spanish in a Spanish game.</p>
+        </div>
+      </section>
+
+      <!-- ============ RANDOM ============ -->
+      <div class="band">
+        <h2>Roll for it</h2>
+        <div class="lab">Issues #1558, #1559 · PRs #1569, #1570</div>
+      </div>
+      <p class="lead">
+        <b>Two ideas from @bluefireF5ran for the nights you can't decide.</b> One rolls the hero, the other rolls the
+        encounter sets.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/random-hero.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Take your seats with the Tinkerer sheet open: the randomizer picked She-Hulk in Justice, with Create deck, Import deck, Reroll and Back"
+          />
+          <figcaption>Tinkerer rolled She-Hulk in Justice, with no deck for it yet</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/random-modular.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Set the table at Rhino with Random and Random (thematic) chips, and Black Panther's nemesis set drawn under Nemesis (house option)"
+          />
+          <figcaption>A Random draw at Rhino that took a nemesis set</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1558 · Settings ▸ Game</div>
+          <h3>Tinkerer</h3>
+          <p>
+            Set <b>Random hero draws from</b> to Tinkerer, and Random on Take your seats rolls a hero and an aspect
+            combination. If you have a deck for it, it takes the seat. If not, <b>Create deck</b>, <b>Import deck</b> or
+            <b>Reroll</b>, and you come back to the same seat.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1559 · Settings ▸ Game</div>
+          <h3>Random (thematic)</h3>
+          <p>
+            A second chip beside Random at table setup that <b>favours sets that fit the villain</b>: its recommended
+            sets, its box and cycle, and its traits. Every set can still come up.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1559 · Settings ▸ Game</div>
+          <h3>One more, or a nemesis</h3>
+          <p>
+            <b>Random extra set</b> sometimes adds one set beyond the scenario's number, never more.
+            <b>Nemesis sets as modular sets</b>, a house option, can draw the nemesis set of a hero who isn't at the
+            table.
+          </p>
+        </div>
+      </div>
+      <div class="box">
+        <h3>Good to know</h3>
+        <ul class="ck">
+          <li>All three modular options are off until you turn them on.</li>
+          <li>Tinkerer rolls as many aspects as the hero's deck may have, so Adam Warlock gets four.</li>
+          <li>
+            A game with a nemesis set drawn as a modular isn't counted in the global stats, and online rooms don't draw
+            nemesis sets, since heroes are picked after setup there.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ SPANISH ============ -->
+      <div class="band gold">
+        <h2>The whole table in Spanish</h2>
+        <div class="lab">Issues #1560, #1579 · PRs #1573, #1574, #1580</div>
+      </div>
+      <p class="lead">
+        <b>Set the language to Spanish and the game around the cards speaks it too.</b> @bluefireF5ran pointed out what
+        was still English, and now the log, the choices and the board's own buttons follow the official Spanish guide's
+        terms.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/spanish-board.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The table in a Spanish game: JUGADOR and VILLANO tabs, Plan principal, Zona de juego, and Atacar, Intervenir, Recuperar and Terminar turno in the action bar"
+          />
+          <figcaption>The board's buttons and captions</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/spanish-log.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The game log in Spanish, Registro de partida, with lines like Empieza la ronda 1 and Es tu turno, and card names as links"
+          />
+          <figcaption>The game log, card names still links</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <div class="cards">
+          <div class="paper">
+            <div class="eb">#1560 · the log</div>
+            <h3>Every line</h3>
+            <p>
+              The game log reads in Spanish, <b>addressing you as tú</b>, with Spanish card names where the card has
+              one. Switch language in the middle of a game and the whole log rewords itself.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1560 · choices</div>
+            <h3>Every option</h3>
+            <p>
+              Choice options, the only-option notice and printed ability names show in Spanish, so Spider-Sense is
+              <b>Sentido arácnido</b>. Deck check's button reads Comprobar mazo.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1579 · the board</div>
+            <h3>Every button</h3>
+            <p>
+              The action bar, the top bar, the pile and panel captions, the hand card tags, the bars over the hand and
+              the decision sheet's buttons and titles.
+            </p>
+          </div>
+        </div>
+        <figure class="a">
+          <img
+            src="img/spanish-board-phone.webp"
+            width="375"
+            height="667"
+            loading="lazy"
+            alt="A Spanish game on a phone: R. 1, Tu turno, the Amenaza, Enemigos and Yo tabs, Zona de juego, and Atacar, Intervenir, Recuperar, Héroe, Deshacer and Terminar turno"
+          />
+          <figcaption>On a phone too</figcaption>
+        </figure>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/spanish-option.webp"
+          width="1280"
+          height="800"
+          loading="lazy"
+          alt="Conciliación familiar, solo una opción: the only-option notice in Spanish, with the option that was barred and why"
+        />
+        <figcaption>Work-Life Balance's only-option notice, in Spanish</figcaption>
+      </figure>
+      <div class="box">
+        <h3>Still in English, for now</h3>
+        <ul class="ck">
+          <li>
+            The keyboard and controller hint strip, the card hover popover, the stat badge letters and some of the
+            engine's own sentences.
+          </li>
+          <li>Encounter set names, and card names that have no Spanish printing.</li>
+          <li>The Spanish is ours, not an official translation. Tell us where it reads wrong.</li>
+        </ul>
+      </div>
+
+      <!-- ============ SHOWCASE ============ -->
+      <div class="band">
+        <h2>A Showcase worth sharing</h2>
+        <div class="lab">Issues #1555, #1556 · PRs #1567, #1571</div>
+      </div>
+      <p class="lead">
+        <b>v1.8.0 gave every deck a picture. Now it's one you can read.</b> Deck check's <b>Showcase</b> opens a preview
+        first, with the cards at a readable size in one grid.
+      </p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/showcase.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Deck picture: Spider-Man (Justice) Core Set starter deck in one grid of cards, with Show usage on, and Save, Copy and Close"
+          />
+          <figcaption>The preview, with Save and Copy</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/showcase-phone.webp"
+            width="412"
+            height="924"
+            loading="lazy"
+            alt="The same deck picture on a phone, with Show usage, Save, Copy and Close under it"
+          />
+          <figcaption>On a phone</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1556 · suggested by @bluefireF5ran</div>
+          <h3>Look before you save</h3>
+          <p>
+            <b>Save and Copy</b> on a computer, <b>Share</b> on a phone. The hero comes first, then its setup cards, the
+            deck by type, and any separate decks beside it.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1556 · Show usage</div>
+          <h3>Your favourites, marked</h3>
+          <p>
+            Turn on <b>Show usage</b> and the deck's 5 most used cards get a gold frame and their count, with the deck's
+            games and wins in the title.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1555 · reported by @bluefireF5ran</div>
+          <h3>The right printing</h3>
+          <p>
+            Deck check and the Showcase show <b>the identity printing picked for the deck</b>, like Lost Traits, not the
+            main one.
+          </p>
+        </div>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/deck-check-printing.webp"
+          width="1280"
+          height="720"
+          loading="lazy"
+          alt="Deck check for Spider-Man with the deck's identity printing shown on both faces, the hero's cards below and a Showcase button"
+        />
+        <figcaption>Deck check shows the printing the deck plays</figcaption>
+      </figure>
+
+      <!-- ============ CARDS ============ -->
+      <div class="band gold">
+        <h2>Cards that look the part</h2>
+        <div class="lab">Issues #1553, #1589 · PRs #1554, #1590</div>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/corners.webp"
+          width="1280"
+          height="420"
+          loading="lazy"
+          alt="The same hand twice: rounded card corners on top, square corners below"
+        />
+        <figcaption>Rounded corners on top, Square below</figcaption>
+      </figure>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/card-hover.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Surveillance Team enlarged over the hand with rounded corners and a rounded shadow"
+          />
+          <figcaption>The hover, shadow and all, follows the corners</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/status-off.webp"
+            width="1280"
+            height="341"
+            loading="lazy"
+            alt="Three frames of a minion losing its confused card: the tag tips off, the card flashes purple, then it's clear"
+          />
+          <figcaption>A minion's confused card coming off, frame by frame</figcaption>
+        </figure>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="800"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="She-Hulk's stun spent on One by One: her tag pops off, the card flashes green and −STUNNED floats up. Then a minion loses confused in purple, and Zola loses tough in orange"
+        >
+          <source src="img/status-off.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: stunned, confused and tough coming off</figcaption>
+      </figure>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1553 · asked for on Discord</div>
+          <h3>Rounded, like the real ones</h3>
+          <p>
+            Cards now have <b>rounded corners</b>, with the frame, the selection ring and the hover shadow to match.
+            Settings ▸ Cards ▸ <b>Card corners</b> puts them back to Square, as the scans come.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Statuses</div>
+          <h3>See it go</h3>
+          <p>
+            When a stunned, confused or tough card leaves a hero, villain, minion or ally, <b>its tag pops off</b>, the
+            card flashes in the status's color and "−STUNNED" floats over it.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Reduced motion</div>
+          <h3>Still told</h3>
+          <p>With reduced motion on, the word still shows over the card, without the movement.</p>
+        </div>
+      </div>
+
+      <!-- ============ SORT ============ -->
+      <div class="band">
+        <h2>Your table, in your order</h2>
+        <div class="lab">Issue #1584 · PR #1593</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/sort-play-area.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Peter Parker's play area sorted by type: allies first, then the two Interrogation Rooms and the two Surveillance Teams side by side, with a Sort: Type button"
+          />
+          <figcaption>The play area by type, copies side by side</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/sort-hand.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The hand sorted by type with its own Sort: Type button, the two Enhanced Spider-Sense side by side"
+          />
+          <figcaption>The hand sorts too</figcaption>
+        </figure>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <video
+          width="1280"
+          height="800"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="Peter Parker's play area stepping through As played, Type, Cost, Aspect and Name with the cards sliding into place, then the hand doing the same"
+        >
+          <source src="img/sort.mp4" type="video/mp4" />
+        </video>
+        <figcaption>Watch it: the play area, then the hand, through every order</figcaption>
+      </figure>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1584 · suggested by @ZanVanSer</div>
+          <h3>One press to tidy up</h3>
+          <p>
+            A <b>Sort</b> button on your play area steps through As played, Type, Cost, Aspect and Name, and the cards
+            slide to their new places. Your choice is remembered.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Copies together</div>
+          <h3>Three of a kind, side by side</h3>
+          <p>
+            Every order but As played puts <b>copies of the same card next to each other</b>, and the new
+            <b>By aspect</b> order lays out your hero's cards, then each aspect, then Basic.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">The hand</div>
+          <h3>Your hand, too</h3>
+          <p>
+            The hand has its own Sort button and its own row in Settings ▸ Cards ▸ <b>Hand order</b>. Only the table
+            changes: the log, undo and online games are untouched.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ KNOW BEFORE ============ -->
+      <div class="band">
+        <h2>Know before you play</h2>
+        <div class="lab">Issues #1549, #1576, #1589, #1591 · PRs #1551, #1577, #1590, #1594</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/stunned-warning.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="She-Hulk is stunned: a warning that One by One would still be played and paid for but would do nothing, with Cancel and Pay anyway"
+          />
+          <figcaption>A warning before a stunned hero pays for an attack</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/spotlight-inspect.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Shocker face up in the boost card spotlight during Rhino's attack, with an Inspect button under it"
+          />
+          <figcaption>Inspect, right on the spotlight</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1589, #1591 · from an in-game report</div>
+          <h3>Stunned? It says so</h3>
+          <p>
+            Playing an attack event while your hero is stunned, or a thwart event while confused, now asks first: the
+            status card would cancel the whole card. <b>Cancel</b>, or <b>Pay anyway</b> to spend the stun on purpose.
+            Counter-Punch and other attack responses ask too, when you play them from a trigger window.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1549 · asked for by Andr.maks on Discord</div>
+          <h3>Read the card that turned up</h3>
+          <p>
+            Once a boost or encounter card is face up in the spotlight, <b>Inspect</b> opens its full text (Y or the
+            Inspect key too). On Auto, the card waits until you close it.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1576 · reported by @ZanVanSer</div>
+          <h3>Room for everything</h3>
+          <p>
+            A hero carrying lots of statuses, counters and attachments keeps <b>readable stat badges</b>, and its HP
+            plate stays inside the panel.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band gold">
+        <h2>You asked, we fixed</h2>
+        <div class="lab">Issues #1544, #1547, #1561, #1562, #1563, #1568, #1575, #1581</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/captive-ally.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Mutant Genesis campaign setup: Shuffle Rictor into a player's deck, with Rictor's card beside the offer"
+          />
+          <figcaption>Rictor's card beside the offer, so you can read it first</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/campaign-win.webp"
+            width="1200"
+            height="900"
+            loading="lazy"
+            alt="An online campaign room: Won: Shadows in the Night. Open the Briefing to record the win."
+          />
+          <figcaption>A win not recorded yet says so</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1547 · reported by @instantfred</div>
+          <h3>Superhuman Strength</h3>
+          <p>
+            When She-Hulk's attack defeats a villain stage, Superhuman Strength now <b>stuns the next stage</b> and is
+            discarded, as its Forced Response says.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1562 · reported by @GarethMagi</div>
+          <h3>Team-Up, between scenarios</h3>
+          <p>
+            With Jessica Jones on the team, Luke Cage's campaign deck may <b>leave out the Jessica Jones ally</b> while
+            it holds Unbreakable Bond, and the same for any hero ally whose hero is on the team.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1563 · reported by @GarethMagi</div>
+          <h3>See the captive</h3>
+          <p>
+            Mutant Genesis's offer to shuffle a CAPTIVE ally into a deck <b>shows the ally's card</b>, with the card
+            hover.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1568 · reported by @GarethMagi</div>
+          <h3>Wins left behind</h3>
+          <p>
+            In an online campaign, a win the host left by Back to title <b>isn't shown as the next scenario</b> any
+            more. Every lobby says it isn't recorded yet, and Open the Briefing records it.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1544 · #1561 · reported by @GarethMagi</div>
+          <h3>One press is enough</h3>
+          <p>
+            In a room's lobby, <b>Open the Briefing</b> stays inside the bottom bar beside Ready check, and one press
+            opens the Briefing.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1575 · reported by @zackburnley</div>
+          <h3>No chi, no Dragon</h3>
+          <p>
+            Embody the Dragon and Battery Pack <b>can't be used</b> while the card they move counters from holds none.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1581 · Mod Store</div>
+          <h3>Carnage, Mephisto and Throg</h3>
+          <p>
+            These packs <b>load again</b> after installing, and an installed pack loads as long as this app supports
+            every feature it uses.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Defend</div>
+          <h3>Inside the card</h3>
+          <p>
+            The defend panel's "Defense windows you may have" heading wraps on a narrow card instead of running past its
+            edge.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>Also in v1.9.0</h2>
+        <div class="lab">And there is still more</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>
+            The online room tests each run their own room server, and eight tests that failed on main pass again (#1476,
+            #1585).
+          </li>
+          <li>The production build passes its checks again (#1476).</li>
+          <li>The v1.8.0 Spanish report and notes call the settings screen Opciones, as the game does.</li>
+          <li>This report, in English and Spanish.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>
+              Asked for Tinkerer (<b>#1558</b>), the new modular draws (<b>#1559</b>) and the readable Showcase
+              (<b>#1556</b>), caught the wrong printing in Deck check (<b>#1555</b>), and listed everything still in
+              English in a Spanish game (<b>#1560</b>).
+            </p>
+          </div>
+          <div class="person">
+            <h3>@GarethMagi</h3>
+            <p>
+              Reported the lobby's Open the Briefing (<b>#1544</b>, <b>#1561</b>), the Team-Up swap (<b>#1562</b>), the
+              captive ally (<b>#1563</b>) and the win left behind (<b>#1568</b>), on Discord.
+            </p>
+          </div>
+          <div class="person">
+            <h3>@instantfred</h3>
+            <p>Found Superhuman Strength not stunning the next villain stage, <b>#1547</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@zackburnley</h3>
+            <p>Caught Embody the Dragon offered with no chi to move, <b>#1575</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@ZanVanSer</h3>
+            <p>
+              Showed us a hero panel too crowded to read, <b>#1576</b>, on Discord, and asked for a way to sort the
+              play area, <b>#1584</b>.
+            </p>
+          </div>
+          <div class="person">
+            <h3>Andr.maks</h3>
+            <p>Asked for Inspect on the spotlight, <b>#1549</b>, on Discord.</p>
+          </div>
+          <div class="person">
+            <h3>justincasen1</h3>
+            <p>Asked for rounded card corners, <b>#1553</b>, on Discord.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band gold">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.8.0</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.8.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">29</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">508</div>
+          <p>across the client, the cards, the mod SDK and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">23,923</div>
+          <p>the Spanish table, the random draws, the Showcase, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">2,409</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.9.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.9.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
