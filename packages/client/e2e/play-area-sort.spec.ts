@@ -105,6 +105,17 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     expect(await order(page)).toBe("played");
   }
 
+  if (!phone) {
+    // A mouse drag that starts on the button scrolls the row, and coming back to lift on it presses nothing.
+    await page.mouse.move(chip.x, chip.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 10; step += 1) await page.mouse.move(chip.x - step * 15, chip.y);
+    for (let step = 9; step >= 0; step -= 1) await page.mouse.move(chip.x - step * 15, chip.y);
+    await page.mouse.up();
+    await settle(page);
+    expect(await order(page)).toBe("played");
+  }
+
   const press = (at: Rect) => (phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y));
   await press(chip);
   await waitFor(async () => ((await order(page)) === "type" ? true : null), "the order to step to by type", 15_000);

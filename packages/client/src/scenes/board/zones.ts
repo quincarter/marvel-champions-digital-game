@@ -1811,11 +1811,23 @@ function drawPlayAreaSort(
     // The header's full height to press: never past it onto the cards below, or across the gutter into the zone above.
     hit: { ...chip, y: rect.y, height: inner.y - rect.y },
     onClick: stepPlayAreaOrder,
+    // A press that scrolled the row is the drag's, even when it comes back and lifts on the button.
+    suppressClick: () => dragged,
   });
   ctx.frame.buttons.push(button);
   // It sits on the zone's drag surface: a swipe that starts on it still scrolls the row, as one on a chevron does. Only
-  // a press and release both on it is a tap (#227).
-  if (drag) bindDragSurface(ctx.scene, button.pressZone, drag);
+  // a press and release both on it, with no scroll between, is a tap (#227).
+  let dragged = false;
+  if (drag) {
+    button.pressZone.on("pointerdown", () => (dragged = false));
+    bindDragSurface(ctx.scene, button.pressZone, {
+      onDrag: (deltaX) => {
+        dragged = true;
+        drag.onDrag(deltaX);
+      },
+      onDragEnd: (velocity) => drag.onDragEnd(velocity),
+    });
+  }
   // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
   ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
 }
