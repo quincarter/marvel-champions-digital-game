@@ -1,0 +1,79 @@
+## A Little Chaos Magic
+
+Random on Take your seats can now roll a hero and an aspect combination with Tinkerer, and offer to build or import a deck when you have none for it (#1558). The modular draw at table setup gets three opt-in options: a thematic draw, an extra set and nemesis sets as modulars (#1559). A Spanish game now reads in Spanish from the game log to the choices and the board's own buttons (#1560, #1579). Cards have rounded corners like the printed ones, with a setting to keep them square (#1553), the Showcase picture opens in a preview with cards you can read (#1556), and the table warns you before a stunned hero plays an attack event for nothing (#1589). Thanks to @bluefireF5ran (#1555, #1556, #1558, #1559, #1560), @GarethMagi (#1544, #1561, #1562, #1563, #1568), @instantfred (#1547), @zackburnley (#1575), @ZanVanSer (#1576), and Andr.maks (#1549) and justincasen1 (#1553) on Discord.
+
+**[Read the full v1.9.0 report on the site ↗](https://champions-digital-game.com/releases/v1.9.0/)**: Tinkerer and the new random draws, the whole table in Spanish, the readable Showcase, rounded cards, warnings before you play, your reports, and who helped.
+
+**[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.9.0/index.es.html)**
+
+![placeholder 01](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-01.jpg)
+
+![placeholder 02](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-02.jpg)
+
+![placeholder 03](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-03.jpg)
+
+![placeholder 04](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-04.jpg)
+
+![placeholder 05](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-05.jpg)
+
+![placeholder 06](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-06.jpg)
+
+![placeholder 07](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-07.jpg)
+
+![placeholder 08](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-08.jpg)
+
+![placeholder 09](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-09.jpg)
+
+![placeholder 10](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/SHA/docs/screenshots/releases/v1.9.0/v1-9-0-release-10.jpg)
+
+---
+
+## [v1.9.0] - 2026-12-18
+
+### Added
+
+- The boost card and encounter card spotlight has an Inspect button once the card is face up: it opens the card's Inspect sheet (Y or the Inspect key too), and on Auto the card waits until the sheet closes (#1549, requested by Andr.maks on Discord).
+- Cards now have rounded corners like printed cards, frame, selection ring and hover shadow included; Settings ▸ Cards ▸ Card corners puts them back to square, as the scans come (#1553)
+- Random hero draws from: Tinkerer rolls a hero and an aspect combination on Take your seats, takes your deck for it, or offers to create or import one (and comes back to the seat with it) or to reroll. Suggested by @bluefireF5ran (#1558).
+- Three opt-in options for the modular Random draw at table setup: Random (thematic) favours sets that fit the villain, Random extra set may add one set beyond the scenario's number, and Nemesis sets as modular sets (a house option) may draw a nemesis set of a hero not at the table. Suggested by @bluefireF5ran (#1559).
+- The v1.9.0 release report has its own page on the site, at /releases/v1.9.0/
+
+### Changed
+
+- Deck check's Showcase picture opens in a preview first (Save and Copy, or Share on a phone), draws the cards at a readable size in one grid with the hero first, its setup cards and separate decks beside the deck, and can mark the deck's 5 most used cards. Suggested by @bluefireF5ran (#1556).
+- The online room e2e specs each run their own room server on a free port, so they run side by side and a server left on 8787 no longer blocks them (#1476)
+- A status card leaving a hero, villain, minion or ally now shows on that card: its tag pops off, the card flashes in the status's color, and the lost status floats over it.
+
+### Fixed
+
+- Room lobby: Open the Briefing (and Start) no longer runs off the right edge of the bottom bar beside Ready check, and Ready check now uses the same display label, so one press of Open the Briefing opens the Briefing (#1544, #1561, reported by @GarethMagi)
+- Defend panel: the "Defense windows you may have" heading wraps on a narrow card instead of running past its edge (seen defending as Jessica Jones)
+- Superhuman Strength now stuns the villain's next stage when She-Hulk's attack defeats a villain stage, and is discarded, as the Forced Response says (#1547, reported by @instantfred).
+- Campaign deck building between scenarios allows the Team-Up swap: with Jessica Jones on the team, Luke Cage's deck may leave out the Jessica Jones ally while it holds Unbreakable Bond, and the same for any hero ally whose hero is on the team (RRG v1.8 p. 50; #1562, reported by @GarethMagi).
+- Mutant Genesis's setup offer to shuffle a CAPTIVE ally into a player's deck shows the ally's card beside it, with the card hover, so the table can read Rictor's stats before deciding (#1563, reported by @GarethMagi).
+- Deck check and the deck's Showcase picture show the identity printing picked for the deck (Lost Traits and other printings), not the main one. Reported by @bluefireF5ran (#1555).
+- Online campaigns: a win the host left by Back to title is no longer shown as the next scenario. The room's run list and every seat's lobby say the win is not recorded yet, and Open the Briefing records it (#1568, reported by @GarethMagi).
+- With the language set to Spanish, the game log reads in Spanish: every line in the official guide's terms, you addressed as tú, and card names in Spanish where the card has a Spanish name. Reported by @bluefireF5ran (#1560).
+- Spanish: choice options, the only-option notice and printed ability names now show in Spanish, and the deck's Check button reads Comprobar mazo. Reported by @bluefireF5ran (#1560).
+- A hero panel crowded with statuses, counters and attachments keeps its stat badges readable and its HP plate inside the panel (#1576).
+- Embody the Dragon and Battery Pack can no longer be used while the card they move counters from holds none (#1575).
+- In a Spanish game, the board's own buttons and captions read in Spanish too: the action bar, the top bar, the pile and panel captions, the hand card tags, the bars over the hand, and the decision sheet's buttons and titles (#1579).
+- Mod Store: Carnage, Mephisto and Throg load again after installing; a pack's result and event keys are no longer read as new card-query fields (#1581)
+- Mod Store: an installed pack loads as long as this app supports every feature it uses, so a later game version can't refuse a published pack over how its feature list was written (#1581)
+- Eight e2e tests that failed on main pass again: the Steam rows and Break Time's cost are scrolled to, Play online is checked offline against an internet room server, and the SP//dr replay follows the newer ready rule (#1585)
+- The production build passes its test hook check again: the local sync address module is no longer named like a dev-only file (#1476)
+- Playing an attack event while your hero is stunned (or a thwart event while confused) now warns first: the status card cancels the whole card, so no target prompt appears (#1589).
+
+### Docs
+
+- The v1.8.0 Spanish report and notes call the settings screen Opciones, as the game does
+
+### Special thanks
+
+- @bluefireF5ran reported #1555, #1556, #1558, #1559 and #1560.
+- @GarethMagi reported #1544, #1561, #1562, #1563 and #1568 on Discord.
+- @instantfred reported #1547.
+- @zackburnley reported #1575.
+- @ZanVanSer reported #1576 on Discord.
+- Andr.maks asked for #1549 on Discord.
+- justincasen1 asked for #1553 on Discord.
