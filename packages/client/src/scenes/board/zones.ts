@@ -48,6 +48,7 @@ import {
   type LeadChip,
 } from "./character-panel.js";
 import { villainPanelPlan } from "../../view/villain-panel-layout.js";
+import { playAreaHeaderLayout } from "../../view/play-area-header.js";
 import { drawScheme } from "./schemes.js";
 import { missionSlots, neutralRow, neutralStack } from "../../view/mission-area-layout.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
@@ -1650,8 +1651,12 @@ export function drawPlayArea(
   }
 
   if (wideCaption) fitText(wideCaption, inner.width, typeRole.label.size);
+  // The header's right end as far as the layer marker is concerned (`view/play-area-header.ts`): with no cards, the card
+  // row's own edge (a side column's heading sits past it).
+  ctx.frame.playAreaHeader.right = inner.x + inner.width;
 
   if (model.myPlayArea.length === 0) {
+    ctx.playAreaShuffle.reset();
     // A dashed slot: present, not yet filled.
     const empty = scene.add.graphics();
     paintPanel(empty, inner, "quiet", "unavailable");
@@ -1666,6 +1671,10 @@ export function drawPlayArea(
     // (a compact strip shows the same line, shortened by its caption)
     return;
   }
+  // A step of the order slides each card from where it was drawn to its new slot (#1584), in the row's own x before its
+  // scroll. Each draw of the slide puts the card, its tap areas, focus rect and hit rect where the card is drawn.
+  const shuffle = ctx.playAreaShuffle;
+  const now = scene.time.now;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
   const { slots } = playAreaRow(inner, model.myPlayArea.length, ctx.cardScale);
   const ids = model.myPlayArea.map((panel) => panel.instanceId);
@@ -1680,26 +1689,50 @@ export function drawPlayArea(
   );
   // Ready cards scrolled out of view are counted on their edge's chevron (issue #1519); exhausted ones are not.
   ctx.playAreaScroll.setReady(model.myPlayArea.map((panel) => !panel.exhausted));
+  // The header's right end (`view/play-area-header.ts`): the Sort button (#1584), and the count left of it on a row
+  // that scrolls.
+  const sortWords = t("board.playArea.sort", {
+    order: t(`board.playArea.sort.${appSession().settings.playAreaOrder}`),
+  });
+  const count = row.canScroll
+    ? label(
+        scene,
+        0,
+        compact ? rect.y + 4 : rect.y + 6,
+        tPlural("board.playArea.cards", ids.length, { count: ids.length }),
+        typeRole.label,
+        surface.ink.hex,
+        ink.label,
+      )
+    : null;
+  const header = playAreaHeaderLayout({
+    rect,
+    inner,
+    compact,
+    cards: ids.length,
+    sortWords: measureLabel(scene, sortWords),
+    countWords: count?.width ?? null,
+    captionRight: wideCaption ? wideCaption.x + wideCaption.width : null,
+  });
+  ctx.frame.playAreaHeader.right = header.right;
+  if (header.sort) drawPlayAreaSort(ctx, rect, inner, header.sort, sortWords, row.canScroll ? row.drag : null);
+  if (count && header.countX === null) count.destroy();
+  else count?.setX(header.countX!);
   if (!row.canScroll) {
     ctx.playAreaScroll.trackReady(0);
-    model.myPlayArea.forEach((panel, index) => drawCharacter(ctx, slots[index]!, panel));
+    const places = new Map<string, number>();
+    model.myPlayArea.forEach((panel, index) => {
+      const slot = slots[index]!;
+      const x = shuffle.xFor(panel.instanceId, slot.x, now);
+      places.set(panel.instanceId, x);
+      drawCharacter(ctx, { ...slot, x }, panel);
+    });
+    shuffle.drawn(places, now);
     if (compact) drawCompactPlayNote(scene, inner, slots, model);
     return;
   }
   dragSurface.setInteractive();
   bindDragSurface(scene, dragSurface, row.drag);
-  const count = label(
-    scene,
-    0,
-    compact ? rect.y + 4 : rect.y + 6,
-    `${ids.length} cards`,
-    typeRole.label,
-    surface.ink.hex,
-    ink.label,
-  );
-  count.setX(inner.x + inner.width - count.width);
-  // No room beside the caption (a narrow row): the scroll chevrons still say there is more.
-  if (wideCaption && count.x < wideCaption.x + wideCaption.width + 8) count.destroy();
 
   // Every tap target the cards register (the card, and each attachment strip on it), where it was drawn, so its focus
   // rect can follow the scroll. A sideways drag that starts on any of them scrolls the row.
@@ -1713,10 +1746,14 @@ export function drawPlayArea(
     },
   };
   const before = scene.children.list.length;
+  const places = new Map<string, number>();
   model.myPlayArea.forEach((panel, index) => {
     const slot = slots[index]!;
-    drawCharacter(rowCtx, { ...slot, x: slot.x - drawnAt }, panel);
+    const x = shuffle.xFor(panel.instanceId, slot.x, now);
+    places.set(panel.instanceId, x);
+    drawCharacter(rowCtx, { ...slot, x: x - drawnAt }, panel);
   });
+  shuffle.drawn(places, now, drawnAt);
   // Everything the cards just added, in one strip clipped to the zone: a scroll moves the strip, not the board
   // (`drawHand` does the same for the phone's hand).
   const strip = scene.add.container(0, 0);
@@ -1735,7 +1772,7 @@ export function drawPlayArea(
     const shift = drawnAt - scrollX;
     ids.forEach((id, index) => {
       const slot = slots[index]!;
-      const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
+      const slice = sliceWithin({ ...slot, x: (places.get(id) ?? slot.x) - scrollX }, inner);
       if (slice) ctx.frame.hitRects.set(id, slice);
       else ctx.frame.hitRects.delete(id);
     });
@@ -1758,6 +1795,58 @@ export function drawPlayArea(
     hint(scrollX);
     ctx.onRegionScroll();
   });
+}
+
+/** A label's width at the label size ("SORT: AS PLAYED" is drawn upper case), measured and thrown away. */
+function measureLabel(scene: Phaser.Scene, words: string): number {
+  const measure = label(scene, 0, 0, words, typeRole.label, surface.ink.hex);
+  const width = measure.width;
+  measure.destroy();
+  return width;
+}
+
+/**
+ * The play area's Sort button (#1584) at `chip`: the order it shows (`Settings.playAreaOrder`), and a tap steps to the
+ * next one. The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo.
+ */
+function drawPlayAreaSort(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  inner: Rect,
+  chip: Rect,
+  words: string,
+  drag: HandScroll["drag"] | null,
+): void {
+  const button = new McButton(ctx.scene, {
+    kind: "secondary",
+    label: words,
+    type: typeRole.label,
+    rect: chip,
+    // The header's full height to press (22px), short of the 44px touch target on purpose: below it are the cards, each
+    // a tap target of its own, and above it the gutter to the zone above is only a few pixels on an iPhone SE, so a
+    // taller press area would take taps meant for those. It spans its whole label's width, it is a stop on the keyboard
+    // and pad route, and the same order is in Settings. A taller header would give it the room, at the cards' cost.
+    hit: { ...chip, y: rect.y, height: inner.y - rect.y },
+    onClick: ctx.stepPlayAreaOrder,
+    // A press that scrolled the row is the drag's, even when it comes back and lifts on the button.
+    suppressClick: () => dragged,
+  });
+  ctx.frame.buttons.push(button);
+  // It sits on the zone's drag surface: a swipe that starts on it still scrolls the row, as one on a chevron does. Only
+  // a press and release both on it, with no scroll between, is a tap (#227).
+  let dragged = false;
+  if (drag) {
+    button.pressZone.on("pointerdown", () => (dragged = false));
+    bindDragSurface(ctx.scene, button.pressZone, {
+      onDrag: (deltaX) => {
+        dragged = true;
+        drag.onDrag(deltaX);
+      },
+      onDragEnd: (velocity) => drag.onDragEnd(velocity),
+    });
+  }
+  // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
+  ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
 }
 
 /** The compact strip's one-line note, in the room right of its last thumbnail: how many cards are out, and how many are tapped. */

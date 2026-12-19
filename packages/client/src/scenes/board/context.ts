@@ -7,6 +7,7 @@
  * through the controller.
  */
 
+import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
@@ -56,6 +57,12 @@ export interface BoardFrame {
    * shows none (issue #1519). Kept current as the row scrolls; read by the dev e2e hook.
    */
   readonly readyTabs: Map<"left" | "right", string | null>;
+  /**
+   * Where the play area header's right-hand contents start as drawn (the Sort button, the "N cards" count, or the card
+   * row's own right edge beside a side column), so the pad's layer marker keeps clear of them (`view/layer-marker.ts`).
+   * Null when no play area header is drawn.
+   */
+  readonly playAreaHeader: { right: number | null };
   /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
@@ -140,6 +147,7 @@ export const emptyFrame = (): BoardFrame => ({
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
   readyTabs: new Map(),
+  playAreaHeader: { right: null },
   statRects: new Map(),
   pileRects: new Map(),
   handStrip: [],
@@ -215,6 +223,14 @@ export interface BoardDrawContext {
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */
   readonly onRegionScroll: () => void;
+  /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
+  readonly stepPlayAreaOrder: () => void;
+  /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */
+  readonly playAreaShuffle: PlayAreaShuffle;
+  /** The hand's Sort button (#1584): steps this device's hand order (`BoardScene#stepHandOrder`). */
+  readonly stepHandOrder: () => void;
+  /** The hand's cards sliding to their new places when its order steps. */
+  readonly handShuffle: PlayAreaShuffle;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); they only show on the untabbed layouts. */
   readonly hints: GlyphHints;

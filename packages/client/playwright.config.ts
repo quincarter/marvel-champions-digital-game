@@ -258,6 +258,7 @@ export default defineConfig({
         "achievement-popup.spec.ts",
         "spectrum-energy-forms.spec.ts",
         "play-area-drag.spec.ts",
+        "play-area-sort.spec.ts",
         "save-transfer-touch.spec.ts",
         "continue-platform-icon.spec.ts",
         "sync-ui.spec.ts",

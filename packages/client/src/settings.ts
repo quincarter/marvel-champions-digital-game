@@ -273,6 +273,11 @@ export interface Settings {
   /** The order the cards in each play area are drawn in (`view/play-area-order.ts`); the game's own order never changes. Defaults to as played. */
   readonly playAreaOrder: PlayAreaOrder;
   /**
+   * The order the cards in your hand are drawn in, by the same orders (#1584): "played" keeps the order they were drawn
+   * in. The game's own order never changes. Defaults to as drawn.
+   */
+  readonly handOrder: PlayAreaOrder;
+  /**
    * Inspect on a phone held upright: "large" stacks a full-width scan over the text (issue #358), "sideBySide" is the
    * older small scan beside the text. Phone portrait only; every other form factor keeps its own layout. Defaults large.
    */
@@ -484,8 +489,8 @@ export type ThreatMeterStyle = "box" | "tall" | "beside" | "outline";
 export const THREAT_METER_STYLE_VALUES: readonly ThreatMeterStyle[] = ["box", "tall", "beside", "outline"];
 
 /** How your play area is drawn on the table (a view preference only; the engine keeps the order cards entered play). */
-export type PlayAreaOrder = "played" | "type" | "cost" | "name";
-export const PLAY_AREA_ORDER_VALUES: readonly PlayAreaOrder[] = ["played", "type", "cost", "name"];
+export type PlayAreaOrder = "played" | "type" | "cost" | "aspect" | "name";
+export const PLAY_AREA_ORDER_VALUES: readonly PlayAreaOrder[] = ["played", "type", "cost", "aspect", "name"];
 
 export type FirstPlayerTokenMotion = "toss" | "slide" | "bounce" | "spin" | "instant";
 export const FIRST_PLAYER_TOKEN_MOTION_VALUES: readonly FirstPlayerTokenMotion[] = [
@@ -687,6 +692,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     schemeFanBackground: "0",
     threatMeterStyle: "box",
     playAreaOrder: "played",
+    handOrder: "played",
     inspectCard: "large",
     longPressCard: "inspect",
     hoverHeroCard: true,
