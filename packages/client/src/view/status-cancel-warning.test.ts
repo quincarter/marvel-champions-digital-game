@@ -247,3 +247,59 @@ describe("the warning agrees with the engine", () => {
     expect(clear.result.state.pendingChoice).not.toBeNull();
   });
 });
+
+describe("a trigger window's pick (#1591)", () => {
+  /**
+   * `state` with an open `chooseTriggers` window offering the first attack-labelled event of the hand or deck (moved
+   * to the hand, as Counter-Punch would be when the hero has defended), plus a pass-only unlabelled option.
+   */
+  function windowOf(state: GameState, prompt: "chooseTriggers" | "orderTriggers" = "chooseTriggers") {
+    const { state: moved, command } = playOf(state, "attack");
+    const card = (command as { cardInstanceId: InstanceId }).cardInstanceId;
+    const ability = abilityRefsOf(cardOf(moved, card)!).find((ref) =>
+      POOL_DEPS.abilities[ref.id]?.label?.includes("attack"),
+    )!.id;
+    const choiceId = "c-window";
+    const windowed = {
+      ...moved,
+      pendingChoice: {
+        choiceId,
+        playerId: me,
+        prompt: { kind: prompt, event: { kind: "defend" }, timing: "response" },
+        minSelections: 0,
+        maxSelections: 1,
+        options: [{ optionId: "w0", label: "card", ref: { kind: "ability", instanceId: card, abilityId: ability } }],
+        frameId: null,
+        ordered: false,
+        soleDecider: false,
+        authority: "player",
+      },
+    } as unknown as GameState;
+    const pick = (ids: readonly string[]): Command =>
+      ({ type: "resolveChoice", playerId: me, choiceId, selectedOptionIds: ids }) as unknown as Command;
+    return { state: windowed, pick };
+  }
+
+  test("warns a stunned hero who picks an attack response event, as a play of the event", () => {
+    const { state, pick } = windowOf(withStatus(base, "stunned"));
+    const warning = statusCancelWarningOf(state, POOL_DEPS, pick(["w0"]));
+    expect(warning?.status).toBe("stunned");
+    expect(warning?.sentence).toContain(`${warning?.cardName} would still be played and paid for`);
+  });
+
+  test("is quiet when passing, when not stunned, for a stale choice and for an order of triggers", () => {
+    const stunned = windowOf(withStatus(base, "stunned"));
+    expect(statusCancelWarningOf(stunned.state, POOL_DEPS, stunned.pick([]))).toBeNull();
+    const clear = windowOf(base);
+    expect(statusCancelWarningOf(clear.state, POOL_DEPS, clear.pick(["w0"]))).toBeNull();
+    const stale = { ...(stunned.pick(["w0"]) as object), choiceId: "c-other" } as unknown as Command;
+    expect(statusCancelWarningOf(stunned.state, POOL_DEPS, stale)).toBeNull();
+    const ordered = windowOf(withStatus(base, "stunned"), "orderTriggers");
+    expect(statusCancelWarningOf(ordered.state, POOL_DEPS, ordered.pick(["w0"]))).toBeNull();
+  });
+
+  test("a confused hero is not warned before an attack response", () => {
+    const { state, pick } = windowOf(withStatus(base, "confused"));
+    expect(statusCancelWarningOf(state, POOL_DEPS, pick(["w0"]))).toBeNull();
+  });
+});

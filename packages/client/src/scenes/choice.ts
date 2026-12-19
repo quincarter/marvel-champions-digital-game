@@ -229,6 +229,7 @@ import type { VillainPhaseOverlay } from "./villain-phase.js";
 import type { BoardScene } from "./board.js";
 import { setSceneBannerOnly } from "../dom/dom-region.js";
 import { SCENES } from "./keys.js";
+import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { reportSlots } from "../ui/report-slot.js";
 import { chromeBarBottom, topClearOfBar } from "../view/report-button.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
@@ -797,7 +798,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             // Refused (a combined total short of its mark): the sheet stays, with the reason in its note.
             if (!taken) redraw();
           })
-        : appSession().store.resolveChoice(ids));
+        : statusCancelAllowed(this, ids).then((go) => go && appSession().store.resolveChoice(ids)));
 
     const { width, height } = this.scale.gameSize;
     this.add.graphics().fillStyle(surface.ink.hex, 0.85).fillRect(0, 0, width, height);
@@ -4608,6 +4609,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#motion.leaving) return;
     const pending = this.#sessionState().game?.pendingChoice;
     const selected = pending && isSpendChoice(pending) ? spendAnswerOf(pending, this.#selected) : this.#selected;
+    // A stunned hero's Counter-Punch is paid for and cancelled whole: ask first (#1591). The sheet stays on a back-out.
+    if (!this.#localNow() && !(await statusCancelAllowed(this, selected))) return;
+    if (this.#motion.leaving) return;
     // Fade the moment the answer is sent, not once the store update lands —
     // dispatch is a round trip through the worker, so this runs while the
     // engine is still answering. If the Board stops this scene mid-fade
