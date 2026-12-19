@@ -49,7 +49,7 @@ import {
 } from "./character-panel.js";
 import { villainPanelPlan } from "../../view/villain-panel-layout.js";
 import { nextPlayAreaOrder } from "../../view/play-area-order.js";
-import { CAPTION_WIDTH, SORT_CHIP_WIDTH, sortChipShown } from "../../view/layer-marker.js";
+import { playAreaHeaderLayout } from "../../view/play-area-header.js";
 import { nextSettingsAfterPlayAreaOrder } from "../../view/settings-rows.js";
 import { drawScheme } from "./schemes.js";
 import { missionSlots, neutralRow, neutralStack } from "../../view/mission-area-layout.js";
@@ -1653,8 +1653,8 @@ export function drawPlayArea(
   }
 
   if (wideCaption) fitText(wideCaption, inner.width, typeRole.label.size);
-  // The header's right end as far as the layer marker is concerned (`view/layer-marker.ts`): the card row's own edge (a
-  // side column's heading sits past it), moved left below by the Sort button and the count.
+  // The header's right end as far as the layer marker is concerned (`view/play-area-header.ts`): with no cards, the card
+  // row's own edge (a side column's heading sits past it).
   ctx.frame.playAreaHeader.right = inner.x + inner.width;
 
   if (model.myPlayArea.length === 0) {
@@ -1672,9 +1672,6 @@ export function drawPlayArea(
     // (a compact strip shows the same line, shortened by its caption)
     return;
   }
-  // The header's right end: the Sort button (#1584), which steps the play area through its orders.
-  const sort = compact ? null : drawPlayAreaSort(ctx, rect, inner, model.myPlayArea.length);
-  if (sort) ctx.frame.playAreaHeader.right = sort.x;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
   const { slots } = playAreaRow(inner, model.myPlayArea.length, ctx.cardScale);
   const ids = model.myPlayArea.map((panel) => panel.instanceId);
@@ -1689,6 +1686,35 @@ export function drawPlayArea(
   );
   // Ready cards scrolled out of view are counted on their edge's chevron (issue #1519); exhausted ones are not.
   ctx.playAreaScroll.setReady(model.myPlayArea.map((panel) => !panel.exhausted));
+  // The header's right end (`view/play-area-header.ts`): the Sort button (#1584), and the count left of it on a row
+  // that scrolls.
+  const sortWords = t("board.playArea.sort", {
+    order: t(`board.playArea.sort.${appSession().settings.playAreaOrder}`),
+  });
+  const count = row.canScroll
+    ? label(
+        scene,
+        0,
+        compact ? rect.y + 4 : rect.y + 6,
+        tPlural("board.playArea.cards", ids.length, { count: ids.length }),
+        typeRole.label,
+        surface.ink.hex,
+        ink.label,
+      )
+    : null;
+  const header = playAreaHeaderLayout({
+    rect,
+    inner,
+    compact,
+    cards: ids.length,
+    sortWords: measureLabel(scene, sortWords),
+    countWords: count?.width ?? null,
+    captionRight: wideCaption ? wideCaption.x + wideCaption.width : null,
+  });
+  ctx.frame.playAreaHeader.right = header.right;
+  if (header.sort) drawPlayAreaSort(ctx, rect, inner, header.sort, sortWords);
+  if (count && header.countX === null) count.destroy();
+  else count?.setX(header.countX!);
   if (!row.canScroll) {
     ctx.playAreaScroll.trackReady(0);
     model.myPlayArea.forEach((panel, index) => drawCharacter(ctx, slots[index]!, panel));
@@ -1697,19 +1723,6 @@ export function drawPlayArea(
   }
   dragSurface.setInteractive();
   bindDragSurface(scene, dragSurface, row.drag);
-  const count = label(
-    scene,
-    0,
-    compact ? rect.y + 4 : rect.y + 6,
-    tPlural("board.playArea.cards", ids.length, { count: ids.length }),
-    typeRole.label,
-    surface.ink.hex,
-    ink.label,
-  );
-  count.setX((sort ? sort.x - 8 : inner.x + inner.width) - count.width);
-  // No room beside the caption (a narrow row): the scroll chevrons still say there is more.
-  if (wideCaption && count.x < wideCaption.x + wideCaption.width + 8) count.destroy();
-  else ctx.frame.playAreaHeader.right = count.x;
 
   // Every tap target the cards register (the card, and each attachment strip on it), where it was drawn, so its focus
   // rect can follow the scroll. A sideways drag that starts on any of them scrolls the row.
@@ -1770,23 +1783,19 @@ export function drawPlayArea(
   });
 }
 
-/**
- * The play area's Sort button (#1584): the order it shows (`Settings.playAreaOrder`), and a tap steps to the next one.
- * The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo. Shown with
- * two cards or more, where an order can change anything. Returns where it was drawn, or null.
- */
-function drawPlayAreaSort(ctx: BoardDrawContext, rect: Rect, inner: Rect, cards: number): Rect | null {
-  if (!sortChipShown(cards)) return null;
-  const session = appSession();
-  const order = session.settings.playAreaOrder;
-  const words = t("board.playArea.sort", { order: t(`board.playArea.sort.${order}`) });
-  // As wide as its words ("SORT: AS PLAYED", "ORDENAR: JUGADAS"), up to the room the layer marker keeps for it.
-  const measure = label(ctx.scene, 0, 0, words, typeRole.label, surface.ink.hex);
-  const width = Math.min(SORT_CHIP_WIDTH, Math.ceil(measure.width) + 16);
+/** A label's width at the label size ("SORT: AS PLAYED" is drawn upper case), measured and thrown away. */
+function measureLabel(scene: Phaser.Scene, words: string): number {
+  const measure = label(scene, 0, 0, words, typeRole.label, surface.ink.hex);
+  const width = measure.width;
   measure.destroy();
-  const chip: Rect = { x: inner.x + inner.width - width, y: rect.y + 3, width, height: 17 };
-  // The caption needs its room on a narrow row; the setting stays in Settings.
-  if (chip.x < inner.x + 8 + CAPTION_WIDTH) return null;
+  return width;
+}
+
+/**
+ * The play area's Sort button (#1584) at `chip`: the order it shows (`Settings.playAreaOrder`), and a tap steps to the
+ * next one. The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo.
+ */
+function drawPlayAreaSort(ctx: BoardDrawContext, rect: Rect, inner: Rect, chip: Rect, words: string): void {
   ctx.frame.buttons.push(
     new McButton(ctx.scene, {
       kind: "secondary",
@@ -1800,7 +1809,6 @@ function drawPlayAreaSort(ctx: BoardDrawContext, rect: Rect, inner: Rect, cards:
   );
   // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
   ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
-  return chip;
 }
 
 /** Steps this device's play area to its next order. The board sees the setting change and lays the row out again (`modelIsStale`). */

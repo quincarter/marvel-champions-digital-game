@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layerMarkerSpot, sortChipShown } from "./layer-marker.js";
+import { layerMarkerSpot } from "./layer-marker.js";
 
 const phoneZone = { x: 8, y: 309, width: 374, height: 262 };
 
@@ -22,12 +22,6 @@ describe("layerMarkerSpot", () => {
     const wide = { ...phoneZone, width: 700 };
     expect(layerMarkerSpot(wide, { width: 110, height: 14, headerRight: null }).y).toBe(321);
     expect(layerMarkerSpot(wide, { width: 110, height: 14, headerRight: 240 }).y).toBeLessThan(wide.y);
-  });
-
-  it("draws the Sort button only where an order can change anything", () => {
-    expect(sortChipShown(0)).toBe(false);
-    expect(sortChipShown(1)).toBe(false);
-    expect(sortChipShown(2)).toBe(true);
   });
 
   it("never leaves the top of the screen", () => {
