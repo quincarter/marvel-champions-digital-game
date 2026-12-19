@@ -6,25 +6,25 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.9.0/index.es.html)**
 
-![The numbers: 27 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
+![The numbers: 27 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
 
-![Roll for it: Tinkerer rolls She-Hulk in Justice, and a Random modular draw takes a nemesis set](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-02-roll-for-it.jpg)
+![Roll for it: Tinkerer rolls She-Hulk in Justice, and a Random modular draw takes a nemesis set](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-02-roll-for-it.jpg)
 
-![The whole table in Spanish: the board, the game log, a phone and an only-option notice in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-03-the-whole-table-in-spanish.jpg)
+![The whole table in Spanish: the board, the game log, a phone and an only-option notice in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-03-the-whole-table-in-spanish.jpg)
 
-![A Showcase worth sharing: the deck picture's preview on a computer and a phone, and Deck check with the deck's printing](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-04-a-showcase-worth-sharing.jpg)
+![A Showcase worth sharing: the deck picture's preview on a computer and a phone, and Deck check with the deck's printing](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-04-a-showcase-worth-sharing.jpg)
 
-![Cards that look the part: rounded and square corners, the hover, and a status card coming off a minion](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-05-cards-that-look-the-part.jpg)
+![Cards that look the part: rounded and square corners, the hover, and a status card coming off a minion](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-05-cards-that-look-the-part.jpg)
 
-![Know before you play: the stunned warning, and Inspect on the boost card spotlight](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-06-know-before-you-play.jpg)
+![Know before you play: the stunned warning, and Inspect on the boost card spotlight](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-06-know-before-you-play.jpg)
 
-![You asked, we fixed: Rictor beside Mutant Genesis's offer, a campaign win not recorded yet, and eight more fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-07-you-asked-we-fixed.jpg)
+![You asked, we fixed: Rictor beside Mutant Genesis's offer, a campaign win not recorded yet, and eight more fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-07-you-asked-we-fixed.jpg)
 
-![Also in v1.9.0: room tests, the production build and the v1.8.0 Spanish report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-08-also-in-v1-9-0.jpg)
+![Also in v1.9.0: room tests, the production build and the v1.8.0 Spanish report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-08-also-in-v1-9-0.jpg)
 
-![Thank you to @bluefireF5ran, @GarethMagi, @instantfred, @zackburnley, @ZanVanSer, Andr.maks and justincasen1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-09-thank-you.jpg)
+![Thank you to @bluefireF5ran, @GarethMagi, @instantfred, @zackburnley, @ZanVanSer, Andr.maks and justincasen1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-09-thank-you.jpg)
 
-![Code shipped since v1.8.0: 28 pull requests, 483 files, 22,211 lines added and 2,313 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/1b3f9aea568c85dc23e6658c8144cee4789aabd4/docs/screenshots/releases/v1.9.0/v1-9-0-release-10-code-shipped.jpg)
+![Code shipped since v1.8.0: 28 pull requests, 483 files, 22,211 lines added and 2,313 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c39c08389339d662498a70ce6ef07e606727c09a/docs/screenshots/releases/v1.9.0/v1-9-0-release-10-code-shipped.jpg)
 
 ---
 
