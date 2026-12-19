@@ -102,7 +102,7 @@ import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { faceUpName, playerName } from "./names.js";
 import { traitBoostNotes } from "./trait-boost-notes.js";
-import { sortPlayArea } from "./play-area-order.js";
+import { playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
 import { aspectName } from "./aspect-stamp.js";
 import { formCardGroupIds, formCardTokens, otherFormFaceName } from "./form-cards.js";
@@ -1264,6 +1264,8 @@ export function boardModel(
    * Peril decision (#1237); the default shows it.
    */
   handVisible: boolean | "peril" = true,
+  /** How your hand is laid out (`Settings.handOrder`, #1584); the engine's own order is never changed. */
+  handOrder: PlayAreaOrder = "played",
 ): BoardModel {
   const me = getPlayer(state, perspectiveId);
   if (!me) throw new Error(`no seat ${perspectiveId}`);
@@ -1330,19 +1332,14 @@ export function boardModel(
         }),
       ],
       playAreaOrder,
-      (id) => {
-        const card = cardOf(state, id);
-        return {
-          type: card?.type,
-          cost: card && "cost" in card && typeof card.cost === "number" ? card.cost : null,
-          name: faceUpName(state, id),
-        };
-      },
+      (id) => sortKeyOf(state, id),
     ).map((id) => characterPanel(state, id, deps)),
     hand:
       handVisible === true
         ? [
-            ...me.hand.map((id) => handCardView(state, id, perspectiveId, deps)),
+            ...sortPlayArea(me.hand, handOrder, (id) => sortKeyOf(state, id)).map((id) =>
+              handCardView(state, id, perspectiveId, deps),
+            ),
             ...playableOutsideHandOf(state, perspectiveId, deps).map(({ id, from }) => ({
               ...handCardView(state, id, perspectiveId, deps),
               from,
@@ -2437,6 +2434,18 @@ export function counterNote(
 
 /** The mission's internal mark of its own defeat, read by its back face; never shown. */
 const INTERNAL_AREA_COUNTER = "defeated";
+
+/** What the play area's and the hand's sorts read off a card (`view/play-area-order.ts`). */
+function sortKeyOf(state: GameState, id: InstanceId): PlayAreaSortKey {
+  const card = cardOf(state, id);
+  return {
+    type: card?.type,
+    cost: card && "cost" in card && typeof card.cost === "number" ? card.cost : null,
+    name: faceUpName(state, id),
+    aspect: card && "aspect" in card && typeof card.aspect === "string" ? card.aspect : undefined,
+    copyOf: card ? playAreaCopyKeyOf(card) : undefined,
+  };
+}
 
 /** Every counter kind on a card, in a stable order, skipping kinds that have run to zero. */
 export function countersOf(

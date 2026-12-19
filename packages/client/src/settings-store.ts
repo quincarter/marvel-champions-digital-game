@@ -153,6 +153,8 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (meterStyle !== undefined) out.threatMeterStyle = meterStyle;
   const playAreaOrderValue = PLAY_AREA_ORDER_VALUES.find((value) => value === source["playAreaOrder"]);
   if (playAreaOrderValue !== undefined) out.playAreaOrder = playAreaOrderValue;
+  const handOrderValue = PLAY_AREA_ORDER_VALUES.find((value) => value === source["handOrder"]);
+  if (handOrderValue !== undefined) out.handOrder = handOrderValue;
   const cardSizeValue = CARD_SIZE_VALUES.find((value) => value === source["cardSize"]);
   if (cardSizeValue !== undefined) out.cardSize = cardSizeValue;
   const inspectCardValue = INSPECT_CARD_VALUES.find((value) => value === source["inspectCard"]);

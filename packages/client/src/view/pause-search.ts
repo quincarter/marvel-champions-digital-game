@@ -68,11 +68,13 @@ import {
   nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
   nextSettingsAfterPlayAreaOrder,
+  nextSettingsAfterHandOrder,
   nextSettingsAfterToggle,
   nextSettingsAfterTokenMotion,
   nextSettingsAfterUndoPastTurn,
   nextSettingsAfterVillainRow,
   playAreaOrderRowInfoOf,
+  handOrderRowInfoOf,
   settingsRowInfoOf,
   showPreconDecksRowInfoOf,
   tokenMotionRowInfoOf,
@@ -181,6 +183,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-size", cardSizeRowInfoOf(settings), nextSettingsAfterCardSize);
   choice("undo-past-turn", undoPastTurnRowInfoOf(settings), nextSettingsAfterUndoPastTurn);
   choice("play-area-order", playAreaOrderRowInfoOf(settings), nextSettingsAfterPlayAreaOrder);
+  choice("hand-order", handOrderRowInfoOf(settings), nextSettingsAfterHandOrder);
   choice("token-motion", tokenMotionRowInfoOf(settings), nextSettingsAfterTokenMotion);
   choice("deck-signature", deckSignatureRowInfoOf(settings), nextSettingsAfterDeckSignature);
   choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), nextSettingsAfterDeckListOnOpen);

@@ -207,6 +207,22 @@ describe("the table's cards on the idle route", () => {
   });
 });
 
+test("the play area's Sort button (#1584) is a stop after the table's cards, only while drawn", () => {
+  const route = (playAreaSort: boolean) =>
+    focusOrder(
+      {
+        kind: "idle",
+        hand: [id("h")],
+        table: [id("ally")],
+        victoryDisplay: true,
+        ...(playAreaSort ? { playAreaSort: true as const } : {}),
+      },
+      marksWith(["endTurn"]),
+    ).map((target) => target.kind);
+  expect(route(true)).toEqual(["card", "card", "playAreaSort", "victoryDisplay", "basic"]);
+  expect(route(false)).not.toContain("playAreaSort");
+});
+
 describe("the X picker's stops", () => {
   test("lead the paying route, before the sources", () => {
     const order = focusOrder({ kind: "paying", sources: [id("r1")], x: true }, marksWith(["attack"]));
@@ -299,4 +315,20 @@ describe("a decision's bar on the route", () => {
     expect(primaryPressOf("dividingPower", [])).toBeNull();
     expect(primaryPressOf("targeting", [])).toBeNull();
   });
+});
+
+test("the hand's Sort button (#1584) is a stop just after the hand's cards, only while drawn", () => {
+  const route = (handSort: boolean) =>
+    focusOrder(
+      {
+        kind: "idle",
+        hand: [id("h1"), id("h2")],
+        table: [id("ally")],
+        discard: true,
+        ...(handSort ? { handSort: true as const } : {}),
+      },
+      marksWith(["endTurn"]),
+    ).map((target) => target.kind);
+  expect(route(true)).toEqual(["card", "card", "handSort", "discard", "card", "basic"]);
+  expect(route(false)).not.toContain("handSort");
 });

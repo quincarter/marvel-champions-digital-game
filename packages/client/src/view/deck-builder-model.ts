@@ -7,6 +7,7 @@
  * `BuilderState` is deliberately just a `Deck` plus a `name`-in-progress and a
  * filter, so "save" is "hand the `Deck` to storage" with nothing to reconcile.
  */
+import { aspectRankOf } from "./aspect-order.js";
 import { queryScoreOf } from "./deck-search.js";
 import {
   deckId,
@@ -451,15 +452,9 @@ function nameMatchRelevance(cards: readonly AnyCard[], text: string | undefined)
 
 const costOf = (card: AnyCard): number => ("cost" in card && typeof card.cost === "number" ? card.cost : Infinity);
 
-/** A hero's own cards ("hero:<id>") first, then the four aspects, then pool, then basic. */
-const ASPECT_ORDER = ["aggression", "justice", "leadership", "protection", "pool", "basic"];
-
-function aspectRank(card: AnyCard): number {
-  const aspect = "aspect" in card && typeof card.aspect === "string" ? card.aspect : null;
-  if (aspect?.startsWith("hero:")) return 0;
-  const at = aspect === null ? -1 : ASPECT_ORDER.indexOf(aspect);
-  return at === -1 ? ASPECT_ORDER.length + 1 : at + 1;
-}
+/** A hero's own cards ("hero:<id>") first, then the four aspects, then pool, then basic (`view/aspect-order.ts`). */
+const aspectRank = (card: AnyCard): number =>
+  aspectRankOf("aspect" in card && typeof card.aspect === "string" ? card.aspect : null);
 
 /** The type as the pool shows it ("aliado" in Spanish), so Type sorts in the order a player reads. */
 const typeLabelOf = (card: AnyCard, lang: CardLanguage): string => typeWordOf(card.type, lang);

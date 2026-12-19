@@ -12,6 +12,7 @@ export type SettingsItemId =
   | SettingsRowId
   | "card-size"
   | "play-area-order"
+  | "hand-order"
   | "scheme-fan-background"
   | "threat-meter-style"
   | "card-hover"
@@ -178,6 +179,7 @@ export function settingsSectionsOf(input: {
         "scheme-fan-background",
         "threat-meter-style",
         "play-area-order",
+        "hand-order",
         "hero-art",
         "core-art",
         "card-corners",
