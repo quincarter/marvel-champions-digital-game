@@ -18,6 +18,24 @@ const GAP = 8;
 /** Whether the Sort button is drawn: with two cards or more, where an order can change anything. */
 export const sortChipShown = (cards: number): boolean => cards >= 2;
 
+/**
+ * A Sort button (the play area's, or the hand's on its caption row) ending at `right`, `y` from the top: as wide as its
+ * measured words and its padding, up to `SORT_CHIP_WIDTH`. Null with fewer than two cards, or where it would come
+ * within a gap of `leftLimit` (the caption's right end as drawn), so it never covers the caption.
+ */
+export function sortChipAt(input: {
+  readonly right: number;
+  readonly y: number;
+  readonly cards: number;
+  readonly sortWords: number;
+  readonly leftLimit: number;
+}): Rect | null {
+  if (!sortChipShown(input.cards)) return null;
+  const width = Math.min(SORT_CHIP_WIDTH, Math.ceil(input.sortWords) + SORT_PADDING);
+  const chip: Rect = { x: input.right - width, y: input.y, width, height: SORT_CHIP_HEIGHT };
+  return chip.x >= input.leftLimit + GAP ? chip : null;
+}
+
 export interface PlayAreaHeaderInput {
   /** The zone. */
   readonly rect: Rect;
@@ -46,14 +64,17 @@ export interface PlayAreaHeader {
 export function playAreaHeaderLayout(input: PlayAreaHeaderInput): PlayAreaHeader {
   const { rect, inner } = input;
   const rowRight = inner.x + inner.width;
-  let sort: Rect | null = null;
-  if (!input.compact && sortChipShown(input.cards)) {
-    const width = Math.min(SORT_CHIP_WIDTH, Math.ceil(input.sortWords) + SORT_PADDING);
-    const chip: Rect = { x: rowRight - width, y: rect.y + 3, width, height: SORT_CHIP_HEIGHT };
-    // The caption needs its room on a narrow row, at its width as drawn ("TU ZONA DE JUEGO", "THEIR PLAY AREA"); the
-    // setting stays in Settings.
-    if (chip.x >= (input.captionRight ?? inner.x + CAPTION_WIDTH) + GAP) sort = chip;
-  }
+  // The caption needs its room on a narrow row, at its width as drawn ("TU ZONA DE JUEGO", "THEIR PLAY AREA"); the
+  // setting stays in Settings.
+  const sort = input.compact
+    ? null
+    : sortChipAt({
+        right: rowRight,
+        y: rect.y + 3,
+        cards: input.cards,
+        sortWords: input.sortWords,
+        leftLimit: input.captionRight ?? inner.x + CAPTION_WIDTH,
+      });
   let countX: number | null = null;
   if (input.countWords !== null) {
     const x = (sort ? sort.x - GAP : rowRight) - input.countWords;

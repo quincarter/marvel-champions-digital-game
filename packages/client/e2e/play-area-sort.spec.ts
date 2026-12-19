@@ -243,6 +243,55 @@ test.describe("with motion on", () => {
     expect(split((await drawn(page)).names), "copies side by side").toBe(false);
     expect(errors).toEqual([]);
   });
+
+  test("issue #1584: the hand's Sort step slides the hand's cards from where they were", async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "the slide is the same on every layout; desktop covers it");
+    test.setTimeout(180_000);
+    const errors = trackErrors(page);
+    await installPageHelpers(page);
+    await page.goto("/?screen=board&fixture=play-area-order&copies=1&order=played");
+    await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
+    await settle(page, { quietMs: 600, maxMs: 6000 });
+    const read = () =>
+      page.evaluate(() => {
+        const debug = (
+          window as unknown as {
+            __mcBoardDebug: {
+              handDrawn(): string[];
+              hitRect(id: string): { x: number; width: number } | null;
+              focusRect(key: string): { x: number; y: number; width: number; height: number } | null;
+              handSlides(): { started: number; running: boolean; firstDraw: Record<string, number> };
+            };
+          }
+        ).__mcBoardDebug;
+        return {
+          cards: debug.handDrawn().map((id) => ({ id, x: debug.hitRect(id)?.x ?? null })),
+          chip: debug.focusRect("handSort"),
+          slides: debug.handSlides(),
+        };
+      });
+    const before = await read();
+    expect(before.slides.started, "nothing slid before a press").toBe(0);
+    expect(before.chip, "the hand's Sort button").not.toBeNull();
+    await pressAt(page, before.chip!.x + before.chip!.width / 2, before.chip!.y + before.chip!.height / 2);
+    await waitFor(
+      async () => ((await handNow(page)).order === "type" ? true : null),
+      "the hand to sort by type",
+      15_000,
+    );
+    const during = await read();
+    expect(during.slides.started, "the step slid the hand").toBe(1);
+    for (const card of before.cards) {
+      if (card.x === null) continue;
+      expect(during.slides.firstDraw[card.id], `${card.id} starts its slide where it was`).toBeCloseTo(card.x, 0);
+    }
+    await waitFor(async () => ((await read()).slides.running ? null : true), "the slide to end", 5_000);
+    // Once the slide ends each card's tap area is back on its slot: a card that moved has a new place.
+    const after = await read();
+    const moved = after.cards.filter((card) => before.cards.find((b) => b.id === card.id)?.x !== card.x);
+    expect(moved.length, "the sort moved cards").toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
 });
 
 /** The names of the hand's cards, left to right, the engine's own hand, and the hand order setting. */

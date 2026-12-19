@@ -17,7 +17,7 @@ import { accent, hit, ink, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
 import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
-import { CAPTION_WIDTH, SORT_CHIP_WIDTH } from "../../view/play-area-header.js";
+import { sortChipAt } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
@@ -167,7 +167,9 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     );
     // The Sort button at the caption row's right end (#1584), with two cards or more to sort.
     const sortRight = rect.x + rect.width - 10;
-    sortButton = model.handHidden ? null : drawHandSort(ctx, rect, top, sortRight, model.handLimit);
+    sortButton = model.handHidden
+      ? null
+      : drawHandSort(ctx, rect, top, sortRight, caption.x + caption.width, model.handLimit);
     const sortChip = sortButton?.rect ?? null;
     const right = sortChip ? sortChip.x - 8 : sortRight;
     // A Forced Action still owed: End turn waits for it, and the caption row says which card (words, in caution yellow).
@@ -316,28 +318,27 @@ function drawHandSort(
   rect: Rect,
   top: number,
   right: number,
+  captionRight: number,
   cards: number,
 ): { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null {
-  if (cards < 2) return null;
   const { scene } = ctx;
   const order = appSession().settings.handOrder;
   const words = t("board.playArea.sort", {
     order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
   });
   const measure = label(scene, 0, 0, words, typeRole.label, surface.paper.hex);
-  const width = Math.min(SORT_CHIP_WIDTH, measure.width + 16);
+  // Laid out as the play area's is (`view/play-area-header.ts`), never over the caption's own words ("Hand 6 · size 6").
+  const chip = sortChipAt({ right, y: rect.y + 2, cards, sortWords: measure.width, leftLimit: captionRight });
   measure.destroy();
-  const chip: Rect = { x: right - width, y: rect.y + 2, width, height: 17 };
-  // Never over the caption's own words ("Hand 6 · size 6").
-  if (chip.x < rect.x + 10 + CAPTION_WIDTH + 8) return null;
+  if (!chip) return null;
   const button = new McButton(scene, {
     kind: "secondary",
     label: words,
     type: typeRole.label,
     rect: chip,
-    // The caption row's full height to press, as the play area's Sort button takes its header's (`zones.ts`): the
-    // cards below are tap targets of their own.
-    hit: { ...chip, y: rect.y, height: Math.max(chip.height, top - rect.y - 2) },
+    // The caption row's full height to press (20px), as the play area's Sort button takes its header's (`zones.ts`):
+    // the cards start right below it and are tap targets of their own.
+    hit: { ...chip, y: rect.y, height: Math.max(chip.height, top - rect.y) },
     onClick: ctx.stepHandOrder,
   });
   ctx.frame.buttons.push(button);

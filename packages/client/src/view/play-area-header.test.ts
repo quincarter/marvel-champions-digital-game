@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTION_WIDTH, SORT_CHIP_WIDTH, playAreaHeaderLayout, sortChipShown } from "./play-area-header.js";
+import { CAPTION_WIDTH, SORT_CHIP_WIDTH, playAreaHeaderLayout, sortChipAt, sortChipShown } from "./play-area-header.js";
 
 // A desktop play area: the zone, and its card row 8px in and 22px down.
 const rect = { x: 360, y: 405, width: 1062, height: 280 };
@@ -59,5 +59,23 @@ describe("playAreaHeaderLayout (#1584)", () => {
     expect(sortChipShown(0)).toBe(false);
     expect(sortChipShown(1)).toBe(false);
     expect(sortChipShown(2)).toBe(true);
+  });
+});
+
+describe("sortChipAt (#1584), the hand's Sort button as well as the play area's", () => {
+  it("ends at the row's right, as wide as its words and padding, capped", () => {
+    expect(sortChipAt({ right: 1000, y: 5, cards: 6, sortWords: 80, leftLimit: 100 })).toEqual({
+      x: 904,
+      y: 5,
+      width: 96,
+      height: 17,
+    });
+    expect(sortChipAt({ right: 1000, y: 5, cards: 6, sortWords: 400, leftLimit: 100 })?.width).toBe(SORT_CHIP_WIDTH);
+  });
+
+  it("is not drawn with fewer than two cards, or where it would come within a gap of the caption", () => {
+    expect(sortChipAt({ right: 1000, y: 5, cards: 1, sortWords: 80, leftLimit: 100 })).toBeNull();
+    expect(sortChipAt({ right: 300, y: 5, cards: 6, sortWords: 80, leftLimit: 200 })).toBeNull();
+    expect(sortChipAt({ right: 300, y: 5, cards: 6, sortWords: 80, leftLimit: 196 })).not.toBeNull();
   });
 });
