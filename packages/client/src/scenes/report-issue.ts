@@ -28,6 +28,7 @@ import {
   issueReportText,
   newIssueUrl,
   networkLinesOf,
+  playAreaOrderLineOf,
   playLineOf,
   screenshotDeviceOf,
   screenshotTipOf,
@@ -116,6 +117,7 @@ export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
       ...displayLineOf(width, height),
       layout: layoutLinesOf(this.game),
       play: playLineOf(roomState(), this.#viewing()),
+      playAreaOrder: playAreaOrderLineOf(appSession().settings.playAreaOrder),
       network: networkLinesOf(roomState()),
       screens: this.scene.manager
         .getScenes(true)

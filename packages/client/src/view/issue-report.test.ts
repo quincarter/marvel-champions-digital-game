@@ -8,6 +8,7 @@ import {
   issueReportText,
   jsonBlock,
   newIssueUrl,
+  playAreaOrderLineOf,
   playLineOf,
   screenshotDeviceOf,
   screenshotTipOf,
@@ -204,6 +205,19 @@ describe("the Display line (#320)", () => {
       `Display: ${display}`,
     );
     expect(issueReportText({ environment, game: null, snapshot: {} })).not.toContain("Display:");
+  });
+});
+
+describe("the Play area order line (#1584)", () => {
+  test("says which order the player's play area was in, and whether copies sat together", () => {
+    expect(playAreaOrderLineOf("played")).toBe("as played");
+    expect(playAreaOrderLineOf("aspect")).toBe("by aspect, copies side by side");
+    const playAreaOrder = playAreaOrderLineOf("type");
+    const text = issueReportText({ environment: { ...environment, playAreaOrder }, game: null, snapshot: {} });
+    expect(text).toContain("Play area order: by type, copies side by side");
+    const details = new URL(newIssueUrl({ ...environment, playAreaOrder })).searchParams.get("game-details") ?? "";
+    expect(details).toContain("Play area order: by type, copies side by side");
+    expect(issueReportText({ environment, game: null, snapshot: {} })).not.toContain("Play area order:");
   });
 });
 

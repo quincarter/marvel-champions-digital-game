@@ -129,10 +129,20 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     expect(await order(page)).toBe("played");
   }
 
+  const slides = (): Promise<{ started: number; running: boolean }> =>
+    page.evaluate(() =>
+      (
+        window as unknown as { __mcBoardDebug: { playAreaSlides(): { started: number; running: boolean } } }
+      ).__mcBoardDebug.playAreaSlides(),
+    );
+  expect((await slides()).started, "nothing slid before a press").toBe(0);
   const press = (at: { readonly x: number; readonly y: number }) =>
     phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y);
   await press(chip);
   await waitFor(async () => ((await order(page)) === "type" ? true : null), "the order to step to by type", 15_000);
+  // The cards slide to their new places, and the slide ends with every card in its slot.
+  expect((await slides()).started, "the step slid the cards").toBe(1);
+  await waitFor(async () => ((await slides()).running ? null : true), "the slide to end", 5_000);
   await settle(page);
   const byType = await drawn(page);
   expect(split(byType.names), "copies side by side").toBe(false);

@@ -7,6 +7,7 @@
  * through the controller.
  */
 
+import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
@@ -224,6 +225,8 @@ export interface BoardDrawContext {
   readonly onRegionScroll: () => void;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
+  /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */
+  readonly playAreaShuffle: PlayAreaShuffle;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); they only show on the untabbed layouts. */
   readonly hints: GlyphHints;

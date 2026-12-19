@@ -59,6 +59,12 @@ export interface ReportEnvironment {
    * report may be posted publicly) and the recent connection log. Absent outside a room.
    */
   readonly network?: readonly string[];
+  /**
+   * How this device lays out its play area (`Settings.playAreaOrder`, #768, #1584), such as "by type, copies side
+   * by side": the engine's order is the same whatever it is, so a report of cards in the wrong place says which order the
+   * player saw.
+   */
+  readonly playAreaOrder?: string;
   /** The screens and overlays running under the report panel, bottom first. */
   readonly screens: readonly string[];
   /** ISO time the report was made. */
@@ -101,6 +107,7 @@ function environmentLines(environment: ReportEnvironment): string[] {
     ...(environment.play ? [`Play: ${environment.play}`] : []),
     ...(environment.network ?? []),
     ...(environment.display ? [`Display: ${environment.display}`] : []),
+    ...(environment.playAreaOrder ? [`Play area order: ${environment.playAreaOrder}`] : []),
     ...(environment.layout ?? []).map((line) => `Layout ${line}`),
     `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
     `Browser: ${environment.userAgent}`,
@@ -188,6 +195,7 @@ export function newIssueUrl(environment: ReportEnvironment, replayLink: string |
       `Platform: ${issuePlatformOf(environment)}`,
       `Card language: ${cardLanguageLine(environment.cardLanguage)}`,
       ...(environment.play ? [`Play: ${environment.play}`] : []),
+      ...(environment.playAreaOrder ? [`Play area order: ${environment.playAreaOrder}`] : []),
       `Device: ${environment.formFactor} ${viewport.width}x${viewport.height}`,
       `Browser: ${environment.userAgent}`,
       `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
@@ -196,6 +204,14 @@ export function newIssueUrl(environment: ReportEnvironment, replayLink: string |
     ].join("\n"),
   });
   return `https://github.com/${ISSUE_REPO}/issues/new?${query.toString()}`;
+}
+
+/**
+ * The report's Play area order line: the order's own name, in English like the rest of the report, and whether copies
+ * sit side by side (every order but "played" groups them, `view/play-area-order.ts`).
+ */
+export function playAreaOrderLineOf(order: string): string {
+  return order === "played" ? "as played" : `by ${order}, copies side by side`;
 }
 
 /** The parts of `RoomState` (`live/room-state.ts`) a report needs, so `playLineOf` stays plain data. */

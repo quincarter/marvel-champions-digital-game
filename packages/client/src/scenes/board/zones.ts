@@ -1656,6 +1656,7 @@ export function drawPlayArea(
   ctx.frame.playAreaHeader.right = inner.x + inner.width;
 
   if (model.myPlayArea.length === 0) {
+    ctx.playAreaShuffle.reset();
     // A dashed slot: present, not yet filled.
     const empty = scene.add.graphics();
     paintPanel(empty, inner, "quiet", "unavailable");
@@ -1670,6 +1671,10 @@ export function drawPlayArea(
     // (a compact strip shows the same line, shortened by its caption)
     return;
   }
+  // A step of the order slides each card from where it was drawn to its new slot (#1584); hit areas and focus rects take
+  // the new slots at once, as the slide is over in a blink.
+  const shuffle = ctx.playAreaShuffle;
+  const now = scene.time.now;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
   const { slots } = playAreaRow(inner, model.myPlayArea.length, ctx.cardScale);
   const ids = model.myPlayArea.map((panel) => panel.instanceId);
@@ -1715,7 +1720,14 @@ export function drawPlayArea(
   else count?.setX(header.countX!);
   if (!row.canScroll) {
     ctx.playAreaScroll.trackReady(0);
-    model.myPlayArea.forEach((panel, index) => drawCharacter(ctx, slots[index]!, panel));
+    const places = new Map<string, number>();
+    model.myPlayArea.forEach((panel, index) => {
+      const slot = slots[index]!;
+      const x = shuffle.xFor(panel.instanceId, slot.x, now);
+      places.set(panel.instanceId, x);
+      drawCharacter(ctx, { ...slot, x }, panel);
+    });
+    shuffle.drawn(places, now);
     if (compact) drawCompactPlayNote(scene, inner, slots, model);
     return;
   }
@@ -1734,10 +1746,14 @@ export function drawPlayArea(
     },
   };
   const before = scene.children.list.length;
+  const places = new Map<string, number>();
   model.myPlayArea.forEach((panel, index) => {
     const slot = slots[index]!;
-    drawCharacter(rowCtx, { ...slot, x: slot.x - drawnAt }, panel);
+    const x = shuffle.xFor(panel.instanceId, slot.x - drawnAt, now);
+    places.set(panel.instanceId, x);
+    drawCharacter(rowCtx, { ...slot, x }, panel);
   });
+  shuffle.drawn(places, now);
   // Everything the cards just added, in one strip clipped to the zone: a scroll moves the strip, not the board
   // (`drawHand` does the same for the phone's hand).
   const strip = scene.add.container(0, 0);

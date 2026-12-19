@@ -261,6 +261,7 @@ import {
   type IntentBinding,
 } from "./board/input.js";
 import { BoardMotion } from "./board/motion.js";
+import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
@@ -608,6 +609,7 @@ export class BoardScene extends Phaser.Scene {
     onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
   });
   readonly #motion = new BoardMotion(this);
+  readonly #playAreaShuffle = new PlayAreaShuffle();
   readonly #firstPlayerToken = new BoardFirstPlayerToken();
   /** The rows under the title bar's own (`chromeExtra`), whether the whose-turn row is one, and whether it carries Chat. */
   #chromeExtra = 0;
@@ -736,6 +738,8 @@ export class BoardScene extends Phaser.Scene {
     } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();
     // A drawn card's ghost starting or landing: the ghost is redrawn from its own clock, so something has to ask.
     else if (this.#model && this.#motion.needsRedraw()) this.#draw();
+    // The play area's cards sliding to their places after a Sort step (#1584).
+    else if (this.#model && this.#playAreaShuffle.running) this.#draw();
     // The first player token passed while the table was covered: its flight starts the moment the table is back.
     else if (
       this.#model &&
@@ -1301,6 +1305,10 @@ export class BoardScene extends Phaser.Scene {
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         /** The play area's cards in the order they are drawn (`Settings.playAreaOrder`, #1584). */
         playAreaDrawn: () => this.#model?.myPlayArea.map((panel) => panel.instanceId) ?? [],
+        playAreaSlides: () => ({
+          started: this.#playAreaShuffle.slidesStarted,
+          running: this.#playAreaShuffle.running,
+        }),
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
         paymentView: () => this.paymentView(),
@@ -1704,6 +1712,7 @@ export class BoardScene extends Phaser.Scene {
    */
   #stepPlayAreaOrder(): void {
     const session = appSession();
+    if (!session.settings.reducedMotion) this.#playAreaShuffle.start(this.time.now);
     session.settings = nextSettingsAfterPlayAreaOrder(
       session.settings,
       nextPlayAreaOrder(session.settings.playAreaOrder),
@@ -2433,6 +2442,7 @@ export class BoardScene extends Phaser.Scene {
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      playAreaShuffle: this.#playAreaShuffle,
       onRegionScroll: () => {
         this.#refreshRings();
         // The RT layer's glyphs sit on cards: they follow a scrolled row.
