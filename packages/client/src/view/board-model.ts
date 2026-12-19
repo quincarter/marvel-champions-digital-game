@@ -102,7 +102,7 @@ import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { faceUpName, playerName } from "./names.js";
 import { traitBoostNotes } from "./trait-boost-notes.js";
-import { sortPlayArea } from "./play-area-order.js";
+import { playAreaCopyKeyOf, sortPlayArea } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
 import { aspectName } from "./aspect-stamp.js";
 import { formCardGroupIds, formCardTokens, otherFormFaceName } from "./form-cards.js";
@@ -1337,8 +1337,7 @@ export function boardModel(
           cost: card && "cost" in card && typeof card.cost === "number" ? card.cost : null,
           name: faceUpName(state, id),
           aspect: card && "aspect" in card && typeof card.aspect === "string" ? card.aspect : undefined,
-          // A reprint is its own card id (a Basic card in every pack it comes in), so copies are matched by what is printed.
-          copyOf: card ? [card.type, card.name, card.subtitle ?? ""].join("|") : undefined,
+          copyOf: card ? playAreaCopyKeyOf(card) : undefined,
         };
       },
     ).map((id) => characterPanel(state, id, deps)),

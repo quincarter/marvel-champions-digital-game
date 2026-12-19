@@ -39,6 +39,8 @@ export type FocusTarget =
   | { readonly kind: "discard" }
   /** The victory display's pile in the encounter column: Enter opens the pile view, as a click on it does. */
   | { readonly kind: "victoryDisplay" }
+  /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
+  | { readonly kind: "playAreaSort" }
   /** The `index`th button of the room prompt under the top bar (#881): Take over, Accept, Decline. The first stops on the idle route. */
   | { readonly kind: "prompt"; readonly index: number }
   /** The top bar's dark mode button (#735): Enter flips the theme. Just before the music note on the idle route. */
@@ -66,6 +68,8 @@ export type FocusMode =
       readonly discard?: true;
       /** True while the victory display has a pile on the table: a stop after the table's cards. */
       readonly victoryDisplay?: true;
+      /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
+      readonly playAreaSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
       readonly undo?: boolean;
       /**
@@ -141,6 +145,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...cards,
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
     ...tableCards,
+    ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
     ...basics,
     ...teamUps,

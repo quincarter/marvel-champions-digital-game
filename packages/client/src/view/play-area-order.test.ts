@@ -6,7 +6,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { boardModel } from "./board-model.js";
-import { nextPlayAreaOrder, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
+import { nextPlayAreaOrder, playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 
 const card = (id: string, type: string | undefined, cost: number | null, name: string) => ({
   id,
@@ -84,6 +84,29 @@ describe("copies side by side (#1584)", () => {
 
   test("as played still keeps the engine's order", () => {
     expect(drawn("played")).toBe("123456");
+  });
+
+  test("two printings of one card are copies; the same name with another subtitle, or another type, is not", () => {
+    // Two printings of one card under different ids (a Basic card reprinted in a later pack): the key never reads the id.
+    const core = { id: "first-printing", type: "support", name: "Avengers Mansion" };
+    const reprint = { id: "reprint", type: "support", name: "Avengers Mansion" };
+    expect(playAreaCopyKeyOf(core)).toBe(playAreaCopyKeyOf(reprint));
+    expect(playAreaCopyKeyOf({ type: "ally", name: "Spider-Man", subtitle: "Peter Parker" })).not.toBe(
+      playAreaCopyKeyOf({ type: "ally", name: "Spider-Man", subtitle: "Miles Morales" }),
+    );
+    expect(playAreaCopyKeyOf({ type: "ally", name: "Hawkeye" })).not.toBe(
+      playAreaCopyKeyOf({ type: "upgrade", name: "Hawkeye" }),
+    );
+    // And the sort keeps a reprint beside the first printing played.
+    const table = [core, { id: "x", type: "support", name: "Other" }, reprint].map((card) => ({
+      id: card.id,
+      key: { type: card.type, cost: 1, name: card.name, copyOf: playAreaCopyKeyOf(card) } satisfies PlayAreaSortKey,
+    }));
+    expect(sortPlayArea(table, "type", (item) => item.key).map((item) => item.id)).toEqual([
+      "first-printing",
+      "reprint",
+      "x",
+    ]);
   });
 
   test("a card with no copy key groups with nothing", () => {

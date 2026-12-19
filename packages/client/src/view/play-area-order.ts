@@ -5,6 +5,7 @@
  * group), where the first copy to enter play stands; what is left ties by the order the cards entered play.
  */
 import { PLAY_AREA_ORDER_VALUES, type PlayAreaOrder } from "../settings.js";
+import { aspectRankOf } from "./aspect-order.js";
 
 /** What a sort reads off one card. */
 export interface PlayAreaSortKey {
@@ -25,17 +26,6 @@ export interface PlayAreaSortKey {
  */
 export const PLAY_AREA_TYPE_ORDER: readonly string[] = ["ally", "support", "upgrade"];
 
-/** "By aspect" groups: the hero's own cards first, then each aspect in the deck builder's order, then Basic, then the rest. */
-export const PLAY_AREA_ASPECT_ORDER: readonly string[] = [
-  "hero",
-  "aggression",
-  "justice",
-  "leadership",
-  "protection",
-  "pool",
-  "basic",
-];
-
 const rankIn = (order: readonly string[], value: string | undefined): number => {
   const rank = value === undefined ? -1 : order.indexOf(value);
   return rank === -1 ? order.length : rank;
@@ -43,15 +33,24 @@ const rankIn = (order: readonly string[], value: string | undefined): number => 
 
 const typeRank = (type: string | undefined): number => rankIn(PLAY_AREA_TYPE_ORDER, type);
 
-const aspectRank = (aspect: string | undefined): number =>
-  rankIn(PLAY_AREA_ASPECT_ORDER, aspect?.startsWith("hero:") ? "hero" : aspect);
-
 const costOrder = (a: number | null, b: number | null): number => {
   // A card with no printed cost goes last.
   const left = a ?? Number.POSITIVE_INFINITY;
   const right = b ?? Number.POSITIVE_INFINITY;
   return left === right ? 0 : left < right ? -1 : 1;
 };
+
+/**
+ * What makes two cards copies for the play area's grouping: the printed type, name and subtitle. A reprint is its own
+ * card id (a Basic card in every pack it comes in), so the id would leave two printings of one card apart.
+ */
+export function playAreaCopyKeyOf(card: {
+  readonly type: string;
+  readonly name: string;
+  readonly subtitle?: string | undefined;
+}): string {
+  return [card.type, card.name, card.subtitle ?? ""].join("|");
+}
 
 /** `items` in the order `order` asks for: a new array, the input untouched; "played" returns them as given. */
 export function sortPlayArea<T>(
@@ -76,8 +75,8 @@ export function sortPlayArea<T>(
       case "cost":
         return costOrder(a.key.cost, b.key.cost);
       case "aspect":
-        // Each aspect's cards as "by type" lays them out.
-        return aspectRank(a.key.aspect) - aspectRank(b.key.aspect) || typeRank(a.key.type) - typeRank(b.key.type);
+        // "By aspect" groups as the deck builder does (`view/aspect-order.ts`), each aspect's cards as "by type" lays them out.
+        return aspectRankOf(a.key.aspect) - aspectRankOf(b.key.aspect) || typeRank(a.key.type) - typeRank(b.key.type);
       case "name":
         return a.key.name.localeCompare(b.key.name, undefined, { sensitivity: "base", numeric: true });
     }

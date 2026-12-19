@@ -1790,13 +1790,21 @@ function drawPlayAreaSort(ctx: BoardDrawContext, rect: Rect, inner: Rect, cards:
       rect: chip,
       // The header's full height to press, never past it onto the cards.
       hit: { ...chip, y: rect.y, height: inner.y - rect.y },
-      onClick: () => {
-        // The board sees the setting change and lays the row out again (`modelIsStale`).
-        session.settings = nextSettingsAfterPlayAreaOrder(session.settings, nextPlayAreaOrder(order));
-      },
+      onClick: stepPlayAreaOrder,
     }),
   );
+  // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
+  ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
   return chip;
+}
+
+/** Steps this device's play area to its next order. The board sees the setting change and lays the row out again (`modelIsStale`). */
+export function stepPlayAreaOrder(): void {
+  const session = appSession();
+  session.settings = nextSettingsAfterPlayAreaOrder(
+    session.settings,
+    nextPlayAreaOrder(session.settings.playAreaOrder),
+  );
 }
 
 /** The compact strip's one-line note, in the room right of its last thumbnail: how many cards are out, and how many are tapped. */

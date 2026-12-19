@@ -296,7 +296,14 @@ import {
   type TeamUpPair,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
-import { drawEncounter, drawEnemies, drawPlayArea, drawScenarioPlayAreas, drawTeam } from "./board/zones.js";
+import {
+  drawEncounter,
+  drawEnemies,
+  drawPlayArea,
+  drawScenarioPlayAreas,
+  drawTeam,
+  stepPlayAreaOrder,
+} from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.js";
@@ -532,6 +539,8 @@ export class BoardScene extends Phaser.Scene {
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
+    hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
+    stepPlayAreaOrder: () => stepPlayAreaOrder(),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),

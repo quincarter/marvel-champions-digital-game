@@ -239,6 +239,9 @@ export interface BoardControllerHost {
   hasThemeStop?(): boolean;
   /** True while the top bar's watch eye is drawn (a stop before the dark mode button), and what Enter on it does (#876). */
   hasWatchStop?(): boolean;
+  /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
+  hasPlayAreaSortStop?(): boolean;
+  stepPlayAreaOrder?(): void;
   /** How many buttons the room prompt under the top bar draws (#881), and what Enter on the `index`th does. */
   promptStops?(): number;
   pressPrompt?(index: number): void;
@@ -621,6 +624,7 @@ export class BoardController {
         ...(this.#host.hasThemeStop?.() ? { theme: true as const } : {}),
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
+        ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
         undo: this.undoOffer() !== null,
         table: this.#host.tableCards?.() ?? [],
         ...(this.#host.hasTile
@@ -689,6 +693,11 @@ export class BoardController {
     // Sharing the link sends nothing to the game either.
     if (focus.kind === "watch") {
       this.#host.shareWatchLink?.();
+      return;
+    }
+    // The play area's order is only how this device lays out the table: it works on a read-only table too.
+    if (focus.kind === "playAreaSort") {
+      this.#host.stepPlayAreaOrder?.();
       return;
     }
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.

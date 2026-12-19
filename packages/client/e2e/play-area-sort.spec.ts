@@ -118,5 +118,20 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     if (next !== "played") expect(split((await drawn(page)).names), next).toBe(false);
   }
   expect((await drawn(page)).names).toEqual(before.names);
+
+  if (!phone) {
+    // The keyboard reaches it too: Tab walks the route to the button, and Enter steps the order.
+    const focused = (): Promise<string | null> =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
+      );
+    for (let step = 0; step < 80 && (await focused()) !== "playAreaSort"; step += 1) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(60);
+    }
+    expect(await focused()).toBe("playAreaSort");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => ((await order(page)) === "type" ? true : null), "Enter to step to by type", 15_000);
+  }
   expect(errors).toEqual([]);
 });
