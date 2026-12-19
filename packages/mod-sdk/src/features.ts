@@ -612,11 +612,23 @@ const ADDED_GRANT_UNTIL_VALUES: Readonly<Record<string, ReadonlySet<string>>> = 
  * `<slot>:<kind>.<field>.<value>` (community pack `mephisto-nep` 1.2.6; #1552):
  * - `putIntoPlayFacedown.from: "encounterDiscard"`: a released engine reads an unknown `from` as the player's deck, so
  *   it would put the wrong card into play;
- * - `moveCards.to: "encounterDiscardBottom"`: a released engine has no zone for it and would move nothing or fail.
+ * - `to: "encounterDiscardBottom"` (`CardDestination`), wherever a destination is taken: `moveCards.to`,
+ *   `findCard.to`, `setDefeatDestination.to` and the rule `defeatDestination.to` (`rule:defeatDestination.…` in a
+ *   constant ability, `expr:defeatDestination.…` under an `applyRuleUntil`): a released engine has no zone for it and
+ *   would move nothing or fail, which on a defeat leaves the defeated card in play.
+ *
+ * The map is keyed by kind alone; the slot the object sits in (`effect`, `rule`, `expr`) prefixes the key.
+ *
+ * A pack that only listens with `on.discardedFromEncounterDeck()` and reads "you" or `eventPlayer` on that event, with
+ * none of these values, records no new key and loads on an older app, where that event names no player, so "you" there
+ * is null (the event's `resolvingPlayerId` came with #1552).
  */
 const ADDED_EFFECT_FIELD_VALUES: Readonly<Record<string, Readonly<Record<string, ReadonlySet<string>>>>> = {
   putIntoPlayFacedown: { from: new Set(["encounterDiscard"]) },
   moveCards: { to: new Set(["encounterDiscardBottom"]) },
+  findCard: { to: new Set(["encounterDiscardBottom"]) },
+  setDefeatDestination: { to: new Set(["encounterDiscardBottom"]) },
+  defeatDestination: { to: new Set(["encounterDiscardBottom"]) },
 };
 
 /** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */

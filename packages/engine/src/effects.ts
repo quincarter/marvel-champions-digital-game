@@ -1889,8 +1889,13 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
     !victory && tuckHost !== undefined && tuckHost !== id && cardsInPlay(ctx.state).includes(tuckHost)
       ? tuckHost
       : null;
+  // "The bottom of the encounter discard pile" for a card with no encounter discard pile to go to (a player card, a
+  // scenario deck's card with its own pile) is its plain discard, as `moveCardsTo` reads it.
   const insteadTo =
-    typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement) ? undefined : placement;
+    (typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement)) ||
+    (placement === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard")
+      ? undefined
+      : placement;
   const going: ZoneId["kind"] = victory
     ? "victoryDisplay"
     : holder !== null

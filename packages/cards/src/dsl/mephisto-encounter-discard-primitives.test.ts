@@ -32,17 +32,30 @@ import { CORE_DEPS } from "../core/index.js";
 import { coreScenario } from "../core/setup.js";
 import { P1, P2, endTurn, inst, playerOf, startCoreGame, stackEncounterDeck, use } from "../testing/harness.js";
 import { driveEvents, encounterCardInVillainArea } from "../testing/staging.js";
-import { action, constant, forcedInterrupt, forcedResponse, gets, on, whenRevealed } from "./abilities.js";
+import {
+  action,
+  constant,
+  encounterLookDiscardCost,
+  forcedInterrupt,
+  forcedResponse,
+  gets,
+  on,
+  rule,
+  whenRevealed,
+} from "./abilities.js";
 import {
   cards,
+  dealDamage,
   discardEncounterCards,
+  draw,
+  encounterCards,
   moveCards,
   putIntoPlayFacedown,
   revealEncounterCard,
   topOfDeck,
 } from "./effects.js";
 import { defineAbilities } from "./validate.js";
-import { eventTarget, query, you } from "./values.js";
+import { each, eventTarget, query, you } from "./values.js";
 import { trait } from "@mc/content";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -215,13 +228,32 @@ describe("moveCards to 'encounterDiscardBottom' (Lilin Army)", () => {
     expect(moves.at(-1)).toMatchObject({ to: { kind: "encounterDiscard" } });
   });
 
-  it("a player card is not moved", () => {
+  it("a player card goes to its owner's discard pile instead", () => {
     const own = depsWith({ [HELICARRIER_ACTION]: action(moveCards(topOfDeck(1), "encounterDiscardBottom")) });
     const start = game(own, 2);
     const top = playerOf(start.state, P1).deck[0]!;
     const { state } = driveEvents(own, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
-    expect(playerOf(state, P1).deck[0]).toBe(top);
+    expect(playerOf(state, P1).deck).not.toContain(top);
+    expect(playerOf(state, P1).discard[0]).toBe(top);
     expect(discardPile(state)).toEqual(discardPile(start.state));
+  });
+
+  it("a defeated player card given it as its defeat destination goes to its owner's discard pile, not staying in play", () => {
+    const BLACK_CAT = "01002";
+    const rules = depsWith({
+      [HELICARRIER_ACTION]: action(dealDamage(5, each(query("ally")), { fromAttack: false })),
+      "01107.when-revealed": constant(
+        rule({ kind: "defeatDestination", target: query("ally"), to: "encounterDiscardBottom" }),
+      ),
+    });
+    const start = game(rules, 2);
+    const cat = inPlay(start.state, P1, BLACK_CAT);
+    const placed = encounterCardInVillainArea(cat.state, LILIN_ARMY).state;
+    const { state, events } = driveEvents(rules, placed, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(events.some((e) => e.type === "characterDefeated" && e.instanceId === cat.id)).toBe(true);
+    expect(playerOf(state, P1).playArea).not.toContain(cat.id);
+    expect(playerOf(state, P1).discard[0]).toBe(cat.id);
+    expect(discardPile(state)).not.toContain(cat.id);
   });
 });
 
@@ -267,6 +299,32 @@ describe("putIntoPlayFacedown of the discarded card, and the discard's 'you' (Li
       use(P2, start.heli2, HELICARRIER_ACTION),
     );
     expect(putIn(events).map((e) => e.playerId)).toEqual([P2]);
+  });
+
+  it("a moveCards from the encounter deck to its discard pile: the player resolving it is 'you'", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(moveCards(encounterCards(["deck"], undefined, 1), "discard")),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const p2Turn = driveEvents(deps, withArmy(start.state), endTurn(P1)).state;
+    const { events } = driveEvents(deps, p2Turn, use(P2, start.heli2, HELICARRIER_ACTION));
+    const discarded = events.find((e) => e.type === "cardDiscardedFromEncounterDeck");
+    expect(discarded).toBeDefined();
+    expect(putIn(events)).toEqual([expect.objectContaining({ playerId: P2, instanceId: discarded!.instanceId })]);
+  });
+
+  it("a look-and-discard cost: the player paying it is 'you'", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action({ cost: encounterLookDiscardCost(2, 1, "picked") }, draw(1)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const p2Turn = driveEvents(deps, withArmy(start.state), endTurn(P1)).state;
+    const { events } = driveEvents(deps, p2Turn, use(P2, start.heli2, HELICARRIER_ACTION));
+    const discarded = events.find((e) => e.type === "cardDiscardedFromEncounterDeck");
+    expect(discarded).toBeDefined();
+    expect(putIn(events)).toEqual([expect.objectContaining({ playerId: P2, instanceId: discarded!.instanceId })]);
   });
 
   it("a discard no player resolves: the first player is 'you'", () => {

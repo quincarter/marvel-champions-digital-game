@@ -3065,7 +3065,10 @@ export interface EventSubjects {
 /**
  * The player an event is about for "you" on an uncontrolled card's trigger, `PlayerRef eventPlayer` and a
  * `limit.per: "eventPlayer"` key: its first subject player, else, for a discard from an encounter deck (which names no
- * player), the player resolving what discarded it (`cardDiscardedFromDeck.resolvingPlayerId`, #1552).
+ * player), the player resolving what discarded it (`cardDiscardedFromDeck.resolvingPlayerId`, #1552). It is the "you"
+ * of uncontrolled cards only: a controlled card's "you" is its controller, and its `playerIs` still reads the event's
+ * subject players, so `resolvingPlayerId` never matches there. No pattern field asks it on a controlled card yet
+ * (`discardedByYou`, the "you discarded it" field, reads `cardLeavesPlay` only).
  */
 export function triggerEventPlayerOf(event: TriggerEvent): PlayerId | null {
   const [player] = eventSubjects(event).players;

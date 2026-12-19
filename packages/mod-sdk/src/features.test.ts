@@ -594,6 +594,34 @@ describe("dslFeatures", () => {
       expect(SUPPORTED_DSL_FEATURES).toContain(key);
   });
 
+  it("records 'encounterDiscardBottom' on every destination that takes it, and nothing for a released one (#1552)", () => {
+    const of = (definition: object) => dslFeatures(raw(definition));
+    const onlyNew = (keys: readonly string[]) => keys.filter((k) => k.includes(".encounterDiscardBottom"));
+    const minion = { categories: ["minion"] };
+    const find = (to: string) => ({ trigger: { kind: "action" }, effects: [{ kind: "findCard", query: minion, to }] });
+    const defeatTo = (to: string) => ({
+      trigger: { kind: "whenDefeated" },
+      effects: [{ kind: "setDefeatDestination", to }],
+    });
+    const rule = (to: string) => ({ kind: "defeatDestination", target: minion, to });
+    const constantRule = (to: string) => ({ trigger: { kind: "constant", rules: [rule(to)] } });
+    const ruleUntil = (to: string) => ({
+      trigger: { kind: "action" },
+      effects: [{ kind: "applyRuleUntil", rule: rule(to), until: "endOfRound" }],
+    });
+    const cases: readonly [(to: string) => object, string][] = [
+      [find, "effect:findCard.to.encounterDiscardBottom"],
+      [defeatTo, "effect:setDefeatDestination.to.encounterDiscardBottom"],
+      [constantRule, "rule:defeatDestination.to.encounterDiscardBottom"],
+      [ruleUntil, "expr:defeatDestination.to.encounterDiscardBottom"],
+    ];
+    for (const [build, key] of cases) {
+      expect(of(build("encounterDiscardBottom")), key).toContain(key);
+      expect(onlyNew(of(build("discard"))), key).toEqual([]);
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
+    }
+  });
+
   it("records a ranking by remaining hit points and one per engaged player, and nothing for a released one (#1223)", () => {
     const ranked = (rankedBy: object) =>
       dslFeatures(

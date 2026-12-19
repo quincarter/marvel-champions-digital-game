@@ -7187,7 +7187,8 @@ export type CardDestination =
    * `discardZoneFor` names; the top of a discard pile is the first card of its list, so the bottom is the end). A card
    * in play leaves play (its tokens, status cards and attachments go as for any card leaving play) but it is placed,
    * not discarded: nothing hears a discard. A player card, or an encounter card whose discards go to some other pile (a
-   * scenario deck's own, a player's separate deck's), is not moved.
+   * scenario deck's own, a player's separate deck's), is discarded to that pile as `"discard"` would (so a defeated
+   * card given this destination by `setDefeatDestination` or a `defeatDestination` rule still leaves play).
    */
   | "encounterDiscardBottom"
   | "separateDiscard"
