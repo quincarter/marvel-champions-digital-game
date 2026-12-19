@@ -48,6 +48,22 @@ describe("the play area's sort slide (#1584)", () => {
     expect(shuffle.running(1316)).toBe(false);
   });
 
+  test("runs its full time from its first draw, however late that draw comes", () => {
+    const shuffle = new PlayAreaShuffle(300);
+    shuffle.drawn(places([["a", 0]]), 0);
+    shuffle.start(0);
+    // A long frame: the first draw comes 200 ms after the step, and still shows the card where it was.
+    expect(shuffle.xFor("a", 100, 200)).toBe(0);
+    shuffle.drawn(places([["a", 0]]), 200);
+    expect(shuffle.xFor("a", 100, 350)).toBeLessThan(100);
+    shuffle.drawn(places([["a", 90]]), 350);
+    expect(shuffle.running(450)).toBe(true);
+    shuffle.drawn(places([["a", 99]]), 450);
+    expect(shuffle.running(450)).toBe(true);
+    shuffle.drawn(places([["a", 100]]), 500);
+    expect(shuffle.running(500)).toBe(false);
+  });
+
   test("records where its first draw put each card on screen, after the row's scroll", () => {
     const shuffle = new PlayAreaShuffle(300);
     shuffle.drawn(places([["a", 500]]), 0, 0);
