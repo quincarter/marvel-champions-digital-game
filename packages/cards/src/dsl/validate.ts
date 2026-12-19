@@ -1050,6 +1050,10 @@ function checkTrigger(definition: AbilityDefinition, problems: string[]): void {
     // Nor has a discard from a hand or a deck about to happen (docs/phase7-wave9.md §4.1 Q20).
     if (kinds.includes("cardBeingDiscarded"))
       problems.push("cardBeingDiscarded is interrupt-only: a discard about to happen has no response window");
+    if (kinds.includes("encounterCardBeingDiscarded"))
+      problems.push(
+        "encounterCardBeingDiscarded is interrupt-only: after a card is discarded from the encounter deck is on.discardedFromEncounterDeck",
+      );
     // Nor has a status card about to be given (docs/phase7-wave9.md §3.33): "after" answers `statusPlaced`.
     if (kinds.includes("statusBeingGiven"))
       problems.push("statusBeingGiven is interrupt-only: after a status card is placed is on.statusPlaced");

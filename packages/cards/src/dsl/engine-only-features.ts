@@ -394,7 +394,17 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // a Lilin minion" (Lilin Army, `mephisto-nep` 1.2.6, #1552: `putIntoPlayFacedown.cards`).
   "engine-only.facedown-named-cards": forcedResponse(
     on.discardedFromEncounterDeck(),
-    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { cards: cards(eventTarget) }),
+    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, {
+      from: "encounterDiscard",
+      cards: cards(eventTarget),
+    }),
+  ),
+  // The same text as the interrupt it prints (#1552: `TriggerEvent encounterCardBeingDiscarded`), replacing the discard
+  // with the card still on top of the encounter deck. (Limit once per player per round.)
+  "engine-only.would-be-discarded-from-encounter-deck": forcedInterrupt(
+    on.wouldBeDiscardedFromEncounterDeck(),
+    { limit: { count: 1, period: "round", per: "eventPlayer" } },
+    instead(putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { cards: cards(eventTarget) })),
   ),
   // "After a facedown Lilin minion is defeated, place that card at the bottom of the encounter discard pile" (Lilin
   // Army, #1552: `CardDestination "encounterDiscardBottom"`).

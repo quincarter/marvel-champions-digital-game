@@ -35,6 +35,7 @@ import { driveEvents, encounterCardInVillainArea } from "../testing/staging.js";
 import {
   action,
   constant,
+  discardTopOfEncounterDeckCost,
   encounterLookDiscardCost,
   forcedInterrupt,
   forcedResponse,
@@ -47,9 +48,11 @@ import {
   cards,
   dealDamage,
   discardEncounterCards,
+  discardEncounterUntil,
   draw,
   encounterCards,
   findCard,
+  instead,
   moveCards,
   putIntoPlayFacedown,
   revealEncounterCard,
@@ -57,7 +60,7 @@ import {
   topOfDeck,
 } from "./effects.js";
 import { defineAbilities } from "./validate.js";
-import { each, eventTarget, query, you } from "./values.js";
+import { chosen, each, eventTarget, query, you } from "./values.js";
 import { trait } from "@mc/content";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -311,7 +314,7 @@ describe("putIntoPlayFacedown of the discarded card, and the discard's 'you' (Li
   const ARMY = forcedResponse(
     on.discardedFromEncounterDeck(),
     { limit: { count: 1, period: "round", per: "eventPlayer" } },
-    putIntoPlayFacedown(you, AS_LILIN, 1, { cards: cards(eventTarget) }),
+    putIntoPlayFacedown(you, AS_LILIN, 1, { from: "encounterDiscard", cards: cards(eventTarget) }),
   );
   const withArmy = (state: GameState) => encounterCardInVillainArea(state, LILIN_ARMY).state;
 
@@ -388,5 +391,198 @@ describe("putIntoPlayFacedown of the discarded card, and the discard's 'you' (Li
     const discarded = events.find((e) => e.type === "cardDiscardedFromEncounterDeck");
     expect(discarded).toBeDefined();
     expect(putIn(events)[0]).toMatchObject({ playerId: armed.firstPlayerId, instanceId: discarded!.instanceId });
+  });
+});
+
+describe("the interrupt before a card is discarded from the top of the encounter deck (Lilin Army as printed)", () => {
+  // "Forced Interrupt: When a card is discarded from the top of the encounter deck, put that card into play facedown,
+  // engaged with you as a Lilin minion. (Limit once per player per round.)"
+  const armyOn = (card: Parameters<typeof on.wouldBeDiscardedFromEncounterDeck>[0] = {}) =>
+    forcedInterrupt(
+      on.wouldBeDiscardedFromEncounterDeck(card),
+      { limit: { count: 1, period: "round", per: "eventPlayer" } },
+      instead(putIntoPlayFacedown(you, AS_LILIN, 1, { cards: cards(eventTarget) })),
+    );
+  const ARMY = armyOn();
+  const withArmy = (state: GameState) => encounterCardInVillainArea(state, LILIN_ARMY).state;
+  const deckOf = (state: GameState) => activeEncounterDeck(state).deck;
+  const discardedEvents = (events: readonly GameEvent[]) =>
+    events
+      .filter((e) => e.type === "cardDiscardedFromEncounterDeck")
+      .map((e) => (e as { instanceId: InstanceId }).instanceId);
+
+  it("replaces the discard: the card enters play facedown and is never discarded; 'discard 2' takes no extra card", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(discardEncounterCards(2, { bind: "gone" })),
+      "01107.when-revealed": ARMY,
+      // A response to the discards (Bomb Scare's stand-in, put in play below), so each one is announced.
+      "01109.when-revealed": forcedResponse(on.discardedFromEncounterDeck(), draw(1)),
+    });
+    const start = game(deps, 0);
+    const armed = encounterCardInVillainArea(withArmy(start.state), NO_PLAYER).state;
+    const [first, second, third] = deckOf(armed);
+    const { state, events } = driveEvents(deps, armed, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([expect.objectContaining({ instanceId: first, playerId: P1 })]);
+    expect(inst(state, first!)).toMatchObject({ faceup: false, engagedWith: P1, facedownAs: AS_LILIN });
+    // Only the second card was discarded: the first was replaced, and no third card makes up the count.
+    expect(discardPile(state)).toEqual([second]);
+    expect(discardedEvents(events)).toEqual([second]);
+    expect(deckOf(state)[0]).toBe(third);
+  });
+
+  it("the limit is per player: P1's second card is discarded, and P2's own discard is replaced again this round", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(discardEncounterCards(2)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const armed = withArmy(start.state);
+    const p1 = driveEvents(deps, armed, use(P1, start.heli1, HELICARRIER_ACTION));
+    const [, , p2First, p2Second] = deckOf(armed);
+    const p2 = driveEvents(deps, p1.state, endTurn(P1), use(P2, start.heli2, HELICARRIER_ACTION));
+    expect(putIn(p2.events)).toEqual([expect.objectContaining({ instanceId: p2First, playerId: P2 })]);
+    expect(discardPile(p2.state)[0]).toBe(p2Second);
+  });
+
+  it("'discard until' skips a replaced match and keeps discarding to the next one", () => {
+    const minion = query("minion");
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(
+        discardEncounterUntil(minion, "found"),
+        moveCards(cards(chosen("found")), "encounterDiscardBottom"),
+      ),
+      // Only minions are taken, so the cards before the first minion are discarded and the search reaches it.
+      "01107.when-revealed": armyOn(minion),
+    });
+    const start = game(deps, 0);
+    const armed = withArmy(start.state);
+    const deck = deckOf(armed);
+    const isMinion = (id: InstanceId) => armed.cardPool[inst(armed, id).cardId]?.type === "minion";
+    const minions = deck.filter(isMinion);
+    expect(minions.length).toBeGreaterThanOrEqual(2);
+    const [taken, found] = minions;
+    const { state, events } = driveEvents(deps, armed, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([expect.objectContaining({ instanceId: taken })]);
+    // The match is the second minion: the bound card the next effect moves under the pile.
+    expect(discardPile(state).at(-1)).toBe(found);
+    const upToFound = deck.slice(0, deck.indexOf(found!) + 1).filter((id) => id !== taken);
+    expect(new Set(discardPile(state))).toEqual(new Set(upToFound));
+    expect(deckOf(state)[0]).toBe(deck[deck.indexOf(found!) + 1]);
+  });
+
+  it("the responses to the effect's discards wait for all of them, a window in between included (RRG 1.8 p. 16)", () => {
+    const minion = query("minion");
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(discardEncounterCards(3)),
+      "01107.when-revealed": armyOn(minion),
+      "01109.when-revealed": forcedResponse(on.discardedFromEncounterDeck(), draw(1)),
+    });
+    const start = game(deps, 0);
+    const armed = encounterCardInVillainArea(withArmy(start.state), NO_PLAYER).state;
+    const deck = deckOf(armed);
+    const isMinion = (id: InstanceId) => armed.cardPool[inst(armed, id).cardId]?.type === "minion";
+    const [a, c] = deck.filter((id) => !isMinion(id));
+    const b = deck.find(isMinion)!;
+    // Surgery: a minion between two other cards on top of the deck.
+    const order = [a!, b, c!, ...deck.filter((id) => id !== a && id !== b && id !== c)];
+    const stacked = {
+      ...armed,
+      encounterDecks: {
+        ...armed.encounterDecks,
+        [activeEncounterDeckId(armed)]: { ...activeEncounterDeck(armed), deck: order },
+      },
+    };
+    const { state, events } = driveEvents(deps, stacked, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([expect.objectContaining({ instanceId: b })]);
+    expect(discardedEvents(events)).toEqual([a, c]);
+    const lastDiscard = events.findLastIndex((e) => e.type === "cardDiscardedFromEncounterDeck");
+    const firstResponse = events.findIndex(
+      (e) => e.type === "triggerEvent" && e.event.kind === "cardDiscardedFromDeck",
+    );
+    expect(firstResponse).toBeGreaterThan(lastDiscard);
+    expect(new Set(discardPile(state))).toEqual(new Set([a, c]));
+  });
+
+  it("a replaced last card ends the discard: the deck resets and the new deck is not discarded from", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(discardEncounterCards(3)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const armed = withArmy(start.state);
+    const deck = deckOf(armed);
+    // Surgery: every card but the top one is in the discard pile.
+    const last = deck[0]!;
+    const oneLeft = {
+      ...armed,
+      encounterDecks: {
+        ...armed.encounterDecks,
+        [activeEncounterDeckId(armed)]: { deck: [last], discard: deck.slice(1) },
+      },
+    };
+    const { state, events } = driveEvents(deps, oneLeft, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([expect.objectContaining({ instanceId: last })]);
+    expect(discardPile(state)).toEqual([]);
+    expect(new Set(deckOf(state))).toEqual(new Set(deck.slice(1)));
+  });
+
+  it("a cost's discard is not interrupted (RRG 1.8 'Cost', p. 13)", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action({ cost: discardTopOfEncounterDeckCost("paid", 1) }, draw(1)),
+      "01107.when-revealed": ARMY,
+    });
+    const start = game(deps, 0);
+    const armed = withArmy(start.state);
+    const top = deckOf(armed)[0];
+    const { state, events } = driveEvents(deps, armed, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([]);
+    expect(discardPile(state)).toEqual([top]);
+  });
+
+  it("with no ability that hears it, the discard plays out exactly as before: same events, same piles", () => {
+    const effect = action(discardEncounterCards(3, { bind: "gone" }));
+    const plain = depsWith({ [HELICARRIER_ACTION]: effect });
+    // A listener that hears no card: the card-by-card path runs, and announces nothing.
+    const deaf = depsWith({ [HELICARRIER_ACTION]: effect, "01107.when-revealed": armyOn({ name: "No Such Card" }) });
+    const run = (deps: EngineDeps) => {
+      const start = game(deps, 0);
+      return driveEvents(deps, withArmy(start.state), use(P1, start.heli1, HELICARRIER_ACTION));
+    };
+    const a = run(plain);
+    const b = run(deaf);
+    expect(b.events).toEqual(a.events);
+    expect(b.state.encounterDecks).toEqual(a.state.encounterDecks);
+    expect(b.state.rng).toEqual(a.state.rng);
+    expect(a.events.some((e) => e.type === "triggerEvent" && e.event.kind === "encounterCardBeingDiscarded")).toBe(
+      false,
+    );
+  });
+
+  it("putIntoPlayFacedown of a named card skips one no longer where the effect takes it from", () => {
+    const deps = depsWith({
+      [HELICARRIER_ACTION]: action(
+        // The top card of the encounter deck, named, with no window open: not in the encounter discard pile.
+        putIntoPlayFacedown(you, AS_LILIN, 1, {
+          from: "encounterDiscard",
+          cards: encounterCards(["deck"], undefined, 1),
+        }),
+      ),
+    });
+    const start = game(deps, 2);
+    const { state, events } = driveEvents(deps, start.state, use(P1, start.heli1, HELICARRIER_ACTION));
+    expect(putIn(events)).toEqual([]);
+    expect(deckOf(state)).toEqual(deckOf(start.state));
+    const fromPile = depsWith({
+      [HELICARRIER_ACTION]: action(
+        putIntoPlayFacedown(you, AS_LILIN, 1, {
+          from: "encounterDiscard",
+          cards: encounterCards(["discard"], undefined, 1),
+        }),
+      ),
+    });
+    const ok = game(fromPile, 2);
+    const top = discardPile(ok.state)[0];
+    const put = driveEvents(fromPile, ok.state, use(P1, ok.heli1, HELICARRIER_ACTION));
+    expect(putIn(put.events)).toEqual([expect.objectContaining({ instanceId: top })]);
   });
 });

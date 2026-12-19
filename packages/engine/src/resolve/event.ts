@@ -22,6 +22,7 @@ import {
 } from "./eliminated-attack.js";
 import { resolveImminentAttach } from "./imminent-attach.js";
 import { applyCountersBeingPlaced } from "./counters-being-placed.js";
+import { applyEncounterWouldDiscard } from "./encounter-would-discard.js";
 import { applyWouldDiscard, wouldDiscardNotMade } from "./would-discard.js";
 import { basicPowerStatusHeld, resumeBasicPower, statusReplacesBasicPower } from "../actions.js";
 import { type Ctx, emit, findFrame, popFrame, pushFrames, setFrame, updateFrame, updateInstance } from "../ctx.js";
@@ -1322,6 +1323,10 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
     case "cardBeingDiscarded":
       // Its interrupts resolved with the card in the hand or on the deck; it is discarded now (§4.1 Q20).
       return applyWouldDiscard(ctx, event);
+    case "encounterCardBeingDiscarded":
+      // Its interrupts resolved with the card on top of the encounter deck; it is discarded now (#1552).
+      applyEncounterWouldDiscard(ctx, event);
+      return;
     case "statusBeingGiven":
       // Its interrupts resolved with the status card not yet given; it is placed now (docs/phase7-wave9.md §3.33).
       return applyStatusBeingGiven(ctx, event);

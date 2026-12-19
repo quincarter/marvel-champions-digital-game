@@ -123,6 +123,13 @@ function playerDeckDiscardAt(ctx: Ctx, discard: DeckDiscard): "discard" | "deck"
       : null;
 }
 
+/** Whether the effects frame that made this discard is still discarding from the top of an encounter deck. */
+function discardStillMaking(ctx: Ctx, discard: DeckDiscard): boolean {
+  if (discard.madeBy === undefined) return false;
+  const frame = findFrame(ctx.state, discard.madeBy);
+  return frame?.kind === "effects" && frame.encounterTopDiscard !== undefined;
+}
+
 /**
  * Announces each card discarded from a player's deck since the last look (recorded by `recordDeckDiscard`), when an
  * ability hears it, and empties the list; the first discarded resolves first. Those recorded since the last look were
@@ -133,10 +140,15 @@ function playerDeckDiscardAt(ctx: Ctx, discard: DeckDiscard): "discard" | "deck"
  * Returns true when it pushed a frame.
  */
 export function announceDeckDiscards(ctx: Ctx): boolean {
-  const recorded = ctx.state.pendingDeckDiscards;
-  if (!recorded || recorded.length === 0) return false;
+  const all = ctx.state.pendingDeckDiscards;
+  if (!all || all.length === 0) return false;
+  // A discard from the top of an encounter deck still in progress, paused for a card's "would be discarded" window
+  // (#1552): its cards wait for the rest, to share one window once all are discarded (RRG 1.8 "Discard", p. 16).
+  const held = all.filter((discard) => discardStillMaking(ctx, discard));
+  if (held.length === all.length) return false;
+  const recorded = all.filter((discard) => !held.includes(discard));
   const { pendingDeckDiscards: _, ...rest } = ctx.state;
-  ctx.state = rest;
+  ctx.state = held.length > 0 ? { ...rest, pendingDeckDiscards: held } : rest;
   const pending = recorded.map((discard) => whereResetLeft(ctx, discard));
   const events = pending
     .filter((discard) => deckDiscardStillThere(ctx.state, discard))

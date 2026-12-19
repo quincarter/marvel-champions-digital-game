@@ -2600,8 +2600,10 @@ export const putLinkedAllyIntoPlay = (controller: PlayerRef, slot = "linkedAlly"
  * a Mystic minion", Lilith, community pack `mephisto-nep` 41); an empty pile puts nothing in. `opts.from:
  * "encounterDiscard"`: the top card of the encounter discard pile ("… engaged with you as a Lilin minion", Lilith,
  * `mephisto-nep` 1.2.6). `opts.cards`: the named out-of-play cards instead of a pile's top ("put that card into play
- * facedown", Lilin Army: `{ cards: cards(eventTarget) }`), each once, engaged with the first player `player` names;
- * `count`, when given, caps them.
+ * facedown", Lilin Army: `instead(putIntoPlayFacedown(you, AS_LILIN, 1, { cards: cards(eventTarget) }))` in a
+ * `on.wouldBeDiscardedFromEncounterDeck()` interrupt), each once, engaged with the first player `player` names, taken
+ * only from the pile `opts.from` names (the player's deck by default) or from the top of the encounter deck while the
+ * card waits in its "would be discarded" window; `count`, when given, caps them.
  */
 export const putIntoPlayFacedown = (
   player: PlayerRef,

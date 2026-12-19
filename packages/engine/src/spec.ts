@@ -4325,11 +4325,13 @@ export type EffectSpec =
    * with `"discard"`, an empty pile puts nothing in and a count above its size stops when it is empty.
    *
    * `cards`: the named cards instead of a pile's top ("When a card is discarded from the top of the encounter deck, put
-   * that card into play facedown, engaged with you as a Lilin minion", Lilin Army, `mephisto-nep` 1.2.6; as a response
-   * to `discardedFromEncounterDeck`, `cards(eventTarget)`), so one effect that discards several cards puts each one in
-   * and not whatever lies on the pile when the response resolves. Each card goes in once, engaged with the first player
-   * `player` names; a card already in play (taken by something else first) is skipped. `from` is not read, and `count`
-   * caps the cards only when it is given.
+   * that card into play facedown, engaged with you as a Lilin minion", Lilin Army, `mephisto-nep` 1.2.6: as the
+   * replacement of a `wouldBeDiscardedFromEncounterDeck` interrupt, `instead(... { cards: cards(eventTarget) })`), so
+   * one effect that discards several cards puts each one in and not whatever lies on a pile. Each card goes in once,
+   * engaged with the first player `player` names. A named card is taken only from the pile `from` names (a player's
+   * deck by default, a player's discard pile, an encounter discard pile), or from the top of an encounter deck while it
+   * waits in its "would be discarded" window (`TriggerEvent encounterCardBeingDiscarded`); one something else has moved
+   * since (into play, a hand, a dealt pile) is skipped. `count` caps the cards only when it is given.
    */
   | {
       readonly kind: "putIntoPlayFacedown";

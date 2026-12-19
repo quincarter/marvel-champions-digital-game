@@ -13,6 +13,7 @@ import { imminentAttach, imminentAttachHeard, resolveImminentAttach } from "./im
 import { placeCountersOrAnnounce } from "./counters-being-placed.js";
 import { announceDeckTops } from "../deck-top.js";
 import { discardTopOfEncounterDeck, encounterTopDiscardVars } from "../encounter-discard-cost.js";
+import { inEncounterWouldDiscardWindow } from "./encounter-would-discard.js";
 import type { AbilityId, CardId, VillainSideLetter } from "@mc/content";
 import { nextInt, shuffle } from "../rng.js";
 import { clearMadeSinceVillainPhaseBegan, noteRequestSinceVillainPhaseBegan } from "../villain-phase-begun.js";
@@ -4862,8 +4863,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // Bounded by the number of encounter cards, so a deck with no match can't loop forever.
       const deckId = effectEncounterDeckId(ctx.state, context);
       const piles = encounterDeckOf(ctx.state, deckId);
-      const limit = piles.deck.length + piles.discard.length;
-      let found: InstanceId | null = null;
+      // Already searched card by card, through each card's "would be discarded" window (#1552,
+      // `resolve/encounter-would-discard.ts`): only the binding is left to do.
+      const searched = frame.encounterTopDiscard;
+      const limit = searched ? 0 : piles.deck.length + piles.discard.length;
+      let found: InstanceId | null = searched?.found ?? null;
       for (let i = 0; i < limit && found === null; i++) {
         // RRG 1.8 "Encounter Deck" (p. 17): "discard cards from the encounter deck until the discard condition is met
         // or the encounter deck is empty. … Do not continue the discard effect with the newly shuffled encounter deck."
@@ -4971,12 +4975,17 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // "For each star icon in the boost area discarded this way" (Slipping Sanity, `scw`) is counted over exactly the
       // same cards, separately: RRG 1.8 "Boost, Boost Icon" (p. 11), "A star icon is not itself considered a boost
       // icon". Printed data, never the ability registry (§18.6).
-      const taken = discardTopOfEncounterDeck(ctx, Math.max(0, value(effect.count)), {
-        sourceInstanceId: frame.selfInstanceId,
-        how: "effect",
-        playerId: context.controllerId,
-        ...(effect.bind ? { boundOn: { frameId: frame.frameId, slot: effect.bind } } : {}),
-      });
+      // Already discarded card by card, through each card's "would be discarded" window (#1552,
+      // `resolve/encounter-would-discard.ts`): what it did is handed over on the frame.
+      const run = frame.encounterTopDiscard;
+      const taken = run
+        ? { ...run, deckEmptied: run.stopped }
+        : discardTopOfEncounterDeck(ctx, Math.max(0, value(effect.count)), {
+            sourceInstanceId: frame.selfInstanceId,
+            how: "effect",
+            playerId: context.controllerId,
+            ...(effect.bind ? { boundOn: { frameId: frame.frameId, slot: effect.bind } } : {}),
+          });
       const discarded = taken.discarded;
       noteDiscardedThenShuffled(ctx, frame.frameId, discarded);
       const bind = effect.bind;
@@ -5064,13 +5073,17 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "putIntoPlayFacedown": {
       const entered: TriggerEvent[] = [];
       const players = resolvePlayers(ctx.state, effect.player, context);
-      // `cards`: the named cards, each once, engaged with the first player named; a card already in play (taken by
-      // something else first) or nowhere is skipped. `count` caps them only when it is given.
+      // `cards`: the named cards, each once, engaged with the first player named, taken only from where the effect
+      // takes its cards: the pile `from` names (a player's discard pile, an encounter discard pile, a player's deck by
+      // default), or the top of an encounter deck while the card waits there in its "would be discarded" window
+      // (`inEncounterWouldDiscardWindow`, #1552). A card something else has moved since (into play, a hand, a dealt
+      // pile) is out of the effect's reach and skipped (RRG 1.8 "In Play and Out of Play", p. 25). `count` caps them
+      // only when it is given.
       const named = effect.cards
         ? (() => {
-            const inPlay = new Set(cardsInPlay(ctx.state));
+            const pile = effect.from ?? "deck";
             const ids = selectCards(ctx, effect.cards, context).filter(
-              (id) => !inPlay.has(id) && locateCard(ctx.state, id) !== null,
+              (id) => locateCard(ctx.state, id)?.kind === pile || inEncounterWouldDiscardWindow(ctx.state, id),
             );
             return effect.count ? ids.slice(0, Math.max(0, value(effect.count))) : ids;
           })()

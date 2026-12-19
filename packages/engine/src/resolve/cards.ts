@@ -508,7 +508,8 @@ export function moveCardsTo(
           to = { kind: "encounterSetAside" };
           break;
         case "encounterDiscardBottom": {
-          // Under the cards of its own encounter discard pile (a card discarding elsewhere was turned to "discard" above).
+          // Under the cards of its own encounter discard pile. A card discarding elsewhere was already turned to
+          // "discard" above, so the check below never skips a card: it is only a guard for the type.
           const pile = discardZoneFor(ctx.state, id);
           if (pile.kind !== "encounterDiscard") continue;
           to = pile;

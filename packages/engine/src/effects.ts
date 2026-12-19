@@ -1456,6 +1456,8 @@ export interface EncounterDeckDiscarder {
    * becomes the event's `resolvingPlayerId`, the first player standing in for none (#1552).
    */
   readonly playerId?: PlayerId | null;
+  /** The effects frame whose discard paused for a "would be discarded" window (`DeckDiscard.madeBy`, #1552). */
+  readonly madeBy?: FrameId;
 }
 
 /**
@@ -1503,6 +1505,7 @@ export function recordEncounterDeckDiscard(
     how: by.how,
     ...(by.boundOn ? { boundOn: by.boundOn } : {}),
     resolvingPlayerId: by.playerId ?? ctx.state.firstPlayerId,
+    ...(by.madeBy !== undefined ? { madeBy: by.madeBy } : {}),
   };
   ctx.state = { ...ctx.state, pendingDeckDiscards: [...(ctx.state.pendingDeckDiscards ?? []), discard] };
 }

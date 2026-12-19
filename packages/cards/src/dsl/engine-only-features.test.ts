@@ -687,6 +687,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.targeted",
       "engine-only.use-action-ability",
       "engine-only.use-atk-instead-of-thw",
+      "engine-only.would-be-discarded-from-encounter-deck",
       "engine-only.would-gain-status-already-has",
       "engine-only.zone-bottom",
     ]);
