@@ -90,6 +90,19 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     );
     await settle(page);
     expect(await order(page)).toBe("played");
+    // And a swipe that starts on the button scrolls the row like anywhere else in the zone, pressing nothing.
+    const scrollX = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __mcBoardDebug: { playAreaScroll(): { scrollX: number } } }
+          ).__mcBoardDebug.playAreaScroll().scrollX,
+      );
+    const from = await scrollX();
+    await swipeOver(page, { ...chip, width: 0, height: 0 }, { x: chip.x - 200, y: chip.y, width: 0, height: 0 });
+    await settle(page);
+    expect(await scrollX()).toBeGreaterThan(from);
+    expect(await order(page)).toBe("played");
   }
 
   const press = (at: Rect) => (phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y));

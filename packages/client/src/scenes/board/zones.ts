@@ -1712,7 +1712,7 @@ export function drawPlayArea(
     captionRight: wideCaption ? wideCaption.x + wideCaption.width : null,
   });
   ctx.frame.playAreaHeader.right = header.right;
-  if (header.sort) drawPlayAreaSort(ctx, rect, inner, header.sort, sortWords);
+  if (header.sort) drawPlayAreaSort(ctx, rect, inner, header.sort, sortWords, row.canScroll ? row.drag : null);
   if (count && header.countX === null) count.destroy();
   else count?.setX(header.countX!);
   if (!row.canScroll) {
@@ -1795,18 +1795,27 @@ function measureLabel(scene: Phaser.Scene, words: string): number {
  * The play area's Sort button (#1584) at `chip`: the order it shows (`Settings.playAreaOrder`), and a tap steps to the
  * next one. The setting is only how this device lays out the table, so it changes nothing in the game, the log or undo.
  */
-function drawPlayAreaSort(ctx: BoardDrawContext, rect: Rect, inner: Rect, chip: Rect, words: string): void {
-  ctx.frame.buttons.push(
-    new McButton(ctx.scene, {
-      kind: "secondary",
-      label: words,
-      type: typeRole.label,
-      rect: chip,
-      // The header's full height to press, never past it onto the cards.
-      hit: { ...chip, y: rect.y, height: inner.y - rect.y },
-      onClick: stepPlayAreaOrder,
-    }),
-  );
+function drawPlayAreaSort(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  inner: Rect,
+  chip: Rect,
+  words: string,
+  drag: HandScroll["drag"] | null,
+): void {
+  const button = new McButton(ctx.scene, {
+    kind: "secondary",
+    label: words,
+    type: typeRole.label,
+    rect: chip,
+    // The header's full height to press: never past it onto the cards below, or across the gutter into the zone above.
+    hit: { ...chip, y: rect.y, height: inner.y - rect.y },
+    onClick: stepPlayAreaOrder,
+  });
+  ctx.frame.buttons.push(button);
+  // It sits on the zone's drag surface: a swipe that starts on it still scrolls the row, as one on a chevron does. Only
+  // a press and release both on it is a tap (#227).
+  if (drag) bindDragSurface(ctx.scene, button.pressZone, drag);
   // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
   ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
 }

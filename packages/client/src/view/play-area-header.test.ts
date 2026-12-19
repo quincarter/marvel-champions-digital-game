@@ -35,12 +35,22 @@ describe("playAreaHeaderLayout (#1584)", () => {
     });
     expect(playAreaHeaderLayout({ ...base, compact: true, captionRight: null }).sort).toBeNull();
     const tight = { ...inner, width: CAPTION_WIDTH + 8 + 60 };
-    expect(playAreaHeaderLayout({ ...base, inner: tight, countWords: null }).sort).toBeNull();
+    expect(playAreaHeaderLayout({ ...base, inner: tight, countWords: null, captionRight: null }).sort).toBeNull();
+  });
+
+  it("measures the caption as drawn: a longer one (Spanish, a teammate's) keeps the button off it", () => {
+    // A row narrowed to 300px: the button fits past a 112px caption, not past a 200px one.
+    const narrowed = { ...inner, width: 300 };
+    const at = (captionRight: number) =>
+      playAreaHeaderLayout({ ...base, inner: narrowed, countWords: null, captionRight }).sort;
+    expect(at(inner.x + 112)).not.toBeNull();
+    expect(at(inner.x + 200)).toBeNull();
   });
 
   it("caps the button's width, and drops the count where it would run into the caption", () => {
     expect(playAreaHeaderLayout({ ...base, sortWords: 400 }).sort!.width).toBe(SORT_CHIP_WIDTH);
-    const header = playAreaHeaderLayout({ ...base, captionRight: 1400 });
+    // A caption ending at 1250 leaves the button (from 1296) its room, not the count (from 1228).
+    const header = playAreaHeaderLayout({ ...base, captionRight: 1250 });
     expect(header.countX).toBeNull();
     expect(header.right).toBe(header.sort!.x);
   });

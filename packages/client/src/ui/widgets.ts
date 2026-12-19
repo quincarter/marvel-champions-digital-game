@@ -324,6 +324,11 @@ export class McButton {
   readonly #label: Phaser.GameObjects.Text;
   readonly #value: Phaser.GameObjects.Text | null;
   readonly #zone: Phaser.GameObjects.Zone;
+
+  /** The press area, for a caller that also binds a drag to it (a button over a scrolling row's edge, `bindDragSurface`). */
+  get pressZone(): Phaser.GameObjects.Zone {
+    return this.#zone;
+  }
   readonly #scene: Phaser.Scene;
   #options: McButtonOptions;
   #hovered = false;

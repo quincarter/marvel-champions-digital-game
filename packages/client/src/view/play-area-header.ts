@@ -50,8 +50,9 @@ export function playAreaHeaderLayout(input: PlayAreaHeaderInput): PlayAreaHeader
   if (!input.compact && sortChipShown(input.cards)) {
     const width = Math.min(SORT_CHIP_WIDTH, Math.ceil(input.sortWords) + SORT_PADDING);
     const chip: Rect = { x: rowRight - width, y: rect.y + 3, width, height: SORT_CHIP_HEIGHT };
-    // The caption needs its room on a narrow row; the setting stays in Settings.
-    if (chip.x >= inner.x + GAP + CAPTION_WIDTH) sort = chip;
+    // The caption needs its room on a narrow row, at its width as drawn ("TU ZONA DE JUEGO", "THEIR PLAY AREA"); the
+    // setting stays in Settings.
+    if (chip.x >= (input.captionRight ?? inner.x + CAPTION_WIDTH) + GAP) sort = chip;
   }
   let countX: number | null = null;
   if (input.countWords !== null) {
