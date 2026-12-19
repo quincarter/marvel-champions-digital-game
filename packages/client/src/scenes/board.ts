@@ -1308,7 +1308,7 @@ export class BoardScene extends Phaser.Scene {
         playAreaSlides: () => ({
           started: this.#playAreaShuffle.slidesStarted,
           running: this.#playAreaShuffle.running(this.time.now),
-          from: Object.fromEntries(this.#playAreaShuffle.lastStart),
+          firstDraw: Object.fromEntries(this.#playAreaShuffle.firstDraw),
         }),
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,

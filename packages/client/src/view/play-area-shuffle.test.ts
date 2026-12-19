@@ -11,7 +11,7 @@ describe("the play area's sort slide (#1584)", () => {
     expect(shuffle.xFor("a", 200, 50)).toBe(200);
   });
 
-  test("slides each card from where it was drawn to its new slot, and stops once a draw lands them", () => {
+  test("its first draw shows each card where it was, then each slides to its new slot and stops there", () => {
     const shuffle = new PlayAreaShuffle(300);
     shuffle.drawn(
       places([
@@ -22,22 +22,38 @@ describe("the play area's sort slide (#1584)", () => {
     );
     shuffle.start(1000);
     expect(shuffle.running(1000)).toBe(true);
-    expect(shuffle.xFor("a", 100, 1000)).toBe(0);
-    expect(shuffle.xFor("b", 0, 1000)).toBe(100);
-    const mid = shuffle.xFor("a", 100, 1150);
+    // The first draw comes a frame after the step, and still shows the cards where they were.
+    expect(shuffle.xFor("a", 100, 1016)).toBe(0);
+    expect(shuffle.xFor("b", 0, 1016)).toBe(100);
+    shuffle.drawn(
+      places([
+        ["a", 0],
+        ["b", 100],
+      ]),
+      1016,
+    );
+    const mid = shuffle.xFor("a", 100, 1166);
     expect(mid).toBeGreaterThan(50); // eased out: past halfway at half the time
     expect(mid).toBeLessThan(100);
-    shuffle.drawn(places([["a", mid]]), 1150);
-    expect(shuffle.running(1150)).toBe(true);
-    expect(shuffle.xFor("a", 100, 1300)).toBe(100);
+    shuffle.drawn(places([["a", mid]]), 1166);
+    expect(shuffle.running(1166)).toBe(true);
+    expect(shuffle.xFor("a", 100, 1316)).toBe(100);
     shuffle.drawn(
       places([
         ["a", 100],
         ["b", 0],
       ]),
-      1300,
+      1316,
     );
-    expect(shuffle.running(1300)).toBe(false);
+    expect(shuffle.running(1316)).toBe(false);
+  });
+
+  test("records where its first draw put each card on screen, after the row's scroll", () => {
+    const shuffle = new PlayAreaShuffle(300);
+    shuffle.drawn(places([["a", 500]]), 0, 0);
+    shuffle.start(10);
+    shuffle.drawn(places([["a", shuffle.xFor("a", 100, 20)]]), 20, 300);
+    expect(shuffle.firstDraw.get("a")).toBe(200);
   });
 
   test("stops asking for redraws soon after its time when nothing draws the play area", () => {
@@ -59,9 +75,10 @@ describe("the play area's sort slide (#1584)", () => {
     const shuffle = new PlayAreaShuffle(300);
     shuffle.drawn(places([["a", 0]]), 0);
     shuffle.start(0);
+    shuffle.drawn(places([["a", 0]]), 16);
     shuffle.drawn(places([["a", 70]]), 100);
     shuffle.start(100);
-    expect(shuffle.xFor("a", 0, 100)).toBe(70);
+    expect(shuffle.xFor("a", 0, 116)).toBe(70);
   });
 
   test("an empty or reset row starts no slide", () => {

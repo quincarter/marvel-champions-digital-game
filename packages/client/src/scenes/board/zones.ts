@@ -1753,7 +1753,7 @@ export function drawPlayArea(
     places.set(panel.instanceId, x);
     drawCharacter(rowCtx, { ...slot, x: x - drawnAt }, panel);
   });
-  shuffle.drawn(places, now);
+  shuffle.drawn(places, now, drawnAt);
   // Everything the cards just added, in one strip clipped to the zone: a scroll moves the strip, not the board
   // (`drawHand` does the same for the phone's hand).
   const strip = scene.add.container(0, 0);

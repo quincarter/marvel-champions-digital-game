@@ -68,8 +68,8 @@ const drawn = (page: Page): Promise<{ names: string[]; engine: string[] }> =>
 interface Slides {
   readonly started: number;
   readonly running: boolean;
-  /** Where the last slide started each card, in the row's x before its scroll. */
-  readonly from: Record<string, number>;
+  /** Where the last slide's first draw put each card on screen. */
+  readonly firstDraw: Record<string, number>;
 }
 const slides = (page: Page): Promise<Slides> =>
   page.evaluate(() =>
@@ -203,8 +203,8 @@ test.describe("with motion on", () => {
     await settle(page, { quietMs: 600, maxMs: 6000 });
     expect((await slides(page)).started, "nothing slid before a press").toBe(0);
     const chip = await sortChip(page, "AS PLAYED");
-    // Scroll the row first: a scroll moves the strip without a redraw, and the slide must still start each card where
-    // it is on screen, not where it was before the scroll.
+    // Scroll the row first: a scroll moves the strip without a redraw, and the slide's first draw must still show each
+    // card where it is on screen, not where it was before the scroll.
     const zone = (await zoneRect(page, "playArea"))!;
     await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2);
     await page.mouse.wheel(0, 400);
@@ -237,7 +237,7 @@ test.describe("with motion on", () => {
     const slide = await slides(page);
     expect(slide.started, "the step slid the cards").toBe(1);
     for (const card of before.cards) {
-      expect(slide.from[card.id]! - before.scrollX, `${card.id} starts its slide where it was`).toBeCloseTo(card.x, 0);
+      expect(slide.firstDraw[card.id], `${card.id} starts its slide where it was`).toBeCloseTo(card.x, 0);
     }
     await waitFor(async () => ((await slides(page)).running ? null : true), "the slide to end", 5_000);
     expect(split((await drawn(page)).names), "copies side by side").toBe(false);
