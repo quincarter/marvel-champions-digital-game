@@ -1327,6 +1327,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=stunned-counter-punch`: a stunned Black Panther stopped on Counter-Punch's window after defending Rhino's
+  // attack, so picking it warns that the stunned card cancels it (`store/dev-stunned-counter-punch-game.ts`, #1591).
+  if (screen === "board" && params.get("fixture") === "stunned-counter-punch") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startStunnedCounterPunchGame } = await import("../store/dev-stunned-counter-punch-game.js");
+      await startStunnedCounterPunchGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=retaliate-ally`: the attackers game with a Whiplash (Retaliate 1) engaged, so an ally's basic attack on him is
   // warned of his Retaliate on the target tile (`store/dev-combat-reminders-game.ts`, issue #1424).
   if (screen === "board" && params.get("fixture") === "retaliate-ally") {
