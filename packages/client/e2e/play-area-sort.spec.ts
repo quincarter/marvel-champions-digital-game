@@ -286,10 +286,28 @@ test.describe("with motion on", () => {
       expect(during.slides.firstDraw[card.id], `${card.id} starts its slide where it was`).toBeCloseTo(card.x, 0);
     }
     await waitFor(async () => ((await read()).slides.running ? null : true), "the slide to end", 5_000);
-    // Once the slide ends each card's tap area is back on its slot: a card that moved has a new place.
+    // Once the slide ends each card's tap area is on its slot: left to right in the sorted order, none overlapping,
+    // and the cards that moved have new places.
     const after = await read();
     const moved = after.cards.filter((card) => before.cards.find((b) => b.id === card.id)?.x !== card.x);
     expect(moved.length, "the sort moved cards").toBeGreaterThan(0);
+    const placed = after.cards.filter((card) => card.x !== null).map((card) => card.x!);
+    for (let i = 1; i < placed.length; i += 1) {
+      expect(placed[i]!, "each card sits right of the one before it").toBeGreaterThan(placed[i - 1]!);
+    }
+    const widths = await page.evaluate(() => {
+      const debug = (
+        window as unknown as {
+          __mcBoardDebug: { handDrawn(): string[]; hitRect(id: string): { x: number; width: number } | null };
+        }
+      ).__mcBoardDebug;
+      return debug.handDrawn().map((id) => debug.hitRect(id));
+    });
+    for (let i = 1; i < widths.length; i += 1) {
+      const a = widths[i - 1];
+      const b = widths[i];
+      if (a && b) expect(b.x, "no two cards overlap").toBeGreaterThanOrEqual(a.x + a.width - 1);
+    }
     expect(errors).toEqual([]);
   });
 });
