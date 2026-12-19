@@ -1806,7 +1806,10 @@ function drawPlayAreaSort(
     label: words,
     type: typeRole.label,
     rect: chip,
-    // The header's full height to press: never past it onto the cards below, or across the gutter into the zone above.
+    // The header's full height to press (22px), short of the 44px touch target on purpose: below it are the cards, each
+    // a tap target of its own, and above it the gutter to the zone above is only a few pixels on an iPhone SE, so a
+    // taller press area would take taps meant for those. It spans its whole label's width, it is a stop on the keyboard
+    // and pad route, and the same order is in Settings. A taller header would give it the room, at the cards' cost.
     hit: { ...chip, y: rect.y, height: inner.y - rect.y },
     onClick: ctx.stepPlayAreaOrder,
     // A press that scrolled the row is the drag's, even when it comes back and lifts on the button.
