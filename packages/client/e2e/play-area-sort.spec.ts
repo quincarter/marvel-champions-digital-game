@@ -64,6 +64,18 @@ const drawn = (page: Page): Promise<{ names: string[]; engine: string[] }> =>
     };
   });
 
+/** How many Sort slides have started, and whether one is under way (`view/play-area-shuffle.ts`). */
+interface Slides {
+  readonly started: number;
+  readonly running: boolean;
+  /** Where the last slide started each card, in the row's x before its scroll. */
+  readonly from: Record<string, number>;
+}
+const slides = (page: Page): Promise<Slides> =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { playAreaSlides(): Slides } }).__mcBoardDebug.playAreaSlides(),
+  );
+
 /** Whether any card's copies are drawn apart. */
 const split = (names: readonly string[]): boolean =>
   names.some((name, index) => index > 0 && names.indexOf(name) < index - 1 && names[index - 1] !== name);
@@ -129,20 +141,12 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     expect(await order(page)).toBe("played");
   }
 
-  const slides = (): Promise<{ started: number; running: boolean }> =>
-    page.evaluate(() =>
-      (
-        window as unknown as { __mcBoardDebug: { playAreaSlides(): { started: number; running: boolean } } }
-      ).__mcBoardDebug.playAreaSlides(),
-    );
-  expect((await slides()).started, "nothing slid before a press").toBe(0);
   const press = (at: { readonly x: number; readonly y: number }) =>
     phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y);
   await press(chip);
   await waitFor(async () => ((await order(page)) === "type" ? true : null), "the order to step to by type", 15_000);
-  // The cards slide to their new places, and the slide ends with every card in its slot.
-  expect((await slides()).started, "the step slid the cards").toBe(1);
-  await waitFor(async () => ((await slides()).running ? null : true), "the slide to end", 5_000);
+  // The suite runs with Reduce motion on, which skips the slide (the slide's own test is below).
+  expect((await slides(page)).started, "Reduce motion skips the slide").toBe(0);
   await settle(page);
   const byType = await drawn(page);
   expect(split(byType.names), "copies side by side").toBe(false);
@@ -182,4 +186,61 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
     await waitFor(async () => ((await order(page)) === "type" ? true : null), "Enter to step to by type", 15_000);
   }
   expect(errors).toEqual([]);
+});
+
+test.describe("with motion on", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("issue #1584: a Sort step slides the cards to their new places, and the slide ends with each in its slot", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "phone", "the slide is the same on every layout; desktop covers it");
+    test.setTimeout(180_000);
+    const errors = trackErrors(page);
+    await installPageHelpers(page);
+    await page.goto("/?screen=board&fixture=play-area-order&copies=1&order=played");
+    await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
+    await settle(page, { quietMs: 600, maxMs: 6000 });
+    expect((await slides(page)).started, "nothing slid before a press").toBe(0);
+    const chip = await sortChip(page, "AS PLAYED");
+    // Scroll the row first: a scroll moves the strip without a redraw, and the slide must still start each card where
+    // it is on screen, not where it was before the scroll.
+    const zone = (await zoneRect(page, "playArea"))!;
+    await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2);
+    await page.mouse.wheel(0, 400);
+    await settle(page);
+    const before = await page.evaluate(() => {
+      const debug = (
+        window as unknown as {
+          __mcBoardDebug: {
+            playAreaDrawn(): string[];
+            playAreaScroll(): { scrollX: number };
+            hitRect(id: string): { x: number; width: number } | null;
+          };
+        }
+      ).__mcBoardDebug;
+      const widest = Math.max(...debug.playAreaDrawn().map((id) => debug.hitRect(id)?.width ?? 0));
+      return {
+        scrollX: debug.playAreaScroll().scrollX,
+        // Only cards wholly in view: a clipped card's hit rect is cut to the zone.
+        cards: debug
+          .playAreaDrawn()
+          .map((id) => ({ id, rect: debug.hitRect(id) }))
+          .filter((card) => card.rect !== null && card.rect.width === widest)
+          .map((card) => ({ id: card.id, x: card.rect!.x })),
+      };
+    });
+    expect(before.scrollX, "the wheel scrolled the row").toBeGreaterThan(0);
+    expect(before.cards.length).toBeGreaterThan(0);
+    await pressAt(page, chip.x, chip.y);
+    await waitFor(async () => ((await order(page)) === "type" ? true : null), "the order to step to by type", 15_000);
+    const slide = await slides(page);
+    expect(slide.started, "the step slid the cards").toBe(1);
+    for (const card of before.cards) {
+      expect(slide.from[card.id]! - before.scrollX, `${card.id} starts its slide where it was`).toBeCloseTo(card.x, 0);
+    }
+    await waitFor(async () => ((await slides(page)).running ? null : true), "the slide to end", 5_000);
+    expect(split((await drawn(page)).names), "copies side by side").toBe(false);
+    expect(errors).toEqual([]);
+  });
 });

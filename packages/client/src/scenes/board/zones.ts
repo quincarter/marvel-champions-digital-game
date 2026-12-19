@@ -1671,8 +1671,8 @@ export function drawPlayArea(
     // (a compact strip shows the same line, shortened by its caption)
     return;
   }
-  // A step of the order slides each card from where it was drawn to its new slot (#1584); hit areas and focus rects take
-  // the new slots at once, as the slide is over in a blink.
+  // A step of the order slides each card from where it was drawn to its new slot (#1584), in the row's own x before its
+  // scroll. Each draw of the slide puts the card, its tap areas, focus rect and hit rect where the card is drawn.
   const shuffle = ctx.playAreaShuffle;
   const now = scene.time.now;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
@@ -1749,9 +1749,9 @@ export function drawPlayArea(
   const places = new Map<string, number>();
   model.myPlayArea.forEach((panel, index) => {
     const slot = slots[index]!;
-    const x = shuffle.xFor(panel.instanceId, slot.x - drawnAt, now);
+    const x = shuffle.xFor(panel.instanceId, slot.x, now);
     places.set(panel.instanceId, x);
-    drawCharacter(rowCtx, { ...slot, x }, panel);
+    drawCharacter(rowCtx, { ...slot, x: x - drawnAt }, panel);
   });
   shuffle.drawn(places, now);
   // Everything the cards just added, in one strip clipped to the zone: a scroll moves the strip, not the board
@@ -1772,7 +1772,7 @@ export function drawPlayArea(
     const shift = drawnAt - scrollX;
     ids.forEach((id, index) => {
       const slot = slots[index]!;
-      const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
+      const slice = sliceWithin({ ...slot, x: (places.get(id) ?? slot.x) - scrollX }, inner);
       if (slice) ctx.frame.hitRects.set(id, slice);
       else ctx.frame.hitRects.delete(id);
     });

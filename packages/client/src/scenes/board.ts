@@ -739,7 +739,7 @@ export class BoardScene extends Phaser.Scene {
     // A drawn card's ghost starting or landing: the ghost is redrawn from its own clock, so something has to ask.
     else if (this.#model && this.#motion.needsRedraw()) this.#draw();
     // The play area's cards sliding to their places after a Sort step (#1584).
-    else if (this.#model && this.#playAreaShuffle.running) this.#draw();
+    else if (this.#model && this.#playAreaShuffle.running(this.time.now)) this.#draw();
     // The first player token passed while the table was covered: its flight starts the moment the table is back.
     else if (
       this.#model &&
@@ -1307,7 +1307,8 @@ export class BoardScene extends Phaser.Scene {
         playAreaDrawn: () => this.#model?.myPlayArea.map((panel) => panel.instanceId) ?? [],
         playAreaSlides: () => ({
           started: this.#playAreaShuffle.slidesStarted,
-          running: this.#playAreaShuffle.running,
+          running: this.#playAreaShuffle.running(this.time.now),
+          from: Object.fromEntries(this.#playAreaShuffle.lastStart),
         }),
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
