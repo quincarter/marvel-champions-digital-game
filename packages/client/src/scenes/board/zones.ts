@@ -1653,6 +1653,9 @@ export function drawPlayArea(
   }
 
   if (wideCaption) fitText(wideCaption, inner.width, typeRole.label.size);
+  // The header's right end as far as the layer marker is concerned (`view/layer-marker.ts`): the card row's own edge (a
+  // side column's heading sits past it), moved left below by the Sort button and the count.
+  ctx.frame.playAreaHeader.right = inner.x + inner.width;
 
   if (model.myPlayArea.length === 0) {
     // A dashed slot: present, not yet filled.
@@ -1671,6 +1674,7 @@ export function drawPlayArea(
   }
   // The header's right end: the Sort button (#1584), which steps the play area through its orders.
   const sort = compact ? null : drawPlayAreaSort(ctx, rect, inner, model.myPlayArea.length);
+  if (sort) ctx.frame.playAreaHeader.right = sort.x;
   // Past a readable floor the cards stop shrinking and the row scrolls sideways (issue #119, `view/play-area-row.ts`).
   const { slots } = playAreaRow(inner, model.myPlayArea.length, ctx.cardScale);
   const ids = model.myPlayArea.map((panel) => panel.instanceId);
@@ -1705,6 +1709,7 @@ export function drawPlayArea(
   count.setX((sort ? sort.x - 8 : inner.x + inner.width) - count.width);
   // No room beside the caption (a narrow row): the scroll chevrons still say there is more.
   if (wideCaption && count.x < wideCaption.x + wideCaption.width + 8) count.destroy();
+  else ctx.frame.playAreaHeader.right = count.x;
 
   // Every tap target the cards register (the card, and each attachment strip on it), where it was drawn, so its focus
   // rect can follow the scroll. A sideways drag that starts on any of them scrolls the row.

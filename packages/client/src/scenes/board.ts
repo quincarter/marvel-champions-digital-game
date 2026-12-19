@@ -197,7 +197,7 @@ import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
-import { layerMarkerSpot, sortChipShown } from "../view/layer-marker.js";
+import { layerMarkerSpot } from "../view/layer-marker.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
 import { drawCharacter } from "./board/character-panel.js";
 import { drawDealtPile } from "./board/dealt-pile.js";
@@ -3576,8 +3576,7 @@ export class BoardScene extends Phaser.Scene {
       layerMarkerSpot(play, {
         width,
         height: shown,
-        countShown: this.#playAreaScroll.row.canScroll,
-        sortShown: layout.compactPlayerRow !== true && sortChipShown(this.#model?.myPlayArea.length ?? 0),
+        headerRight: this.#frame.playAreaHeader.right,
       });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
     this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);

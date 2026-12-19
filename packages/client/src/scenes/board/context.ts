@@ -57,6 +57,12 @@ export interface BoardFrame {
    */
   readonly readyTabs: Map<"left" | "right", string | null>;
   /**
+   * Where the play area header's right-hand contents start as drawn (the Sort button, the "N cards" count, or the card
+   * row's own right edge beside a side column), so the pad's layer marker keeps clear of them (`view/layer-marker.ts`).
+   * Null when no play area header is drawn.
+   */
+  readonly playAreaHeader: { right: number | null };
+  /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
    */
@@ -140,6 +146,7 @@ export const emptyFrame = (): BoardFrame => ({
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
   readyTabs: new Map(),
+  playAreaHeader: { right: null },
   statRects: new Map(),
   pileRects: new Map(),
   handStrip: [],
