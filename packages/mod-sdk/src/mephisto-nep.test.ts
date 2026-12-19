@@ -1345,6 +1345,29 @@ describe("Lilin Army (46)", () => {
     expect(activeEncounterDeck(next.state).discard, "it stays in the discard pile").toContain(second);
   });
 
+  it("a Bargain attachment Lilin Army takes is never discarded, so Meager Request's boost keeps searching and reveals the next one (#1552, reading A)", () => {
+    const army = withArmy();
+    // Meager Request (20) is the villain's boost card; its search hits Gluttonous Restoration (06, a Bargain) first.
+    const staged = stackDeck(calm(army), ["20", "06", "13", "07", "04", "04"]);
+    const [, taken, passed, next] = activeEncounterDeck(staged).deck.slice(0, 4) as [
+      InstanceId,
+      InstanceId,
+      InstanceId,
+      InstanceId,
+    ];
+    const round = toNextRound(staged);
+    expect(isLilin(round.state, taken), "the first Bargain is a Lilin minion").toBe(true);
+    expect(
+      round.events.some((e) => e.type === "cardDiscardedFromDeck" && e.instanceId === taken),
+      "and was never discarded",
+    ).toBe(false);
+    expect(activeEncounterDeck(round.state).discard, "the search went on").toContain(passed);
+    expect(
+      round.events.some((e) => e.type === "encounterCardRevealed" && e.instanceId === next),
+      "and revealed the next Bargain (Lusting Existence, 07)",
+    ).toBe(true);
+  });
+
   it("the limit is once per round: in each round one discarded card (Black-Hearted's, 24) becomes a Lilin minion", () => {
     const army = withArmy(withBargain("24"));
     const discardOne = (s: GameState) => (s.pendingChoice!.prompt.kind === "chooseNumber" ? ["1"] : takes()(s));
