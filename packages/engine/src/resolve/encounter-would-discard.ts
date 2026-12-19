@@ -19,13 +19,18 @@
  *   discarding to the next match.
  * - **"Discard N cards" does not discard an extra card for a replaced one.** ENGINE READING (#1552): RRG 1.8 "Discard"
  *   (p. 16) and "Encounter Deck" (p. 17, "discard cards from the encounter deck until the discard condition is met or
- *   the encounter deck is empty") do not say whether a replaced discard counts toward N, and no ruling does. Each card
- *   taken off the top is one of the N (`EncounterTopDiscardRun.reached`), discarded or replaced; the replaced one is
- *   simply not discarded. Flagged for the owner with #1552.
- * - **The deck's last card ends the discard either way.** RRG 1.8 "Encounter Deck" (p. 17): "Do not continue the
- *   discard effect with the newly shuffled encounter deck." A replaced last card leaves the deck empty, and the move
- *   that took it reset the deck at once (`moveCard`, `resetEncounterDeckIfEmpty`), so carrying on would discard from
- *   the new deck. ENGINE READING: the same stop as a discarded last card.
+ *   the encounter deck is empty") do not say whether a replaced discard counts toward N. The closest ruling keeps it
+ *   among the N: Masterful Mirage with Maze of Mirrors, "discard 4 … (or as many cards as possible). For any encounter
+ *   cards discarded this way, deal them to yourself" (docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md),
+ *   with no extra card discarded. Each card taken off the top is one of the N (`EncounterTopDiscardRun.reached`),
+ *   discarded or replaced; the replaced one is simply not discarded.
+ * - **Only a discarded last card ends the discard.** RRG 1.8 "Encounter Deck" (p. 17) stops the effect "if the encounter
+ *   deck is emptied this way", by its own discard: "Do not continue the discard effect with the newly shuffled encounter
+ *   deck." A replaced last card was not discarded; the move that took it reset the deck (`moveCard`,
+ *   `resetEncounterDeckIfEmpty`), and the discard goes on from the new deck. NOT SETTLED for the encounter deck: this
+ *   follows the January 24, 2025 ruling (docs/rulings/post-rrg-1-6/07-january-2025.md, #69), where Maze of Mirrors
+ *   empties Magneto's deck in the middle of Magnetic Pull and "he will keep discarding cards from his newly shuffled
+ *   deck". Owner question on #1552 (recommended B, as built; A would stop here).
  * - **Each card has its own window** (RRG 1.8 "Triggering Condition", p. 45), opened as its turn comes, so the next
  *   card is the one on top once the window has closed. **The responses wait for all of them** (RRG 1.8 "Discard",
  *   p. 16: "Responses to the discarding of any of those cards are resolved after all discards are made"): the discards
@@ -45,7 +50,7 @@ import { type Ctx, pushFrames, setFrame, updateFrame } from "../ctx.js";
 import { discardEncounterTopCard } from "../encounter-discard-cost.js";
 import { drawEncounterCard, type EncounterDeckDiscarder, leaveCauseSide } from "../effects.js";
 import type { InstanceId } from "../ids.js";
-import { encounterDeckOf, getInstance } from "../query.js";
+import { activeEncounterDeckId, encounterDeckOf, getInstance } from "../query.js";
 import { addPools, EMPTY_POOL } from "../resources.js";
 import { effectEncounterDeckId, type EffectContext, matchesQuery, resolveValue } from "../select.js";
 import type { EffectSpec } from "../spec.js";
@@ -60,7 +65,10 @@ type EncounterTopDiscardEffect = Extract<EffectSpec, { kind: "discardEncounterCa
 
 const LISTENS = new WeakMap<EngineDeps, boolean>();
 
-/** Whether any ability in the registry triggers on `encounterCardBeingDiscarded`; cached per registry. */
+/**
+ * Whether any ability in the registry triggers on `encounterCardBeingDiscarded`; cached per registry. Only abilities
+ * are read: no DSL makes a lasting `eachTime` effect on this event, which `heard` would also hear.
+ */
 export function listensForEncounterWouldDiscard(deps: EngineDeps): boolean {
   const cached = LISTENS.get(deps);
   if (cached !== undefined) return cached;
@@ -117,6 +125,8 @@ export function stepEncounterTopDiscard(
   if (waited !== undefined) {
     const { waitingOn: _, ...rest } = run;
     run = rest;
+    // A replaced last card: the deck was emptied by the replacement, not "this way" (see the file comment), so go on.
+    if (run.stopped && !run.discarded.includes(waited)) run = { ...run, stopped: false };
     if (
       effect.kind === "discardEncounterUntil" &&
       run.discarded.includes(waited) &&
@@ -157,7 +167,13 @@ export function stepEncounterTopDiscard(
 }
 
 function startRun(ctx: Ctx, effect: EncounterTopDiscardEffect, context: EffectContext): EncounterTopDiscardRun {
-  const deckId = effectEncounterDeckId(ctx.state, context);
+  // The deck each effect discards from with no window, so a game is the same whether or not an ability listens:
+  // `discardEncounterUntil` reads the effect's encounter deck, `discardEncounterCards` the active villain's
+  // (`discardTopOfEncounterDeck`'s default).
+  const deckId =
+    effect.kind === "discardEncounterUntil"
+      ? effectEncounterDeckId(ctx.state, context)
+      : activeEncounterDeckId(ctx.state);
   const piles = encounterDeckOf(ctx.state, deckId);
   return {
     deckId,

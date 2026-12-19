@@ -1358,9 +1358,10 @@ describe("Lilin Army (46)", () => {
     const round = toNextRound(staged);
     expect(isLilin(round.state, taken), "the first Bargain is a Lilin minion").toBe(true);
     expect(
-      round.events.some((e) => e.type === "cardDiscardedFromDeck" && e.instanceId === taken),
+      round.events.some((e) => e.type === "cardDiscardedFromEncounterDeck" && e.instanceId === taken),
       "and was never discarded",
     ).toBe(false);
+    expect(activeEncounterDeck(round.state).discard, "nor is it in the discard pile").not.toContain(taken);
     expect(activeEncounterDeck(round.state).discard, "the search went on").toContain(passed);
     expect(
       round.events.some((e) => e.type === "encounterCardRevealed" && e.instanceId === next),
