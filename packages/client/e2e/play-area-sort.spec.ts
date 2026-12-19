@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, findText, installPageHelpers, pressAt, settle, tapAt, waitFor, zoneRect } from "./helpers.js";
+import {
+  activeScenes,
+  findText,
+  installPageHelpers,
+  pressAt,
+  settle,
+  tapAt,
+  waitFor,
+  zoneRect,
+  type TextMatch,
+} from "./helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
 import { swipeOver } from "./global-stats-helpers.js";
 import { SHOT } from "./x-men-helpers.js";
@@ -11,14 +21,7 @@ import { SHOT } from "./x-men-helpers.js";
  * last card first (`store/dev-order-surge-game.ts`).
  */
 
-interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-const sortChip = async (page: Page, words: string): Promise<Rect> =>
+const sortChip = async (page: Page, words: string): Promise<TextMatch> =>
   waitFor(
     async () => {
       const [match] = await findText(page, words, "Board");
@@ -106,17 +109,28 @@ test("issue #1584: the play area's Sort button puts copies side by side, and a s
   }
 
   if (!phone) {
-    // A mouse drag that starts on the button scrolls the row, and coming back to lift on it presses nothing.
-    await page.mouse.move(chip.x, chip.y);
+    // A short mouse drag that stays on the button scrolls the row, and its release on the button presses nothing: the
+    // press is the drag's (the button's `suppressClick`), though it never left the button.
+    const scrollX = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __mcBoardDebug: { playAreaScroll(): { scrollX: number } } }
+          ).__mcBoardDebug.playAreaScroll().scrollX,
+      );
+    const from = await scrollX();
+    const half = Math.min(40, chip.w / 2 - 6);
+    await page.mouse.move(chip.x + half, chip.y);
     await page.mouse.down();
-    for (let step = 1; step <= 10; step += 1) await page.mouse.move(chip.x - step * 15, chip.y);
-    for (let step = 9; step >= 0; step -= 1) await page.mouse.move(chip.x - step * 15, chip.y);
+    for (let step = 1; step <= 10; step += 1) await page.mouse.move(chip.x + half - (step * 2 * half) / 10, chip.y);
     await page.mouse.up();
     await settle(page);
+    expect(await scrollX(), "the drag scrolled the row").toBeGreaterThan(from);
     expect(await order(page)).toBe("played");
   }
 
-  const press = (at: Rect) => (phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y));
+  const press = (at: { readonly x: number; readonly y: number }) =>
+    phone ? tapAt(page, at.x, at.y) : pressAt(page, at.x, at.y);
   await press(chip);
   await waitFor(async () => ((await order(page)) === "type" ? true : null), "the order to step to by type", 15_000);
   await settle(page);

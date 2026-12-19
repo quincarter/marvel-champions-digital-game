@@ -198,6 +198,8 @@ import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpe
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
 import { layerMarkerSpot } from "../view/layer-marker.js";
+import { nextPlayAreaOrder } from "../view/play-area-order.js";
+import { nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
 import { drawCharacter } from "./board/character-panel.js";
 import { drawDealtPile } from "./board/dealt-pile.js";
@@ -296,14 +298,7 @@ import {
   type TeamUpPair,
   type TeamUpWatch,
 } from "../view/team-up-model.js";
-import {
-  drawEncounter,
-  drawEnemies,
-  drawPlayArea,
-  drawScenarioPlayAreas,
-  drawTeam,
-  stepPlayAreaOrder,
-} from "./board/zones.js";
+import { drawEncounter, drawEnemies, drawPlayArea, drawScenarioPlayAreas, drawTeam } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.js";
@@ -540,7 +535,7 @@ export class BoardScene extends Phaser.Scene {
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
-    stepPlayAreaOrder: () => stepPlayAreaOrder(),
+    stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -1703,6 +1698,18 @@ export class BoardScene extends Phaser.Scene {
    * `markAspectLessonDone` instead of the tutorial's `markTutorialFinished`.
    */
   /** The table's view model of `state`, for the seat shown. */
+  /**
+   * The play area's Sort button, by pointer or focus (#1584): this device's play area steps to its next order. Only the
+   * table's layout changes; `update` sees the setting change and rebuilds the model (`modelIsStale`).
+   */
+  #stepPlayAreaOrder(): void {
+    const session = appSession();
+    session.settings = nextSettingsAfterPlayAreaOrder(
+      session.settings,
+      nextPlayAreaOrder(session.settings.playAreaOrder),
+    );
+  }
+
   #modelOf(state: SessionState): BoardModel | null {
     if (!state.game || state.perspectiveId === null) return null;
     // A looked-at teammate's side (`peekSeat`) is drawn with no legal actions: it is there to read.
@@ -2425,6 +2432,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
+      stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
       onRegionScroll: () => {
         this.#refreshRings();
         // The RT layer's glyphs sit on cards: they follow a scrolled row.

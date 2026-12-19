@@ -48,9 +48,7 @@ import {
   type LeadChip,
 } from "./character-panel.js";
 import { villainPanelPlan } from "../../view/villain-panel-layout.js";
-import { nextPlayAreaOrder } from "../../view/play-area-order.js";
 import { playAreaHeaderLayout } from "../../view/play-area-header.js";
-import { nextSettingsAfterPlayAreaOrder } from "../../view/settings-rows.js";
 import { drawScheme } from "./schemes.js";
 import { missionSlots, neutralRow, neutralStack } from "../../view/mission-area-layout.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
@@ -1810,7 +1808,7 @@ function drawPlayAreaSort(
     rect: chip,
     // The header's full height to press: never past it onto the cards below, or across the gutter into the zone above.
     hit: { ...chip, y: rect.y, height: inner.y - rect.y },
-    onClick: stepPlayAreaOrder,
+    onClick: ctx.stepPlayAreaOrder,
     // A press that scrolled the row is the drag's, even when it comes back and lifts on the button.
     suppressClick: () => dragged,
   });
@@ -1830,15 +1828,6 @@ function drawPlayAreaSort(
   }
   // A stop on the keyboard and pad route too, where Enter or A steps it (`BoardController#activate`).
   ctx.frame.focusRects.set(focusKey({ kind: "playAreaSort" }), chip);
-}
-
-/** Steps this device's play area to its next order. The board sees the setting change and lays the row out again (`modelIsStale`). */
-export function stepPlayAreaOrder(): void {
-  const session = appSession();
-  session.settings = nextSettingsAfterPlayAreaOrder(
-    session.settings,
-    nextPlayAreaOrder(session.settings.playAreaOrder),
-  );
 }
 
 /** The compact strip's one-line note, in the room right of its last thumbnail: how many cards are out, and how many are tapped. */
