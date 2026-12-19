@@ -303,11 +303,19 @@ test.describe("with motion on", () => {
       ).__mcBoardDebug;
       return debug.handDrawn().map((id) => debug.hitRect(id));
     });
+    // Every card wholly in view is on its slot: the gaps between neighbours are all the same. A slide that stopped
+    // short, even near its end, leaves them uneven (ease-out).
+    const widest = Math.max(...widths.map((rect) => rect?.width ?? 0));
+    const gaps: number[] = [];
     for (let i = 1; i < widths.length; i += 1) {
       const a = widths[i - 1];
       const b = widths[i];
-      if (a && b) expect(b.x, "no two cards overlap").toBeGreaterThanOrEqual(a.x + a.width - 1);
+      if (!a || !b || a.width !== widest || b.width !== widest) continue;
+      expect(b.x, "no two cards overlap").toBeGreaterThanOrEqual(a.x + a.width - 1);
+      gaps.push(b.x - (a.x + a.width));
     }
+    expect(gaps.length, "neighbours in view to measure").toBeGreaterThan(1);
+    for (const gap of gaps) expect(Math.abs(gap - gaps[0]!), "every card on its slot").toBeLessThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 });
