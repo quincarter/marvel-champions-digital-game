@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The production build passes its test hook check again: the local sync address module is no longer named like a dev-only file (#1476)'
-time: 2026-12-18T13:48:47.4617899-05:00

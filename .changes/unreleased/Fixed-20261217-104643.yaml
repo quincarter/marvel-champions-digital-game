@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Room lobby: Open the Briefing (and Start) no longer runs off the right edge of the bottom bar beside Ready check, and Ready check now uses the same display label, so one press of Open the Briefing opens the Briefing (#1544, #1561, reported by @GarethMagi)'
-time: 2026-12-17T10:46:43.5481864-05:00
