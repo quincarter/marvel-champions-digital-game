@@ -51,6 +51,25 @@ describe("SettingsStore", () => {
     expect(JSON.parse(storage.getItem(SETTINGS_KEY)!)).toEqual({ version: 1, textResolution: 2, sound: false });
   });
 
+  test("the default card language follows the downloaded languages, but never over the player's own choice", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("devicePixelRatio", 2);
+    // What `cardLanguagesChanged` (session.ts) does when a language's cards install or go: refresh the defaults.
+    let lang: "en" | "es" = "en";
+    const storage = new MapStorage();
+    const store = new SettingsStore(storage, () => ({ ...defaultSettings(), cardLanguage: lang }));
+    expect(store.current.cardLanguage).toBe("en");
+    lang = "es";
+    expect(store.refreshDefaults().cardLanguage).toBe("es");
+    lang = "en";
+    expect(store.refreshDefaults().cardLanguage).toBe("en");
+    expect(storage.getItem(SETTINGS_KEY)).toBeNull();
+    // Chosen by the player: it stays whatever the downloads do.
+    store.set({ ...store.current, cardLanguage: "es" });
+    lang = "en";
+    expect(store.refreshDefaults().cardLanguage).toBe("es");
+  });
+
   test("power saving's defaults: reduced motion on and text at 1x", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("devicePixelRatio", 3);

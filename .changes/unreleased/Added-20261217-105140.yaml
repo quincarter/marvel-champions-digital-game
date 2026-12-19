@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Groundwork for smaller installers (#1486): the desktop and Android apps gain a downloader for card pictures and music packs, used by the first-launch screens that follow.'
+time: 2026-12-17T10:51:40.3261699-05:00

@@ -1,0 +1,303 @@
+import { describe, expect, it, vi } from "vitest";
+
+const session = vi.hoisted(() => ({ cardLanguagesChanged: vi.fn(), music: undefined }));
+vi.mock("../session.js", () => ({ appSession: () => session }));
+import { applyMediaState, cardArtGroup, installedMedia, mediaPacksFor, type MediaManifest } from "./native-media.js";
+import {
+  artFor,
+  artLanguageNow,
+  nativeCardArtUrl,
+  refreshArtLanguage,
+  setArtLanguage,
+  setNativeCardArt,
+  useTextLanguage,
+} from "../art/art-source.js";
+import { setInstalledCardLanguages } from "../art/card-language.js";
+import { CARDS_BY_ID } from "../content/pool.js";
+import { mergeMusicFiles } from "../audio/music-catalog.js";
+
+const MANIFEST: MediaManifest = {
+  repo: "owner/content",
+  bundles: [
+    {
+      name: "cards",
+      group: "card-art",
+      dir: "assets/card-art/bundles/cards",
+      tag: "cards-abc",
+      file: "cards.zip",
+      size: 10,
+      sha256: "a".repeat(64),
+    },
+    {
+      name: "cards-es",
+      group: "card-art-es",
+      dir: "assets/card-art-locales/es",
+      tag: "cards-es-abc",
+      file: "cards es.zip",
+      size: 20,
+      sha256: "b".repeat(64),
+    },
+    {
+      name: "music-title",
+      group: "music",
+      dir: "music/title",
+      tag: "music-title-abc",
+      file: "title.zip",
+      size: 30,
+      sha256: "c".repeat(64),
+    },
+    {
+      name: "music-soundtrack",
+      group: "music",
+      dir: "music/soundtrack",
+      tag: "st-abc",
+      file: "st.zip",
+      size: 40,
+      sha256: "d".repeat(64),
+    },
+    {
+      name: "qa",
+      group: "artifacts",
+      dir: "artifacts",
+      tag: "qa-abc",
+      file: "qa.zip",
+      size: 50,
+      sha256: "e".repeat(64),
+    },
+  ],
+};
+
+describe("media packs to install", () => {
+  it("asks for the named groups' bundles at their GitHub release", () => {
+    expect(mediaPacksFor(["card-art-es"], MANIFEST)).toEqual([
+      {
+        name: "cards-es",
+        url: "https://github.com/owner/content/releases/download/cards-es-abc/cards%20es.zip",
+        size: 20,
+        sha256: "b".repeat(64),
+        dir: "assets/card-art-locales/es",
+      },
+    ]);
+  });
+
+  it("never asks for the soundtrack download copy", () => {
+    expect(mediaPacksFor(["music"], MANIFEST).map((p) => p.name)).toEqual(["music-title"]);
+  });
+
+  it("names each language's card picture group", () => {
+    expect(cardArtGroup("en")).toBe("card-art");
+    expect(cardArtGroup("es")).toBe("card-art-es");
+  });
+
+  it("finds every group it asks for in the real manifest", () => {
+    // A misspelt group would drop its packs silently: each must name at least one.
+    for (const group of ["card-art", "card-art-es", "music"]) expect(mediaPacksFor([group]).length).toBeGreaterThan(0);
+  });
+
+  it("asks only for the content repo's releases, the one place the Windows and Android shells download from", () => {
+    // `RELEASES` in src-tauri/src/media_packs.rs and MediaPacksPlugin.java: change them with the manifest's repo.
+    for (const pack of mediaPacksFor(["card-art", "card-art-es", "music"])) {
+      expect(pack.url.startsWith("https://github.com/quincarter/marvel-champions-content/releases/download/")).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe("installed media", () => {
+  const media = installedMedia(
+    {
+      installed: [
+        {
+          name: "cards",
+          sha256: "a",
+          dir: "assets/card-art/bundles/cards",
+          bytes: 1,
+          files: ["01001a.png", "01002.png"],
+        },
+        {
+          name: "cards-es",
+          sha256: "b",
+          dir: "assets/card-art-locales/es/",
+          bytes: 1,
+          files: ["bundles/cards/01001a.png"],
+        },
+        {
+          name: "music-title",
+          sha256: "c",
+          dir: "music/title",
+          bytes: 1,
+          files: ["Main Title.mp3", "cover.png", "Demo.wav"],
+        },
+      ],
+    },
+    "http://mcmedia.localhost/",
+  );
+
+  it("sorts card pictures by language, relative to that language's folder", () => {
+    expect([...media.cardArt.get("en")!]).toEqual(["bundles/cards/01001a.png", "bundles/cards/01002.png"]);
+    expect([...media.cardArt.get("es")!]).toEqual(["bundles/cards/01001a.png"]);
+  });
+
+  it("serves music by its path under music/, escaped, and only the track types the catalog takes", () => {
+    expect(media.music).toEqual({
+      "music/title/Main Title.mp3": "http://mcmedia.localhost/music/title/Main%20Title.mp3",
+    });
+  });
+});
+
+describe("a downloaded card picture's URL", () => {
+  const art = {
+    base: "http://mcmedia.localhost/",
+    files: new Map([
+      ["en", new Set(["bundles/cards/01001a.png", "bundles/cards/01002.png"])],
+      ["es", new Set(["bundles/cards/01001a.png"])],
+    ] as const),
+  };
+
+  it("uses the downloaded file when there is one", () => {
+    expect(nativeCardArtUrl(art, "en", "bundles/cards/01002.png", ["en"])).toBe(
+      "http://mcmedia.localhost/assets/card-art/bundles/cards/01002.png",
+    );
+    expect(nativeCardArtUrl(art, "es", "bundles/cards/01001a.png", ["en"])).toBe(
+      "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
+    );
+  });
+
+  it("keeps the bundle's copy of a file not downloaded yet", () => {
+    expect(nativeCardArtUrl(art, "en", "bundles/cards/09999.png", ["en"])).toBeNull();
+    expect(nativeCardArtUrl(null, "en", "bundles/cards/01002.png", ["en"])).toBeNull();
+  });
+
+  it("draws a card the language's packs lack in English", () => {
+    expect(nativeCardArtUrl(art, "es", "bundles/cards/01002.png", ["en"])).toBe(
+      "http://mcmedia.localhost/assets/card-art/bundles/cards/01002.png",
+    );
+    // A Spanish installer that ships no pictures: once Spanish is downloaded, its gaps take the downloaded English.
+    expect(nativeCardArtUrl(art, "es", "bundles/cards/01002.png", ["es"])).toBe(
+      "http://mcmedia.localhost/assets/card-art/bundles/cards/01002.png",
+    );
+  });
+
+  it("keeps a Spanish bundle's own pictures until Spanish is downloaded", () => {
+    const englishOnly = { ...art, files: new Map([["en" as const, new Set(["bundles/cards/01002.png"])]]) };
+    // The bundle's Spanish folder is already resolved to English where Spanish has no scan.
+    expect(nativeCardArtUrl(englishOnly, "es", "bundles/cards/01002.png", ["es"])).toBeNull();
+  });
+});
+
+describe("downloaded music over the bundle's", () => {
+  it("replaces the bundle's copy of a track instead of adding a second", () => {
+    expect(
+      mergeMusicFiles(
+        { "../../../../music/title/a.mp3": "/assets/a-123.mp3", "../../../../music/title/b.mp3": "/assets/b-123.mp3" },
+        { "music/title/a.mp3": "http://mcmedia.localhost/music/title/a.mp3" },
+      ),
+    ).toEqual({
+      "music/title/a.mp3": "http://mcmedia.localhost/music/title/a.mp3",
+      "music/title/b.mp3": "/assets/b-123.mp3",
+    });
+  });
+});
+
+describe("a downloaded card picture's texture key", () => {
+  it("differs from the bundle's, so a picture that downloads later is loaded rather than the cached one", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    const bundled = artFor(card, { kind: "hero" })!;
+    setNativeCardArt({
+      base: "http://mcmedia.localhost/",
+      files: new Map([["en", new Set(["bundles/cards/01001a.png"])]]),
+    });
+    try {
+      const downloaded = artFor(card, { kind: "hero" })!;
+      expect(downloaded.url).toBe("http://mcmedia.localhost/assets/card-art/bundles/cards/01001a.png");
+      expect(downloaded.key).not.toBe(bundled.key);
+    } finally {
+      setNativeCardArt(null);
+    }
+  });
+
+  it("changes when a card drawn from its English download gets its Spanish one", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    const en = new Set(["bundles/cards/01001a.png"]);
+    setInstalledCardLanguages(["en", "es"]);
+    setNativeCardArt({
+      base: "http://mcmedia.localhost/",
+      files: new Map([
+        ["en", en],
+        ["es", new Set<string>()],
+      ]),
+    });
+    setArtLanguage("es");
+    try {
+      const before = artFor(card, { kind: "hero" })!;
+      setNativeCardArt({
+        base: "http://mcmedia.localhost/",
+        files: new Map([
+          ["en", en],
+          ["es", en],
+        ]),
+      });
+      const after = artFor(card, { kind: "hero" })!;
+      expect(before.url).toContain("/assets/card-art/");
+      expect(after.url).toContain("/assets/card-art-locales/es/");
+      expect(after.key).not.toBe(before.key);
+    } finally {
+      setArtLanguage("en");
+      setNativeCardArt(null);
+      setInstalledCardLanguages([]);
+    }
+  });
+});
+
+describe("applying what is installed", () => {
+  it("turns on a saved language once its pictures install, and draws its cards from the download", () => {
+    const card = CARDS_BY_ID.get("01001a");
+    setArtLanguage("es");
+    const state = {
+      root: "/m",
+      running: false,
+      freeBytes: 1e9,
+      metered: false,
+      installed: [
+        {
+          name: "card-art-es",
+          sha256: "aa",
+          dir: "assets/card-art-locales/es",
+          bytes: 1,
+          files: ["bundles/cards/01001a.png"],
+        },
+      ],
+    };
+    try {
+      session.cardLanguagesChanged.mockClear();
+      applyMediaState(state, "http://mcmedia.localhost/");
+      expect(artLanguageNow()).toBe("es");
+      // A new language on the device: the default card language is worked out again.
+      expect(session.cardLanguagesChanged).toHaveBeenCalledTimes(1);
+      applyMediaState(state, "http://mcmedia.localhost/");
+      expect(session.cardLanguagesChanged).toHaveBeenCalledTimes(1);
+      expect(artFor(card, { kind: "hero" })!.url).toBe(
+        "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
+      );
+    } finally {
+      applyMediaState({ ...state, installed: [] }, "http://mcmedia.localhost/");
+      setArtLanguage("en");
+    }
+  });
+});
+
+describe("the search worker's language", () => {
+  it("takes the page's language even when its module knows of no download, and leaves the player's request alone", () => {
+    setInstalledCardLanguages([]);
+    setArtLanguage("en");
+    try {
+      useTextLanguage("es");
+      expect(artLanguageNow()).toBe("es");
+      refreshArtLanguage();
+      expect(artLanguageNow()).toBe("en");
+    } finally {
+      setArtLanguage("en");
+    }
+  });
+});

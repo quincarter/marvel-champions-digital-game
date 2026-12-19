@@ -71,7 +71,7 @@ import { dismissBootLoaderOnFirstScreen } from "./ui/boot-loader.js";
 import { installDesktopType, setDesktopType } from "./ui/desktop-type.js";
 import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
-import { applyViewportFit } from "./platform/platform.js";
+import { applyViewportFit, detectPlatform } from "./platform/platform.js";
 import { installNativeContextMenuBlock } from "./platform/native-context-menu.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
@@ -167,11 +167,25 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 // The Linux app plays its music and effects natively (`audio/native-audio.ts`); the 48 kHz context above is what Phaser
 // falls back to if the shell cannot reach the audio server.
 void startNativeAudio(inTauri, navigator.userAgent);
+// Downloaded music and card pictures, when the installed app has them (#1486).
+// Loaded on demand: the web build never needs it, nor the media list it carries.
+const nativeMedia =
+  detectPlatform() === "web"
+    ? null
+    : import("./platform/native-media.js")
+        .then((media) => media.startNativeMedia())
+        .catch((error: unknown) => console.warn("native media", error));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
   reloadIsSafe(game.scene.getScenes(true).map((scene) => scene.sys.settings.key)),
 );
+
+// What the installed app downloaded is applied before the first screen draws (#1486): a player who chose Spanish sees
+// Spanish words and cards from the start, not English and then a switch. The shell answers in a few milliseconds; a
+// slow one does not hold the boot past `NATIVE_MEDIA_WAIT_MS`, and the media applies when it answers.
+const NATIVE_MEDIA_WAIT_MS = 1000;
+if (nativeMedia) await Promise.race([nativeMedia, new Promise((done) => setTimeout(done, NATIVE_MEDIA_WAIT_MS))]);
 
 // The shell draws the box the canvas goes in (`router/mc-app.ts`): Phaser looks it up by id as it boots.
 await document.querySelector("mc-app")?.updateComplete;
@@ -355,7 +369,12 @@ installIosLaunchRefit(game, (check) => {
 // Deck or Bazzite starts in Fullscreen until the player picks a window mode of their own.
 setRenderSizeHandler((size) => applyRenderSize(game, size));
 void desktopLaunchSettings(settings, storedSettingsOverrides().displayMode !== undefined).then((launch) => {
-  if (launch !== settings) appSession().settings = launch;
+  // Only the window fields: the rest is read now, not from launch, since a download may have moved a default meanwhile
+  // (the card language), and writing the old value back would save it as the player's own choice.
+  if (launch !== settings) {
+    const now = appSession().settings;
+    appSession().settings = { ...now, displayMode: launch.displayMode, resolution: launch.resolution };
+  }
   applyDesktopWindowOnLaunch(launch);
 });
 watchStartup(game);

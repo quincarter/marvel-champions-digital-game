@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. The downloaded media (files/media, MediaPacksPlugin.java, #1486) stays out of Auto Backup:
+     it passes the 25 MB limit, past which Android backs up nothing at all, saves included. A restored phone downloads
+     the media again. -->
+<full-backup-content>
+    <exclude domain="file" path="media/" />
+</full-backup-content>
