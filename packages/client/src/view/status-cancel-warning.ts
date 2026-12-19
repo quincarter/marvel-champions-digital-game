@@ -71,8 +71,8 @@ export function statusCancelWarningOf(
 
 /**
  * A trigger window's answer: the first ability picked that a status card cancels. Only `chooseTriggers` is the
- * player's own pick (an `orderTriggers` answer only orders what resolves anyway). A response or interrupt event
- * offered from the hand is played by the pick, so it reads as a play.
+ * player's own pick (an `orderTriggers` answer only orders what resolves anyway). A response or interrupt event is
+ * played by the pick, so it reads as a play.
  */
 function triggerWarningOf(
   state: GameState,
@@ -86,14 +86,14 @@ function triggerWarningOf(
     if (ref?.kind !== "ability") continue;
     const card = cardOf(state, ref.instanceId);
     if (!card) continue;
-    const inHand = getPlayer(state, choice.playerId)?.hand.includes(ref.instanceId) ?? false;
+    // An event's ability only resolves by playing it (RRG 1.8 "Event", p. 18), from the hand or as if it were.
     const warning = warningOf(
       state,
       deps,
       choice.playerId,
       ref.instanceId,
       [ref.abilityId as string],
-      card.type === "event" && inHand,
+      card.type === "event",
     );
     if (warning) return warning;
   }
