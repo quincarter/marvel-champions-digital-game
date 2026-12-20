@@ -14,8 +14,8 @@ test("a player searches Live now, hides a room and shows it again", async ({ bro
   const server = await hosted(new URL(baseURL!).origin, PASSWORD);
   const page = await player(browser, baseURL!, "Mara");
   try {
-    await server.listRoom("Jonas");
-    await server.listRoom("Priya");
+    await server.listRoom("Jonas", { scenario: { id: "rhino", name: "Rhino" }, difficulty: "expert", lang: "es" });
+    await server.listRoom("Priya", { scenario: { id: "rhino", name: "Rhino" }, difficulty: "standard", lang: "en" });
     await useServer(page, server.address, PASSWORD);
     const live = page.locator("mc-online-live").last();
     await expect(live).toContainText("Jonas", { timeout: 30_000 });
@@ -27,6 +27,15 @@ test("a player searches Live now, hides a room and shows it again", async ({ bro
     await expect(live).toContainText("Priya");
     await live.locator('[data-stop="live-search"] input').fill("");
     await expect(live).toContainText("Jonas");
+
+    // The difficulty filter keeps only Jonas's Expert room, and Any brings Priya back.
+    await live.locator('[data-stop="live-filters"]').click();
+    await live.locator('[data-stop="live-filter:difficulty:expert"]').click();
+    await expect(live).toContainText("Jonas");
+    await expect(live).not.toContainText("Priya");
+    await live.locator('[data-stop="live-filter:difficulty:any"]').click();
+    await expect(live).toContainText("Priya");
+    await live.locator('[data-stop="live-filters"]').click();
 
     // Hide Priya's room from its row's menu.
     const priyaRow = live.locator(".entry", { hasText: "Priya" });

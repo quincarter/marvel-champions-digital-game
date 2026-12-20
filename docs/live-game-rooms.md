@@ -279,6 +279,32 @@ exactly as watching did):
   10 seconds is closed. The cost notes are in `packages/sync-worker/wrangler.jsonc`.
 - The room's limits and kill switch are the ones #878 set up.
 
+### Live now: the public room list (issue #1598)
+
+A host can list a room (`settings.listed`); the directory behind `GET /rooms/live` holds one entry per listed room
+(`LiveRoomEntry`, `room-protocol.ts`). Besides the code, host, scenario, seats and `started`, an entry carries:
+
+- `kind`: the room's mode when it is not Standard (Epic, Competitive).
+- `campaign`: `true` when the room plays a campaign run.
+- `difficulty`: the difficulty of the host's table plan, once it has one.
+- `lang`: the host's game language, from `hello.lang` (a lowercase two or three letter code; the field is optional and
+  kept with the participant, never in the roster).
+- `build`: the build the room seats; a player on another build can only watch.
+- `hostId`: who listed the room, on a server with `list-pass`. It is the account's id for listing, the same for every
+  room that account lists. Players hide a host by it. Rooms on other servers carry none.
+
+The official server asks for an account to list a room. It says so with the `list-pass` capability in `welcome`. The
+client then gets a pass from `POST /sync/<space>/list-pass` and sends it as `listPass` in the `lobby-set` that turns
+`listed` on. The route answers only for an account; a recovery code is not enough. It makes a pass for the fixed
+`LISTING_SERVER_ID`, which the generic `POST /sync/<space>/server-pass` refuses, so a self-hosted server that claims that
+id gets no listing pass from a player. A pass works once per room and only for a moment. A `lobby-set` that turns `listed`
+on without a good pass, or with one the room has used, is refused `list-needs-account` and nothing changes. The pass is
+only checked when `listed` goes from off to on, and the client drops `listPass` from any other change.
+
+A host change (a hand-over or a succession) unlists the room, as does turning `listed` off. The new host lists it again
+with their own pass. LAN and self-hosted rooms do not ask for a pass: they have no `list-pass` capability and list
+without an account, with no `hostId`.
+
 ### A server with a password (issue #1457)
 
 Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the official server has none.

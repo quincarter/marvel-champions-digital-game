@@ -33,8 +33,7 @@ export interface Hosted {
   restartEmpty(): Promise<void>;
   /** Takes it off the network, until `restart`. */
   down(): Promise<void>;
-  /** A room on its Live now list, hosted by `name`; it stays until the server stops. */
-  /** Lists a room hosted by `name`; `more` gives it a scenario, a difficulty and a language (#1598). */
+  /** A room on its Live now list, hosted by `name` (`more`: a scenario, difficulty and language, #1598); it stays until the server stops. */
   listRoom(name: string, more?: ListedRoomMore): Promise<void>;
   stop(): Promise<void>;
 }
