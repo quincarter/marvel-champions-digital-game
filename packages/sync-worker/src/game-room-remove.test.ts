@@ -1,5 +1,6 @@
 /** The host puts a participant out of a room and keeps them out (#1598, docs/live-game-rooms.md "Removing someone"). */
 import { describe, expect, it } from "vitest";
+import { clientKey } from "./client-key.js";
 import { GameRoomLogic, LOBBY_ROOM_CAPS, sha256Hex, type RoomSocket } from "./game-room.js";
 import {
   MAX_BLOCKED_PEOPLE,
@@ -236,6 +237,39 @@ describe("removing someone", () => {
     expect((await t.rejoin("Hosty away", { token: TOKEN, address: "8.8.8.8" })).welcomed).toBe(true);
   });
 
+  it("spares a player already seated behind a blocked address, but still turns away new joiners there", async () => {
+    const t = await table();
+    const bea = await t.join("Bea", { seatKey: BEA_KEY, address: "1.2.3.4" });
+    await t.assign("s2", bea);
+    const beaToken = bea.last("seat-token")!.token;
+    const ann = await t.join("Ann", { address: "1.2.3.4" });
+    await t.remove(t.host, ann, true);
+    expect(bea.closed).toBe(false);
+    expect(t.host.last("blocked")).toMatchObject({ count: 1 });
+
+    // Bea drops and comes back with her seat token, then with her seat key alone: her seat is still hers.
+    await t.at.room.close(bea);
+    const byToken = await t.rejoin("Bea", { seatTokens: [beaToken], address: "1.2.3.4" });
+    expect(byToken.welcomed).toBe(true);
+    expect(t.holder("s2")).toBe(byToken.socket.id);
+    await t.at.room.close(byToken.socket);
+    const byKey = await t.rejoin("Bea", { seatKey: BEA_KEY, address: "1.2.3.4" });
+    expect(byKey.welcomed).toBe(true);
+    // A new joiner behind that address, with no seat of theirs, is still turned away; so is the person put out.
+    expect((await t.rejoin("Cy", { address: "1.2.3.4" })).kept).toBe(true);
+    expect((await t.rejoin("Cy", { seatKey: "c".repeat(43), address: "1.2.3.4" })).kept).toBe(true);
+    expect((await t.rejoin("Ann", { address: "1.2.3.4" })).kept).toBe(true);
+  });
+
+  it("does not spare a seat key or device key the host kept out, whatever address they come from", async () => {
+    const t = await table();
+    const ann = await t.join("Ann", { seatKey: ANN_KEY, deviceKey: "d".repeat(22), address: "1.2.3.4" });
+    await t.assign("s2", ann);
+    await t.remove(t.host, ann, true);
+    expect((await t.rejoin("Ann", { seatKey: ANN_KEY, address: "5.6.7.8" })).kept).toBe(true);
+    expect((await t.rejoin("Ann", { deviceKey: "d".repeat(22), address: "5.6.7.8" })).kept).toBe(true);
+  });
+
   describe("by the device key (a guest with no sync identity, no pass, and the host's own address)", () => {
     const DEVICE = "d".repeat(22);
     const OTHER_DEVICE = "e".repeat(22);
@@ -345,6 +379,13 @@ describe("removing someone", () => {
     const stored = JSON.stringify(t.storage.map.get("blocked"));
     expect(stored).not.toContain(ANN_KEY);
     expect(stored).not.toContain("1.2.3.4");
+    // Not even the bare hash of the address: it is salted with the room's own random salt, kept in its own row.
+    expect(stored).not.toContain(await sha256Hex("ip:1.2.3.4"));
+    expect(stored).not.toContain(await sha256Hex("ip:" + clientKey("1.2.3.4")));
+    const salt = t.storage.map.get("blockSalt") as string;
+    expect(salt).toMatch(/^[0-9a-f]{32}$/);
+    const block = (t.storage.map.get("blocked") as { ip?: string }[])[0]!;
+    expect(block.ip).toBe(await sha256Hex(`ip:${salt}:${clientKey("1.2.3.4")}`));
 
     const woken = new GameRoomLogic(t.storage, t.limits, () => t.clock.now);
     const send = (s: RoomSocket, m: object) => woken.message(s, JSON.stringify({ v: 1, ch: "room", ...m }));
@@ -393,8 +434,8 @@ describe("removing someone", () => {
     await t.assign("s2", ann);
     const before = t.storage.rowsWritten;
     await t.remove(t.host, ann, true);
-    // The lobby row and the blocked row: two rows, one put.
-    expect(t.storage.rowsWritten - before).toBe(2);
+    // The lobby row, the blocked row and the room's first salt: three rows, one put.
+    expect(t.storage.rowsWritten - before).toBe(3);
     expect(
       (t.storage.map.get("lobby") as { seats: { id: string; holder?: string }[] }).seats.find((s) => s.id === "s2")!
         .holder,

@@ -1682,7 +1682,8 @@ export type ClientMessage =
    * `closed { reason: "removed" }` and is closed, they leave the roster, the seats they held open (their seat tokens, seat key
    * and claim codes stop opening them; in a running game the seat is vacant for the host to take over or give on, as when its
    * player leaves), and a table they hosted has no host. With `block`, the room also refuses a later `hello` from them (by their
-   * seat key, their server pass, or their network address where the room knows it) with `closed { reason: "removed" }` and
+   * device key, seat key, server pass, or their network address where the room knows it; an address-only match spares
+   * someone already seated who comes back with their seat token or key) with `closed { reason: "removed" }` and
    * closes that socket; the room keeps the last `MAX_BLOCKED_PEOPLE` and tells the host the count (`blocked`). Rate limited with
    * the other lobby messages.
    */

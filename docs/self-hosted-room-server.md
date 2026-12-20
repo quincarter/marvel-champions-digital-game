@@ -326,11 +326,12 @@ server's own machine, as the files above do.
 - **Close** the room. Each player keeps the game as a single-player save.
 
 **The host can remove people too** (`remove` capability, issue #1598), and keep them out of that one room: the room stores a
-hash of their seat key, of their server pass's player (when the server asked for a code or an account) and of their address (as
-the limits count it), and refuses a later `hello` that matches any of them. The host's own address is never kept, and the host's token
-always opens the room. This is the host's block, one room, up to 50 people; the panel's block above is yours and covers the
-whole server. The room server tells each socket's address and pass to the room, so both keys work here (the official server's rooms
-know only the address).
+hash of their device key (every client sends one), of their seat key when they sent one (a self-hosted room's guests send none, so
+this is usually absent), of their server pass's player (when the server asked for a code or an account) and of their address (as the
+limits count it, salted with a random salt the room keeps), and refuses a later `hello` that matches any of them. A match on the
+address alone spares someone already seated who comes back with their seat token. The host's own address and device key are never kept,
+and the host's token always opens the room. This is the host's block, one room, up to 50 people; the panel's block above is yours and
+covers the whole server. The room server tells each socket's address and pass to the room, so all of these keys work here.
 
 - **Name** the room, for a table of friends or a group ("Friday night"). The name shows in the panel, in the lobby's
   header and in Live now. Clearing the field takes it away.

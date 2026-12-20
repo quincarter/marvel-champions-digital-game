@@ -330,7 +330,11 @@ lists it in `welcome`; a client shows the controls only for a room that does).
   counts it. The refusal is the same `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key
   or claim code is looked at. The host's own tokens (the room's or a table's) are never refused, and the host's own address and
   device key are never stored. The same person's other connections (same seat key, device key or pass) are removed with them. A
-  block by address also keeps out anyone behind the same address.
+  block by address also keeps out new joiners behind the same address, but spares people already seated: an address-only
+  match (no seat key, device key or pass of theirs) does not turn away a `hello` whose seat token or seat key opens a seat that
+  person holds now, so a player at the same network keeps their game. The address and pass hashes carry a per-room random salt
+  (the `blockSalt` row, made with the room's first block and kept when the list is cleared), so a stored hash means nothing
+  outside this room.
 - **`hello.deviceKey`** (optional, `DEVICE_KEY_PATTERN`: 22 base64url characters): every client sends one, sync identity or not,
   because a guest with no sync identity sends no `seatKey`, holds no pass, and on a LAN, in a household or in a test shares the
   host's address, so nothing else could keep them out. The device holds one random 32-byte secret (`platform/device-room-secret.ts`,

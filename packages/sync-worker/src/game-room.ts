@@ -209,6 +209,13 @@ const LISTING_KEY = "listing";
 const BLOCKED_KEY = "blocked";
 
 /**
+ * The storage row of the room's random salt for the address and pass hashes in the blocked row, so a stored hash cannot be
+ * brute-forced against the (small) address space once and reused across rooms. Made with the room's first block; it stays
+ * when the block list is cleared, so a woken room reads the same salt.
+ */
+const BLOCK_SALT_KEY = "blockSalt";
+
+/**
  * What identifies one person the host kept out. Only hashes: `ident` is the SHA-256 of their `hello.seatKey` (the seat's own
  * key hash), `device` the SHA-256 of their `hello.deviceKey` (every client sends one, so a guest with no sync identity on the
  * host's own address is still known), `player` the hash of their server pass's player id, `ip` the hash of their address as
@@ -1134,6 +1141,8 @@ export class GameRoomLogic {
   /** The people the host kept out (the `blocked` row); undefined until loaded, so a woken room reads it on its first hello. */
   private blocked: BlockedPerson[] | undefined;
   private blockedLoad: Promise<BlockedPerson[]> | null = null;
+  /** The salt of the blocked row's address and pass hashes (`BLOCK_SALT_KEY`); undefined until the room's first block. */
+  private blockSalt: string | undefined;
   /** A removal was sent since the entry was last published (or the room is known not to be listed). */
   private absentSent = false;
   private flushing = false;
@@ -2806,6 +2815,13 @@ export class GameRoomLogic {
       ...(organizer ? { organizer: true as const } : {}),
     };
     this.setParticipantState(next);
+    // A newly promoted organizer (a claim, a hand-over back, a mode switch) is told how many the room keeps out, as one
+    // who joined as the organizer is. The count is read from storage if the room woke since, so this is not awaited.
+    if (organizer && !p.organizer && this.meta?.code !== undefined) {
+      void this.loadBlocked()
+        .then(() => this.sendBlockedCount(this.sockets.get(id)))
+        .catch(() => undefined);
+    }
     // The one who may ask a ready check changed (a hand-over, a claim, the organizer role moving): it is over (#1490).
     // Every host role moves through here. The host's own mode switch keeps it (the same person asks before and after).
     if (!keepReadyCheck && mayAskReady(p, this.epic()) !== mayAskReady(next, this.epic()))
@@ -2950,38 +2966,54 @@ export class GameRoomLogic {
   /** The blocked row, read once: a load in flight is shared, and a value set meanwhile is never overwritten. */
   private loadBlocked(): Promise<BlockedPerson[]> {
     if (this.blocked !== undefined) return Promise.resolve(this.blocked);
-    this.blockedLoad ??= this.storage
-      .get<BlockedPerson[]>(BLOCKED_KEY)
-      .then((stored) => (this.blocked ??= Array.isArray(stored) ? stored : []));
+    this.blockedLoad ??= Promise.all([
+      this.storage.get<BlockedPerson[]>(BLOCKED_KEY),
+      this.storage.get<string>(BLOCK_SALT_KEY),
+    ]).then(([stored, salt]) => {
+      this.blockSalt ??= typeof salt === "string" ? salt : undefined;
+      return (this.blocked ??= Array.isArray(stored) ? stored : []);
+    });
     return this.blockedLoad;
   }
 
-  /** What identifies this socket's person to a block: hashes of their key, their pass's player and their address. */
+  /**
+   * What identifies this socket's person to a block: hashes of their key, their pass's player and their address. The
+   * address and pass are hashed with the room's own random salt, so a stored hash tells nothing outside this room.
+   */
   private async blockedPersonOf(
     socket: RoomSocket | undefined,
     seatIdent: string | undefined,
-    deviceIdent?: string,
+    deviceIdent: string | undefined,
+    salt: string,
   ): Promise<BlockedPerson> {
     const address = socket?.address;
     const player = socket?.player;
     return {
       ...(seatIdent !== undefined ? { ident: seatIdent } : {}),
       ...(deviceIdent !== undefined ? { device: deviceIdent } : {}),
-      ...(player ? { player: await sha256Hex(`player:${player}`) } : {}),
-      ...(address ? { ip: await sha256Hex(`ip:${clientKey(address)}`) } : {}),
+      ...(player ? { player: await sha256Hex(`player:${salt}:${player}`) } : {}),
+      ...(address ? { ip: await sha256Hex(`ip:${salt}:${clientKey(address)}`) } : {}),
     };
   }
 
-  /** Whether the host put this hello's person out and kept them out: any one of their key, pass or address matches. */
+  /**
+   * Whether the host put this hello's person out and kept them out: any one of their key, pass or address matches. A match
+   * on the address alone (no key, device key or pass of theirs) is a courtesy to the host, not proof of who is knocking: it
+   * does not turn away someone presenting a seat token or key that opens a seat they hold now (`holdsSeat`), so a player
+   * behind the same address as the person put out keeps their game. New joiners behind it are still refused.
+   */
   private async keptOut(
     socket: RoomSocket,
     seatIdent: string | undefined,
     deviceIdent: string | undefined,
+    holdsSeat: boolean,
   ): Promise<boolean> {
     const blocked = await this.loadBlocked();
-    if (blocked.length === 0) return false;
-    const person = await this.blockedPersonOf(socket, seatIdent, deviceIdent);
-    return blocked.some((b) => sameBlocked(b, person));
+    if (blocked.length === 0 || this.blockSalt === undefined) return false;
+    const person = await this.blockedPersonOf(socket, seatIdent, deviceIdent, this.blockSalt);
+    const { ip, ...own } = person;
+    if (blocked.some((b) => sameBlocked(b, own))) return true;
+    return !holdsSeat && ip !== undefined && blocked.some((b) => b.ip === ip);
   }
 
   /** Tells the room's host how many people it keeps out. */
@@ -3226,34 +3258,15 @@ export class GameRoomLogic {
     }
     const socket = this.sockets.get(id);
     const found = await this.lobbyLock(async () => {
-      const seats = lobby?.seats.filter((seat) => seat.holder === id) ?? [];
-      const hosted = lobby?.tables?.filter((table) => table.host === id) ?? [];
-      if (person === undefined && seats.length + hosted.length === 0) return false;
-      if (lobby && seats.length + hosted.length > 0) {
-        const before = this.lobbyBefore(lobby);
-        const holders = holdersOf(lobby);
-        for (const seat of seats) await this.freeSeat(seat);
-        for (const table of hosted) {
-          delete table.host;
-          delete table.hostTokenHash;
-        }
-        await this.noteTeams(lobby, holders);
-        if (!(await this.saveLobby(before))) throw new Error("the lobby could not be saved");
-      }
-      // Told before the others see the seat open, so their game still knows it was theirs.
-      if (socket) this.sendSocket(socket, { v: 1, ch: "room", kind: "closed", reason: "removed" });
-      this.sockets.delete(id);
-      if (lobby) this.broadcastLobby(lobby);
+      const held = lobby?.seats.some((seat) => seat.holder === id) || lobby?.tables?.some((table) => table.host === id);
+      if (person === undefined && !held) return false;
+      const dropped = await this.dropFromRoom(lobby, new Set([id]), undefined, true);
+      if (dropped === "not-saved") throw new Error("the lobby could not be saved");
       return true;
     });
     if (!found) return null;
     if (socket) {
-      await this.close(socket);
-      try {
-        socket.close(1000, "removed");
-      } catch {
-        // Already gone.
-      }
+      await this.closeRemoved([socket]);
     } else {
       this.broadcastRoster();
       this.scheduleListing();
@@ -3362,15 +3375,18 @@ export class GameRoomLogic {
         }
       }
       const ids = new Set(people.map((p) => p.id));
-      let next: BlockedPerson[] | undefined;
+      let block: { next: BlockedPerson[]; salt: string } | undefined;
       if (message.block) {
-        const hostIp = (await this.blockedPersonOf(socket, undefined)).ip;
+        await this.loadBlocked();
+        const salt = this.blockSalt ?? toHex(crypto.getRandomValues(new Uint8Array(16)));
+        const hostIp = (await this.blockedPersonOf(socket, undefined, undefined, salt)).ip;
         const entries: BlockedPerson[] = [];
         for (const p of people) {
           const { ip, device, ...kept } = await this.blockedPersonOf(
             this.sockets.get(p.id),
             p.seatIdent,
             p.deviceIdent,
+            salt,
           );
           // The host's own address and device key are never kept out (the host may share a network, or a browser, with the
           // person they put out).
@@ -3385,49 +3401,78 @@ export class GameRoomLogic {
           else if (Object.keys(entry).length > 0) entries.push(entry);
         }
         const blocked = await this.loadBlocked();
-        next = [...blocked.filter((b) => !entries.some((e) => sameBlocked(b, e))), ...entries].slice(
-          -MAX_BLOCKED_PEOPLE,
-        );
+        block = {
+          next: [...blocked.filter((b) => !entries.some((e) => sameBlocked(b, e))), ...entries].slice(
+            -MAX_BLOCKED_PEOPLE,
+          ),
+          salt,
+        };
       }
-      const seats = lobby.seats.filter((seat) => seat.holder !== undefined && ids.has(seat.holder));
-      const hosted = lobby.tables?.filter((table) => table.host !== undefined && ids.has(table.host)) ?? [];
-      const changesLobby = seats.length + hosted.length > 0;
-      if (changesLobby) {
-        const before = this.lobbyBefore(lobby);
-        const holders = holdersOf(lobby);
-        for (const seat of seats) await this.freeSeat(seat);
-        for (const table of hosted) {
-          delete table.host;
-          delete table.hostTokenHash;
-        }
-        await this.noteTeams(lobby, holders);
-        if (!(await this.saveLobby(before, true, next ? { [BLOCKED_KEY]: next } : undefined))) {
-          this.refuse(socket, "not-saved");
-          return [];
-        }
-      } else if (next) {
-        try {
-          await this.storage.put(BLOCKED_KEY, next);
-        } catch {
-          this.refuse(socket, "not-saved");
-          return [];
-        }
+      const closing = await this.dropFromRoom(lobby, ids, block);
+      if (closing === "not-saved") {
+        this.refuse(socket, "not-saved");
+        return [];
       }
-      if (next) this.blocked = next;
-      // Told before the others see the seats open, so their game still knows they were theirs.
-      const closing: RoomSocket[] = [];
-      for (const p of people) {
-        const theirs = this.sockets.get(p.id);
-        if (!theirs) continue;
-        this.sendSocket(theirs, { v: 1, ch: "room", kind: "closed", reason: "removed" });
-        this.sockets.delete(p.id);
-        closing.push(theirs);
-      }
-      if (changesLobby) this.broadcastLobby(lobby);
-      if (next) this.sendBlockedCount(socket);
+      if (block) this.sendBlockedCount(socket);
       return closing;
     });
-    for (const theirs of out) {
+    await this.closeRemoved(out);
+  }
+
+  /**
+   * The one way a person leaves a room by force (the organizer's Remove, a server admin's removal), always inside the
+   * lobby lock: their seats open (seat token, key and claim codes go with them), a table they hosted loses its host, and
+   * with `block` the blocked row and its salt land in the same put as the lobby. "not-saved" when that put fails (the lobby
+   * is back as it was). Each is told "removed" before the others see the seat open, so their game still knows it was
+   * theirs; the sockets are returned to close after the turn (closing one takes a lobby turn of its own, `closeRemoved`).
+   * A started game changes nothing here: a seat that opens in a running game is the host's to take over or give on.
+   * `alwaysBroadcast` sends the lobby even when nothing in it changed.
+   */
+  private async dropFromRoom(
+    lobby: LobbyRow | null,
+    ids: ReadonlySet<string>,
+    block: { next: BlockedPerson[]; salt: string } | undefined,
+    alwaysBroadcast = false,
+  ): Promise<RoomSocket[] | "not-saved"> {
+    const seats = lobby?.seats.filter((seat) => seat.holder !== undefined && ids.has(seat.holder)) ?? [];
+    const hosted = lobby?.tables?.filter((table) => table.host !== undefined && ids.has(table.host)) ?? [];
+    const changesLobby = seats.length + hosted.length > 0;
+    const rows = block ? { [BLOCKED_KEY]: block.next, [BLOCK_SALT_KEY]: block.salt } : undefined;
+    if (lobby && changesLobby) {
+      const before = this.lobbyBefore(lobby);
+      const holders = holdersOf(lobby);
+      for (const seat of seats) await this.freeSeat(seat);
+      for (const table of hosted) {
+        delete table.host;
+        delete table.hostTokenHash;
+      }
+      await this.noteTeams(lobby, holders);
+      if (!(await this.saveLobby(before, true, rows))) return "not-saved";
+    } else if (rows) {
+      try {
+        await this.storage.put(rows);
+      } catch {
+        return "not-saved";
+      }
+    }
+    if (block) {
+      this.blocked = block.next;
+      this.blockSalt = block.salt;
+    }
+    const closing: RoomSocket[] = [];
+    for (const id of ids) {
+      const theirs = this.sockets.get(id);
+      if (!theirs) continue;
+      this.sendSocket(theirs, { v: 1, ch: "room", kind: "closed", reason: "removed" });
+      this.sockets.delete(id);
+      closing.push(theirs);
+    }
+    if (lobby && (changesLobby || alwaysBroadcast)) this.broadcastLobby(lobby);
+    return closing;
+  }
+
+  private async closeRemoved(sockets: readonly RoomSocket[]): Promise<void> {
+    for (const theirs of sockets) {
       await this.close(theirs);
       try {
         theirs.close(1000, "removed");
@@ -4493,7 +4538,12 @@ export class GameRoomLogic {
     }
     // Someone the host put out and kept out is turned away before anything else, whatever token, key or code they bring
     // (the host's own tokens are exempt, so a block on a shared address never locks the host out). Told as the removal was.
-    if (lobbyRoom && !isRoomToken && tokenTable === undefined && (await this.keptOut(socket, seatIdent, deviceIdent))) {
+    if (
+      lobbyRoom &&
+      !isRoomToken &&
+      tokenTable === undefined &&
+      (await this.keptOut(socket, seatIdent, deviceIdent, this.holdsSeat(lobby, seatHashes, seatIdent)))
+    ) {
       this.sendSocket(socket, { v: 1, ch: "room", kind: "closed", reason: "removed" });
       socket.close(1008, "removed");
       return;
@@ -7933,6 +7983,7 @@ export class GameRoomLogic {
       this.listPassesLoad = null;
       this.blocked = undefined;
       this.blockedLoad = null;
+      this.blockSalt = undefined;
       this.ready = null;
       this.readyLoad = Promise.resolve();
       if (this.readyTimer !== null) clearTimeout(this.readyTimer);
