@@ -180,6 +180,16 @@ test("Trophy Room: the back button holds the B glyph inside it, text to the righ
   await shot(page, "trophy-back-pad-1280");
 });
 
+/** Focus stops in the modular sets section that are controls, not set tiles with a picture to zoom. */
+const NOT_A_SET_TILE = new Set([
+  "modular:random",
+  "modular:random-draw",
+  "modular:random-thematic",
+  "modular:combo-save",
+  "modular:combo-load",
+  "modular:villain-cards",
+]);
+
 test("Set the table: glyphs on Back and Deal it out, Y opens a set's cards, hold Y zooms its picture", async ({
   page,
 }) => {
@@ -193,7 +203,7 @@ test("Set the table: glyphs on Back and Deal it out, Y opens a set's cards, hold
   for (let i = 0; i < 60 && tile === null; i += 1) {
     await press(page, DOWN);
     const focus = await focusOf(page, "Setup");
-    if (focus?.startsWith("modular:") && focus !== "modular:random") tile = focus;
+    if (focus?.startsWith("modular:") && !NOT_A_SET_TILE.has(focus)) tile = focus;
   }
   expect(tile).not.toBeNull();
   const shown = (): Promise<string | null> =>
