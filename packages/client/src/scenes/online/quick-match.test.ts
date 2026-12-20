@@ -166,6 +166,17 @@ describe("seatInRoom", () => {
     expect(deps.requestSeat).toHaveBeenCalledTimes(2);
   });
 
+  it("fails the room at once when every open seat has been asked and refused", async () => {
+    const { deps, send } = session();
+    const attempt = seatInRoom("ABC234", null, deps);
+    send(state({}));
+    send(state({ refusal: { reason: "seat-taken", seat: "s1", seq: 1 } }));
+    expect(deps.leave).not.toHaveBeenCalled();
+    send(state({ refusal: { reason: "seat-taken", seat: "s2", seq: 2 } }));
+    expect(await attempt.done).toBe("failed");
+    expect(deps.leave).toHaveBeenCalledOnce();
+  });
+
   it("moves on when the next seat's holder took the first", () => {
     const { deps, send } = session();
     seatInRoom("ABC234", null, deps);

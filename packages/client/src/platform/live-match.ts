@@ -13,7 +13,9 @@ import {
   liveRoomKindOf,
   type LiveMatchAsk,
 } from "@mc/sync-worker/room-directory-protocol";
-import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { CODE_ALPHABET } from "@mc/sync-worker/protocol";
+import { LOBBY_CODE_LENGTH, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import { SERVER_PLAYER_PATTERN } from "@mc/sync-worker/server-pass-protocol";
 import { cutOffFrom } from "../live/own-network.js";
 import { deviceRoomAccess, roomServerFetch } from "../live/room-access.js";
 import { isLiveHidden, serverKeyOf, type LiveHidden } from "./live-hidden.js";
@@ -67,22 +69,27 @@ export const matchDeps = (hidden: MatchDeps["hidden"]): MatchDeps => ({
 
 /**
  * What the server may leave out for this player: the codes of the rooms they hid on that server and, on the official
- * server only (a self-hosted directory's host ids are its own say-so), the hosts they hid, newest first, at most
- * `LIVE_MATCH_SKIP_MAX` each. The client-side filter below stays as a backstop.
+ * server only (a self-hosted directory's host ids are its own say-so), the hosts they hid (newest first), at most
+ * `LIVE_MATCH_SKIP_MAX` each. Only entries shaped as the server accepts are sent (a stored key can be anything, and a
+ * malformed one would fail the whole ask). The client-side filter below stays as a backstop.
  */
+const validCode = (code: string): boolean =>
+  code.length === LOBBY_CODE_LENGTH && [...code].every((ch) => CODE_ALPHABET.includes(ch));
+
 function skipsFor(server: LiveServer | undefined, hidden: LiveHidden): Pick<LiveMatchAsk, "skipCodes" | "skipHosts"> {
   const key = serverKeyOf(server, hidden.serverHost);
   const prefix = `${key}:`;
   const skipCodes = [...hidden.rooms]
     .filter((place) => place.startsWith(prefix))
     .map((place) => place.slice(prefix.length))
-    .reverse()
+    .filter(validCode)
     .slice(0, LIVE_MATCH_SKIP_MAX);
   const skipHosts =
     key === "official"
       ? [...hidden.hosts.values()]
           .sort((a, b) => b.at - a.at)
           .map((host) => host.hostId)
+          .filter((hostId) => SERVER_PLAYER_PATTERN.test(hostId))
           .slice(0, LIVE_MATCH_SKIP_MAX)
       : [];
   return { ...(skipCodes.length ? { skipCodes } : {}), ...(skipHosts.length ? { skipHosts } : {}) };

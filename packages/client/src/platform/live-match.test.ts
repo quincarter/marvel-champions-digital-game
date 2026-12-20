@@ -12,6 +12,11 @@ const ask: LiveMatchAsk = {
   build: { appVersion: "1.0", contentVersion: "c1" },
 };
 
+const OLD = "o".repeat(20);
+const NEW = "n".repeat(20);
+/** A valid lobby code per index: "AA" + four letters from the code alphabet. */
+const codeOf = (i: number): string => `AA${"ABCDEFGHJK"[Math.floor(i / 10)]}${"ABCDEFGHJK"[i % 10]}22`;
+
 const entry = (code: string, over: Partial<LiveRoomEntry> = {}): LiveRoomEntry => ({
   code,
   host: "Ann",
@@ -79,13 +84,16 @@ describe("matchCandidates", () => {
   it("asks each server to leave out the rooms and hosts the player hid there, capped", async () => {
     const hidden: LiveHidden = {
       rooms: new Set([
-        ...Array.from({ length: 60 }, (_, i) => `official:R${i}`),
-        "home.test:HOME12",
+        ...Array.from({ length: 60 }, (_, i) => `official:${codeOf(i)}`),
+        "home.test:HJKM22",
+        "official:short",
         "official:OFFIC1",
+        "official:LOWERC",
       ]),
       hosts: new Map([
-        ["old", { hostId: "old", name: "A", at: 1 }],
-        ["new", { hostId: "new", name: "B", at: 2 }],
+        [OLD, { hostId: OLD, name: "A", at: 1 }],
+        [NEW, { hostId: NEW, name: "B", at: 2 }],
+        ["bad id", { hostId: "bad id", name: "C", at: 3 }],
       ]),
       serverHost: "home.test",
     };
@@ -103,9 +111,9 @@ describe("matchCandidates", () => {
     };
     await matchCandidates(ask, d);
     expect(asks["https://a.test"]!.skipCodes).toHaveLength(50);
-    expect(asks["https://a.test"]!.skipCodes).toContain("OFFIC1");
-    expect(asks["https://a.test"]!.skipHosts).toEqual(["new", "old"]);
-    expect(asks["https://b.test"]!.skipCodes).toEqual(["HOME12"]);
+    expect(asks["https://a.test"]!.skipCodes!.every((code) => /^[2-9A-HJKMNP-Z]{6}$/.test(code))).toBe(true);
+    expect(asks["https://a.test"]!.skipHosts).toEqual([NEW, OLD]);
+    expect(asks["https://b.test"]!.skipCodes).toEqual(["HJKM22"]);
     expect(asks["https://b.test"]!.skipHosts).toBeUndefined();
   });
 
@@ -114,8 +122,8 @@ describe("matchCandidates", () => {
       ask,
       deps(
         {
-          "https://a.test": [entry("OFFIC1", { seatsTaken: 1, seatsTotal: 4 })],
-          "https://b.test": [entry("HOME12", { seatsTaken: 3, seatsTotal: 4 })],
+          "https://a.test": [entry("ABCDEF", { seatsTaken: 1, seatsTotal: 4 })],
+          "https://b.test": [entry("HJKM22", { seatsTaken: 3, seatsTotal: 4 })],
         },
         NOTHING_HIDDEN,
         () => [
@@ -125,8 +133,8 @@ describe("matchCandidates", () => {
       ),
     );
     expect(rooms.map((r) => [r.code, r.server])).toEqual([
-      ["HOME12", "custom"],
-      ["OFFIC1", "official"],
+      ["HJKM22", "custom"],
+      ["ABCDEF", "official"],
     ]);
   });
 });

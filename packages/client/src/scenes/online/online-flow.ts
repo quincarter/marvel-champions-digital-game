@@ -73,8 +73,6 @@ export class OnlineFlow {
   readonly #d: OnlineFlowDeps;
   readonly #hostGame: HostGameResume;
   readonly #quick: QuickFlow;
-  /** Quick match found nothing and the player said yes to hosting with their picks (#1599): set once that room is opening. */
-  #hostPicks: QuickPicks | null = null;
   #off: (() => void) | null = null;
   #offDeclined: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
@@ -396,13 +394,13 @@ export class OnlineFlow {
     const { store } = this.#d;
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
-      this.#hostPicks = picks;
       store.busy = "host";
       this.#say(null);
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = this.#target = null;
       void hostRoom();
-      this.#watchFor(runId);
+      // The picks belong to this attempt alone: no other path (a LAN host, a rejoin) can pick them up.
+      this.#watchFor(runId, picks);
       store.changed();
     });
   }
@@ -622,7 +620,7 @@ export class OnlineFlow {
   }
 
   /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
-  #watchFor(runId?: string): void {
+  #watchFor(runId?: string, picks: QuickPicks | null = null): void {
     const { store } = this.#d;
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
@@ -640,9 +638,8 @@ export class OnlineFlow {
           rememberRoom(state.code, state.role, Date.now(), state.server);
         this.#stopWaiting();
         if (runId && state.role === "host") void this.#bindRun(runId);
-        else if (this.#hostPicks && state.role === "host") {
-          applyQuickHostPicks(this.#hostPicks);
-          this.#hostPicks = null;
+        else if (picks && state.role === "host") {
+          applyQuickHostPicks(picks);
           this.#goTo(SCENES.roomLobby, { listOnOpen: true } satisfies RoomLobbyData);
         } else this.#goTo(SCENES.roomLobby);
       } else if (state.connection === "ended") {

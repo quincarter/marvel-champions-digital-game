@@ -141,6 +141,9 @@ export function seatInRoom(code: string, server: string | null, deps: SeatDeps, 
       asked.add(next.id);
       waiting = { seat: next.id, refusals: state.refusal?.seq ?? 0 };
       deps.requestSeat(next.id);
+    } else if (!waiting) {
+      // Every open seat has been asked and refused (or taken): nothing is left to wait for.
+      finish("failed");
     }
   });
   // The listener ran once at once: it may have finished already (a stale state), so `off` was not set yet.

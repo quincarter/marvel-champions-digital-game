@@ -11,8 +11,15 @@ const world = vi.hoisted(() => ({
   accounts: true,
   listener: null as null | ((state: unknown) => void),
   hang: false,
+  rooms: [] as unknown[],
 }));
-const spies = vi.hoisted(() => ({ applied: vi.fn(), confirm: vi.fn(), hostRoom: vi.fn() }));
+const spies = vi.hoisted(() => ({
+  applied: vi.fn(),
+  confirm: vi.fn(),
+  hostRoom: vi.fn(),
+  leaveRoom: vi.fn(),
+  rejoinRoom: vi.fn(),
+}));
 
 vi.mock("../../platform/room-server.js", () => ({
   roomServiceUrl: () => world.server,
@@ -22,8 +29,9 @@ vi.mock("../../platform/room-server.js", () => ({
 vi.mock("../../platform/room.js", () => ({
   hostRoom: spies.hostRoom,
   joinRoom: vi.fn(),
-  rejoinRoom: vi.fn(),
-  leaveRoom: vi.fn(),
+  rejoinRoom: spies.rejoinRoom,
+  requestSeat: vi.fn(),
+  leaveRoom: spies.leaveRoom,
   onlineName: () => "Bob",
   onRoomState: (listener: (state: unknown) => void) => {
     world.listener = listener;
@@ -59,7 +67,7 @@ vi.mock("../../session.js", () => ({ appSession: () => ({}) }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
 vi.mock("../../platform/campaign-room.js", () => ({ hostCampaignRun: vi.fn() }));
 vi.mock("../../platform/live-match.js", () => ({
-  matchCandidates: () => (world.hang ? new Promise(() => undefined) : Promise.resolve([])),
+  matchCandidates: () => (world.hang ? new Promise(() => undefined) : Promise.resolve(world.rooms)),
   matchDeps: () => ({}),
 }));
 vi.mock("./online-quick-host.js", () => ({ applyQuickHostPicks: spies.applied }));
@@ -99,6 +107,7 @@ beforeEach(() => {
   world.accounts = true;
   world.listener = null;
   world.hang = false;
+  world.rooms = [];
   vi.clearAllMocks();
 });
 
@@ -110,6 +119,33 @@ describe("OnlineFlow: Quick match (#1599)", () => {
     store.busy = "quick";
     flow.back();
     expect(store.busy).toBeNull();
+  });
+
+  it("Back during a seat try cancels it: the room being tried is left", async () => {
+    world.rooms = [
+      { code: "ABC234", host: "Ann", mode: "strict", seatsTaken: 1, seatsTotal: 2, started: false, updatedAt: 1 },
+    ];
+    const { flow, store } = setup();
+    store.quick = picks;
+    flow.heard({ type: "quick-go" });
+    await vi.waitFor(() => expect(world.listener).not.toBeNull());
+    spies.leaveRoom.mockClear();
+    flow.back();
+    expect(spies.leaveRoom).toHaveBeenCalledWith();
+    expect(store.busy).toBeNull();
+  });
+
+  it("an abandoned host-with-picks leaves its picks behind: a later LAN host or rejoin gets none of them", () => {
+    const { flow, store, host } = setup();
+    flow.host(undefined, picks);
+    flow.back();
+    expect(store.busy).toBeNull();
+    host.leave.mockClear();
+    flow.begin({ rejoin: "ABC234" });
+    world.listener!({ connection: "connected", role: "host", code: "ABC234", server: world.server });
+    expect(spies.applied).not.toHaveBeenCalled();
+    expect(host.leave).toHaveBeenCalledWith(expect.anything());
+    expect(host.leave.mock.calls[0]).toHaveLength(1);
   });
 
   it("ends a search when the visit ends: nothing is left looking, and no offer comes after", async () => {
