@@ -172,6 +172,9 @@ export class RoomModel {
   #tablePlan: TablePlan | null = null;
   #readyCheck: { check: ReadyCheckState; receivedAt: number } | null = null;
   #readyCheckOffered = false;
+  #canRemove = false;
+  #blockedCount = 0;
+  #keepOutUnmatched = 0;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
   #campaignBetween: CampaignBetweenState | null = null;
   /** The newest `campaign-have` per participant id (the room stamps `from`). */
@@ -578,6 +581,9 @@ export class RoomModel {
         this.#listPass = message.caps.includes("list-pass");
         this.#roomPasswords = message.caps.includes("room-password");
         this.#readyCheckOffered = message.caps.includes("ready-check");
+        this.#canRemove = message.caps.includes("remove");
+        // The room tells a host the count again right after `welcome`; a guest is never told.
+        this.#blockedCount = 0;
         this.#hostSlots.clear();
         this.#hostOffer = null;
         this.#tableInfos.clear();
@@ -680,6 +686,10 @@ export class RoomModel {
         return true;
       case "table-plan":
         this.#tablePlan = message.plan;
+        return true;
+      case "blocked":
+        this.#blockedCount = message.count;
+        if (message.unmatched === true) this.#keepOutUnmatched += 1;
         return true;
       case "ready-check":
         this.#readyCheck = message.check ? { check: message.check, receivedAt: this.#now() } : null;
@@ -882,6 +892,9 @@ export class RoomModel {
       villainCursor: this.#villainCursor,
       tablePlan: this.#tablePlan,
       readyCheckOffered: this.#readyCheckOffered,
+      canRemove: this.#canRemove,
+      blockedCount: this.#blockedCount,
+      keepOutUnmatched: this.#keepOutUnmatched,
       readyCheck: this.#readyCheck,
       campaignCopy: this.#campaignCopy,
       campaignBetween: this.#campaignBetween,

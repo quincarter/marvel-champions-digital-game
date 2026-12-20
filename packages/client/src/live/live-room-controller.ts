@@ -45,6 +45,7 @@ import type { EpicLogStore } from "./epic-coordinator.js";
 import { PodLink } from "./pod-link.js";
 import { ServerScopedEpicStore, ServerScopedRoomStore, ServerScopedSeatStore } from "./room-server-scope.js";
 import { lobbyRecordKey, recordFresh, type LiveRoomRecord, type LiveRoomStore } from "./live-room-store.js";
+import { deviceKeyFor } from "./device-key.js";
 import { seatKeyFor } from "./seat-key.js";
 import { RoomSession, type FeedPort, type GameHooks, type RoomSessionDeps } from "./room-session.js";
 import type { SeatTokenStore } from "./room-seat-store.js";
@@ -90,6 +91,8 @@ export interface LiveRoomControllerDeps {
     readonly device?: RoomDevice;
     /** The player's game language, said in every hello (#1598). */
     readonly lang?: string;
+    /** This device's room secret (`live-room-protocol` `init.deviceSecret`): each room's `hello.deviceKey` comes from it (#1598). */
+    readonly deviceSecret?: string;
     readonly seatStore: SeatTokenStore;
     /** Where the organizer keeps the pod coordinator's log, so a reload rebuilds it (Epic Multiplayer). */
     readonly epicStore?: EpicLogStore;
@@ -585,6 +588,12 @@ export class LiveRoomController {
       case "room-ready-check-start":
         this.#session?.readyCheckStart();
         return;
+      case "room-participant-remove":
+        this.#session?.participantRemove(message.participant, message.block);
+        return;
+      case "room-participants-unblock":
+        this.#session?.participantsUnblock();
+        return;
       case "room-ready-check-answer":
         this.#session?.readyCheckAnswer(message.id, message.answer);
         return;
@@ -748,12 +757,15 @@ export class LiveRoomController {
     this.#mirrorCountSent = null;
     const room = this.#deps.room;
     if (!room) throw new Error("rooms are not set up in this worker");
+    const deviceSecret = room.deviceSecret;
     const session: RoomSession = new RoomSession(role, name, {
       syncUrl: server,
       linkBase: this.#deps.watchBase,
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
       ...(room.lang ? { lang: room.lang } : {}),
+      // Every server, sync identity or not: a key of this room alone, which a host's removal keeps out (#1598).
+      ...(deviceSecret ? { deviceKey: (roomId: string) => deviceKeyFor(deviceSecret, roomId) } : {}),
       // The official server only: a room server someone else runs never sees anything derived from the player's sync identity.
       ...(server !== null && server === this.#official
         ? {

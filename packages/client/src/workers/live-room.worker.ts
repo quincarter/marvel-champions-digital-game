@@ -64,7 +64,7 @@ const popout = new ChatPopoutRelay({
 worker.addEventListener("message", (event) => {
   const message = event.data;
   if (message.kind === "init") {
-    const { gamePort, presencePort, build, onlineName, device, lang } = message;
+    const { gamePort, presencePort, build, onlineName, device, lang, deviceSecret } = message;
     controller = new LiveRoomController({
       syncUrl: message.syncUrl,
       officialUrl: syncServiceUrl(),
@@ -90,6 +90,7 @@ worker.addEventListener("message", (event) => {
               build,
               ...(device ? { device } : {}),
               ...(lang ? { lang } : {}),
+              ...(deviceSecret ? { deviceSecret } : {}),
               onlineName: onlineName ?? "",
               ...(message.seatMasterComing ? { seatMasterComing: true } : {}),
               seatStore: new IdbSeatTokenStore(),

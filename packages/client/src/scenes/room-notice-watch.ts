@@ -15,6 +15,7 @@ import { appSession } from "../session.js";
 import {
   ChatSoundGate,
   IN_GAME_SCENES,
+  keepOutUnmatchedNotice,
   newChatFromOthers,
   requestsForHostToAnswer,
   participantChanges,
@@ -118,6 +119,11 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
       const now = performance.now();
       for (const change of changes) roomToasts.push(change, now);
       if (changes.some((change) => change.kind === "joined")) appSession().music?.playEffect("room-enter");
+      showToasts();
+    }
+    const unmatched = keepOutUnmatchedNotice(before, state);
+    if (unmatched) {
+      roomToasts.push(unmatched, performance.now());
       showToasts();
     }
     if (

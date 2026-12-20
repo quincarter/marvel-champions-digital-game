@@ -354,6 +354,18 @@ server's own machine, as the files above do.
   gives its try back. Someone watching from a watch link is not asked in the middle of a game: the refusal ends their
   view, and they open the link again, where they are asked.
 
+**The host can remove people too** (`remove` capability, issue #1598), and keep them out of that one room: the room
+stores a hash of their device key (every client sends one), of their seat key when they sent one (a self-hosted room's
+guests send none, so this is usually absent), of their server pass's player (when the server asked for a code or an
+account) and of their address (as the limits count it, salted with a random salt the room keeps), and refuses a later
+`hello` that matches any of them. A match on the address alone spares someone already seated who comes back with their
+seat token. A seat whose player dropped out is opened too when its stored key or device key is one kept out. The host's
+own address, device key, seat key and pass player are never kept, and the host's token always opens the room. An Epic
+table host's token is spared an address match too, never a key's, and a table whose host is kept out loses its host.
+Two people kept out from behind one address stay two entries. This is the host's block, one room, up to 50 people; the
+panel's block above is yours and covers the whole server. The room server tells each socket's address and pass to the
+room, so all of these keys work here.
+
 **Hosts choose too.** The host of a room can name it and set, change or remove its password from the lobby, and a room
 without a name shows as "the host's room" to everyone. Only the host does this, and only on a server with an admin
 password, as yours is. You can still rename a room or change its password from the panel.

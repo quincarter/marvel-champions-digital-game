@@ -30,6 +30,9 @@ export interface EndTurnConfirmData {
   /** The buttons' labels, "Keep playing" and "End turn" unless given (the adjusted-game warning, issue #791). */
   readonly cancelLabel?: string;
   readonly confirmLabel?: string;
+  /** A second way to say yes, between Cancel and the confirm (Remove and keep out): its words and what it does. */
+  readonly altLabel?: string;
+  readonly onAlt?: () => void;
   /** The scene that asked: its pointer input is off while this is up. */
   readonly from: string;
   readonly onConfirm: () => void;
@@ -58,7 +61,13 @@ export class EndTurnConfirmOverlay extends ConfirmScene {
       body: data.sentence,
       cancelLabel: data.cancelLabel ?? t("confirm.keepPlaying"),
       confirmLabel: data.confirmLabel ?? t("confirm.endTurn"),
+      ...(data.altLabel ? { altLabel: data.altLabel } : {}),
     };
+  }
+
+  protected override answerAlt(): void {
+    const { onAlt } = this.#data;
+    this.close(() => onAlt?.());
   }
 
   protected answer(confirmed: boolean): void {
@@ -120,13 +129,14 @@ export function askToConfirm(
   confirmLabel: string,
   onConfirm: () => void,
   onCancel?: () => void,
+  alt?: { readonly label: string; readonly run: () => void },
 ): void {
   // A routed page has no scene of its own: its host launches the box and names itself as the one that asked.
   const host = asHost(screen);
   if (host.isActive(SCENES.endTurnConfirm) && OverlayScene.isLeaving(SCENES.endTurnConfirm)) {
     host.getScene(SCENES.endTurnConfirm)?.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
       // The screen that asked may be gone by then: no box is raised over a screen that left.
-      setTimeout(() => host.alive() && askToConfirm(host, title, sentence, confirmLabel, onConfirm, onCancel), 0),
+      setTimeout(() => host.alive() && askToConfirm(host, title, sentence, confirmLabel, onConfirm, onCancel, alt), 0),
     );
     return;
   }
@@ -142,6 +152,7 @@ export function askToConfirm(
     from: host.key,
     onConfirm,
     ...(onCancel ? { onCancel } : {}),
+    ...(alt ? { altLabel: alt.label, onAlt: alt.run } : {}),
   } satisfies EndTurnConfirmData);
 }
 

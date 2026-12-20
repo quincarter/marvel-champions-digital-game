@@ -26,6 +26,12 @@ const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
 const WORKER_CRASH_PREFIX = "mc-worker-crash:";
 
 /**
+ * The device's room secret (`platform/device-room-secret.ts`): every room key of this machine comes from it, so a copy on
+ * another machine, of any platform, would make two machines one device.
+ */
+const DEVICE_ROOM_SECRET_KEY = "mc-device-room-secret";
+
+/**
  * What sync leaves out beyond those. A file carries both (a restore on the same machine wants them): the settings record
  * (window mode, resolution, power and volume choices, wrong on another screen; an import merges it, see
  * `platform-settings.ts`) and a running break timer of this session.
@@ -33,7 +39,8 @@ const WORKER_CRASH_PREFIX = "mc-worker-crash:";
 const NOT_SYNCED_KEYS: ReadonlySet<string> = new Set(["mc-settings", "mc-break-time-start"]);
 
 /** An entry no save file carries or sets: it holds for this machine alone. */
-export const isMachineOnlyKey = (key: string): boolean => key.startsWith(WORKER_CRASH_PREFIX);
+export const isMachineOnlyKey = (key: string): boolean =>
+  key.startsWith(WORKER_CRASH_PREFIX) || key === DEVICE_ROOM_SECRET_KEY;
 
 /** An entry about this machine or install: not synced, and not taken from another platform's file. */
 export const isDeviceLocalKey = (key: string): boolean => DEVICE_LOCAL_KEYS.has(key) || isMachineOnlyKey(key);

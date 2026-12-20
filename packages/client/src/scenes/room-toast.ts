@@ -21,6 +21,7 @@ const SOURCE = "room-toast";
 /** The toast's words: "quin joined", with their device on the second line. */
 export function roomToastWords(toast: RoomToast): { readonly line: string; readonly detail: string | null } {
   const { change } = toast;
+  if (change.kind === "unmatched") return { line: t("room.toast.unmatched"), detail: null };
   const name = change.name.trim() || t("room.toast.someone");
   return {
     line: t(change.kind === "joined" ? "room.toast.joined" : "room.toast.left", { name }),

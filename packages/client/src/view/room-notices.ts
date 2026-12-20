@@ -10,7 +10,8 @@ import { lobbyUndoFor } from "@mc/sync-worker/room-protocol";
 
 /** One person arriving in or leaving the room I am in. */
 export interface ParticipantChange {
-  readonly kind: "joined" | "left";
+  /** `unmatched`: the host removed someone and kept them out, but nothing identified them (no name, no device). */
+  readonly kind: "joined" | "left" | "unmatched";
   readonly id: string;
   /** Empty when they sent no name. */
   readonly name: string;
@@ -34,6 +35,16 @@ export function participantChanges(prev: RoomState, next: RoomState): Participan
     if (!p.me && !after.has(p.id)) changes.push({ kind: "left", id: p.id, name: p.name, device: p.device });
   }
   return changes;
+}
+
+/**
+ * The host's "Remove and keep out" answered that nothing identified the person: one notice per such message, none for
+ * a guest or another room. Its id is the running count, so two in a row each show.
+ */
+export function keepOutUnmatchedNotice(prev: RoomState, next: RoomState): ParticipantChange | null {
+  if (next.role !== "host" || prev.roomId !== next.roomId) return null;
+  if ((next.keepOutUnmatched ?? 0) <= (prev.keepOutUnmatched ?? 0)) return null;
+  return { kind: "unmatched", id: `unmatched-${next.keepOutUnmatched}`, name: "", device: undefined };
 }
 
 /** The chat lines that arrived live between two states and are not mine (the backlog on joining is history). */

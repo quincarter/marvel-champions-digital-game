@@ -15,6 +15,7 @@ import { appSession } from "../session.js";
 import { languageNow } from "../i18n/translate.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServerLeave, roomServiceUrl } from "./room-server.js";
+import { deviceRoomSecret } from "./device-room-secret.js";
 import { seatMaster } from "./seat-identity.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
@@ -331,6 +332,7 @@ function spawn(): boolean {
     onlineName: appSession().settings.onlineName,
     ...(device ? { device } : {}),
     lang: languageNow(),
+    deviceSecret: deviceRoomSecret(),
     ...(master ? { seatMasterComing: true } : {}),
     ...(presencePort ? { presencePort } : {}),
   };

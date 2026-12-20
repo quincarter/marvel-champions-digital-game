@@ -6,7 +6,7 @@ import type {
   PictureSource,
 } from "../../components/room-lobby/room-lobby.types.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
 import { isLanRoom } from "../../view/lan-room.js";
@@ -96,6 +96,8 @@ export function settingsModel(
   groups.push({ id: "lead", heading: null, items: host && !listedInHeader && !lan ? [listed()] : [] });
   // The host's room name and password, on a server that has them (#1454).
   groups.push(...roomDetailsGroups(ctx));
+  // The host's way to let the people it removed and kept out back in (#1598), only while the room keeps someone out.
+  groups.push(...unblockGroups(ctx));
 
   // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
   const epicOn = state.epic !== null;
@@ -279,6 +281,19 @@ export function settingsModel(
     ],
   });
   return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), own: branding, groups };
+}
+
+/** "Let removed players back in (n)": the host's group while the room keeps someone out, asking before it acts. */
+function unblockGroups(ctx: ModelCtx): LobbySettingsGroup[] {
+  const { st, api, ops } = ctx;
+  const count = st.room.blockedCount;
+  if (!st.isHost() || (st.room.epic !== null && !st.room.epic.organizer) || !st.room.canRemove || count <= 0) return [];
+  const press = keyed(ctx, "setting", LOBBY_STOP.unblock, tPlural("room.unblock.button", count), "secondary", () =>
+    ops.confirm(t("room.unblock.title"), t("room.unblock.body"), t("room.unblock.confirm"), () =>
+      api.unblockParticipants(),
+    ),
+  );
+  return [{ id: "removed", heading: t("room.remove.heading"), items: [{ kind: "action", button: press }] }];
 }
 
 function modItems(

@@ -132,6 +132,8 @@ export interface RoomSessionDeps {
   readonly epicStore?: EpicLogStore;
   /** This player's key for a room (`live/seat-key.ts`); absent or null without a sync identity, or off the official server. */
   readonly seatKey?: (roomId: string) => Promise<string | null> | null;
+  /** This device's key for a room (`live/device-key.ts`), every server and no sync identity needed: what keeps a removed guest out (#1598). */
+  readonly deviceKey?: (roomId: string) => Promise<string | null>;
   readonly onState: (state: RoomState) => void;
   /** Competitive host: the room's `sealed` answer (both scenarios). Goes to this device's main thread, never into a state. */
   readonly onSealed?: (sealed: { readonly registration: unknown; readonly resistance: unknown }, rev: number) => void;
@@ -236,6 +238,8 @@ export class RoomSession {
   /** Secrets this session let go of that another tab may be using: no save takes one out of the store, under any key. */
   readonly #letGo = new Set<string>();
   #seatKey: string | null = null;
+  /** This device's key for the room (`deps.deviceKey`), loaded before the socket opens; null: none, and the hello leaves it out. */
+  #deviceKey: string | null = null;
   /**
    * What the player typed for a locked room (#1454), kept so the door can be gone through again when its ticket lapses or
    * the room's password changes. Memory only: never stored, put in an address or posted to another page, sent only to the
@@ -500,6 +504,7 @@ export class RoomSession {
     this.#model.setRoom(result.room.roomId, result.room.code);
     const key = this.#deps.seatKey?.(result.room.roomId);
     if (key) await this.#loadSeatKey(key);
+    await this.#loadDeviceKey(result.room.roomId);
     if (generation !== this.#generation) return;
     this.#connect(result.room.roomId);
   }
@@ -1439,6 +1444,21 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "ready-check-start" });
   }
 
+  /**
+   * Host only (the organizer in an Epic room; the room refuses anyone else): puts a participant out of the room, and with
+   * `block` keeps them out (a rejoin under another name from the same device, account or network is turned away too).
+   */
+  participantRemove(participant: string, block: boolean): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "participant-remove", participant, block });
+  }
+
+  /** Host only: lets everyone the room kept out come back. */
+  participantsUnblock(): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "participants-unblock" });
+  }
+
   /** A seat holder's answer to the running ready check `id`, for every seat they hold; they may change it until it ends. */
   readyCheckAnswer(id: number, answer: ReadyCheckAnswer): void {
     this.#say({ ch: "room", kind: "ready-check-answer", id, answer });
@@ -1594,6 +1614,7 @@ export class RoomSession {
   async #loadTokens(roomId: string): Promise<void> {
     const key = this.#deps.seatKey?.(roomId);
     if (key) await this.#loadSeatKey(key);
+    await this.#loadDeviceKey(roomId);
     try {
       // Asked twice: a connection that stalled is opened again, and without the record the player comes back to no seat.
       const store = this.#deps.seatStore;
@@ -1669,6 +1690,7 @@ export class RoomSession {
         this.#mover.connecting(this.#seatKey !== null);
         return this.#seatKey;
       },
+      deviceKey: () => this.#deviceKey,
       seatCode: () => this.#mover.helloCode(),
       roomTicket: () => {
         const ticket = this.#roomTicket.current();
@@ -2420,6 +2442,15 @@ export class RoomSession {
       this.#seatKey = await key;
     } catch {
       this.#seatKey = null;
+    }
+  }
+
+  /** Never rejects: a device whose key cannot be made still joins, only without one. */
+  async #loadDeviceKey(roomId: string): Promise<void> {
+    try {
+      this.#deviceKey = (await this.#deps.deviceKey?.(roomId)) ?? null;
+    } catch {
+      this.#deviceKey = null;
     }
   }
 

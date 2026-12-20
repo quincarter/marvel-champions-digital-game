@@ -473,10 +473,18 @@ export type RoomCapability =
    * it in `hello` when it can answer one, and the room marks that participant `readyCheck`; a host gets the Ready check
    * button only from a room that lists it in `welcome`.
    */
-  | "ready-check";
+  | "ready-check"
+  /**
+   * The host may put a participant out of the room (`participant-remove`) and keep them out (`block`, so they can't come back
+   * under a new name), and let the kept-out back in (`participants-unblock`). The room tells the host how many are kept out
+   * (`blocked`). A host shows the controls only for a room that lists it in `welcome`.
+   */
+  | "remove";
 
 /** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
 export const MAX_ROOM_NAME_LENGTH = 40;
+/** People a room keeps out after the host removed them with `block` (`participant-remove`): the last this many, the oldest dropped. */
+export const MAX_BLOCKED_PEOPLE = 50;
 /** A room's password (#1454): what a player types, at most this many code points (an emoji counts once). */
 export const MAX_ROOM_PASSWORD_LENGTH = 64;
 /** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
@@ -586,6 +594,11 @@ export const SEAT_CODE_LENGTH = 6;
 export const SEAT_CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const SEAT_CODE_TTL_MS = 5 * 60 * 1000;
 export const SEAT_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * `hello.deviceKey`: what a device shows one room, from a secret only that device holds (HMAC of the room id, the first 22
+ * base64url characters, 132 bits). Every client sends one, sync identity or not; two rooms cannot tell it is one device.
+ */
+export const DEVICE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 /** `seat-claim.token`: 32 random bytes in base64url. */
 export const SEAT_CLAIM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -767,6 +780,8 @@ export interface Participant {
    * the socket attachment so it survives hibernation (docs/seat-moves.md).
    */
   readonly seatIdent?: string;
+  /** Internal, like `seatIdent`: the SHA-256 of the `hello.deviceKey` (what keeps a removed guest out, #1598). */
+  readonly deviceIdent?: string;
 }
 
 /**
@@ -1375,6 +1390,13 @@ export type ClientMessage =
        */
       readonly seatKey?: string;
       /**
+       * This device's key for this room (`DEVICE_KEY_PATTERN`), from a secret kept on the device alone: the same on every
+       * visit, never shared by two devices or two rooms. The room keeps only its hash, so a person the host removed and kept
+       * out stays out when they send no `seatKey` and share the host's address (#1598). Optional: absent is never refused, a
+       * malformed one is refused like a malformed `seatKey`; an older server ignores the field.
+       */
+      readonly deviceKey?: string;
+      /**
        * The claim code this device is about to take a seat over with (`seat-claim`), so that a full room lets it in. The
        * room looks at it only then, and it is not spent by it.
        */
@@ -1654,6 +1676,26 @@ export type ClientMessage =
       readonly seat: string;
       readonly participant: string;
     }
+  /**
+   * Rooms with `remove`; the room's host only (the organizer in an Epic room), refused `not-allowed` from anyone else, for
+   * yourself or for the host, `no-such-participant` for an id the room does not hold. Puts the participant out: their socket gets
+   * `closed { reason: "removed" }` and is closed, they leave the roster, the seats they held open (their seat tokens, seat key
+   * and claim codes stop opening them; in a running game the seat is vacant for the host to take over or give on, as when its
+   * player leaves), and a table they hosted has no host. With `block`, the room also refuses a later `hello` from them (by their
+   * device key, seat key, server pass, or their network address where the room knows it; an address-only match spares
+   * someone already seated who comes back with their seat token or key) with `closed { reason: "removed" }` and
+   * closes that socket; the room keeps the last `MAX_BLOCKED_PEOPLE` and tells the host the count (`blocked`). Rate limited with
+   * the other lobby messages.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "participant-remove";
+      readonly participant: string;
+      readonly block: boolean;
+    }
+  /** Rooms with `remove`, host only: let everyone the room kept out come back (the host is told `blocked { count: 0 }`). */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "participants-unblock" }
   /** Host only: turn down a request, or take the seat from its holder. */
   | {
       readonly v: 1;
@@ -1971,7 +2013,19 @@ export type ServerMessage =
       readonly watching?: Readonly<Record<string, number>>;
     }
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table"; readonly table: TableInfo }
-  /** The room is closing. */
+  /**
+   * Rooms with `remove`, to the room's host only (a count, never who): how many people the room keeps out. Sent after the host's
+   * `welcome`, whenever the count changes, and on `participants-unblock`.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "blocked";
+      readonly count: number;
+      /** Only on the answer to a keep-out that kept nobody: the person was removed, but nothing identifies them. */
+      readonly unmatched?: true;
+    }
+  /** The room is closing, or this one participant was put out (`removed`: the socket closes right after). */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -2785,6 +2839,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.length <= MAX_HELLO_TABLE_TOKENS &&
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
+          (m.deviceKey === undefined || (typeof m.deviceKey === "string" && DEVICE_KEY_PATTERN.test(m.deviceKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
           (m.roomTicket === undefined || isRoomTicket(m.roomTicket)) &&
           (m.follow === undefined || isFollow(m.follow)),
@@ -2951,7 +3006,15 @@ export function parseClientMessage(text: string): ClientMessage | null {
       );
     case "room:seat-decks-request":
     case "room:room-close":
+    case "room:participants-unblock":
       return ok(true);
+    case "room:participant-remove":
+      return ok(
+        typeof m.participant === "string" &&
+          m.participant.length > 0 &&
+          m.participant.length <= 32 &&
+          typeof m.block === "boolean",
+      );
     case "room:room-set":
       return ok(
         (m.name !== undefined || m.password !== undefined) &&
