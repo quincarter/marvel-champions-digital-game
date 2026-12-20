@@ -106,13 +106,7 @@ export class McOnlineLive extends LitElement {
     return html`<div class="menu">
       ${row.menu.map(
         (item) =>
-          html`<mc-chip
-            class="control"
-            .stop=${item.key}
-            .label=${item.label}
-            .action=${item.action}
-            @mc-pressed=${() => {}}
-          ></mc-chip>`,
+          html`<mc-chip class="control" .stop=${item.key} .label=${item.label} .action=${item.action}></mc-chip>`,
       )}
     </div>`;
   }

@@ -135,8 +135,16 @@ describe("Live now search, filters and row menus (#1598)", () => {
     expect(targets(shown)).toEqual(["ABC234", "KKK234", "SEE234"]);
     expect(shown.live.rows[0]!.hidden).toBe(true);
     expect(shown.live.rows[0]!.menu?.map((i) => i.id)).toEqual(["show-room"]);
-    expect(shown.live.rows[1]!.menu?.map((i) => i.id)).toEqual(["show-room", "show-host"]);
+    // Hidden only by its host: Show this room again would do nothing, so it isn't offered.
+    expect(shown.live.rows[1]!.menu?.map((i) => i.id)).toEqual(["show-host"]);
     expect(shown.live.rows[2]!.hidden).toBeUndefined();
+  });
+
+  it("offers Show this room again, not the host's, for a room hidden by itself", () => {
+    const hidden = { rooms: new Set(["official:ABC234"]), serverHost: "", hosts: new Map() };
+    const live = [entry({ hostId: "h".repeat(20) })];
+    const shown = buildOnlineModel(input({ live, hidden, filters: { ...DEFAULT_LIVE_FILTERS, showHidden: true } }));
+    expect(shown.live.rows[0]!.menu?.map((i) => i.id)).toEqual(["show-room"]);
   });
 
   it("has no Report on a self-hosted server's rooms, and keeps the hide key by its real server", () => {

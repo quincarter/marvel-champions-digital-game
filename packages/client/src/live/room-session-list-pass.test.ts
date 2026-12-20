@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import { MemorySeatTokenStore } from "./room-seat-store.js";
 import { RoomSession } from "./room-session.js";
 import type { RoomState } from "./room-state.js";

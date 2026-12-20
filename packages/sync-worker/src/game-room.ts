@@ -2875,7 +2875,18 @@ export class GameRoomLogic {
       for (const [id, list] of before.requests) this.requests.set(id, list);
       return false;
     }
-    if (nextMeta) this.meta = nextMeta;
+    // Merge into the meta as it is now, so a meta write that landed during the put (a game's end) isn't lost here.
+    if (nextMeta) {
+      const { listedBy: _by, listedGen: _gen, ...current } = this.meta ?? nextMeta;
+      this.meta =
+        nextMeta.listedBy === undefined
+          ? current
+          : {
+              ...current,
+              listedBy: nextMeta.listedBy,
+              ...(nextMeta.listedGen === undefined ? {} : { listedGen: nextMeta.listedGen }),
+            };
+    }
     if (passes) this.listPasses = passes;
     if (hostMoved) {
       // The directory entry is owed a removal, and the lobby (listed off) goes to everyone like any other lobby change.
