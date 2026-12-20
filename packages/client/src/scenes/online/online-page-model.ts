@@ -49,10 +49,12 @@ import type {
   OnlineLiveFiltersModel,
   OnlineLiveMenuItem,
 } from "../../components/online/mc-online-live/mc-online-live.types.js";
+import { DEFAULT_QUICK_PICKS, type QuickPicks } from "./quick-match.js";
+import { quickModelOf } from "./online-quick-model.js";
 import { CARD_LANGUAGE_NAMES } from "../../art/card-language.js";
 import type { MessageKey } from "../../i18n/translate.js";
 
-export type OnlineBusy = null | "host" | "host-lan" | "join";
+export type OnlineBusy = null | "host" | "host-lan" | "join" | "quick";
 
 export interface OnlineModelInput {
   /** The page's box in pixels. */
@@ -84,6 +86,10 @@ export interface OnlineModelInput {
   readonly menu?: string | null;
   /** This device's build, for "Same build" (#1598). */
   readonly build?: RoomBuild;
+  /** Quick match (#1599): the panel is open, its picks and the scenario search. */
+  readonly quickOpen?: boolean;
+  readonly quick?: QuickPicks;
+  readonly quickQuery?: string;
 }
 
 /**
@@ -350,9 +356,17 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       placeholder: t("online.codePlaceholder"),
       goLabel: busyKind === "join" ? "…" : t("online.joinGo"),
     },
+    quick: quickModelOf({
+      open: input.quickOpen === true,
+      busy,
+      looking: busyKind === "quick",
+      picks: input.quick ?? DEFAULT_QUICK_PICKS,
+      query: input.quickQuery ?? "",
+    }),
     lanSupport: t("online.lanSupport"),
     busy,
-    message: busy ? t("online.connecting") : (input.message ?? locked),
+    // Quick match says what it is doing in its own block.
+    message: busy ? (busyKind === "quick" ? null : t("online.connecting")) : (input.message ?? locked),
     elsewhere: !busy && input.elsewhere ? t("online.roomServerElsewhere") : null,
     lan: canFindLan()
       ? {

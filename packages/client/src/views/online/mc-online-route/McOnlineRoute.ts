@@ -14,6 +14,7 @@ import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
 import type { LiveHidden } from "../../../platform/live-hidden.js";
 import { liveRowKey, liveActionFor, type LiveListEntry } from "../../../view/online-model.js";
 import { currentLiveHidden } from "../../../scenes/online/online-hidden.js";
+import { loadQuickPicks } from "../../../platform/quick-match-picks.js";
 import { thisRoomBuild } from "../../../platform/room-build.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -238,6 +239,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       }),
     );
     store.liveHidden = currentLiveHidden();
+    store.quick = loadQuickPicks();
     void askSyncForSeat();
     this.ready = true;
     this.#fade?.in();
@@ -280,6 +282,9 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       hidden: store.liveHidden,
       menu: store.liveMenu,
       build: thisRoomBuild(),
+      quickOpen: store.quickOpen,
+      quick: store.quick,
+      quickQuery: store.quickQuery,
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

@@ -69,6 +69,26 @@ describe("onlineStopsOf", () => {
     expect(stops.map((stop) => stop.id).sort()).toContain("host");
   });
 
+  it("walks Quick match (the button, its pick chips, Find a seat) between Host and the code", () => {
+    const root = document.createElement("div");
+    for (const key of ["join", "quick-go", "code", "quick:kind:any", "quick", "quick-search", "host-lan", "host"]) {
+      const stop = document.createElement("button");
+      stop.dataset.stop = key;
+      root.append(stop);
+    }
+    document.body.append(root);
+    const { order } = onlineStopsOf(root);
+    expect(order.slice(order.indexOf("host"), order.indexOf("join"))).toEqual([
+      "host",
+      "host-lan",
+      "quick-go",
+      "quick:kind:any",
+      "quick",
+      "quick-search",
+      "code",
+    ]);
+  });
+
   it("walks Host on this network after Host, then Look for LAN games, the LAN rows, the switch and the Live now rows", () => {
     const root = document.createElement("div");
     for (const key of ["live:x", "lan:AAA111:join:http://a", "live-both", "lan-look", "host-lan", "host", "join"]) {

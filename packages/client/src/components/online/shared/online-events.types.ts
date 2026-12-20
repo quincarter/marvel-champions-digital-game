@@ -21,6 +21,16 @@ export type OnlineEventDetail =
   | { readonly type: "elsewhere" }
   /** "Host a room". */
   | { readonly type: "host" }
+  /** "Quick match": opens or closes the panel that finds a seat in an open room (#1599). */
+  | { readonly type: "quick-open" }
+  /** The panel's scenario search, as typed. */
+  | { readonly type: "quick-query"; readonly text: string }
+  /** One pick: the scenario (an id, or null for any), the difficulty or the mode. */
+  | { readonly type: "quick-pick"; readonly pick: "scenario" | "difficulty" | "kind"; readonly value: string | null }
+  /** "Find a seat". */
+  | { readonly type: "quick-go" }
+  /** "Cancel" while a seat is being looked for. */
+  | { readonly type: "quick-cancel" }
   /** "Host on this network" (#956). */
   | { readonly type: "host-lan" }
   /** A "LAN games" row's button: that room, on the server at `url`. */

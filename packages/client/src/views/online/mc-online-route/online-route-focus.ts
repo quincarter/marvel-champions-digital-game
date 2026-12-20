@@ -1,6 +1,6 @@
 /**
  * Play online's focus: its stops (read off the page's own `data-stop` parts, in viewport pixels), the order they walk (Back,
- * Continue here when a seat is waiting, the name, the room server, Host, "Host on this network", the code, Join, "Try
+ * Continue here when a seat is waiting, the name, the room server, Host, "Host on this network", Quick match (its pick chips, "Find a seat" or Cancel), the code, Join, "Try
  * another server", "Look for LAN games", the "LAN games" rows, "Official rooms too", then the "Live now" rows as they
  * come) and the rules the old scene route carried (Escape
  * and B back out, the right stick scrolls), now the `FocusService`'s handlers. A field with the caret keeps the keys, and a
@@ -56,7 +56,21 @@ export function onlineStopsOf(page: ParentNode): OnlineStops {
   const rows = ids.filter((id) => id.startsWith("live:"));
   // Live now's search, Filters, Clear and filter chips (#1598), in page order, between the switch and the rows.
   const filters = ids.filter((id) => id.startsWith("live-") && id !== "live-both");
-  return { stops, order: [...ONLINE_ORDER, ...lan, "live-both", ...filters, ...rows] };
+  // Quick match (#1599) sits between the Host buttons and the code field, its pick chips in page order.
+  const quick = ids.filter((id) => id === "quick" || id.startsWith("quick"));
+  const at = ONLINE_ORDER.indexOf("host-lan") + 1;
+  return {
+    stops,
+    order: [
+      ...ONLINE_ORDER.slice(0, at),
+      ...quick,
+      ...ONLINE_ORDER.slice(at),
+      ...lan,
+      "live-both",
+      ...filters,
+      ...rows,
+    ],
+  };
 }
 
 const isRowStop = (id: string): boolean => id.startsWith("live:") && !id.includes(":menu");
