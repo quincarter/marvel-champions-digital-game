@@ -1,7 +1,7 @@
 /** The host puts a participant out of a room and keeps them out (#1598, docs/live-game-rooms.md "Removing someone"). */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clientKey } from "./client-key.js";
-import { GameRoomLogic, LOBBY_ROOM_CAPS, sha256Hex, type RoomSocket } from "./game-room.js";
+import { GameRoomLogic, LOBBY_ROOM_CAPS, resetServerHashBudget, sha256Hex, type RoomSocket } from "./game-room.js";
 import {
   MAX_BLOCKED_PEOPLE,
   parseClientMessage,
@@ -70,12 +70,20 @@ interface Join {
   address?: string;
   player?: string;
   caps?: string[];
+  roomTicket?: string;
+  tableTokens?: string[];
 }
 
 async function table({ start = false, handover = true }: { start?: boolean; handover?: boolean } = {}) {
   const storage = flaky();
   const clock = { now: 1_000 };
-  const limits = { maxParticipants: 25, maxMessageBytes: 64 * 1024, maxLogBytes: 8 * 1024 * 1024, hostMigration: true };
+  const limits = {
+    maxParticipants: 25,
+    maxMessageBytes: 64 * 1024,
+    maxLogBytes: 8 * 1024 * 1024,
+    hostMigration: true,
+    roomPasswords: true,
+  };
   const at = { room: new GameRoomLogic(storage, limits, () => clock.now) };
   await at.room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: object) => at.room.message(s, JSON.stringify({ v: 1, ch: "room", ...m }));
@@ -112,6 +120,34 @@ async function table({ start = false, handover = true }: { start?: boolean; hand
     };
   };
   return { storage, clock, at, limits, send, join, host, assign, remove, holder, names, rejoin };
+}
+
+beforeEach(() => resetServerHashBudget());
+afterEach(() => vi.restoreAllMocks());
+
+/**
+ * Parks every hello at the room's password door: the HMAC check of its ticket waits until `release`, so the hello stands
+ * part-way in (past its first keep-out judgment, short of being let in) while the test does something else.
+ */
+function parkAtTheDoor() {
+  let release!: () => void;
+  let reached!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const arrived = new Promise<void>((resolve) => (reached = resolve));
+  const real = crypto.subtle.verify.bind(crypto.subtle) as (...args: unknown[]) => Promise<boolean>;
+  vi.spyOn(crypto.subtle, "verify").mockImplementation((async (...args: unknown[]) => {
+    reached();
+    await held;
+    return real(...args);
+  }) as never);
+  return { release, arrived };
+}
+
+/** A locked room, and a ticket for its door. */
+async function lock(t: Awaited<ReturnType<typeof table>>) {
+  await t.send(t.host, { kind: "room-set", password: "pw" });
+  const answer = await t.at.room.door("pw", undefined);
+  return answer.body.ticket as string;
 }
 
 describe("removing someone", () => {
@@ -350,6 +386,166 @@ describe("removing someone", () => {
     t2.storage.failing = false;
     expect(t2.host.last("refused")).toMatchObject({ reason: "not-saved" });
     expect((await t2.rejoin("Bea", { deviceKey: DEVICE })).welcomed).toBe(true);
+  });
+
+  it("keeps two people out behind one address as two, and the first still cannot return from another address", async () => {
+    const t = await table();
+    const ann = await t.join("Ann", { deviceKey: "d".repeat(22), address: "1.2.3.4" });
+    const bea = await t.join("Bea", { deviceKey: "e".repeat(22), address: "1.2.3.4" });
+    await t.remove(t.host, ann, true);
+    t.clock.now += 10_000;
+    await t.remove(t.host, bea, true);
+    expect(t.host.last("blocked")).toEqual({ v: 1, ch: "room", kind: "blocked", count: 2 });
+    expect(t.storage.map.get("blocked")).toHaveLength(2);
+    // Ann, from another network, with her device key: still out.
+    expect((await t.rejoin("Ann", { deviceKey: "d".repeat(22), address: "5.6.7.8" })).kept).toBe(true);
+    expect((await t.rejoin("Bea", { deviceKey: "e".repeat(22), address: "5.6.7.8" })).kept).toBe(true);
+  });
+
+  it("never sends the seat's device hash or a participant's deviceIdent to anyone", async () => {
+    const t = await table();
+    const DEVICE = "d".repeat(22);
+    const ann = await t.join("Ann", { deviceKey: DEVICE, seatKey: ANN_KEY });
+    await t.assign("s2", ann);
+    const bea = await t.join("Bea");
+    const hash = await sha256Hex(DEVICE);
+    for (const socket of [t.host, ann, bea]) {
+      const wire = JSON.stringify(socket.sent);
+      expect(wire).not.toContain(hash);
+      expect(wire).not.toContain("deviceIdent");
+    }
+    // The seat did record it (so the room can find a dropped player's seat), and the roster and welcome carry no copy.
+    expect(JSON.stringify(t.storage.map.get("lobby"))).toContain(hash);
+    expect(ann.last("welcome")!.you).not.toHaveProperty("deviceIdent");
+    expect(t.host.last("roster")!.participants.every((p) => !("deviceIdent" in p))).toBe(true);
+    expect(t.host.last("lobby")!.seats.every((seat) => !("device" in seat))).toBe(true);
+  });
+
+  it("judges again a hello that was part-way in at the password door when the block landed", async () => {
+    const t = await table();
+    const DEVICE = "d".repeat(22);
+    const ann = await t.join("Ann", { deviceKey: DEVICE });
+    const ticket = await lock(t);
+    const door = parkAtTheDoor();
+    const caps = ["watch", "chat", "seats", "room-password"];
+    const parked = t.join("Ann again", { deviceKey: DEVICE, roomTicket: ticket, caps });
+    await door.arrived;
+    // The hello was judged (nothing kept yet) and waits at the door; the block lands now.
+    await t.remove(t.host, ann, true);
+    expect(t.host.last("blocked")).toMatchObject({ count: 1 });
+    door.release();
+    const late = await parked;
+    expect(late.last("closed")).toMatchObject({ reason: "removed" });
+    expect(late.last("welcome")).toBeUndefined();
+    expect(late.attachment).toBeNull();
+    expect(t.at.room.participantCount).toBe(1);
+  });
+
+  it("judges again a hello whose first judgment was part-way through hashing when a block landed", async () => {
+    const t = await table();
+    const DEVICE = "d".repeat(22);
+    const zed = await t.join("Zed", { deviceKey: "z".repeat(22), address: "4.4.4.4" });
+    await t.remove(t.host, zed, true);
+    t.clock.now += 10_000;
+    const ann = await t.join("Ann", { deviceKey: DEVICE, address: "1.2.3.4" });
+    // The hello's first judgment (against a row that holds Zed) stops while it hashes the address.
+    let release!: () => void;
+    let reached!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const arrived = new Promise<void>((resolve) => (reached = resolve));
+    const real = crypto.subtle.digest.bind(crypto.subtle) as (...args: unknown[]) => Promise<ArrayBuffer>;
+    let armed = true;
+    vi.spyOn(crypto.subtle, "digest").mockImplementation((async (...args: unknown[]) => {
+      if (armed && new TextDecoder().decode(args[1] as Uint8Array).startsWith("ip:")) {
+        armed = false;
+        reached();
+        await held;
+      }
+      return real(...args);
+    }) as never);
+    const knocking = t.join("Ann again", { deviceKey: DEVICE, address: "5.5.5.5" });
+    await arrived;
+    await t.remove(t.host, ann, true);
+    release();
+    const late = await knocking;
+    expect(late.last("closed")).toMatchObject({ reason: "removed" });
+    expect(late.attachment).toBeNull();
+    expect(t.at.room.participantCount).toBe(1);
+  });
+
+  it("puts out a hello of the same device that is let in while the removal is still looking", async () => {
+    const t = await table();
+    const DEVICE = "d".repeat(22);
+    const ann = await t.join("Ann", { deviceKey: DEVICE, address: "1.2.3.4" });
+    const ticket = await lock(t);
+    const door = parkAtTheDoor();
+    const caps = ["watch", "chat", "seats", "room-password"];
+    const parked = t.join("Ann again", { deviceKey: DEVICE, roomTicket: ticket, caps });
+    await door.arrived;
+    // The removal has found Ann's connections; its first address hash is held until the parked hello is in the room.
+    const real = crypto.subtle.digest.bind(crypto.subtle) as (...args: unknown[]) => Promise<ArrayBuffer>;
+    let armed = true;
+    vi.spyOn(crypto.subtle, "digest").mockImplementation((async (...args: unknown[]) => {
+      const text = new TextDecoder().decode(args[1] as Uint8Array);
+      if (armed && text.startsWith("ip:")) {
+        armed = false;
+        door.release();
+        for (let i = 0; i < 500 && t.at.room.participantCount < 3; i += 1) await new Promise((r) => setTimeout(r, 1));
+        expect(t.at.room.participantCount).toBe(3);
+      }
+      return real(...args);
+    }) as never);
+    await t.remove(t.host, ann, true);
+    const late = await parked;
+    expect(ann.closed).toBe(true);
+    expect(late.closed).toBe(true);
+    expect(late.last("closed")).toMatchObject({ reason: "removed" });
+    expect(t.at.room.participantCount).toBe(1);
+  });
+
+  it("takes the table of a kept-out table host from their dropped connection, and their old table token opens nothing", async () => {
+    const t = await table();
+    const BO_KEY = "o".repeat(43);
+    const BO_DEVICE = "o".repeat(22);
+    const bo = await t.join("Bo", { seatKey: BO_KEY, deviceKey: BO_DEVICE, address: "7.7.7.7" });
+    await t.send(t.host, {
+      kind: "lobby-set",
+      settings: { mode: "epic", playMode: "host", multiSeat: true, askToSit: true, mods: [] },
+      tables: [
+        { id: "t1", name: "One", pod: "pa" },
+        { id: "t2", name: "Two", pod: "pb" },
+      ],
+      seats: [
+        { id: "s1", label: "H1", table: "t1", player: "p1" },
+        { id: "s3", label: "H3", table: "t2", player: "p1" },
+      ],
+    });
+    await t.assign("s1", t.host);
+    await t.assign("s3", bo);
+    await t.send(t.host, {
+      kind: "lobby-set",
+      tables: [
+        { id: "t1", name: "One", pod: "pa", host: t.host.id },
+        { id: "t2", name: "Two", pod: "pb", host: bo.id },
+      ],
+    });
+    const tableToken = bo.last("table-host-token")!.token;
+    const tableRow = () =>
+      (t.storage.map.get("lobby") as { tables: { id: string; host?: string; hostTokenHash?: string }[] }).tables.find(
+        (x) => x.id === "t2",
+      )!;
+    expect(tableRow()).toMatchObject({ host: bo.id });
+    expect(tableRow().hostTokenHash).toBeDefined();
+
+    // Their phone's connection drops (the table keeps its host); the host puts out the person's laptop.
+    await t.at.room.close(bo);
+    const laptop = await t.join("Bo", { seatKey: BO_KEY, deviceKey: BO_DEVICE, address: "8.8.8.8" });
+    await t.remove(t.host, laptop, true);
+    expect(tableRow().host).toBeUndefined();
+    expect(tableRow().hostTokenHash).toBeUndefined();
+    const back = await t.rejoin("Bo", { deviceKey: BO_DEVICE, tableTokens: [tableToken], address: "7.7.7.7" });
+    expect(back.kept).toBe(true);
+    expect(back.welcomed).toBe(false);
   });
 
   it("tells the host when nothing identifies the person put out, and not otherwise", async () => {
