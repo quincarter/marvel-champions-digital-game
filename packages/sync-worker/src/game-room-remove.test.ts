@@ -261,6 +261,108 @@ describe("removing someone", () => {
     expect((await t.rejoin("Ann", { address: "1.2.3.4" })).kept).toBe(true);
   });
 
+  describe("seats held by a dropped connection", () => {
+    it("with a sync identity: a seat its holder's dropped phone keeps opens when the laptop is kept out", async () => {
+      const t = await table();
+      const phone = await t.join("Ann", { seatKey: ANN_KEY, address: "1.2.3.4" });
+      await t.assign("s2", phone);
+      const token = phone.last("seat-token")!.token;
+      await t.at.room.close(phone);
+      expect(t.holder("s2")).toBe(phone.id);
+      const laptop = await t.join("Ann", { seatKey: ANN_KEY, address: "5.6.7.8" });
+      await t.remove(t.host, laptop, true);
+      // The dropped phone's seat is open, its token is nothing, and the phone is refused.
+      expect(t.holder("s2")).toBeUndefined();
+      expect((await t.rejoin("Ann", { seatKey: ANN_KEY })).kept).toBe(true);
+      // The phone's token alone (its address was never kept) is let in as anyone, and holds nothing.
+      const byToken = await t.rejoin("Ann", { seatTokens: [token], address: "1.2.3.4" });
+      expect(byToken.welcomed).toBe(true);
+      expect(t.holder("s2")).toBeUndefined();
+    });
+
+    it("with no sync identity, behind one address: the device key finds the dropped seat, and the old token opens nothing", async () => {
+      const t = await table();
+      const DEVICE = "d".repeat(22);
+      const ann = await t.join("Ann", { deviceKey: DEVICE, address: "1.2.3.4" });
+      await t.assign("s2", ann);
+      const token = ann.last("seat-token")!.token;
+      await t.at.room.close(ann);
+      // Back on the same device as a plain watcher (no token), then put out and kept out.
+      const again = await t.join("Ann", { deviceKey: DEVICE, address: "1.2.3.4" });
+      await t.remove(t.host, again, true);
+      expect(t.holder("s2")).toBeUndefined();
+      // Another device behind the same address, with the old seat token: the seat is gone, so the address is refused.
+      expect((await t.rejoin("Ann", { deviceKey: "e".repeat(22), seatTokens: [token], address: "1.2.3.4" })).kept).toBe(
+        true,
+      );
+    });
+
+    it("never opens the host's own seat, whatever the person put out shares with the host", async () => {
+      const t = await table();
+      const HOST_KEY = "h".repeat(43);
+      const hostAgain = await t.rejoin("Hosty", { token: TOKEN, seatKey: HOST_KEY, player: "H".repeat(20) });
+      await t.send(hostAgain.socket, { kind: "seat-assign", seat: "s3", participant: hostAgain.socket.id });
+      const seatHolder = () => hostAgain.socket.last("lobby")!.seats.find((x) => x.id === "s3")!.holder;
+      const twin = await t.join("Twin", { seatKey: HOST_KEY, player: "H".repeat(20) });
+      await t.remove(hostAgain.socket, twin, true);
+      expect(twin.closed).toBe(true);
+      // Nothing the host is known by was kept: nothing identifies the twin, so the host is told so.
+      expect(hostAgain.socket.last("blocked")).toMatchObject({ unmatched: true });
+      expect(seatHolder()).toBe(hostAgain.socket.id);
+      expect((await t.rejoin("Hosty", { token: TOKEN, seatKey: HOST_KEY, player: "H".repeat(20) })).welcomed).toBe(
+        true,
+      );
+      expect((await t.rejoin("Twin again", { seatKey: HOST_KEY, player: "H".repeat(20) })).welcomed).toBe(true);
+    });
+  });
+
+  it("refuses a hello that arrives while the block is still being written, and a failed write lifts it", async () => {
+    const t = await table();
+    const DEVICE = "d".repeat(22);
+    const ann = await t.join("Ann", { deviceKey: DEVICE });
+    // Hold the block's write: the room counts the block from the moment the host asks, not once it is stored.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const put = t.storage.put.bind(t.storage) as (
+      key: string | Record<string, unknown>,
+      value?: unknown,
+    ) => Promise<void>;
+    let fail = false;
+    t.storage.put = (async (key: string | Record<string, unknown>, value?: unknown) => {
+      await held;
+      if (fail) throw new Error("storage down");
+      return put(key, value);
+    }) as typeof t.storage.put;
+    const removing = t.remove(t.host, ann, true);
+    await new Promise((r) => setTimeout(r, 5));
+    const late = await t.rejoin("Ann again", { deviceKey: DEVICE });
+    expect(late.kept).toBe(true);
+    expect(late.welcomed).toBe(false);
+    release();
+    await removing;
+    expect(t.host.last("blocked")).toMatchObject({ count: 1 });
+
+    // The same with a write that fails: nothing is kept afterwards.
+    const t2 = await table();
+    const bea = await t2.join("Bea", { deviceKey: DEVICE });
+    t2.storage.failing = true;
+    await t2.remove(t2.host, bea, true);
+    t2.storage.failing = false;
+    expect(t2.host.last("refused")).toMatchObject({ reason: "not-saved" });
+    expect((await t2.rejoin("Bea", { deviceKey: DEVICE })).welcomed).toBe(true);
+  });
+
+  it("tells the host when nothing identifies the person put out, and not otherwise", async () => {
+    const t = await table();
+    const ghost = await t.join("Ghost");
+    await t.remove(t.host, ghost, true);
+    expect(ghost.closed).toBe(true);
+    expect(t.host.last("blocked")).toEqual({ v: 1, ch: "room", kind: "blocked", count: 0, unmatched: true });
+    const ann = await t.join("Ann", { deviceKey: "d".repeat(22) });
+    await t.remove(t.host, ann, true);
+    expect(t.host.last("blocked")).toEqual({ v: 1, ch: "room", kind: "blocked", count: 1 });
+  });
+
   it("does not spare a seat key or device key the host kept out, whatever address they come from", async () => {
     const t = await table();
     const ann = await t.join("Ann", { seatKey: ANN_KEY, deviceKey: "d".repeat(22), address: "1.2.3.4" });

@@ -2017,7 +2017,14 @@ export type ServerMessage =
    * Rooms with `remove`, to the room's host only (a count, never who): how many people the room keeps out. Sent after the host's
    * `welcome`, whenever the count changes, and on `participants-unblock`.
    */
-  | { readonly v: 1; readonly ch: "room"; readonly kind: "blocked"; readonly count: number }
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "blocked";
+      readonly count: number;
+      /** Only on the answer to a keep-out that kept nobody: the person was removed, but nothing identifies them. */
+      readonly unmatched?: true;
+    }
   /** The room is closing, or this one participant was put out (`removed`: the socket closes right after). */
   | {
       readonly v: 1;
