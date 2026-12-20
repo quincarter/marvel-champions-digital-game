@@ -291,6 +291,8 @@ A host can list a room (`settings.listed`); the directory behind `GET /rooms/liv
 - `difficulty`: the difficulty of the host's table plan, once it has one.
 - `lang`: the host's game language, from `hello.lang` (a lowercase two or three letter code; the field is optional and
   kept with the participant, never in the roster).
+- `scenarioId`: the id of the scenario in the host's table plan (`scenario` is only a name for display). Quick match
+  finds rooms by it.
 - `build`: the build the room seats; a player on another build can only watch.
 - `hostId`: who listed the room, on a server with `list-pass`. It is the account's id for listing, the same for every
   room that account lists. Players hide a host by it. Rooms on other servers carry none.
@@ -306,6 +308,31 @@ only checked when `listed` goes from off to on, and the client drops `listPass` 
 A host change (a hand-over or a succession) unlists the room, as does turning `listed` off. The new host lists it again
 with their own pass. LAN and self-hosted rooms do not ask for a pass: they have no `list-pass` capability and list
 without an account, with no `hostId`.
+
+### Quick match: the directory finds the seat (issue #1599)
+
+`GET /rooms/live/match` answers which listed rooms a player could sit in, best first, so the client can join one without
+the player reading the list. It is judged by the directory over every entry it holds (up to `LIVE_DIRECTORY_MAX`), not
+only the newest `LIVE_LIST_MAX` that Live now shows.
+
+- Query: `scenario` (a scenario id), `difficulty` (`standard`, `expert`, `extreme`), `kind` (`standard`, `campaign`,
+  `epic`, `competitive`) and `lang` (a two or three letter code); each is `any` when left out or given as `any`. The
+  asker's build is required: `appVersion`, `contentVersion` and, when it has one, `rules`. An unknown, repeated or
+  malformed parameter, or a missing build, is a 400 `bad-request`.
+- A room fits when it is listed, has not started, has a free seat, has no password, seats the asker's build
+  (`sameRoomBuild`; an entry that names no build cannot be judged and does not fit), and matches each ask that is not
+  `any`. A room that has not said its scenario, difficulty or language yet fits only an `any` for it.
+- Answer: `{ rooms: LiveRoomEntry[] }`, at most `LIVE_MATCH_MAX` (8), fullest first (fewest free seats, so games fill and
+  start sooner), then the most recently published, then by code. The fit rule and the order are `matchLiveRooms` in
+  `room-directory-protocol.ts`, shared by the directory, the client and the tests.
+- The directory cannot know which hosts a player hid (that is device state), so the client drops those from the answer
+  and tries the rest in order; a room can fill between the answer and the join, so it tries the next one. When nothing
+  fits it offers to host a listed room with the same settings.
+- The answer is never cached (a room that just filled must not be offered), each address may ask
+  `ROOM_MATCHES_PER_IP_PER_HOUR` (120) times an hour (429 `rate-limited` with `Retry-After`; counted in memory, no row),
+  and a bad query is refused before an ask is counted. A server that lists nothing (`LIVE_LIST` off) or has no
+  directory answers `{ rooms: [] }`, as `GET /rooms/live` does. The self-hosted room server answers the same route over
+  its own directory, behind its password like every other call.
 
 ### Removing someone (issue #1598)
 

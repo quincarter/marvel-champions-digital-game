@@ -460,6 +460,7 @@ describe("the newer listing fields (#1598)", () => {
     campaign: true,
     difficulty: "expert",
     lang: "es",
+    scenarioId: "rhino",
     build: { appVersion: "1.2.3", contentVersion: "c9", rules: "r1" },
     hostId: "A".repeat(20),
   };
@@ -475,11 +476,12 @@ describe("the newer listing fields (#1598)", () => {
       campaign: "yes",
       difficulty: "hard",
       lang: "English",
+      scenarioId: "not an id",
       build: { appVersion: 3 },
       hostId: "short",
     });
     expect(bad).not.toBeNull();
-    for (const key of ["kind", "campaign", "difficulty", "lang", "build", "hostId"])
+    for (const key of ["kind", "campaign", "difficulty", "lang", "scenarioId", "build", "hostId"])
       expect(bad).not.toHaveProperty(key);
   });
 

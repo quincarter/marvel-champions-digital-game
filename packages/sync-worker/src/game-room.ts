@@ -1203,6 +1203,7 @@ export class GameRoomLogic {
       ...(settings.campaign ? { campaign: true as const } : {}),
       ...(difficulty ? { difficulty } : {}),
       ...(lang ? { lang } : {}),
+      ...(this.plan?.scenarioId ? { scenarioId: this.plan.scenarioId } : {}),
       ...(settings.appVersion !== ""
         ? {
             build: {

@@ -76,6 +76,34 @@ async function listedRoom(base: string, ws: string) {
   return { room, host, capsOfAJoiner };
 }
 
+describe("Quick match on a self-hosted server (#1599)", () => {
+  const match = async (base: string) =>
+    (
+      (await (
+        await fetch(`${base}/rooms/live/match?appVersion=${BUILD.appVersion}&contentVersion=${BUILD.contentVersion}`, {
+          headers: { ...ENTERED, Origin: ORIGIN },
+        })
+      ).json()) as { rooms: { code: string }[] }
+    ).rooms.map((r) => r.code);
+
+  it("matches over its own directory, asks for the password like every call, and is empty while Live now is off", async () => {
+    const { server, base, ws } = await start();
+    const refused = await fetch(`${base}/rooms/live/match?appVersion=1&contentVersion=c1`, {
+      headers: { Origin: ORIGIN },
+    });
+    expect(refused.status).toBe(401);
+    const { room, host } = await listedRoom(base, ws);
+    await vi.waitFor(async () => expect(await match(base)).toEqual([room.code]));
+    const bad = await fetch(`${base}/rooms/live/match?appVersion=1`, { headers: { ...ENTERED, Origin: ORIGIN } });
+    expect(bad.status).toBe(400);
+    server.configure({ access: ACCESS, liveList: false });
+    expect(await match(base)).toEqual([]);
+    server.configure({ access: ACCESS, liveList: true });
+    expect(await match(base)).toEqual([room.code]);
+    host.ws.close();
+  });
+});
+
 describe("Live now turned off and on while the server runs (#1454)", () => {
   it("empties the list for everyone, keeps its sockets open, and brings it back", async () => {
     const { server, base, ws } = await start();

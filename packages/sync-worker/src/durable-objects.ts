@@ -34,7 +34,14 @@ import { RateLimiterLogic, type RoomRateLimits } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import type { RoomAdminView, RoomPersonRemoved } from "./room-admin-view.js";
 import { RoomCodeLogic } from "./room-code-store.js";
-import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
+import {
+  LIVE_PING,
+  LIVE_PONG,
+  LIVE_ROOMS_SOCKET_PATH,
+  LIVE_SOCKETS_PER_CLIENT,
+  parseLiveMatchQuery,
+  type LiveMatchAnswer,
+} from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
 import { RoomLogic } from "./room.js";
 import { publicServerPassKey, serverPassesOn } from "./server-pass.js";
@@ -157,6 +164,10 @@ export class RateLimiter {
     }
     if (pathname === "/room-lookup") {
       const result = this.limiter.takeRoomLookup(now);
+      return result.ok ? Response.json({ retryAfterMs: 0 }) : Response.json(result, { status: 429 });
+    }
+    if (pathname === "/room-match") {
+      const result = this.limiter.takeRoomMatch(now);
       return result.ok ? Response.json({ retryAfterMs: 0 }) : Response.json(result, { status: 429 });
     }
     if (pathname === "/refund") {
@@ -382,6 +393,11 @@ export class RoomDirectory {
       return new Response(null, { status: 204 });
     }
     if (pathname === "/list") return Response.json({ rooms: await this.directory.list(now) });
+    if (pathname === "/match") {
+      const ask = parseLiveMatchQuery(new URL(request.url).searchParams);
+      if (!ask) return new Response(null, { status: 400 });
+      return Response.json({ rooms: await this.directory.match(ask, now) } satisfies LiveMatchAnswer);
+    }
     return new Response(null, { status: 404 });
   }
 
