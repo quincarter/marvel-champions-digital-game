@@ -14,6 +14,10 @@ In a Spanish game, the log, the choices, the ability names and the board's own b
 
 Deck check's Showcase opens a preview with cards you can read, and can mark your 5 most used cards.
 
+## Find a table online
+
+Play online's Live now list can be searched and filtered, Quick match finds you a seat in an open room that fits, and hosts can remove someone and keep them out.
+
 ## And more
 
 Cards have rounded corners like the real ones (Settings ▸ Cards ▸ Card corners for square). A Sort button on your play area and over your hand tidies them up, copies side by side. A status card coming off shows on the card. Inspect a boost or encounter card right from the spotlight. The table warns you before a stunned hero plays an attack event for nothing. Plus fixes for Superhuman Strength, the Team-Up swap in campaigns, online campaign wins, Embody the Dragon and three Mod Store packs.
@@ -40,6 +44,10 @@ En una partida en español, el registro, las opciones, los nombres de las habili
 ## Un Escaparate que da gusto compartir
 
 El Escaparate de Comprobar mazo abre una vista previa con cartas que se pueden leer, y puede marcar tus 5 cartas más usadas.
+
+## Encuentra mesa en línea
+
+La lista En vivo de Jugar en línea se puede buscar y filtrar, Partida rápida te busca asiento en una sala abierta que encaje, y los anfitriones pueden sacar a alguien y no dejarlo volver.
 
 ## Y más
 

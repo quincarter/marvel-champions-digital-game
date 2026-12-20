@@ -1,12 +1,12 @@
 ## A Little Chaos Magic
 
-Random on Take your seats can now roll a hero and an aspect combination with Tinkerer, and offer to build or import a deck when you have none for it (#1558). The modular draw at table setup gets three opt-in options: a thematic draw, an extra set and nemesis sets as modulars (#1559). A Spanish game now reads in Spanish from the game log to the choices and the board's own buttons (#1560, #1579). Cards have rounded corners like the printed ones, with a setting to keep them square (#1553), your play area and hand sort with one press (#1584), the Showcase picture opens in a preview with cards you can read (#1556), and the table warns you before a stunned hero plays an attack event for nothing (#1589). Thanks to @bluefireF5ran (#1552, #1555, #1556, #1558, #1559, #1560), @GarethMagi (#1544, #1561, #1562, #1563, #1568), @instantfred (#1547), @zackburnley (#1575), @ZanVanSer (#1576, #1584), and Andr.maks (#1549) and justincasen1 (#1553) on Discord.
+Random on Take your seats can now roll a hero and an aspect combination with Tinkerer, and offer to build or import a deck when you have none for it (#1558). The modular draw at table setup gets three opt-in options: a thematic draw, an extra set and nemesis sets as modulars (#1559). A Spanish game now reads in Spanish from the game log to the choices and the board's own buttons (#1560, #1579). Cards have rounded corners like the printed ones, with a setting to keep them square (#1553), your play area and hand sort with one press (#1584), the Showcase picture opens in a preview with cards you can read (#1556), and the table warns you before a stunned hero plays an attack event for nothing (#1589). Online, Live now can be searched and filtered, Quick match finds you a seat, and hosts can remove someone (#1598, #1599). Thanks to @bluefireF5ran (#1552, #1555, #1556, #1558, #1559, #1560), @GarethMagi (#1544, #1561, #1562, #1563, #1568), @instantfred (#1547), @zackburnley (#1575), @ZanVanSer (#1576, #1584), and Andr.maks (#1549) and justincasen1 (#1553) on Discord.
 
 **[Read the full v1.9.0 report on the site ↗](https://champions-digital-game.com/releases/v1.9.0/)**: Tinkerer and the new random draws, the whole table in Spanish, the readable Showcase, rounded cards, warnings before you play, your reports, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.9.0/index.es.html)**
 
-![The numbers: 31 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
+![The numbers: 35 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
 
 ![Roll for it: Tinkerer rolls She-Hulk in Justice, and a Random modular draw takes a nemesis set](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-02-roll-for-it.jpg)
 
@@ -26,7 +26,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @instantfred, @zackburnley, @ZanVanSer, Andr.maks and justincasen1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.8.0: 31 pull requests, 545 files, 26,520 lines added and 2,532 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-11-code-shipped.jpg)
+![Code shipped since v1.8.0: 36 pull requests, 689 files, 36,499 lines added and 2,746 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/32387fc156492425c8b98d29199c4c15de936ece/docs/screenshots/releases/v1.9.0/v1-9-0-release-11-code-shipped.jpg)
 
 ---
 
@@ -40,6 +40,9 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 - Three opt-in options for the modular Random draw at table setup: Random (thematic) favours sets that fit the villain, Random extra set may add one set beyond the scenario's number, and Nemesis sets as modular sets (a house option) may draw a nemesis set of a hero not at the table. Suggested by @bluefireF5ran (#1559).
 - The v1.9.0 release report has its own page on the site, at /releases/v1.9.0/
 - Sort buttons on your play area and over your hand step through their orders with the cards sliding to their new places, a new By aspect order, and every sorted order puts copies of the same card side by side. Issue reports say which orders the play area and the hand were in (#1584, reported by @ZanVanSer).
+- Play online's Live now list can be searched and filtered by scenario, difficulty, mode, language, free seats and version, and a player can hide a room or a host or report a room; listing a room on the official server needs an account (#1598)
+- Hosts can remove someone from their room, and keep them out so they can't come back under another name from the same device, account or network.
+- Quick match on Play online: pick a scenario, difficulty and mode (or any) and the game seats you in the best open room that fits, or offers to host a listed one with your picks.
 
 ### Changed
 
@@ -73,6 +76,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 - Facedown minions can come from the encounter discard pile, a card can go to the bottom of the encounter discard pile, and a card discarded from the encounter deck knows which player discarded it, for Mephisto's 1.2.6 Lilin Army (#1552).
 - An interrupt window before a card is discarded from the top of the encounter deck (on.wouldBeDiscardedFromEncounterDeck), so a replacement such as Lilin Army's keeps the card out of the discard and out of 'discard until' and 'discarded this way'; a facedown put into play of named cards now takes them only from the pile it names or that window (#1552)
+- A villain leaving play (set aside, removed, or defeated while another remains) now opens an interrupt window, shared with its attachments, before it goes (#1312).
 
 ### Docs
 

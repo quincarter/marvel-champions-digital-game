@@ -679,14 +679,15 @@
           you have no deck for them, and the modular draw can lean on the villain's theme, add a set or pull in a
           nemesis. A Spanish game now reads in Spanish from the log to the buttons. Cards have rounded corners like the
           printed ones, your play area and hand sort with one press, the Showcase picture is big enough to read, and the
-          table warns you before a stunned hero wastes a card. Most of it came from your ideas and reports.
+          table warns you before a stunned hero wastes a card. Online, Live now can be searched and filtered, Quick
+          match finds you a seat, and hosts can remove someone. Most of it came from your ideas and reports.
         </p>
       </section>
 
       <section class="grid" aria-label="This release in numbers">
         <div class="tile big">
           <h4>Changes</h4>
-          <div class="n">31</div>
+          <div class="n">35</div>
           <p>new features, changes and fixes in one release.</p>
         </div>
         <div class="tile">
@@ -1079,6 +1080,71 @@
         </div>
       </div>
 
+      <!-- ============ ROOMS ============ -->
+      <div class="band">
+        <h2>Find a table online</h2>
+        <div class="lab">Issues #1598, #1599 · PRs #1601, #1602, #1604</div>
+      </div>
+      <figure class="a" style="margin: 0 0 26px">
+        <img
+          src="img/rooms-live-now.webp"
+          width="1280"
+          height="871"
+          loading="lazy"
+          alt="Play online's Live now list with Filters open: Standard picked, one room hidden by filters, and a room's menu open with Hide this room and Report"
+        />
+        <figcaption>Live now, searched and filtered (a local test server)</figcaption>
+      </figure>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/rooms-quick-match.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Quick match open on Play online: Rhino, Expert and Standard picked, with a Find a seat button"
+          />
+          <figcaption>Quick match: pick, then Find a seat</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/rooms-remove.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="A host's Remove Troll? prompt with Cancel, Remove and keep out, and Remove"
+          />
+          <figcaption>Remove asks first, and can keep someone out</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">#1598 · Live now</div>
+          <h3>Search the open rooms</h3>
+          <p>
+            Play online's <b>Live now</b> list can be searched and filtered by scenario, difficulty, mode, language,
+            free seats and version. Hide a room or a host, or report a room. Listing a room on the official server needs
+            an account.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1599 · Quick match</div>
+          <h3>Just find me a seat</h3>
+          <p>
+            Pick a scenario, a difficulty and a mode, or Any, and <b>Find a seat</b> puts you in the best open room that
+            fits. If none does, it offers to host one with your picks.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">#1598 · for hosts</div>
+          <h3>Your room, your rules</h3>
+          <p>
+            A host can <b>remove</b> someone from the room, or remove them and <b>keep them out</b>, so they can't come
+            back under another name from the same device, account or network.
+          </p>
+        </div>
+      </div>
+
       <!-- ============ KNOW BEFORE ============ -->
       <div class="band">
         <h2>Know before you play</h2>
@@ -1240,6 +1306,10 @@
           </li>
           <li>The production build passes its checks again (#1476).</li>
           <li>
+            A villain leaving play, set aside, removed or defeated while another remains, now opens an interrupt window
+            before it goes (#1312).
+          </li>
+          <li>
             The log and the defend panel no longer count an Amplify icon that a Ninja card's own Boost moves away
             (#1538).
           </li>
@@ -1310,22 +1380,22 @@
       <section class="stats" aria-label="Code shipped since v1.8.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">31</div>
+          <div class="n">36</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">545</div>
+          <div class="n">689</div>
           <p>across the client, the cards, the mod SDK and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">26,520</div>
+          <div class="n c-green">36,499</div>
           <p>the Spanish table, the random draws, the Showcase, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">2,532</div>
+          <div class="n c-red">2,746</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
