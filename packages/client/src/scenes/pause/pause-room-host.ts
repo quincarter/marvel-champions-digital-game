@@ -31,7 +31,7 @@ export interface PauseRoomHostState {
   readonly handOverTo: string | null;
 }
 
-/** The Room button and section exist only for the host of a room that offers hand-over. */
+/** The Room button and section exist for the host of a room that offers hand-over, a Ready check or Remove. */
 export const pauseRoomAvailable = (room: RoomState): boolean =>
   canArrangeHosts(room) || isReadyAsker(room) || removablePeople(room).length > 0;
 

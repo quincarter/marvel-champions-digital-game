@@ -16,7 +16,7 @@ import { McPauseRoomStyles } from "./mc-pause-room.styles.js";
  * The People group (#1598) lists each person the host may remove, one stop `remove-person:<id>` each; its press raises
  * `{ type: "room-host", id: "remove:<id>" }` and Pause asks to confirm.
  *
- * Focus stops: `room:ready`,`room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
+ * Focus stops: `room:ready`, `remove-person:<id>`, `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
  *
  * @element mc-pause-room
  * @prop input - The groups (`PauseRoomInput`).

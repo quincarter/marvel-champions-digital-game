@@ -28,7 +28,7 @@ import {
   type StartResultView,
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
-import { removeConfirmOf } from "../../view/room-remove-model.js";
+import { removablePeople, removeConfirmOf } from "../../view/room-remove-model.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import { readyAnswerForSeat, readyAnswersOf } from "./lobby-ready.js";
 import { bindFailedNote, campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
@@ -212,11 +212,7 @@ function removeButton(ctx: ModelCtx, id: string, name: string): LobbyButtonModel
 
 export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
   const answers = readyAnswersOf(ctx.st.room);
-  const mayRemove =
-    ctx.st.isHost() &&
-    (ctx.st.room.epic === null || ctx.st.room.epic.organizer) &&
-    ctx.st.room.canRemove &&
-    ctx.st.room.connection === "connected";
+  const removable = new Set(removablePeople(ctx.st.room).map((person) => person.id));
   return {
     heading: t("room.people"),
     compact,
@@ -238,10 +234,7 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         pingQuality: person.ping === null ? null : pingQuality(person.ping),
         line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}${ready === null ? "" : ` · ${ready}`}`,
         ready,
-        remove:
-          mayRemove && !person.me && !person.organizer && (ctx.st.room.epic !== null || person.role !== "host")
-            ? removeButton(ctx, person.id, person.name)
-            : null,
+        remove: removable.has(person.id) ? removeButton(ctx, person.id, person.name) : null,
       };
     }),
   };
