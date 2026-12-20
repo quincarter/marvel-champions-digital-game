@@ -1394,7 +1394,8 @@ function describe(
           card: instancePrintedName(state, event.instanceId) ?? card(event.instanceId),
           holder: card(event.holderInstanceId),
         }),
-        voice: "villain",
+        // A villainous hero's or ally's card reads with its flip line (`characterBoostCardFlipped`): scenario.
+        voice: getInstance(state, event.holderInstanceId)?.controllerId ? "scenario" : "villain",
       };
     case "defenderDeclared":
       // A card ability declared the defender (`byEffect`): no exhaustion or choice is implied, so it is not "defends".

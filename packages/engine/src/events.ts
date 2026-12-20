@@ -1366,12 +1366,14 @@ export type GameEvent =
       readonly icons: number;
     }
   /**
-   * A boost card's own Boost ability moved it out of the boost resolution before its icons were counted (a Ninja card
-   * shuffled into the Ninja deck, or given to Elektra facedown), so the amplify icons in play add nothing to it (ruling
-   * December 4, 2026 - Ruling 4; issue #1538). Its flip event (`boostCardFlipped` / `characterBoostCardFlipped`) still
-   * reports what the card showed when turned faceup, amplify included; this says how many of those `icons` were then
-   * left out of the count. `holderInstanceId` is the enemy whose activation, or the villainous character whose basic
-   * power, the card was resolving for. Logged at the count, only when amplify would have added at least one icon.
+   * A boost card was no longer its holder's boost card when its icons were counted (usually its own Boost moved it: a
+   * Ninja card shuffled into the Ninja deck, or given to Elektra facedown), so the amplify icons in play add nothing to
+   * it (ruling December 4, 2026 - Ruling 4; issue #1538). Its flip event (`boostCardFlipped` /
+   * `characterBoostCardFlipped`) still reports what the card showed when turned faceup, amplify included; `icons` is
+   * the amplify left out, as it stands at the count (an amplify card entering or leaving play between the flip and the
+   * count can make it differ from the flip's share). `holderInstanceId` is the enemy whose activation, or the
+   * villainous character whose basic power, the card was resolving for. Logged at the count, only when amplify would
+   * have added at least one icon and the card's icons were neither cancelled nor ignored.
    */
   | {
       readonly type: "boostAmplifyWithheld";

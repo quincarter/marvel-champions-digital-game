@@ -36,6 +36,9 @@ describe("issue #1538: an amplify icon a boost card never adds", () => {
     const one = logLine(withheld(enemy, card, 1), game, p1, POOL_DEPS);
     expect(one?.voice).toBe("villain");
     expect(one?.text).toMatch(/left .+'s boost cards before the count, so the amplify icon adds nothing to it\.$/);
+    // A villainous hero's card reads with its own flip line, in the scenario's voice.
+    const hero = game.players[0]!.identity.instanceId;
+    expect(logLine(withheld(hero, card, 1), game, p1, POOL_DEPS)?.voice).toBe("scenario");
     expect(logLine(withheld(enemy, card, 2), game, p1, POOL_DEPS)?.text).toMatch(
       /so the 2 amplify icons add nothing to it\.$/,
     );
