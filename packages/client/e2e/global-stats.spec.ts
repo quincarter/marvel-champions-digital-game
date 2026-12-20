@@ -30,6 +30,15 @@ const BUILDER = "DeckBuilder";
 const textUp = (page: Page, text: string, scene: string) => async () =>
   (await hasText(page, text, scene)) ? true : null;
 
+/**
+ * A note under the You / Everyone switch, below the fold of the rail. It and Share my games below it are drawn once the
+ * request answers, so a single scroll can come too early: scroll to Share my games on every poll until the note is read.
+ */
+const noteUp = (page: Page, text: string) => async () => {
+  await revealStop(page, "games:share", BUILDER);
+  return (await hasText(page, text, BUILDER)) ? true : null;
+};
+
 /** Seeds the games, then loads `url` and waits for `scene`. */
 async function seededAt(page: Page, url: string, scene: string): Promise<void> {
   await openApp(page, "unlock=all");
@@ -264,9 +273,7 @@ test("the deck builder: Everyone swaps the Against block to everyone's decks, re
 
   // The stepper still walks your own faced villains; Everyone has nothing for Klaw (404), and says so.
   await press(page, BUILDER, "games:against");
-  // The note sits under the You / Everyone switch, below the fold of the rail: scroll to it.
-  await revealStop(page, "games:share", BUILDER);
-  await waitFor(textUp(page, "Rows appear once this villain has 20 shared games.", BUILDER), "the none note", 15_000);
+  await waitFor(noteUp(page, "Rows appear once this villain has 20 shared games."), "the none note", 15_000);
   expect(globalRequests(worker)).toContain("GET /global/cards?villain=Klaw");
 
   // Back to your own decks: the stepper, Klaw's own numbers and no request.
@@ -285,12 +292,7 @@ test("the deck builder with the Worker down: a note, and the builder keeps worki
   await press(page, BUILDER, "rail:games");
   await waitFor(async () => ((await hasStop(page, BUILDER, "games:against")) ? true : null), "the stepper", 30_000);
   await press(page, BUILDER, "games:source:everyone");
-  await revealStop(page, "games:share", BUILDER);
-  await waitFor(
-    textUp(page, "Everyone's numbers aren't available right now.", BUILDER),
-    "the unavailable note",
-    15_000,
-  );
+  await waitFor(noteUp(page, "Everyone's numbers aren't available right now."), "the unavailable note", 15_000);
   await press(page, BUILDER, "rail:deck");
   await waitFor(async () => ((await hasStop(page, BUILDER, "games:against")) ? null : true), "the deck tab", 10_000);
 });
