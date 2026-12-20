@@ -103,6 +103,26 @@ describe("Live now search, filters and row menus (#1598)", () => {
     expect(row!.menu?.map((i) => i.id)).toEqual(["hide-room"]);
   });
 
+  it("says rooms are hidden, and offers Show hidden, when hiding left no public room", () => {
+    const hidden = { rooms: new Set(["official:ABC234"]), hosts: new Map(), serverHost: "" };
+    const m = buildOnlineModel(input({ live: [entry()], hidden }));
+    expect(m.live.rows).toEqual([]);
+    expect(m.live.emptyTitle).toBe("Every public room is hidden");
+    expect(m.live.emptyAction).toEqual({
+      label: "Show hidden (1)",
+      action: { type: "live-filter", patch: { showHidden: true } },
+    });
+    // Nobody live at all, or "Show hidden" already on: the plain empty note.
+    expect(buildOnlineModel(input()).live.emptyAction).toBeUndefined();
+    expect(buildOnlineModel(input()).live.emptyTitle).not.toBe("Every public room is hidden");
+  });
+
+  it("marks the row whose menu is open", () => {
+    const rows = buildOnlineModel(input({ live: [entry(), entry({ code: "XYZ789" })], menu: "live:XYZ789:join" })).live
+      .rows;
+    expect(rows.map((r) => r.open)).toEqual([undefined, true]);
+  });
+
   it("keeps hidden rooms and hosts out, and shows them dimmed with Show again when asked", () => {
     const hidden = {
       rooms: new Set(["official:ABC234"]),

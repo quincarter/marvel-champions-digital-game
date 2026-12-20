@@ -26,6 +26,8 @@ export interface OnlineLiveRowModel {
    * a room shown with "Show hidden", Show again. Each item says its `action` (a `live-menu` event). Absent: no menu.
    */
   readonly menu?: readonly OnlineLiveMenuItem[] | undefined;
+  /** The row'"'"'s menu is open (the store owns this; the element keeps no menu state). */
+  readonly open?: boolean | undefined;
   /** The room is hidden and shown only because "Show hidden" is on: drawn dimmed. */
   readonly hidden?: boolean | undefined;
 }
@@ -76,6 +78,8 @@ export interface OnlineLiveModel {
   /** The two lines said when there are no rooms. */
   readonly emptyTitle: string;
   readonly emptyBody: string;
+  /** With nothing listed because the player hid every room: the chip that shows them again (stop `live-empty-show`). */
+  readonly emptyAction?: { readonly label: string; readonly action: OnlineEventDetail } | null | undefined;
   /** "Ping to the server 35 ms · Good" (#1419), each server's when both are listed, or null while no socket is up. */
   readonly ping: string | null;
   /** The switch that lists the official server's rooms too, on a self-hosted server; null when there is nothing to mix. */

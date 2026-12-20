@@ -235,53 +235,39 @@ describe("mc-online-live", () => {
       ];
     };
 
-    it("opens a row's menu inline, says an item's action and closes", async () => {
-      const el = await mount(model({ rows: menuRows() }));
+    it("says the toggle for its \u22ef chip, draws a menu only for an open row and says an item's action", async () => {
+      const rows = menuRows();
+      const el = await mount(model({ rows }));
       expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
       const more = () => chips(el).find((c) => (c as unknown as { stop: string }).stop === "live:XYZ789:join:menu")!;
       expect(more().getAttribute("aria-label")).toBe("More");
       const heard = heardOf(el);
       more().click();
       await el.updateComplete;
-      expect(heard).not.toHaveBeenCalled();
-      expect(stops(el)).toContain("live:XYZ789:join:menu:report");
-      chips(el)[stops(el).indexOf("live:XYZ789:join:menu:report")]!.click();
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live-menu-toggle", row: "live:XYZ789:join" });
+      // The element keeps no menu state: nothing opens until the model says so.
+      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
+      el.model = model({ rows: [{ ...rows[0]!, open: true }, rows[1]!] });
       await el.updateComplete;
+      expect(el.shadowRoot!.querySelectorAll(".menu")).toHaveLength(1);
+      expect(stops(el)).toContain("live:XYZ789:join:menu:report");
+      heard.mockClear();
+      chips(el)[stops(el).indexOf("live:XYZ789:join:menu:report")]!.click();
       expect(heard).toHaveBeenCalledExactlyOnceWith({
         type: "live-menu",
         action: "report",
         target: "XYZ789",
         place: "official:XYZ789",
       });
-      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
     });
 
-    it("closes a menu on Escape and when another row's menu opens", async () => {
-      const el = await mount(model({ rows: menuRows() }));
-      const more = (key: string) => chips(el).find((c) => (c as unknown as { stop: string }).stop === key + ":menu")!;
-      more("live:XYZ789:join").click();
-      await el.updateComplete;
-      more("live:ABC123:rejoin").click();
-      await el.updateComplete;
-      expect(el.shadowRoot!.querySelectorAll(".menu")).toHaveLength(1);
-      expect(stops(el)).toContain("live:ABC123:rejoin:menu:report");
-      expect(stops(el)).not.toContain("live:XYZ789:join:menu:report");
-      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      await el.updateComplete;
-      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
-    });
-
-    it("closeMenu closes the open menu and names its chip's stop, or says none was open", async () => {
-      const el = await mount(model({ rows: menuRows() }));
-      expect(el.closeMenu()).toBeNull();
-      chips(el)
-        .find((c) => (c as unknown as { stop: string }).stop === "live:XYZ789:join:menu")!
-        .click();
-      await el.updateComplete;
-      expect(el.closeMenu()).toBe("live:XYZ789:join:menu");
-      await el.updateComplete;
-      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
-      expect(el.closeMenu()).toBeNull();
+    it("draws the chip that shows hidden rooms under an empty note", async () => {
+      const action = { type: "live-filter", patch: { showHidden: true } } as const;
+      const el = await mount(model({ rows: [], emptyAction: { label: "Show hidden (2)", action } }));
+      const heard = heardOf(el);
+      expect(stops(el)).toContain("live-empty-show");
+      chips(el)[stops(el).indexOf("live-empty-show")]!.click();
+      expect(heard).toHaveBeenCalledExactlyOnceWith(action);
     });
 
     it("marks a hidden room", async () => {

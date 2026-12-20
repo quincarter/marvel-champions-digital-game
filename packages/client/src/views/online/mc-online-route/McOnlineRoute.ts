@@ -11,6 +11,8 @@ import { allowLan, watchLanRooms } from "../../../platform/lan.js";
 import { canFindLan } from "../../../platform/lan-support.js";
 import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
+import type { LiveHidden } from "../../../platform/live-hidden.js";
+import { liveRowKey, liveActionFor, type LiveListEntry } from "../../../view/online-model.js";
 import { currentLiveHidden } from "../../../scenes/online/online-hidden.js";
 import { thisRoomBuild } from "../../../platform/room-build.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -30,6 +32,17 @@ import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services
 import { OnlineStore } from "../../../shared/stores/online.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { focusAfterHide, onlineFocusHandlers, onlineStopsOf, type OnlineStops } from "./online-route-focus.js";
+
+/** The key a public room's row has (`live:<code>:<action>`, with the server when both are listed). */
+const rowKeyOfEntry = (entry: LiveListEntry): string =>
+  liveRowKey({ target: entry.code, action: liveActionFor(entry), server: entry.server });
+
+const sameHidden = (a: LiveHidden, b: LiveHidden): boolean =>
+  a.serverHost === b.serverHost &&
+  a.rooms.size === b.rooms.size &&
+  [...a.rooms].every((room) => b.rooms.has(room)) &&
+  a.hosts.size === b.hosts.size &&
+  [...a.hosts.keys()].every((id) => b.hosts.has(id));
 
 /**
  * # Play online route
@@ -59,6 +72,8 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
   #stops: OnlineStops | null = null;
   #handlers: FocusHandlers = {};
   #wiring = 0;
+  /** After the next draw: a stop to focus (a row's "⋯" chip), or `first`: the first item of that row's menu. */
+  #menuFocus: string | { readonly first: string } | null = null;
   #hidFrom: { readonly focused: string | null; readonly before: readonly string[] } | null = null;
 
   constructor() {
@@ -153,9 +168,17 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
         (rooms) => {
           if (!alive() || poll !== source) return;
           // A hidden room still in the list stays hidden: its stamp is renewed while it is up.
-          store.liveHidden = currentLiveHidden(rooms);
-          if (JSON.stringify(rooms) === JSON.stringify(store.live)) return;
+          const hidden = currentLiveHidden(rooms);
+          const hiddenChanged = !sameHidden(hidden, store.liveHidden);
+          store.liveHidden = hidden;
+          if (JSON.stringify(rooms) === JSON.stringify(store.live)) {
+            if (hiddenChanged) store.changed();
+            return;
+          }
           store.live = rooms;
+          // An open row menu closes when its room leaves the list.
+          if (store.liveMenu !== null && !rooms.some((room) => rowKeyOfEntry(room) === store.liveMenu))
+            store.liveMenu = null;
           store.changed();
         },
         (pings) => {
@@ -255,6 +278,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       filters: store.liveFilters,
       filtersOpen: store.liveFiltersOpen,
       hidden: store.liveHidden,
+      menu: store.liveMenu,
       build: thisRoomBuild(),
     });
     return html`<mc-online-page
@@ -267,10 +291,34 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     ></mc-online-page>`;
   }
 
-  /** A Hide takes the pressed menu item away: remember where focus was and the stops then, to put it on a stop that stays. */
+  /**
+   * Hide and Show take the pressed menu item away: remember where focus was and the stops then, to put it on a stop that
+   * stays. Opening a menu sends focus to its first item; closing it (toggle, Report) back to the row's "⋯" chip.
+   */
   #noteHide(detail: OnlineEventDetail): void {
-    if (detail.type !== "live-menu" || (detail.action !== "hide-room" && detail.action !== "hide-host")) return;
+    const store = this.#store;
+    if (detail.type === "live-menu-toggle") {
+      this.#menuFocus = store?.liveMenu === detail.row ? `${detail.row}:menu` : { first: detail.row };
+      return;
+    }
+    if (detail.type !== "live-menu") return;
+    if (detail.action === "report") {
+      const row = store?.liveMenu;
+      if (row) this.#menuFocus = `${row}:menu`;
+      return;
+    }
     this.#hidFrom = { focused: this.#focus.focused, before: this.#stops?.order ?? [] };
+  }
+
+  /** Escape or B on an open row menu: closes it through the store and puts focus back on its "⋯" chip. */
+  #closeMenu(): boolean {
+    const store = this.#store;
+    const row = store?.liveMenu;
+    if (!store || !row) return false;
+    store.liveMenu = null;
+    this.#menuFocus = `${row}:menu`;
+    store.changed();
+    return true;
   }
 
   protected override updated(): void {
@@ -289,14 +337,19 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
         host,
         back: () => flow.back(),
         closeMenu: () => {
-          const stop = page.closeMenu();
-          if (stop !== null) void this.#focus.focus(stop);
-          return stop !== null;
+          return this.#closeMenu();
         },
         scroller: () => page.scroller,
       });
       this.#focus.set(this.#stops.stops, this.#handlers);
       const hid = this.#hidFrom;
+      const menu = this.#menuFocus;
+      if (menu) {
+        this.#menuFocus = null;
+        const stop =
+          typeof menu === "string" ? menu : this.#stops.order.find((id) => id.startsWith(`${menu.first}:menu:`));
+        if (stop && this.#stops.order.includes(stop)) void this.#focus.focus(stop);
+      }
       if (hid) {
         this.#hidFrom = null;
         this.#focus.focus(focusAfterHide(hid.focused, hid.before, this.#stops.order));

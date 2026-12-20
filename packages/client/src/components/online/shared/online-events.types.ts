@@ -57,6 +57,8 @@ export type OnlineEventDetail =
       readonly server?: "official" | "custom";
       readonly hostId?: string;
     }
+  /** A Live now row's "⋯" button (#1598): opens or closes that row's menu (`row` is the row's key, `live:<code>:<action>`). */
+  | { readonly type: "live-menu-toggle"; readonly row: string }
   /** "Continue here": takes the player's seat in room `target` (its plain 6-character code) over from their other device (#886). */
   | { readonly type: "continue"; readonly target: string };
 

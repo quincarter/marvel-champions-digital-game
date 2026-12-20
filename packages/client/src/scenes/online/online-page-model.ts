@@ -80,6 +80,8 @@ export interface OnlineModelInput {
   readonly filtersOpen?: boolean;
   /** The rooms and hosts the player hid (#1598). */
   readonly hidden?: LiveHidden;
+  /** The key of the row whose "⋯" menu is open (#1598). */
+  readonly menu?: string | null;
   /** This device's build, for "Same build" (#1598). */
   readonly build?: RoomBuild;
 }
@@ -131,7 +133,7 @@ function liveTagsOf(row: LiveRow): string[] {
 const languageName = (lang: string): string =>
   (CARD_LANGUAGE_NAMES as Readonly<Record<string, string>>)[lang] ?? lang.toUpperCase();
 
-function liveRowModel(row: LiveRow, busy: boolean, serverHost: string): OnlineLiveRowModel {
+function liveRowModel(row: LiveRow, busy: boolean, serverHost: string, menu: string | null): OnlineLiveRowModel {
   const isLive = row.kind === "live";
   const key = liveRowKey(row);
   return {
@@ -153,7 +155,13 @@ function liveRowModel(row: LiveRow, busy: boolean, serverHost: string): OnlineLi
     target: row.target,
     server: row.server && { id: row.server, label: liveServerWord(row.server) },
     disabled: busy,
-    ...(isLive ? { menu: liveMenuOf(row, key, serverHost), ...(row.hidden ? { hidden: true } : {}) } : {}),
+    ...(isLive
+      ? {
+          menu: liveMenuOf(row, key, serverHost),
+          ...(menu === key ? { open: true } : {}),
+          ...(row.hidden ? { hidden: true } : {}),
+        }
+      : {}),
   };
 }
 
@@ -300,8 +308,10 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     ? publicRooms.length - shown.length
     : publicRooms.length - hiddenCount - shown.length;
   const rows = liveRowsOf(recent.filter(notTheSeat), shown, (entry) => isLiveHidden(entry, hidden)).map((row) =>
-    liveRowModel(row, busy, hidden.serverHost),
+    liveRowModel(row, busy, hidden.serverHost, input.menu ?? null),
   );
+  // Everything public was hidden by the player: say so, and offer to show it.
+  const allHidden = rows.length === 0 && !input.locked && !filters.showHidden && hiddenCount > 0;
   // With nothing listed, Live now says it in its own place.
   const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;
   return {
@@ -354,8 +364,22 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     live: {
       heading: t("online.live").toUpperCase(),
       rows,
-      emptyTitle: t(input.locked ? "room.locked" : "online.liveEmpty"),
-      emptyBody: t(input.locked ? "online.liveLockedBody" : "online.liveEmptyBody"),
+      emptyTitle: t(input.locked ? "room.locked" : allHidden ? "online.liveFilter.emptyHidden" : "online.liveEmpty"),
+      emptyBody: t(
+        input.locked
+          ? "online.liveLockedBody"
+          : allHidden
+            ? "online.liveFilter.emptyHiddenBody"
+            : "online.liveEmptyBody",
+      ),
+      ...(allHidden
+        ? {
+            emptyAction: {
+              label: t("online.liveFilter.showHidden", { count: hiddenCount }),
+              action: { type: "live-filter" as const, patch: { showHidden: true } },
+            },
+          }
+        : {}),
       ping: livePingsText(input.pings ?? []),
       moreLabel: t("online.liveMenu.open"),
       // Over the public rooms only: a server that wants its password lists none to filter.

@@ -1647,6 +1647,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.liveFilter.mode": "Modo",
   "online.liveFilter.standard": "Estándar",
   "online.liveFilter.language": "Idioma",
+  "online.liveFilter.emptyHidden": "Todas las salas públicas están ocultas",
+  "online.liveFilter.emptyHiddenBody": "Ocultaste las salas que hay. Muéstralas para unirte a una.",
   "online.liveFilter.noteOne": "1 sala oculta por los filtros",
   "online.liveFilter.note": "{count} salas ocultas por los filtros",
   "online.liveMenu.open": "Más",

@@ -8,12 +8,6 @@ import { McOnlineLiveStyles } from "./mc-online-live.styles.js";
 import type { McSearchDetail } from "@mc/ui";
 import type { OnlineLiveFiltersModel, OnlineLiveModel, OnlineLiveRowModel } from "./mc-online-live.types.js";
 
-/** The "⋯" chip's action: the element's own toggle, which never leaves it (it stops the press before it reaches the flow). */
-interface LiveMenuToggle {
-  readonly type: "live-menu-toggle";
-  readonly row: string;
-}
-
 /**
  * # Online live list
  * The "Live now" panel: a heading, then one `mc-list-row` per room (this device's recent rooms, then the public ones),
@@ -38,33 +32,18 @@ export class McOnlineLive extends LitElement {
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
-    menuKey: { state: true },
   };
 
   declare model: OnlineLiveModel | null;
-  /** The key of the row whose menu is open (one at a time), or null. */
-  declare menuKey: string | null;
 
   constructor() {
     super();
     this.model = null;
-    this.menuKey = null;
     new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE, {
       also: {
         "mc-search": (event) => ({ type: "live-query", text: (event as CustomEvent<McSearchDetail>).detail.value }),
       },
     });
-    this.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.closeMenu() !== null) event.stopPropagation();
-    });
-  }
-
-  /** Closes the open row menu; returns its "⋯" chip's stop (`<row key>:menu`), or null when none was open. */
-  closeMenu(): string | null {
-    const key = this.menuKey;
-    if (key === null) return null;
-    this.menuKey = null;
-    return `${key}:menu`;
   }
 
   /** The search field, filter chips and groups (#1598). */
@@ -123,7 +102,7 @@ export class McOnlineLive extends LitElement {
 
   /** A row's menu items, under the row while its "more" chip has them open. */
   #menuItems(row: OnlineLiveRowModel) {
-    if (!row.menu || this.menuKey !== row.key) return nothing;
+    if (!row.menu || row.open !== true) return nothing;
     return html`<div class="menu">
       ${row.menu.map(
         (item) =>
@@ -132,9 +111,7 @@ export class McOnlineLive extends LitElement {
             .stop=${item.key}
             .label=${item.label}
             .action=${item.action}
-            @mc-pressed=${() => {
-              this.menuKey = null;
-            }}
+            @mc-pressed=${() => {}}
           ></mc-chip>`,
       )}
     </div>`;
@@ -169,7 +146,16 @@ export class McOnlineLive extends LitElement {
                 ?disabled=${m.look.disabled}
               ></mc-chip>`
           : m.rows.length === 0
-            ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state>`
+            ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state> ${
+                  m.emptyAction
+                    ? html`<mc-chip
+                        class="both"
+                        .stop=${"live-empty-show"}
+                        .label=${m.emptyAction.label}
+                        .action=${m.emptyAction.action}
+                      ></mc-chip>`
+                    : nothing
+                }`
             : html`<div class="rows">
                 ${repeat(
                   m.rows,
@@ -221,12 +207,8 @@ export class McOnlineLive extends LitElement {
                                 .stop=${`${row.key}:menu`}
                                 .label=${"⋯"}
                                 aria-label=${m.moreLabel ?? "More"}
-                                .action=${{ type: "live-menu-toggle", row: row.key } satisfies LiveMenuToggle}
-                                ?selected=${this.menuKey === row.key}
-                                @mc-pressed=${(event: Event) => {
-                                  event.stopPropagation();
-                                  this.menuKey = this.menuKey === row.key ? null : row.key;
-                                }}
+                                .action=${{ type: "live-menu-toggle", row: row.key } satisfies OnlineEventDetail}
+                                ?selected=${row.open === true}
                               ></mc-chip>`
                             : nothing
                         }

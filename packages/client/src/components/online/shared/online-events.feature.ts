@@ -48,6 +48,9 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
     server: oneOfAt<OnlineEventDetail, "live-menu", "server">()(["official", "custom"], true),
     hostId: ["string", "undefined"],
   },
+  "live-menu-toggle": {
+    row: ["string"],
+  },
   continue: {
     target: ["string"],
   },

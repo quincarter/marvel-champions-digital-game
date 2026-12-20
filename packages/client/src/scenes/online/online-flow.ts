@@ -155,6 +155,7 @@ export class OnlineFlow {
       case "live-filters-open":
       case "live-clear":
       case "live-menu":
+      case "live-menu-toggle":
         return this.#liveList(detail);
       case "continue":
         // The seat card is about official rooms alone, also while a self-hosted server is the one in use.
@@ -166,11 +167,16 @@ export class OnlineFlow {
   #liveList(
     detail: Extract<
       OnlineEventDetail,
-      { type: "live-query" | "live-filter" | "live-filters-open" | "live-clear" | "live-menu" }
+      { type: "live-query" | "live-filter" | "live-filters-open" | "live-clear" | "live-menu" | "live-menu-toggle" }
     >,
   ): void {
     const { store } = this.#d;
+    // The one open menu is the store's: a filter change may drop its row, and any menu action closes it.
+    if (detail.type !== "live-menu-toggle") store.liveMenu = null;
     switch (detail.type) {
+      case "live-menu-toggle":
+        store.liveMenu = store.liveMenu === detail.row ? null : detail.row;
+        break;
       case "live-query":
         store.liveFilters = { ...store.liveFilters, query: detail.text };
         break;
@@ -189,7 +195,8 @@ export class OnlineFlow {
         if (detail.action === "report") {
           // A self-hosted server's rooms are not reported to the game's issues: its own host looks after them.
           if (entry && !onSelfHostedServer(entry.server, serverHost)) openExternal(roomReportUrl(entry));
-          return;
+          // The menu closes either way (`store.liveMenu`, above): the page draws again.
+          break;
         }
         if (detail.action === "hide-room")
           hideLiveRoom({ code: detail.target, server: detail.server }, undefined, Date.now(), serverHost);

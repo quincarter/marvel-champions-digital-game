@@ -42,6 +42,8 @@ export class OnlineStore {
   liveFiltersOpen = false;
   /** The rooms and hosts the player hid (#1598), read again when they change or sync brings a change. */
   liveHidden: LiveHidden = NOTHING_HIDDEN;
+  /** The key of the Live now row whose "⋯" menu is open (one at a time), or null. The one owner: the page only draws it. */
+  liveMenu: string | null = null;
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */

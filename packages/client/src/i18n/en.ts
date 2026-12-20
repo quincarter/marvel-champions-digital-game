@@ -1618,6 +1618,8 @@ export const en = {
   "online.liveFilter.mode": "Mode",
   "online.liveFilter.standard": "Standard",
   "online.liveFilter.language": "Language",
+  "online.liveFilter.emptyHidden": "Every public room is hidden",
+  "online.liveFilter.emptyHiddenBody": "You hid the rooms that are up. Show them to join one.",
   "online.liveFilter.noteOne": "1 room hidden by filters",
   "online.liveFilter.note": "{count} rooms hidden by filters",
   "online.liveMenu.open": "More",

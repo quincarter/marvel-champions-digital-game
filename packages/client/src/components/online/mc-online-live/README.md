@@ -33,7 +33,9 @@ A model with `filters` draws, between the switch and the rows: an `mc-search-bar
 wrapping); then the `note` line. Each chip says its own `action`.
 
 A row with `menu` gets a second trailing chip "⋯" (stop `<row key>:menu`, accessible name `model.moreLabel` or "More").
-It opens the items inline under the row (one chip per item, stop `item.key`, says `item.action`); one menu is open at a
-time, it closes after an item is pressed, on Escape (or the route's B, through `closeMenu()`, which returns the "⋯" stop to refocus) and when another row's menu opens. A row with `hidden` is dimmed
+Its press says `{ type: "live-menu-toggle", row }`; the element keeps no menu state: the row's `open` draws the items
+inline under it (one chip per item, stop `item.key`, says `item.action`). The online store owns which menu is open (one at
+a time): it closes after an item is pressed, on Escape or B (the route) and when the row leaves the list. A model with
+`emptyAction` draws that chip (`live-empty-show`) under the empty note. A row with `hidden` is dimmed
 (`data-hidden` on its `.entry`). The route walks `live-search`, `live-filters`, `live-clear` and the filter chips after
 `live-both` and before the rows.

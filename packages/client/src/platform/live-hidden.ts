@@ -26,7 +26,7 @@ export const HIDDEN_ROOM_RENEW_MS = 6 * 60 * 60 * 1000;
 /** The part of `Storage` this needs; `key`/`length` list the entries. */
 export type HiddenStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-/** A host the player hid, with the name it had then (shown in the list of hidden hosts). */
+/** A host the player hid. `name` (what the host was called then) and `at` are kept as stored, for a list of hidden hosts to show; nothing lists them yet. */
 export interface HiddenHost {
   readonly hostId: string;
   readonly name: string;
