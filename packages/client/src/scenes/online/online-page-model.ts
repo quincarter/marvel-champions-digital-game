@@ -29,6 +29,22 @@ import type { OnlineSeatModel } from "../../components/online/mc-online-seat/mc-
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
 import { liveDetailOf, livePingsText, liveServerWord } from "./live-detail.js";
+import type { RoomBuild } from "@mc/sync-worker/room-protocol";
+import {
+  DEFAULT_LIVE_FILTERS,
+  activeLiveFilters,
+  filterLive,
+  liveLanguagesOf,
+  type LiveFilters,
+} from "../../view/live-filters.js";
+import { hiddenRoomPlace, isLiveHidden, NOTHING_HIDDEN, type LiveHidden } from "../../platform/live-hidden.js";
+import type {
+  OnlineLiveChipGroup,
+  OnlineLiveFiltersModel,
+  OnlineLiveMenuItem,
+} from "../../components/online/mc-online-live/mc-online-live.types.js";
+import { CARD_LANGUAGE_NAMES } from "../../art/card-language.js";
+import type { MessageKey } from "../../i18n/translate.js";
 
 export type OnlineBusy = null | "host" | "host-lan" | "join";
 
@@ -52,10 +68,60 @@ export interface OnlineModelInput {
   readonly lanAsk?: boolean;
   /** The self-hosted server wants its password: its rooms can't be listed. */
   readonly locked?: boolean;
+  /** Live now's search and filters (#1598); the defaults when absent. */
+  readonly filters?: LiveFilters;
+  /** The filter chips are open. */
+  readonly filtersOpen?: boolean;
+  /** The rooms and hosts the player hid (#1598). */
+  readonly hidden?: LiveHidden;
+  /** This device's build, for "Same build" (#1598). */
+  readonly build?: RoomBuild;
 }
+
+/** A public row's menu (#1598): hide or show the room, hide or show its host's rooms, report it. */
+function liveMenuOf(row: LiveRow, key: string): OnlineLiveMenuItem[] {
+  const place = hiddenRoomPlace({ code: row.target, server: row.server });
+  const base = { type: "live-menu" as const, target: row.target, place, ...(row.server ? { server: row.server } : {}) };
+  const item = (id: OnlineLiveMenuItem["id"], label: string): OnlineLiveMenuItem => ({
+    id,
+    key: `${key}:menu:${id}`,
+    label,
+    action: { ...base, action: id, ...(row.hostId ? { hostId: row.hostId } : {}) },
+  });
+  if (row.hidden) {
+    return [
+      item("show-room", t("online.liveMenu.show")),
+      ...(row.hostId ? [item("show-host", t("online.liveMenu.showHost", { host: row.host ?? "" }))] : []),
+    ];
+  }
+  return [
+    item("hide-room", t("online.liveMenu.hide")),
+    ...(row.hostId ? [item("hide-host", t("online.liveMenu.hideHost", { host: row.host ?? "" }))] : []),
+    item("report", t("online.liveMenu.report")),
+  ];
+}
+
+const KIND_WORDS: Record<NonNullable<LiveRow["roomKind"]>, MessageKey> = {
+  campaign: "room.modes.campaign.title",
+  epic: "epic.mode.epic",
+  competitive: "comp.mode.competitive",
+};
+
+/** The difficulty, mode and language a public listing says, for its detail line (#1598). */
+function liveTagsOf(row: LiveRow): string[] {
+  return [
+    row.roomKind ? t(KIND_WORDS[row.roomKind]) : "",
+    row.difficulty ? t(`room.table.difficulty.${row.difficulty}`) : "",
+    row.lang ? languageName(row.lang) : "",
+  ].filter(Boolean);
+}
+
+const languageName = (lang: string): string =>
+  (CARD_LANGUAGE_NAMES as Readonly<Record<string, string>>)[lang] ?? lang.toUpperCase();
 
 function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
   const isLive = row.kind === "live";
+  const key = liveRowKey(row);
   return {
     key: liveRowKey(row),
     badge: isLive
@@ -64,7 +130,9 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
     title: isLive ? (row.name ?? row.scenario ?? t("online.livePublic", { host: row.host ?? "" })) : row.title,
     detail: isLive
       ? // The lock is the stamp, unless the server's badge has it: then the word goes in the line.
-        [liveDetailOf(row), row.locked && row.server ? t("room.lock.badge") : ""].filter(Boolean).join(" · ")
+        [liveDetailOf(row), ...liveTagsOf(row), row.locked && row.server ? t("room.lock.badge") : ""]
+          .filter(Boolean)
+          .join(" · ")
       : t(row.kind === "hosted" ? "online.liveHosted" : "online.liveJoined"),
     ...(row.locked ? { lock: t("room.lock.badge") } : {}),
     actionLabel: t(
@@ -73,6 +141,93 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
     target: row.target,
     server: row.server && { id: row.server, label: liveServerWord(row.server) },
     disabled: busy,
+    ...(isLive ? { menu: liveMenuOf(row, key), ...(row.hidden ? { hidden: true } : {}) } : {}),
+  };
+}
+
+/** One pick-one chip group: "Any" first, then each value; the picked one is selected. */
+function pickGroup<K extends "difficulty" | "kind" | "lang">(
+  id: K,
+  label: string,
+  current: string | null,
+  values: readonly { readonly value: string; readonly label: string }[],
+): OnlineLiveChipGroup {
+  const chip = (value: string | null, word: string) => ({
+    key: `live-filter:${id}:${value ?? "any"}`,
+    label: word,
+    selected: current === value,
+    action: { type: "live-filter" as const, patch: { [id]: value } },
+  });
+  return { id, label, chips: [chip(null, t("online.liveFilter.any")), ...values.map((v) => chip(v.value, v.label))] };
+}
+
+/** Live now's search box and filter chips (#1598). `shown`/`all`: rooms after and before the filters. */
+export function liveFiltersModel(
+  f: LiveFilters,
+  open: boolean,
+  live: readonly LiveListEntry[],
+  hiddenCount: number,
+  narrowedOut: number,
+): OnlineLiveFiltersModel {
+  const active = activeLiveFilters(f);
+  const toggle = (key: "seatsFree" | "notStarted" | "sameBuild" | "showHidden", word: string) => ({
+    key: `live-filter:toggles:${key}`,
+    label: word,
+    selected: f[key],
+    action: { type: "live-filter" as const, patch: { [key]: !f[key] } },
+  });
+  const langs = liveLanguagesOf(live);
+  if (f.lang && !langs.includes(f.lang)) langs.push(f.lang);
+  return {
+    query: f.query,
+    placeholder: t("online.liveFilter.search"),
+    toggle: {
+      label: active > 0 ? t("online.liveFilter.buttonCount", { count: active }) : t("online.liveFilter.button"),
+      open,
+      action: { type: "live-filters-open" },
+    },
+    groups: open
+      ? [
+          {
+            id: "toggles",
+            label: null,
+            chips: [
+              toggle("seatsFree", t("online.liveFilter.seatsFree")),
+              toggle("notStarted", t("online.liveFilter.notStarted")),
+              toggle("sameBuild", t("online.liveFilter.sameBuild")),
+              ...(hiddenCount > 0 || f.showHidden
+                ? [toggle("showHidden", t("online.liveFilter.showHidden", { count: hiddenCount }))]
+                : []),
+            ],
+          },
+          pickGroup("difficulty", t("online.liveFilter.difficulty"), f.difficulty, [
+            { value: "standard", label: t("room.table.difficulty.standard") },
+            { value: "expert", label: t("room.table.difficulty.expert") },
+            { value: "extreme", label: t("room.table.difficulty.extreme") },
+          ]),
+          pickGroup("kind", t("online.liveFilter.mode"), f.kind, [
+            { value: "standard", label: t("online.liveFilter.standard") },
+            { value: "campaign", label: t("room.modes.campaign.title") },
+            { value: "epic", label: t("epic.mode.epic") },
+            { value: "competitive", label: t("comp.mode.competitive") },
+          ]),
+          ...(langs.length > 0
+            ? [
+                pickGroup(
+                  "lang",
+                  t("online.liveFilter.language"),
+                  f.lang,
+                  langs.map((lang) => ({ value: lang, label: languageName(lang) })),
+                ),
+              ]
+            : []),
+        ]
+      : [],
+    clear: active > 0 ? { label: t("online.liveFilter.clear"), action: { type: "live-clear" } } : null,
+    note:
+      narrowedOut > 0
+        ? t(narrowedOut === 1 ? "online.liveFilter.noteOne" : "online.liveFilter.note", { count: narrowedOut })
+        : null,
   };
 }
 
@@ -123,7 +278,18 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
-  const rows = liveRowsOf(recent.filter(notTheSeat), live.filter(notTheSeat)).map((row) => liveRowModel(row, busy));
+  const filters = input.filters ?? DEFAULT_LIVE_FILTERS;
+  const hidden = input.hidden ?? NOTHING_HIDDEN;
+  const publicRooms = live.filter(notTheSeat);
+  const shown = filterLive(publicRooms, filters, { build: input.build, hidden });
+  const hiddenCount = publicRooms.filter((entry) => isLiveHidden(entry, hidden)).length;
+  // Rooms the filters (not the player's hiding) keep out of the list, for the note over it.
+  const narrowedOut = filters.showHidden
+    ? publicRooms.length - shown.length
+    : publicRooms.length - hiddenCount - shown.length;
+  const rows = liveRowsOf(recent.filter(notTheSeat), shown, (entry) => isLiveHidden(entry, hidden)).map((row) =>
+    liveRowModel(row, busy),
+  );
   // With nothing listed, Live now says it in its own place.
   const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;
   return {
@@ -179,6 +345,11 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
       emptyTitle: t(input.locked ? "room.locked" : "online.liveEmpty"),
       emptyBody: t(input.locked ? "online.liveLockedBody" : "online.liveEmptyBody"),
       ping: livePingsText(input.pings ?? []),
+      moreLabel: t("online.liveMenu.open"),
+      // Over the public rooms only: a server that wants its password lists none to filter.
+      filters: input.locked
+        ? null
+        : liveFiltersModel(filters, input.filtersOpen === true, publicRooms, hiddenCount, narrowedOut),
       both: canMixLiveServers()
         ? { label: `${mixed ? "✓ " : ""}${t("online.liveBoth")}`, on: mixed, disabled: busy }
         : null,

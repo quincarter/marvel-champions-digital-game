@@ -11,6 +11,8 @@ import { allowLan, watchLanRooms } from "../../../platform/lan.js";
 import { canFindLan } from "../../../platform/lan-support.js";
 import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
+import { liveHidden } from "../../../platform/live-hidden.js";
+import { thisRoomBuild } from "../../../platform/room-build.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
@@ -201,7 +203,14 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     });
     // The "seat in room ABC123" card follows device sync: a sync that brings the beacon in draws the page again, and opening
     // the page asks the sync service for a fresh look (nothing at all on a device without a sync identity).
-    visit.add(onSyncApplied(() => store.changed()));
+    visit.add(
+      onSyncApplied(() => {
+        // A host or room hidden on another device (#1598) comes with sync.
+        store.liveHidden = liveHidden();
+        store.changed();
+      }),
+    );
+    store.liveHidden = liveHidden();
     void askSyncForSeat();
     this.ready = true;
     this.#fade?.in();
@@ -239,6 +248,10 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       locked: store.locked,
       lan: store.lan,
       lanAsk: store.lanAsk,
+      filters: store.liveFilters,
+      filtersOpen: store.liveFiltersOpen,
+      hidden: store.liveHidden,
+      build: thisRoomBuild(),
     });
     return html`<mc-online-page
       style="position:absolute;inset:0"

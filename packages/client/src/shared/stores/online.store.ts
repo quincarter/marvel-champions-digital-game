@@ -8,6 +8,8 @@ import type { OnlineBusy } from "../../scenes/online/online-page-model.js";
 import type { LanRoom } from "../../platform/lan.js";
 import type { LiveListEntry, LivePing } from "../../view/online-model.js";
 import { state } from "./signals.js";
+import { DEFAULT_LIVE_FILTERS, type LiveFilters } from "../../view/live-filters.js";
+import { NOTHING_HIDDEN, type LiveHidden } from "../../platform/live-hidden.js";
 
 export class OnlineStore {
   /** The code field's accepted text (tidied): what Join reads and what the field is put back to. */
@@ -34,6 +36,12 @@ export class OnlineStore {
   lanAsk = false;
   /** The self-hosted server in use wants its password before it lists its rooms. */
   locked = false;
+  /** Live now's search and filters (#1598), for this visit of the page. */
+  liveFilters: LiveFilters = DEFAULT_LIVE_FILTERS;
+  /** The filter chips are open. */
+  liveFiltersOpen = false;
+  /** The rooms and hosts the player hid (#1598), read again when they change or sync brings a change. */
+  liveHidden: LiveHidden = NOTHING_HIDDEN;
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */
