@@ -6,7 +6,7 @@
  * Ninja card is the scenario's); rules verdict Q3 (her basic defense is a basic power while the villain's boost cards
  * resolve). Elektra's hero face: ATK 1, THW 0, DEF 1, villainous; alter-ego REC 3.
  */
-import { locateCard, type Command, type GameState, type InstanceId } from "@mc/engine";
+import { defendPreview, locateCard, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import { intoPlay } from "../../../testing/qa-bench.js";
@@ -232,6 +232,31 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     const control = defend(plain);
     expect(control.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
+  });
+
+  it("the defend preview counts amplify on a card with a Boost toward the top of its range only (#1538)", () => {
+    // Ninja Stars (0 icons) is in the pool Rhino's boost card is read from. Its Boost moves it out before the count
+    // (into the Ninja deck if she defends, to her if not), so amplify may add nothing to it: the low end stays where it
+    // is without amplify, and only the high end gains the icon. Before this, both ends gained it.
+    const previewOf = (amplified: boolean) => {
+      const base = stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE);
+      const staged = ninjaIntoEncounterDeck(amplified ? withAmplifyIcon(base) : base, NINJA_STARS, 0);
+      let preview: ReturnType<typeof defendPreview> = null;
+      driveEventsPicking(
+        ELEKTRA_DEPS,
+        staged.state,
+        (st) => {
+          if (st.pendingChoice?.prompt.kind !== "declareDefender") return firstLegal(st);
+          preview ??= defendPreview(st, ELEKTRA_DEPS);
+          return [elektra(st)];
+        },
+        endTurn(),
+      );
+      return (preview as ReturnType<typeof defendPreview>)?.find((o) => o.defenderInstanceId !== null)?.boost;
+    };
+    const plain = previewOf(false)!;
+    expect(plain.min).toBe(0);
+    expect(previewOf(true)).toMatchObject({ min: plain.min, max: plain.max + 1 });
   });
 
   it("not defending, with an amplify icon: Ninja Stars given to Elektra adds no amplify to the villain's attack (owner call 2026-12-17 on Dec 4, 2026 R4's timing)", () => {
