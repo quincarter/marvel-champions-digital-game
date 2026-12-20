@@ -172,57 +172,52 @@ describe("a listing's host and a host change", () => {
 });
 
 describe("a lobby save does not rewrite the meta row", () => {
-  it("keeps a meta write that lands while it waits, and the listing's host across a wake", async () => {
+  it("keeps a meta write that lands while the lobby put waits, and stores the listing's host in its own row", async () => {
     const t = await setup();
     await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { listed: false } });
-    const limits = {
-      maxParticipants: 25,
-      maxMessageBytes: 64 * 1024,
-      maxLogBytes: 8 * 1024 * 1024,
-      hostMigration: true,
-      verifyListPass: listPassVerifier(env),
-    };
-    const woken = new GameRoomLogic(t.storage, limits, () => t.clock.now);
-    woken.restore(t.h);
-    // The woken room's read of its accepted pass ids is held back while a host message stamps the meta.
+    // The lobby's multi-row put (lobby + listing + accepted pass ids) is held back while a host message stamps the meta.
+    let reached!: () => void;
+    const atPut = new Promise<void>((resolve) => (reached = resolve));
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const get = t.storage.get.bind(t.storage) as (key: string) => Promise<unknown>;
-    (t.storage as unknown as { get: (key: string) => Promise<unknown> }).get = async (key) => {
-      if (key === "listPasses") await gate;
-      return get(key);
+    const lobbyPuts: string[][] = [];
+    const put = t.storage.put.bind(t.storage) as (entries: unknown, value?: unknown) => Promise<void>;
+    (t.storage as unknown as { put: (entries: unknown, value?: unknown) => Promise<void> }).put = async (
+      entries,
+      value,
+    ) => {
+      if (typeof entries === "object" && entries !== null && "lobby" in entries) {
+        lobbyPuts.push(Object.keys(entries));
+        reached();
+        await gate;
+      }
+      return put(entries, value);
     };
-    const saving = woken.message(
-      t.h,
-      JSON.stringify({
-        v: 1,
-        ch: "room",
-        kind: "lobby-set",
-        settings: { listed: true },
-        listPass: await passFor({ fill: 3 }),
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(0);
+    const saving = t.send(t.h, {
+      ch: "room",
+      kind: "lobby-set",
+      settings: { listed: true },
+      listPass: await passFor({ fill: 3 }),
+    });
+    await atPut;
     t.clock.now += 2 * 60 * 60 * 1000;
-    await woken.message(
-      t.h,
-      JSON.stringify({
-        v: 1,
-        ch: "game",
-        kind: "commands",
-        table: "t1",
-        from: 1,
-        commands: [{ n: 1 }],
-        checksums: { "2": "s2" },
-      }),
-    );
+    await t.send(t.h, {
+      ch: "game",
+      kind: "commands",
+      table: "t1",
+      from: 1,
+      commands: [{ n: 1 }],
+      checksums: { "2": "s2" },
+    });
     release();
     await saving;
-    const stored = await get("meta");
-    expect((stored as { lastHostAt?: number }).lastHostAt).toBe(t.clock.now);
-    expect((await get("listing")) as { by?: string }).toMatchObject({
-      by: expect.stringMatching(/^[A-Za-z0-9_-]{20}$/),
-    });
+    expect(lobbyPuts).toHaveLength(1);
+    expect(lobbyPuts[0]).not.toContain("meta");
+    expect(lobbyPuts[0]).toContain("listing");
+    const stored = await t.storage.get<{ lastHostAt?: number }>("meta");
+    expect(stored!.lastHostAt).toBe(t.clock.now);
+    expect((await t.meta())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
+    expect((await t.lobby())!.settings.listed).toBe(true);
   });
 });
 

@@ -326,13 +326,6 @@ interface RoomMeta {
    * password is set, changed or removed, so every ticket given before stops opening the room at once.
    */
   ticketKey?: string;
-  /**
-   * Legacy: the listing now lives in its own `listing` row (so a lobby save never rewrites meta). A room woken with
-   * these still in its meta reads them as the listing until its first save writes the row.
-   */
-  listedBy?: string;
-  /** The root slot's host generation when the room was listed: a hand-over since means another host, who lists anew. */
-  listedGen?: number;
 }
 
 /** A room password as kept: hex salt and hash, and the iteration count it was made with. */
@@ -2899,25 +2892,22 @@ export class GameRoomLogic {
     return true;
   }
 
-  private async loadListing(): Promise<ListingRow> {
-    if (this.listing === undefined) {
-      const stored = await this.storage.get<ListingRow>(LISTING_KEY);
-      if (stored) this.listing = stored;
-      else {
-        // A room listed before the row existed carries its listing in the meta.
-        const meta = await this.loadMeta();
-        this.listing = {
-          ...(meta?.listedBy === undefined ? {} : { by: meta.listedBy }),
-          ...(meta?.listedGen === undefined ? {} : { gen: meta.listedGen }),
-        };
-      }
-    }
-    return this.listing;
+  /** The listing row, read once: a load in flight is shared, and a value set meanwhile is never overwritten. */
+  private listingLoad: Promise<ListingRow> | null = null;
+  private listPassesLoad: Promise<Record<string, number>> | null = null;
+
+  private loadListing(): Promise<ListingRow> {
+    if (this.listing !== undefined) return Promise.resolve(this.listing);
+    this.listingLoad ??= this.storage.get<ListingRow>(LISTING_KEY).then((stored) => (this.listing ??= stored ?? {}));
+    return this.listingLoad;
   }
 
-  private async loadListPasses(): Promise<Record<string, number>> {
-    this.listPasses ??= (await this.storage.get<Record<string, number>>(LIST_PASSES_KEY)) ?? {};
-    return this.listPasses;
+  private loadListPasses(): Promise<Record<string, number>> {
+    if (this.listPasses !== undefined) return Promise.resolve(this.listPasses);
+    this.listPassesLoad ??= this.storage
+      .get<Record<string, number>>(LIST_PASSES_KEY)
+      .then((stored) => (this.listPasses ??= stored ?? {}));
+    return this.listPassesLoad;
   }
 
   private lobbyState(lobby: LobbyRow): LobbyState {
@@ -7690,6 +7680,10 @@ export class GameRoomLogic {
       this.cursorTimer = null;
       this.plan = null;
       this.planLoad = Promise.resolve();
+      this.listing = undefined;
+      this.listingLoad = null;
+      this.listPasses = undefined;
+      this.listPassesLoad = null;
       this.ready = null;
       this.readyLoad = Promise.resolve();
       if (this.readyTimer !== null) clearTimeout(this.readyTimer);

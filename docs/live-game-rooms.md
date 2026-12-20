@@ -275,7 +275,9 @@ exactly as watching did):
   host stamp), written only when the host sets or changes the lobby, a seat's holder changes (assigned, released, taken back, or
   restored by token) or the host's build is first stamped or changes. Pending seat requests are memory only (a woken room
   starts with none; the client asks again), and a participant's lobby messages are rate limited (burst 10, then 2 a second),
-  so no loop of requests writes a row. Nothing is written per chat line, join or leave. A socket with 50 soft refusals in
+  so no loop of requests writes a row. A listed room also keeps a `listing` row (who listed it and at which host
+  generation, so a hand-over or succession drops the old host's listing) and a `listPasses` row (the listing passes the room
+  accepted, until they run out); both are written in the same put as the `lobby` row, never in `meta`. Nothing is written per chat line, join or leave. A socket with 50 soft refusals in
   10 seconds is closed. The cost notes are in `packages/sync-worker/wrangler.jsonc`.
 - The room's limits and kill switch are the ones #878 set up.
 
