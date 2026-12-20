@@ -31,8 +31,9 @@ const textUp = (page: Page, text: string, scene: string) => async () =>
   (await hasText(page, text, scene)) ? true : null;
 
 /**
- * A note under the You / Everyone switch, below the fold of the rail. It and Share my games below it are drawn once the
- * request answers, so a single scroll can come too early: scroll to Share my games on every poll until the note is read.
+ * A note under the You / Everyone switch, below the fold of the rail. Its words wait for the request to answer, and the
+ * rail redraws as the stepper and the switch change, so one scroll right after the press can come too early and be lost:
+ * scroll to Share my games (under the note) on every poll until the note is read.
  */
 const noteUp = (page: Page, text: string) => async () => {
   await revealStop(page, "games:share", BUILDER);
