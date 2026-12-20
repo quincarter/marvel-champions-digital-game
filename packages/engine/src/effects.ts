@@ -1213,6 +1213,8 @@ export interface DeckDiscarder {
   readonly how?: "effect" | "cost";
   /** The effects frame making the discard, for a card of a hand it moves (`HandDiscard.madeBy`). */
   readonly madeBy?: FrameId | undefined;
+  /** The player resolving the effect, for a discard from an encounter deck (`EncounterDeckDiscarder.playerId`). */
+  readonly resolvingPlayerId?: PlayerId | null;
 }
 
 const LISTENS_FOR_TUCKED_DISCARD = new WeakMap<EngineDeps, boolean>();
@@ -1448,6 +1450,14 @@ export interface EncounterDeckDiscarder {
   readonly sourceInstanceId: InstanceId | null;
   readonly how: "effect" | "cost";
   readonly boundOn?: DeckDiscard["boundOn"];
+  /**
+   * The player resolving the effect or paying the cost that discards the card (the frame's "you": the player whose card
+   * it is, the revealing player of a treachery, the player an activation is against for a boost ability), if any. It
+   * becomes the event's `resolvingPlayerId`, the first player standing in for none (#1552).
+   */
+  readonly playerId?: PlayerId | null;
+  /** The effects frame whose discard paused for a "would be discarded" window (`DeckDiscard.madeBy`, #1552). */
+  readonly madeBy?: FrameId;
 }
 
 /**
@@ -1494,6 +1504,8 @@ export function recordEncounterDeckDiscard(
     ...(side ? { by: side } : {}),
     how: by.how,
     ...(by.boundOn ? { boundOn: by.boundOn } : {}),
+    resolvingPlayerId: by.playerId ?? ctx.state.firstPlayerId,
+    ...(by.madeBy !== undefined ? { madeBy: by.madeBy } : {}),
   };
   ctx.state = { ...ctx.state, pendingDeckDiscards: [...(ctx.state.pendingDeckDiscards ?? []), discard] };
 }
@@ -1880,8 +1892,17 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
     !victory && tuckHost !== undefined && tuckHost !== id && cardsInPlay(ctx.state).includes(tuckHost)
       ? tuckHost
       : null;
+  // "The bottom of the encounter discard pile" for a card with no encounter discard pile to go to (a player card, a
+  // scenario deck's card with its own pile) is its plain discard, as `moveCardsTo` reads it: an engine reading
+  // (authority step 5), no RRG line settles it; the closest is RRG 1.8 "Ownership and Control" (p. 31), a card goes to
+  // its owner's out-of-play areas. That plain discard is what the leaving records (`instead` below), so a replacement
+  // that gives way to a defeat destination (`tuckLeavingCard`, `leaveToSeparateDeck`) still applies to it.
+  const fallsBackToDiscard =
+    placement === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard";
   const insteadTo =
-    typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement) ? undefined : placement;
+    (typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement)) || fallsBackToDiscard
+      ? undefined
+      : placement;
   const going: ZoneId["kind"] = victory
     ? "victoryDisplay"
     : holder !== null
@@ -1892,7 +1913,8 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
           ? destinationZoneKind(insteadTo)
           : leaveDestinationKind(ctx.state, ctx.deps, id, discardZoneFor(ctx.state, id).kind, true);
   const source = sourceCardId !== undefined ? { sourceCardId } : {};
-  const instead = placement !== undefined && tuckHost === undefined ? { insteadTo: placement } : {};
+  const instead =
+    placement !== undefined && tuckHost === undefined && !fallsBackToDiscard ? { insteadTo: placement } : {};
   const defeat: ReplaceableLeave = { kind: "defeat", ...instead, ...source };
   // The tuck takes the defeat's place as a leaving sent under a card does (`LeaveRequest tuck`, RRG 1.8 "Tuck",
   // p. 45): its apply step tucks the card, or makes the defeat it replaced when the host has gone.
@@ -2242,6 +2264,8 @@ export function destinationZoneKind(destination: CardDestination): ZoneId["kind"
       return "scenarioDeck";
     case "encounterDeckShuffle":
       return "encounterDeck";
+    case "encounterDiscardBottom":
+      return "encounterDiscard";
     default:
       return destination;
   }

@@ -333,12 +333,13 @@ export function selectCards(ctx: Ctx, selector: CardSelector, context: EffectCon
  * (`recordDeckDiscard`, docs/phase7-wave7.md §3.55). `asCost`: `sourceCardId`'s ability moves them as its cost, so a
  * card in play leaves by no card effect (`leaveCauseSide`). A tucked card this discards is recorded as that
  * (`recordTuckedDiscard`, docs/phase7-wave9.md §3.40 (b)), with `sourceCardId`, `asCost` and `deckDiscardBy`'s source
- * as its cause.
+ * as its cause. `encounterDiscardBottom` on a card whose discards go to no encounter discard pile (a player card, a
+ * scenario deck's card with its own pile) is that card's plain discard instead.
  */
 export function moveCardsTo(
   ctx: Ctx,
   ids: readonly InstanceId[],
-  destination: CardDestination,
+  requested: CardDestination,
   into?: PlayerId,
   sourceCardId?: CardId,
   deckDiscardBy: DeckDiscarder = { sourceInstanceId: null },
@@ -387,9 +388,9 @@ export function moveCardsTo(
     if (at?.kind === "scenarioDeck" && closedToPlayerCard(ctx.state, at.name, sourceCardId)) return at.name;
     const home = getInstance(ctx.state, id)?.home;
     const into =
-      typeof destination === "object" && "scenarioDeck" in destination
-        ? destination.scenarioDeck
-        : destination === "scenarioDeckShuffle" && home?.kind === "scenarioDeck"
+      typeof requested === "object" && "scenarioDeck" in requested
+        ? requested.scenarioDeck
+        : requested === "scenarioDeckShuffle" && home?.kind === "scenarioDeck"
           ? home.name
           : null;
     return into !== null && closedToPlayerCard(ctx.state, into, sourceCardId) ? into : null;
@@ -397,6 +398,15 @@ export function moveCardsTo(
   for (const id of ids) {
     const instance = getInstance(ctx.state, id);
     if (!instance) continue;
+    // "Place that card at the bottom of the encounter discard pile" on a card with no encounter discard pile to go to
+    // (a player card, a scenario deck's card with its own pile): its own discard pile instead, so a defeated card the
+    // destination was set for still leaves play (`defeatFromPlay`) rather than staying in play. An engine reading
+    // (authority step 5): no RRG line settles it; the closest is RRG 1.8 "Ownership and Control" (p. 31), a card goes
+    // to its owner's out-of-play areas.
+    const destination: CardDestination =
+      requested === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard"
+        ? "discard"
+        : requested;
     const closed = closedDeckFor(id);
     if (closed !== null) {
       refused.set(closed, [...(refused.get(closed) ?? []), id]);
@@ -497,6 +507,15 @@ export function moveCardsTo(
         case "encounterSetAside":
           to = { kind: "encounterSetAside" };
           break;
+        case "encounterDiscardBottom": {
+          // Under the cards of its own encounter discard pile. A card discarding elsewhere was already turned to
+          // "discard" above, so the check below never skips a card: it is only a guard for the type.
+          const pile = discardZoneFor(ctx.state, id);
+          if (pile.kind !== "encounterDiscard") continue;
+          to = pile;
+          position = "bottom";
+          break;
+        }
         case "setAside":
           // "Set this card aside, out of play" on a player card (Death-Glow, docs/phase7-wave4.md §3.22): its owner's
           // set-aside area, where "the set-aside Death-Glow" is found again (`CardSelector setAside`).
@@ -582,7 +601,8 @@ export function moveCardsTo(
     // An encounter card from the encounter deck into a player's discard pile is faceup there (MC27 p. 13; §3.5 of
     // docs/phase7-wave5.md).
     // The victory display is faceup too, like the other open out-of-play areas.
-    if (discarding || destination === "victoryDisplay") updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
+    if (discarding || destination === "victoryDisplay" || destination === "encounterDiscardBottom")
+      updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
     if (inPlay.has(id)) leavePlay(ctx, id, to, position, discarding, undefined, sourceCardId, asCost, player);
     else {
       // From a player's deck to that player's discard pile: a discard from the top of the deck (docs/phase7-wave7.md
@@ -622,6 +642,7 @@ export function moveCardsTo(
         recordEncounterDeckDiscard(ctx, fromEncounterDeck.deckId, id, {
           sourceInstanceId: deckDiscardBy.sourceInstanceId,
           how: asCost ? "cost" : "effect",
+          playerId: deckDiscardBy.resolvingPlayerId ?? player ?? null,
           ...(deckDiscardBy.boundOn ? { boundOn: deckDiscardBy.boundOn } : {}),
         });
       recordTuckedDiscard(ctx, id, tuckedUnder, {
@@ -648,7 +669,14 @@ export function moveCardsTo(
     if (typeof destination === "object") showScenarioDeckFace(ctx, id, destination.scenarioDeck);
     const keepsFace =
       typeof destination === "string" &&
-      ["discard", "separateDiscard", "removedFromGame", "setAside", "victoryDisplay"].includes(destination);
+      [
+        "discard",
+        "separateDiscard",
+        "removedFromGame",
+        "setAside",
+        "victoryDisplay",
+        "encounterDiscardBottom",
+      ].includes(destination);
     if (!keepsFace) {
       updateInstance(ctx, id, (i) => ({ ...i, faceup: destination === "hand" ? i.faceup : false }));
     }
@@ -680,7 +708,7 @@ export function moveCardsTo(
     ctx.state = { ...ctx.state, scenarioDecks: { ...ctx.state.scenarioDecks, [name]: { ...piles, deck: order } } };
   }
   for (const { playerId, name } of separateDecks.values()) {
-    if (destination === "separateDeckShuffle") shuffleSeparateDeck(ctx, playerId, name);
+    if (requested === "separateDeckShuffle") shuffleSeparateDeck(ctx, playerId, name);
     else syncSeparateDeckTop(ctx, playerId, name);
   }
   ctx.scenarioResetsHeld -= 1;

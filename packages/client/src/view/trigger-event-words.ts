@@ -59,6 +59,7 @@ export const TRIGGER_EVENT_WORDS: Readonly<Record<TriggerEventKind, string>> = {
   encounterCardBeingDealt: "an encounter card about to be dealt",
   cardBeingTucked: "a card about to be tucked",
   cardBeingDiscarded: "a card about to be discarded",
+  encounterCardBeingDiscarded: "a card about to be discarded from the encounter deck",
   tuckedCardDiscarded: "a tucked card discarded",
   cardDiscardedFromDeck: "a card discarded from a deck",
   cardDiscardedFromHand: "a card discarded from a hand",

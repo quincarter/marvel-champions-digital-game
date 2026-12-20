@@ -1365,6 +1365,22 @@ export type GameEvent =
       readonly counted: number;
       readonly icons: number;
     }
+  /**
+   * A boost card was no longer its holder's boost card when its icons were counted (usually its own Boost moved it: a
+   * Ninja card shuffled into the Ninja deck, or given to Elektra facedown), so the amplify icons in play add nothing to
+   * it (ruling December 4, 2026 - Ruling 4; issue #1538). Its flip event (`boostCardFlipped` /
+   * `characterBoostCardFlipped`) still reports what the card showed when turned faceup, amplify included; `icons` is
+   * the amplify left out, as it stands at the count (an amplify card entering or leaving play between the flip and the
+   * count can make it differ from the flip's share). `holderInstanceId` is the enemy whose activation, or the
+   * villainous character whose basic power, the card was resolving for. Logged at the count, only when amplify would
+   * have added at least one icon and the card's icons were neither cancelled nor ignored.
+   */
+  | {
+      readonly type: "boostAmplifyWithheld";
+      readonly holderInstanceId: InstanceId;
+      readonly instanceId: InstanceId;
+      readonly icons: number;
+    }
   | {
       readonly type: "boostCardFlipped";
       readonly enemyInstanceId: InstanceId;
@@ -2492,7 +2508,7 @@ export type GameEvent =
       readonly playerId: PlayerId;
       readonly as: FacedownRole["kind"];
       /** Where it came from when not the top of the player's deck (`putIntoPlayFacedown.from`). */
-      readonly from?: "discard";
+      readonly from?: "discard" | "encounterDiscard";
     }
   /**
    * RRG "Unique Icon": a card that would have entered play matched one already in play.

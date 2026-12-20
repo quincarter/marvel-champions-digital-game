@@ -124,7 +124,16 @@ const INSTINCT = stubAbility("instinct-shape.interrupt", {
     { kind: "then", effects: [{ kind: "adjustBoostCount", delta: { kind: "const", value: 1 } }] },
   ],
 });
-const CANCELLERS = stubSupport({ id: "cancellers", cost: 0, abilities: [WRAITH_CANCEL.ref, INSTINCT.ref] });
+/** "When a boost card is turned faceup, cancel its boost icons" (Attacrobatics' shape). */
+const ICON_CANCEL = stubAbility("icon-cancel.interrupt", {
+  trigger: { kind: "interrupt", forced: false, on: onFlip },
+  effects: [{ kind: "cancelBoostIcons" }],
+});
+const CANCELLERS = stubSupport({
+  id: "cancellers",
+  cost: 0,
+  abilities: [WRAITH_CANCEL.ref, INSTINCT.ref, ICON_CANCEL.ref],
+});
 /**
  * "Forced Response: After you attack, place 1 facedown boost card on your identity" (Vengeance's shape on Venom, `sm`
  * 27073): an enemy's text placing a card while her attack, and so her use, is still on the stack.
@@ -169,6 +178,7 @@ const deps = depsOf(
   MARK,
   WRAITH_CANCEL,
   INSTINCT,
+  ICON_CANCEL,
 );
 
 /** P1's first turn in hero form, 9 threat on the main scheme, the desk in play; the encounter deck is `deck`. */
@@ -466,6 +476,7 @@ describe("amplify and a held card its own Boost gives away (the owner's call, 20
     expect(heldBoostCardsOf(after.state, hero)).toEqual([card]);
     // THW 2 + 2 + 1 amplify.
     expect(mustInstance(after.state, scheme).threat).toBe(4);
+    expect(after.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
   });
 
   it("given to another character to hold (an ally's card going to the hero): amplify adds nothing to it", () => {
@@ -480,7 +491,75 @@ describe("amplify and a held card its own Boost gives away (the owner's call, 20
     expect(locateCard(amplified.state, card!)).toEqual({ kind: "boost", hostInstanceId: hero });
     // THW 1 + 2 printed, no amplify: no longer the ally's boost card once given to the hero. The same without amplify.
     expect(mustInstance(amplified.state, s.scheme).threat).toBe(6);
+    // The flip showed the amplify icon; the count says it was left out (#1538).
+    expect(amplified.events.filter((e) => e.type === "boostAmplifyWithheld")).toEqual([
+      { type: "boostAmplifyWithheld", holderInstanceId: ally.id, instanceId: card, icons: 1 },
+    ]);
     expect(mustInstance(thwarted(given.state).state, s.scheme).threat).toBe(6);
+  });
+});
+
+describe("boostAmplifyWithheld: the amplify icons a moved boost card does not add (#1538, Dec 4, 2026 R4)", () => {
+  const withheld = (events: readonly GameEvent[]) => events.filter((e) => e.type === "boostAmplifyWithheld");
+  const iconCancel = (st: GameState) =>
+    st.pendingChoice?.prompt.kind === "chooseTriggers"
+      ? st.pendingChoice.options.find(
+          (o) => o.ref.kind === "ability" && (o.ref.abilityId as string) === ICON_CANCEL.ref.id,
+        )
+      : undefined;
+  /** The villain's activation with Boomerang as its boost card ("give this card to your hero"), amplify in play. */
+  const villainPhase = (cancelIcons: boolean) => {
+    const s = start(copiesOf(BOOMERANG.id, 20));
+    const amplified = encounterCardInVillainArea(s.state, VENDETTA.id, 2).state;
+    const staged = cancelIcons ? playerCardIntoPlay(amplified, CANCELLERS.id, P1).state : amplified;
+    return run(staged, [{ type: "endTurn", playerId: P1 }], (st) => {
+      const cancel = cancelIcons ? iconCancel(st) : undefined;
+      return cancel ? [cancel.optionId] : defaultPick(st);
+    });
+  };
+
+  it("an enemy's boost card its Boost gives to the hero: the count says the amplify icon was left out", () => {
+    const after = villainPhase(false);
+    const flipped = after.events.find((e) => e.type === "boostCardFlipped");
+    expect(flipped).toMatchObject({ boostIcons: 3 });
+    expect(withheld(after.events)).toEqual([
+      {
+        type: "boostAmplifyWithheld",
+        holderInstanceId: villain(after.state),
+        instanceId: (flipped as Extract<GameEvent, { type: "boostCardFlipped" }>).instanceId,
+        icons: 1,
+      },
+    ]);
+  });
+
+  it("its icons cancelled at the flip: nothing is left to withhold, so no event (ruling May 10, 2024 #173)", () => {
+    const after = villainPhase(true);
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCancelled", scope: "icons" }));
+    // Its Boost still gave it to the hero: no longer the villain's boost card at the count.
+    const flipped = after.events.find((e) => e.type === "boostCardFlipped") as Extract<
+      GameEvent,
+      { type: "boostCardFlipped" }
+    >;
+    expect(locateCard(after.state, flipped.instanceId)).toEqual({
+      kind: "boost",
+      hostInstanceId: identity(after.state),
+    });
+    expect(withheld(after.events)).toEqual([]);
+  });
+
+  it("a villainous ally's card given away with its icons cancelled: no event either", () => {
+    const s = start(copiesOf(BOOMERANG.id, 20));
+    const ally = playerCardIntoPlay(s.state, ALLY.id, P1);
+    const given = run(ally.state, [use(s.desk, GIVE_ALLY)]);
+    const staged = playerCardIntoPlay(encounterCardInVillainArea(given.state, VENDETTA.id, 2).state, CANCELLERS.id, P1);
+    const after = run(staged.state, [thwart(ally.id, s.scheme)], (st) => {
+      const cancel = iconCancel(st);
+      return cancel ? [cancel.optionId] : defaultPick(st);
+    });
+    expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCancelled", scope: "icons" }));
+    const [card] = heldBoostCardsOf(given.state, ally.id);
+    expect(locateCard(after.state, card!)).toEqual({ kind: "boost", hostInstanceId: identity(after.state) });
+    expect(withheld(after.events)).toEqual([]);
   });
 });
 

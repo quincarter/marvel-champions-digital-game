@@ -1338,6 +1338,18 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=amplify-withheld`: Elektra in hero form against Rhino, Ninja Stars on top of the encounter deck and an
+  // amplify icon in play, so ending the turn shows a boost card that adds no amplify icon
+  // (`store/dev-amplify-withheld-game.ts`, #1538).
+  if (screen === "board" && params.get("fixture") === "amplify-withheld") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAmplifyWithheldGame } = await import("../store/dev-amplify-withheld-game.js");
+      await startAmplifyWithheldGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=retaliate-ally`: the attackers game with a Whiplash (Retaliate 1) engaged, so an ally's basic attack on him is
   // warned of his Retaliate on the target tile (`store/dev-combat-reminders-game.ts`, issue #1424).
   if (screen === "board" && params.get("fixture") === "retaliate-ally") {

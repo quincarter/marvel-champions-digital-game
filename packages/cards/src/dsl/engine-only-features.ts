@@ -122,6 +122,9 @@ import { encounterDeckCount, valueAtMost } from "./values.js";
 import { increaseAmount } from "./effects.js";
 // A scenario deck's size (#1191).
 import { scenarioDeckCountOf } from "./values.js";
+// The bottom of the encounter discard pile as a find's and a defeat's destination (#1552).
+import { setDefeatDestination } from "./effects.js";
+import { whenDefeated } from "./abilities.js";
 import {
   allOf,
   ANOTHER_CHARACTER_FOR_ENEMY_ATTACK,
@@ -381,6 +384,46 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // "Put the top card of your discard pile facedown engaged with you as a Mystic minion" (`putIntoPlayFacedown.from`).
   "engine-only.facedown-from-discard": action(
     putIntoPlayFacedown(you, { kind: "minion", traits: [trait("MYSTIC")] }, 1, { from: "discard" }),
+  ),
+  // "Put the top card of the encounter discard pile into play facedown, engaged with you as a Lilin minion" (Lilith,
+  // community pack `mephisto-nep` 1.2.6, #1552: `putIntoPlayFacedown.from: "encounterDiscard"`).
+  "engine-only.facedown-from-encounter-discard": action(
+    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { from: "encounterDiscard" }),
+  ),
+  // "When a card is discarded from the top of the encounter deck, put that card into play facedown, engaged with you as
+  // a Lilin minion" (Lilin Army, `mephisto-nep` 1.2.6, #1552: `putIntoPlayFacedown.cards`).
+  "engine-only.facedown-named-cards": forcedResponse(
+    on.discardedFromEncounterDeck(),
+    putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, {
+      from: "encounterDiscard",
+      cards: cards(eventTarget),
+    }),
+  ),
+  // The same text as the interrupt it prints (#1552: `TriggerEvent encounterCardBeingDiscarded`), replacing the discard
+  // with the card still on top of the encounter deck. (Limit once per player per round.)
+  "engine-only.would-be-discarded-from-encounter-deck": forcedInterrupt(
+    on.wouldBeDiscardedFromEncounterDeck(),
+    { limit: { count: 1, period: "round", per: "eventPlayer" } },
+    instead(putIntoPlayFacedown(you, { kind: "minion", traits: [trait("LILIN")] }, 1, { cards: cards(eventTarget) })),
+  ),
+  // "After a facedown Lilin minion is defeated, place that card at the bottom of the encounter discard pile" (Lilin
+  // Army, #1552: `CardDestination "encounterDiscardBottom"`).
+  "engine-only.encounter-discard-bottom": forcedResponse(
+    on.defeated(query("minion", { facedown: true })),
+    moveCards(cards(eventTarget), "encounterDiscardBottom"),
+  ),
+  // The same destination wherever a `CardDestination` is taken (#1552): a find, a defeated card's own When Defeated, a
+  // constant defeat destination and one applied for a while.
+  "engine-only.find-to-encounter-discard-bottom": action(findCard(query("minion"), "encounterDiscardBottom")),
+  "engine-only.defeated-to-encounter-discard-bottom": whenDefeated(setDefeatDestination("encounterDiscardBottom")),
+  "engine-only.defeat-rule-to-encounter-discard-bottom": constant(
+    rule({ kind: "defeatDestination", target: query("minion", { facedown: true }), to: "encounterDiscardBottom" }),
+  ),
+  "engine-only.defeat-rule-until-to-encounter-discard-bottom": action(
+    applyRuleUntil(
+      { kind: "defeatDestination", target: query("minion", { facedown: true }), to: "encounterDiscardBottom" },
+      "endOfRound",
+    ),
   ),
   // "When a card is put into Damnation from a player's deck, put 1 additional card into Damnation from that player's
   // deck" (`TriggerEvent cardPutIntoScenarioArea`).

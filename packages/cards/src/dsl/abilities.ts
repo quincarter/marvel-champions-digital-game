@@ -4779,6 +4779,29 @@ export const on = {
       },
     }),
   /**
+   * "When a card is discarded from the top of the encounter deck" (Lilin Army, community pack `mephisto-nep` 1.2.6;
+   * #1552): the interrupt before the discard (engine `TriggerEvent encounterCardBeingDiscarded`), the card still on top
+   * of the deck as `eventTarget`. Use it in a `forcedInterrupt` / `interrupt`; `instead(...)` replaces the discard, and
+   * the card was never discarded (RRG 1.8 "Replacement Effect", p. 37): no response to its discard, not counted by "for
+   * each card discarded this way", not the match of "discard … until". "Put that card into play facedown, engaged with
+   * you as a Lilin minion" is `instead(putIntoPlayFacedown(you, AS_LILIN, 1, { cards: cards(eventTarget) }))`.
+   *
+   * "You" is the player resolving the effect that discards it, else the first player (RRG 1.8 "First Player", p. 19),
+   * and a `limit.per: "eventPlayer"` counts per that player. `card` narrows the card (`targetIs`), `by` the side of
+   * the discarding card. Announced for the effects `discardEncounterCards` and `discardEncounterUntil`; a cost
+   * (RRG 1.8 "Cost", p. 13) and a `moveCards` from the encounter deck are not. Interrupt only: "after" is
+   * `discardedFromEncounterDeck`.
+   */
+  wouldBeDiscardedFromEncounterDeck: (
+    card: TargetQuery = {},
+    opts: { readonly by?: LeaveCauseSide } = {},
+  ): EventPattern =>
+    pattern(
+      "encounterCardBeingDiscarded",
+      Object.keys(card).length > 0 ? { targetIs: card } : {},
+      opts.by ? { eventIs: { by: opts.by } } : {},
+    ),
+  /**
    * "After you resolve [card]'s '[Name]' ability" (Talon Line, `falcon` 53012: "After you resolve Falcon's
    * 'Eagle-Eyed' ability"; docs/phase7-wave9.md §3.43 (c)): the ability with that id resolved, its controller being
    * "you". The slots that ability holds once it has resolved, what its costs and its effects bound among them, are this

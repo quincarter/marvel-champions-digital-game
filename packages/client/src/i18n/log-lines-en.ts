@@ -374,6 +374,10 @@ export const LOG_LINES_EN = {
   "logLine.twice": "twice",
   "logLine.times": "{factor} times",
   "logLine.boostMultiplied": "{card}'s boost icons count {times}: {icons} for {enemy} instead of {counted}.",
+  "logLine.amplifyWithheld_one":
+    "{card} left {holder}'s boost cards before the count, so the amplify icon adds nothing to it.",
+  "logLine.amplifyWithheld_other":
+    "{card} left {holder}'s boost cards before the count, so the {count} amplify icons add nothing to it.",
   "logLine.declaredDefender": "{defender} is declared the defender against {attacker}.",
   "logLine.defends": "{defender} defends.",
   "logLine.defends.ready": "{defender} defends without exhausting.",
