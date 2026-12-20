@@ -428,6 +428,38 @@ describe("room socket hello device", () => {
   });
 });
 
+describe("room socket hello lang (#1598)", () => {
+  const deps: RoomSocketDeps = {
+    WebSocket: FakeSocket,
+    setTimer: () => undefined,
+    clearTimer: () => undefined,
+    random: () => 0.5,
+  };
+  const helloOf = (lang?: string) => {
+    FakeSocket.all = [];
+    const socket = new RoomSocket({
+      baseUrl: "https://sync.example",
+      roomId: "abcdefghijkl",
+      ...(lang !== undefined ? { lang } : {}),
+      onConnection: () => undefined,
+      onMessage: () => undefined,
+      deps,
+    });
+    socket.connect();
+    FakeSocket.all[0]!.open();
+    return JSON.parse(FakeSocket.all[0]!.sent[0]!) as Record<string, unknown>;
+  };
+
+  it("carries the game's language in the hello", () => {
+    expect(helloOf("es").lang).toBe("es");
+  });
+
+  it("leaves it out when there is none or it does not look like a language code", () => {
+    expect("lang" in helloOf()).toBe(false);
+    expect("lang" in helloOf("English!")).toBe(false);
+  });
+});
+
 describe("host hand-over messages (#884)", () => {
   it("reads host-offer, host-state, host-token and host-changed", () => {
     for (const kind of ["host-offer", "host-state", "host-token", "host-changed"]) {

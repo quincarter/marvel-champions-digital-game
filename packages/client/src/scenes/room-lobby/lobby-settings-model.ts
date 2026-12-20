@@ -29,6 +29,7 @@ import { pacingOf } from "../../view/villain-pacing.js";
 import { roomDetailsGroups } from "./lobby-room-model.js";
 import { hostingGroups } from "./lobby-hosting-model.js";
 import { seatMoveGroups } from "./lobby-seat-move-model.js";
+import { setListed } from "./lobby-listing.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 
 type SettingsPatch = NonNullable<Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]>;
@@ -87,7 +88,7 @@ export function settingsModel(
     state.liveListOff
       ? toggle("listed", t("room.listed.title"), t("room.listed.serverOffDetail"), false, () => {}, true)
       : toggle("listed", t("room.listed.title"), t("room.listed.detail"), settings.listed === true, () =>
-          set({ listed: settings.listed !== true }),
+          setListed(ctx, settings.listed !== true),
         );
 
   const groups: LobbySettingsGroup[] = [];

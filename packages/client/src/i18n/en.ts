@@ -1495,6 +1495,11 @@ export const en = {
   "room.listed.title": "List this room in Live now",
   "room.listed.detail":
     "Anyone can see the room's name, mode, scenario and seats, and join to watch or ask for a seat. The code stays the way in, and anyone who saw it can still use it after you unlist.",
+  "room.listed.needsAccountTitle": "Listing needs an account",
+  "room.listed.needsAccount":
+    "Listing a room in Live now needs an account, so a player can hide a host they do not want to see. Sign in on the Account page, then turn this on again.",
+  "room.listed.openAccount": "Open Account",
+  "room.listed.passFailed": "Could not check your account to list this room. Check your connection and try again.",
   "room.listed.serverOff": "This server does not list rooms.",
   "room.listed.serverOffDetail":
     "The person who runs this server turned its Live now list off, so no room here is listed. Share the room code or link instead.",

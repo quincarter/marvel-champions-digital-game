@@ -1521,6 +1521,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.listed.headerOff": "Mostrar en En vivo",
   "room.listed.headerOn": "Visible en En vivo",
   "room.listed.title": "Listar esta sala en En vivo",
+  "room.listed.needsAccountTitle": "Listar requiere una cuenta",
+  "room.listed.needsAccount":
+    "Listar una sala en En vivo requiere una cuenta, para que cada jugador pueda ocultar a un anfitrión que no quiera ver. Inicia sesión en la página de Cuenta y vuelve a activarlo.",
+  "room.listed.openAccount": "Abrir Cuenta",
+  "room.listed.passFailed":
+    "No se pudo comprobar tu cuenta para listar esta sala. Revisa tu conexión e inténtalo de nuevo.",
   "room.listed.serverOff": "Este servidor no lista salas.",
   "room.listed.serverOffDetail":
     "Quien gestiona este servidor desactivó su lista En vivo, así que ninguna sala se muestra. Comparte el código o el enlace de la sala.",

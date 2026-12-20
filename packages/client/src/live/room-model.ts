@@ -198,6 +198,7 @@ export class RoomModel {
   #adminReadsChat = false;
   /** The room advertised `no-live-list`: this server does not list rooms in Live now (#1454). */
   #liveListOff = false;
+  #listPass = false;
   #roomPasswords = false;
   /** This device's host was asked for a password because the server wants one in every room (#1454). */
   #passwordRequired = false;
@@ -574,6 +575,7 @@ export class RoomModel {
         this.#succession = message.caps.includes("succession");
         this.#adminReadsChat = message.caps.includes("admin-reads-chat");
         this.#liveListOff = message.caps.includes("no-live-list");
+        this.#listPass = message.caps.includes("list-pass");
         this.#roomPasswords = message.caps.includes("room-password");
         this.#readyCheckOffered = message.caps.includes("ready-check");
         this.#hostSlots.clear();
@@ -901,6 +903,7 @@ export class RoomModel {
       succession: this.#succession,
       adminReadsChat: this.#adminReadsChat,
       liveListOff: this.#liveListOff,
+      listPass: this.#listPass,
       roomPasswords: this.#roomPasswords,
       hostSlots: Object.fromEntries(this.#hostSlots),
       hostOffer: this.hostOffer,

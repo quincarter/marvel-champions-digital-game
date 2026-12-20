@@ -1054,6 +1054,8 @@ export function setLobby(change: {
   readonly seats?: readonly LobbySeatSpec[];
   /** Compare and swap: the lobby revision this change was worked out against (the room refuses it if it moved on). */
   readonly ifRev?: number;
+  /** A room with `list-pass`: the account's pass for turning `settings.listed` on (#1598). */
+  readonly listPass?: string;
   /** Not a choice of the host's (a new lobby's own defaults): not kept for the next room. */
   readonly keep?: false;
 }): void {

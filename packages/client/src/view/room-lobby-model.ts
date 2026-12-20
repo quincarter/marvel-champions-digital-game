@@ -153,6 +153,8 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "campaign-changed": "room.refusal.generic",
   // Only ever answers a claim on a seat (#886), which `view/seat-move-model.ts` words.
   "bad-code": "seatMove.problem.code",
+  // Listing a room in Live now needs an account (#1598).
+  "list-needs-account": "room.listed.needsAccount",
 };
 
 /** What to say about the room's last refusal, in plain language. */

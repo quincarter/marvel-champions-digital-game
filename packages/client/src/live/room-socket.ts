@@ -14,6 +14,7 @@
  * A tick that runs late (a page or worker that was frozen or busy) only pings again: the answer may be queued behind it.
  */
 import {
+  LIVE_LANG_PATTERN,
   ROOM_ID_PATTERN,
   ROOM_PING,
   ROOM_PING_INTERVAL_MS,
@@ -194,6 +195,8 @@ export interface RoomSocketOptions {
   readonly build?: RoomBuild;
   /** The coarse device (platform and form) shown in the roster; any room's hello may carry it. */
   readonly device?: RoomDevice;
+  /** The player's game language (`LIVE_LANG_PATTERN`), said in the hello; the host's goes in the room's listing (#1598). */
+  readonly lang?: string;
   /** Read at each (re)connect, so a token the room gave since the last hello is presented next time. */
   readonly seatTokens?: () => readonly string[];
   /** This player's key for the room (`live/seat-key.ts`), or null: lets their other devices take the seat over (#886). */
@@ -315,6 +318,7 @@ export class RoomSocket {
         ...(this.#options.name !== undefined ? { name: this.#options.name } : {}),
         ...(this.#options.build ? { build: this.#options.build } : {}),
         ...(this.#options.device ? { device: this.#options.device } : {}),
+        ...(this.#options.lang && LIVE_LANG_PATTERN.test(this.#options.lang) ? { lang: this.#options.lang } : {}),
         ...tokensOf(this.#options.seatTokens),
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),

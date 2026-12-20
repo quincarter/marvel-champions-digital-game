@@ -12,6 +12,7 @@ import { workerName } from "../save-data/transfer-config.js";
 import { abortPageFetch, answerPageFetch } from "../live/page-fetch.js";
 import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
+import { languageNow } from "../i18n/translate.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { seatMaster } from "./seat-identity.js";
@@ -332,6 +333,7 @@ function spawn(): boolean {
     build: { appVersion: roomAppVersion(CLIENT_VERSION), contentVersion: POOL_VERSION, ...(rules ? { rules } : {}) },
     onlineName: appSession().settings.onlineName,
     ...(device ? { device } : {}),
+    lang: languageNow(),
     ...(master ? { seatMasterComing: true } : {}),
     ...(presencePort ? { presencePort } : {}),
   };
