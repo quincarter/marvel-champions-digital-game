@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { activeScenes, installPageHelpers, pressAt, settle, waitFor } from "./helpers.js";
-import { trackErrors } from "./wave6-helpers-a.js";
+import { skipVillainPhase, trackErrors } from "./wave6-helpers-a.js";
 import { hook, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -51,9 +51,14 @@ test("the log says Ninja Stars' amplify icon added nothing once its Boost moved 
   });
   expect(events).toContain("boostAmplifyWithheld");
 
-  // The walkthrough closes on its own once the phase is replayed (auto-advance on).
+  // The walkthrough stops for each decision it replays: continue (or skip) until it closes.
   await waitFor(
-    async () => ((await activeScenes(page)).includes("VillainPhaseOverlay") ? null : true),
+    async () => {
+      if (!(await activeScenes(page)).includes("VillainPhaseOverlay")) return true;
+      await skipVillainPhase(page);
+      await settle(page, { quietMs: 300, maxMs: 2000 });
+      return null;
+    },
     "the villain phase walkthrough closes",
     120_000,
   );
