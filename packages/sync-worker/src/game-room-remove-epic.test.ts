@@ -140,5 +140,9 @@ describe("removing someone in an Epic room", () => {
     const back = await t.join("Hub Again", { tableTokens: [token], address: "5.5.5.5" });
     expect(back.last("closed")).toBeUndefined();
     expect(back.attachment).toMatchObject({ role: "host", table: "t1" });
+    // Someone with no token behind the same address is still turned away.
+    const stranger = await t.join("Stranger", { address: "5.5.5.5" });
+    expect(stranger.last("closed")).toMatchObject({ reason: "removed" });
+    expect(stranger.attachment).toBeNull();
   });
 });
