@@ -57,6 +57,14 @@ test("Build a deck from the picker: build and save a deck, land back on it, read
     "the builder opens",
     15_000,
   );
+  // The pool worker judges the new deck after the panel is drawn, and its verdict line ("Checking", then "Legal — …")
+  // reflows the panel: a click landing while it moves Save presses down on the button and lifts off it, which is no
+  // tap. Wait for the verdict, so Save stays where it is pressed.
+  await waitFor(
+    async () => ((await visibleTexts(page)).some((t) => t.text.startsWith("Legal — ")) ? true : null),
+    "the new deck judged legal",
+    15_000,
+  );
   await press(page, "DeckBuilder", "save");
   await waitFor(
     async () => ((await visibleTexts(page)).some((t) => t.text === "Saved to your decks.") ? true : null),

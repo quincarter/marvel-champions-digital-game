@@ -10,6 +10,7 @@ import {
   applyToughness,
   leavePlay,
   leavePlayAtOnce,
+  leavingCancelled,
   recordVillainLeftPlay,
   villainLeavingSnapshot,
   type VillainLeaving,
@@ -1079,7 +1080,12 @@ function villainLeaveFrame(ctx: Ctx, villainId: InstanceId, toVictoryDisplay: bo
 export function villainLeavesAfterDefeat(ctx: Ctx, villainId: InstanceId, toVictoryDisplay: boolean): void {
   if (villainOf(ctx.state, villainId)?.leavesAfterWhenDefeated === true) {
     if (waitsForHostStep(ctx, [villainId], { kind: "villainLeavesAfterDefeat", villainId, toVictoryDisplay })) return;
-    villainLeavesPlay(ctx, villainId, toVictoryDisplay ? "victoryDisplay" : "removedFromGame");
+    // Engine reading (no source settles it, #1312): an interrupt that cancels its leaving cancels only that (RRG v1.8
+    // "Cancel", p. 11; as for an attachment, docs/phase7-wave5.md §4.1 Q53). The defeat stands, its When Defeated
+    // already resolved (p. 48), so the villain and its attachments stay in play, defeated and waiting, and the rest of
+    // the defeat below still happens.
+    if (!leavingCancelled(ctx.state, villainId))
+      villainLeavesPlay(ctx, villainId, toVictoryDisplay ? "victoryDisplay" : "removedFromGame");
   }
   removeSignatureSideScheme(ctx, villainId);
   passCounterAfterLeaving(ctx, villainId);
