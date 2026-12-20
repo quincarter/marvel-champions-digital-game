@@ -31,7 +31,8 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   await expect(online.locator('[data-stop="join"]')).toBeVisible();
 
   // The keyboard walks the stops in order (Tab); the ring is drawn in the DOM, over the page. The public room list
-  // (#885) adds its search, Filters and filter chips to the walk, so it takes more than ten presses to come round.
+  // (#885) adds its search and Filters stops (and the chips, while Filters is open), so the walk takes more than ten
+  // presses to come round.
   const seen: string[] = [];
   let focus: string | null = null;
   for (let i = 0; i < 30; i++) {
