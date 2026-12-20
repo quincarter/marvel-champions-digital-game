@@ -1578,6 +1578,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.activity.starting": "Empezando la partida",
   "room.toast.joined": "{name} se ha unido",
   "room.toast.left": "{name} se ha ido",
+  "room.toast.unmatched": "Sacado. No se pudo identificar nada de su lado, así que podría volver.",
   "room.toast.someone": "Alguien",
   "room.toast.dismiss": "Cerrar",
   "room.ready.button": "¿Todos a punto?",

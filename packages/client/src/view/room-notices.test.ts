@@ -3,6 +3,7 @@ import { NO_ROOM, type RoomChatLine, type RoomParticipant, type RoomState } from
 import {
   ChatSeen,
   ChatSoundGate,
+  keepOutUnmatchedNotice,
   CHAT_SOUND_GAP_MS,
   newChatFromOthers,
   newRequestsForHost,
@@ -219,5 +220,25 @@ describe("the host's own answers to Each player Undo", () => {
   it("leaves an Undo asked without its table (under Ask, before a switch) to the host", () => {
     const { base: _base, target: _target, moves: _moves, ...unbound } = undo;
     expect(selfAnswered(room({ role: "host", settings }), unbound)).toBe(false);
+  });
+});
+
+describe("keepOutUnmatchedNotice", () => {
+  it("tells the host once per message that nothing identified the person removed", () => {
+    const before = room({ role: "host", keepOutUnmatched: 0 });
+    const after = room({ role: "host", keepOutUnmatched: 1 });
+    expect(keepOutUnmatchedNotice(before, after)).toMatchObject({ kind: "unmatched", id: "unmatched-1" });
+    expect(keepOutUnmatchedNotice(after, after)).toBeNull();
+    expect(keepOutUnmatchedNotice(after, room({ role: "host", keepOutUnmatched: 2 }))?.id).toBe("unmatched-2");
+  });
+
+  it("says nothing to a guest or across rooms", () => {
+    expect(keepOutUnmatchedNotice(room({ keepOutUnmatched: 0 }), room({ keepOutUnmatched: 1 }))).toBeNull();
+    expect(
+      keepOutUnmatchedNotice(
+        room({ role: "host", roomId: "R0", keepOutUnmatched: 0 }),
+        room({ role: "host", keepOutUnmatched: 1 }),
+      ),
+    ).toBeNull();
   });
 });

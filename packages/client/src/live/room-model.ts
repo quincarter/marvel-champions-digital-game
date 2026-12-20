@@ -174,6 +174,7 @@ export class RoomModel {
   #readyCheckOffered = false;
   #canRemove = false;
   #blockedCount = 0;
+  #keepOutUnmatched = 0;
   #campaignCopy: { runId: string; rev: number; record: string } | null = null;
   #campaignBetween: CampaignBetweenState | null = null;
   /** The newest `campaign-have` per participant id (the room stamps `from`). */
@@ -688,6 +689,7 @@ export class RoomModel {
         return true;
       case "blocked":
         this.#blockedCount = message.count;
+        if (message.unmatched === true) this.#keepOutUnmatched += 1;
         return true;
       case "ready-check":
         this.#readyCheck = message.check ? { check: message.check, receivedAt: this.#now() } : null;
@@ -892,6 +894,7 @@ export class RoomModel {
       readyCheckOffered: this.#readyCheckOffered,
       canRemove: this.#canRemove,
       blockedCount: this.#blockedCount,
+      keepOutUnmatched: this.#keepOutUnmatched,
       readyCheck: this.#readyCheck,
       campaignCopy: this.#campaignCopy,
       campaignBetween: this.#campaignBetween,

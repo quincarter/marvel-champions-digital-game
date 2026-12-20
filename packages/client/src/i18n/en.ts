@@ -1549,6 +1549,7 @@ export const en = {
   "room.activity.starting": "Starting the game",
   "room.toast.joined": "{name} joined",
   "room.toast.left": "{name} left",
+  "room.toast.unmatched": "Removed. Nothing on their side could be matched, so they could come back.",
   "room.toast.someone": "Someone",
   "room.toast.dismiss": "Dismiss",
   "room.ready.button": "Ready check",

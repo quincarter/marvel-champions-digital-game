@@ -51,6 +51,17 @@ describe("removing a participant in the room model (#1598)", () => {
     expect(m.state().blockedCount).toBe(0);
   });
 
+  it("counts each keep-out that matched nothing, and not one that did", () => {
+    const m = welcomed(["remove"]);
+    expect(m.state().keepOutUnmatched).toBe(0);
+    blocked(m, 1);
+    expect(m.state().keepOutUnmatched).toBe(0);
+    for (const n of [1, 2]) {
+      m.onMessage({ v: 1, ch: "room", kind: "blocked", count: 1, unmatched: true } as unknown as ServerMessage);
+      expect(m.state().keepOutUnmatched).toBe(n);
+    }
+  });
+
   it("ends a removed player's room for good, with the removed problem", () => {
     const m = welcomed(["remove"]);
     m.onMessage({ v: 1, ch: "room", kind: "closed", reason: "removed" } as unknown as ServerMessage);
