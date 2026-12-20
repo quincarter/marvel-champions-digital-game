@@ -15,6 +15,7 @@ import {
   LIVE_LIST_MAX,
   LIVE_TEXT_MAX,
   LOBBY_CODE_LENGTH,
+  liveExtras,
   type LiveRoomEntry,
 } from "./room-protocol.js";
 
@@ -50,6 +51,7 @@ export function cleanLiveInput(v: unknown): LiveRoomInput | null {
     seatsTaken: taken,
     seatsTotal: total,
     started: r.started,
+    ...liveExtras(r),
   };
 }
 

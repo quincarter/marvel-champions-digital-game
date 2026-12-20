@@ -19,6 +19,8 @@
  * room that wakes from hibernation loads the chunks and asks the host for the tail with `resend { from }`.
  */
 
+import { MAX_SERVER_PASS_LENGTH, SERVER_PLAYER_PATTERN } from "./server-pass-protocol.js";
+
 export const ROOM_PROTOCOL_VERSION = 1;
 
 /** A room's id: 12 characters of the URL-safe base64 alphabet, 72 random bits (the same shape as a replay id). */
@@ -324,6 +326,39 @@ export interface LiveRoomEntry {
   readonly started: boolean;
   /** Epoch milliseconds of the room's last publish; the directory sets it. */
   readonly updatedAt: number;
+  /** The room's mode (`LobbySettings.mode`) when it is not Standard (#1598). */
+  readonly kind?: Exclude<LobbyMode, "standard">;
+  /** The room plays a campaign run (`LobbySettings.campaign`). */
+  readonly campaign?: true;
+  /** The difficulty of the host's table plan, once it has one. */
+  readonly difficulty?: TablePlanDifficulty;
+  /** The host's game language (`hello.lang`), when it said. */
+  readonly lang?: string;
+  /** The build the room seats (`LobbySettings` versions); a player on another build can only watch. */
+  readonly build?: RoomBuild;
+  /**
+   * Who listed the room, on a server that asks for an account to list one (capability `list-pass`): the pass's `player`
+   * for `LISTING_SERVER_ID`, the same for every room that account lists and another for every other account. A player can
+   * hide a host by it (#1598). Rooms on other servers carry none.
+   */
+  readonly hostId?: string;
+}
+
+/** A `hello.lang` / `LiveRoomEntry.lang`: a lowercase two- or three-letter language code. */
+export const LIVE_LANG_PATTERN = /^[a-z]{2,3}$/;
+
+/**
+ * Whether a player on `build` can take a seat in a room seating `room` (the room's own `sameBuild` check): both versions
+ * equal, and the rules fingerprints too when both sides have one. A room with no versions seats nobody.
+ */
+export function sameRoomBuild(build: RoomBuild | undefined, room: RoomBuild): boolean {
+  return (
+    build !== undefined &&
+    room.appVersion !== "" &&
+    build.appVersion === room.appVersion &&
+    build.contentVersion === room.contentVersion &&
+    (!build.rules || !room.rules || build.rules === room.rules)
+  );
 }
 
 /** `GET /rooms/live` answers this. */
@@ -355,7 +390,44 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
     seatsTotal: r.seatsTotal,
     started: r.started,
     updatedAt: r.updatedAt,
+    ...liveExtras(r),
   };
+}
+
+/**
+ * The newer optional fields of a listed room (#1598), cleaned: a bad one is dropped rather than the whole entry, so an
+ * older directory's or a newer one's rooms still list. Shared by the client's parse and the directory's input check.
+ */
+export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
+  const kind = r.kind === "epic" || r.kind === "competitive" ? r.kind : undefined;
+  const difficulty = TABLE_PLAN_DIFFICULTIES.find((d) => d === r.difficulty);
+  const lang = typeof r.lang === "string" && LIVE_LANG_PATTERN.test(r.lang) ? r.lang : undefined;
+  const build = isLiveBuild(r.build) ? r.build : undefined;
+  const hostId = typeof r.hostId === "string" && SERVER_PLAYER_PATTERN.test(r.hostId) ? r.hostId : undefined;
+  return {
+    ...(kind ? { kind } : {}),
+    ...(r.campaign === true ? { campaign: true as const } : {}),
+    ...(difficulty ? { difficulty } : {}),
+    ...(lang ? { lang } : {}),
+    ...(build
+      ? {
+          build: {
+            appVersion: build.appVersion,
+            contentVersion: build.contentVersion,
+            ...(build.rules ? { rules: build.rules } : {}),
+          },
+        }
+      : {}),
+    ...(hostId ? { hostId } : {}),
+  };
+}
+
+/** A listed room's build: the version strings, each a short string. */
+function isLiveBuild(v: unknown): v is RoomBuild {
+  if (typeof v !== "object" || v === null) return false;
+  const b = v as Record<string, unknown>;
+  const short = (x: unknown): x is string => typeof x === "string" && x.length <= LIVE_TEXT_MAX * 2;
+  return short(b.appVersion) && short(b.contentVersion) && (b.rules === undefined || short(b.rules));
 }
 
 /**
@@ -383,6 +455,12 @@ export type RoomCapability =
   | "admin-reads-chat"
   /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
   | "no-live-list"
+  /**
+   * Listing a room in Live now needs an account (the official server, #1598): a `lobby-set` that turns `settings.listed`
+   * on carries `listPass`, a pass from the official service for `LISTING_SERVER_ID` made for an account
+   * (`server-pass-protocol.ts`). Without a good one it is refused `list-needs-account` and nothing changes.
+   */
+  | "list-pass"
   /**
    * Room names and passwords (a self-hosted server, #1454). From the server: its admins can name a room and lock it with
    * a password, so the lobby may carry `name` and `locked`, and its `POST /room/<id>/door` answers a password with a ticket
@@ -657,6 +735,8 @@ export interface Participant {
   readonly build?: RoomBuild;
   /** From the participant's `hello`, in every room (watch rooms too); absent when it sent none or an unknown one. */
   readonly device?: RoomDevice;
+  /** From the participant's `hello.lang` (#1598); kept in the attachment, never sent to the room's roster. */
+  readonly lang?: string;
   /**
    * Their last reported round trip to the room server, in whole milliseconds (`latency`, #1419); absent until they
    * report one (an older client never does).
@@ -1284,6 +1364,8 @@ export type ClientMessage =
       readonly build?: RoomBuild;
       /** Optional and never refused: an unknown value is ignored. */
       readonly device?: RoomDevice;
+      /** The player's game language (`LIVE_LANG_PATTERN`); the host's goes in the room's listing. Optional, never refused. */
+      readonly lang?: string;
       readonly seatTokens?: readonly string[];
       /** Epic rooms: tokens from earlier `table-host-token` messages, which make the sender those tables' host again. */
       readonly tableTokens?: readonly string[];
@@ -1326,6 +1408,8 @@ export type ClientMessage =
       /** Epic rooms (`settings.mode` `epic`): 2 to `MAX_LOBBY_TABLES` tables, each seat naming its table. */
       readonly tables?: readonly LobbyTableSpec[];
       readonly pods?: readonly LobbyPod[];
+      /** Rooms with `list-pass`: the account's pass, sent with a change that turns `settings.listed` on (#1598). */
+      readonly listPass?: string;
       /**
        * Compare and swap: the lobby revision (`LobbyState.rev`) this change was worked out against. A room whose lobby
        * has moved on refuses it with `lobby-changed` and stores nothing; absent, the change applies as before.
@@ -2380,6 +2464,8 @@ export type RefusalReason =
   /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
   | "password-required"
   | "build-mismatch"
+  /** A `lobby-set` turning `settings.listed` on, in a `list-pass` room, without a good account pass (#1598). */
+  | "list-needs-account"
   | "multi-seat"
   | "not-seated"
   | "strict"
@@ -2714,6 +2800,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
           (m.tables === undefined || isTableSpecs(m.tables)) &&
           (m.pods === undefined || isPods(m.pods)) &&
           (m.ifRev === undefined || isCount(m.ifRev)) &&
+          (m.listPass === undefined ||
+            (typeof m.listPass === "string" && m.listPass.length <= MAX_SERVER_PASS_LENGTH)) &&
           (m.settings !== undefined || m.seats !== undefined || m.tables !== undefined || m.pods !== undefined),
       );
     case "room:seat-request":

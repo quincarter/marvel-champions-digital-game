@@ -133,6 +133,8 @@ import {
   SEAT_CODE_PATTERN,
   SEAT_CODE_TTL_MS,
   cleanDevice,
+  LIVE_LANG_PATTERN,
+  sameRoomBuild,
   parseClientMessage,
   cleanRoomName,
   normalizeRoomPassword,
@@ -209,6 +211,13 @@ export interface GameRoomLimits {
    * `roomPasswords`. The wrapper may make it a getter, so an open room follows the rule as it stands now.
    */
   readonly roomsNeedPassword?: boolean;
+  /**
+   * The official server asks an account to list a room (#1598): the room says so with the `list-pass` capability, and a
+   * `lobby-set` turning `settings.listed` on must carry a `listPass` this accepts, answering the pass's `player` (the
+   * account's id for the listing) or null when it is no good. Only the Cloudflare wrapper sets it, with passes on and
+   * `listAll` off; a LAN or self-hosted room lists without an account.
+   */
+  readonly verifyListPass?: (pass: string, now: number) => Promise<string | null>;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -296,6 +305,8 @@ interface RoomMeta {
    * password is set, changed or removed, so every ticket given before stops opening the room at once.
    */
   ticketKey?: string;
+  /** The account that listed the room in Live now (a `list-pass` room, #1598): the listing's `hostId`. */
+  listedBy?: string;
 }
 
 /** A room password as kept: hex salt and hash, and the iteration count it was made with. */
@@ -1086,10 +1097,27 @@ export class GameRoomLogic {
     const host = [...this.participants.values()].find((p) => p.role === "host");
     if (!host?.name) return null;
     if (this.tables.get(FIRST_TABLE)?.hasHeader) this.startedSeen = true;
+    const { settings } = lobby;
+    const difficulty = this.plan?.difficulty;
+    const lang = host.lang;
     return {
       code: meta.code,
       host: host.name,
-      mode: lobby.settings.playMode,
+      mode: settings.playMode,
+      ...(settings.mode === "epic" || settings.mode === "competitive" ? { kind: settings.mode } : {}),
+      ...(settings.campaign ? { campaign: true as const } : {}),
+      ...(difficulty ? { difficulty } : {}),
+      ...(lang ? { lang } : {}),
+      ...(settings.appVersion !== ""
+        ? {
+            build: {
+              appVersion: settings.appVersion,
+              contentVersion: settings.contentVersion,
+              ...(settings.rules ? { rules: settings.rules } : {}),
+            },
+          }
+        : {}),
+      ...(meta.listedBy ? { hostId: meta.listedBy } : {}),
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
       ...(meta.name ? { name: meta.name } : {}),
       ...(meta.password ? { locked: true as const } : {}),
@@ -1111,6 +1139,8 @@ export class GameRoomLogic {
       const meta = await this.loadMeta();
       if (!hooks || !meta?.code) return;
       const lobby = await this.loadLobby();
+      // The plan's difficulty is in the entry (#1598); a woken room has not read it yet.
+      await this.loadPlan();
       const entry = lobby ? this.listingEntry(meta, lobby) : null;
       try {
         if (entry) {
@@ -3487,7 +3517,12 @@ export class GameRoomLogic {
   }
 
   /** A participant as clients see it: the attachment-only `campaignHave` and `seatIdent` are the room's. */
-  private publicParticipant({ campaignHave: _have, seatIdent: _ident, ...rest }: Participant): Participant {
+  private publicParticipant({
+    campaignHave: _have,
+    seatIdent: _ident,
+    lang: _lang,
+    ...rest
+  }: Participant): Participant {
     return rest;
   }
 
@@ -4120,6 +4155,8 @@ export class GameRoomLogic {
       return;
     }
     const device = cleanDevice(message.device);
+    // The host's language goes in the room's listing (#1598); kept on the participant, so a woken room still has it.
+    const lang = typeof message.lang === "string" && LIVE_LANG_PATTERN.test(message.lang) ? message.lang : undefined;
     const seatHashes = lobbyRoom ? await Promise.all((message.seatTokens ?? []).map(sha256Hex)) : [];
     // Only the hash is kept: the key itself stays with the player's devices (#886).
     const seatIdent =
@@ -4186,6 +4223,7 @@ export class GameRoomLogic {
         ...(isRoomToken && epic ? { organizer: true as const } : {}),
         ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
         ...(device ? { device } : {}),
+        ...(lang ? { lang } : {}),
         ...(follow ? { follow } : {}),
         ...(anonymousWatcher ? { watchOnly: true as const } : {}),
         ...(seatIdent !== undefined ? { seatIdent } : {}),
@@ -4280,6 +4318,7 @@ export class GameRoomLogic {
             ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
             ...(this.limits.liveList === false ? (["no-live-list"] as const) : []),
             ...(this.limits.roomPasswords ? (["room-password"] as const) : []),
+            ...(this.limits.verifyListPass && !this.limits.listAll ? (["list-pass"] as const) : []),
           ]
         : ROOM_CAPS,
       participants: this.rosterList(),
@@ -5013,15 +5052,8 @@ export class GameRoomLogic {
   // Lobby: settings, seats and chat (docs/live-game-rooms.md section 8)
 
   private sameBuild(build: RoomBuild | undefined, settings: LobbySettings): boolean {
-    // A host that sent no build leaves the versions empty, which nobody matches: seats stay closed.
-    return (
-      build !== undefined &&
-      settings.appVersion !== "" &&
-      build.appVersion === settings.appVersion &&
-      build.contentVersion === settings.contentVersion &&
-      // The rules fingerprint decides when both sides have one; an older client sends none, so only versions count.
-      (!build.rules || !settings.rules || build.rules === settings.rules)
-    );
+    // One rule for the room and the list (#1598): a host that sent no build leaves the versions empty, which nobody matches.
+    return sameRoomBuild(build, settings);
   }
 
   /**
@@ -5781,6 +5813,7 @@ export class GameRoomLogic {
   private setPlan(next: TablePlan | null): void {
     if (JSON.stringify(next) === JSON.stringify(this.plan)) return;
     this.plan = next;
+    this.scheduleListing();
     // Stored only when it changes (a clear deletes the row); a failed write leaves memory right for this lifetime.
     this.planLoad ??= Promise.resolve();
     void (next ? this.storage.put("plan", next) : this.storage.delete("plan")).catch(() => undefined);
@@ -6442,9 +6475,22 @@ export class GameRoomLogic {
         const chatWasOn = lobby.settings.chat;
         const listedWas = lobby.settings.listed;
         const askWas = lobby.settings.askToSit;
+        // Listing a room on the official server needs an account (#1598): judged before anything is applied.
+        let listedBy: string | undefined;
+        const verify = this.limits.verifyListPass;
+        if (verify && !this.limits.listAll && message.settings?.listed === true && listedWas !== true) {
+          listedBy = (message.listPass ? await verify(message.listPass, this.clock()) : null) ?? undefined;
+          if (listedBy === undefined) return this.refuse(socket, "list-needs-account");
+        }
         const applied = await this.lobbySet(socket, who, lobby, message);
         if (!applied) return;
         applyRoom = applied;
+        if (listedBy !== undefined) await this.saveMeta({ listedBy });
+        else if (lobby.settings.listed !== true && this.meta?.listedBy !== undefined) {
+          const { listedBy: _gone, ...rest } = this.meta;
+          this.meta = rest;
+          await this.storage.put("meta", this.meta);
+        }
         if (chatWasOn && !lobby.settings.chat) {
           // Chat turned off: the stored lines go with it, so a later turn-on starts clean.
           clearChat = true;

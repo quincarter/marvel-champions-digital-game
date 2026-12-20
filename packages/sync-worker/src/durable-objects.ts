@@ -36,6 +36,8 @@ import { RoomCodeLogic } from "./room-code-store.js";
 import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
 import { RoomLogic } from "./room.js";
+import { publicServerPassKey, serverPassesOn } from "./server-pass.js";
+import { LISTING_SERVER_ID, readServerPass, serverPassKey } from "./server-pass-protocol.js";
 import { DEFAULT_MAX_SPACE_BYTES } from "./sync-protocol.js";
 import { SyncSpaceLogic, type SyncOutcome } from "./sync-space.js";
 
@@ -489,6 +491,16 @@ function codeHooks(env: Env | undefined): RoomCodeHooks | undefined {
   };
 }
 
+/** Checks a `listPass` (#1598): made by this service for `LISTING_SERVER_ID` and an account, not run out. Answers its player. */
+export function listPassVerifier(env: Env): (pass: string, now: number) => Promise<string | null> {
+  return async (pass, now) => {
+    const key = await serverPassKey(await publicServerPassKey(env));
+    if (!key) return null;
+    const claims = await readServerPass(pass, { key, server: LISTING_SERVER_ID, now });
+    return claims?.via === "account" ? claims.player : null;
+  };
+}
+
 /**
  * One live game room (docs/live-game-rooms.md), named by its room id. The Worker's `/create` call makes it; `/ws`
  * takes a WebSocket through the Hibernation API, so an idle room costs no duration. Each socket's participant rides
@@ -524,6 +536,10 @@ export class GameRoom {
         get liveList() {
           return env?.LIVE_LIST !== "false";
         },
+        // Listing a room on the official server needs an account (#1598); a LAN or self-hosted server lists without one.
+        ...(env && serverPassesOn(env) && env.LIST_ALL_ROOMS !== "true"
+          ? { verifyListPass: listPassVerifier(env) }
+          : {}),
       },
       undefined,
       codeHooks(env),
