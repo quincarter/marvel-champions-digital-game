@@ -3,7 +3,7 @@
 `<mc-online-page>`
 
 The Play online screen as one element: the ink top bar (Back, the title), a faded picture behind, the controls panel (name
-row, room server row, Host, Join, a message line and, after a code that was not found, "Try another server") and the "Live now" panel. It composes `mc-online-name-row`, `mc-online-host`,
+row, room server row, Host, Join, a message line and, after a code that was not found, "Try another server") and the "Live now" panel. It composes `mc-online-name-row`, `mc-online-host`, `mc-online-quick` (Quick match, #1599; `model.quick`),
 `mc-online-join` and `mc-online-live` and holds no state. Wide, "Live now" sits at the left and the controls at the right;
 a phone or a portrait tablet stacks them. The body scrolls natively.
 

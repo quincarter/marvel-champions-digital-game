@@ -8,13 +8,14 @@
  */
 
 import type { KeyValueStorage, WebSocketLike } from "./env.js";
-import { LIVE_SOCKET_MAX, liveRoomsMessage } from "./room-directory-protocol.js";
+import { LIVE_SOCKET_MAX, liveRoomsMessage, matchLiveRooms, type LiveMatchAsk } from "./room-directory-protocol.js";
 import {
   LIVE_DIRECTORY_MAX,
   LIVE_ENTRY_TTL_MS,
   LIVE_LIST_MAX,
   LIVE_TEXT_MAX,
   LOBBY_CODE_LENGTH,
+  liveExtras,
   type LiveRoomEntry,
 } from "./room-protocol.js";
 
@@ -50,6 +51,7 @@ export function cleanLiveInput(v: unknown): LiveRoomInput | null {
     seatsTaken: taken,
     seatsTotal: total,
     started: r.started,
+    ...liveExtras(r),
   };
 }
 
@@ -147,6 +149,15 @@ export class RoomDirectoryLogic {
   async list(now: number): Promise<LiveRoomEntry[]> {
     if (this.hidden()) return [];
     return this.newest(await this.entries(), now);
+  }
+
+  /**
+   * Quick match (#1599): the listed rooms that fit `ask`, best first, judged over every entry the directory holds (not
+   * only the newest `LIVE_LIST_MAX`). Empty while the server lists nothing, as `list` is. Writes nothing.
+   */
+  async match(ask: LiveMatchAsk, now: number): Promise<LiveRoomEntry[]> {
+    if (this.hidden()) return [];
+    return matchLiveRooms(Object.values(await this.entries()), ask, now);
   }
 
   private newest(all: Record<string, LiveRoomEntry>, now: number): LiveRoomEntry[] {

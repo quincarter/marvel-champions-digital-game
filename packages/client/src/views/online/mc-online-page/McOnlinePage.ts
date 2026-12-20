@@ -6,6 +6,7 @@ import { onlineEvent, type OnlineEventDetail } from "../../../components/online/
 import "../../../components/online/mc-online-seat/mc-online-seat.js";
 import "../../../components/online/mc-online-name-row/mc-online-name-row.js";
 import "../../../components/online/mc-online-host/mc-online-host.js";
+import "../../../components/online/mc-online-quick/mc-online-quick.js";
 import "../../../components/online/mc-online-join/mc-online-join.js";
 import "../../../components/online/mc-online-live/mc-online-live.js";
 import type { McOnlineJoin } from "../../../components/online/mc-online-join/McOnlineJoin.js";
@@ -116,6 +117,7 @@ export class McOnlinePage extends LitElement {
               .lanLabel=${m.host.lan?.label ?? ""}
               ?disabled=${m.busy}
             ></mc-online-host>
+            <mc-online-quick .model=${m.quick}></mc-online-quick>
             <mc-online-join
               .detail=${m.join.detail}
               .value=${m.join.code}

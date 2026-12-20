@@ -57,6 +57,14 @@ export interface LiveRow {
   readonly started: boolean;
   /** Which server the room is on, when both are listed; undefined when there is only the one in use. */
   readonly server: LiveServer | undefined;
+  /** The listing's account id for its host (#1598), when the server asks for one to list; null otherwise. */
+  readonly hostId: string | null;
+  /** The difficulty, mode and language the listing says (#1598); null where it says none. */
+  readonly difficulty: LiveRoomEntry["difficulty"] | null;
+  readonly roomKind: LiveRoomEntry["kind"] | "campaign" | null;
+  readonly lang: string | null;
+  /** Shown only because "Show hidden" is on (#1598). */
+  readonly hidden: boolean;
 }
 
 /** A public room asks to Join while its game has not started and a seat is free, else to Watch. */
@@ -74,7 +82,15 @@ export const liveRowKey = (row: Pick<LiveRow, "target" | "action" | "server">): 
 const placeOf = (room: { readonly code: string; readonly server?: LiveServer }): string =>
   `${room.server ?? ""}:${room.code}`;
 
-export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly LiveListEntry[] = []): LiveRow[] {
+/**
+ * The rows: the recent rooms, then the public ones not among them. `hidden` says which public rooms are listed only
+ * because "Show hidden" is on (#1598); the caller has already filtered the rest out.
+ */
+export function liveRowsOf(
+  recent: readonly RecentListEntry[],
+  live: readonly LiveListEntry[] = [],
+  hidden: (entry: LiveListEntry) => boolean = () => false,
+): LiveRow[] {
   const mine = recent.map((room): LiveRow => ({
     id: placeOf(room),
     title: room.code,
@@ -92,6 +108,11 @@ export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly Li
     seatsTotal: null,
     started: false,
     server: room.server,
+    hostId: null,
+    difficulty: null,
+    roomKind: null,
+    lang: null,
+    hidden: false,
   }));
   const known = new Set(recent.map(placeOf));
   const seen = new Set<string>();
@@ -116,6 +137,11 @@ export function liveRowsOf(recent: readonly RecentListEntry[], live: readonly Li
       seatsTotal: entry.seatsTotal,
       started: entry.started,
       server: entry.server,
+      hostId: entry.hostId ?? null,
+      difficulty: entry.difficulty ?? null,
+      roomKind: entry.kind ?? (entry.campaign ? "campaign" : null),
+      lang: entry.lang ?? null,
+      hidden: hidden(entry),
     });
   }
   return [...mine, ...others];

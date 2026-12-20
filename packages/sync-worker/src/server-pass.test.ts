@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { AccountSession } from "./account-protocol.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import {
+  LISTING_SERVER_ID,
+  listPassPath,
   meetsWhoCanJoin,
   readServerPass,
   SERVER_PASS_CLOCK_SLACK_MS,
@@ -116,6 +118,56 @@ describe("a pass to a room server", () => {
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await keyOf(setup())).toBe(key);
     expect(await keyOf(setup({ ACCOUNT_KEY_SECRET: "t".repeat(40) }))).not.toBe(key);
+  });
+});
+
+describe("a pass to list a room in Live now (#1598)", () => {
+  const signIn = async (ctx: ReturnType<typeof setup>) => {
+    const device = { platform: "web", name: "Browser" };
+    const signedIn = await ctx.call("POST", "/auth/session", null, { clerkToken: "good", device });
+    const { sessionToken, spaceId } = (await signedIn.json()) as AccountSession;
+    await ctx.call("POST", `/sync/${spaceId}`, sessionToken);
+    return { sessionToken, spaceId };
+  };
+
+  it("is never made by the generic route, whoever asks, and that is no failed try", async () => {
+    const ctx = setup();
+    await ctx.createSpace();
+    const { sessionToken, spaceId } = await signIn(ctx);
+    for (let n = 0; n < 3; n++) {
+      expect((await ctx.ask(TOKEN, LISTING_SERVER_ID)).status).toBe(400);
+      expect((await ctx.ask(sessionToken, LISTING_SERVER_ID, spaceId)).status).toBe(400);
+    }
+    expect((await ctx.ask()).status).toBe(200);
+  });
+
+  it("is made for an account, for the listing id, and says so", async () => {
+    const ctx = setup();
+    const { sessionToken, spaceId } = await signIn(ctx);
+    const answer = await ctx.call("POST", listPassPath(spaceId), sessionToken);
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Cache-Control")).toBe("no-store");
+    expect(await ctx.read(answer, LISTING_SERVER_ID)).toMatchObject({ server: LISTING_SERVER_ID, via: "account" });
+    // A body that names a server changes nothing: the pass is for the listing id only.
+    const named = await ctx.call("POST", listPassPath(spaceId), sessionToken, { server: SERVER });
+    expect(await ctx.read(named, LISTING_SERVER_ID)).toMatchObject({ server: LISTING_SERVER_ID });
+  });
+
+  it("is refused to a recovery code (and counts for nothing), and to whoever may not use the space", async () => {
+    const ctx = setup();
+    await ctx.createSpace();
+    for (let n = 0; n < 3; n++) {
+      expect((await ctx.call("POST", listPassPath(SPACE), TOKEN)).status).toBe(400);
+    }
+    expect((await ctx.ask()).status).toBe(200);
+    const { sessionToken } = await signIn(ctx);
+    expect((await ctx.call("POST", listPassPath(SPACE), sessionToken)).status).toBe(404);
+    expect((await ctx.call("POST", listPassPath(SPACE), null)).status).toBe(404);
+  });
+
+  it("is off without the secret", async () => {
+    const ctx = setup({ ACCOUNT_KEY_SECRET: "short" });
+    expect((await ctx.call("POST", listPassPath(SPACE), TOKEN)).status).toBe(503);
   });
 });
 

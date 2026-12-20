@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-online-live.js";
 import type { McOnlineLive } from "../McOnlineLive.js";
-import type { OnlineLiveModel } from "../mc-online-live.types.js";
+import type { OnlineLiveFiltersModel, OnlineLiveModel } from "../mc-online-live.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -150,5 +150,133 @@ describe("mc-online-live", () => {
     ];
     expect(rows[0]!.model.stamp?.label).toBe("Password");
     expect(rows[1]!.model.stamp).toBeUndefined();
+  });
+
+  describe("search, filters and row menu (#1598)", () => {
+    const filters = (open: boolean, over: Partial<OnlineLiveFiltersModel> = {}): OnlineLiveFiltersModel => ({
+      query: "ga",
+      placeholder: "Search rooms",
+      toggle: { label: "Filters", open, action: { type: "live-filters-open" } },
+      groups: [
+        {
+          id: "difficulty",
+          label: "Difficulty",
+          chips: [
+            {
+              key: "live-filter:difficulty:any",
+              label: "Any",
+              selected: true,
+              action: { type: "live-filter", patch: {} },
+            },
+            {
+              key: "live-filter:difficulty:expert",
+              label: "Expert",
+              selected: false,
+              action: { type: "live-filter", patch: { difficulty: "expert" } },
+            },
+          ],
+        },
+      ],
+      clear: { label: "Clear filters", action: { type: "live-clear" } },
+      note: "2 rooms hidden by filters",
+      ...over,
+    });
+    const stops = (el: HTMLElement) => chips(el).map((c) => (c as unknown as { stop: string }).stop);
+    const heardOf = (el: HTMLElement) => {
+      const heard = vi.fn();
+      el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+      return heard;
+    };
+
+    it("says the typed text as live-query from the search field", async () => {
+      const el = await mount(model({ filters: filters(false) }));
+      const bar = el.shadowRoot!.querySelector("mc-search-bar")!;
+      expect(bar.getAttribute("search-stop")).toBe("live-search");
+      const heard = heardOf(el);
+      bar.dispatchEvent(new CustomEvent("mc-search", { detail: { value: "gareth" }, bubbles: true, composed: true }));
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live-query", text: "gareth" });
+    });
+
+    it("draws the groups only while Filters is open, and a chip says its action", async () => {
+      const closed = await mount(model({ filters: filters(false) }));
+      expect(closed.shadowRoot!.querySelector(".groups")).toBeNull();
+      expect(stops(closed)).toContain("live-filters");
+      expect(stops(closed)).toContain("live-clear");
+      expect(closed.shadowRoot!.querySelector(".note")!.textContent).toBe("2 rooms hidden by filters");
+      const el = await mount(model({ filters: filters(true) }));
+      expect(el.shadowRoot!.querySelector(".group-label")!.textContent).toBe("Difficulty");
+      expect(stops(el)).toContain("live-filter:difficulty:expert");
+      const heard = heardOf(el);
+      chips(el)[stops(el).indexOf("live-filter:difficulty:expert")]!.click();
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live-filter", patch: { difficulty: "expert" } });
+      chips(el)[stops(el).indexOf("live-clear")]!.click();
+      expect(heard).toHaveBeenLastCalledWith({ type: "live-clear" });
+      chips(el)[stops(el).indexOf("live-filters")]!.click();
+      expect(heard).toHaveBeenLastCalledWith({ type: "live-filters-open" });
+    });
+
+    it("leaves out Clear filters when nothing narrows the list", async () => {
+      const el = await mount(model({ filters: filters(false, { clear: null, note: null }) }));
+      expect(stops(el)).not.toContain("live-clear");
+      expect(el.shadowRoot!.querySelector(".note")).toBeNull();
+    });
+
+    const menuRows = (): OnlineLiveModel["rows"] => {
+      const m = model();
+      const item = (key: string, id: "hide-room" | "report") => ({
+        id,
+        key: key + ":menu:" + id,
+        label: id === "report" ? "Report" : "Hide this room",
+        action: { type: "live-menu", action: id, target: "XYZ789", place: "official:XYZ789" } as const,
+      });
+      return [
+        { ...m.rows[1]!, menu: [item(m.rows[1]!.key, "hide-room"), item(m.rows[1]!.key, "report")] },
+        { ...m.rows[0]!, menu: [item(m.rows[0]!.key, "report")], hidden: true },
+      ];
+    };
+
+    it("says the toggle for its \u22ef chip, draws a menu only for an open row and says an item's action", async () => {
+      const rows = menuRows();
+      const el = await mount(model({ rows }));
+      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
+      const more = () => chips(el).find((c) => (c as unknown as { stop: string }).stop === "live:XYZ789:join:menu")!;
+      expect(more().getAttribute("aria-label")).toBe("More");
+      expect(more().getAttribute("aria-expanded")).toBe("false");
+      const heard = heardOf(el);
+      more().click();
+      await el.updateComplete;
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live-menu-toggle", row: "live:XYZ789:join" });
+      // The element keeps no menu state: nothing opens until the model says so.
+      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
+      el.model = model({ rows: [{ ...rows[0]!, open: true }, rows[1]!] });
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelectorAll(".menu")).toHaveLength(1);
+      expect(more().getAttribute("aria-expanded")).toBe("true");
+      expect(stops(el)).toContain("live:XYZ789:join:menu:report");
+      heard.mockClear();
+      chips(el)[stops(el).indexOf("live:XYZ789:join:menu:report")]!.click();
+      expect(heard).toHaveBeenCalledExactlyOnceWith({
+        type: "live-menu",
+        action: "report",
+        target: "XYZ789",
+        place: "official:XYZ789",
+      });
+    });
+
+    it("draws the chip that shows hidden rooms under an empty note", async () => {
+      const action = { type: "live-filter", patch: { showHidden: true } } as const;
+      const el = await mount(model({ rows: [], emptyAction: { label: "Show hidden (2)", action } }));
+      const heard = heardOf(el);
+      expect(stops(el)).toContain("live-empty-show");
+      chips(el)[stops(el).indexOf("live-empty-show")]!.click();
+      expect(heard).toHaveBeenCalledExactlyOnceWith(action);
+    });
+
+    it("marks a hidden room", async () => {
+      const el = await mount(model({ rows: menuRows() }));
+      const entries = el.shadowRoot!.querySelectorAll(".entry");
+      expect(entries[0]!.hasAttribute("data-hidden")).toBe(false);
+      expect(entries[1]!.hasAttribute("data-hidden")).toBe(true);
+    });
   });
 });

@@ -231,6 +231,24 @@ describe("a planned organizer hand-off", () => {
     for (const s of [t.al, t.amy, t.bea, t.bit]) expect(s.pods("log-handoff")).toEqual([]);
   });
 
+  it("tells a newly promoted organizer how many the room keeps out", async () => {
+    const t = await epic({ orgHostsT1: true });
+    const guest = await t.join("Guest", { deviceKey: "g".repeat(22) });
+    await t.send(t.org, { ch: "room", kind: "participant-remove", participant: guest.id, block: true });
+    expect(t.org.refusals).toEqual([]);
+    expect(t.org.last("blocked")).toMatchObject({ count: 1 });
+    await t.handoff("s3");
+    await t.parts(0, 1);
+    await t.claim(t.bo);
+    // The successor never arrives: the role goes back to the old organizer in place, who is told the count again.
+    const told = t.org.of("blocked").length;
+    await t.at(HOST_REATTACH_MS + 1000);
+    expect(t.org.attachment).toMatchObject({ organizer: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(t.org.of("blocked").length).toBe(told + 1);
+    expect(t.org.last("blocked")).toMatchObject({ count: 1 });
+  });
+
   it("commits atomically: new hash, gen + 1, the old token revoked, the old organizer keeps its own table", async () => {
     const t = await epic({ orgHostsT1: true });
     await t.handoff("s3");

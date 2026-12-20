@@ -287,6 +287,8 @@ export interface LobbyPersonModel {
   readonly line: string;
   /** Their answer to the host's ready check in words, while one runs or just ended (#1490); `line` already carries it. */
   readonly ready?: string | null;
+  /** The host's Remove button for this person (a room that offers `remove`; never for the host or yourself), or null. */
+  readonly remove?: LobbyButtonModel | null;
 }
 
 export interface LobbyPeopleModel {

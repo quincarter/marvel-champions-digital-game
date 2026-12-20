@@ -33,9 +33,15 @@ export interface Hosted {
   restartEmpty(): Promise<void>;
   /** Takes it off the network, until `restart`. */
   down(): Promise<void>;
-  /** A room on its Live now list, hosted by `name`; it stays until the server stops. */
-  listRoom(name: string): Promise<void>;
+  /** A room on its Live now list, hosted by `name` (`more`: a scenario, difficulty and language, #1598); it stays until the server stops. */
+  listRoom(name: string, more?: ListedRoomMore): Promise<void>;
   stop(): Promise<void>;
+}
+
+export interface ListedRoomMore {
+  readonly scenario?: { readonly id: string; readonly name: string };
+  readonly difficulty?: "standard" | "expert" | "extreme";
+  readonly lang?: string;
 }
 
 /** Starts one for a game served from `origin`. `asks`: what it wants of a player besides the password. */
@@ -72,7 +78,7 @@ export async function hosted(
     asksFor: (join) => server!.configure({ access, join }),
     listsRooms: (liveList) => server!.configure({ access, liveList }),
     down,
-    listRoom: async (name) => {
+    listRoom: async (name, more = {}) => {
       const entered = new RoomAccess(access).signIn(access.password, "e2e", 0);
       if (!entered.ok) throw new Error("the server refused its own password");
       const made = await fetch(`${address}/room`, {
@@ -93,13 +99,22 @@ export async function hosted(
             kind: "hello",
             token: room.hostToken,
             name,
-            build: { appVersion: "e2e", contentVersion: "e2e" },
+            ...(more.lang ? { lang: more.lang } : {}),
+            // No build: the listing then says none, so Live now's "Same version" filter (#1598) keeps it for any game.
             caps: ["seats"],
           });
         ws.onmessage = (event) => {
           const message = JSON.parse(String(event.data)) as { kind?: string; settings?: { listed?: boolean } };
-          if (message.kind === "welcome")
+          if (message.kind === "welcome") {
             say({ kind: "lobby-set", seats: [{ id: "s1" }, { id: "s2" }], settings: { listed: true } });
+            if (more.scenario) {
+              say({ kind: "host-activity", step: "scenario", scenario: more.scenario.name });
+              say({
+                kind: "table-plan",
+                plan: { scenarioId: more.scenario.id, modularSetIds: [], difficulty: more.difficulty ?? "standard" },
+              });
+            }
+          }
           if (message.kind === "lobby" && message.settings?.listed) resolve();
         };
       });

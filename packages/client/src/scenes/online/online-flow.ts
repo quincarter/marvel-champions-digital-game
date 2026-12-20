@@ -11,6 +11,17 @@ import { onOwnNetwork, cutOffFrom } from "../../live/own-network.js";
 import { followLanHost, startLanHost } from "../../platform/lan.js";
 import { canHostLan } from "../../platform/lan-support.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
+import {
+  hideLiveHost,
+  hideLiveRoom,
+  onSelfHostedServer,
+  showLiveHost,
+  showLiveRoom,
+} from "../../platform/live-hidden.js";
+import { currentLiveHidden, liveServerHost } from "./online-hidden.js";
+import { openExternal } from "../../platform/platform.js";
+import { DEFAULT_LIVE_FILTERS } from "../../view/live-filters.js";
+import { roomReportUrl } from "../../view/room-report.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressHost, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom, roomState } from "../../platform/room.js";
@@ -32,6 +43,13 @@ import type { OnlineNameData } from "../online-name.js";
 import type { RoomServerAsk, RoomServerData } from "../room-server.js";
 import type { RejoinData } from "../rejoin.js";
 import { HostGameResume } from "./online-host-game.js";
+import { applyQuickHostPicks } from "./online-quick-host.js";
+import { QuickFlow } from "./online-quick-flow.js";
+import type { QuickPicks } from "./quick-match.js";
+import type { LiveListEntry } from "../../view/online-model.js";
+import { isOfficialRoomServer, listingDeps } from "../room-lobby/lobby-listing.js";
+import { serverPassVia } from "../../sync/server-pass.js";
+import type { AccountSceneData } from "../account.js";
 import type { RoomLobbyData } from "../room-lobby/lobby-screen.js";
 import type { BindFailure } from "../room-lobby/lobby-state.js";
 
@@ -54,6 +72,7 @@ export interface OnlineFlowDeps {
 export class OnlineFlow {
   readonly #d: OnlineFlowDeps;
   readonly #hostGame: HostGameResume;
+  readonly #quick: QuickFlow;
   #off: (() => void) | null = null;
   #offDeclined: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
@@ -75,6 +94,15 @@ export class OnlineFlow {
       stopWaiting: () => this.#stopWaiting(),
       goTo: (screen) => this.#goTo(screen),
     });
+    this.#quick = new QuickFlow({
+      store: deps.store,
+      host: deps.host,
+      alive: () => this.#alive(),
+      withName: (then) => this.#withName(then),
+      seated: (room) => this.#quickSeated(room),
+      confirm: (title, body, yes, run) => this.#confirm(title, body, yes, run),
+      hostWith: (picks) => this.#quickHost(picks),
+    });
     deps.visit.add(() => this.stop());
   }
 
@@ -90,6 +118,7 @@ export class OnlineFlow {
     this.#offDeclined?.();
     this.#offDeclined = null;
     this.#hostGame.stop();
+    this.#quick.cancel();
   }
 
   /** What the visit was opened for: a rejoin after a reload, a `#join=` link, or the Title panel's Host. */
@@ -114,6 +143,7 @@ export class OnlineFlow {
     // Reading what works where touches nothing in the room: it opens while a room is opening or resuming, too.
     if (detail.type === "lan-support") return this.#d.host.launch(SCENES.lanSupport);
     if (this.#resuming && detail.type !== "code") return;
+    if (this.#quick.heard(detail)) return;
     switch (detail.type) {
       case "back":
         return this.back();
@@ -139,10 +169,65 @@ export class OnlineFlow {
         return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
       case "both":
         return this.#listBoth(detail.on);
+      case "live-query":
+      case "live-filter":
+      case "live-filters-open":
+      case "live-clear":
+      case "live-menu":
+      case "live-menu-toggle":
+        return this.#liveList(detail);
       case "continue":
         // The seat card is about official rooms alone, also while a self-hosted server is the one in use.
         return this.startJoin(detail.target, null, syncServiceUrl(), { continueSeat: true });
     }
+  }
+
+  /** Live now's search, filters and row menus (#1598): nothing here touches a room. */
+  #liveList(
+    detail: Extract<
+      OnlineEventDetail,
+      { type: "live-query" | "live-filter" | "live-filters-open" | "live-clear" | "live-menu" | "live-menu-toggle" }
+    >,
+  ): void {
+    const { store } = this.#d;
+    // The one open menu is the store's: a filter change may drop its row, and any menu action closes it.
+    if (detail.type !== "live-menu-toggle") store.liveMenu = null;
+    switch (detail.type) {
+      case "live-menu-toggle":
+        store.liveMenu = store.liveMenu === detail.row ? null : detail.row;
+        break;
+      case "live-query":
+        store.liveFilters = { ...store.liveFilters, query: detail.text };
+        break;
+      case "live-filter":
+        store.liveFilters = { ...store.liveFilters, ...detail.patch };
+        break;
+      case "live-filters-open":
+        store.liveFiltersOpen = !store.liveFiltersOpen;
+        break;
+      case "live-clear":
+        store.liveFilters = { ...DEFAULT_LIVE_FILTERS, query: store.liveFilters.query };
+        break;
+      case "live-menu": {
+        const entry = store.live.find((e) => e.code === detail.target && e.server === detail.server);
+        const serverHost = liveServerHost();
+        if (detail.action === "report") {
+          // A self-hosted server's rooms are not reported to the game's issues: its own host looks after them.
+          if (entry && !onSelfHostedServer(entry.server, serverHost)) openExternal(roomReportUrl(entry));
+          // The menu closes either way (`store.liveMenu`, above): the page draws again.
+          break;
+        }
+        if (detail.action === "hide-room")
+          hideLiveRoom({ code: detail.target, server: detail.server }, undefined, Date.now(), serverHost);
+        else if (detail.action === "show-room") showLiveRoom(detail.place);
+        else if (detail.action === "hide-host" && entry && !onSelfHostedServer(entry.server, serverHost))
+          hideLiveHost(entry);
+        else if (detail.action === "show-host" && detail.hostId) showLiveHost(detail.hostId);
+        store.liveHidden = currentLiveHidden(store.live);
+        break;
+      }
+    }
+    store.changed();
   }
 
   /** The field's text, tidied: what it holds is put back to the tidy text, so it never shows what the screen did not take. */
@@ -266,6 +351,7 @@ export class OnlineFlow {
     const { store } = this.#d;
     if (this.#resuming) return;
     if (store.busy) {
+      this.#quick.cancel();
       this.#hostGame.abandon();
       this.#stopWaiting();
       this.#leaveForNow();
@@ -304,7 +390,7 @@ export class OnlineFlow {
   }
 
   /** Opens a room as its host; `runId`: a campaign run to bind to it as soon as it is up (Continue online). */
-  host(runId?: string): void {
+  host(runId?: string, picks: QuickPicks | null = null): void {
     const { store } = this.#d;
     if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
@@ -313,9 +399,44 @@ export class OnlineFlow {
       // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
       store.joining = this.#target = null;
       void hostRoom();
-      this.#watchFor(runId);
+      // The picks belong to this attempt alone: no other path (a LAN host, a rejoin) can pick them up.
+      this.#watchFor(runId, picks);
       store.changed();
     });
+  }
+
+  /** A yes/no box over the page; its scene is loaded when first asked, so the flow itself pulls in no canvas code. */
+  #confirm(title: string, body: string, yes: string, run: () => void): void {
+    void import("../end-turn-confirm.js").then(({ askToConfirm }) => {
+      if (this.#alive()) askToConfirm(this.#d.host, title, body, yes, run);
+    });
+  }
+
+  /** Quick match found a seat: on to the room's lobby (#1599). */
+  #quickSeated(_room: LiveListEntry): void {
+    this.#goTo(SCENES.roomLobby);
+  }
+
+  /**
+   * Quick match found no room, and the player wants to host one with their picks. A listed room on the official server needs
+   * an account (the lobby's own words and way to Account); anywhere else the room opens and is listed once it is up.
+   */
+  #quickHost(picks: QuickPicks): void {
+    const { store, host } = this.#d;
+    const deps = listingDeps();
+    if (isOfficialRoomServer(roomServiceUrl(), deps.service) && serverPassVia(deps.storage) !== "account") {
+      if (deps.accounts)
+        this.#confirm(
+          t("room.listed.needsAccountTitle"),
+          t("room.listed.needsAccount"),
+          t("room.listed.openAccount"),
+          () => host.leave(SCENES.account, { from: SCENES.online } satisfies AccountSceneData),
+        );
+      else this.#say(t("room.listed.needsAccountNoPage"));
+      store.changed();
+      return;
+    }
+    this.host(undefined, picks);
   }
 
   /** Opens a room on this computer's own server, which nobody needs the internet or a password for (#956). */
@@ -499,7 +620,7 @@ export class OnlineFlow {
   }
 
   /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
-  #watchFor(runId?: string): void {
+  #watchFor(runId?: string, picks: QuickPicks | null = null): void {
     const { store } = this.#d;
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
@@ -517,7 +638,10 @@ export class OnlineFlow {
           rememberRoom(state.code, state.role, Date.now(), state.server);
         this.#stopWaiting();
         if (runId && state.role === "host") void this.#bindRun(runId);
-        else this.#goTo(SCENES.roomLobby);
+        else if (picks && state.role === "host") {
+          applyQuickHostPicks(picks);
+          this.#goTo(SCENES.roomLobby, { listOnOpen: true } satisfies RoomLobbyData);
+        } else this.#goTo(SCENES.roomLobby);
       } else if (state.connection === "ended") {
         this.#hostGame.abandon();
         this.#stopWaiting();

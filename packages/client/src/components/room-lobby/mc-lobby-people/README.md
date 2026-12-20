@@ -18,3 +18,7 @@ already end with the ping.
 
 The heading is `mc-section-heading` (`import "@mc/ui"`).
 A person model may carry `ready` (their ready-check answer in words): a boxed `.ready` line on the full card; the compact `line` already ends with it (#1490).
+
+A person model may carry `remove` (the host's Remove `LobbyButtonModel`, for a room that offers `remove`; never on the host's own card or the
+viewer's): an `mc-lobby-button` under the card (beside the line when compact). The element has its own `FeatureRelay`, so the press leaves as
+the `mc-room-lobby` event (#1598). The scene's keyed action asks first (Remove, Remove and keep out, Cancel).
