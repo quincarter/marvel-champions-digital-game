@@ -182,12 +182,12 @@ test("Trophy Room: the back button holds the B glyph inside it, text to the righ
 
 /** Focus stops in the modular sets section that are controls, not set tiles with a picture to zoom. */
 const NOT_A_SET_TILE = new Set([
-  "modular:random",
   "modular:random-draw",
   "modular:random-thematic",
   "modular:combo-save",
   "modular:combo-load",
   "modular:villain-cards",
+  "modular:civil-war-edit",
 ]);
 
 test("Set the table: glyphs on Back and Deal it out, Y opens a set's cards, hold Y zooms its picture", async ({

@@ -91,16 +91,12 @@ test.describe("Take your seats panels", () => {
       "the roster's decks judged",
       60_000,
     );
-    const changed = async (): Promise<boolean> => {
-      const now = await seats(page);
-      return now.length > before.length || now[0] !== before[0];
-    };
-    // Random may draw the hero already in the seat, which changes nothing: press again (a few times at most).
-    for (let press = 0; press < 4 && !(await changed()); press += 1) {
-      await pressHookStop(page, "__mcSeatsDebug", "hero-random");
-      await waitFor(async () => ((await changed()) ? true : null), "a hero seated", 5_000).catch(() => undefined);
-    }
-    expect(await changed(), "a hero seated").toBe(true);
+    await pressHookStop(page, "__mcSeatsDebug", "hero-random");
+    await waitFor(
+      async () => ((await seats(page)).length > before.length || (await seats(page))[0] !== before[0] ? true : null),
+      "a hero seated",
+      15_000,
+    );
     expect(errors).toEqual([]);
   });
 

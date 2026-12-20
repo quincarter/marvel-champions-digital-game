@@ -57,21 +57,20 @@ test("Build a deck from the picker: build and save a deck, land back on it, read
     "the builder opens",
     15_000,
   );
-  // The precon loads after the builder's controls are up: Save pressed before the deck is in does nothing, so wait for
-  // the deck panel to show it ("Not saved yet." under the deck's name).
+  // The pool worker judges the new deck after the panel is drawn, and its verdict line ("Checking", then "Legal — …")
+  // reflows the panel: a click landing while it moves Save presses down on the button and lifts off it, which is no
+  // tap. Wait for the verdict, so Save stays where it is pressed.
   await waitFor(
-    async () => ((await visibleTexts(page)).some((t) => t.text === "Not saved yet.") ? true : null),
-    "the precon loaded into the builder",
+    async () => ((await visibleTexts(page)).some((t) => t.text.startsWith("Legal — ")) ? true : null),
+    "the new deck judged legal",
     15_000,
   );
-  // On a loaded machine a press can land while the panel is still redrawing and go unheard; press again (saving the
-  // same deck twice keeps one deck: the second save is an edit of the first).
-  const saved = async (): Promise<boolean> => (await visibleTexts(page)).some((t) => t.text === "Saved to your decks.");
-  for (let attempt = 0; attempt < 3 && !(await saved()); attempt += 1) {
-    await press(page, "DeckBuilder", "save");
-    await waitFor(async () => ((await saved()) ? true : null), "the deck is saved", 5_000).catch(() => undefined);
-  }
-  expect(await saved(), "the deck is saved").toBe(true);
+  await press(page, "DeckBuilder", "save");
+  await waitFor(
+    async () => ((await visibleTexts(page)).some((t) => t.text === "Saved to your decks.") ? true : null),
+    "the deck is saved",
+    15_000,
+  );
   await press(page, "DeckBuilder", "back");
 
   // Back in the picker (the made-up room still around it), on the deck just built.
