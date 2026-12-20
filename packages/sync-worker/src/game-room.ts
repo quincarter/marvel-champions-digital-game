@@ -1084,7 +1084,11 @@ export class GameRoomLogic {
   private removalOwed = false;
   /** A listing a `lobby-set` accepted, stored in the same put as its lobby row (`saveLobby`). */
   private listingStage: { readonly by: string; readonly passId: string; readonly passExpiresAt: number } | undefined;
-  /** The listing pass ids this room accepted, with when each stops counting; stored under `listPasses`. */
+  /**
+   * The listing pass ids this room accepted, with when each stops counting; stored under `listPasses`. Once per room, not
+   * once overall: within its few minutes one pass could list several rooms of the same account, each carrying the same
+   * `hostId`, which is accepted. Rooms listed before passes were asked for keep listing without a `hostId` until toggled.
+   */
   private listPasses: Record<string, number> | undefined;
   /** A removal was sent since the entry was last published (or the room is known not to be listed). */
   private absentSent = false;
