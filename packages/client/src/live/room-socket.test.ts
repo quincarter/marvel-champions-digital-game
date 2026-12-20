@@ -157,6 +157,11 @@ describe("room socket", () => {
     expect(parseServerMessage(5)).toBeNull();
   });
 
+  it("reads the host's count of people kept out (#1598)", () => {
+    const message = { v: 1, ch: "room", kind: "blocked", count: 2 };
+    expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
+  });
+
   it("reads the between-scenarios messages of the campaign room", () => {
     for (const kind of [
       "campaign-have",
