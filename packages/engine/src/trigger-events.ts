@@ -2807,7 +2807,16 @@ export type LeaveRequest =
       readonly step?: HostStep;
       readonly moved?: ZoneId["kind"];
       readonly toSeparateDeck?: SeparateDeckPlacement;
-    };
+    }
+  /**
+   * A villain leaving play through a host step (its last stage defeated while another villain remains, set aside or
+   * removed from the game; issue #1312): the villain card is tracked in `state.villains` and moved by that step, not by
+   * `leavePlay`, so its "when this leaves play" interrupts share its attachments' window (`waitsForHostStep`), and its
+   * responses follow once it has gone. `step`: the change to perform when this leaving applies (the first frame of the
+   * window carries it; `runHostStep`). `moved`: where the step sent the villain (`recordVillainLeftPlay`), unset when it
+   * stayed.
+   */
+  | { readonly kind: "villain"; readonly step?: HostStep; readonly moved?: ZoneId["kind"] };
 
 /**
  * Where `EffectSpec replaceLeaveDestination { to: { separateDeck } }` sends a leaving card: the bottom of `playerId`'s

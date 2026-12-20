@@ -1215,6 +1215,7 @@ export function applyLeavingPlay(ctx: Ctx, frame: Frame<"event">): boolean {
   const id = event.instanceId;
   const request = event.leaving;
   if (request.kind === "withHost") return applyLeavingWithHost(ctx, frame.frameId, request.step);
+  if (request.kind === "villain") return applyVillainLeaving(ctx, frame.frameId, request.step);
   const inPlay = cardsInPlay(ctx.state).includes(id);
   const since = moveMark(ctx);
   let replaced = false;
@@ -1304,15 +1305,35 @@ function applyLeavingWithHost(ctx: Ctx, frameId: FrameId, step: HostStep | undef
 }
 
 /**
- * A cancelled `withHost` leaving that carries its host's change (`step`, docs/phase7-wave5.md §4.1 Q32): the change is
- * not what was cancelled, so it runs now, while the cancelled frame is still on the stack so that the change leaves this
+ * The apply step of a villain's own leaving (`LeaveRequest villain`, issue #1312): its interrupts resolved, with its
+ * attachments', while it was still in play. The host step it carries (the first frame of the window carries it) takes it
+ * out of play now, recording where (`moved`, by `recordVillainLeftPlay`). Returns false, so no responses, when it did
+ * not leave (it had already gone, announced then, or it stayed).
+ */
+function applyVillainLeaving(ctx: Ctx, frameId: FrameId, step: HostStep | undefined): boolean {
+  if (step) runHostStep(ctx, step);
+  const now = findFrame(ctx.state, frameId);
+  const leaving = now?.kind === "event" && now.event.kind === "cardLeavesPlay" ? now.event.leaving : undefined;
+  const moved = leaving?.kind === "villain" ? leaving.moved : undefined;
+  updateFrame(ctx, frameId, (f) => {
+    if (f.kind !== "event" || f.event.kind !== "cardLeavesPlay") return f;
+    const { leaving: _, ...rest } = f.event;
+    return { ...f, event: moved !== undefined ? { ...rest, to: moved } : rest };
+  });
+  return moved !== undefined;
+}
+
+/**
+ * A cancelled `withHost` (or villain, issue #1312) leaving that carries its host's change (`step`, docs/phase7-wave5.md
+ * §4.1 Q32): the change is not what was cancelled, so it runs now, while the cancelled frame is still on the stack so that the change leaves this
  * card in play (`leavingCancelled`, §4.1 Q53). Returns whether it did (the frame is still on the stack, under whatever
  * the change pushed).
  */
 export function runCarriedHostStep(ctx: Ctx, frame: Frame<"event">): boolean {
   const event = frame.event;
-  if (event.kind !== "cardLeavesPlay" || event.leaving?.kind !== "withHost" || !event.leaving.step) return false;
-  runHostStep(ctx, event.leaving.step);
+  const leaving = event.kind === "cardLeavesPlay" ? event.leaving : undefined;
+  if ((leaving?.kind !== "withHost" && leaving?.kind !== "villain") || !leaving.step) return false;
+  runHostStep(ctx, leaving.step);
   return true;
 }
 
