@@ -288,6 +288,11 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       this.#handlers = onlineFocusHandlers(this.#stops.order, {
         host,
         back: () => flow.back(),
+        closeMenu: () => {
+          const stop = page.closeMenu();
+          if (stop !== null) void this.#focus.focus(stop);
+          return stop !== null;
+        },
         scroller: () => page.scroller,
       });
       this.#focus.set(this.#stops.stops, this.#handlers);

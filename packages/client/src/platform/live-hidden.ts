@@ -4,17 +4,24 @@
  * each other: one key per hidden host (`mc-live-hidden-host:<hostId>`, the listing's account id, `LiveRoomEntry.hostId`)
  * and one per hidden room (`mc-live-hidden-room:<server>:<code>`), where `<server>` is the real server, `official` or the
  * self-hosted server's host, never the view's name for it, so hiding holds when "Official rooms too" is switched and on
- * other devices. A hidden room's stamp is renewed while the room is still listed (at most every half `LIVE_ENTRY_TTL_MS`),
- * and its key goes once the room is gone from the list and its listing could no longer be up, since a code is reused by
- * later rooms; a hidden host stays until it is shown again.
+ * other devices. A hidden room's key expires on a long fixed age
+ * (`HIDDEN_ROOM_TTL_MS`, since a code is reused by later rooms); while the room is seen in a real list its stamp is
+ * renewed (written only once it is `HIDDEN_ROOM_RENEW_MS` old, so sync stays quiet). A key is never dropped because a
+ * room is missing from a list (a failed fetch, one of two servers, another server's list): that list proves nothing.
+ * A hidden host stays until it is shown again, and only counts for rooms on the official server (a self-hosted
+ * directory's `hostId` is its own say-so).
  * The storage is passed in, so the rules are tested without a browser.
  */
-import { LIVE_ENTRY_TTL_MS, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import type { LiveServer } from "../view/online-model.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 
 export const HIDDEN_HOST_PREFIX = "mc-live-hidden-host:";
 export const HIDDEN_ROOM_PREFIX = "mc-live-hidden-room:";
+/** A hidden room's key goes this long after its last stamp (24 h). */
+export const HIDDEN_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+/** A hidden room seen in a list gets a new stamp once its own is this old (6 h). */
+export const HIDDEN_ROOM_RENEW_MS = 6 * 60 * 60 * 1000;
 
 /** The part of `Storage` this needs; `key`/`length` list the entries. */
 export type HiddenStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
@@ -78,9 +85,9 @@ const keysOf = (storage: HiddenStorage): string[] => {
 };
 
 /**
- * What is hidden now. With the rooms listed right now (`listed`), a hidden room still in the list is stamped again when
- * its stamp is half the listing's time old (so it does not come back while it is up), and one that is gone and past its
- * time is dropped (its key removed). Without `listed` nothing is dropped. Never throws.
+ * What is hidden now. A hidden room seen in `listed` (the rooms of a real list) is stamped again once its stamp is
+ * `HIDDEN_ROOM_RENEW_MS` old; one whose stamp is past `HIDDEN_ROOM_TTL_MS` is dropped (its key removed). A room missing
+ * from `listed`, or no list at all, drops nothing. Never throws.
  */
 export function liveHidden(
   storage: HiddenStorage | null = browserStorage(),
@@ -98,17 +105,15 @@ export function liveHidden(
       if (key.startsWith(HIDDEN_ROOM_PREFIX)) {
         const place = key.slice(HIDDEN_ROOM_PREFIX.length);
         const at = Number(storage.getItem(key));
-        const fresh = Number.isFinite(at) && at + LIVE_ENTRY_TTL_MS > now;
-        if (listed?.has(place) && Number.isFinite(at)) {
+        if (!Number.isFinite(at) || now - at >= HIDDEN_ROOM_TTL_MS) {
+          storage.removeItem(key);
+          changed = true;
+        } else {
           rooms.add(place);
-          if (now - at >= LIVE_ENTRY_TTL_MS / 2) {
+          if (listed?.has(place) && now - at >= HIDDEN_ROOM_RENEW_MS) {
             storage.setItem(key, String(now));
             changed = true;
           }
-        } else if (fresh || (listed === null && Number.isFinite(at))) rooms.add(place);
-        else {
-          storage.removeItem(key);
-          changed = true;
         }
       } else if (key.startsWith(HIDDEN_HOST_PREFIX)) {
         const hostId = key.slice(HIDDEN_HOST_PREFIX.length);
@@ -168,4 +173,7 @@ export const isLiveHidden = (
   hidden: LiveHidden,
 ): boolean =>
   hidden.rooms.has(hiddenRoomPlace(entry, hidden.serverHost)) ||
-  (entry.hostId !== undefined && hidden.hosts.has(entry.hostId));
+  // A self-hosted directory's `hostId` is untrusted: only the official server's hosts can be hidden.
+  (entry.hostId !== undefined &&
+    !onSelfHostedServer(entry.server, hidden.serverHost) &&
+    hidden.hosts.has(entry.hostId));

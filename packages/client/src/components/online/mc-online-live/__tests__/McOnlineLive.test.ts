@@ -271,6 +271,19 @@ describe("mc-online-live", () => {
       expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
     });
 
+    it("closeMenu closes the open menu and names its chip's stop, or says none was open", async () => {
+      const el = await mount(model({ rows: menuRows() }));
+      expect(el.closeMenu()).toBeNull();
+      chips(el)
+        .find((c) => (c as unknown as { stop: string }).stop === "live:XYZ789:join:menu")!
+        .click();
+      await el.updateComplete;
+      expect(el.closeMenu()).toBe("live:XYZ789:join:menu");
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
+      expect(el.closeMenu()).toBeNull();
+    });
+
     it("marks a hidden room", async () => {
       const el = await mount(model({ rows: menuRows() }));
       const entries = el.shadowRoot!.querySelectorAll(".entry");

@@ -96,6 +96,13 @@ describe("Live now search, filters and row menus (#1598)", () => {
     } satisfies Partial<OnlineEventDetail>);
   });
 
+  it("offers no host items for a self-hosted server's listing, whatever hostId it names", () => {
+    const hidden = { rooms: new Set<string>(), hosts: new Map(), serverHost: "rooms.example.com" };
+    const [row] = buildOnlineModel(input({ live: [entry({ server: "custom", hostId: "h".repeat(20) })], hidden })).live
+      .rows;
+    expect(row!.menu?.map((i) => i.id)).toEqual(["hide-room"]);
+  });
+
   it("keeps hidden rooms and hosts out, and shows them dimmed with Show again when asked", () => {
     const hidden = {
       rooms: new Set(["official:ABC234"]),

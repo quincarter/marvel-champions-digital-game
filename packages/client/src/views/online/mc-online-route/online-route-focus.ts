@@ -80,6 +80,8 @@ export interface OnlineFocusHooks {
   readonly host: ScreenHost;
   /** Back, as the Back button does (it cancels an opening room first). */
   readonly back: () => void;
+  /** Closes a Live now row's open "⋯" menu; false when none was open. */
+  readonly closeMenu: () => boolean;
   readonly scroller: () => HTMLElement | null;
 }
 
@@ -87,7 +89,10 @@ export function onlineFocusHandlers(order: readonly string[], hooks: OnlineFocus
   const { host } = hooks;
   return {
     order,
-    onCancel: hooks.back,
+    // Escape and B close an open row menu first (the service never moves DOM focus, and B makes no keydown), then go back.
+    onCancel: () => {
+      if (!hooks.closeMenu()) hooks.back();
+    },
     // A field with the caret keeps the stick's scroll to itself, as it keeps the keys.
     onScroll: (_dx, dy) => {
       if (!isTextEntry(deepActiveElement())) hooks.scroller()?.scrollBy({ top: dy });

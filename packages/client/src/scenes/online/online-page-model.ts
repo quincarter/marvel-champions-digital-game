@@ -84,27 +84,32 @@ export interface OnlineModelInput {
   readonly build?: RoomBuild;
 }
 
-/** A public row's menu (#1598): hide or show the room, hide or show its host's rooms, report it. */
-/** Report is for the official service's rooms: a self-hosted server's rooms are its own host's to look after. */
+/**
+ * A public row's menu (#1598): hide or show the room, hide or show its host's rooms, report it. Report is for the
+ * official service's rooms: a self-hosted server's rooms are its own host's to look after, and its `hostId` is untrusted,
+ * so it gets no host items.
+ */
 function liveMenuOf(row: LiveRow, key: string, serverHost: string): OnlineLiveMenuItem[] {
+  const selfHosted = onSelfHostedServer(row.server, serverHost);
+  const hostId = selfHosted ? undefined : row.hostId;
   const place = hiddenRoomPlace({ code: row.target, server: row.server }, serverHost);
   const base = { type: "live-menu" as const, target: row.target, place, ...(row.server ? { server: row.server } : {}) };
   const item = (id: OnlineLiveMenuItem["id"], label: string): OnlineLiveMenuItem => ({
     id,
     key: `${key}:menu:${id}`,
     label,
-    action: { ...base, action: id, ...(row.hostId ? { hostId: row.hostId } : {}) },
+    action: { ...base, action: id, ...(hostId ? { hostId } : {}) },
   });
   if (row.hidden) {
     return [
       item("show-room", t("online.liveMenu.show")),
-      ...(row.hostId ? [item("show-host", t("online.liveMenu.showHost", { host: row.host ?? "" }))] : []),
+      ...(hostId ? [item("show-host", t("online.liveMenu.showHost", { host: row.host ?? "" }))] : []),
     ];
   }
   return [
     item("hide-room", t("online.liveMenu.hide")),
-    ...(row.hostId ? [item("hide-host", t("online.liveMenu.hideHost", { host: row.host ?? "" }))] : []),
-    ...(onSelfHostedServer(row.server, serverHost) ? [] : [item("report", t("online.liveMenu.report"))]),
+    ...(hostId ? [item("hide-host", t("online.liveMenu.hideHost", { host: row.host ?? "" }))] : []),
+    ...(selfHosted ? [] : [item("report", t("online.liveMenu.report"))]),
   ];
 }
 

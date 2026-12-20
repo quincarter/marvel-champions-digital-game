@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LIVE_ENTRY_TTL_MS } from "@mc/sync-worker/room-protocol";
 import {
   HIDDEN_HOST_PREFIX,
+  HIDDEN_ROOM_RENEW_MS,
+  HIDDEN_ROOM_TTL_MS,
   hideLiveHost,
   hideLiveRoom,
   isLiveHidden,
@@ -49,13 +50,6 @@ describe("hidden Live now rooms and hosts (#1598)", () => {
     expect(isLiveHidden(entry("ABCDEF", undefined, "official"), liveHidden(s, 2000))).toBe(false);
   });
 
-  it("drops a hidden room once its listing can no longer be up, so a reused code shows", () => {
-    const s = memory();
-    hideLiveRoom(entry("ABCDEF"), s, 1000);
-    expect(liveHidden(s, 1000 + LIVE_ENTRY_TTL_MS, { listed: [] }).rooms.size).toBe(0);
-    expect(s.map.size).toBe(0);
-  });
-
   it("hides every room of a host by its account id, whatever the room or its host's name", () => {
     const s = memory();
     hideLiveHost({ hostId: "h".repeat(20), host: "Peter" }, s, 5);
@@ -93,34 +87,53 @@ describe("hidden Live now rooms and hosts (#1598)", () => {
     expect(liveHidden(s).hosts.size).toBe(0);
   });
 
-  it("keeps a hidden room hidden past its time while it is still listed, renewing the stamp only when half old", () => {
+  it("keeps a hidden room past an empty list and a list of another server", () => {
+    const s = memory();
+    hideLiveRoom(entry("ABCDEF", undefined, "official"), s, 1000);
+    const near = 1000 + 10;
+    expect(liveHidden(s, near, { listed: [] }).rooms.has("official:ABCDEF")).toBe(true);
+    const other = [{ code: "ABCDEF", server: "custom" as const }];
+    expect(liveHidden(s, near, { listed: other, serverHost: "rooms.example.com" }).rooms.size).toBe(1);
+    expect(s.map.size).toBe(1);
+  });
+
+  it("renews the stamp of a room seen in a list only once it is old, so sync stays quiet", () => {
     const s = memory();
     hideLiveRoom(entry("ABCDEF", undefined, "official"), s, 1000);
     const key = "mc-live-hidden-room:official:ABCDEF";
     const listed = [{ code: "ABCDEF", server: "official" as const }];
-    // Young stamp: nothing written.
     const reasons: string[] = [];
     const off = onSaveDataChanged((r) => reasons.push(r));
-    expect(liveHidden(s, 1000 + 10, { listed }).rooms.has("official:ABCDEF")).toBe(true);
+    expect(liveHidden(s, 1000 + 10, { listed }).rooms.size).toBe(1);
     expect(s.map.get(key)).toBe("1000");
     expect(reasons).toEqual([]);
-    // Half the time on: renewed, and still hidden well past the original time.
-    const later = 1000 + LIVE_ENTRY_TTL_MS / 2;
-    expect(liveHidden(s, later, { listed }).rooms.has("official:ABCDEF")).toBe(true);
+    const later = 1000 + HIDDEN_ROOM_RENEW_MS;
+    expect(liveHidden(s, later, { listed }).rooms.size).toBe(1);
     expect(s.map.get(key)).toBe(String(later));
     off();
     expect(reasons).toEqual(["progress"]);
-    expect(liveHidden(s, 1000 + LIVE_ENTRY_TTL_MS + 5, { listed }).rooms.has("official:ABCDEF")).toBe(true);
-    // Gone from the list and past the time: dropped.
-    expect(liveHidden(s, 1000 + 3 * LIVE_ENTRY_TTL_MS, { listed: [] }).rooms.size).toBe(0);
+  });
+
+  it("keeps a room renewed while listed past 24 h from hiding, and drops one not renewed", () => {
+    const s = memory();
+    hideLiveRoom(entry("ABCDEF", undefined, "official"), s, 0);
+    const listed = [{ code: "ABCDEF", server: "official" as const }];
+    for (let t = HIDDEN_ROOM_RENEW_MS; t <= HIDDEN_ROOM_TTL_MS + HIDDEN_ROOM_RENEW_MS; t += HIDDEN_ROOM_RENEW_MS)
+      liveHidden(s, t, { listed });
+    const after = HIDDEN_ROOM_TTL_MS + HIDDEN_ROOM_RENEW_MS + 1;
+    expect(liveHidden(s, after).rooms.size).toBe(1);
+    // Not renewed: gone after 24 h, whatever the list says.
+    expect(liveHidden(s, after + HIDDEN_ROOM_TTL_MS, { listed: [] }).rooms.size).toBe(0);
     expect(s.map.size).toBe(0);
   });
 
-  it("drops nothing when the list is not known, and keeps a gone room that is still within its time", () => {
+  it("ignores a hidden host for a room on a self-hosted server", () => {
     const s = memory();
-    hideLiveRoom(entry("ABCDEF", undefined, "official"), s, 1000);
-    expect(liveHidden(s, 1000 + LIVE_ENTRY_TTL_MS * 3).rooms.size).toBe(1);
-    expect(liveHidden(s, 1000 + 5, { listed: [] }).rooms.size).toBe(1);
+    hideLiveHost({ hostId: "h".repeat(20), host: "Peter" }, s, 5);
+    const hidden = liveHidden(s, 6, { serverHost: "rooms.example.com" });
+    expect(isLiveHidden(entry("ZZZZZZ", "h".repeat(20), "official"), hidden)).toBe(true);
+    expect(isLiveHidden(entry("ZZZZZZ", "h".repeat(20), "custom"), hidden)).toBe(false);
+    expect(isLiveHidden(entry("ZZZZZZ", "h".repeat(20)), hidden)).toBe(false);
   });
 
   it("keys a room by its real server, so the view's name for it does not matter", () => {

@@ -8,6 +8,7 @@ import "../../../components/online/mc-online-name-row/mc-online-name-row.js";
 import "../../../components/online/mc-online-host/mc-online-host.js";
 import "../../../components/online/mc-online-join/mc-online-join.js";
 import "../../../components/online/mc-online-live/mc-online-live.js";
+import type { McOnlineLive } from "../../../components/online/mc-online-live/McOnlineLive.js";
 import type { McOnlineJoin } from "../../../components/online/mc-online-join/McOnlineJoin.js";
 import { McOnlinePageStyles } from "./mc-online-page.styles.js";
 import type { OnlinePageModel } from "./mc-online-page.types.js";
@@ -58,6 +59,15 @@ export class McOnlinePage extends LitElement {
   /** The page's scrolling box, for the pad's stick and paging. */
   get scroller(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".body");
+  }
+
+  /** Closes an open Live now row menu; returns the stop of its "⋯" chip (focus goes back there), or null when none was open. */
+  closeMenu(): string | null {
+    for (const live of this.renderRoot.querySelectorAll<McOnlineLive>("mc-online-live")) {
+      const stop = live.closeMenu();
+      if (stop !== null) return stop;
+    }
+    return null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {

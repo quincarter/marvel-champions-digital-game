@@ -194,7 +194,8 @@ export class OnlineFlow {
         if (detail.action === "hide-room")
           hideLiveRoom({ code: detail.target, server: detail.server }, undefined, Date.now(), serverHost);
         else if (detail.action === "show-room") showLiveRoom(detail.place);
-        else if (detail.action === "hide-host" && entry) hideLiveHost(entry);
+        else if (detail.action === "hide-host" && entry && !onSelfHostedServer(entry.server, serverHost))
+          hideLiveHost(entry);
         else if (detail.action === "show-host" && detail.hostId) showLiveHost(detail.hostId);
         store.liveHidden = currentLiveHidden(store.live);
         break;

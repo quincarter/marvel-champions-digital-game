@@ -34,6 +34,6 @@ wrapping); then the `note` line. Each chip says its own `action`.
 
 A row with `menu` gets a second trailing chip "⋯" (stop `<row key>:menu`, accessible name `model.moreLabel` or "More").
 It opens the items inline under the row (one chip per item, stop `item.key`, says `item.action`); one menu is open at a
-time, it closes after an item is pressed, on Escape and when another row's menu opens. A row with `hidden` is dimmed
+time, it closes after an item is pressed, on Escape (or the route's B, through `closeMenu()`, which returns the "⋯" stop to refocus) and when another row's menu opens. A row with `hidden` is dimmed
 (`data-hidden` on its `.entry`). The route walks `live-search`, `live-filters`, `live-clear` and the filter chips after
 `live-both` and before the rows.

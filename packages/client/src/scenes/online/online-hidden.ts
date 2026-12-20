@@ -9,7 +9,7 @@ import { roomServerHostOf } from "../../view/settings-rows.js";
 /** The self-hosted server in use ("" for the official one). */
 export const liveServerHost = (): string => roomServerHostOf(roomServerSetting());
 
-/** Reads the hidden rooms and hosts; with `listed` (the rooms in the list now) a room still listed stays hidden. */
+/** Reads the hidden rooms and hosts; with `listed` (a real list's rooms) a hidden room seen there has its stamp renewed. */
 export function currentLiveHidden(listed?: readonly HiddenRoomRef[]): LiveHidden {
   return liveHidden(undefined, Date.now(), { serverHost: liveServerHost(), ...(listed ? { listed } : {}) });
 }

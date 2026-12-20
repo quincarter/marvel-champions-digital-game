@@ -9,12 +9,13 @@ import {
   type OnlineFocusHooks,
 } from "./online-route-focus.js";
 
-function setup(running: string[] = []) {
+function setup(running: string[] = [], menuOpen = false) {
   const scroller = { scrollBy: vi.fn() };
   const back = vi.fn();
   const hooks = {
     host: { runningKeys: () => running, getScene: () => null },
     back,
+    closeMenu: () => menuOpen,
     scroller: () => scroller,
   } as unknown as OnlineFocusHooks;
   return { handlers: onlineFocusHandlers(["back"], hooks), scroller, back };
@@ -27,6 +28,12 @@ describe("onlineFocusHandlers", () => {
     const s = setup();
     s.handlers.onCancel?.();
     expect(s.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("B and Escape close an open row menu first and do not go back", () => {
+    const s = setup([], true);
+    s.handlers.onCancel?.();
+    expect(s.back).not.toHaveBeenCalled();
   });
 
   it("the right stick scrolls the page, but not while a field has the caret", () => {
