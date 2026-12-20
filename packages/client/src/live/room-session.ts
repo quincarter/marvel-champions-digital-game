@@ -1439,6 +1439,21 @@ export class RoomSession {
     this.#say({ ch: "room", kind: "ready-check-start" });
   }
 
+  /**
+   * Host only (the organizer in an Epic room; the room refuses anyone else): puts a participant out of the room, and with
+   * `block` keeps them out (a rejoin under another name from the same device, account or network is turned away too).
+   */
+  participantRemove(participant: string, block: boolean): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "participant-remove", participant, block });
+  }
+
+  /** Host only: lets everyone the room kept out come back. */
+  participantsUnblock(): void {
+    if (this.role !== "host") return;
+    this.#say({ ch: "room", kind: "participants-unblock" });
+  }
+
   /** A seat holder's answer to the running ready check `id`, for every seat they hold; they may change it until it ends. */
   readyCheckAnswer(id: number, answer: ReadyCheckAnswer): void {
     this.#say({ ch: "room", kind: "ready-check-answer", id, answer });

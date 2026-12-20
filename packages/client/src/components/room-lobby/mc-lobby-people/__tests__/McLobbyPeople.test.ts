@@ -83,3 +83,38 @@ describe("mc-lobby-people", () => {
     expect(root.querySelector('.line[data-person="p2"]')?.textContent).toBe("Ben · Watcher · Waiting");
   });
 });
+
+describe("mc-lobby-people Remove (#1598)", () => {
+  const remove = {
+    stop: "remove-person:p2",
+    label: "Remove",
+    kind: "secondary" as const,
+    aria: "Remove Ben from the room",
+    command: { type: "setting" as const, key: "remove-person:p2" },
+  };
+
+  it("draws the host's Remove on a card and beside a compact line, under the lobby event", async () => {
+    for (const compact of [false, true]) {
+      const model: LobbyPeopleModel = {
+        ...PEOPLE,
+        compact,
+        rows: [PEOPLE.rows[0]!, { ...PEOPLE.rows[1]!, remove }],
+      };
+      const element = await mount(model);
+      const buttons = element.shadowRoot!.querySelectorAll("mc-lobby-button");
+      expect(buttons).toHaveLength(1);
+      expect((buttons[0] as unknown as { stop: string }).stop).toBe("remove-person:p2");
+      const events: unknown[] = [];
+      element.addEventListener("mc-room-lobby", (e) => events.push((e as CustomEvent).detail));
+      buttons[0]!.dispatchEvent(
+        new CustomEvent("mc-pressed", {
+          detail: { action: remove.command, hold: false },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      expect(events).toEqual([remove.command]);
+      document.body.replaceChildren();
+    }
+  });
+});

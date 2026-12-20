@@ -193,6 +193,10 @@ export type LiveRoomIn =
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
   /** Host only (the organizer in an Epic room), rooms with `ready-check` (#1490): asks everyone seated if they are ready. */
   | { readonly kind: "room-ready-check-start" }
+  /** Host only, rooms with `remove`: puts a participant (a roster id) out of the room; `block` keeps them out. */
+  | { readonly kind: "room-participant-remove"; readonly participant: string; readonly block: boolean }
+  /** Host only, rooms with `remove`: lets everyone the room kept out come back. */
+  | { readonly kind: "room-participants-unblock" }
   /** A seat holder's answer to the running ready check `id`, for every seat they hold. */
   | { readonly kind: "room-ready-check-answer"; readonly id: number; readonly answer: ReadyCheckAnswer }
   /** Host only: ends the running ready check `id`. */

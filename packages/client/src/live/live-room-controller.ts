@@ -585,6 +585,12 @@ export class LiveRoomController {
       case "room-ready-check-start":
         this.#session?.readyCheckStart();
         return;
+      case "room-participant-remove":
+        this.#session?.participantRemove(message.participant, message.block);
+        return;
+      case "room-participants-unblock":
+        this.#session?.participantsUnblock();
+        return;
       case "room-ready-check-answer":
         this.#session?.readyCheckAnswer(message.id, message.answer);
         return;

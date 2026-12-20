@@ -285,8 +285,14 @@ export class LobbyNav implements LobbyOps {
     } satisfies RoomTextData);
   }
 
-  confirm(title: string, body: string, confirm: string, run: () => void): void {
-    askToConfirm(this.#d.host, title, body, confirm, run);
+  confirm(
+    title: string,
+    body: string,
+    confirm: string,
+    run: () => void,
+    alt?: { readonly label: string; readonly run: () => void },
+  ): void {
+    askToConfirm(this.#d.host, title, body, confirm, run, undefined, alt);
   }
 
   /** Listing needs an account (#1598): the host is told, and Open Account leaves for the Account page, whose Back returns here. */

@@ -109,5 +109,17 @@ export const McLobbyPeopleStyles = css`
     font-family: var(--mc-font-body);
     font-size: 13px;
     overflow-wrap: anywhere;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .remove {
+    flex: none;
+    min-width: 96px;
+  }
+  .person .remove {
+    align-self: flex-start;
+    margin-top: 4px;
   }
 `;

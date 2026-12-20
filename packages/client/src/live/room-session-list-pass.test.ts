@@ -90,3 +90,36 @@ describe("the lobby's list pass reaches the wire (#1598)", () => {
     expect(lobbySets(t)[0]).not.toHaveProperty("listPass");
   });
 });
+
+describe("removing a participant reaches the wire (#1598)", () => {
+  const removals = (t: Awaited<ReturnType<typeof open>>) =>
+    t.socket.sent.filter((m) => m.kind === "participant-remove" || m.kind === "participants-unblock");
+
+  it("sends the host's removal, with or without keeping them out, and the unblock", async () => {
+    const t = await open("host", ["remove"]);
+    t.session.participantRemove("p2", false);
+    t.session.participantRemove("p3", true);
+    t.session.participantsUnblock();
+    expect(removals(t)).toEqual([
+      { v: 1, ch: "room", kind: "participant-remove", participant: "p2", block: false },
+      { v: 1, ch: "room", kind: "participant-remove", participant: "p3", block: true },
+      { v: 1, ch: "room", kind: "participants-unblock" },
+    ]);
+  });
+
+  it("sends nothing from a guest", async () => {
+    const t = await open("watcher", ["remove"]);
+    t.session.participantRemove("p2", true);
+    t.session.participantsUnblock();
+    expect(removals(t)).toEqual([]);
+  });
+
+  it("ends the session on a removal and does not reconnect", async () => {
+    const t = await open("watcher", ["remove"]);
+    const before = FakeSocket.all.length;
+    t.socket.receive({ v: 1, ch: "room", kind: "closed", reason: "removed" });
+    await flush();
+    expect(t.states.at(-1)).toMatchObject({ connection: "ended", problem: "removed" });
+    expect(FakeSocket.all.length).toBe(before);
+  });
+});

@@ -48,7 +48,7 @@ test("a player is told when they are removed, can come back, and is told when th
 
     const first = await idOf(server, "Ava");
     expect(await server.admin().removePerson(first.room, first.person, null)).toEqual({ name: "Ava", closed: false });
-    await expect(notice(guest)).toContainText("Whoever runs the server removed you from the room.", {
+    await expect(notice(guest)).toContainText("The host or whoever runs the server removed you from this room.", {
       timeout: 30_000,
     });
     await expect(notice(guest)).toContainText("You're out of the room");
