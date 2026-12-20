@@ -473,10 +473,18 @@ export type RoomCapability =
    * it in `hello` when it can answer one, and the room marks that participant `readyCheck`; a host gets the Ready check
    * button only from a room that lists it in `welcome`.
    */
-  | "ready-check";
+  | "ready-check"
+  /**
+   * The host may put a participant out of the room (`participant-remove`) and keep them out (`block`, so they can't come back
+   * under a new name), and let the kept-out back in (`participants-unblock`). The room tells the host how many are kept out
+   * (`blocked`). A host shows the controls only for a room that lists it in `welcome`.
+   */
+  | "remove";
 
 /** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
 export const MAX_ROOM_NAME_LENGTH = 40;
+/** People a room keeps out after the host removed them with `block` (`participant-remove`): the last this many, the oldest dropped. */
+export const MAX_BLOCKED_PEOPLE = 50;
 /** A room's password (#1454): what a player types, at most this many code points (an emoji counts once). */
 export const MAX_ROOM_PASSWORD_LENGTH = 64;
 /** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
@@ -1654,6 +1662,25 @@ export type ClientMessage =
       readonly seat: string;
       readonly participant: string;
     }
+  /**
+   * Rooms with `remove`; the room's host only (the organizer in an Epic room), refused `not-allowed` from anyone else, for
+   * yourself or for the host, `no-such-participant` for an id the room does not hold. Puts the participant out: their socket gets
+   * `closed { reason: "removed" }` and is closed, they leave the roster, the seats they held open (their seat tokens, seat key
+   * and claim codes stop opening them; in a running game the seat is vacant for the host to take over or give on, as when its
+   * player leaves), and a table they hosted has no host. With `block`, the room also refuses a later `hello` from them (by their
+   * seat key, their server pass, or their network address where the room knows it) with `closed { reason: "removed" }` and
+   * closes that socket; the room keeps the last `MAX_BLOCKED_PEOPLE` and tells the host the count (`blocked`). Rate limited with
+   * the other lobby messages.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "participant-remove";
+      readonly participant: string;
+      readonly block: boolean;
+    }
+  /** Rooms with `remove`, host only: let everyone the room kept out come back (the host is told `blocked { count: 0 }`). */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "participants-unblock" }
   /** Host only: turn down a request, or take the seat from its holder. */
   | {
       readonly v: 1;
@@ -1971,7 +1998,12 @@ export type ServerMessage =
       readonly watching?: Readonly<Record<string, number>>;
     }
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table"; readonly table: TableInfo }
-  /** The room is closing. */
+  /**
+   * Rooms with `remove`, to the room's host only (a count, never who): how many people the room keeps out. Sent after the host's
+   * `welcome`, whenever the count changes, and on `participants-unblock`.
+   */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "blocked"; readonly count: number }
+  /** The room is closing, or this one participant was put out (`removed`: the socket closes right after). */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -2951,7 +2983,15 @@ export function parseClientMessage(text: string): ClientMessage | null {
       );
     case "room:seat-decks-request":
     case "room:room-close":
+    case "room:participants-unblock":
       return ok(true);
+    case "room:participant-remove":
+      return ok(
+        typeof m.participant === "string" &&
+          m.participant.length > 0 &&
+          m.participant.length <= 32 &&
+          typeof m.block === "boolean",
+      );
     case "room:room-set":
       return ok(
         (m.name !== undefined || m.password !== undefined) &&

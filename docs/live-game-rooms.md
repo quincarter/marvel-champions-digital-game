@@ -307,6 +307,33 @@ A host change (a hand-over or a succession) unlists the room, as does turning `l
 with their own pass. LAN and self-hosted rooms do not ask for a pass: they have no `list-pass` capability and list
 without an account, with no `hostId`.
 
+### Removing someone (issue #1598)
+
+Rooms are found by strangers in Live now, so the host can put a participant out. The capability is `remove` (every lobby room
+lists it in `welcome`; a client shows the controls only for a room that does).
+
+- `participant-remove { participant, block }`: the room's host only (the organizer in an Epic room; a table host cannot). Refused
+  `not-allowed` from anyone else and for oneself or the host, `no-such-participant` for an unknown id, `rate-limited` with the
+  other lobby messages, `not-saved` (nothing changed) when the write fails.
+- `participants-unblock`: the host only; the room forgets everyone it kept out.
+- `blocked { count }` (server to the host only, never who): sent after the host's `welcome`, after each removal that kept someone,
+  and on unblock. The client shows "Let removed players back in (n)" from it.
+- The removed participant gets `closed { reason: "removed" }` (the reason an admin's removal already uses) and the socket is
+  closed. They leave the roster; the seats they held open and their seat token, seat key and claim code stop opening them; a table
+  they hosted loses its host. One lobby turn and one put store the lobby row and the `blocked` row together.
+- **After the game has started** a seated player may be removed too: the seat becomes vacant, as when its player leaves, and the
+  host takes it over (`take-over`) or gives it to someone (`seat-assign`). With `handover` off the seat is freed too (it is not
+  kept for them, as a seat they gave up themselves would be), so the host may seat somebody else. The game itself is untouched.
+- **`block: true`** also keeps them out: the room stores the last 50 (the oldest dropped) in its own `blocked` storage row, and
+  refuses a later `hello` that matches any of: the SHA-256 of the `seatKey` (never stored raw), a hash of the server pass's
+  `player` (self-hosted servers that ask for a pass), or a hash of the address as `clientKey` counts it. The refusal is the same
+  `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key or claim code is looked at. The
+  host's own tokens (the room's or a table's) are never refused, and the host's own address is never stored. The same person's other
+  connections (same key or pass) are removed with them. A block by address also keeps out anyone behind the same address.
+- The address comes from the Worker (`X-Client-Address`, written from `CF-Connecting-IP`, a client's own is dropped) and is kept as an
+  `ip:` tag on the accepted socket so it outlives hibernation; the self-hosted room server's socket tells it, and the pass's
+  player, itself. A watcher with no key, no pass and no known address cannot be kept out.
+
 ### A server with a password (issue #1457)
 
 Every self-hosted server has a password (`docs/self-hosted-room-server.md`); the official server has none.

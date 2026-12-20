@@ -438,6 +438,11 @@ async function join(request: Request, env: Env, cors: Record<string, string>, id
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response(null, { status: 426, headers: { ...cors, Upgrade: "websocket" } });
   }
-  // The room answers 404 for an id nobody created, before it upgrades; its response (101 or an error) goes straight back.
-  return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(request);
+  // The room answers 404 for an id nobody created, before it upgrades; its response (101 or an error) goes straight back. The
+  // address Cloudflare saw rides along as `X-Client-Address` (a client's own is dropped), for a host's block of a removed person.
+  const ip = request.headers.get("CF-Connecting-IP");
+  const headers = new Headers(request.headers);
+  headers.delete("X-Client-Address");
+  if (ip) headers.set("X-Client-Address", ip);
+  return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(new Request(request, { headers }));
 }

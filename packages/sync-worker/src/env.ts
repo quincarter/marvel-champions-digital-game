@@ -46,7 +46,10 @@ export interface WebSocketLike {
 
 /** What the game room's constructor receives: the usual state plus the WebSocket Hibernation API. */
 export interface GameRoomStateLike extends DurableObjectStateLike {
-  acceptWebSocket(ws: WebSocketLike): void;
+  /** `tags` outlive hibernation; the room keeps the client's address in one (see `GameRoom.fetch`). */
+  acceptWebSocket(ws: WebSocketLike, tags?: string[]): void;
+  /** The tags a socket was accepted with; optional so test doubles need not have it. */
+  getTags?(ws: WebSocketLike): string[];
   getWebSockets(): WebSocketLike[];
   /** The keepalive's auto-response (#1419); optional so test doubles need not have it. */
   setWebSocketAutoResponse?(pair: unknown): void;

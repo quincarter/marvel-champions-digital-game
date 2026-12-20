@@ -131,6 +131,7 @@ describe("a lobby room: names, build and the lobby message", () => {
       "ping",
       "seat-move",
       "ready-check",
+      "remove",
     ]);
     expect(h.last("welcome")!.you).toMatchObject({ role: "host", name: "Hosty", build: BUILD });
     expect(h.last("lobby")).toMatchObject({
