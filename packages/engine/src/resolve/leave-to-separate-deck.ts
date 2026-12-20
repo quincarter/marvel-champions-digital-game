@@ -44,7 +44,14 @@ export function separateDeckInsteadOfLeaving(ctx: Ctx, frameId: FrameId, name: s
   if (owner === null || !getPlayer(ctx.state, owner)?.separateDecks[name]) return false;
   // A swap's move belongs to another card's, and a tuck's host is set. A leaving already sent to a separate deck is no
   // longer imminent, so no second interrupt reaches it (`stillImminent`; RRG 1.8 "'Would'", p. 48).
-  if (request.kind === "separateDeck" || request.kind === "tuck" || request.kind === "swap") return false;
+  // A villain leaving through a host step has no owner's separate deck to go to (#1312).
+  if (
+    request.kind === "separateDeck" ||
+    request.kind === "tuck" ||
+    request.kind === "swap" ||
+    request.kind === "villain"
+  )
+    return false;
   const placement: SeparateDeckPlacement = {
     playerId: owner,
     name,

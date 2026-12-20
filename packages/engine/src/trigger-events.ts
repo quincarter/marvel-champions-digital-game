@@ -2795,9 +2795,10 @@ export type LeaveRequest =
   | ({ readonly kind: "separateDeck"; readonly replaced: ReplaceableLeave } & SeparateDeckPlacement)
   /**
    * An attachment (or Victory X upgrade) leaving play because its host `host` does (§4.1 Q32): its interrupts share
-   * the host's window, and its host's move takes it (`leaveNow` records where in `moved`). `step`: the host has no
-   * leaving of its own on the stack (a villain removed or set aside, a main scheme stage removed or flipped), so this
-   * frame's apply step performs the host's change, which takes the attachments with it. `toSeparateDeck`: an interrupt
+   * the host's window, and its host's move takes it (`leaveNow` records where in `moved`). `step`: the host's change
+   * (a villain removed or set aside, a main scheme stage removed or flipped), carried by the first frame of the window,
+   * whichever card's it is (a leaving villain's own frame comes first when something hears it, `LeaveRequest villain`);
+   * this frame's apply step performs it, and it takes the attachments with it. `toSeparateDeck`: an interrupt
    * sent it to the bottom of its owner's separate deck instead (docs/phase7-wave11.md §3.3), so the host's move puts
    * it there rather than where it was going.
    */
@@ -2807,7 +2808,16 @@ export type LeaveRequest =
       readonly step?: HostStep;
       readonly moved?: ZoneId["kind"];
       readonly toSeparateDeck?: SeparateDeckPlacement;
-    };
+    }
+  /**
+   * A villain leaving play through a host step (its last stage defeated while another villain remains, set aside or
+   * removed from the game; issue #1312): the villain card is tracked in `state.villains` and moved by that step, not by
+   * `leavePlay`, so its "when this leaves play" interrupts share its attachments' window (`waitsForHostStep`), and its
+   * responses follow once it has gone. `step`: the change to perform when this leaving applies (the first frame of the
+   * window carries it; `runHostStep`). `moved`: where the step sent the villain (`recordVillainLeftPlay`), unset when it
+   * stayed.
+   */
+  | { readonly kind: "villain"; readonly step?: HostStep; readonly moved?: ZoneId["kind"] };
 
 /**
  * Where `EffectSpec replaceLeaveDestination { to: { separateDeck } }` sends a leaving card: the bottom of `playerId`'s
