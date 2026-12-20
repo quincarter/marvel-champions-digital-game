@@ -18,6 +18,7 @@ import {
   LIVE_LIST_MAX,
   LIVE_SCENARIO_ID_PATTERN,
   LIVE_TEXT_MAX,
+  LOBBY_CODE_LENGTH,
   parseLiveRoomEntry,
   sameRoomBuild,
   TABLE_PLAN_DIFFICULTIES,
@@ -25,6 +26,8 @@ import {
   type RoomBuild,
   type TablePlanDifficulty,
 } from "./room-protocol.js";
+import { CODE_ALPHABET } from "./protocol.js";
+import { SERVER_PLAYER_PATTERN } from "./server-pass-protocol.js";
 
 /** Most sockets one directory holds open at once. */
 export const LIVE_SOCKET_MAX = 500;
@@ -79,16 +82,22 @@ export function parseLiveRoomsMessage(text: string): LiveRoomsMessage | null {
  * ago would be offered for the length of the cache.
  *
  * Query: `scenario` (a scenario id or `any`), `difficulty`, `kind` and `lang` (a value or `any`; each may be left out,
- * which is `any`), and the asker's build as `appVersion`, `contentVersion` and optionally `rules`. Anything else, or a
- * value that is not one of those, is a 400 `bad-request`. A room fits when it is listed, not started, has a free seat,
- * has no password, seats the asker's build (`sameRoomBuild`; a room that names no build cannot be judged and does not
- * fit), and matches each ask that is not `any`. A room that has not said its scenario, difficulty or language yet fits
- * only an `any` for it.
+ * which is `any`), the asker's build as `appVersion`, `contentVersion` and optionally `rules`, and optionally `skip`
+ * (room codes) and `skipHost` (host ids), each a comma-separated list of at most `LIVE_MATCH_SKIP_MAX` items, for the
+ * rooms and hosts the player hid, so they never use up the answer's `LIVE_MATCH_MAX`. Anything else, or a value that is
+ * not one of those, is a 400 `bad-request`. A room fits when it is listed, not started, has a free seat, has no
+ * password, does not ask the host to approve seats (`askToSit`), is not skipped, seats the asker's build
+ * (`sameRoomBuild`; a room that names no build cannot be judged and does not fit), and matches each ask that is not
+ * `any`. A room that has not said its scenario, difficulty or language yet fits only an `any` for it. A campaign room
+ * fits only `kind=campaign`: `any` leaves campaign rooms out.
  */
 export const LIVE_MATCH_PATH = "/rooms/live/match";
 
 /** Most rooms a match answers with. */
 export const LIVE_MATCH_MAX = 8;
+
+/** Most room codes, and most host ids, one ask may skip. */
+export const LIVE_MATCH_SKIP_MAX = 50;
 
 /** How a room is played, as Quick match and the Live now filters tell it apart. */
 export const LIVE_ROOM_KINDS = ["standard", "campaign", "epic", "competitive"] as const;
@@ -106,6 +115,10 @@ export interface LiveMatchAsk {
   readonly lang: string | null;
   /** The asker's build. */
   readonly build: RoomBuild;
+  /** Room codes the player hid: such rooms never fit. Left out or empty: none. */
+  readonly skipCodes?: readonly string[];
+  /** Host ids (`LiveRoomEntry.hostId`) the player hid: their rooms never fit. Left out or empty: none. */
+  readonly skipHosts?: readonly string[];
 }
 
 /** `GET /rooms/live/match` answers this: at most `LIVE_MATCH_MAX` rooms, best first. */
@@ -113,7 +126,20 @@ export interface LiveMatchAnswer {
   readonly rooms: readonly LiveRoomEntry[];
 }
 
-const MATCH_PARAMS = new Set(["scenario", "difficulty", "kind", "lang", "appVersion", "contentVersion", "rules"]);
+const MATCH_PARAMS = new Set([
+  "scenario",
+  "difficulty",
+  "kind",
+  "lang",
+  "appVersion",
+  "contentVersion",
+  "rules",
+  "skip",
+  "skipHost",
+]);
+
+const isRoomCode = (code: string): boolean =>
+  code.length === LOBBY_CODE_LENGTH && [...code].every((char) => CODE_ALPHABET.includes(char));
 
 /** The query string (without the `?`) that asks `ask`; `any` is left out. */
 export function liveMatchQuery(ask: LiveMatchAsk): string {
@@ -125,6 +151,8 @@ export function liveMatchQuery(ask: LiveMatchAsk): string {
   q.set("appVersion", ask.build.appVersion);
   q.set("contentVersion", ask.build.contentVersion);
   if (ask.build.rules) q.set("rules", ask.build.rules);
+  if (ask.skipCodes?.length) q.set("skip", ask.skipCodes.join(","));
+  if (ask.skipHosts?.length) q.set("skipHost", ask.skipHosts.join(","));
   return q.toString();
 }
 
@@ -162,23 +190,39 @@ export function parseLiveMatchQuery(params: URLSearchParams): LiveMatchAsk | nul
   if (appVersion === null || contentVersion === null) return null;
   const rules = params.has("rules") ? short("rules") : undefined;
   if (rules === null) return null;
+  /** A comma-separated list, at most `LIVE_MATCH_SKIP_MAX` items each passing `ok`; null when it is not one. */
+  const list = (key: string, ok: (item: string) => boolean): string[] | null => {
+    const v = params.get(key);
+    if (v === null || v === "") return [];
+    const items = v.split(",");
+    return items.length <= LIVE_MATCH_SKIP_MAX && items.every(ok) ? items : null;
+  };
+  const skipCodes = list("skip", isRoomCode);
+  const skipHosts = list("skipHost", (item) => SERVER_PLAYER_PATTERN.test(item));
+  if (skipCodes === null || skipHosts === null) return null;
   return {
     scenario,
     difficulty,
     kind,
     lang,
     build: { appVersion, contentVersion, ...(rules ? { rules } : {}) },
+    ...(skipCodes.length ? { skipCodes } : {}),
+    ...(skipHosts.length ? { skipHosts } : {}),
   };
 }
 
 /** Whether one listing fits `ask` at `now` (see `LIVE_MATCH_PATH`). */
 export function liveRoomFits(entry: LiveRoomEntry, ask: LiveMatchAsk, now: number): boolean {
   if (entry.updatedAt + LIVE_ENTRY_TTL_MS <= now) return false;
-  if (entry.started || entry.locked || entry.seatsTaken >= entry.seatsTotal) return false;
+  if (entry.started || entry.locked || entry.askToSit || entry.seatsTaken >= entry.seatsTotal) return false;
+  if (ask.skipCodes?.includes(entry.code)) return false;
+  if (entry.hostId !== undefined && ask.skipHosts?.includes(entry.hostId)) return false;
   if (!entry.build || !sameRoomBuild(ask.build, entry.build)) return false;
   if (ask.scenario !== null && entry.scenarioId !== ask.scenario) return false;
   if (ask.difficulty !== null && entry.difficulty !== ask.difficulty) return false;
-  if (ask.kind !== null && liveRoomKindOf(entry) !== ask.kind) return false;
+  // A campaign run is a commitment, not a quick game: only a `kind=campaign` ask is offered one, never `any`.
+  const kind = liveRoomKindOf(entry);
+  if (ask.kind === null ? kind === "campaign" : kind !== ask.kind) return false;
   if (ask.lang !== null && entry.lang !== ask.lang) return false;
   return true;
 }

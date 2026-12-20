@@ -279,7 +279,7 @@ campaign, difficulty, language, build). Rows from your server offer no
 **Report** and no **Hide host**: those are for the official server's rooms, where an account lists each room.
 
 **Quick match** works on your server too: it asks your server for the best open room that fits (same build, a free seat,
-not started, no password, fullest first). With **Live now list** off it finds none.
+not started, no password, no host approval of seats, fullest first; campaign rooms only when the player asks for a campaign). With **Live now list** off it finds none.
 
 ### Behind a proxy
 

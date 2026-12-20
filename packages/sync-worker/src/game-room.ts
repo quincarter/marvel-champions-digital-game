@@ -1214,6 +1214,7 @@ export class GameRoomLogic {
           }
         : {}),
       ...(this.listing?.by ? { hostId: this.listing.by } : {}),
+      ...(settings.askToSit === true ? { askToSit: true as const } : {}),
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
       ...(meta.name ? { name: meta.name } : {}),
       ...(meta.password ? { locked: true as const } : {}),

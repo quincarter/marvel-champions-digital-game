@@ -101,7 +101,31 @@ describe("matchLiveRooms: what fits", () => {
     ] as const) {
       expect(matchLiveRooms(all, { ...ASK, kind }, NOW), kind).toEqual([room]);
     }
-    expect(matchLiveRooms(all, ASK, NOW)).toHaveLength(4);
+    // Any leaves a campaign run out.
+    expect(matchLiveRooms(all, ASK, NOW)).toEqual(
+      [plain, epic, competitive].sort((a, b) => (a.code < b.code ? -1 : 1)),
+    );
+  });
+
+  it("leaves out a room whose host approves seats, and a hidden room or host", () => {
+    const asks = entry({ askToSit: true });
+    const hidden = entry();
+    const other = entry({ hostId: "B".repeat(20) });
+    const mine = entry({ hostId: "A".repeat(20) });
+    expect(matchLiveRooms([asks, hidden, other, mine], ASK, NOW)).toHaveLength(3);
+    expect(matchLiveRooms([asks], ASK, NOW)).toEqual([]);
+    expect(matchLiveRooms([hidden, other, mine], { ...ASK, skipCodes: [hidden.code] }, NOW)).toEqual(
+      matchLiveRooms([other, mine], ASK, NOW),
+    );
+    expect(matchLiveRooms([hidden, other, mine], { ...ASK, skipHosts: ["A".repeat(20)] }, NOW)).toEqual(
+      matchLiveRooms([hidden, other], ASK, NOW),
+    );
+  });
+
+  it("keeps hidden rooms from using up the cap", () => {
+    const rooms = Array.from({ length: 12 }, (_, i) => entry({ updatedAt: NOW - i }));
+    const skipCodes = rooms.slice(0, 8).map((r) => r.code);
+    expect(codes(matchLiveRooms(rooms, { ...ASK, skipCodes }, NOW))).toEqual(codes(rooms.slice(8)));
   });
 
   it("applies every ask at once", () => {
@@ -177,6 +201,28 @@ describe("the match query", () => {
       { ...ASK, scenario: "rhino", difficulty: "extreme" as const, kind: "epic" as const, lang: "es" },
     ]) {
       expect(parse(liveMatchQuery(ask))).toEqual(ask);
+    }
+  });
+
+  it("reads and writes skip and skipHost", () => {
+    const host = "A".repeat(20);
+    const ask = { ...ASK, skipCodes: ["ABC234", "XYZ789"], skipHosts: [host, `${"b".repeat(19)}_`] };
+    expect(parse(liveMatchQuery(ask))).toEqual(ask);
+    expect(parse(`${base}&skip=&skipHost=`)).toEqual(parse(base));
+    const codes50 = Array.from({ length: 50 }, () => "ABC234").join(",");
+    expect(parse(`${base}&skip=${codes50}`)?.skipCodes).toHaveLength(50);
+    expect(parse(`${base}&skip=${codes50},ABC234`)).toBeNull();
+    expect(parse(`${base}&skipHost=${Array.from({ length: 51 }, () => host).join(",")}`)).toBeNull();
+    for (const q of [
+      "skip=abc234",
+      "skip=ABC23",
+      "skip=ABC234,",
+      "skip=ABC0O1",
+      "skipHost=short",
+      "skipHost=A,B",
+      "skip=ABC234&skip=XYZ789",
+    ]) {
+      expect(parse(`${base}&${q}`), q).toBeNull();
     }
   });
 

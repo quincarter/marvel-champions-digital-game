@@ -294,6 +294,8 @@ A host can list a room (`settings.listed`); the directory behind `GET /rooms/liv
 - `scenarioId`: the id of the scenario in the host's table plan (`scenario` is only a name for display). Quick match
   finds rooms by it.
 - `build`: the build the room seats; a player on another build can only watch.
+- `askToSit`: `true` when the host approves each seat (`settings.askToSit`). It is republished when the host changes the
+  setting. Quick match cannot seat a player there and skips it; Live now ignores it.
 - `hostId`: who listed the room, on a server with `list-pass`. It is the account's id for listing, the same for every
   room that account lists. Players hide a host by it. Rooms on other servers carry none.
 
@@ -319,14 +321,20 @@ only the newest `LIVE_LIST_MAX` that Live now shows.
   `epic`, `competitive`) and `lang` (a two or three letter code); each is `any` when left out or given as `any`. The
   asker's build is required: `appVersion`, `contentVersion` and, when it has one, `rules`. An unknown, repeated or
   malformed parameter, or a missing build, is a 400 `bad-request`.
-- A room fits when it is listed, has not started, has a free seat, has no password, seats the asker's build
+- Optional `skip` (room codes) and `skipHost` (host ids): each a comma-separated list of at most `LIVE_MATCH_SKIP_MAX`
+  (50) items, each a room code or a `hostId` in its usual shape; more than 50 or a bad item is a 400. These carry the
+  rooms and hosts the player hid, so they never use up the answer's 8 places. A listed room that matches a skipped code or
+  a skipped `hostId` does not fit. (`LiveMatchAsk.skipCodes` / `skipHosts`; `liveMatchQuery` writes them.)
+- A room fits when it is listed, has not started, has a free seat, has no password, does not have the host approve seats
+  (`askToSit`), is not skipped, seats the asker's build
   (`sameRoomBuild`; an entry that names no build cannot be judged and does not fit), and matches each ask that is not
-  `any`. A room that has not said its scenario, difficulty or language yet fits only an `any` for it.
+  `any`. A room that has not said its scenario, difficulty or language yet fits only an `any` for it. A campaign room
+  fits only `kind=campaign`: `any` leaves campaign rooms out.
 - Answer: `{ rooms: LiveRoomEntry[] }`, at most `LIVE_MATCH_MAX` (8), fullest first (fewest free seats, so games fill and
   start sooner), then the most recently published, then by code. The fit rule and the order are `matchLiveRooms` in
   `room-directory-protocol.ts`, shared by the directory, the client and the tests.
-- The directory cannot know which hosts a player hid (that is device state), so the client drops those from the answer
-  and tries the rest in order; a room can fill between the answer and the join, so it tries the next one. When nothing
+- The directory only knows the hidden rooms and hosts the ask names (`skip`, `skipHost`); the client still drops any it
+  missed from the answer and tries the rest in order; a room can fill between the answer and the join, so it tries the next one. When nothing
   fits it offers to host a listed room with the same settings.
 - The answer is never cached (a room that just filled must not be offered), each address may ask
   `ROOM_MATCHES_PER_IP_PER_HOUR` (120) times an hour (429 `rate-limited` with `Retry-After`; counted in memory, no row),

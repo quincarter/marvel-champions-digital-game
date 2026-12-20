@@ -347,6 +347,8 @@ export interface LiveRoomEntry {
    * hide a host by it (#1598). Rooms on other servers carry none.
    */
   readonly hostId?: string;
+  /** The host approves each seat (`LobbySettings.askToSit`); Quick match (#1599) cannot seat a player in such a room. */
+  readonly askToSit?: true;
 }
 
 /** A scenario id as Quick match asks for it and an entry carries it (`LiveRoomEntry.scenarioId`): short, no spaces. */
@@ -430,6 +432,7 @@ export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
         }
       : {}),
     ...(hostId ? { hostId } : {}),
+    ...(r.askToSit === true ? { askToSit: true as const } : {}),
   };
 }
 

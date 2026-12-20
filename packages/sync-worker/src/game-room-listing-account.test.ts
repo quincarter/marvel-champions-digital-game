@@ -284,3 +284,20 @@ describe("one build rule for the room and the list", () => {
     expect((await join(BUILD)).refusals).not.toContain("build-mismatch");
   });
 });
+
+describe("a listing says when the host approves seats (#1599)", () => {
+  it("publishes askToSit when it is turned on, and republishes without it when it is turned off", async () => {
+    const { host, lobbySet, entries, settle } = await setup({ listAll: true });
+    const h = await host();
+    await lobbySet(h, { seats: [{ id: "s1" }], settings: { listed: true } });
+    await settle();
+    expect(entries.at(-1)!.askToSit).toBeUndefined();
+    await lobbySet(h, { settings: { askToSit: true } });
+    await settle();
+    expect(entries.at(-1)!.askToSit).toBe(true);
+    await lobbySet(h, { settings: { askToSit: false } });
+    await settle();
+    expect(entries.at(-1)!.askToSit).toBeUndefined();
+    expect(entries).toHaveLength(3);
+  });
+});
