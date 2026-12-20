@@ -535,6 +535,15 @@ describe("boostAmplifyWithheld: the amplify icons a moved boost card does not ad
   it("its icons cancelled at the flip: nothing is left to withhold, so no event (ruling May 10, 2024 #173)", () => {
     const after = villainPhase(true);
     expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCancelled", scope: "icons" }));
+    // Its Boost still gave it to the hero: no longer the villain's boost card at the count.
+    const flipped = after.events.find((e) => e.type === "boostCardFlipped") as Extract<
+      GameEvent,
+      { type: "boostCardFlipped" }
+    >;
+    expect(locateCard(after.state, flipped.instanceId)).toEqual({
+      kind: "boost",
+      hostInstanceId: identity(after.state),
+    });
     expect(withheld(after.events)).toEqual([]);
   });
 
@@ -548,6 +557,8 @@ describe("boostAmplifyWithheld: the amplify icons a moved boost card does not ad
       return cancel ? [cancel.optionId] : defaultPick(st);
     });
     expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCancelled", scope: "icons" }));
+    const [card] = heldBoostCardsOf(given.state, ally.id);
+    expect(locateCard(after.state, card!)).toEqual({ kind: "boost", hostInstanceId: identity(after.state) });
     expect(withheld(after.events)).toEqual([]);
   });
 });

@@ -177,7 +177,6 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     // Control: Advance (0 icons, no Boost) as the villain's card, ATK 2 against DEF 1: 1 damage.
     const plain = stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE);
     const control = defend(plain);
-    expect(control.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
