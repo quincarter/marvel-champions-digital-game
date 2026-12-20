@@ -112,9 +112,9 @@ async function setup() {
     await vi.advanceTimersByTimeAsync(LIVE_PUBLISH_MIN_MS);
     await vi.advanceTimersByTimeAsync(0);
   };
-  const meta = () => storage.get<{ by?: string; gen?: number }>("listing");
+  const listing = () => storage.get<{ by?: string; gen?: number }>("listing");
   const lobby = () => storage.get<{ settings: { listed?: boolean } }>("lobby");
-  return { room, storage, clock, entries, removed, h, ann, send, join, claim, settle, meta, lobby };
+  return { room, storage, clock, entries, removed, h, ann, send, join, claim, settle, listing, lobby };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -124,7 +124,7 @@ describe("a listing's host and a host change", () => {
   it("is saved with the lobby, in one write", async () => {
     const t = await setup();
     expect((await t.lobby())!.settings.listed).toBe(true);
-    expect((await t.meta())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
+    expect((await t.listing())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
   });
 
   it("a planned hand-over drops the old host's listing, and the new host lists again with their own pass", async () => {
@@ -135,7 +135,7 @@ describe("a listing's host and a host change", () => {
     await t.claim(t.ann);
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect((await t.lobby())!.settings.listed).toBe(false);
-    expect(await t.meta()).not.toHaveProperty("by");
+    expect(await t.listing()).not.toHaveProperty("by");
     // Everyone is told, and the directory is owed a removal.
     expect(t.h.of("lobby").at(-1)).toMatchObject({ settings: { listed: false } });
     await t.settle();
@@ -165,7 +165,7 @@ describe("a listing's host and a host change", () => {
     await t.claim(t.ann);
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect((await t.lobby())!.settings.listed).toBe(false);
-    expect(await t.meta()).not.toHaveProperty("by");
+    expect(await t.listing()).not.toHaveProperty("by");
     await t.settle();
     expect(t.removed).toEqual(["K7M2PQ"]);
   });
@@ -216,7 +216,7 @@ describe("a lobby save does not rewrite the meta row", () => {
     expect(lobbyPuts[0]).toContain("listing");
     const stored = await t.storage.get<{ lastHostAt?: number }>("meta");
     expect(stored!.lastHostAt).toBe(t.clock.now);
-    expect((await t.meta())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
+    expect((await t.listing())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
     expect((await t.lobby())!.settings.listed).toBe(true);
   });
 });
