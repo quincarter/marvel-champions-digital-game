@@ -16,6 +16,8 @@ const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
   "mc-canvas-fallback-seen",
   "mc-update-dismissed",
   "mc-seats-recommended-collapsed",
+  // The room keys come from it (`platform/device-room-secret.ts`): a copy on another device would make two devices one.
+  "mc-device-room-secret",
 ]);
 
 /**

@@ -65,6 +65,7 @@ interface Join {
   token?: string;
   seatTokens?: string[];
   seatKey?: string;
+  deviceKey?: string;
   address?: string;
   player?: string;
   caps?: string[];
@@ -233,6 +234,63 @@ describe("removing someone", () => {
     const ann3 = await t.join("Ann3", { address: "8.8.8.8" });
     await t.remove(hostAgain.socket, ann3, true);
     expect((await t.rejoin("Hosty away", { token: TOKEN, address: "8.8.8.8" })).welcomed).toBe(true);
+  });
+
+  describe("by the device key (a guest with no sync identity, no pass, and the host's own address)", () => {
+    const DEVICE = "d".repeat(22);
+    const OTHER_DEVICE = "e".repeat(22);
+
+    it("keeps them out under a new name, lets another device in, and unblock lets them back", async () => {
+      const t = await table();
+      const ann = await t.join("Ann", { deviceKey: DEVICE, address: "9.9.9.9" });
+      await t.remove(t.host, ann, true);
+      expect(t.host.last("blocked")).toMatchObject({ count: 1 });
+      const again = await t.rejoin("Somebody Else", { deviceKey: DEVICE, address: "9.9.9.9" });
+      expect(again.kept).toBe(true);
+      expect(again.welcomed).toBe(false);
+      expect(t.names()).not.toContain("Somebody Else");
+      // Same network, other device: let in (the address was never kept).
+      expect((await t.rejoin("Bea", { deviceKey: OTHER_DEVICE, address: "9.9.9.9" })).welcomed).toBe(true);
+      // No key at all: nothing to match on.
+      expect((await t.rejoin("Keyless", { address: "9.9.9.9" })).welcomed).toBe(true);
+      await t.send(t.host, { kind: "participants-unblock" });
+      expect((await t.rejoin("Ann", { deviceKey: DEVICE, address: "9.9.9.9" })).welcomed).toBe(true);
+    });
+
+    it("never stores the raw key, only its hash", async () => {
+      const t = await table();
+      const ann = await t.join("Ann", { deviceKey: DEVICE });
+      await t.remove(t.host, ann, true);
+      const stored = t.storage.map.get("blocked") as { device?: string }[];
+      expect(stored[0]!.device).toBe(await sha256Hex(DEVICE));
+      expect(JSON.stringify([...t.storage.map.entries()])).not.toContain(DEVICE);
+      expect(JSON.stringify(t.host.last("roster"))).not.toContain(await sha256Hex(DEVICE));
+    });
+
+    it("puts out the same device's other connections, and never keeps out the host's own device", async () => {
+      const t = await table();
+      const one = await t.join("Ann", { deviceKey: DEVICE });
+      const two = await t.join("Ann", { deviceKey: DEVICE });
+      const bea = await t.join("Bea", { deviceKey: OTHER_DEVICE });
+      await t.remove(t.host, one, true);
+      expect(one.closed).toBe(true);
+      expect(two.closed).toBe(true);
+      expect(bea.closed).toBe(false);
+      // A guest that shares the host's browser (one device key): not kept out, the host's own device never is.
+      const shared = await t.rejoin("Hosty", { token: TOKEN, deviceKey: "h".repeat(22) });
+      const guest = await t.join("Guest", { deviceKey: "h".repeat(22) });
+      await t.remove(shared.socket, guest, true);
+      expect((await t.rejoin("Guest again", { deviceKey: "h".repeat(22) })).welcomed).toBe(true);
+    });
+
+    it("refuses a malformed key like a malformed seat key, and takes none as no key", async () => {
+      const hello = (extra: object) =>
+        parseClientMessage(JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch"], ...extra }));
+      expect(hello({ deviceKey: DEVICE })).not.toBeNull();
+      expect(hello({})).not.toBeNull();
+      expect(hello({ deviceKey: "short" })).toBeNull();
+      expect(hello({ deviceKey: 7 })).toBeNull();
+    });
   });
 
   it("with block, also puts out the same person's other connections", async () => {

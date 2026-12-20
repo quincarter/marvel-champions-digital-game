@@ -210,18 +210,21 @@ const BLOCKED_KEY = "blocked";
 
 /**
  * What identifies one person the host kept out. Only hashes: `ident` is the SHA-256 of their `hello.seatKey` (the seat's own
- * key hash), `player` the hash of their server pass's player id, `ip` the hash of their address as the limits count it
- * (`clientKey`). A later `hello` that matches any one of them is refused.
+ * key hash), `device` the SHA-256 of their `hello.deviceKey` (every client sends one, so a guest with no sync identity on the
+ * host's own address is still known), `player` the hash of their server pass's player id, `ip` the hash of their address as
+ * the limits count it (`clientKey`). A later `hello` that matches any one of them is refused.
  */
 interface BlockedPerson {
   ident?: string;
+  device?: string;
   player?: string;
   ip?: string;
 }
 
-/** Whether a block matches this person on any one of its three keys. */
+/** Whether a block matches this person on any one of its four keys. */
 const sameBlocked = (a: BlockedPerson, b: BlockedPerson): boolean =>
   (a.ident !== undefined && a.ident === b.ident) ||
+  (a.device !== undefined && a.device === b.device) ||
   (a.player !== undefined && a.player === b.player) ||
   (a.ip !== undefined && a.ip === b.ip);
 
@@ -2954,21 +2957,30 @@ export class GameRoomLogic {
   }
 
   /** What identifies this socket's person to a block: hashes of their key, their pass's player and their address. */
-  private async blockedPersonOf(socket: RoomSocket | undefined, seatIdent: string | undefined): Promise<BlockedPerson> {
+  private async blockedPersonOf(
+    socket: RoomSocket | undefined,
+    seatIdent: string | undefined,
+    deviceIdent?: string,
+  ): Promise<BlockedPerson> {
     const address = socket?.address;
     const player = socket?.player;
     return {
       ...(seatIdent !== undefined ? { ident: seatIdent } : {}),
+      ...(deviceIdent !== undefined ? { device: deviceIdent } : {}),
       ...(player ? { player: await sha256Hex(`player:${player}`) } : {}),
       ...(address ? { ip: await sha256Hex(`ip:${clientKey(address)}`) } : {}),
     };
   }
 
   /** Whether the host put this hello's person out and kept them out: any one of their key, pass or address matches. */
-  private async keptOut(socket: RoomSocket, seatIdent: string | undefined): Promise<boolean> {
+  private async keptOut(
+    socket: RoomSocket,
+    seatIdent: string | undefined,
+    deviceIdent: string | undefined,
+  ): Promise<boolean> {
     const blocked = await this.loadBlocked();
     if (blocked.length === 0) return false;
-    const person = await this.blockedPersonOf(socket, seatIdent);
+    const person = await this.blockedPersonOf(socket, seatIdent, deviceIdent);
     return blocked.some((b) => sameBlocked(b, person));
   }
 
@@ -3344,8 +3356,9 @@ export class GameRoomLogic {
         for (const other of this.participants.values()) {
           if (other.id === target.id || this.isOrganizer(other)) continue;
           const sameKey = target.seatIdent !== undefined && other.seatIdent === target.seatIdent;
+          const sameDevice = target.deviceIdent !== undefined && other.deviceIdent === target.deviceIdent;
           const samePass = player !== undefined && this.sockets.get(other.id)?.player === player;
-          if (sameKey || samePass) people.push(other);
+          if (sameKey || sameDevice || samePass) people.push(other);
         }
       }
       const ids = new Set(people.map((p) => p.id));
@@ -3354,9 +3367,18 @@ export class GameRoomLogic {
         const hostIp = (await this.blockedPersonOf(socket, undefined)).ip;
         const entries: BlockedPerson[] = [];
         for (const p of people) {
-          const { ip, ...kept } = await this.blockedPersonOf(this.sockets.get(p.id), p.seatIdent);
-          // The host's own address is never kept out (the host may share a network with the person they put out).
-          const entry: BlockedPerson = ip !== undefined && ip !== hostIp ? { ...kept, ip } : kept;
+          const { ip, device, ...kept } = await this.blockedPersonOf(
+            this.sockets.get(p.id),
+            p.seatIdent,
+            p.deviceIdent,
+          );
+          // The host's own address and device key are never kept out (the host may share a network, or a browser, with the
+          // person they put out).
+          const entry: BlockedPerson = {
+            ...kept,
+            ...(ip !== undefined && ip !== hostIp ? { ip } : {}),
+            ...(device !== undefined && device !== current.deviceIdent ? { device } : {}),
+          };
           // One person on two devices is one entry, with whatever either showed.
           const same = entries.find((e) => sameBlocked(e, entry));
           if (same) Object.assign(same, { ...entry, ...same });
@@ -3804,10 +3826,11 @@ export class GameRoomLogic {
     return [...this.participants.values()].map((p) => this.publicParticipant(p));
   }
 
-  /** A participant as clients see it: the attachment-only `campaignHave` and `seatIdent` are the room's. */
+  /** A participant as clients see it: the attachment-only `campaignHave`, `seatIdent` and `deviceIdent` are the room's. */
   private publicParticipant({
     campaignHave: _have,
     seatIdent: _ident,
+    deviceIdent: _device,
     lang: _lang,
     ...rest
   }: Participant): Participant {
@@ -4451,6 +4474,8 @@ export class GameRoomLogic {
     // Only the hash is kept: the key itself stays with the player's devices (#886).
     const seatIdent =
       lobbyRoom && !anonymousWatcher && message.seatKey !== undefined ? await sha256Hex(message.seatKey) : undefined;
+    // The same for the device's key (#1598), also from an anonymous watcher: a person kept out cannot watch either.
+    const deviceIdent = lobbyRoom && message.deviceKey !== undefined ? await sha256Hex(message.deviceKey) : undefined;
     const lobby = await this.loadLobby();
     // Host succession (#884): once the root slot has a token of its own (a hand-over minted it), only that one opens it
     // and the original is revoked. Without `hostMigration` the lobby never has one, and nothing here applies.
@@ -4468,7 +4493,7 @@ export class GameRoomLogic {
     }
     // Someone the host put out and kept out is turned away before anything else, whatever token, key or code they bring
     // (the host's own tokens are exempt, so a block on a shared address never locks the host out). Told as the removal was.
-    if (lobbyRoom && !isRoomToken && tokenTable === undefined && (await this.keptOut(socket, seatIdent))) {
+    if (lobbyRoom && !isRoomToken && tokenTable === undefined && (await this.keptOut(socket, seatIdent, deviceIdent))) {
       this.sendSocket(socket, { v: 1, ch: "room", kind: "closed", reason: "removed" });
       socket.close(1008, "removed");
       return;
@@ -4524,6 +4549,7 @@ export class GameRoomLogic {
         ...(follow ? { follow } : {}),
         ...(anonymousWatcher ? { watchOnly: true as const } : {}),
         ...(seatIdent !== undefined ? { seatIdent } : {}),
+        ...(deviceIdent !== undefined ? { deviceIdent } : {}),
         // Can answer a ready check (#1490): one flag in the attachment, so a woken room still knows.
         ...(lobbyRoom && message.caps.includes("ready-check") ? { readyCheck: true as const } : {}),
       };

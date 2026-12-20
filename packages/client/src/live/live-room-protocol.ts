@@ -54,6 +54,8 @@ export type LiveRoomIn =
       readonly device?: RoomDevice;
       /** The game's language (`languageNow()`), read on main (#1598). */
       readonly lang?: string;
+      /** This device's room secret (`platform/device-room-secret.ts`), read on main; every room key comes from it in the worker (#1598). */
+      readonly deviceSecret?: string;
       /** The saved "Online name", the host's name for a lobby room resumed after a reload (`room-host` and `room-join` update it). */
       readonly onlineName?: string;
       /** This device is on a sync identity: main posts `seat-master` right after this, and a room entered meanwhile waits for it. */

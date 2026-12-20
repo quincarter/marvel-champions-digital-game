@@ -594,6 +594,11 @@ export const SEAT_CODE_LENGTH = 6;
 export const SEAT_CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const SEAT_CODE_TTL_MS = 5 * 60 * 1000;
 export const SEAT_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * `hello.deviceKey`: what a device shows one room, from a secret only that device holds (HMAC of the room id, the first 22
+ * base64url characters, 132 bits). Every client sends one, sync identity or not; two rooms cannot tell it is one device.
+ */
+export const DEVICE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 /** `seat-claim.token`: 32 random bytes in base64url. */
 export const SEAT_CLAIM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -775,6 +780,8 @@ export interface Participant {
    * the socket attachment so it survives hibernation (docs/seat-moves.md).
    */
   readonly seatIdent?: string;
+  /** Internal, like `seatIdent`: the SHA-256 of the `hello.deviceKey` (what keeps a removed guest out, #1598). */
+  readonly deviceIdent?: string;
 }
 
 /**
@@ -1382,6 +1389,13 @@ export type ClientMessage =
        * seat by itself: the room answers with `seat-elsewhere`, and the device asks with `seat-claim`.
        */
       readonly seatKey?: string;
+      /**
+       * This device's key for this room (`DEVICE_KEY_PATTERN`), from a secret kept on the device alone: the same on every
+       * visit, never shared by two devices or two rooms. The room keeps only its hash, so a person the host removed and kept
+       * out stays out when they send no `seatKey` and share the host's address (#1598). Optional: absent is never refused, a
+       * malformed one is refused like a malformed `seatKey`; an older server ignores the field.
+       */
+      readonly deviceKey?: string;
       /**
        * The claim code this device is about to take a seat over with (`seat-claim`), so that a full room lets it in. The
        * room looks at it only then, and it is not spent by it.
@@ -2817,6 +2831,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.length <= MAX_HELLO_TABLE_TOKENS &&
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
+          (m.deviceKey === undefined || (typeof m.deviceKey === "string" && DEVICE_KEY_PATTERN.test(m.deviceKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
           (m.roomTicket === undefined || isRoomTicket(m.roomTicket)) &&
           (m.follow === undefined || isFollow(m.follow)),

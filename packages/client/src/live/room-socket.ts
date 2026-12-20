@@ -201,6 +201,8 @@ export interface RoomSocketOptions {
   readonly seatTokens?: () => readonly string[];
   /** This player's key for the room (`live/seat-key.ts`), or null: lets their other devices take the seat over (#886). */
   readonly seatKey?: () => string | null;
+  /** This device's key for the room (`live/device-key.ts`), or null: lets the host keep a removed guest out with no sync identity (#1598). */
+  readonly deviceKey?: () => string | null;
   /** The claim code this device is about to use, or null: lets it into a full room (#886). */
   readonly seatCode?: () => string | null;
   /**
@@ -308,6 +310,7 @@ export class RoomSocket {
     this.#stopPing();
     socket.onopen = () => {
       const seatKey = this.#options.seatKey?.() ?? null;
+      const deviceKey = this.#options.deviceKey?.() ?? null;
       const seatCode = this.#options.seatCode?.() ?? null;
       const roomTicket = this.#options.roomTicket?.() ?? null;
       const hello: ClientMessage = {
@@ -322,6 +325,7 @@ export class RoomSocket {
         ...tokensOf(this.#options.seatTokens),
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),
+        ...(deviceKey ? { deviceKey } : {}),
         ...(seatCode ? { seatCode } : {}),
         ...(roomTicket ? { roomTicket } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),

@@ -325,14 +325,27 @@ lists it in `welcome`; a client shows the controls only for a room that does).
   host takes it over (`take-over`) or gives it to someone (`seat-assign`). With `handover` off the seat is freed too (it is not
   kept for them, as a seat they gave up themselves would be), so the host may seat somebody else. The game itself is untouched.
 - **`block: true`** also keeps them out: the room stores the last 50 (the oldest dropped) in its own `blocked` storage row, and
-  refuses a later `hello` that matches any of: the SHA-256 of the `seatKey` (never stored raw), a hash of the server pass's
-  `player` (self-hosted servers that ask for a pass), or a hash of the address as `clientKey` counts it. The refusal is the same
-  `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key or claim code is looked at. The
-  host's own tokens (the room's or a table's) are never refused, and the host's own address is never stored. The same person's other
-  connections (same key or pass) are removed with them. A block by address also keeps out anyone behind the same address.
+  refuses a later `hello` that matches any of: the SHA-256 of the `seatKey` (never stored raw), the SHA-256 of the `deviceKey`
+  (below), a hash of the server pass's `player` (self-hosted servers that ask for a pass), or a hash of the address as `clientKey`
+  counts it. The refusal is the same `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key
+  or claim code is looked at. The host's own tokens (the room's or a table's) are never refused, and the host's own address and
+  device key are never stored. The same person's other connections (same seat key, device key or pass) are removed with them. A
+  block by address also keeps out anyone behind the same address.
+- **`hello.deviceKey`** (optional, `DEVICE_KEY_PATTERN`: 22 base64url characters): every client sends one, sync identity or not,
+  because a guest with no sync identity sends no `seatKey`, holds no pass, and on a LAN, in a household or in a test shares the
+  host's address, so nothing else could keep them out. The device holds one random 32-byte secret (`platform/device-room-secret.ts`,
+  `mc-device-room-secret`, a device-local key that device sync and a save from another platform never carry); the key for a room is
+  `base64url(HMAC-SHA256(secret, "room:" + roomId))` cut to 22 characters (`live/device-key.ts`, derived in the live-room worker, the
+  secret read on main and sent in `init`), so a room cannot tell that two keys are one device and a key opens nothing. It goes to
+  every server, the official one and a self-hosted or LAN one, since it says nothing about the player. The room keeps only its
+  SHA-256 (in the participant's attachment as `deviceIdent`, never in a roster or welcome, and in a `blocked` entry). It is never
+  required: an absent one is never refused, a malformed one refuses the hello as a malformed `seatKey` does, and an older server
+  ignores the field (the parser checks the fields it knows and rejects none it does not). Limits: the same browser profile is one
+  device (two tabs are one), and clearing site data makes a new one, so a block is a courtesy, not a ban.
 - The address comes from the Worker (`X-Client-Address`, written from `CF-Connecting-IP`, a client's own is dropped) and is kept as an
   `ip:` tag on the accepted socket so it outlives hibernation; the self-hosted room server's socket tells it, and the pass's
-  player, itself. A watcher with no key, no pass and no known address cannot be kept out.
+  player, itself. A watcher with no device key, seat key, pass or known address cannot be kept out (a current client always sends a
+  device key).
 
 ### A server with a password (issue #1457)
 
