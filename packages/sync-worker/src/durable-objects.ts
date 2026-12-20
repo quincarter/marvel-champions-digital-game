@@ -18,6 +18,7 @@ import { AppGrantLogic } from "./app-grant.js";
 import { AccountDirectoryLogic, AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
+  type AcceptedListPass,
   DEFAULT_GAME_ROOM_LIMITS,
   GameRoomLogic,
   type RoomCodeHooks,
@@ -491,13 +492,13 @@ function codeHooks(env: Env | undefined): RoomCodeHooks | undefined {
   };
 }
 
-/** Checks a `listPass` (#1598): made by this service for `LISTING_SERVER_ID` and an account, not run out. Answers its player. */
-export function listPassVerifier(env: Env): (pass: string, now: number) => Promise<string | null> {
+/** Checks a `listPass` (#1598): made by this service for `LISTING_SERVER_ID` and an account, not run out. Answers its player, its id and its expiry. */
+export function listPassVerifier(env: Env): (pass: string, now: number) => Promise<AcceptedListPass | null> {
   return async (pass, now) => {
     const key = await serverPassKey(await publicServerPassKey(env));
     if (!key) return null;
     const claims = await readServerPass(pass, { key, server: LISTING_SERVER_ID, now });
-    return claims?.via === "account" ? claims.player : null;
+    return claims?.via === "account" ? { player: claims.player, id: claims.id, expiresAt: claims.expiresAt } : null;
   };
 }
 

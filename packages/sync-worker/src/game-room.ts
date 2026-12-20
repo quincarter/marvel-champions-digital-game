@@ -62,6 +62,7 @@ import {
 } from "./game-room-hosting.js";
 import { LogHandoffTally, organizerEligible, organizerStateView } from "./game-room-organizer.js";
 import { normalizeCodeInput } from "./protocol.js";
+import { SERVER_PASS_CLOCK_SLACK_MS } from "./server-pass-protocol.js";
 import { REPLAY_ID_ALPHABET } from "./replay-protocol.js";
 import { generateRoomCode } from "./room-code.js";
 import {
@@ -181,6 +182,16 @@ export interface RoomSocket {
   readonly address?: string | undefined;
 }
 
+/** What a good listing pass says (`verifyListPass`). */
+export interface AcceptedListPass {
+  readonly player: string;
+  readonly id: string;
+  readonly expiresAt: number;
+}
+
+/** The storage row of the listing pass ids a room accepted (id to expiry). */
+const LIST_PASSES_KEY = "listPasses";
+
 export interface GameRoomLimits {
   readonly maxParticipants: number;
   readonly maxMessageBytes: number;
@@ -214,10 +225,11 @@ export interface GameRoomLimits {
   /**
    * The official server asks an account to list a room (#1598): the room says so with the `list-pass` capability, and a
    * `lobby-set` turning `settings.listed` on must carry a `listPass` this accepts, answering the pass's `player` (the
-   * account's id for the listing) or null when it is no good. Only the Cloudflare wrapper sets it, with passes on and
-   * `listAll` off; a LAN or self-hosted room lists without an account.
+   * account's id for the listing), the pass's own `id` and when it runs out, or null when it is no good. A pass works
+   * once per room: the room keeps the ids it accepted until they could not pass any more. Only the Cloudflare wrapper
+   * sets it, with passes on and `listAll` off; a LAN or self-hosted room lists without an account.
    */
-  readonly verifyListPass?: (pass: string, now: number) => Promise<string | null>;
+  readonly verifyListPass?: (pass: string, now: number) => Promise<AcceptedListPass | null>;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -307,6 +319,8 @@ interface RoomMeta {
   ticketKey?: string;
   /** The account that listed the room in Live now (a `list-pass` room, #1598): the listing's `hostId`. */
   listedBy?: string;
+  /** The root slot's host generation when the room was listed: a hand-over since means another host, who lists anew. */
+  listedGen?: number;
 }
 
 /** A room password as kept: hex salt and hash, and the iteration count it was made with. */
@@ -1068,6 +1082,10 @@ export class GameRoomLogic {
   private listingForce = false;
   /** The host turned listing off while this instance did not know it was on (a woken room): one removal is owed. */
   private removalOwed = false;
+  /** A listing a `lobby-set` accepted, stored in the same put as its lobby row (`saveLobby`). */
+  private listingStage: { readonly by: string; readonly passId: string; readonly passExpiresAt: number } | undefined;
+  /** The listing pass ids this room accepted, with when each stops counting; stored under `listPasses`. */
+  private listPasses: Record<string, number> | undefined;
   /** A removal was sent since the entry was last published (or the room is known not to be listed). */
   private absentSent = false;
   private flushing = false;
@@ -2800,8 +2818,39 @@ export class GameRoomLogic {
     // Under the lobby lock the revision in memory is the stored one, so each save is strictly one higher. A re-attach
     // (`bump` false) stores the new holder id without moving the revision: nothing a start judged has changed.
     if (bump) lobby.rev = (lobby.rev ?? 0) + 1;
+    // The listing's host rides in the same put as the lobby (#1598): a room never stores `listed` without who listed it.
+    // A host change (a hand-over, a succession) or listing turned off drops the old host's listing; the new host lists
+    // again with their own pass.
+    const staged = this.listingStage;
+    this.listingStage = undefined;
+    const meta = await this.loadMeta();
+    let nextMeta: RoomMeta | undefined;
+    let passes: Record<string, number> | undefined;
+    let hostMoved = false;
+    if (meta) {
+      if (staged) {
+        const now = this.clock();
+        passes = { ...(await this.loadListPasses()), [staged.passId]: staged.passExpiresAt };
+        for (const [id, until] of Object.entries(passes)) {
+          if (until + SERVER_PASS_CLOCK_SLACK_MS <= now) delete passes[id];
+        }
+        nextMeta = { ...meta, listedBy: staged.by, listedGen: this.rootGen() };
+      } else if (meta.listedBy !== undefined) {
+        hostMoved = lobby.settings.listed === true && (meta.listedGen ?? 0) !== this.rootGen();
+        if (hostMoved) lobby.settings = { ...lobby.settings, listed: false };
+        if (lobby.settings.listed !== true) {
+          const { listedBy: _by, listedGen: _gen, ...rest } = meta;
+          nextMeta = rest;
+        }
+      }
+    }
     try {
-      if (also) await this.storage.put({ lobby, ...also });
+      const rows = {
+        ...(nextMeta ? { meta: nextMeta } : {}),
+        ...(passes ? { [LIST_PASSES_KEY]: passes } : {}),
+        ...also,
+      };
+      if (Object.keys(rows).length > 0) await this.storage.put({ lobby, ...rows });
       else await this.storage.put("lobby", lobby);
       if (this.limits.hostMigration) await this.armHosting().catch(() => undefined);
     } catch {
@@ -2822,7 +2871,20 @@ export class GameRoomLogic {
       for (const [id, list] of before.requests) this.requests.set(id, list);
       return false;
     }
+    if (nextMeta) this.meta = nextMeta;
+    if (passes) this.listPasses = passes;
+    if (hostMoved) {
+      // The directory entry is owed a removal, and the lobby (listed off) goes to everyone like any other lobby change.
+      this.removalOwed = true;
+      this.broadcastLobby(lobby);
+      this.scheduleListing();
+    }
     return true;
+  }
+
+  private async loadListPasses(): Promise<Record<string, number>> {
+    this.listPasses ??= (await this.storage.get<Record<string, number>>(LIST_PASSES_KEY)) ?? {};
+    return this.listPasses;
   }
 
   private lobbyState(lobby: LobbyRow): LobbyState {
@@ -6476,20 +6538,21 @@ export class GameRoomLogic {
         const listedWas = lobby.settings.listed;
         const askWas = lobby.settings.askToSit;
         // Listing a room on the official server needs an account (#1598): judged before anything is applied.
-        let listedBy: string | undefined;
+        let accepted: AcceptedListPass | undefined;
         const verify = this.limits.verifyListPass;
         if (verify && !this.limits.listAll && message.settings?.listed === true && listedWas !== true) {
-          listedBy = (message.listPass ? await verify(message.listPass, this.clock()) : null) ?? undefined;
-          if (listedBy === undefined) return this.refuse(socket, "list-needs-account");
+          accepted = (message.listPass ? await verify(message.listPass, this.clock()) : null) ?? undefined;
+          // A pass lists one room once: a reused one is no better than none.
+          if (accepted === undefined || (await this.loadListPasses())[accepted.id] !== undefined) {
+            return this.refuse(socket, "list-needs-account");
+          }
         }
         const applied = await this.lobbySet(socket, who, lobby, message);
         if (!applied) return;
         applyRoom = applied;
-        if (listedBy !== undefined) await this.saveMeta({ listedBy });
-        else if (lobby.settings.listed !== true && this.meta?.listedBy !== undefined) {
-          const { listedBy: _gone, ...rest } = this.meta;
-          this.meta = rest;
-          await this.storage.put("meta", this.meta);
+        // Stored with the lobby row below (one put); `saveLobby` also clears it when listing is turned off.
+        if (accepted) {
+          this.listingStage = { by: accepted.player, passId: accepted.id, passExpiresAt: accepted.expiresAt };
         }
         if (chatWasOn && !lobby.settings.chat) {
           // Chat turned off: the stored lines go with it, so a later turn-on starts clean.
@@ -6771,6 +6834,7 @@ export class GameRoomLogic {
       }
     }
     if (persist) await this.noteTeams(lobby, holdersBefore);
+    if (!persist) this.listingStage = undefined;
     if (persist) {
       if (!(await this.saveLobby(before, bump))) {
         // Nothing was committed: no token goes out and the lobby in memory is as it was. The sender is told to retry.
