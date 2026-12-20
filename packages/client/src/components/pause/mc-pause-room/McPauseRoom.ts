@@ -13,7 +13,10 @@ import { McPauseRoomStyles } from "./mc-pause-room.styles.js";
  *
  * The Ready check row (#1490) leads the section when the room offers it, and stands alone in a room without hand-over.
  *
- * Focus stops: `room:ready`, `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
+ * The People group (#1598) lists each person the host may remove, one stop `remove-person:<id>` each; its press raises
+ * `{ type: "room-host", id: "remove:<id>" }` and Pause asks to confirm.
+ *
+ * Focus stops: `room:ready`,`room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
  *
  * @element mc-pause-room
  * @prop input - The groups (`PauseRoomInput`).
@@ -73,8 +76,15 @@ export class McPauseRoom extends PauseElement {
           ${this.#rows([ready.row])}
         </section>`
       : nothing;
-    if (input.hosting === false) return readySection;
-    return html`${readySection}
+    const people = input.people && input.people.rows.length > 0 ? input.people : null;
+    const peopleSection = people
+      ? html`<section class="people">
+          <p class="label">${people.heading}</p>
+          ${this.#rows(people.rows)}
+        </section>`
+      : nothing;
+    if (input.hosting === false) return html`${readySection}${peopleSection}`;
+    return html`${readySection}${peopleSection}
       <section class="co-hosts">
         <p class="label">${coHosts.heading}</p>
         <p class="note">${coHosts.note}</p>

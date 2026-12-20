@@ -28,6 +28,7 @@ import {
   type StartResultView,
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
+import { removeConfirmOf } from "../../view/room-remove-model.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import { readyAnswerForSeat, readyAnswersOf } from "./lobby-ready.js";
 import { bindFailedNote, campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
@@ -193,6 +194,7 @@ export function seatRowModels(ctx: ModelCtx, only?: readonly string[]): readonly
  */
 function removeButton(ctx: ModelCtx, id: string, name: string): LobbyButtonModel {
   const { api, ops } = ctx;
+  const words = removeConfirmOf(name);
   return keyed(
     ctx,
     "setting",
@@ -200,13 +202,10 @@ function removeButton(ctx: ModelCtx, id: string, name: string): LobbyButtonModel
     t("room.remove.button"),
     "secondary",
     () =>
-      ops.confirm(
-        t("room.remove.title", { name }),
-        `${t("room.remove.body", { name })}\n\n${t("room.remove.keepOutNote")}`,
-        t("room.remove.confirm"),
-        () => api.removeParticipant(id, false),
-        { label: t("room.remove.keepOut"), run: () => api.removeParticipant(id, true) },
-      ),
+      ops.confirm(words.title, words.body, words.confirm, () => api.removeParticipant(id, false), {
+        label: words.keepOut,
+        run: () => api.removeParticipant(id, true),
+      }),
     { aria: t("room.remove.aria", { name }) },
   );
 }

@@ -8,7 +8,8 @@
 import type { PauseRoomInput, PauseRoomReadyInput, PauseRoomRowInput } from "../../components/pause/pause.types.js";
 import { t } from "../../i18n/translate.js";
 import type { RoomState } from "../../live/room-state.js";
-import { handOffHost, orderHosts, startReadyCheck } from "../../platform/room.js";
+import { handOffHost, orderHosts, removeParticipant, startReadyCheck } from "../../platform/room.js";
+import { removablePeople, removeConfirmOf, type RemoveConfirm } from "../../view/room-remove-model.js";
 import { mayAskReadyCheck } from "../../view/ready-check-model.js";
 import { isReadyAsker, readyCountWords, readyViewOf } from "../room-lobby/lobby-ready.js";
 import {
@@ -31,7 +32,35 @@ export interface PauseRoomHostState {
 }
 
 /** The Room button and section exist only for the host of a room that offers hand-over. */
-export const pauseRoomAvailable = (room: RoomState): boolean => canArrangeHosts(room) || isReadyAsker(room);
+export const pauseRoomAvailable = (room: RoomState): boolean =>
+  canArrangeHosts(room) || isReadyAsker(room) || removablePeople(room).length > 0;
+
+/** The host's Remove rows (#1598): each person they may remove, a stop `remove-person:<id>` that asks to confirm. */
+function peopleOf(room: RoomState): NonNullable<PauseRoomInput["people"]> | null {
+  const rows = removablePeople(room).map((person): PauseRoomRowInput => ({
+    stop: `remove-person:${person.id}`,
+    title: t("room.remove.aria", { name: person.name }),
+    detail: t(person.roleKey),
+    selected: false,
+    disabled: false,
+    action: { type: "room-host", id: `remove:${person.id}` },
+  }));
+  return rows.length > 0 ? { heading: t("room.people"), rows } : null;
+}
+
+/** What a press on a Remove row asks (the words of the lobby's confirm), or null when that person can no longer be removed. */
+export function pauseRemoveAskOf(
+  room: RoomState,
+  person: string,
+): (RemoveConfirm & { readonly remove: () => void; readonly removeAndBlock: () => void }) | null {
+  const who = removablePeople(room).find((candidate) => candidate.id === person);
+  if (!who) return null;
+  return {
+    ...removeConfirmOf(who.name),
+    remove: () => removeParticipant(person, false),
+    removeAndBlock: () => removeParticipant(person, true),
+  };
+}
 
 /** The Ready check row (#1490): asks the table, or asks again while a check runs; off, with why, when nobody else is seated. */
 function readyOf(room: RoomState, now: number): PauseRoomReadyInput | null {
@@ -55,7 +84,8 @@ function readyOf(room: RoomState, now: number): PauseRoomReadyInput | null {
 export function pauseRoomHostOf(room: RoomState, st: PauseRoomHostState, now: number): PauseRoomInput | null {
   const hosting = canArrangeHosts(room);
   const ready = readyOf(room, now);
-  if (!hosting && !ready) return null;
+  const people = peopleOf(room);
+  if (!hosting && !ready && !people) return null;
   const candidates = hosting ? hostCandidates(room) : [];
   const present = presentOrder(shownCoHostOrder(room, st.coHostsSent, now), candidates);
   const handing = hostSlotOf(room)?.state === "handing-over";
@@ -84,6 +114,7 @@ export function pauseRoomHostOf(room: RoomState, st: PauseRoomHostState, now: nu
     heading: t("pause.room"),
     hosting,
     ready,
+    people,
     coHosts: {
       heading: t("room.host.coHosts.heading"),
       note: candidates.length === 0 ? t("room.host.coHosts.none") : t("room.host.coHosts.note"),
