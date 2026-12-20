@@ -13,6 +13,7 @@ class FakeSocket implements RoomSocket {
   readonly sent: ServerMessage[] = [];
   attachment: Participant | null = null;
   closed = false;
+  constructor(readonly address?: string) {}
   send(text: string) {
     this.sent.push(JSON.parse(text) as ServerMessage);
   }
@@ -46,14 +47,15 @@ async function epic() {
   await room.create(await sha256Hex(TOKEN), clock.now, { code: "K7M2PQ", roomId: "AAAAAAAAAAAA" });
   const send = (s: RoomSocket, m: object) => room.message(s, JSON.stringify({ v: 1, ...m }));
   const join = async (name: string, opts: Record<string, unknown> = {}) => {
-    const s = new FakeSocket();
+    const { address, ...rest } = opts;
+    const s = new FakeSocket(address as string | undefined);
     await send(s, {
       ch: "room",
       kind: "hello",
       caps: ["watch", "chat", "seats", "play", "tables", "succession"],
       name,
       build: BUILD,
-      ...opts,
+      ...rest,
     });
     return s;
   };
@@ -85,7 +87,7 @@ async function epic() {
   });
   const remove = (by: FakeSocket, who: FakeSocket, block: boolean) =>
     send(by, { ch: "room", kind: "participant-remove", participant: who.id, block });
-  return { org, al, bo, send, join, remove };
+  return { org, al, bo, send, join, remove, room };
 }
 
 describe("removing someone in an Epic room", () => {
@@ -108,5 +110,35 @@ describe("removing someone in an Epic room", () => {
     const back = await t.join("Al Again", { tableTokens: [token], deviceKey: AL_DEVICE });
     expect(back.last("closed")).toMatchObject({ reason: "removed" });
     expect(back.attachment).toBeNull();
+  });
+
+  /** Al hosts t1 with no seat (he gave it up) and his connection drops: the table keeps his old id and token. */
+  async function seatlessHostWhoDropped(t: Awaited<ReturnType<typeof epic>>) {
+    const token = t.al.last("table-host-token")!.token;
+    await t.send(t.al, { ch: "room", kind: "seat-release", seat: "s1" });
+    await t.room.close(t.al);
+    return token;
+  }
+
+  it("judges a table token: a dropped seatless table host's laptop is removed with block, and the phone with the token and key is refused", async () => {
+    const t = await epic();
+    const token = await seatlessHostWhoDropped(t);
+    const laptop = await t.join("Laptop", { deviceKey: AL_DEVICE });
+    await t.remove(t.org, laptop, true);
+    expect(t.org.last("blocked")).toMatchObject({ count: 1 });
+    const phone = await t.join("Phone", { tableTokens: [token], deviceKey: AL_DEVICE });
+    expect(phone.last("closed")).toMatchObject({ reason: "removed" });
+    expect(phone.attachment).toBeNull();
+  });
+
+  it("spares a table host whose only match is the address, with a valid table token", async () => {
+    const t = await epic();
+    const token = await seatlessHostWhoDropped(t);
+    const guest = await t.join("Guest", { address: "5.5.5.5" });
+    await t.remove(t.org, guest, true);
+    expect(t.org.last("blocked")).toMatchObject({ count: 1 });
+    const back = await t.join("Hub Again", { tableTokens: [token], address: "5.5.5.5" });
+    expect(back.last("closed")).toBeUndefined();
+    expect(back.attachment).toMatchObject({ role: "host", table: "t1" });
   });
 });

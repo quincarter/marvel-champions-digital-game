@@ -712,6 +712,23 @@ describe("removing someone", () => {
     expect((await t.rejoin("New", { seatKey: String(MAX_BLOCKED_PEOPLE + 1).padStart(43, "k") })).kept).toBe(true);
   });
 
+  it("completes the organizer's reconnect when the read of the blocked row fails", async () => {
+    const t = await table();
+    const ann = await t.join("Ann", { deviceKey: "d".repeat(22) });
+    await t.remove(t.host, ann, true);
+    const woken = new GameRoomLogic(t.storage, t.limits, () => t.clock.now);
+    const get = t.storage.get.bind(t.storage) as (key: string | string[]) => Promise<unknown>;
+    t.storage.get = ((key: string | string[]) =>
+      key === "blocked" ? Promise.reject(new Error("storage down")) : get(key)) as typeof t.storage.get;
+    const host = new FakeSocket();
+    await woken.message(
+      host,
+      JSON.stringify({ v: 1, ch: "room", kind: "hello", caps: ["watch"], name: "Hosty", build: BUILD, token: TOKEN }),
+    );
+    expect(host.last("welcome")).toBeDefined();
+    expect(host.closed).toBe(false);
+  });
+
   it("changes nothing when the write fails: the person stays, nothing is kept", async () => {
     const t = await table();
     const ann = await t.join("Ann", { seatKey: ANN_KEY });

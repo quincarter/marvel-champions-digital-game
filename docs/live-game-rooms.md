@@ -328,11 +328,14 @@ lists it in `welcome`; a client shows the controls only for a room that does).
   refuses a later `hello` that matches any of: the SHA-256 of the `seatKey` (never stored raw), the SHA-256 of the `deviceKey`
   (below), a hash of the server pass's `player` (self-hosted servers that ask for a pass), or a hash of the address as `clientKey`
   counts it. The refusal is the same `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key
-  or claim code is looked at. The host's own tokens (the room's or a table's) are never refused, and the host's own address and
-  device key are never stored. The same person's other connections (same seat key, device key or pass) are removed with them. A
+  or claim code is looked at. Only the room's own token is never refused (and the host's own address and device key are never stored). A table's host token is
+  spared an address-only match, never a key match (seat key, device key or pass). A table host's own keys are not recorded on the
+  table, so removing someone with block does not clear the host of a seatless table whose connection had dropped: that table keeps
+  its old host until host migration's vacancy grace or the organizer reassigns it. The same person's other connections (same seat key, device key or pass) are removed with them. A
   block by address also keeps out new joiners behind the same address, but spares people already seated: an address-only
   match (no seat key, device key or pass of theirs) does not turn away a `hello` whose seat token or seat key opens a seat that
-  person holds now, so a player at the same network keeps their game. The address and pass hashes carry a per-room random salt
+  person holds now, so a player at the same network keeps their game. Two people kept out behind one address stay two entries (one is not folded into the other by the address); the same person
+  is one entry only by a key of theirs. The address and pass hashes carry a per-room random salt
   (the `blockSalt` row, made with the room's first block and kept when the list is cleared), so a stored hash means nothing
   outside this room.
 - **`hello.deviceKey`** (optional, `DEVICE_KEY_PATTERN`: 22 base64url characters): every client sends one, sync identity or not,

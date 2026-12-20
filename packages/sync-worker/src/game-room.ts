@@ -3446,10 +3446,19 @@ export class GameRoomLogic {
           entries,
         };
         // A hello admitted during the awaits above is put out with them: the scan runs again with nothing to wait for
-        // between it and the block taking effect (`dropFromRoom` sets it before its first await).
+        // between it and the block taking effect (`dropFromRoom` sets it before its first await). It also matches any seat
+        // or device key of the entries being written (a second person's key linked to the first), but never the host. An
+        // address-only hello is not matched here (hashing the address awaits); `hello` judges it against the new row
+        // before it is admitted.
+        const keyOfBlock = (other: Participant): boolean =>
+          block!.entries.some(
+            (e) =>
+              (e.ident !== undefined && other.seatIdent === e.ident) ||
+              (e.device !== undefined && other.deviceIdent === e.device),
+          );
         for (const other of this.participants.values()) {
-          if (ids.has(other.id) || this.isOrganizer(other)) continue;
-          if (sameFolks(other)) ids.add(other.id);
+          if (ids.has(other.id) || this.isOrganizer(other) || this.hosting(lobby, other.id) === "room") continue;
+          if (sameFolks(other) || keyOfBlock(other)) ids.add(other.id);
         }
       }
       const closing = await this.dropFromRoom(lobby, ids, block);
