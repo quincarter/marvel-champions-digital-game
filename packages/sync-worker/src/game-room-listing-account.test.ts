@@ -159,7 +159,7 @@ describe("listing a room needs an account (#1598)", () => {
     await lobbySet(h, { settings: { listed: true } });
     expect(h.refusals).toEqual([]);
     await lobbySet(h, { settings: { listed: false } });
-    expect((await storage.get<{ listedBy?: string }>("meta"))?.listedBy).toBeUndefined();
+    expect((await storage.get<{ by?: string }>("listing"))?.by).toBeUndefined();
     // Listing again asks again.
     await lobbySet(h, { settings: { listed: true } });
     await settle();

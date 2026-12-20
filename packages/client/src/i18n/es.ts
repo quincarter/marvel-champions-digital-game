@@ -1524,6 +1524,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.listed.needsAccountTitle": "Listar requiere una cuenta",
   "room.listed.needsAccount":
     "Listar una sala en En vivo requiere una cuenta, para que cada jugador pueda ocultar a un anfitrión que no quiera ver. Inicia sesión en la página de Cuenta y vuelve a activarlo.",
+  "room.listed.needsAccountNoPage":
+    "Listar una sala en En vivo requiere una cuenta, y esta versión no tiene cuentas, así que no puede listar salas en el servidor oficial.",
   "room.listed.openAccount": "Abrir Cuenta",
   "room.listed.passFailed":
     "No se pudo comprobar tu cuenta para listar esta sala. Revisa tu conexión e inténtalo de nuevo.",

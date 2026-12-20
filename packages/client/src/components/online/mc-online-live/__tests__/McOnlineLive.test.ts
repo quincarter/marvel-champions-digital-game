@@ -241,6 +241,7 @@ describe("mc-online-live", () => {
       expect(el.shadowRoot!.querySelector(".menu")).toBeNull();
       const more = () => chips(el).find((c) => (c as unknown as { stop: string }).stop === "live:XYZ789:join:menu")!;
       expect(more().getAttribute("aria-label")).toBe("More");
+      expect(more().getAttribute("aria-expanded")).toBe("false");
       const heard = heardOf(el);
       more().click();
       await el.updateComplete;
@@ -250,6 +251,7 @@ describe("mc-online-live", () => {
       el.model = model({ rows: [{ ...rows[0]!, open: true }, rows[1]!] });
       await el.updateComplete;
       expect(el.shadowRoot!.querySelectorAll(".menu")).toHaveLength(1);
+      expect(more().getAttribute("aria-expanded")).toBe("true");
       expect(stops(el)).toContain("live:XYZ789:join:menu:report");
       heard.mockClear();
       chips(el)[stops(el).indexOf("live:XYZ789:join:menu:report")]!.click();

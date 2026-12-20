@@ -192,6 +192,15 @@ export interface AcceptedListPass {
 /** The storage row of the listing pass ids a room accepted (id to expiry). */
 const LIST_PASSES_KEY = "listPasses";
 
+/** The storage row of who listed the room in Live now; kept apart from `meta` so a lobby save never rewrites meta. */
+const LISTING_KEY = "listing";
+
+/** The listing row: the account that listed the room and the root slot's host generation then. Empty means unlisted. */
+interface ListingRow {
+  by?: string;
+  gen?: number;
+}
+
 export interface GameRoomLimits {
   readonly maxParticipants: number;
   readonly maxMessageBytes: number;
@@ -317,7 +326,10 @@ interface RoomMeta {
    * password is set, changed or removed, so every ticket given before stops opening the room at once.
    */
   ticketKey?: string;
-  /** The account that listed the room in Live now (a `list-pass` room, #1598): the listing's `hostId`. */
+  /**
+   * Legacy: the listing now lives in its own `listing` row (so a lobby save never rewrites meta). A room woken with
+   * these still in its meta reads them as the listing until its first save writes the row.
+   */
   listedBy?: string;
   /** The root slot's host generation when the room was listed: a hand-over since means another host, who lists anew. */
   listedGen?: number;
@@ -1090,6 +1102,8 @@ export class GameRoomLogic {
    * `hostId`, which is accepted. Rooms listed before passes were asked for keep listing without a `hostId` until toggled.
    */
   private listPasses: Record<string, number> | undefined;
+  /** Who listed the room (the `listing` row, or a legacy meta's fields); undefined until loaded. */
+  private listing: ListingRow | undefined;
   /** A removal was sent since the entry was last published (or the room is known not to be listed). */
   private absentSent = false;
   private flushing = false;
@@ -1139,7 +1153,7 @@ export class GameRoomLogic {
             },
           }
         : {}),
-      ...(meta.listedBy ? { hostId: meta.listedBy } : {}),
+      ...(this.listing?.by ? { hostId: this.listing.by } : {}),
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
       ...(meta.name ? { name: meta.name } : {}),
       ...(meta.password ? { locked: true as const } : {}),
@@ -1163,6 +1177,7 @@ export class GameRoomLogic {
       const lobby = await this.loadLobby();
       // The plan's difficulty is in the entry (#1598); a woken room has not read it yet.
       await this.loadPlan();
+      await this.loadListing();
       const entry = lobby ? this.listingEntry(meta, lobby) : null;
       try {
         if (entry) {
@@ -2828,29 +2843,27 @@ export class GameRoomLogic {
     const staged = this.listingStage;
     this.listingStage = undefined;
     const meta = await this.loadMeta();
-    let nextMeta: RoomMeta | undefined;
+    let nextListing: ListingRow | undefined;
     let passes: Record<string, number> | undefined;
     let hostMoved = false;
     if (meta) {
+      const current = await this.loadListing();
       if (staged) {
         const now = this.clock();
         passes = { ...(await this.loadListPasses()), [staged.passId]: staged.passExpiresAt };
         for (const [id, until] of Object.entries(passes)) {
           if (until + SERVER_PASS_CLOCK_SLACK_MS <= now) delete passes[id];
         }
-        nextMeta = { ...meta, listedBy: staged.by, listedGen: this.rootGen() };
-      } else if (meta.listedBy !== undefined) {
-        hostMoved = lobby.settings.listed === true && (meta.listedGen ?? 0) !== this.rootGen();
+        nextListing = { by: staged.by, gen: this.rootGen() };
+      } else if (current.by !== undefined) {
+        hostMoved = lobby.settings.listed === true && (current.gen ?? 0) !== this.rootGen();
         if (hostMoved) lobby.settings = { ...lobby.settings, listed: false };
-        if (lobby.settings.listed !== true) {
-          const { listedBy: _by, listedGen: _gen, ...rest } = meta;
-          nextMeta = rest;
-        }
+        if (lobby.settings.listed !== true) nextListing = {};
       }
     }
     try {
       const rows = {
-        ...(nextMeta ? { meta: nextMeta } : {}),
+        ...(nextListing ? { [LISTING_KEY]: nextListing } : {}),
         ...(passes ? { [LIST_PASSES_KEY]: passes } : {}),
         ...also,
       };
@@ -2875,18 +2888,7 @@ export class GameRoomLogic {
       for (const [id, list] of before.requests) this.requests.set(id, list);
       return false;
     }
-    // Merge into the meta as it is now, so a meta write that landed during the put (a game's end) isn't lost here.
-    if (nextMeta) {
-      const { listedBy: _by, listedGen: _gen, ...current } = this.meta ?? nextMeta;
-      this.meta =
-        nextMeta.listedBy === undefined
-          ? current
-          : {
-              ...current,
-              listedBy: nextMeta.listedBy,
-              ...(nextMeta.listedGen === undefined ? {} : { listedGen: nextMeta.listedGen }),
-            };
-    }
+    if (nextListing) this.listing = nextListing;
     if (passes) this.listPasses = passes;
     if (hostMoved) {
       // The directory entry is owed a removal, and the lobby (listed off) goes to everyone like any other lobby change.
@@ -2895,6 +2897,22 @@ export class GameRoomLogic {
       this.scheduleListing();
     }
     return true;
+  }
+
+  private async loadListing(): Promise<ListingRow> {
+    if (this.listing === undefined) {
+      const stored = await this.storage.get<ListingRow>(LISTING_KEY);
+      if (stored) this.listing = stored;
+      else {
+        // A room listed before the row existed carries its listing in the meta.
+        const meta = await this.loadMeta();
+        this.listing = {
+          ...(meta?.listedBy === undefined ? {} : { by: meta.listedBy }),
+          ...(meta?.listedGen === undefined ? {} : { gen: meta.listedGen }),
+        };
+      }
+    }
+    return this.listing;
   }
 
   private async loadListPasses(): Promise<Record<string, number>> {

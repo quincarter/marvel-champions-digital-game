@@ -201,6 +201,8 @@ export class McOnlineLive extends LitElement {
                                 .stop=${`${row.key}:menu`}
                                 .label=${"⋯"}
                                 aria-label=${m.moreLabel ?? "More"}
+                                aria-haspopup="menu"
+                                aria-expanded=${row.open === true ? "true" : "false"}
                                 .action=${{ type: "live-menu-toggle", row: row.key } satisfies OnlineEventDetail}
                                 ?selected=${row.open === true}
                               ></mc-chip>`

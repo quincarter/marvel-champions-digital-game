@@ -112,7 +112,7 @@ async function setup() {
     await vi.advanceTimersByTimeAsync(LIVE_PUBLISH_MIN_MS);
     await vi.advanceTimersByTimeAsync(0);
   };
-  const meta = () => storage.get<{ listedBy?: string; listedGen?: number }>("meta");
+  const meta = () => storage.get<{ by?: string; gen?: number }>("listing");
   const lobby = () => storage.get<{ settings: { listed?: boolean } }>("lobby");
   return { room, storage, clock, entries, removed, h, ann, send, join, claim, settle, meta, lobby };
 }
@@ -124,7 +124,7 @@ describe("a listing's host and a host change", () => {
   it("is saved with the lobby, in one write", async () => {
     const t = await setup();
     expect((await t.lobby())!.settings.listed).toBe(true);
-    expect((await t.meta())!.listedBy).toMatch(/^[A-Za-z0-9_-]{20}$/);
+    expect((await t.meta())!.by).toMatch(/^[A-Za-z0-9_-]{20}$/);
   });
 
   it("a planned hand-over drops the old host's listing, and the new host lists again with their own pass", async () => {
@@ -135,7 +135,7 @@ describe("a listing's host and a host change", () => {
     await t.claim(t.ann);
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect((await t.lobby())!.settings.listed).toBe(false);
-    expect(await t.meta()).not.toHaveProperty("listedBy");
+    expect(await t.meta()).not.toHaveProperty("by");
     // Everyone is told, and the directory is owed a removal.
     expect(t.h.of("lobby").at(-1)).toMatchObject({ settings: { listed: false } });
     await t.settle();
@@ -165,9 +165,64 @@ describe("a listing's host and a host change", () => {
     await t.claim(t.ann);
     expect(t.ann.of("host-token")).toHaveLength(1);
     expect((await t.lobby())!.settings.listed).toBe(false);
-    expect(await t.meta()).not.toHaveProperty("listedBy");
+    expect(await t.meta()).not.toHaveProperty("by");
     await t.settle();
     expect(t.removed).toEqual(["K7M2PQ"]);
+  });
+});
+
+describe("a lobby save does not rewrite the meta row", () => {
+  it("keeps a meta write that lands while it waits, and the listing's host across a wake", async () => {
+    const t = await setup();
+    await t.send(t.h, { ch: "room", kind: "lobby-set", settings: { listed: false } });
+    const limits = {
+      maxParticipants: 25,
+      maxMessageBytes: 64 * 1024,
+      maxLogBytes: 8 * 1024 * 1024,
+      hostMigration: true,
+      verifyListPass: listPassVerifier(env),
+    };
+    const woken = new GameRoomLogic(t.storage, limits, () => t.clock.now);
+    woken.restore(t.h);
+    // The woken room's read of its accepted pass ids is held back while a host message stamps the meta.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const get = t.storage.get.bind(t.storage) as (key: string) => Promise<unknown>;
+    (t.storage as unknown as { get: (key: string) => Promise<unknown> }).get = async (key) => {
+      if (key === "listPasses") await gate;
+      return get(key);
+    };
+    const saving = woken.message(
+      t.h,
+      JSON.stringify({
+        v: 1,
+        ch: "room",
+        kind: "lobby-set",
+        settings: { listed: true },
+        listPass: await passFor({ fill: 3 }),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    t.clock.now += 2 * 60 * 60 * 1000;
+    await woken.message(
+      t.h,
+      JSON.stringify({
+        v: 1,
+        ch: "game",
+        kind: "commands",
+        table: "t1",
+        from: 1,
+        commands: [{ n: 1 }],
+        checksums: { "2": "s2" },
+      }),
+    );
+    release();
+    await saving;
+    const stored = await get("meta");
+    expect((stored as { lastHostAt?: number }).lastHostAt).toBe(t.clock.now);
+    expect((await get("listing")) as { by?: string }).toMatchObject({
+      by: expect.stringMatching(/^[A-Za-z0-9_-]{20}$/),
+    });
   });
 });
 

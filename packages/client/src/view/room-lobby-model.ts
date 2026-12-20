@@ -5,6 +5,7 @@
  */
 import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
+import { accountsOffered } from "../sync/account/accounts-offered.js";
 import { aspectName } from "./aspect-stamp.js";
 import { deckNameIn, localHeroName } from "./deck-names.js";
 import { en } from "../i18n/en.js";
@@ -158,8 +159,14 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
 };
 
 /** What to say about the room's last refusal, in plain language. */
-export function refusalWords(refusal: RoomRefusal | null, state: RoomState): Words | null {
+export function refusalWords(
+  refusal: RoomRefusal | null,
+  state: RoomState,
+  accounts: boolean = accountsOffered(),
+): Words | null {
   if (!refusal) return null;
+  // A build without accounts has no Account page to send the host to.
+  if (refusal.reason === "list-needs-account" && !accounts) return { key: "room.listed.needsAccountNoPage" };
   const seat = refusal.seat ? state.seats.find((s) => s.id === refusal.seat) : undefined;
   if (
     refusal.reason === "not-allowed" &&

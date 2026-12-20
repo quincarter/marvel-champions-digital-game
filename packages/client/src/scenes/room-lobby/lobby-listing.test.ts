@@ -96,7 +96,7 @@ describe("listing a room that asks for an account (#1598)", () => {
     const { f, say, askAccount } = flow();
     await listRoomOn(f, { storage: storageWith({}), service: "https://sync.example", fetch: vi.fn(), accounts: false });
     expect(askAccount).not.toHaveBeenCalled();
-    expect(say).toHaveBeenCalledWith(expect.stringMatching(/needs an account/));
+    expect(say).toHaveBeenCalledWith(expect.stringMatching(/no accounts/));
   });
 
   it("says it could not check the account, and sends nothing, when the pass fetch fails", async () => {
@@ -201,7 +201,13 @@ describe("the host's Live now switch", () => {
 
   it("words a list-needs-account refusal as the account line", () => {
     const { ctx } = modelCtx(true);
-    const words = refusalWords({ reason: "list-needs-account", seq: 1 } as never, ctx.st.room);
+    const words = refusalWords({ reason: "list-needs-account", seq: 1 } as never, ctx.st.room, true);
     expect(words).toMatchObject({ key: "room.listed.needsAccount" });
+  });
+
+  it("words it without the Account page in a build without accounts", () => {
+    const { ctx } = modelCtx(true);
+    const words = refusalWords({ reason: "list-needs-account", seq: 1 } as never, ctx.st.room, false);
+    expect(words).toMatchObject({ key: "room.listed.needsAccountNoPage" });
   });
 });

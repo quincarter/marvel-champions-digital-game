@@ -53,7 +53,7 @@ export function setListed(ctx: Pick<ModelCtx, "st" | "api" | "ops">, on: boolean
 /** The host has no account (or the room refused for want of one): the line, with the way to Account where this build has one. */
 export function listNeedsAccount(flow: ListingFlow, accounts: boolean): void {
   if (accounts) flow.askAccount();
-  else flow.say(t("room.listed.needsAccount"));
+  else flow.say(t("room.listed.needsAccountNoPage"));
   flow.redraw();
 }
 

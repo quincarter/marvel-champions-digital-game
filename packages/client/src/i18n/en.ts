@@ -1498,6 +1498,8 @@ export const en = {
   "room.listed.needsAccountTitle": "Listing needs an account",
   "room.listed.needsAccount":
     "Listing a room in Live now needs an account, so a player can hide a host they do not want to see. Sign in on the Account page, then turn this on again.",
+  "room.listed.needsAccountNoPage":
+    "Listing a room in Live now needs an account, and this build has no accounts, so it cannot list rooms on the official server.",
   "room.listed.openAccount": "Open Account",
   "room.listed.passFailed": "Could not check your account to list this room. Check your connection and try again.",
   "room.listed.serverOff": "This server does not list rooms.",
