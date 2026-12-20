@@ -2201,8 +2201,10 @@ export function villainLeavingSnapshot(ctx: Ctx, id: InstanceId): VillainLeaving
  *
  * When an interrupt heard it leaving, its own `cardLeavesPlay` waited on the stack with its attachments'
  * (`LeaveRequest villain`, `waitsForHostStep`; issue #1312): the move is recorded on that frame instead, whose apply
- * step is running it, and its responses follow from there, so it is announced once. The competitive path, whose leader's
- * defeat ends the game (`removeDefeatedVillain`), still records it for the responses only.
+ * step is running it, and its responses follow from there, so it is announced once. Those responses read the villain as
+ * it was when its window opened (the frame's event), as an attachment's `withHost` leaving does, not as it moves. The
+ * competitive path (`removeDefeatedVillain`) still records it for the responses only, with no interrupt window: its
+ * leader's defeat usually ends the game, though a team game may go on (`closeCompetitiveIfDue`).
  */
 export function recordVillainLeftPlay(
   ctx: Ctx,

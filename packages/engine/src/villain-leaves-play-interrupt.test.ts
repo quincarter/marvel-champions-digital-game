@@ -72,8 +72,14 @@ const GADGET_INTERRUPT = stubAbility("gadget.interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "cardLeavesPlay", selfIs: "target" } },
   effects: [mark("gadgetInterrupt", one), mark("gadgetSeesVillains", villainsInPlay)],
 });
+/** "Interrupt: When [this upgrade] leaves play, …" (optional, so a forced interrupt in its window resolves first). */
+const OPTIONAL_GADGET_INTERRUPT = stubAbility("gadget.optional-interrupt", {
+  trigger: { kind: "interrupt", forced: false, on: { on: "cardLeavesPlay", selfIs: "target" } },
+  effects: [mark("gadgetInterrupt", one)],
+});
 const GADGET = stubUpgrade({ id: "gadget", cost: 0 });
 const LISTENING_GADGET = stubUpgrade({ id: "gadget", cost: 0, abilities: [GADGET_INTERRUPT.ref] });
+const OPTIONAL_GADGET = stubUpgrade({ id: "gadget", cost: 0, abilities: [OPTIONAL_GADGET_INTERRUPT.ref] });
 
 const event = (id: string, effects: readonly EffectSpec[]) => {
   const ability = stubAbility(`${id}.action`, { trigger: { kind: "action" }, effects });
@@ -84,7 +90,10 @@ const REMOVE = event("remove-villain", [{ kind: "removeVillain", villain: { kind
 const SLAY = event("slay-villain", [
   { kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "const", value: 5 } },
 ]);
-const PLAYED = [SET_ASIDE, REMOVE, SLAY];
+const REMOVE_ALL = event("remove-all-villains", [
+  { kind: "removeVillain", villain: { kind: "each", query: { categories: ["villain"] } } },
+]);
+const PLAYED = [SET_ASIDE, REMOVE, SLAY, REMOVE_ALL];
 
 const V1 = stubVillain({ id: "v1", stages: [{ hp: flat(5), atk: 0, sch: 0 }] });
 const V2 = stubVillain({ id: "v2", stages: [{ hp: flat(5), atk: 0, sch: 0 }] });
@@ -234,6 +243,46 @@ describe("#1312 a villain leaving play has an interrupt window, shared with its 
     expectReplays(session, t.deps);
   });
 
+  it("two villains removed by one effect: one window for both, each announced once, the removal run once", () => {
+    const t = table([VILLAIN_INTERRUPT, VILLAIN_RESPONSE]);
+    const { state, events, session } = playFree(t.state, t.deps, REMOVE_ALL.card.id);
+    const v2 = state.villains.find((v) => v.cardId === V2.id)!.instanceId;
+    // Both interrupts see both villains in play (2 + 2); the responses see none left.
+    expect(marks(state, t)).toMatchObject({ villainInterrupt: 2, interruptSeesVillains: 4, villainResponse: 2 });
+    expect(marks(state, t)["responseSeesVillains"]).toBeUndefined();
+    expect(leaveWindows(events, "interrupt")).toHaveLength(1);
+    expect(leaveWindows(events, "response")).toHaveLength(1);
+    for (const id of [t.v1, v2]) {
+      expect(leavingsOf(events, id)).toEqual(["initiated:removedFromGame", "resolved:removedFromGame"]);
+      expect(events.filter((e) => e.type === "villainRemoved" && e.instanceId === id)).toHaveLength(1);
+      expect(state.villains.find((v) => v.instanceId === id)?.defeated).toBe(true);
+    }
+    expect(state.stack).toEqual([]);
+    expectReplays(session, t.deps);
+  });
+
+  it("a villain heard only through its attachment, the other through itself: the step still runs once for both", () => {
+    // V1's gadget is heard (its frame is the window's first and carries the removal); V2's own leaving is heard.
+    const V2_INTERRUPT = stubAbility("tracker.v2-interrupt", {
+      trigger: { kind: "interrupt", forced: true, on: { on: "cardLeavesPlay", targetIs: { name: "v2" } } },
+      effects: [mark("v2Interrupt", one), mark("interruptSeesVillains", villainsInPlay)],
+    });
+    const t = table([V2_INTERRUPT, ANY_RESPONSE], LISTENING_GADGET, [GADGET_INTERRUPT]);
+    const { state, events, session } = playFree(t.state, t.deps, REMOVE_ALL.card.id);
+    const v2 = state.villains.find((v) => v.cardId === V2.id)!.instanceId;
+    expect(marks(state, t)).toMatchObject({ gadgetInterrupt: 1, gadgetSeesVillains: 2, v2Interrupt: 1 });
+    expect(marks(state, t)["interruptSeesVillains"]).toBe(2);
+    expect(leaveWindows(events, "interrupt")).toHaveLength(1);
+    expect(leavingsOf(events, v2)).toEqual(["initiated:removedFromGame", "resolved:removedFromGame"]);
+    // V1's own leaving is not heard by an interrupt, but is still announced once for the any-card response.
+    expect(leavingsOf(events, t.v1)).toEqual(["initiated:removedFromGame", "resolved:removedFromGame"]);
+    expect(marks(state, t)["anyResponse"]).toBe(3);
+    expect(events.filter((e) => e.type === "villainRemoved")).toHaveLength(2);
+    expect(mustPlayer(state, P1).discard).toContain(t.gadget);
+    expect(state.stack).toEqual([]);
+    expectReplays(session, t.deps);
+  });
+
   it("with only a response listening, the villain opens no interrupt window and is announced once after it goes", () => {
     const t = table([VILLAIN_RESPONSE]);
     const { state, events, session } = playFree(t.state, t.deps, REMOVE.card.id);
@@ -268,6 +317,18 @@ describe("#1312 a villain's leaving cancelled by an interrupt", () => {
     });
   }
 
+  it("the villain stays, so its attachment's optional interrupt in the same window is no longer offered", () => {
+    const t = table([KEEP_VILLAIN], OPTIONAL_GADGET, [OPTIONAL_GADGET_INTERRUPT]);
+    const { state, events, session } = playFree(t.state, t.deps, REMOVE.card.id);
+    expect(marks(state, t)["kept"]).toBe(1);
+    expect(marks(state, t)["gadgetInterrupt"]).toBeUndefined();
+    expect(mustInstance(state, t.gadget).attachedTo).toBe(t.v1);
+    expect(mustPlayer(state, P1).discard).not.toContain(t.gadget);
+    expect(events.some((e) => e.type === "villainRemoved")).toBe(false);
+    expect(state.stack).toEqual([]);
+    expectReplays(session, t.deps);
+  });
+
   it("a defeated villain: the defeat stands, but it and its attachment stay in play, defeated and waiting", () => {
     const t = table([KEEP_VILLAIN, ANY_RESPONSE]);
     const { state, events, session } = playFree(t.state, t.deps, SLAY.card.id);
@@ -276,6 +337,8 @@ describe("#1312 a villain's leaving cancelled by an interrupt", () => {
     expect(events.some((e) => e.type === "characterDefeated" && e.instanceId === t.v1)).toBe(true);
     expect(state.villains.find((v) => v.instanceId === t.v1)?.leavesAfterWhenDefeated).toBe(true);
     expect(state.removedFromGame).not.toContain(t.v1);
+    // The rest of the defeat happened: the active counter left it (Quin's call A, 2026-12-20).
+    expect(state.activeVillainId).not.toBe(t.v1);
     expect(mustInstance(state, t.v1).attachments).toEqual([t.gadget]);
     expect(leavingsOf(events, t.v1)).toEqual(["initiated:removedFromGame", "cancelled:removedFromGame"]);
     expect(state.stack).toEqual([]);
