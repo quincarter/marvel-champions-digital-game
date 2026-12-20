@@ -210,7 +210,7 @@ export class McOnlineLive extends LitElement {
                                 .stop=${`${row.key}:menu`}
                                 .label=${"⋯"}
                                 aria-label=${m.moreLabel ?? "More"}
-                                .action=${`${row.key}:menu`}
+                                .action=${{ type: "live-menu-toggle", row: row.key } as const}
                                 ?selected=${this.menuKey === row.key}
                                 @mc-pressed=${(event: Event) => {
                                   event.stopPropagation();

@@ -98,7 +98,8 @@ describe("Live now search, filters and row menus (#1598)", () => {
 
   it("keeps hidden rooms and hosts out, and shows them dimmed with Show again when asked", () => {
     const hidden = {
-      rooms: new Set([":ABC234"]),
+      rooms: new Set(["official:ABC234"]),
+      serverHost: "",
       hosts: new Map([["k".repeat(20), { hostId: "k".repeat(20), name: "K", at: 1 }]]),
     };
     const live = [entry(), entry({ code: "KKK234", hostId: "k".repeat(20) }), entry({ code: "SEE234" })];
@@ -109,6 +110,21 @@ describe("Live now search, filters and row menus (#1598)", () => {
     expect(shown.live.rows[0]!.menu?.map((i) => i.id)).toEqual(["show-room"]);
     expect(shown.live.rows[1]!.menu?.map((i) => i.id)).toEqual(["show-room", "show-host"]);
     expect(shown.live.rows[2]!.hidden).toBeUndefined();
+  });
+
+  it("has no Report on a self-hosted server's rooms, and keeps the hide key by its real server", () => {
+    const hidden = { rooms: new Set<string>(), hosts: new Map(), serverHost: "rooms.example.com" };
+    const rows = buildOnlineModel(
+      input({ live: [entry({ server: "custom" }), entry({ code: "OFF234", server: "official" })], hidden }),
+    ).live.rows;
+    const [custom, official] = rows;
+    expect(custom!.menu?.map((i) => i.id)).toEqual(["hide-room"]);
+    expect(custom!.menu?.[0]?.action).toMatchObject({ place: "rooms.example.com:ABC234" });
+    expect(official!.menu?.map((i) => i.id)).toEqual(["hide-room", "report"]);
+    expect(official!.menu?.[0]?.action).toMatchObject({ place: "official:OFF234" });
+    // A row naming no server is on the one in use: self-hosted here.
+    const [unnamed] = buildOnlineModel(input({ live: [entry()], hidden })).live.rows;
+    expect(unnamed!.menu?.map((i) => i.id)).toEqual(["hide-room"]);
   });
 
   it("has no filters while the server wants its password", () => {

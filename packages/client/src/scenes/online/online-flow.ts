@@ -11,7 +11,14 @@ import { onOwnNetwork, cutOffFrom } from "../../live/own-network.js";
 import { followLanHost, startLanHost } from "../../platform/lan.js";
 import { canHostLan } from "../../platform/lan-support.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
-import { hideLiveHost, hideLiveRoom, liveHidden, showLiveHost, showLiveRoom } from "../../platform/live-hidden.js";
+import {
+  hideLiveHost,
+  hideLiveRoom,
+  onSelfHostedServer,
+  showLiveHost,
+  showLiveRoom,
+} from "../../platform/live-hidden.js";
+import { currentLiveHidden, liveServerHost } from "./online-hidden.js";
 import { openExternal } from "../../platform/platform.js";
 import { DEFAULT_LIVE_FILTERS } from "../../view/live-filters.js";
 import { roomReportUrl } from "../../view/room-report.js";
@@ -178,15 +185,18 @@ export class OnlineFlow {
         break;
       case "live-menu": {
         const entry = store.live.find((e) => e.code === detail.target && e.server === detail.server);
+        const serverHost = liveServerHost();
         if (detail.action === "report") {
-          if (entry) openExternal(roomReportUrl(entry));
+          // A self-hosted server's rooms are not reported to the game's issues: its own host looks after them.
+          if (entry && !onSelfHostedServer(entry.server, serverHost)) openExternal(roomReportUrl(entry));
           return;
         }
-        if (detail.action === "hide-room") hideLiveRoom({ code: detail.target, server: detail.server });
+        if (detail.action === "hide-room")
+          hideLiveRoom({ code: detail.target, server: detail.server }, undefined, Date.now(), serverHost);
         else if (detail.action === "show-room") showLiveRoom(detail.place);
         else if (detail.action === "hide-host" && entry) hideLiveHost(entry);
         else if (detail.action === "show-host" && detail.hostId) showLiveHost(detail.hostId);
-        store.liveHidden = liveHidden();
+        store.liveHidden = currentLiveHidden(store.live);
         break;
       }
     }

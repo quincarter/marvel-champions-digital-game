@@ -1494,7 +1494,7 @@ export const en = {
   "room.listed.headerOn": "Shown in Live now",
   "room.listed.title": "List this room in Live now",
   "room.listed.detail":
-    "Anyone can see the room's name, mode, scenario and seats, and join to watch or ask for a seat. The code stays the way in, and anyone who saw it can still use it after you unlist.",
+    "Anyone can see the room's name, mode, scenario, language, difficulty, game version and seats, and join to watch or ask for a seat. Listing on the official server needs an account. The code stays the way in, and anyone who saw it can still use it after you unlist.",
   "room.listed.needsAccountTitle": "Listing needs an account",
   "room.listed.needsAccount":
     "Listing a room in Live now needs an account, so a player can hide a host they do not want to see. Sign in on the Account page, then turn this on again.",

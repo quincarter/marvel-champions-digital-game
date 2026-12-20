@@ -37,7 +37,13 @@ import {
   liveLanguagesOf,
   type LiveFilters,
 } from "../../view/live-filters.js";
-import { hiddenRoomPlace, isLiveHidden, NOTHING_HIDDEN, type LiveHidden } from "../../platform/live-hidden.js";
+import {
+  hiddenRoomPlace,
+  isLiveHidden,
+  NOTHING_HIDDEN,
+  onSelfHostedServer,
+  type LiveHidden,
+} from "../../platform/live-hidden.js";
 import type {
   OnlineLiveChipGroup,
   OnlineLiveFiltersModel,
@@ -79,8 +85,9 @@ export interface OnlineModelInput {
 }
 
 /** A public row's menu (#1598): hide or show the room, hide or show its host's rooms, report it. */
-function liveMenuOf(row: LiveRow, key: string): OnlineLiveMenuItem[] {
-  const place = hiddenRoomPlace({ code: row.target, server: row.server });
+/** Report is for the official service's rooms: a self-hosted server's rooms are its own host's to look after. */
+function liveMenuOf(row: LiveRow, key: string, serverHost: string): OnlineLiveMenuItem[] {
+  const place = hiddenRoomPlace({ code: row.target, server: row.server }, serverHost);
   const base = { type: "live-menu" as const, target: row.target, place, ...(row.server ? { server: row.server } : {}) };
   const item = (id: OnlineLiveMenuItem["id"], label: string): OnlineLiveMenuItem => ({
     id,
@@ -97,7 +104,7 @@ function liveMenuOf(row: LiveRow, key: string): OnlineLiveMenuItem[] {
   return [
     item("hide-room", t("online.liveMenu.hide")),
     ...(row.hostId ? [item("hide-host", t("online.liveMenu.hideHost", { host: row.host ?? "" }))] : []),
-    item("report", t("online.liveMenu.report")),
+    ...(onSelfHostedServer(row.server, serverHost) ? [] : [item("report", t("online.liveMenu.report"))]),
   ];
 }
 
@@ -119,7 +126,7 @@ function liveTagsOf(row: LiveRow): string[] {
 const languageName = (lang: string): string =>
   (CARD_LANGUAGE_NAMES as Readonly<Record<string, string>>)[lang] ?? lang.toUpperCase();
 
-function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
+function liveRowModel(row: LiveRow, busy: boolean, serverHost: string): OnlineLiveRowModel {
   const isLive = row.kind === "live";
   const key = liveRowKey(row);
   return {
@@ -141,7 +148,7 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
     target: row.target,
     server: row.server && { id: row.server, label: liveServerWord(row.server) },
     disabled: busy,
-    ...(isLive ? { menu: liveMenuOf(row, key), ...(row.hidden ? { hidden: true } : {}) } : {}),
+    ...(isLive ? { menu: liveMenuOf(row, key, serverHost), ...(row.hidden ? { hidden: true } : {}) } : {}),
   };
 }
 
@@ -288,7 +295,7 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     ? publicRooms.length - shown.length
     : publicRooms.length - hiddenCount - shown.length;
   const rows = liveRowsOf(recent.filter(notTheSeat), shown, (entry) => isLiveHidden(entry, hidden)).map((row) =>
-    liveRowModel(row, busy),
+    liveRowModel(row, busy, hidden.serverHost),
   );
   // With nothing listed, Live now says it in its own place.
   const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;

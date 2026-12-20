@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../../../scenes/keys.js";
-import { ONLINE_ORDER, onlineFocusHandlers, onlineStopsOf, type OnlineFocusHooks } from "./online-route-focus.js";
+import {
+  focusAfterHide,
+  ONLINE_ORDER,
+  onlineFocusHandlers,
+  onlineStopsOf,
+  type OnlineFocusHooks,
+} from "./online-route-focus.js";
 
 function setup(running: string[] = []) {
   const scroller = { scrollBy: vi.fn() };
@@ -72,5 +78,35 @@ describe("onlineStopsOf", () => {
       "live-both",
       "live:x",
     ]);
+  });
+});
+
+describe("focus after Hide (#1598)", () => {
+  const before = ["live-search", "live:AAA:join", "live:BBB:join", "live:CCC:join:official"];
+  it("goes to the next row that is still listed", () => {
+    expect(
+      focusAfterHide("live:AAA:join:menu:hide-room", before, [
+        "live-search",
+        "live:BBB:join",
+        "live:CCC:join:official",
+      ]),
+    ).toBe("live:BBB:join");
+    expect(focusAfterHide("live:BBB:join:menu:hide-host", before, ["live-search", "live:CCC:join:official"])).toBe(
+      "live:CCC:join:official",
+    );
+  });
+  it("skips a following row the hide took away too (a host's rooms)", () => {
+    expect(focusAfterHide("live:AAA:join:menu:hide-host", before, ["live-search", "live:CCC:join:official"])).toBe(
+      "live:CCC:join:official",
+    );
+  });
+  it("goes to the search box when no row after it is left", () => {
+    expect(focusAfterHide("live:CCC:join:official:menu:hide-room", before, ["live-search", "live:AAA:join"])).toBe(
+      "live-search",
+    );
+    expect(focusAfterHide(null, before, ["live-search"])).toBe("live-search");
+  });
+  it("stays on the row when it is still there (shown dimmed)", () => {
+    expect(focusAfterHide("live:AAA:join:menu:hide-room", before, before)).toBe("live:AAA:join");
   });
 });

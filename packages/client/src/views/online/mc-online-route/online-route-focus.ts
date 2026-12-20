@@ -59,6 +59,23 @@ export function onlineStopsOf(page: ParentNode): OnlineStops {
   return { stops, order: [...ONLINE_ORDER, ...lan, "live-both", ...filters, ...rows] };
 }
 
+const isRowStop = (id: string): boolean => id.startsWith("live:") && !id.includes(":menu");
+
+/**
+ * Where focus goes once a row's Hide takes its menu away (#1598): `focused` is the menu item that was pressed
+ * (`<row stop>:menu:hide-room`). The row's own stop if it is still there (shown dimmed), else the next row that is still
+ * listed, else the search box.
+ */
+export function focusAfterHide(focused: string | null, before: readonly string[], after: readonly string[]): string {
+  const at = focused?.indexOf(":menu") ?? -1;
+  const row = focused !== null && at > 0 ? focused.slice(0, at) : null;
+  if (row !== null && after.includes(row)) return row;
+  const rows = before.filter(isRowStop);
+  const left = new Set(after.filter(isRowStop));
+  const next = row === null ? undefined : rows.slice(rows.indexOf(row) + 1).find((id) => left.has(id));
+  return next ?? "live-search";
+}
+
 export interface OnlineFocusHooks {
   readonly host: ScreenHost;
   /** Back, as the Back button does (it cancels an opening room first). */

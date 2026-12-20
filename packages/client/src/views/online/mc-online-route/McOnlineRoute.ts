@@ -11,7 +11,7 @@ import { allowLan, watchLanRooms } from "../../../platform/lan.js";
 import { canFindLan } from "../../../platform/lan-support.js";
 import { watchListedRooms } from "../../../platform/live-servers.js";
 import type { LiveRoomsPoll } from "../../../platform/live-rooms.js";
-import { liveHidden } from "../../../platform/live-hidden.js";
+import { currentLiveHidden } from "../../../scenes/online/online-hidden.js";
 import { thisRoomBuild } from "../../../platform/room-build.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -29,7 +29,7 @@ import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { OnlineStore } from "../../../shared/stores/online.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
-import { onlineFocusHandlers, onlineStopsOf, type OnlineStops } from "./online-route-focus.js";
+import { focusAfterHide, onlineFocusHandlers, onlineStopsOf, type OnlineStops } from "./online-route-focus.js";
 
 /**
  * # Play online route
@@ -59,6 +59,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
   #stops: OnlineStops | null = null;
   #handlers: FocusHandlers = {};
   #wiring = 0;
+  #hidFrom: { readonly focused: string | null; readonly before: readonly string[] } | null = null;
 
   constructor() {
     super();
@@ -150,7 +151,10 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       store.locked = false;
       const source = watchListedRooms(
         (rooms) => {
-          if (!alive() || poll !== source || JSON.stringify(rooms) === JSON.stringify(store.live)) return;
+          if (!alive() || poll !== source) return;
+          // A hidden room still in the list stays hidden: its stamp is renewed while it is up.
+          store.liveHidden = currentLiveHidden(rooms);
+          if (JSON.stringify(rooms) === JSON.stringify(store.live)) return;
           store.live = rooms;
           store.changed();
         },
@@ -206,11 +210,11 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     visit.add(
       onSyncApplied(() => {
         // A host or room hidden on another device (#1598) comes with sync.
-        store.liveHidden = liveHidden();
+        store.liveHidden = currentLiveHidden();
         store.changed();
       }),
     );
-    store.liveHidden = liveHidden();
+    store.liveHidden = currentLiveHidden();
     void askSyncForSeat();
     this.ready = true;
     this.#fade?.in();
@@ -256,8 +260,17 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     return html`<mc-online-page
       style="position:absolute;inset:0"
       .model=${model}
-      @mc-online=${(event: CustomEvent<OnlineEventDetail>) => flow.heard(event.detail)}
+      @mc-online=${(event: CustomEvent<OnlineEventDetail>) => {
+        this.#noteHide(event.detail);
+        flow.heard(event.detail);
+      }}
     ></mc-online-page>`;
+  }
+
+  /** A Hide takes the pressed menu item away: remember where focus was and the stops then, to put it on a stop that stays. */
+  #noteHide(detail: OnlineEventDetail): void {
+    if (detail.type !== "live-menu" || (detail.action !== "hide-room" && detail.action !== "hide-host")) return;
+    this.#hidFrom = { focused: this.#focus.focused, before: this.#stops?.order ?? [] };
   }
 
   protected override updated(): void {
@@ -278,6 +291,11 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
         scroller: () => page.scroller,
       });
       this.#focus.set(this.#stops.stops, this.#handlers);
+      const hid = this.#hidFrom;
+      if (hid) {
+        this.#hidFrom = null;
+        this.#focus.focus(focusAfterHide(hid.focused, hid.before, this.#stops.order));
+      }
       if (__MC_TEST_HOOKS__)
         installFocusHooks(SCENES.online, {
           focused: () => this.#focus.focused,

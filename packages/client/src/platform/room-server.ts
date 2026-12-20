@@ -3,6 +3,7 @@
  * now use. The pure rules are in `live/room-server.ts`; this reads and writes the `roomServer` setting and tells the
  * live-room worker when it changes.
  */
+import { LISTING_SERVER_ID } from "@mc/sync-worker/server-pass-protocol";
 import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { onOwnNetwork } from "../live/own-network.js";
 import { checkRoomServer, ROOM_SERVER_CHECK_MS, roomServiceUrlOf, type RoomServerCheck } from "../live/room-server.js";
@@ -127,6 +128,8 @@ export type RoomEntryFailure = RoomSignInFailure | ServerPassFailure | "storage"
  * answers with; why it did not work, or null.
  */
 export async function enterRoomServer(url: string, password: string, id?: string): Promise<RoomEntryFailure | null> {
+  // The listing's id is the official service's own, never a self-hosted server's: it gets no pass.
+  if (id === LISTING_SERVER_ID) return "unconfirmed";
   const ask = (to: string, init: RequestInit) => fetch(to, init);
   const given =
     id === undefined

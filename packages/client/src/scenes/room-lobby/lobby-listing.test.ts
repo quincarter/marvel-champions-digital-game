@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { LISTING_SERVER_ID } from "@mc/sync-worker/server-pass-protocol";
+import { listPassPath } from "@mc/sync-worker/server-pass-protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT_SESSION_STORAGE_KEY } from "../../sync/account/account-session.js";
 import { newRecoveryCode, SYNC_CODE_STORAGE_KEY } from "../../sync/sync-credentials.js";
@@ -10,6 +10,10 @@ import { headerModel } from "./lobby-chrome-model.js";
 import { listRoomOn, setListed, type ListingDeps, type ListingFlow } from "./lobby-listing.js";
 import { settingsModel } from "./lobby-settings-model.js";
 
+vi.mock("../../save-data/transfer-config.js", async (original) => ({
+  ...(await original<typeof import("../../save-data/transfer-config.js")>()),
+  syncServiceUrl: () => "https://rooms.example.com",
+}));
 vi.mock("../../platform/room-server.js", () => ({ roomServiceUrl: () => "https://rooms.example.com" }));
 vi.mock("../../ui/campaign-chrome.js", () => ({ villainPicture: () => null }));
 vi.mock("../../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: false } }) }));
@@ -29,9 +33,9 @@ const storageWith = (kept: Record<string, string>) => ({
 });
 const accountStorage = () => storageWith({ [ACCOUNT_SESSION_STORAGE_KEY]: JSON.stringify(SESSION) });
 
-function flow(listPass = true) {
+function flow(listPass = true, server = "https://sync.example") {
   const base = roomLobbyFixture("host");
-  const room = { ...base, server: "https://rooms.example.com", listPass, liveListOff: false };
+  const room = { ...base, server, listPass, liveListOff: false };
   const setLobby = vi.fn();
   const say = vi.fn();
   const askAccount = vi.fn();
@@ -51,13 +55,22 @@ describe("listing a room that asks for an account (#1598)", () => {
     accounts,
   });
 
-  it("fetches a pass for the listing server and sends it with the same lobby-set that turns listing on", async () => {
+  it("fetches a pass from the account-only list-pass route and sends it with the same lobby-set that turns listing on", async () => {
     const { f, setLobby } = flow();
     const fetch = vi.fn(async () => okResponse("the.pass"));
     await listRoomOn(f, withAccount(fetch));
-    const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body).toEqual({ server: LISTING_SERVER_ID });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`https://sync.example${listPassPath(SESSION.spaceId)}`);
+    expect(JSON.parse(init.body as string)).toEqual({});
     expect(setLobby).toHaveBeenCalledExactlyOnceWith({ settings: { listed: true }, listPass: "the.pass" });
+  });
+
+  it("never fetches or sends a pass for a room on a self-hosted server, even one that advertises list-pass", async () => {
+    const { f, setLobby } = flow(true, "https://my-rooms.example");
+    const fetch = vi.fn(async () => okResponse("the.pass"));
+    await listRoomOn(f, withAccount(fetch));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(setLobby).toHaveBeenCalledExactlyOnceWith({ settings: { listed: true } });
   });
 
   it("sends nothing and offers the Account page when the device has no account session", async () => {
@@ -81,7 +94,7 @@ describe("listing a room that asks for an account (#1598)", () => {
 
   it("says so in a line when this build has no Account page", async () => {
     const { f, say, askAccount } = flow();
-    await listRoomOn(f, { storage: storageWith({}), service: null, fetch: vi.fn(), accounts: false });
+    await listRoomOn(f, { storage: storageWith({}), service: "https://sync.example", fetch: vi.fn(), accounts: false });
     expect(askAccount).not.toHaveBeenCalled();
     expect(say).toHaveBeenCalledWith(expect.stringMatching(/needs an account/));
   });
@@ -168,6 +181,14 @@ describe("the host's Live now switch", () => {
     headerModel(ctx, null, true, false);
     actions.get("listed")!();
     expect(setLobby).toHaveBeenCalledWith({ settings: { listed: false } });
+    expect(listRoom).not.toHaveBeenCalled();
+  });
+
+  it("in a self-hosted list-pass room, it sends the plain change and never asks for a pass", () => {
+    const { ctx, setLobby, listRoom } = modelCtx(true);
+    (ctx.st.room as { server: string }).server = "https://my-rooms.example";
+    setListed(ctx, true);
+    expect(setLobby).toHaveBeenCalledWith({ settings: { listed: true } });
     expect(listRoom).not.toHaveBeenCalled();
   });
 

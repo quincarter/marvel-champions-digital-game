@@ -63,7 +63,7 @@ describe("Live now filters (#1598)", () => {
   });
 
   it("hides hidden rooms unless asked to show them", () => {
-    const hidden = { rooms: new Set([":HIDDEN"]), hosts: new Map() };
+    const hidden = { rooms: new Set(["official:HIDDEN"]), hosts: new Map(), serverHost: "" };
     const rooms = [room("HIDDEN"), room("SHOWNX")];
     expect(codes({}, rooms, { build, hidden })).toEqual(["SHOWNX"]);
     expect(codes({ showHidden: true }, rooms, { build, hidden })).toEqual(["HIDDEN", "SHOWNX"]);

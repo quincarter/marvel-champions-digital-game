@@ -177,7 +177,7 @@ export function refusalWords(refusal: RoomRefusal | null, state: RoomState): Wor
     return typeof mine === "string" ? { key: mine } : mine;
   }
   return {
-    key: REFUSAL_KEYS[refusal.reason],
+    key: REFUSAL_KEYS[refusal.reason] ?? "room.refusal.generic",
     params: { seat: seat ? seatNameOf(seat, state.seats.indexOf(seat)) : "" },
   };
 }

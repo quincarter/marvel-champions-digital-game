@@ -1,3 +1,4 @@
+import { LISTING_SERVER_ID } from "@mc/sync-worker/server-pass-protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock("./live-watch.js", () => ({
 
 import {
   checkRoomServerAddress,
+  enterRoomServer,
   roomServerLeave,
   roomServerLocked,
   roomServiceUrl,
@@ -71,6 +73,14 @@ describe("the room server setting (#1395)", () => {
     expect(await roomServerLeave(server)).toBe(true);
     expect(await roomServerLeave(server)).toBe(true);
     expect(mocks.allow).toHaveBeenLastCalledWith(server, true);
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a self-hosted server that reports the listing's id, and asks the official service for nothing", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect(await enterRoomServer("https://rooms.example.com", "pw", LISTING_SERVER_ID)).toBe("unconfirmed");
+    expect(fetch).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
