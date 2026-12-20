@@ -270,8 +270,12 @@ describe("#1312 a villain leaving play has an interrupt window, shared with its 
     const t = table([V2_INTERRUPT, ANY_RESPONSE], LISTENING_GADGET, [GADGET_INTERRUPT]);
     const { state, events, session } = playFree(t.state, t.deps, REMOVE_ALL.card.id);
     const v2 = state.villains.find((v) => v.cardId === V2.id)!.instanceId;
-    expect(marks(state, t)).toMatchObject({ gadgetInterrupt: 1, gadgetSeesVillains: 2, v2Interrupt: 1 });
-    expect(marks(state, t)["interruptSeesVillains"]).toBe(2);
+    expect(marks(state, t)).toMatchObject({
+      gadgetInterrupt: 1,
+      gadgetSeesVillains: 2,
+      v2Interrupt: 1,
+      interruptSeesVillains: 2,
+    });
     expect(leaveWindows(events, "interrupt")).toHaveLength(1);
     expect(leavingsOf(events, v2)).toEqual(["initiated:removedFromGame", "resolved:removedFromGame"]);
     // V1's own leaving is not heard by an interrupt, but is still announced once for the any-card response.
@@ -318,13 +322,16 @@ describe("#1312 a villain's leaving cancelled by an interrupt", () => {
   }
 
   it("the villain stays, so its attachment's optional interrupt in the same window is no longer offered", () => {
+    const offered = (events: readonly GameEvent[]) =>
+      events.some((e) => e.type === "choiceRequested" && JSON.stringify(e).includes(OPTIONAL_GADGET_INTERRUPT.ref.id));
+    // Control: with nothing cancelling, the gadget's optional interrupt is offered in the villain's window.
+    const control = table([], OPTIONAL_GADGET, [OPTIONAL_GADGET_INTERRUPT]);
+    expect(offered(playFree(control.state, control.deps, REMOVE.card.id).events)).toBe(true);
     const t = table([KEEP_VILLAIN], OPTIONAL_GADGET, [OPTIONAL_GADGET_INTERRUPT]);
     const { state, events, session } = playFree(t.state, t.deps, REMOVE.card.id);
     expect(marks(state, t)["kept"]).toBe(1);
-    expect(marks(state, t)["gadgetInterrupt"]).toBeUndefined();
+    expect(offered(events)).toBe(false);
     expect(mustInstance(state, t.gadget).attachedTo).toBe(t.v1);
-    expect(mustPlayer(state, P1).discard).not.toContain(t.gadget);
-    expect(events.some((e) => e.type === "villainRemoved")).toBe(false);
     expect(state.stack).toEqual([]);
     expectReplays(session, t.deps);
   });
@@ -338,7 +345,7 @@ describe("#1312 a villain's leaving cancelled by an interrupt", () => {
     expect(state.villains.find((v) => v.instanceId === t.v1)?.leavesAfterWhenDefeated).toBe(true);
     expect(state.removedFromGame).not.toContain(t.v1);
     // The rest of the defeat happened: the active counter left it (Quin's call A, 2026-12-20).
-    expect(state.activeVillainId).not.toBe(t.v1);
+    expect(state.activeVillainId).toBe(state.villains.find((v) => v.cardId === V2.id)!.instanceId);
     expect(mustInstance(state, t.v1).attachments).toEqual([t.gadget]);
     expect(leavingsOf(events, t.v1)).toEqual(["initiated:removedFromGame", "cancelled:removedFromGame"]);
     expect(state.stack).toEqual([]);
