@@ -227,6 +227,10 @@ describe("Amplify and a boost card its own Boost moves away (ruling December 4, 
     expect(ninjaDeck(after.state)).toContain(ninja);
     // THW 0 + Ninja Stars (0 printed, no amplify: shuffled away first) + Advance (0 printed + 1 amplify).
     expect(removed).toBe(1);
+    // Its flip showed the amplify icon; the count says it was left out (#1538). Advance, still a boost card, is not named.
+    expect(after.events.filter((e) => e.type === "boostAmplifyWithheld")).toEqual([
+      { type: "boostAmplifyWithheld", holderInstanceId: identityOf(state), instanceId: ninja, icons: 1 },
+    ]);
     expect(thwarted(staged(false).state, false).removed).toBe(0);
   });
 
@@ -236,6 +240,7 @@ describe("Amplify and a boost card its own Boost moves away (ruling December 4, 
     expect(locateCard(after.state, ninja)?.kind).toBe("encounterDiscard");
     // THW 0 + Ninja Stars (0 printed + 1 gained + 1 amplify) + Advance (0 printed + 1 amplify); 1 without amplify.
     expect(removed).toBe(3);
+    expect(after.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
     expect(thwarted(staged(false).state, true).removed).toBe(1);
   });
 });

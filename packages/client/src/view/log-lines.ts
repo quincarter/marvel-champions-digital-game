@@ -1386,6 +1386,17 @@ function describe(
         }),
         voice: "villain",
       };
+    // Its Boost moved the card out before the count (a Ninja card shuffled away or given to Elektra): the flip line
+    // above showed amplify icons it never adds (ruling December 4, 2026 - Ruling 4; #1538).
+    case "boostAmplifyWithheld":
+      return {
+        text: tPlural("logLine.amplifyWithheld", event.icons, {
+          card: instancePrintedName(state, event.instanceId) ?? card(event.instanceId),
+          holder: card(event.holderInstanceId),
+        }),
+        // A villainous hero's or ally's card reads with its flip line (`characterBoostCardFlipped`): scenario.
+        voice: getInstance(state, event.holderInstanceId)?.controllerId ? "scenario" : "villain",
+      };
     case "defenderDeclared":
       // A card ability declared the defender (`byEffect`): no exhaustion or choice is implied, so it is not "defends".
       return {

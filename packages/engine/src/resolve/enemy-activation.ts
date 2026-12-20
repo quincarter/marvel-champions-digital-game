@@ -791,9 +791,19 @@ function stepFaceupBoostCard(
   // the shuffle.
   const countedAt = locateCard(ctx.state, boost.instanceId);
   const stillABoostCard = countedAt?.kind === "boost" && countedAt.hostInstanceId === frame.enemyInstanceId;
+  const amplify = amplifyIconsInPlay(ctx.state, ctx.deps);
+  // The flip line showed those icons; say they were left out, so the log and the walkthrough match the count (#1538).
+  if (!stillABoostCard && amplify > 0 && !boost.ignored && !boost.iconsCancelled) {
+    emit(ctx, {
+      type: "boostAmplifyWithheld",
+      holderInstanceId: frame.enemyInstanceId,
+      instanceId: boost.instanceId,
+      icons: amplify,
+    });
+  }
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, playerId) +
-    (stillABoostCard ? amplifyIconsInPlay(ctx.state, ctx.deps) : 0) +
+    (stillABoostCard ? amplify : 0) +
     boostIconsEachOf(ctx, frame) +
     (boost.countAdjust ?? 0);
   // Icons a "Boost" ability gave the card (step 3b) come after a step 3a cancel and still count (ruling May 10, 2024
