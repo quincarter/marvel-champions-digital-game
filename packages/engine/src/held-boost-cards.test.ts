@@ -466,6 +466,7 @@ describe("amplify and a held card its own Boost gives away (the owner's call, 20
     expect(heldBoostCardsOf(after.state, hero)).toEqual([card]);
     // THW 2 + 2 + 1 amplify.
     expect(mustInstance(after.state, scheme).threat).toBe(4);
+    expect(after.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
   });
 
   it("given to another character to hold (an ally's card going to the hero): amplify adds nothing to it", () => {
@@ -480,6 +481,10 @@ describe("amplify and a held card its own Boost gives away (the owner's call, 20
     expect(locateCard(amplified.state, card!)).toEqual({ kind: "boost", hostInstanceId: hero });
     // THW 1 + 2 printed, no amplify: no longer the ally's boost card once given to the hero. The same without amplify.
     expect(mustInstance(amplified.state, s.scheme).threat).toBe(6);
+    // The flip showed the amplify icon; the count says it was left out (#1538).
+    expect(amplified.events.filter((e) => e.type === "boostAmplifyWithheld")).toEqual([
+      { type: "boostAmplifyWithheld", holderInstanceId: ally.id, instanceId: card, icons: 1 },
+    ]);
     expect(mustInstance(thwarted(given.state).state, s.scheme).threat).toBe(6);
   });
 });

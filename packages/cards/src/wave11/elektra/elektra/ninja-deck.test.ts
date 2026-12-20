@@ -177,6 +177,7 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     // Control: Advance (0 icons, no Boost) as the villain's card, ATK 2 against DEF 1: 1 damage.
     const plain = stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE);
     const control = defend(plain);
+    expect(control.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 
@@ -215,12 +216,22 @@ describe("Boost, as the villain's boost card while Elektra defends (rules verdic
     const before = staged.state.instances[elektra(staged.state)]!.damage;
     const after = defend(staged.state);
     expect(after.events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: staged.id }));
+    // Its flip showed the amplify icon; the count says it was left out, for the log and the walkthrough (#1538).
+    expect(after.events.filter((e) => e.type === "boostAmplifyWithheld")).toEqual([
+      {
+        type: "boostAmplifyWithheld",
+        holderInstanceId: after.state.villains[0]!.instanceId,
+        instanceId: staged.id,
+        icons: 1,
+      },
+    ]);
     expect(ninjaDeck(after.state)).toContain(staged.id);
     // ATK 2 + Ninja Stars (0 printed, no amplify: shuffled away first) against DEF 1 + Advance (0 + 1 amplify): none.
     expect(after.state.instances[elektra(after.state)]!.damage).toBe(before);
     // Control: Advance as the villain's card stays a boost card, so amplify counts: ATK 2 + 1 against DEF 2, 1 damage.
     const plain = withAmplifyIcon(stackEncounterDeck(elektraHeroGame(), ADVANCE, ADVANCE));
     const control = defend(plain);
+    expect(control.events.some((e) => e.type === "boostAmplifyWithheld")).toBe(false);
     expect(control.state.instances[elektra(control.state)]!.damage).toBe(plain.instances[elektra(plain)]!.damage + 1);
   });
 

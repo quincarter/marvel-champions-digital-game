@@ -150,6 +150,8 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     case "boostIgnored":
     case "boostIconsMultiplied":
       return [event.enemyInstanceId, event.instanceId];
+    case "boostAmplifyWithheld":
+      return [event.holderInstanceId, event.instanceId];
     case "boostIconsCounted":
       return [event.cardInstanceId];
     case "defenderDeclared":

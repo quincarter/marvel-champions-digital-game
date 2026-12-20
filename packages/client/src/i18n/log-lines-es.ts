@@ -380,6 +380,10 @@ export const LOG_LINES_ES: Readonly<Partial<Record<keyof typeof LOG_LINES_EN, st
   "logLine.times": "{factor} veces",
   "logLine.boostMultiplied":
     "Los iconos de Aumento de {card} cuentan {times}: {icons} para {enemy} en lugar de {counted}.",
+  "logLine.amplifyWithheld_one":
+    "{card} dejó las cartas de Aumento de {holder} antes del recuento, así que el icono de Amplificación no le suma nada.",
+  "logLine.amplifyWithheld_other":
+    "{card} dejó las cartas de Aumento de {holder} antes del recuento, así que los {count} iconos de Amplificación no le suman nada.",
   "logLine.declaredDefender": "{defender} se declara defensor contra {attacker}.",
   "logLine.defends": "{defender} defiende.",
   "logLine.defends.ready": "{defender} defiende sin agotarse.",

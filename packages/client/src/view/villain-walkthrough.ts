@@ -132,7 +132,10 @@ export interface CountedBoost {
 /** One boost card revealed during the activation this beat belongs to (`boostCardFlipped`/`boostCancelled`). */
 export interface BoostCardBeat {
   readonly instanceId: InstanceId;
-  /** From the *unmodified* flip; `cancelled` says whether the icons still count. */
+  /**
+   * From the *unmodified* flip, less the amplify icons a `boostAmplifyWithheld` later left out (its Boost moved it
+   * away before the count, #1538); `cancelled` says whether the icons still count.
+   */
   readonly boostIcons: number;
   /** Set once a `boostCancelled` names this card — "icons" (the icons don't count) or "ability" (its Boost text didn't fire). */
   readonly cancelled: "icons" | "ability" | "discarded" | null;
@@ -651,6 +654,17 @@ export function appendWalkthrough(
             boosts: listed
               ? activation.boosts.map((b) => (b.instanceId === event.instanceId ? { ...b, cancelled: event.scope } : b))
               : [...activation.boosts, { instanceId: event.instanceId, boostIcons: 0, cancelled: event.scope }],
+          };
+        }
+        break;
+      // Its Boost moved the card out before the count, so the amplify icons its flip reported add nothing (#1538).
+      case "boostAmplifyWithheld":
+        if (activation && activation.enemyInstanceId === event.holderInstanceId) {
+          activation = {
+            ...activation,
+            boosts: activation.boosts.map((b) =>
+              b.instanceId === event.instanceId ? { ...b, boostIcons: Math.max(0, b.boostIcons - event.icons) } : b,
+            ),
           };
         }
         break;
