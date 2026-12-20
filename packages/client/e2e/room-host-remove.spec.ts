@@ -45,9 +45,7 @@ async function pressRemove(host: Page): Promise<string> {
     "the guest's Remove button",
     30_000,
   );
-  await person(host, "Ava")
-    .getByRole("button", { name: /remove/i })
-    .click();
+  await clickStop(host, stop, "RoomLobby");
   await expect(confirmOn(host)).toBeVisible({ timeout: 10_000 });
   return stop;
 }
@@ -139,8 +137,7 @@ test("Remove and keep out refuses the guest, even under a new name, until the ho
     // Settings counts the people kept out; Let them in opens the room to them again.
     const unblock = host.locator('[data-scene="RoomLobby"] [data-key="unblock"]').first();
     await expect(unblock).toContainText("Let the removed player back in (1)", { timeout: 30_000 });
-    await unblock.scrollIntoViewIfNeeded();
-    await unblock.click();
+    await clickStop(host, "unblock", "RoomLobby");
     await expect(confirmOn(host)).toContainText("Let removed players back in?");
     await clickStop(host, "ok", "EndTurnConfirmOverlay");
     await expect(confirmOn(host)).toHaveCount(0);

@@ -213,7 +213,11 @@ function removeButton(ctx: ModelCtx, id: string, name: string): LobbyButtonModel
 
 export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
   const answers = readyAnswersOf(ctx.st.room);
-  const mayRemove = ctx.st.isHost() && ctx.st.room.canRemove && ctx.st.room.connection === "connected";
+  const mayRemove =
+    ctx.st.isHost() &&
+    (ctx.st.room.epic === null || ctx.st.room.epic.organizer) &&
+    ctx.st.room.canRemove &&
+    ctx.st.room.connection === "connected";
   return {
     heading: t("room.people"),
     compact,
@@ -235,7 +239,10 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         pingQuality: person.ping === null ? null : pingQuality(person.ping),
         line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}${ready === null ? "" : ` · ${ready}`}`,
         ready,
-        remove: mayRemove && !person.me && person.role !== "host" ? removeButton(ctx, person.id, person.name) : null,
+        remove:
+          mayRemove && !person.me && !person.organizer && (ctx.st.room.epic !== null || person.role !== "host")
+            ? removeButton(ctx, person.id, person.name)
+            : null,
       };
     }),
   };

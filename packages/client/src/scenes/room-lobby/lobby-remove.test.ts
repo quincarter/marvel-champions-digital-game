@@ -61,6 +61,28 @@ describe("the People list's Remove (#1598)", () => {
     }
   });
 
+  it("in an Epic room is the organizer's alone, and can take a table host out but never the organizer", () => {
+    const epic = (organizer: boolean) => ({ organizer, hostsTable: null }) as unknown as RoomState["epic"];
+    const people = [
+      person("o", { role: "host", organizer: true, me: true }),
+      person("t", { role: "host" }),
+      person("g"),
+    ];
+    const organizer = peopleModel(ctxOf(room({ epic: epic(true), participants: people })).ctx, false).rows;
+    expect(organizer.map((r) => r.remove?.stop ?? null)).toEqual([
+      null,
+      LOBBY_STOP.remove("t"),
+      LOBBY_STOP.remove("g"),
+    ]);
+    const mine = people.map((p) => ({ ...p, me: p.id === "t" }));
+    const tableHost = peopleModel(ctxOf(room({ epic: epic(false), participants: mine })).ctx, false).rows;
+    expect(tableHost.every((r) => !r.remove)).toBe(true);
+    const asOrganizerOf = (p: typeof people) => p.map((x) => (x.id === "t" ? { ...x, organizer: true as const } : x));
+    expect(
+      peopleModel(ctxOf(room({ epic: epic(true), participants: asOrganizerOf(people) })).ctx, false).rows[1]!.remove,
+    ).toBeNull();
+  });
+
   it("asks first, with Remove, Remove and keep out, and nothing sent until a choice", () => {
     const { ctx, api, ops, actions } = ctxOf(room());
     peopleModel(ctx, false);
@@ -68,7 +90,7 @@ describe("the People list's Remove (#1598)", () => {
     expect(api.removeParticipant).not.toHaveBeenCalled();
     const [title, body, confirm, run, alt] = ops.confirm.mock.calls[0]!;
     expect(title).toBe("Remove A?");
-    expect(body).toContain("another name from this device, account or network");
+    expect(body).toContain("another name from the same device, account or network");
     expect(confirm).toBe("Remove");
     expect(alt.label).toBe("Remove and keep out");
     run();
@@ -96,6 +118,13 @@ describe("the Settings' Let removed players back in (#1598)", () => {
     expect(
       (unblockItems(room({ ...base, blockedCount: 1 })).group!.items[0] as { button: { label: string } }).button.label,
     ).toBe("Let the removed player back in (1)");
+  });
+
+  it("in an Epic room shows to the organizer but not to a table host", () => {
+    const base = { settings: roomLobbyFixture("host").settings, blockedCount: 1 } as Partial<RoomState>;
+    const epic = (organizer: boolean) => ({ organizer }) as unknown as RoomState["epic"];
+    expect(unblockItems(room({ ...base, epic: epic(true) })).group).toBeDefined();
+    expect(unblockItems(room({ ...base, epic: epic(false) })).group).toBeUndefined();
   });
 
   it("confirms before it lets them back in", () => {

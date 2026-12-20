@@ -218,6 +218,8 @@ export interface ParticipantRow {
   /** Said in words beside the name, never by the name alone. */
   readonly role: RoleKind;
   readonly roleKey: MessageKey;
+  /** Epic rooms: this host is the room's organizer. */
+  readonly organizer: boolean;
   /** The labels of the seats they hold. */
   readonly seats: readonly string[];
   readonly differentVersion: boolean;
@@ -237,6 +239,7 @@ export function participantRows(state: RoomState): readonly ParticipantRow[] {
       name: p.name,
       me: p.me,
       role,
+      organizer: p.organizer === true,
       roleKey: role === "host" ? "room.role.host" : role === "player" ? "room.role.player" : "room.role.watcher",
       seats: p.seats.map((id) => {
         const index = state.seats.findIndex((s) => s.id === id);

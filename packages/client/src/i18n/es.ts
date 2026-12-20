@@ -1323,7 +1323,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.remove.confirm": "Sacar",
   "room.remove.keepOut": "Sacar y no dejar volver",
   "room.remove.keepOutNote":
-    "Sacar y no dejar volver también le impide regresar con otro nombre desde este dispositivo, cuenta o red. Puedes dejar entrar de nuevo a todos los que dejaste fuera desde Ajustes.",
+    "Sacar y no dejar volver también le impide regresar con otro nombre desde el mismo dispositivo, cuenta o red. Puedes dejar entrar de nuevo a todos los que dejaste fuera desde Ajustes.",
   "room.remove.heading": "Jugadores sacados",
   "room.unblock.button_one": "Dejar volver al jugador sacado ({count})",
   "room.unblock.button_other": "Dejar volver a los jugadores sacados ({count})",

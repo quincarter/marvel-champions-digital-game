@@ -1299,7 +1299,7 @@ export const en = {
   "room.remove.confirm": "Remove",
   "room.remove.keepOut": "Remove and keep out",
   "room.remove.keepOutNote":
-    "Remove and keep out also stops them coming back with another name from this device, account or network. You can let everyone you kept out back in from Settings.",
+    "Remove and keep out also stops them coming back with another name from the same device, account or network. You can let everyone you kept out back in from Settings.",
   "room.remove.heading": "Removed players",
   "room.unblock.button_one": "Let the removed player back in ({count})",
   "room.unblock.button_other": "Let removed players back in ({count})",

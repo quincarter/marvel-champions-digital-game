@@ -1,7 +1,7 @@
 /**
  * The device's room secret (#1598): the one random value every room key of this device comes from (`live/device-key.ts`).
- * It lives under a device-local `mc-*` key (`save-data/device-keys.ts`), so neither device sync nor a save export carries it
- * to another machine, and is made on first use. Where storage is blocked, one lasts for the page, so the room still gets a
+ * It lives under a machine-only `mc-*` key (`save-data/device-keys.ts`, `isMachineOnlyKey`), so neither device sync nor a
+ * save export carries it, and no import sets it, even from the same platform; it is made on first use. Where storage is blocked, one lasts for the page, so the room still gets a
  * key (it just cannot keep that device out across a reload).
  */
 import { newDeviceSecret } from "../live/device-key.js";

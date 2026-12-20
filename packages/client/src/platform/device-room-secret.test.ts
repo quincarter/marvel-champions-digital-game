@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDeviceLocalKey, isSyncExcludedKey } from "../save-data/device-keys.js";
+import { isDeviceLocalKey, isMachineOnlyKey, isSyncExcludedKey } from "../save-data/device-keys.js";
 import { isSyncedKey } from "../sync/join-preview.js";
 import { DEVICE_ROOM_SECRET_KEY, deviceRoomSecret } from "./device-room-secret.js";
 
@@ -43,7 +43,8 @@ describe("the device's room secret", () => {
     expect(deviceRoomSecret(blocked)).toBe(secret);
   });
 
-  it("is device-local: device sync and a save from another platform never carry it", () => {
+  it("is machine-only: no save export, import or device sync carries it", () => {
+    expect(isMachineOnlyKey(DEVICE_ROOM_SECRET_KEY)).toBe(true);
     expect(isDeviceLocalKey(DEVICE_ROOM_SECRET_KEY)).toBe(true);
     expect(isSyncExcludedKey(DEVICE_ROOM_SECRET_KEY)).toBe(true);
     expect(isSyncedKey(`ls:${DEVICE_ROOM_SECRET_KEY}`)).toBe(false);

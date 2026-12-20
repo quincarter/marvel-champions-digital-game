@@ -287,7 +287,7 @@ export function settingsModel(
 function unblockGroups(ctx: ModelCtx): LobbySettingsGroup[] {
   const { st, api, ops } = ctx;
   const count = st.room.blockedCount;
-  if (!st.isHost() || !st.room.canRemove || count <= 0) return [];
+  if (!st.isHost() || (st.room.epic !== null && !st.room.epic.organizer) || !st.room.canRemove || count <= 0) return [];
   const press = keyed(ctx, "setting", LOBBY_STOP.unblock, tPlural("room.unblock.button", count), "secondary", () =>
     ops.confirm(t("room.unblock.title"), t("room.unblock.body"), t("room.unblock.confirm"), () =>
       api.unblockParticipants(),
