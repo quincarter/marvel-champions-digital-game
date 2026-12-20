@@ -662,6 +662,8 @@ export interface RoomState {
   readonly adminReadsChat: boolean;
   /** This server does not list rooms in Live now (the `no-live-list` capability, a self-hosted server, #1454): the host's listing switch is off. */
   readonly liveListOff: boolean;
+  /** Listing the room in Live now needs the host's account pass (the `list-pass` capability, #1598). */
+  readonly listPass: boolean;
   /** The server has room passwords (the `room-password` capability, #1454, a self-hosted server): the host's lobby offers a name and a password. */
   readonly roomPasswords: boolean;
   /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
@@ -711,6 +713,7 @@ export const NO_ROOM: RoomState = {
   succession: false,
   adminReadsChat: false,
   liveListOff: false,
+  listPass: false,
   roomPasswords: false,
   hostSlots: {},
   hostOffer: null,

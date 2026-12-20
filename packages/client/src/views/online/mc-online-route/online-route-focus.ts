@@ -54,13 +54,34 @@ export function onlineStopsOf(page: ParentNode): OnlineStops {
   const ids = stops.map((stop) => stop.id);
   const lan = ids.filter((id) => id.startsWith("lan:"));
   const rows = ids.filter((id) => id.startsWith("live:"));
-  return { stops, order: [...ONLINE_ORDER, ...lan, "live-both", ...rows] };
+  // Live now's search, Filters, Clear and filter chips (#1598), in page order, between the switch and the rows.
+  const filters = ids.filter((id) => id.startsWith("live-") && id !== "live-both");
+  return { stops, order: [...ONLINE_ORDER, ...lan, "live-both", ...filters, ...rows] };
+}
+
+const isRowStop = (id: string): boolean => id.startsWith("live:") && !id.includes(":menu");
+
+/**
+ * Where focus goes once a row's Hide takes its menu away (#1598): `focused` is the menu item that was pressed
+ * (`<row stop>:menu:hide-room`). The row's own stop if it is still there (shown dimmed), else the next row that is still
+ * listed, else the search box.
+ */
+export function focusAfterHide(focused: string | null, before: readonly string[], after: readonly string[]): string {
+  const at = focused?.indexOf(":menu") ?? -1;
+  const row = focused !== null && at > 0 ? focused.slice(0, at) : null;
+  if (row !== null && after.includes(row)) return row;
+  const rows = before.filter(isRowStop);
+  const left = new Set(after.filter(isRowStop));
+  const next = row === null ? undefined : rows.slice(rows.indexOf(row) + 1).find((id) => left.has(id));
+  return next ?? "live-search";
 }
 
 export interface OnlineFocusHooks {
   readonly host: ScreenHost;
   /** Back, as the Back button does (it cancels an opening room first). */
   readonly back: () => void;
+  /** Closes a Live now row's open "⋯" menu; false when none was open. */
+  readonly closeMenu: () => boolean;
   readonly scroller: () => HTMLElement | null;
 }
 
@@ -68,7 +89,10 @@ export function onlineFocusHandlers(order: readonly string[], hooks: OnlineFocus
   const { host } = hooks;
   return {
     order,
-    onCancel: hooks.back,
+    // Escape and B close an open row menu first (the service never moves DOM focus, and B makes no keydown), then go back.
+    onCancel: () => {
+      if (!hooks.closeMenu()) hooks.back();
+    },
     // A field with the caret keeps the stick's scroll to itself, as it keeps the keys.
     onScroll: (_dx, dy) => {
       if (!isTextEntry(deepActiveElement())) hooks.scroller()?.scrollBy({ top: dy });

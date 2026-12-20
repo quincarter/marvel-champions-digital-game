@@ -20,6 +20,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { appSession } from "../../session.js";
 import { isLanRoom, lanRoomReachable } from "../../view/lan-room.js";
+import { setListed } from "./lobby-listing.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import { readyButtonModel, readyFooterWords } from "./lobby-ready.js";
 import type { LobbyTable } from "./lobby-table.js";
@@ -67,7 +68,7 @@ export function headerModel(
             LOBBY_STOP.listed,
             t(on ? "room.listed.headerOn" : "room.listed.headerOff"),
             "onInk",
-            () => ctx.api.setLobby({ settings: { listed: !on } }),
+            () => setListed(ctx, !on),
             {
               selected: on,
               enabled: room.connection !== "ended" && !serverOff,

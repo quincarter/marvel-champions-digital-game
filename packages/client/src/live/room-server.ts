@@ -9,6 +9,7 @@
 import { ROOM_PROTOCOL_VERSION } from "@mc/sync-worker/room-protocol";
 import {
   isWhoCanJoin,
+  LISTING_SERVER_ID,
   meetsWhoCanJoin,
   SERVER_ID_PATTERN,
   type ServerPassVia,
@@ -133,6 +134,8 @@ export async function checkRoomServer(input: string, deps: RoomServerCheckDeps):
 
 function asksOf(join: unknown, id: unknown, via: ServerPassVia | null): RoomServerAsks | null {
   if (!isWhoCanJoin(join) || join === "name" || typeof id !== "string" || !SERVER_ID_PATTERN.test(id)) return null;
+  // The listing's id belongs to the official service: a self-hosted server that claims it is not asked for a pass.
+  if (id === LISTING_SERVER_ID) return null;
   return { join, id, with: meetsWhoCanJoin(via, join) ? via : null };
 }
 

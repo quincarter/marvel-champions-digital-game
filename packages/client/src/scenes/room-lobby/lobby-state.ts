@@ -45,6 +45,8 @@ export class LobbyState {
   confirmLeave = false;
   note: LobbyNote | null = null;
   linkCopied = false;
+  /** The host's listing pass is being fetched (#1598): a second press waits. */
+  listing = false;
   starting = false;
   startResult: StartResultView | null = null;
   refused: readonly RefusedDeck[] = [];
@@ -96,6 +98,7 @@ export class LobbyState {
     this.note = null;
     // Its reset timer belonged to the last visit, which cleared it on the way out.
     this.linkCopied = false;
+    this.listing = false;
     this.starting = false;
     this.startResult = null;
     this.refused = [];

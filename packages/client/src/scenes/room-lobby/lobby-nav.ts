@@ -31,6 +31,7 @@ import type { RoomTextData } from "../room-text.js";
 import { SCENES } from "../keys.js";
 import type { ModStoreSceneData } from "../mod-store.js";
 import type { OnlineData } from "../online.js";
+import type { AccountSceneData } from "../account.js";
 import type { RoomDeckPickerData } from "../room-deck-picker.js";
 import type { RoomModePickerData } from "../room-mode-picker.js";
 import type { RoomRunPickerData } from "../room-run-picker.js";
@@ -42,6 +43,7 @@ import { newGameDraft } from "../title.js";
 import { recordCall } from "./lobby-api.js";
 import { loadCampaignBinding } from "./lobby-campaign-binding.js";
 import type { LobbyOps } from "./lobby-buttons.js";
+import { listRoomOn } from "./lobby-listing.js";
 import type { LobbyFlows } from "./lobby-start.js";
 import type { LobbyHost } from "./lobby-state.js";
 
@@ -285,6 +287,25 @@ export class LobbyNav implements LobbyOps {
 
   confirm(title: string, body: string, confirm: string, run: () => void): void {
     askToConfirm(this.#d.host, title, body, confirm, run);
+  }
+
+  /** Listing needs an account (#1598): the host is told, and Open Account leaves for the Account page, whose Back returns here. */
+  listRoom(): void {
+    const d = this.#d;
+    void listRoomOn({
+      st: d.st,
+      api: d.api,
+      alive: () => d.alive(),
+      say: (text) => d.say(text),
+      redraw: () => d.redraw(),
+      askAccount: () =>
+        this.confirm(
+          t("room.listed.needsAccountTitle"),
+          t("room.listed.needsAccount"),
+          t("room.listed.openAccount"),
+          () => d.host.leave(SCENES.account, { from: SCENES.roomLobby } satisfies AccountSceneData),
+        ),
+    });
   }
 
   pickHostSide(team: TeamId): void {

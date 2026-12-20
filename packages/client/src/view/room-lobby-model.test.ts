@@ -489,6 +489,13 @@ describe("closedUnderPlayer", () => {
   });
 });
 
+describe("refusalWords for a reason it has no words for", () => {
+  it("falls back to the generic refusal", () => {
+    const words = refusalWords({ reason: "from-a-newer-room", seq: 1 } as never, room({}));
+    expect(words?.key).toBe("room.refusal.generic");
+  });
+});
+
 describe("refusalWords for a build mismatch", () => {
   const refusal = { reason: "build-mismatch" as const, seq: 1 };
   it("tells a guest by gap, and the host that it is the other player's build", () => {

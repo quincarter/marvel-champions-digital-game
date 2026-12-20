@@ -125,6 +125,8 @@ export interface RoomSessionDeps {
   readonly linkBase: string;
   readonly build: RoomBuild;
   readonly device?: RoomDevice;
+  /** The player's game language, said in the hello (#1598). */
+  readonly lang?: string;
   readonly seatStore: SeatTokenStore;
   /** Where the organizer keeps the pod coordinator's log (Epic Multiplayer). Absent: the coordinator is not saved. */
   readonly epicStore?: EpicLogStore;
@@ -630,6 +632,7 @@ export class RoomSession {
     readonly settings?: LobbySettingsPatch;
     readonly seats?: readonly LobbySeatSpec[];
     readonly ifRev?: number;
+    readonly listPass?: string;
   }): void {
     // Once the table has its game the seats are fixed, and so is who plays which hero (`player`): a seat list changed
     // under a running game would repoint proposals at other heroes. Settings stay the host's to change.
@@ -641,6 +644,7 @@ export class RoomSession {
       kind: "lobby-set",
       ...(change.settings ? { settings: change.settings } : {}),
       ...(change.ifRev !== undefined ? { ifRev: change.ifRev } : {}),
+      ...(change.listPass !== undefined && change.settings?.listed === true ? { listPass: change.listPass } : {}),
       // The room drops a seat's `player` unless every `lobby-set` repeats it: seat n plays engine player p<n> (the order
       // setup built the game's players in), so a spec without one gets it from its position.
       ...(seats ? { seats: this.#withPlayers(seats) } : {}),
@@ -1656,6 +1660,7 @@ export class RoomSession {
       name: this.#name,
       build: this.#deps.build,
       ...(this.#deps.device ? { device: this.#deps.device } : {}),
+      ...(this.#deps.lang ? { lang: this.#deps.lang } : {}),
       seatTokens: () =>
         Object.entries(this.#tokens)
           .filter(([key]) => !key.startsWith(TABLE_KEY))

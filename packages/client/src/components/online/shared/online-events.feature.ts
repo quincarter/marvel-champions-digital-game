@@ -27,6 +27,30 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
     target: ["string"],
     server: oneOfAt<OnlineEventDetail, "live", "server">()(["official", "custom"], true),
   },
+  "live-query": {
+    text: ["string"],
+  },
+  "live-filter": {
+    patch: ["object"],
+  },
+  "live-filters-open": {},
+  "live-clear": {},
+  "live-menu": {
+    action: oneOfAt<OnlineEventDetail, "live-menu", "action">()([
+      "report",
+      "hide-room",
+      "hide-host",
+      "show-room",
+      "show-host",
+    ]),
+    target: ["string"],
+    place: ["string"],
+    server: oneOfAt<OnlineEventDetail, "live-menu", "server">()(["official", "custom"], true),
+    hostId: ["string", "undefined"],
+  },
+  "live-menu-toggle": {
+    row: ["string"],
+  },
   continue: {
     target: ["string"],
   },

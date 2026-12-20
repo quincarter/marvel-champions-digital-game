@@ -1,5 +1,6 @@
+import { listPassPath } from "@mc/sync-worker/server-pass-protocol";
 import { describe, expect, it, vi } from "vitest";
-import { fetchServerPass, serverPassVia } from "./server-pass.js";
+import { fetchListPass, fetchServerPass, serverPassVia } from "./server-pass.js";
 import { ACCOUNT_SESSION_STORAGE_KEY } from "./account/account-session.js";
 import { deriveCredentials, newRecoveryCode, SYNC_CODE_STORAGE_KEY } from "./sync-credentials.js";
 
@@ -54,6 +55,23 @@ describe("a pass for a room server", () => {
     const fetch = asked(200, { pass: "a.pass" });
     expect(await fetchServerPass(SERVER, { storage: withCode, service: null, fetch })).toBe("unconfirmed");
     expect(await fetchServerPass(SERVER, { storage: storageWith({}), service, fetch })).toBe("signed-out");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("a pass for listing a room in Live now", () => {
+  it("comes from the account-only list-pass route, with an empty body", async () => {
+    const fetch = asked(200, { pass: "l.pass" });
+    expect(await fetchListPass({ storage: withAccount, service, fetch })).toEqual({ pass: "l.pass" });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe(`${service}${listPassPath(SESSION.spaceId)}`);
+    expect(init.headers).toMatchObject({ Authorization: `Bearer ${SESSION.token}` });
+    expect(init.body).toBe("{}");
+  });
+
+  it("is never asked with only a recovery code", async () => {
+    const fetch = asked(200, { pass: "l.pass" });
+    expect(await fetchListPass({ storage: withCode, service, fetch })).toBe("signed-out");
     expect(fetch).not.toHaveBeenCalled();
   });
 });

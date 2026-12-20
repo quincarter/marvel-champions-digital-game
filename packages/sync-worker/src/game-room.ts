@@ -62,6 +62,7 @@ import {
 } from "./game-room-hosting.js";
 import { LogHandoffTally, organizerEligible, organizerStateView } from "./game-room-organizer.js";
 import { normalizeCodeInput } from "./protocol.js";
+import { SERVER_PASS_CLOCK_SLACK_MS } from "./server-pass-protocol.js";
 import { REPLAY_ID_ALPHABET } from "./replay-protocol.js";
 import { generateRoomCode } from "./room-code.js";
 import {
@@ -133,6 +134,8 @@ import {
   SEAT_CODE_PATTERN,
   SEAT_CODE_TTL_MS,
   cleanDevice,
+  LIVE_LANG_PATTERN,
+  sameRoomBuild,
   parseClientMessage,
   cleanRoomName,
   normalizeRoomPassword,
@@ -179,6 +182,25 @@ export interface RoomSocket {
   readonly address?: string | undefined;
 }
 
+/** What a good listing pass says (`verifyListPass`). */
+export interface AcceptedListPass {
+  readonly player: string;
+  readonly id: string;
+  readonly expiresAt: number;
+}
+
+/** The storage row of the listing pass ids a room accepted (id to expiry). */
+const LIST_PASSES_KEY = "listPasses";
+
+/** The storage row of who listed the room in Live now; kept apart from `meta` so a lobby save never rewrites meta. */
+const LISTING_KEY = "listing";
+
+/** The listing row: the account that listed the room and the root slot's host generation then. Empty means unlisted. */
+interface ListingRow {
+  by?: string;
+  gen?: number;
+}
+
 export interface GameRoomLimits {
   readonly maxParticipants: number;
   readonly maxMessageBytes: number;
@@ -209,6 +231,14 @@ export interface GameRoomLimits {
    * `roomPasswords`. The wrapper may make it a getter, so an open room follows the rule as it stands now.
    */
   readonly roomsNeedPassword?: boolean;
+  /**
+   * The official server asks an account to list a room (#1598): the room says so with the `list-pass` capability, and a
+   * `lobby-set` turning `settings.listed` on must carry a `listPass` this accepts, answering the pass's `player` (the
+   * account's id for the listing), the pass's own `id` and when it runs out, or null when it is no good. A pass works
+   * once per room: the room keeps the ids it accepted until they could not pass any more. Only the Cloudflare wrapper
+   * sets it, with passes on and `listAll` off; a LAN or self-hosted room lists without an account.
+   */
+  readonly verifyListPass?: (pass: string, now: number) => Promise<AcceptedListPass | null>;
 }
 
 export const DEFAULT_GAME_ROOM_LIMITS: GameRoomLimits = {
@@ -1057,6 +1087,16 @@ export class GameRoomLogic {
   private listingForce = false;
   /** The host turned listing off while this instance did not know it was on (a woken room): one removal is owed. */
   private removalOwed = false;
+  /** A listing a `lobby-set` accepted, stored in the same put as its lobby row (`saveLobby`). */
+  private listingStage: { readonly by: string; readonly passId: string; readonly passExpiresAt: number } | undefined;
+  /**
+   * The listing pass ids this room accepted, with when each stops counting; stored under `listPasses`. Once per room, not
+   * once overall: within its few minutes one pass could list several rooms of the same account, each carrying the same
+   * `hostId`, which is accepted. Rooms listed before passes were asked for keep listing without a `hostId` until toggled.
+   */
+  private listPasses: Record<string, number> | undefined;
+  /** Who listed the room (the `listing` row, or a legacy meta's fields); undefined until loaded. */
+  private listing: ListingRow | undefined;
   /** A removal was sent since the entry was last published (or the room is known not to be listed). */
   private absentSent = false;
   private flushing = false;
@@ -1086,10 +1126,27 @@ export class GameRoomLogic {
     const host = [...this.participants.values()].find((p) => p.role === "host");
     if (!host?.name) return null;
     if (this.tables.get(FIRST_TABLE)?.hasHeader) this.startedSeen = true;
+    const { settings } = lobby;
+    const difficulty = this.plan?.difficulty;
+    const lang = host.lang;
     return {
       code: meta.code,
       host: host.name,
-      mode: lobby.settings.playMode,
+      mode: settings.playMode,
+      ...(settings.mode === "epic" || settings.mode === "competitive" ? { kind: settings.mode } : {}),
+      ...(settings.campaign ? { campaign: true as const } : {}),
+      ...(difficulty ? { difficulty } : {}),
+      ...(lang ? { lang } : {}),
+      ...(settings.appVersion !== ""
+        ? {
+            build: {
+              appVersion: settings.appVersion,
+              contentVersion: settings.contentVersion,
+              ...(settings.rules ? { rules: settings.rules } : {}),
+            },
+          }
+        : {}),
+      ...(this.listing?.by ? { hostId: this.listing.by } : {}),
       ...(this.activity?.scenario ? { scenario: this.activity.scenario } : {}),
       ...(meta.name ? { name: meta.name } : {}),
       ...(meta.password ? { locked: true as const } : {}),
@@ -1111,6 +1168,9 @@ export class GameRoomLogic {
       const meta = await this.loadMeta();
       if (!hooks || !meta?.code) return;
       const lobby = await this.loadLobby();
+      // The plan's difficulty is in the entry (#1598); a woken room has not read it yet.
+      await this.loadPlan();
+      await this.loadListing();
       const entry = lobby ? this.listingEntry(meta, lobby) : null;
       try {
         if (entry) {
@@ -2770,8 +2830,37 @@ export class GameRoomLogic {
     // Under the lobby lock the revision in memory is the stored one, so each save is strictly one higher. A re-attach
     // (`bump` false) stores the new holder id without moving the revision: nothing a start judged has changed.
     if (bump) lobby.rev = (lobby.rev ?? 0) + 1;
+    // The listing's host rides in the same put as the lobby (#1598): a room never stores `listed` without who listed it.
+    // A host change (a hand-over, a succession) or listing turned off drops the old host's listing; the new host lists
+    // again with their own pass.
+    const staged = this.listingStage;
+    this.listingStage = undefined;
+    const meta = await this.loadMeta();
+    let nextListing: ListingRow | undefined;
+    let passes: Record<string, number> | undefined;
+    let hostMoved = false;
+    if (meta) {
+      const current = await this.loadListing();
+      if (staged) {
+        const now = this.clock();
+        passes = { ...(await this.loadListPasses()), [staged.passId]: staged.passExpiresAt };
+        for (const [id, until] of Object.entries(passes)) {
+          if (until + SERVER_PASS_CLOCK_SLACK_MS <= now) delete passes[id];
+        }
+        nextListing = { by: staged.by, gen: this.rootGen() };
+      } else if (current.by !== undefined) {
+        hostMoved = lobby.settings.listed === true && (current.gen ?? 0) !== this.rootGen();
+        if (hostMoved) lobby.settings = { ...lobby.settings, listed: false };
+        if (lobby.settings.listed !== true) nextListing = {};
+      }
+    }
     try {
-      if (also) await this.storage.put({ lobby, ...also });
+      const rows = {
+        ...(nextListing ? { [LISTING_KEY]: nextListing } : {}),
+        ...(passes ? { [LIST_PASSES_KEY]: passes } : {}),
+        ...also,
+      };
+      if (Object.keys(rows).length > 0) await this.storage.put({ lobby, ...rows });
       else await this.storage.put("lobby", lobby);
       if (this.limits.hostMigration) await this.armHosting().catch(() => undefined);
     } catch {
@@ -2792,7 +2881,33 @@ export class GameRoomLogic {
       for (const [id, list] of before.requests) this.requests.set(id, list);
       return false;
     }
+    if (nextListing) this.listing = nextListing;
+    if (passes) this.listPasses = passes;
+    if (hostMoved) {
+      // The directory entry is owed a removal, and the lobby (listed off) goes to everyone like any other lobby change.
+      this.removalOwed = true;
+      this.broadcastLobby(lobby);
+      this.scheduleListing();
+    }
     return true;
+  }
+
+  /** The listing row, read once: a load in flight is shared, and a value set meanwhile is never overwritten. */
+  private listingLoad: Promise<ListingRow> | null = null;
+  private listPassesLoad: Promise<Record<string, number>> | null = null;
+
+  private loadListing(): Promise<ListingRow> {
+    if (this.listing !== undefined) return Promise.resolve(this.listing);
+    this.listingLoad ??= this.storage.get<ListingRow>(LISTING_KEY).then((stored) => (this.listing ??= stored ?? {}));
+    return this.listingLoad;
+  }
+
+  private loadListPasses(): Promise<Record<string, number>> {
+    if (this.listPasses !== undefined) return Promise.resolve(this.listPasses);
+    this.listPassesLoad ??= this.storage
+      .get<Record<string, number>>(LIST_PASSES_KEY)
+      .then((stored) => (this.listPasses ??= stored ?? {}));
+    return this.listPassesLoad;
   }
 
   private lobbyState(lobby: LobbyRow): LobbyState {
@@ -3487,7 +3602,12 @@ export class GameRoomLogic {
   }
 
   /** A participant as clients see it: the attachment-only `campaignHave` and `seatIdent` are the room's. */
-  private publicParticipant({ campaignHave: _have, seatIdent: _ident, ...rest }: Participant): Participant {
+  private publicParticipant({
+    campaignHave: _have,
+    seatIdent: _ident,
+    lang: _lang,
+    ...rest
+  }: Participant): Participant {
     return rest;
   }
 
@@ -4120,6 +4240,8 @@ export class GameRoomLogic {
       return;
     }
     const device = cleanDevice(message.device);
+    // The host's language goes in the room's listing (#1598); kept on the participant, so a woken room still has it.
+    const lang = typeof message.lang === "string" && LIVE_LANG_PATTERN.test(message.lang) ? message.lang : undefined;
     const seatHashes = lobbyRoom ? await Promise.all((message.seatTokens ?? []).map(sha256Hex)) : [];
     // Only the hash is kept: the key itself stays with the player's devices (#886).
     const seatIdent =
@@ -4186,6 +4308,7 @@ export class GameRoomLogic {
         ...(isRoomToken && epic ? { organizer: true as const } : {}),
         ...(lobbyRoom ? { name, ...(message.build ? { build: message.build } : {}) } : {}),
         ...(device ? { device } : {}),
+        ...(lang ? { lang } : {}),
         ...(follow ? { follow } : {}),
         ...(anonymousWatcher ? { watchOnly: true as const } : {}),
         ...(seatIdent !== undefined ? { seatIdent } : {}),
@@ -4280,6 +4403,7 @@ export class GameRoomLogic {
             ...(this.limits.adminReadsChat ? (["admin-reads-chat"] as const) : []),
             ...(this.limits.liveList === false ? (["no-live-list"] as const) : []),
             ...(this.limits.roomPasswords ? (["room-password"] as const) : []),
+            ...(this.limits.verifyListPass && !this.limits.listAll ? (["list-pass"] as const) : []),
           ]
         : ROOM_CAPS,
       participants: this.rosterList(),
@@ -5013,15 +5137,8 @@ export class GameRoomLogic {
   // Lobby: settings, seats and chat (docs/live-game-rooms.md section 8)
 
   private sameBuild(build: RoomBuild | undefined, settings: LobbySettings): boolean {
-    // A host that sent no build leaves the versions empty, which nobody matches: seats stay closed.
-    return (
-      build !== undefined &&
-      settings.appVersion !== "" &&
-      build.appVersion === settings.appVersion &&
-      build.contentVersion === settings.contentVersion &&
-      // The rules fingerprint decides when both sides have one; an older client sends none, so only versions count.
-      (!build.rules || !settings.rules || build.rules === settings.rules)
-    );
+    // One rule for the room and the list (#1598): a host that sent no build leaves the versions empty, which nobody matches.
+    return sameRoomBuild(build, settings);
   }
 
   /**
@@ -5781,6 +5898,7 @@ export class GameRoomLogic {
   private setPlan(next: TablePlan | null): void {
     if (JSON.stringify(next) === JSON.stringify(this.plan)) return;
     this.plan = next;
+    this.scheduleListing();
     // Stored only when it changes (a clear deletes the row); a failed write leaves memory right for this lifetime.
     this.planLoad ??= Promise.resolve();
     void (next ? this.storage.put("plan", next) : this.storage.delete("plan")).catch(() => undefined);
@@ -6442,9 +6560,23 @@ export class GameRoomLogic {
         const chatWasOn = lobby.settings.chat;
         const listedWas = lobby.settings.listed;
         const askWas = lobby.settings.askToSit;
+        // Listing a room on the official server needs an account (#1598): judged before anything is applied.
+        let accepted: AcceptedListPass | undefined;
+        const verify = this.limits.verifyListPass;
+        if (verify && !this.limits.listAll && message.settings?.listed === true && listedWas !== true) {
+          accepted = (message.listPass ? await verify(message.listPass, this.clock()) : null) ?? undefined;
+          // A pass lists one room once: a reused one is no better than none.
+          if (accepted === undefined || (await this.loadListPasses())[accepted.id] !== undefined) {
+            return this.refuse(socket, "list-needs-account");
+          }
+        }
         const applied = await this.lobbySet(socket, who, lobby, message);
         if (!applied) return;
         applyRoom = applied;
+        // Stored with the lobby row below (one put); `saveLobby` also clears it when listing is turned off.
+        if (accepted) {
+          this.listingStage = { by: accepted.player, passId: accepted.id, passExpiresAt: accepted.expiresAt };
+        }
         if (chatWasOn && !lobby.settings.chat) {
           // Chat turned off: the stored lines go with it, so a later turn-on starts clean.
           clearChat = true;
@@ -6725,6 +6857,7 @@ export class GameRoomLogic {
       }
     }
     if (persist) await this.noteTeams(lobby, holdersBefore);
+    if (!persist) this.listingStage = undefined;
     if (persist) {
       if (!(await this.saveLobby(before, bump))) {
         // Nothing was committed: no token goes out and the lobby in memory is as it was. The sender is told to retry.
@@ -7547,6 +7680,10 @@ export class GameRoomLogic {
       this.cursorTimer = null;
       this.plan = null;
       this.planLoad = Promise.resolve();
+      this.listing = undefined;
+      this.listingLoad = null;
+      this.listPasses = undefined;
+      this.listPassesLoad = null;
       this.ready = null;
       this.readyLoad = Promise.resolve();
       if (this.readyTimer !== null) clearTimeout(this.readyTimer);

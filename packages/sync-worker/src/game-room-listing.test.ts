@@ -100,7 +100,7 @@ describe("the Live now listing", () => {
     await lobbySet(h, { seats: [{ id: "s1" }, { id: "s2" }], settings: { listed: true } });
     await settle();
     expect(calls).toEqual([
-      `upsert ${JSON.stringify({ code: CODE, host: "Hosty", mode: "strict", seatsTaken: 0, seatsTotal: 2, started: false })}`,
+      `upsert ${JSON.stringify({ code: CODE, host: "Hosty", mode: "strict", build: BUILD, seatsTaken: 0, seatsTotal: 2, started: false })}`,
     ]);
     clock.now += LIVE_PUBLISH_MIN_MS;
     await lobbySet(h, { settings: { listed: false } });

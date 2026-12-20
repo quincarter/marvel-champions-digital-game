@@ -11,6 +11,17 @@ import { onOwnNetwork, cutOffFrom } from "../../live/own-network.js";
 import { followLanHost, startLanHost } from "../../platform/lan.js";
 import { canHostLan } from "../../platform/lan-support.js";
 import { liveServerUrl, setMixLiveServers } from "../../platform/live-servers.js";
+import {
+  hideLiveHost,
+  hideLiveRoom,
+  onSelfHostedServer,
+  showLiveHost,
+  showLiveRoom,
+} from "../../platform/live-hidden.js";
+import { currentLiveHidden, liveServerHost } from "./online-hidden.js";
+import { openExternal } from "../../platform/platform.js";
+import { DEFAULT_LIVE_FILTERS } from "../../view/live-filters.js";
+import { roomReportUrl } from "../../view/room-report.js";
 import { forgetRoom, isHostedRoom, keepHostedRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
 import { clearRoomAddress, roomAddressHost, roomAddressServer } from "../../platform/room-address.js";
 import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom, roomState } from "../../platform/room.js";
@@ -139,10 +150,65 @@ export class OnlineFlow {
         return this.startJoin(detail.target, null, detail.server && liveServerUrl(detail.server));
       case "both":
         return this.#listBoth(detail.on);
+      case "live-query":
+      case "live-filter":
+      case "live-filters-open":
+      case "live-clear":
+      case "live-menu":
+      case "live-menu-toggle":
+        return this.#liveList(detail);
       case "continue":
         // The seat card is about official rooms alone, also while a self-hosted server is the one in use.
         return this.startJoin(detail.target, null, syncServiceUrl(), { continueSeat: true });
     }
+  }
+
+  /** Live now's search, filters and row menus (#1598): nothing here touches a room. */
+  #liveList(
+    detail: Extract<
+      OnlineEventDetail,
+      { type: "live-query" | "live-filter" | "live-filters-open" | "live-clear" | "live-menu" | "live-menu-toggle" }
+    >,
+  ): void {
+    const { store } = this.#d;
+    // The one open menu is the store's: a filter change may drop its row, and any menu action closes it.
+    if (detail.type !== "live-menu-toggle") store.liveMenu = null;
+    switch (detail.type) {
+      case "live-menu-toggle":
+        store.liveMenu = store.liveMenu === detail.row ? null : detail.row;
+        break;
+      case "live-query":
+        store.liveFilters = { ...store.liveFilters, query: detail.text };
+        break;
+      case "live-filter":
+        store.liveFilters = { ...store.liveFilters, ...detail.patch };
+        break;
+      case "live-filters-open":
+        store.liveFiltersOpen = !store.liveFiltersOpen;
+        break;
+      case "live-clear":
+        store.liveFilters = { ...DEFAULT_LIVE_FILTERS, query: store.liveFilters.query };
+        break;
+      case "live-menu": {
+        const entry = store.live.find((e) => e.code === detail.target && e.server === detail.server);
+        const serverHost = liveServerHost();
+        if (detail.action === "report") {
+          // A self-hosted server's rooms are not reported to the game's issues: its own host looks after them.
+          if (entry && !onSelfHostedServer(entry.server, serverHost)) openExternal(roomReportUrl(entry));
+          // The menu closes either way (`store.liveMenu`, above): the page draws again.
+          break;
+        }
+        if (detail.action === "hide-room")
+          hideLiveRoom({ code: detail.target, server: detail.server }, undefined, Date.now(), serverHost);
+        else if (detail.action === "show-room") showLiveRoom(detail.place);
+        else if (detail.action === "hide-host" && entry && !onSelfHostedServer(entry.server, serverHost))
+          hideLiveHost(entry);
+        else if (detail.action === "show-host" && detail.hostId) showLiveHost(detail.hostId);
+        store.liveHidden = currentLiveHidden(store.live);
+        break;
+      }
+    }
+    store.changed();
   }
 
   /** The field's text, tidied: what it holds is put back to the tidy text, so it never shows what the screen did not take. */

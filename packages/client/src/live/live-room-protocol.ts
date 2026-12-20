@@ -52,6 +52,8 @@ export type LiveRoomIn =
       readonly build?: RoomBuild;
       /** This device's platform and form (`platform/room-device.ts`), read on main; shown in the room's roster. */
       readonly device?: RoomDevice;
+      /** The game's language (`languageNow()`), read on main (#1598). */
+      readonly lang?: string;
       /** The saved "Online name", the host's name for a lobby room resumed after a reload (`room-host` and `room-join` update it). */
       readonly onlineName?: string;
       /** This device is on a sync identity: main posts `seat-master` right after this, and a room entered meanwhile waits for it. */
@@ -109,6 +111,8 @@ export type LiveRoomIn =
       readonly seats?: readonly LobbySeatSpec[];
       /** Compare and swap: the lobby revision the change was worked out against; the room refuses it if it moved on. */
       readonly ifRev?: number;
+      /** Rooms with `list-pass`: the account's pass that goes with a change turning `settings.listed` on (#1598). */
+      readonly listPass?: string;
     }
   | {
       readonly kind: "room-seat";

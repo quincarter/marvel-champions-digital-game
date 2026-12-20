@@ -33,6 +33,18 @@ export const serverPassPath = (spaceId: string): string => `/sync/${spaceId}/ser
 export const SERVER_ID_PATTERN = /^[0-9a-f]{32}$/;
 /** 120 bits, unpadded base64url. */
 export const SERVER_PLAYER_PATTERN = /^[A-Za-z0-9_-]{20}$/;
+/**
+ * The id a pass to list a room in the official server's Live now is made for (#1598, `RoomCapability` `list-pass`). The
+ * official rooms check a pass against it, so a pass made for a self-hosted server can't list a room, and its `player` is
+ * the host's id in the listing (`LiveRoomEntry.hostId`), the same for every room that account lists.
+ */
+export const LISTING_SERVER_ID = "0f6c6973742d6c6976652d6e6f773135";
+/**
+ * Where a listing pass comes from (#1598): only for an account, only for `LISTING_SERVER_ID`. The generic
+ * `serverPassPath` refuses that id, so a self-hosted server that claims it can't collect a player's listing pass.
+ */
+export const listPassPath = (spaceId: string): string => `/sync/${spaceId}/list-pass`;
+
 export const SERVER_PASS_TTL_MS = 2 * 60 * 1000;
 /** How far a home server's clock may be off. */
 export const SERVER_PASS_CLOCK_SLACK_MS = 5 * 60 * 1000;

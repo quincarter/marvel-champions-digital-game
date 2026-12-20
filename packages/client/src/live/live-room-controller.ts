@@ -88,6 +88,8 @@ export interface LiveRoomControllerDeps {
     readonly build: RoomBuild;
     /** This device, said in every hello (the lobby's, and the publisher's for a plain watch room). */
     readonly device?: RoomDevice;
+    /** The player's game language, said in every hello (#1598). */
+    readonly lang?: string;
     readonly seatStore: SeatTokenStore;
     /** Where the organizer keeps the pod coordinator's log, so a reload rebuilds it (Epic Multiplayer). */
     readonly epicStore?: EpicLogStore;
@@ -751,6 +753,7 @@ export class LiveRoomController {
       linkBase: this.#deps.watchBase,
       build: room.build,
       ...(room.device ? { device: room.device } : {}),
+      ...(room.lang ? { lang: room.lang } : {}),
       // The official server only: a room server someone else runs never sees anything derived from the player's sync identity.
       ...(server !== null && server === this.#official
         ? {
@@ -2080,6 +2083,7 @@ export class LiveRoomController {
       token: hostToken,
       caps: ["watch"],
       ...(this.#deps.room?.device ? { device: this.#deps.room.device } : {}),
+      ...(this.#deps.room?.lang ? { lang: this.#deps.room.lang } : {}),
       deps: this.#timers,
       onConnection: (connected) => {
         if (!connected && live.socket === socket) live.publisher.onDisconnected();

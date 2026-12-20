@@ -29,6 +29,8 @@ export interface LobbyOps {
   openSeatMove(): void;
   /** A LAN room: the sheet with its room code and a QR code of its link opens over the lobby (#956). */
   openLanQr(): void;
+  /** The host turns "List this room in Live now" on in a room that asks for an account to list it (#1598). */
+  listRoom(): void;
   /** The host stops the room's campaign (the room plays no run again). */
   stopCampaign(): Promise<boolean>;
 }

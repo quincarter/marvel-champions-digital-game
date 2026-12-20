@@ -274,6 +274,10 @@ under **Network**, and no room is listed. Rooms still work with their code or li
 room sees their own switch go off the next time they connect. If you turn it on again, the rooms whose hosts had chosen it
 are listed again.
 
+A host on your server lists a room without an account. The list has the same search and filters as the official one (mode,
+campaign, difficulty, language, build). Rows from your server offer no
+**Report** and no **Hide host**: those are for the official server's rooms, where an account lists each room.
+
 ### Behind a proxy
 
 With **Behind a proxy** on, the server reads each player's address from the `X-Forwarded-For` header your proxy adds, so
