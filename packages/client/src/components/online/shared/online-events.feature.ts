@@ -9,6 +9,16 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   server: {},
   elsewhere: {},
   host: {},
+  "quick-open": {},
+  "quick-query": {
+    text: ["string"],
+  },
+  "quick-pick": {
+    pick: oneOfAt<OnlineEventDetail, "quick-pick", "pick">()(["difficulty", "scenario", "kind"]),
+    value: ["string", "null"],
+  },
+  "quick-go": {},
+  "quick-cancel": {},
   "host-lan": {},
   lan: {
     target: ["string"],

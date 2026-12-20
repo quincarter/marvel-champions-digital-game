@@ -1,5 +1,6 @@
 import type { HintGlyph } from "@mc/ui";
 import type { OnlineSeatModel } from "../../../components/online/mc-online-seat/mc-online-seat.types.js";
+import type { OnlineQuickModel } from "../../../components/online/mc-online-quick/mc-online-quick.types.js";
 import type { OnlineLiveModel } from "../../../components/online/mc-online-live/mc-online-live.types.js";
 
 /** Wide (a desktop, a tablet in landscape): "Live now" beside the controls; stacked: one column. */
@@ -27,6 +28,8 @@ export interface OnlinePageModel {
     /** "Host on this network" (#956), where the desktop app can; null draws no LAN button. */
     readonly lan?: { readonly detail: string; readonly label: string } | null | undefined;
   };
+  /** Quick match (#1599): finds a seat in an open room that fits the picks. */
+  readonly quick: OnlineQuickModel;
   readonly join: {
     readonly detail: string;
     readonly code: string;

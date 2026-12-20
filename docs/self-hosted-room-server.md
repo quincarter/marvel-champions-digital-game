@@ -278,6 +278,9 @@ A host on your server lists a room without an account. The list has the same sea
 campaign, difficulty, language, build). Rows from your server offer no
 **Report** and no **Hide host**: those are for the official server's rooms, where an account lists each room.
 
+**Quick match** works on your server too: it asks your server for the best open room that fits (same build, a free seat,
+not started, no password, no host approval of seats, fullest first; campaign rooms only when the player asks for a campaign). With **Live now list** off it finds none.
+
 ### Behind a proxy
 
 With **Behind a proxy** on, the server reads each player's address from the `X-Forwarded-For` header your proxy adds, so

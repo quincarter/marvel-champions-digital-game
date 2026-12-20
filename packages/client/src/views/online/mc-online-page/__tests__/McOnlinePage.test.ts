@@ -17,6 +17,13 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
   name: { label: "Playing as Gareth", changeLabel: "Change name" },
   server: { label: "Room server: Official", changeLabel: "Change server" },
   host: { detail: "Set up a table.", label: "Host a room" },
+  quick: {
+    detail: "Find a seat.",
+    toggle: { label: "Quick match", open: false, action: { type: "quick-open" } },
+    form: null,
+    looking: null,
+    disabled: false,
+  },
   join: { detail: "Type the code.", code: "", placeholder: "Room code", goLabel: "Join" },
   lanSupport: "LAN games: what works where",
   busy: false,
@@ -75,7 +82,7 @@ describe("mc-online-page", () => {
     expect(el.hasAttribute("phone")).toBe(true);
     const root = el.shadowRoot!;
     expect(root.querySelector("mc-top-bar")).not.toBeNull();
-    for (const tag of ["mc-online-name-row", "mc-online-host", "mc-online-join", "mc-online-live"])
+    for (const tag of ["mc-online-name-row", "mc-online-host", "mc-online-quick", "mc-online-join", "mc-online-live"])
       expect(root.querySelector(tag)).not.toBeNull();
   });
 

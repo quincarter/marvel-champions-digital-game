@@ -9,13 +9,14 @@ import {
   type RoomBuild,
   type TablePlanDifficulty,
 } from "@mc/sync-worker/room-protocol";
+import { LIVE_ROOM_KINDS, liveRoomKindOf, type LiveRoomKind } from "@mc/sync-worker/room-directory-protocol";
 import { queryScoreOf } from "./deck-search.js";
 import { isLiveHidden, type LiveHidden } from "../platform/live-hidden.js";
 import type { LiveListEntry } from "./online-model.js";
 
 /** How a room is played: a Standard room (no campaign), a campaign run, Epic or Competitive. */
-export type LiveKind = "standard" | "campaign" | "epic" | "competitive";
-export const LIVE_KINDS: readonly LiveKind[] = ["standard", "campaign", "epic", "competitive"];
+export type LiveKind = LiveRoomKind;
+export const LIVE_KINDS: readonly LiveKind[] = LIVE_ROOM_KINDS;
 
 export interface LiveFilters {
   /** Fuzzy text over the scenario, the room's name and the host. */
@@ -46,9 +47,6 @@ export const DEFAULT_LIVE_FILTERS: LiveFilters = {
   showHidden: false,
 };
 
-export const liveKindOf = (entry: Pick<LiveRoomEntry, "kind" | "campaign">): LiveKind =>
-  entry.kind ?? (entry.campaign ? "campaign" : "standard");
-
 /** How many filters narrow the list beyond the defaults (the search and hidden rooms not counted). */
 export const activeLiveFilters = (f: LiveFilters): number =>
   [f.difficulty !== null, f.kind !== null, f.lang !== null, f.seatsFree, f.notStarted, !f.sameBuild].filter(Boolean)
@@ -65,7 +63,7 @@ export function liveEntryPasses(
 ): boolean {
   if (!f.showHidden && isLiveHidden(entry, mine.hidden)) return false;
   if (f.difficulty !== null && entry.difficulty !== f.difficulty) return false;
-  if (f.kind !== null && liveKindOf(entry) !== f.kind) return false;
+  if (f.kind !== null && liveRoomKindOf(entry) !== f.kind) return false;
   if (f.lang !== null && entry.lang !== f.lang) return false;
   if (f.seatsFree && entry.seatsTaken >= entry.seatsTotal) return false;
   if (f.notStarted && entry.started) return false;

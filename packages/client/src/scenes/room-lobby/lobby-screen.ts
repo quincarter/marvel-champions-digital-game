@@ -74,6 +74,8 @@ export interface RoomLobbyData {
   readonly openModes?: boolean;
   /** Continue online could not bind its run to the room it opened: the lobby says why (`scenes/online/online-flow.ts`). */
   readonly bindFailed?: BindFailure;
+  /** Quick match hosted this room with the player's picks (#1599): the lobby lists it in Live now once it is up. */
+  readonly listOnOpen?: true;
   /** Dev only: the copy keeper's latest store of the preview room's copy kept nothing, with this outcome. */
   readonly keep?: KeepOutcome;
 }
@@ -110,6 +112,7 @@ export class LobbyScreen {
   #readyTick = false;
   model: LobbyPageModel | null = null;
   openModes = false;
+  #listOnOpen = false;
 
   constructor(deps: LobbyScreenDeps) {
     this.#d = deps;
@@ -208,6 +211,7 @@ export class LobbyScreen {
     this.#claimWatch = null;
     this.#readyTick = false;
     this.openModes = __MC_TEST_HOOKS__ && data?.openModes === true;
+    this.#listOnOpen = data?.listOnOpen === true;
     this.#listScroll.clear();
     if (preview && data!.startResult === "decks") {
       const refused = [
@@ -249,6 +253,11 @@ export class LobbyScreen {
       reportHostActivity("idle");
       // Back from a game with the draft kept: the room cleared the plan at its start, so it is sent again.
       resyncTablePlan();
+      // Quick match's hosted room: listed in Live now as it opens (an account is asked for where the server wants one).
+      if (this.#listOnOpen) {
+        this.#listOnOpen = false;
+        this.#later(0, () => this.nav.listRoom());
+      }
     }
     undo.push(
       watchKeyboard(

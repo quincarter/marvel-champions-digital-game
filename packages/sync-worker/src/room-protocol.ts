@@ -334,6 +334,11 @@ export interface LiveRoomEntry {
   readonly difficulty?: TablePlanDifficulty;
   /** The host's game language (`hello.lang`), when it said. */
   readonly lang?: string;
+  /**
+   * The id of the scenario in the host's table plan, once it has one (`TablePlan.scenarioId`). `scenario` is a name for
+   * display; Quick match (#1599) matches on this id.
+   */
+  readonly scenarioId?: string;
   /** The build the room seats (`LobbySettings` versions); a player on another build can only watch. */
   readonly build?: RoomBuild;
   /**
@@ -342,7 +347,12 @@ export interface LiveRoomEntry {
    * hide a host by it (#1598). Rooms on other servers carry none.
    */
   readonly hostId?: string;
+  /** The host approves each seat (`LobbySettings.askToSit`); Quick match (#1599) cannot seat a player in such a room. */
+  readonly askToSit?: true;
 }
+
+/** A scenario id as Quick match asks for it and an entry carries it (`LiveRoomEntry.scenarioId`): short, no spaces. */
+export const LIVE_SCENARIO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 /** A `hello.lang` / `LiveRoomEntry.lang`: a lowercase two- or three-letter language code. */
 export const LIVE_LANG_PATTERN = /^[a-z]{2,3}$/;
@@ -402,6 +412,8 @@ export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
   const kind = r.kind === "epic" || r.kind === "competitive" ? r.kind : undefined;
   const difficulty = TABLE_PLAN_DIFFICULTIES.find((d) => d === r.difficulty);
   const lang = typeof r.lang === "string" && LIVE_LANG_PATTERN.test(r.lang) ? r.lang : undefined;
+  const scenarioId =
+    typeof r.scenarioId === "string" && LIVE_SCENARIO_ID_PATTERN.test(r.scenarioId) ? r.scenarioId : undefined;
   const build = isLiveBuild(r.build) ? r.build : undefined;
   const hostId = typeof r.hostId === "string" && SERVER_PLAYER_PATTERN.test(r.hostId) ? r.hostId : undefined;
   return {
@@ -409,6 +421,7 @@ export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
     ...(r.campaign === true ? { campaign: true as const } : {}),
     ...(difficulty ? { difficulty } : {}),
     ...(lang ? { lang } : {}),
+    ...(scenarioId ? { scenarioId } : {}),
     ...(build
       ? {
           build: {
@@ -419,6 +432,7 @@ export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
         }
       : {}),
     ...(hostId ? { hostId } : {}),
+    ...(r.askToSit === true ? { askToSit: true as const } : {}),
   };
 }
 

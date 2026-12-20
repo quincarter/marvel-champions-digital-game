@@ -10,6 +10,7 @@ import type { LiveListEntry, LivePing } from "../../view/online-model.js";
 import { state } from "./signals.js";
 import { DEFAULT_LIVE_FILTERS, type LiveFilters } from "../../view/live-filters.js";
 import { NOTHING_HIDDEN, type LiveHidden } from "../../platform/live-hidden.js";
+import { DEFAULT_QUICK_PICKS, type QuickPicks } from "../../scenes/online/quick-match.js";
 
 export class OnlineStore {
   /** The code field's accepted text (tidied): what Join reads and what the field is put back to. */
@@ -44,6 +45,12 @@ export class OnlineStore {
   liveHidden: LiveHidden = NOTHING_HIDDEN;
   /** The key of the Live now row whose "⋯" menu is open (one at a time), or null. The one owner: the page only draws it. */
   liveMenu: string | null = null;
+  /** The Quick match panel is open (#1599). */
+  quickOpen = false;
+  /** Quick match's picks: scenario, difficulty and mode (null is any); the last ones are remembered (`platform/quick-match-picks.ts`). */
+  quick: QuickPicks = DEFAULT_QUICK_PICKS;
+  /** The text in Quick match's scenario search. */
+  quickQuery = "";
   readonly #revision = state(0);
 
   /** Read inside a page's render: tracked, so the page draws again after `changed()`. */
