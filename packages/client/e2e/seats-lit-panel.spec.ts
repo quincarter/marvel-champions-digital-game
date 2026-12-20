@@ -79,7 +79,18 @@ test.describe("Take your seats panels", () => {
     await page.mouse.up();
     await settle(page);
     expect(await seats(page)).toEqual(before);
-    // A tap seats it (a hero with several decks opens the deck submenu instead; it is then picked there).
+    // A tap seats it (a hero with several decks opens the deck submenu instead; it is then picked there). Random draws
+    // from the roster's decks, which load and are judged after the tiles are drawn: on a busy machine a press before
+    // they load seats nothing, so wait for them (as seats-random-hero.spec.ts does).
+    await waitFor(
+      async () => {
+        const decks = (await hook<number>(page, "__mcSeatsDebug", "deckCount")) ?? 0;
+        const judging = (await hook<number>(page, "__mcSeatsDebug", "judging")) ?? 1;
+        return decks > 0 && judging === 0 ? true : null;
+      },
+      "the roster's decks judged",
+      60_000,
+    );
     await pressHookStop(page, "__mcSeatsDebug", "hero-random");
     await waitFor(
       async () => ((await seats(page)).length > before.length || (await seats(page))[0] !== before[0] ? true : null),
