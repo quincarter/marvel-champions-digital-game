@@ -20,10 +20,10 @@ const person = (page: Page, name: string) => page.locator('[data-scene="RoomLobb
 const codeOf = (host: Page): Promise<string> =>
   waitFor(() => host.evaluate(() => new URLSearchParams(location.search).get("room")), "the room's code", 60_000);
 
-/** A guest opens the host's join link and reaches the lobby. */
 /** The guest's remembered rooms (the Rejoin list's storage), as text. */
 const rooms = (guest: Page): Promise<string> => guest.evaluate(() => localStorage.getItem("mc-recent-rooms") ?? "");
 
+/** A guest opens the host's join link and reaches the lobby. */
 async function join(guest: Page, code: string): Promise<void> {
   await guest.goto("about:blank");
   await openJoinLink(guest, code);
