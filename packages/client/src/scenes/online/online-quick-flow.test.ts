@@ -124,8 +124,8 @@ describe("QuickFlow", () => {
     });
     flow.heard({ type: "quick-go" });
     await settle();
-    flow.cancel();
-    store.busy = null;
+    flow.heard({ type: "quick-cancel" });
+    expect(store.busy).toBeNull();
     finish("failed");
     await settle();
     expect(confirm).not.toHaveBeenCalled();

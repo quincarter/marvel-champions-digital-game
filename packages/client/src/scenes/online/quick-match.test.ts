@@ -3,6 +3,7 @@ import type { RoomState } from "../../live/room-state.js";
 import type { LiveListEntry } from "../../view/online-model.js";
 import {
   DEFAULT_QUICK_PICKS,
+  MAX_ROOMS_TRIED,
   runQuickMatch,
   seatInRoom,
   type QuickDeps,
@@ -47,6 +48,14 @@ describe("runQuickMatch", () => {
     const empty: QuickDeps = { candidates: async () => [], tryRoom: vi.fn() };
     expect(await runQuickMatch(empty, DEFAULT_QUICK_PICKS).done).toEqual({ result: "none" });
     expect(empty.tryRoom).not.toHaveBeenCalled();
+  });
+
+  it("tries at most MAX_ROOMS_TRIED rooms", async () => {
+    const codes = ["AAAAAA", "BBBBBB", "CCCCCC", "DDDDDD", "EEEEEE", "FFFFFF"];
+    const tryRoom = vi.fn(async () => "failed" as const);
+    const answer = await runQuickMatch({ candidates: async () => codes.map(room), tryRoom }, DEFAULT_QUICK_PICKS).done;
+    expect(tryRoom).toHaveBeenCalledTimes(MAX_ROOMS_TRIED);
+    expect(answer).toEqual({ result: "none" });
   });
 
   it("stops at once when cancelled, trying no further room", async () => {
@@ -129,6 +138,46 @@ describe("seatInRoom", () => {
     const { deps, send, timers } = session();
     const attempt = seatInRoom("ABC234", null, deps);
     send(state({}));
+    timers[0]!();
+    expect(await attempt.done).toBe("failed");
+    expect(deps.leave).toHaveBeenCalledOnce();
+  });
+
+  it("leaves an ask-to-sit room without sending a request", async () => {
+    const { deps, send } = session();
+    const attempt = seatInRoom("ABC234", null, deps);
+    send(state({ settings: { askToSit: true } }));
+    expect(await attempt.done).toBe("failed");
+    expect(deps.requestSeat).not.toHaveBeenCalled();
+    expect(deps.leave).toHaveBeenCalledOnce();
+  });
+
+  it("asks for one seat at a time, the next only once the first is refused or taken", async () => {
+    const { deps, send } = session();
+    seatInRoom("ABC234", null, deps);
+    send(state({}));
+    expect(deps.requestSeat).toHaveBeenCalledExactlyOnceWith("s1");
+    send(state({ rev: 2 }));
+    expect(deps.requestSeat).toHaveBeenCalledOnce();
+    send(state({ refusal: { reason: "seat-taken", seat: "s1", seq: 1 } }));
+    expect(deps.requestSeat).toHaveBeenCalledTimes(2);
+    expect(deps.requestSeat).toHaveBeenLastCalledWith("s2");
+    send(state({ seats: [seat("s1"), seat("s2")], refusal: { reason: "seat-taken", seat: "s1", seq: 1 } }));
+    expect(deps.requestSeat).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves on when the next seat's holder took the first", () => {
+    const { deps, send } = session();
+    seatInRoom("ABC234", null, deps);
+    send(state({}));
+    send(state({ seats: [seat("s1", "p1"), seat("s2")] }));
+    expect(deps.requestSeat).toHaveBeenLastCalledWith("s2");
+  });
+
+  it("times out a join that never connects", async () => {
+    const { deps, send, timers } = session();
+    const attempt = seatInRoom("ABC234", null, deps);
+    send(state({ connection: "reconnecting", settings: null }));
     timers[0]!();
     expect(await attempt.done).toBe("failed");
     expect(deps.leave).toHaveBeenCalledOnce();

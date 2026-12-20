@@ -1164,6 +1164,8 @@ export const en = {
   "online.quickOffline": "Quick match needs the internet.",
   "online.quickNone.title": "No open room fits",
   "online.quickNone.body": "No open room fits ({picks}). Host one with these picks?",
+  "online.quickNone.bodyNoScenario":
+    "No open room fits ({picks}). Host one? A difficulty needs a scenario, so only the mode is set; pick the rest in the lobby.",
   "online.quickNone.host": "Host a room",
   "online.lanHost": "Host on this network",
   "online.lanHostDetail": "No internet needed. Players on the same network see your room in their LAN games.",

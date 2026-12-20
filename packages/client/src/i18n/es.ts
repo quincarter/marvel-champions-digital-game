@@ -1182,6 +1182,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.quickOffline": "La partida rápida necesita internet.",
   "online.quickNone.title": "Ninguna sala abierta encaja",
   "online.quickNone.body": "Ninguna sala abierta encaja ({picks}). ¿Crear una con estas opciones?",
+  "online.quickNone.bodyNoScenario":
+    "Ninguna sala abierta encaja ({picks}). ¿Crear una? La dificultad necesita un escenario, así que solo se fija el modo; elige el resto en la sala.",
   "online.quickNone.host": "Crear una sala",
   "online.lanHost": "Crear en esta red",
   "online.lanHostDetail": "No hace falta Internet. Quienes estén en la misma red ven tu sala en sus partidas LAN.",

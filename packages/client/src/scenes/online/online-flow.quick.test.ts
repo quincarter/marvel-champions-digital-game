@@ -10,6 +10,7 @@ const world = vi.hoisted(() => ({
   pass: null as "account" | "code" | null,
   accounts: true,
   listener: null as null | ((state: unknown) => void),
+  hang: false,
 }));
 const spies = vi.hoisted(() => ({ applied: vi.fn(), confirm: vi.fn(), hostRoom: vi.fn() }));
 
@@ -57,7 +58,10 @@ vi.mock("../../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "ht
 vi.mock("../../session.js", () => ({ appSession: () => ({}) }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
 vi.mock("../../platform/campaign-room.js", () => ({ hostCampaignRun: vi.fn() }));
-vi.mock("../../platform/live-match.js", () => ({ matchCandidates: async () => [], matchDeps: () => ({}) }));
+vi.mock("../../platform/live-match.js", () => ({
+  matchCandidates: () => (world.hang ? new Promise(() => undefined) : Promise.resolve([])),
+  matchDeps: () => ({}),
+}));
 vi.mock("./online-quick-host.js", () => ({ applyQuickHostPicks: spies.applied }));
 vi.mock("../end-turn-confirm.js", () => ({ askToConfirm: spies.confirm }));
 vi.mock("../room-lobby/lobby-listing.js", () => ({
@@ -94,6 +98,7 @@ beforeEach(() => {
   world.pass = null;
   world.accounts = true;
   world.listener = null;
+  world.hang = false;
   vi.clearAllMocks();
 });
 
@@ -105,6 +110,18 @@ describe("OnlineFlow: Quick match (#1599)", () => {
     store.busy = "quick";
     flow.back();
     expect(store.busy).toBeNull();
+  });
+
+  it("ends a search when the visit ends: nothing is left looking, and no offer comes after", async () => {
+    world.hang = true;
+    const { flow, store } = setup();
+    store.quick = picks;
+    flow.heard({ type: "quick-go" });
+    expect(store.busy).toBe("quick");
+    flow.stop();
+    expect(store.busy).toBeNull();
+    await Promise.resolve();
+    expect(spies.confirm).not.toHaveBeenCalled();
   });
 
   it("on a self-hosted server hosts at once with the picks, sets the table and lists the room in its lobby", async () => {
@@ -124,6 +141,14 @@ describe("OnlineFlow: Quick match (#1599)", () => {
     expect(body).toContain("Expert");
     run();
     expect(spies.hostRoom).toHaveBeenCalledOnce();
+  });
+
+  it("says only the mode is set when a difficulty was picked with Any scenario", async () => {
+    const { flow, store } = setup();
+    store.quick = { scenario: null, difficulty: "expert", kind: "epic" };
+    flow.heard({ type: "quick-go" });
+    await vi.waitFor(() => expect(spies.confirm).toHaveBeenCalled());
+    expect(spies.confirm.mock.calls[0]![2]).toContain("only the mode is set");
   });
 
   it("a listed room on the official server needs an account: without one the offer sends to Account instead of hosting", async () => {

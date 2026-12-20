@@ -105,6 +105,11 @@ export class QuickFlow {
     this.#run?.cancel();
     this.#seat?.cancel();
     this.#run = this.#seat = null;
+    // The settle below ignores a cancelled run, so the page's "Looking for a seat" is cleared here.
+    if (this.#d.store.busy === "quick") {
+      this.#d.store.busy = null;
+      this.#d.store.changed();
+    }
   }
 
   #go(): void {
@@ -158,7 +163,12 @@ export class QuickFlow {
   #offerHost(picks: QuickPicks): void {
     this.#d.confirm(
       t("online.quickNone.title"),
-      t("online.quickNone.body", { picks: picksSentence(picks) }),
+      t(
+        picks.scenario === null && picks.difficulty !== null
+          ? "online.quickNone.bodyNoScenario"
+          : "online.quickNone.body",
+        { picks: picksSentence(picks) },
+      ),
       t("online.quickNone.host"),
       () => this.#d.hostWith(picks),
     );

@@ -8,6 +8,7 @@
 import {
   LIVE_MATCH_MAX,
   LIVE_MATCH_PATH,
+  LIVE_MATCH_SKIP_MAX,
   liveMatchQuery,
   liveRoomKindOf,
   type LiveMatchAsk,
@@ -15,7 +16,7 @@ import {
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { cutOffFrom } from "../live/own-network.js";
 import { deviceRoomAccess, roomServerFetch } from "../live/room-access.js";
-import { isLiveHidden, type LiveHidden } from "./live-hidden.js";
+import { isLiveHidden, serverKeyOf, type LiveHidden } from "./live-hidden.js";
 import { liveRoomsFromBody, type FetchLike } from "./live-rooms.js";
 import { liveServers, liveServerUrl } from "./live-servers.js";
 import type { LiveListEntry, LiveServer } from "../view/online-model.js";
@@ -64,12 +65,36 @@ export const matchDeps = (hidden: MatchDeps["hidden"]): MatchDeps => ({
   hidden,
 });
 
+/**
+ * What the server may leave out for this player: the codes of the rooms they hid on that server and, on the official
+ * server only (a self-hosted directory's host ids are its own say-so), the hosts they hid, newest first, at most
+ * `LIVE_MATCH_SKIP_MAX` each. The client-side filter below stays as a backstop.
+ */
+function skipsFor(server: LiveServer | undefined, hidden: LiveHidden): Pick<LiveMatchAsk, "skipCodes" | "skipHosts"> {
+  const key = serverKeyOf(server, hidden.serverHost);
+  const prefix = `${key}:`;
+  const skipCodes = [...hidden.rooms]
+    .filter((place) => place.startsWith(prefix))
+    .map((place) => place.slice(prefix.length))
+    .reverse()
+    .slice(0, LIVE_MATCH_SKIP_MAX);
+  const skipHosts =
+    key === "official"
+      ? [...hidden.hosts.values()]
+          .sort((a, b) => b.at - a.at)
+          .map((host) => host.hostId)
+          .slice(0, LIVE_MATCH_SKIP_MAX)
+      : [];
+  return { ...(skipCodes.length ? { skipCodes } : {}), ...(skipHosts.length ? { skipHosts } : {}) };
+}
+
 /** The rooms to try, best first, over every listed server. Each says its server when both are listed. */
 export async function matchCandidates(ask: LiveMatchAsk, deps: MatchDeps): Promise<LiveListEntry[]> {
   const asked = deps.servers();
+  const hiddenNow = deps.hidden([]);
   const lists = await Promise.all(
     asked.map(async ({ server, url }) => {
-      const rooms = await deps.fetchRooms(url, ask);
+      const rooms = await deps.fetchRooms(url, { ...ask, ...skipsFor(server, hiddenNow) });
       return rooms.map((room): LiveListEntry => (server ? { ...room, server } : room));
     }),
   );

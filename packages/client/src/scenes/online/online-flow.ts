@@ -120,6 +120,7 @@ export class OnlineFlow {
     this.#offDeclined?.();
     this.#offDeclined = null;
     this.#hostGame.stop();
+    this.#quick.cancel();
   }
 
   /** What the visit was opened for: a rejoin after a reload, a `#join=` link, or the Title panel's Host. */

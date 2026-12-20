@@ -44,6 +44,9 @@ export interface QuickRun {
   cancel(): void;
 }
 
+/** The most rooms one search tries (each costs a code lookup, which the server limits per IP). */
+export const MAX_ROOMS_TRIED = 4;
+
 /** Runs the search. `cancel()` ends it at once: no further room is tried, and the answer is `cancelled`. */
 export function runQuickMatch(deps: QuickDeps, picks: QuickPicks): QuickRun {
   let cancelled = false;
@@ -52,7 +55,9 @@ export function runQuickMatch(deps: QuickDeps, picks: QuickPicks): QuickRun {
   const search = async (): Promise<QuickResult> => {
     const ask = { scenario: picks.scenario, difficulty: picks.difficulty, kind: picks.kind };
     const rooms = await deps.candidates(ask);
-    for (const room of rooms) {
+    // Each room tried costs a code lookup (`GET /room/code/:code`, 60 an hour per IP), and the match answer carries only
+    // the code, never a room id, so the join cannot skip it: the rooms tried per search are capped instead.
+    for (const room of rooms.slice(0, MAX_ROOMS_TRIED)) {
       if (cancelled) return { result: "cancelled" };
       const tried = await deps.tryRoom(room);
       if (tried === "seated") return { result: "seated", room };
@@ -100,6 +105,8 @@ export function seatInRoom(code: string, server: string | null, deps: SeatDeps, 
   let finished = false;
   let timer: unknown = null;
   const asked = new Set<string>();
+  /** The seat whose request is out, and the refusal count when it went out: the next seat waits for this one's answer. */
+  let waiting: { readonly seat: string; readonly refusals: number } | null = null;
   let off: () => void = () => undefined;
   const finish = (result: RoomTry): void => {
     if (finished) return;
@@ -110,6 +117,8 @@ export function seatInRoom(code: string, server: string | null, deps: SeatDeps, 
     settle(result);
   };
   deps.join(code, server);
+  // A join stuck connecting or reconnecting never reaches the lobby: the seat wait runs from the join.
+  timer = deps.setTimer(() => finish("failed"), waitMs);
   off = deps.onState((state) => {
     if (finished) return;
     if (state.connection === "ended" || state.locked || state.roomPasswordAsk || state.roomHasPassword)
@@ -119,10 +128,18 @@ export function seatInRoom(code: string, server: string | null, deps: SeatDeps, 
     if (state.started) return finish("failed");
     const open = state.seats.filter((seat) => seat.holder === null);
     if (open.length === 0) return finish("failed");
-    timer ??= deps.setTimer(() => finish("failed"), waitMs);
+    // A host that has guests ask first never seats a stranger on their own: leave rather than send a request.
+    if (state.settings.askToSit === true) return finish("failed");
+    if (waiting) {
+      const taken = !open.some((seat) => seat.id === waiting!.seat);
+      const refused = (state.refusal?.seq ?? 0) > waiting.refusals;
+      if (!taken && !refused) return;
+      waiting = null;
+    }
     const next = open.find((seat) => !asked.has(seat.id));
     if (next) {
       asked.add(next.id);
+      waiting = { seat: next.id, refusals: state.refusal?.seq ?? 0 };
       deps.requestSeat(next.id);
     }
   });

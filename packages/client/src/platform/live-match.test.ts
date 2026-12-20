@@ -76,6 +76,39 @@ describe("matchCandidates", () => {
     expect(rooms.map((r) => r.code)).toEqual(["FULL12", "EMPTY1"]);
   });
 
+  it("asks each server to leave out the rooms and hosts the player hid there, capped", async () => {
+    const hidden: LiveHidden = {
+      rooms: new Set([
+        ...Array.from({ length: 60 }, (_, i) => `official:R${i}`),
+        "home.test:HOME12",
+        "official:OFFIC1",
+      ]),
+      hosts: new Map([
+        ["old", { hostId: "old", name: "A", at: 1 }],
+        ["new", { hostId: "new", name: "B", at: 2 }],
+      ]),
+      serverHost: "home.test",
+    };
+    const asks: Record<string, LiveMatchAsk> = {};
+    const d: MatchDeps = {
+      servers: () => [
+        { server: "official", url: "https://a.test" },
+        { server: "custom", url: "https://b.test" },
+      ],
+      fetchRooms: async (url, sent) => {
+        asks[url ?? ""] = sent;
+        return [];
+      },
+      hidden: () => hidden,
+    };
+    await matchCandidates(ask, d);
+    expect(asks["https://a.test"]!.skipCodes).toHaveLength(50);
+    expect(asks["https://a.test"]!.skipCodes).toContain("OFFIC1");
+    expect(asks["https://a.test"]!.skipHosts).toEqual(["new", "old"]);
+    expect(asks["https://b.test"]!.skipCodes).toEqual(["HOME12"]);
+    expect(asks["https://b.test"]!.skipHosts).toBeUndefined();
+  });
+
   it("mixes two servers fullest first and says where each room is", async () => {
     const rooms = await matchCandidates(
       ask,
