@@ -37,6 +37,8 @@ export const McOnlineLiveStyles = [
     }
     .search {
       --search-bar-below-gap: 0;
+      /* A phone gives the field its own line, with Filters and Clear under it (#1598). */
+      --search-bar-field-basis: 240px;
     }
     .control {
       width: auto;
