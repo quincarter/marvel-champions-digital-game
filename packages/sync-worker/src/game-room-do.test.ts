@@ -87,6 +87,52 @@ describe("GameRoom socket answer", () => {
   });
 });
 
+describe("GameRoom socket address (a host's block of a removed person, #1598)", () => {
+  it("keeps the address the Worker passed as a tag, which a woken room reads back", async () => {
+    const accepted: { ws: WebSocketLike; tags?: string[] }[] = [];
+    vi.stubGlobal("WebSocketPair", function () {
+      return { 0: socket(null), 1: socket(null) };
+    });
+    vi.stubGlobal(
+      "Response",
+      class {
+        readonly status: number;
+        readonly headers = new Headers();
+        constructor(_body: null, init: { status: number }) {
+          this.status = init.status;
+        }
+      },
+    );
+    try {
+      const storage = new MemoryStorage();
+      await storage.put("meta", { hostTokenHash: "h", createdAt: 1 });
+      const room = new GameRoom({
+        storage,
+        acceptWebSocket: (ws, tags) => void accepted.push({ ws, ...(tags ? { tags } : {}) }),
+        getTags: (ws) => accepted.find((a) => a.ws === ws)?.tags ?? [],
+        getWebSockets: () => [],
+      });
+      const request = (headers: Record<string, string>) =>
+        new Request("https://room/room/AAAAAAAAAAAA/ws", { headers: { Upgrade: "websocket", ...headers } });
+      await room.fetch(request({ "X-Client-Address": "1.2.3.4" }));
+      await room.fetch(request({}));
+      expect(accepted.map((a) => a.tags)).toEqual([["ip:1.2.3.4"], undefined]);
+      const socketOf = (ws: WebSocketLike) =>
+        (room as unknown as { socketOf(ws: WebSocketLike): { address?: string; player?: string } }).socketOf(ws);
+      expect(socketOf(accepted[0]!.ws).address).toBe("1.2.3.4");
+      expect(socketOf(accepted[1]!.ws).address).toBeUndefined();
+      // The self-hosted room server's own address and pass player win, and are read as a name or an object.
+      const hosted = Object.assign(socket(null), {
+        address: "7.7.7.7",
+        player: { via: "code", player: "P".repeat(20) },
+      });
+      expect(socketOf(hosted)).toMatchObject({ address: "7.7.7.7", player: "P".repeat(20) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("GameRoom host migration switch (#884)", () => {
   const build = (env: Record<string, string>) => {
     const storage = new MemoryStorage();

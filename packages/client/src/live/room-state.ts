@@ -615,6 +615,12 @@ export interface RoomState {
   readonly tablePlan: TablePlan | null;
   /** The room advertised the `ready-check` capability (#1490): the host may ask the table if it is ready. */
   readonly readyCheckOffered: boolean;
+  /** The room advertised the `remove` capability: the host may put a participant out, and keep them out. */
+  readonly canRemove: boolean;
+  /** How many people the room keeps out after the host removed them (told to the host only; 0 for everyone else). */
+  readonly blockedCount: number;
+  /** How many times the host chose "Remove and keep out" and nothing identified the person (they could come back); the notice reads the rise. */
+  readonly keepOutUnmatched: number;
   /**
    * The newest ready check the room sent (running or just ended), with the device clock (`Date.now`) when it arrived;
    * count `check.leftMs` down from `receivedAt`. Null when there is none (or the room cleared it). Read it through
@@ -662,6 +668,8 @@ export interface RoomState {
   readonly adminReadsChat: boolean;
   /** This server does not list rooms in Live now (the `no-live-list` capability, a self-hosted server, #1454): the host's listing switch is off. */
   readonly liveListOff: boolean;
+  /** Listing the room in Live now needs the host's account pass (the `list-pass` capability, #1598). */
+  readonly listPass: boolean;
   /** The server has room passwords (the `room-password` capability, #1454, a self-hosted server): the host's lobby offers a name and a password. */
   readonly roomPasswords: boolean;
   /** Per slot (a table id, `@organizer`), as the room last said; empty without `succession`. */
@@ -695,6 +703,9 @@ export const NO_ROOM: RoomState = {
   villainCursor: null,
   tablePlan: null,
   readyCheckOffered: false,
+  canRemove: false,
+  blockedCount: 0,
+  keepOutUnmatched: 0,
   readyCheck: null,
   campaignCopy: null,
   campaignBetween: null,
@@ -711,6 +722,7 @@ export const NO_ROOM: RoomState = {
   succession: false,
   adminReadsChat: false,
   liveListOff: false,
+  listPass: false,
   roomPasswords: false,
   hostSlots: {},
   hostOffer: null,

@@ -48,7 +48,7 @@ test("a player is told when they are removed, can come back, and is told when th
 
     const first = await idOf(server, "Ava");
     expect(await server.admin().removePerson(first.room, first.person, null)).toEqual({ name: "Ava", closed: false });
-    await expect(notice(guest)).toContainText("Whoever runs the server removed you from the room.", {
+    await expect(notice(guest)).toContainText("The host or whoever runs the server removed you from this room.", {
       timeout: 30_000,
     });
     await expect(notice(guest)).toContainText("You're out of the room");
@@ -58,7 +58,7 @@ test("a player is told when they are removed, can come back, and is told when th
     await waitForScene(guest, "RoomLobby", 60_000);
     const second = await idOf(server, "Ava");
     await server.admin().removePerson(second.room, second.person, { scope: "server", by: "quin" });
-    await expect(notice(guest)).toContainText("removed you from the room", { timeout: 30_000 });
+    await expect(notice(guest)).toContainText("removed you from this room", { timeout: 30_000 });
     await join();
     await expect(guest.locator("body")).toContainText("Whoever runs the server has blocked you from it.", {
       timeout: 30_000,

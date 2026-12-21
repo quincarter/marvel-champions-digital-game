@@ -18,6 +18,7 @@ import { AppGrantLogic } from "./app-grant.js";
 import { AccountDirectoryLogic, AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
 import {
+  type AcceptedListPass,
   DEFAULT_GAME_ROOM_LIMITS,
   GameRoomLogic,
   type RoomCodeHooks,
@@ -33,9 +34,18 @@ import { RateLimiterLogic, type RoomRateLimits } from "./rate-limiter.js";
 import { ReplayQuotaLogic } from "./replay-quota.js";
 import type { RoomAdminView, RoomPersonRemoved } from "./room-admin-view.js";
 import { RoomCodeLogic } from "./room-code-store.js";
-import { LIVE_PING, LIVE_PONG, LIVE_ROOMS_SOCKET_PATH, LIVE_SOCKETS_PER_CLIENT } from "./room-directory-protocol.js";
+import {
+  LIVE_PING,
+  LIVE_PONG,
+  LIVE_ROOMS_SOCKET_PATH,
+  LIVE_SOCKETS_PER_CLIENT,
+  parseLiveMatchQuery,
+  type LiveMatchAnswer,
+} from "./room-directory-protocol.js";
 import { cleanLiveInput, LiveRoomSockets, RoomDirectoryLogic } from "./room-directory.js";
 import { RoomLogic } from "./room.js";
+import { publicServerPassKey, serverPassesOn } from "./server-pass.js";
+import { LISTING_SERVER_ID, readServerPass, serverPassKey } from "./server-pass-protocol.js";
 import { DEFAULT_MAX_SPACE_BYTES } from "./sync-protocol.js";
 import { SyncSpaceLogic, type SyncOutcome } from "./sync-space.js";
 
@@ -154,6 +164,10 @@ export class RateLimiter {
     }
     if (pathname === "/room-lookup") {
       const result = this.limiter.takeRoomLookup(now);
+      return result.ok ? Response.json({ retryAfterMs: 0 }) : Response.json(result, { status: 429 });
+    }
+    if (pathname === "/room-match") {
+      const result = this.limiter.takeRoomMatch(now);
       return result.ok ? Response.json({ retryAfterMs: 0 }) : Response.json(result, { status: 429 });
     }
     if (pathname === "/refund") {
@@ -379,6 +393,11 @@ export class RoomDirectory {
       return new Response(null, { status: 204 });
     }
     if (pathname === "/list") return Response.json({ rooms: await this.directory.list(now) });
+    if (pathname === "/match") {
+      const ask = parseLiveMatchQuery(new URL(request.url).searchParams);
+      if (!ask) return new Response(null, { status: 400 });
+      return Response.json({ rooms: await this.directory.match(ask, now) } satisfies LiveMatchAnswer);
+    }
     return new Response(null, { status: 404 });
   }
 
@@ -489,6 +508,19 @@ function codeHooks(env: Env | undefined): RoomCodeHooks | undefined {
   };
 }
 
+/** Checks a `listPass` (#1598): made by this service for `LISTING_SERVER_ID` and an account, not run out. Answers its player, its id and its expiry. */
+export function listPassVerifier(env: Env): (pass: string, now: number) => Promise<AcceptedListPass | null> {
+  return async (pass, now) => {
+    const key = await serverPassKey(await publicServerPassKey(env));
+    if (!key) return null;
+    const claims = await readServerPass(pass, { key, server: LISTING_SERVER_ID, now });
+    return claims?.via === "account" ? { player: claims.player, id: claims.id, expiresAt: claims.expiresAt } : null;
+  };
+}
+
+/** The tag a room socket is accepted with, carrying the address the Worker saw; tags outlive hibernation. */
+const ADDRESS_TAG = "ip:";
+
 /**
  * One live game room (docs/live-game-rooms.md), named by its room id. The Worker's `/create` call makes it; `/ws`
  * takes a WebSocket through the Hibernation API, so an idle room costs no duration. Each socket's participant rides
@@ -524,6 +556,10 @@ export class GameRoom {
         get liveList() {
           return env?.LIVE_LIST !== "false";
         },
+        // Listing a room on the official server needs an account (#1598); a LAN or self-hosted server lists without one.
+        ...(env && serverPassesOn(env) && env.LIST_ALL_ROOMS !== "true"
+          ? { verifyListPass: listPassVerifier(env) }
+          : {}),
       },
       undefined,
       codeHooks(env),
@@ -538,6 +574,7 @@ export class GameRoom {
   }
 
   private socketOf(ws: WebSocketLike): RoomSocket {
+    const state = this.state;
     let socket = this.adapted.get(ws);
     if (!socket) {
       socket = {
@@ -546,9 +583,22 @@ export class GameRoom {
         getParticipant: () => (ws.deserializeAttachment() as Participant | null) ?? null,
         setParticipant: (participant) => ws.serializeAttachment(participant),
         clearParticipant: () => ws.serializeAttachment(null),
-        // Only the self-hosted room server's sockets know where they came from; a Durable Object's do not.
+        // The self-hosted room server's sockets know where they came from. A Durable Object's is told by the Worker when it
+        // is accepted, and keeps it as a tag, which outlives hibernation (the `ip:` tag, see `fetch`).
         get address() {
-          return (ws as { address?: string }).address;
+          const known = (ws as { address?: string }).address;
+          return (
+            known ??
+            state
+              .getTags?.(ws)
+              .find((tag) => tag.startsWith(ADDRESS_TAG))
+              ?.slice(ADDRESS_TAG.length)
+          );
+        },
+        // The server pass's player, on the self-hosted room server's sockets (an object with the pass's `player`).
+        get player() {
+          const known = (ws as { player?: { player?: string } | string }).player;
+          return typeof known === "string" ? known : known?.player;
         },
       };
       this.adapted.set(ws, socket);
@@ -589,7 +639,10 @@ export class GameRoom {
         WebSocketPair: new () => { 0: WebSocketLike; 1: WebSocketLike };
       };
       const pair = new WebSocketPair();
-      this.state.acceptWebSocket(pair[1]);
+      // The Worker passes the address it saw (`X-Client-Address`, which a client cannot set: the Worker writes it), kept as a tag
+      // so a woken room still knows it. Only the room's block of a removed person uses it.
+      const address = request.headers.get("X-Client-Address");
+      this.state.acceptWebSocket(pair[1], address ? [`${ADDRESS_TAG}${address.slice(0, 200)}`] : undefined);
       return socketAnswer(request, pair[0]);
     }
     return new Response(null, { status: 404 });

@@ -22,6 +22,10 @@ export const LOBBY_STOP = {
   seatModStore: (seat: string, mod: string): string => `modstore:${seat}:${mod}`,
   deck: (seat: string): string => `deck:${seat}`,
   approve: (seat: string, participant: string): string => `approve:${seat}:${participant}`,
+  /** The host's Remove on a person of the People list (`participant` is the roster id). */
+  remove: (participant: string): string => `remove-person:${participant}`,
+  /** The host's "Let removed players back in" in Settings. */
+  unblock: "unblock",
   deny: (seat: string, participant: string): string => `deny:${seat}:${participant}`,
   /** The settings' Mod Store link for a pack a guest lacks. */
   modStore: (mod: string): string => `modstore:${mod}`,

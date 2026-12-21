@@ -608,6 +608,15 @@ export interface DeckDiscard {
   readonly encounterDeckId?: EncounterDeckId;
   readonly by?: LeaveCauseSide;
   readonly how?: "effect" | "cost";
+  /** An encounter deck's: the player resolving what discarded it, else the first player (`TriggerEvent` field). */
+  readonly resolvingPlayerId?: PlayerId;
+  /**
+   * An encounter deck's, made by a discard that paused for a "would be discarded" window (#1552): the effects frame
+   * making it. Held unannounced while that frame's discard is still in progress (`Frame<"effects">
+   * .encounterTopDiscard`), so the cards of one effect share one response window after all of them (RRG 1.8
+   * "Discard", p. 16). Absent in a game with no such window.
+   */
+  readonly madeBy?: FrameId;
   readonly boundOn?: {
     readonly frameId: FrameId;
     readonly slot: string;

@@ -52,6 +52,10 @@ export type LiveRoomIn =
       readonly build?: RoomBuild;
       /** This device's platform and form (`platform/room-device.ts`), read on main; shown in the room's roster. */
       readonly device?: RoomDevice;
+      /** The game's language (`languageNow()`), read on main (#1598). */
+      readonly lang?: string;
+      /** This device's room secret (`platform/device-room-secret.ts`), read on main; every room key comes from it in the worker (#1598). */
+      readonly deviceSecret?: string;
       /** The saved "Online name", the host's name for a lobby room resumed after a reload (`room-host` and `room-join` update it). */
       readonly onlineName?: string;
       /** This device is on a sync identity: main posts `seat-master` right after this, and a room entered meanwhile waits for it. */
@@ -109,6 +113,8 @@ export type LiveRoomIn =
       readonly seats?: readonly LobbySeatSpec[];
       /** Compare and swap: the lobby revision the change was worked out against; the room refuses it if it moved on. */
       readonly ifRev?: number;
+      /** Rooms with `list-pass`: the account's pass that goes with a change turning `settings.listed` on (#1598). */
+      readonly listPass?: string;
     }
   | {
       readonly kind: "room-seat";
@@ -189,6 +195,10 @@ export type LiveRoomIn =
   | { readonly kind: "room-table-plan"; readonly plan: TablePlan | null }
   /** Host only (the organizer in an Epic room), rooms with `ready-check` (#1490): asks everyone seated if they are ready. */
   | { readonly kind: "room-ready-check-start" }
+  /** Host only, rooms with `remove`: puts a participant (a roster id) out of the room; `block` keeps them out. */
+  | { readonly kind: "room-participant-remove"; readonly participant: string; readonly block: boolean }
+  /** Host only, rooms with `remove`: lets everyone the room kept out come back. */
+  | { readonly kind: "room-participants-unblock" }
   /** A seat holder's answer to the running ready check `id`, for every seat they hold. */
   | { readonly kind: "room-ready-check-answer"; readonly id: number; readonly answer: ReadyCheckAnswer }
   /** Host only: ends the running ready check `id`. */

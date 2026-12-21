@@ -147,4 +147,18 @@ describe("GET /room/:id/ws", () => {
     expect(seen[0]!.headers.get("Upgrade")).toBe("websocket");
     expect(new URL(seen[0]!.url).pathname).toBe(`/room/${"A".repeat(12)}/ws`);
   });
+
+  it("tells the room the address Cloudflare saw as X-Client-Address, whatever the client sent", async () => {
+    const { call, env } = setup();
+    const seen: Request[] = [];
+    env.GAME_ROOM.get = () => ({
+      fetch: async (request) => {
+        seen.push(request);
+        return new Response("room", { status: 200 });
+      },
+    });
+    await call(ws("A".repeat(12), { "CF-Connecting-IP": "1.2.3.4", "X-Client-Address": "6.6.6.6" }));
+    await call(ws("A".repeat(12), { "X-Client-Address": "6.6.6.6" }));
+    expect(seen.map((r) => r.headers.get("X-Client-Address"))).toEqual(["1.2.3.4", null]);
+  });
 });

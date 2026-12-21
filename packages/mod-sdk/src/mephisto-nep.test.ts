@@ -5,6 +5,8 @@ import {
   applyCommand,
   characterProfile,
   createGame,
+  keywordsOf,
+  traitsOf,
   playerId,
   type CardInstance,
   type Command,
@@ -84,9 +86,15 @@ function open(
     readonly expert?: boolean;
     readonly seats?: number;
     readonly modular?: readonly string[];
+    /** Seat 1's precon, when it is not Spider-Man's. */
+    readonly starter?: string;
   } = {},
 ): GameState {
-  const decks = ["core-spider-man-justice", "core-iron-man-aggression", "core-black-panther-protection"];
+  const decks = [
+    opts.starter ?? "core-spider-man-justice",
+    "core-iron-man-aggression",
+    "core-black-panther-protection",
+  ];
   const config = scenarioWithPacks(
     "mephisto-nep-mephisto",
     {
@@ -128,9 +136,10 @@ function stackDeck(state: GameState, codes: readonly string[]): GameState {
 }
 /**
  * A card to be revealed by the next villain phase: after a boost-free boost card for the villain's activation, unless a
- * Bargain attachment keeps Mephisto from activating (Devil's Pacts), when no boost card is dealt.
+ * Bargain attachment keeps Mephisto from activating (Devil's Pacts), when no boost card is dealt. `minionBoosts` more
+ * boost-free cards go between, for each villainous minion that activates first.
  */
-const revealing = (state: GameState, code: string): GameState => {
+const revealing = (state: GameState, code: string, minionBoosts = 0): GameState => {
   const controlsBargain = Object.values(state.instances).some(
     (i) =>
       i.attachedTo !== null &&
@@ -139,8 +148,23 @@ const revealing = (state: GameState, code: string): GameState => {
         (c) => String(i.cardId) === `${P}${c}`,
       ),
   );
-  return stackDeck(state, controlsBargain ? [code] : ["04", code]);
+  // Boost-free Hell Lords after it, so an activation the card causes (a refused Bargain's penalty) is not dealt a shuffled
+  // boost card that reveals more cards.
+  const boosts = Array.from({ length: minionBoosts }, () => "04");
+  return stackDeck(state, controlsBargain ? [...boosts, code, "04", "04"] : ["04", ...boosts, code, "04", "04"]);
 };
+
+/**
+ * A villain phase whose only reveal is Culling the Damned (13, a side scheme that does nothing by itself), so that a
+ * round's counts (cards in Damnation, activations) read the effect under test and not whatever the shuffle dealt.
+ */
+const quiet = (state: GameState): GameState => revealing(state, "13");
+
+/**
+ * No threat on the main scheme, so the villain phase cannot complete a stage: the next stage's reveals (and its shuffle of
+ * the encounter deck) would otherwise displace the cards a test stacked.
+ */
+const calm = (s: GameState): GameState => patch(s, s.mainScheme!.instanceId, { threat: 0 });
 
 /** Ends the turn and plays the villain phase through to the start of the next round's player phase. */
 function toNextRound(
@@ -201,7 +225,7 @@ describe("Bargain attachments", () => {
 describe("Hidden Clause and Devil's Pacts", () => {
   it("stage 1B: at the end of your turn, 1[per_hero] card from the top of your deck goes facedown into Damnation", () => {
     const state = withBargain("05");
-    const next = toNextRound(state);
+    const next = toNextRound(quiet(state));
     expect(damnation(next.state).length).toBe(1);
     const card = damnation(next.state)[0]!;
     expect(next.state.players[0]!.deck).not.toContain(card);
@@ -243,10 +267,10 @@ describe("Damnation", () => {
 
   it("10[per_hero] cards in Damnation lose the game: the 10th card from Hidden Clause does, the 9th does not", () => {
     const state = fill(withBargain("05"), 8);
-    const nine = toNextRound(state);
+    const nine = toNextRound(quiet(state));
     expect(damnation(nine.state).length).toBe(9);
     expect(nine.state.outcome, "9 cards in Damnation for 1 hero").toBeNull();
-    const ten = toNextRound(nine.state);
+    const ten = toNextRound(quiet(nine.state));
     expect(damnation(ten.state).length).toBe(10);
     expect(ten.state.outcome?.result).toBe("loss");
   });
@@ -275,7 +299,7 @@ describe("Damnation", () => {
     const state = withBargain("26");
     const bargain = hostedOn(state, identityOf(state), "26")!;
     const counted = patch(state, bargain, { counters: { corrupt: 2 } });
-    const next = toNextRound(revealing(counted, "30"));
+    const next = toNextRound(revealing(calm(counted), "30"));
     expect(
       damnation(next.state).length,
       "Hidden Clause (1) and 2 corrupt counters: 2 cards set aside into Damnation",
@@ -442,39 +466,6 @@ describe("Gateway to Corruption flips to Hell on stage 3A", () => {
     expect(next.state.mainScheme!.stageIndex, "stage 3").toBe(2);
     expect(next.state.instances[gateway]!.flipped, "the Gateway flipped to Hell").toBe(true);
     expect(next.state.instances[gateway]!.counters.acceleration, "Hell's token at the end of the round").toBe(1);
-  });
-});
-
-describe("Facedown Mystic minions from the discard pile (Call of the Demoness, 42)", () => {
-  it("each has 1 SCH, 1 ATK and 1 hit point, and Spawn Magic reveals 2 more", () => {
-    const first = toNextRound(revealing(open(), "42"));
-    const pile = activeEncounterDeck(first.state);
-    const call = inPlay(first.state, "42").find((id) => !pile.discard.includes(id) && !pile.deck.includes(id));
-    expect(call, "Call of the Demoness is in play").toBeDefined();
-    // The next villain phase begins: the first player puts their top discard card facedown, engaged, as a Mystic minion.
-    const second = toNextRound(first.state);
-    const minions = Object.entries(second.state.instances).filter(
-      ([, i]) => i.facedownAs !== null && i.facedownAs !== undefined,
-    );
-    expect(minions.length).toBe(1);
-    const [minionId] = minions[0]!;
-    const attack = second.events.flatMap((e) =>
-      e.type === "attackResolved" && e.enemyInstanceId === minionId ? [e.baseAtk] : [],
-    );
-    expect(attack, "its base ATK is 1").toEqual([1]);
-    const attacked = drive(second.state, {
-      type: "basicAttack",
-      playerId: P1,
-      attackerInstanceId: identityOf(second.state),
-      targetInstanceId: minionId as InstanceId,
-    });
-    const profile = characterProfile(second.state, minionId as InstanceId, deps)!;
-    expect([profile.atk, profile.sch, profile.maxHp], "base ATK, SCH and hit points of 1").toEqual([1, 1, 1]);
-    expect(damageTo(attacked.events, minionId as InstanceId).length, "the attack hit it").toBe(1);
-    expect(attacked.state.instances[minionId]!.home.kind, "defeated and out of play").not.toBe("play");
-    // Author ruling, 2026-11-13 (Neptune): a defeated facedown Mystic minion goes to its owner's discard pile.
-    expect(attacked.state.players[0]!.discard, "in its owner's discard pile").toContain(minionId);
-    expect(attacked.state.instances[minionId]!.facedownAs ?? null, "and no longer a minion").toBeNull();
   });
 });
 
@@ -691,7 +682,7 @@ describe("Blackheart (22)", () => {
       ...minion.state,
       players: minion.state.players.map((p) => ({ ...p, identity: { ...p.identity, form, heroFormIndex: 0 } })),
     };
-    return { lilith: minion.id, state: stackDeck(formed, ["22"]) };
+    return { lilith: minion.id, state: stackDeck(formed, ["22", "13"]) };
   };
 
   it("Boost: discard a Bargain to cancel the attack and put him into play engaged with you", () => {
@@ -744,24 +735,10 @@ describe("Mother of Demons", () => {
     return all.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === lilith).length;
   };
 
-  it("Lilin Remaking: Lilith cannot activate against you (she does against a player with another Bargain)", () => {
+  // Pack 1.2.6 (issue #1552) drops "You cannot attack Lilith and she cannot activate against you" from Lilin Remaking.
+  it("Lilin Remaking (43): Lilith may activate against you, as she does against a player with another Bargain", () => {
     expect(lilithAttacks(withBargain("05")), "control: Lilith attacks").toBeGreaterThan(0);
-    expect(lilithAttacks(withBargain("43"))).toBe(0);
-  });
-
-  it("Spawn Magic: with Call of the Demoness in play it puts the top 2 cards of your discard pile in as facedown minions", () => {
-    const stocked = (s: GameState): GameState => {
-      const moved = s.players[0]!.deck.slice(0, 8);
-      return {
-        ...s,
-        players: s.players.map((p) => ({ ...p, deck: p.deck.slice(8), discard: [...moved, ...p.discard] })),
-      };
-    };
-    const withCall = stocked(toNextRound(revealing(open(), "42")).state);
-    const facedown = (s: GameState) => Object.values(s.instances).filter((i) => i.facedownAs != null).length;
-    const next = toNextRound(revealing(withCall, "44"));
-    // 1 from Call's own Forced Response when the villain phase begins and 2 from Spawn Magic.
-    expect(facedown(next.state) - facedown(withCall)).toBe(3);
+    expect(lilithAttacks(withBargain("43")), "with Lilin Remaking").toBeGreaterThan(0);
   });
 });
 
@@ -791,7 +768,7 @@ describe("Bargain responses at the start of your turn", () => {
     const state = withBargain("26");
     const bargain = hostedOn(state, identityOf(state), "26")!;
     const counted = patch(state, bargain, { counters: { corrupt: 2 } });
-    const next = toNextRound(counted, takes("26.response"));
+    const next = toNextRound(quiet(counted), takes("26.response"));
     expect(bargainsOn(next.state)).not.toContain(`${P}26`);
     // The turn-end Hidden Clause and the 2 cards set aside.
     expect(damnation(next.state).length).toBe(3);
@@ -830,7 +807,8 @@ describe("more card rulings", () => {
       },
     };
     const next = toNextRound(revealing(staged, "31"));
-    const amalgam = inPlay(next.state, "31")[0]!;
+    // The pack has two copies: the one dealt is engaged with you, the other still in the deck.
+    const amalgam = inPlay(next.state, "31").find((id) => next.state.instances[id]!.engagedWith === P1)!;
     expect(next.state.instances[amalgam]!.counters.damned).toBe(2);
     const without = patch(next.state, amalgam, { counters: {} });
     expect(
@@ -880,7 +858,7 @@ describe("main scheme stages", () => {
     const bargained = withBargain("05");
     const staged = atStage(bargained, 2, 3);
     const before = damnation(staged).length;
-    const next = toNextRound(staged);
+    const next = toNextRound(quiet(staged));
     expect(damnation(next.state).length - before).toBe(3);
   });
 });
@@ -930,5 +908,599 @@ describe("Condemned Soul Portal (40)", () => {
     const pile = activeEncounterDeck(hit.state);
     expect(pile.deck, "back in the encounter deck").toContain(minion.id);
     expect(pile.discard).not.toContain(minion.id);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pack 1.2.6 (issue #1552): Neptune's new version. Each test cites the printed text of the card it proves.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The cards revealed (dealt or found) in a run, by pack code. */
+const revealedCodes = (events: readonly GameEvent[]): string[] =>
+  events.flatMap((e) => (e.type === "encounterCardRevealed" ? [String(e.cardId).replace(P, "")] : []));
+const isLilin = (s: GameState, id: string): boolean =>
+  ((s.instances[id]?.facedownAs as { traits?: readonly string[] } | null | undefined)?.traits ?? []).includes("LILIN");
+/** The facedown Lilin minions in play (engaged with a player). */
+const lilinMinions = (s: GameState): InstanceId[] =>
+  Object.keys(s.instances).filter((id) => isLilin(s, id) && s.instances[id]!.engagedWith !== null) as InstanceId[];
+/** The revealed copy of a card: faceup and in no encounter pile (the pack has several copies of some). */
+const live = (s: GameState, code: string): InstanceId | undefined => {
+  const pile = activeEncounterDeck(s);
+  return inPlay(s, code).find(
+    (id) =>
+      s.instances[id]!.faceup &&
+      !pile.deck.includes(id) &&
+      !pile.discard.includes(id) &&
+      !s.encounterSetAside.includes(id),
+  );
+};
+/** The top `n` cards of the encounter deck relabeled `code` and moved to the top of the encounter discard pile. */
+function intoEncounterDiscard(state: GameState, code: string, n: number): GameState {
+  const deckId = activeEncounterDeckId(state);
+  const pile = activeEncounterDeck(state);
+  const moved = pile.deck.slice(0, n);
+  const relabeled = moved.reduce<GameState>(
+    (acc, id) => patch(acc, id, { cardId: `${P}${code}` as never, faceup: true }),
+    state,
+  );
+  return {
+    ...relabeled,
+    encounterDecks: {
+      ...relabeled.encounterDecks,
+      [deckId]: { deck: pile.deck.slice(n), discard: [...moved, ...pile.discard] },
+    },
+  };
+}
+/** A facedown Lilin minion engaged with P1, by surgery. */
+function lilinByHand(state: GameState): { readonly state: GameState; readonly id: InstanceId } {
+  const made = conjure(state, "33");
+  return {
+    id: made.id,
+    state: patch(made.state, made.id, { faceup: false, facedownAs: { kind: "minion", traits: ["LILIN"] } as never }),
+  };
+}
+/** Lilin Army revealed in the villain phase: the state is at the next round's player phase with it in play. */
+function withArmy(base: GameState = open()): GameState {
+  const next = toNextRound(revealing(calm(base), "46")).state;
+  expect(live(next, "46"), "Lilin Army is in play").toBeDefined();
+  return next;
+}
+const profileOf = (s: GameState, id: InstanceId) => {
+  const p = characterProfile(s, id, deps)!;
+  return [p.atk, p.sch, p.maxHp];
+};
+const blackheartIn = (s: GameState): InstanceId | undefined =>
+  inPlay(s, "22").find((id) => s.instances[id]!.engagedWith === P1 && s.instances[id]!.faceup);
+const lilithIn = (s: GameState): InstanceId | undefined =>
+  inPlay(s, "41").find((id) => s.instances[id]!.engagedWith === P1 && s.instances[id]!.faceup);
+const attackedEnemy = (events: readonly GameEvent[]) =>
+  events.flatMap((e) => (e.type === "enemyAttackedEnemy" ? [e] : []));
+const P2 = playerId("p2");
+
+describe("Prince's Offer (23), When Defeated", () => {
+  /** Prince's Offer revealed, P1 (Spider-Man, THW 1) at 1 threat on it and ready to thwart it. */
+  const defeatable = (): { readonly state: GameState; readonly scheme: InstanceId } => {
+    const revealed = toNextRound(revealing(open(), "23")).state;
+    const scheme = live(revealed, "23")!;
+    expect(scheme, "Prince's Offer is in play").toBeDefined();
+    return { state: patch(revealed, scheme, { threat: 1 }), scheme };
+  };
+  const thwart = (s: GameState, scheme: InstanceId, pick: (s: GameState) => readonly string[]) =>
+    drive(s, { type: "basicThwart", playerId: P1, thwarterInstanceId: identityOf(s), schemeInstanceId: scheme }, pick);
+
+  it("the defeating player may choose to find Black-Hearted and attach it to their identity, with no accept prompt", () => {
+    const { state, scheme } = defeatable();
+    const done = thwart(state, scheme, takes("Find the Black-Hearted"));
+    expect(hostedOn(done.state, identityOf(done.state), "24"), "Black-Hearted is on your identity").toBeDefined();
+    expect(JSON.stringify(done.events), "no 'You may attach this card' prompt").not.toContain("Attach this card");
+    expect(blackheartIn(done.state), "Blackheart was not revealed").toBeUndefined();
+  });
+
+  it("or to find Blackheart and reveal him: he is in play engaged with them, and Black-Hearted is not attached", () => {
+    const { state, scheme } = defeatable();
+    const done = thwart(state, scheme, takes("Find Blackheart"));
+    expect(blackheartIn(done.state), "Blackheart is engaged with you").toBeDefined();
+    expect(hostedOn(done.state, identityOf(done.state), "24")).toBeUndefined();
+  });
+
+  it("with two players it is the player who defeated the scheme who chooses, and the attachment goes on their identity", () => {
+    const staged = stackDeck(open({ seats: 2 }), ["04", "04", "23", "13", "13"]);
+    const first = drive(staged, { type: "endTurn", playerId: P1 });
+    const second = drive(first.state, { type: "endTurn", playerId: P2 });
+    const scheme = live(second.state, "23")!;
+    expect(scheme, "Prince's Offer is in play").toBeDefined();
+    const thwarted = drive(
+      patch(second.state, scheme, { threat: 1 }),
+      {
+        type: "basicThwart",
+        playerId: P2,
+        thwarterInstanceId: identityOf(second.state, 1),
+        schemeInstanceId: scheme,
+      },
+      takes("Find the Black-Hearted"),
+    );
+    expect(
+      hostedOn(thwarted.state, identityOf(thwarted.state, 1), "24"),
+      "on the defeating player's identity",
+    ).toBeDefined();
+    expect(hostedOn(thwarted.state, identityOf(thwarted.state, 0), "24"), "not on the other's").toBeUndefined();
+  });
+});
+
+describe("Black-Hearted (24), Forced Interrupt at the start of the villain phase", () => {
+  /** Black-Hearted on P1's identity; the top cards of the encounter deck are the cards `codes`. */
+  const staged = (codes: readonly string[], damageOnBlackheart?: number) => {
+    const base = withBargain("24");
+    const made = damageOnBlackheart === undefined ? undefined : conjure(base, "22");
+    const state = made ? patch(made.state, made.id, { damage: damageOnBlackheart! }) : base;
+    const stacked = stackDeck(state, codes);
+    return { state: stacked, blackheart: made?.id, ids: activeEncounterDeck(stacked).deck.slice(0, codes.length) };
+  };
+
+  it("orders the top 3 and discards N from the top (N chosen); the rest stays in that order", () => {
+    const { state, ids } = staged(["12", "13", "14", "15"]);
+    const [a, b, c, d] = ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    // New order of the 3 looked at: c, a, b. Discard 1 from the top: c. The villain phase then deals a (no Bargain activation).
+    const pick = (s: GameState): readonly string[] => {
+      const kind = s.pendingChoice!.prompt.kind;
+      if (kind === "rearrange") return [c, a, b];
+      if (kind === "chooseNumber") return ["1"];
+      return takes()(s);
+    };
+    const next = toNextRound(state, pick);
+    const pile = activeEncounterDeck(next.state);
+    expect(pile.discard[0], "the card on top was discarded").toBe(c);
+    expect(
+      next.events.some((e) => e.type === "encounterCardRevealed" && e.instanceId === a),
+      "a is dealt next",
+    ).toBe(true);
+    expect(pile.deck.slice(0, 2), "b then the untouched fourth card").toEqual([b, d]);
+  });
+
+  it("N can be 0 (nothing discarded) or 3 (all of them)", () => {
+    const { state, ids } = staged(["12", "13", "14", "15"]);
+    const run = (n: string) =>
+      toNextRound(state, (s) => (s.pendingChoice!.prompt.kind === "chooseNumber" ? [n] : takes()(s)));
+    const none = activeEncounterDeck(run("0").state);
+    expect(
+      ids.slice(0, 3).some((id) => none.discard.includes(id)),
+      "0: none of the three is discarded",
+    ).toBe(false);
+    const all = activeEncounterDeck(run("3").state);
+    expect(
+      ids.slice(0, 3).every((id) => all.discard.includes(id)),
+      "3: all of them are",
+    ).toBe(true);
+  });
+
+  it("if Blackheart is in play, heals all damage from him", () => {
+    const { state, blackheart } = staged(["04", "13", "14", "15"], 6);
+    expect(state.instances[blackheart!]!.damage).toBe(6);
+    const next = toNextRound(state);
+    expect(next.state.instances[blackheart!]!.damage).toBe(0);
+  });
+});
+
+describe("Treacherous Heir (45)", () => {
+  /** Blackheart engaged with P1 (who carries `bargain`), Treacherous Heir revealed in the villain phase and attached. */
+  function withHeir(bargain: string) {
+    const base = conjure(withBargain(bargain), "22");
+    const next = toNextRound(revealing(base.state, "45", 1));
+    return { state: next.state, blackheart: base.id, events: next.events };
+  }
+
+  it("attaches to Blackheart, who gets +1 SCH from it", () => {
+    const { state, blackheart } = withHeir("05");
+    const heir = hostedOn(state, blackheart, "45");
+    expect(heir, "attached to Blackheart").toBeDefined();
+    const without = patch(patch(state, heir!, { attachedTo: null }), blackheart, {
+      attachments: state.instances[blackheart]!.attachments.filter((id) => id !== heir),
+    });
+    expect(
+      characterProfile(state, blackheart, deps)!.sch - characterProfile(without, blackheart, deps)!.sch,
+      "+1 SCH",
+    ).toBe(1);
+  });
+
+  it("gains surge when Blackheart is not in play", () => {
+    const staged = stackDeck(open(), ["04", "45", "13"]);
+    const next = toNextRound(staged);
+    expect(revealedCodes(next.events), "the card after it is revealed too").toEqual(["45", "13"]);
+  });
+
+  it("Blackheart's attacks gain piercing: his damage is dealt although you have a tough status card", () => {
+    const hit = (heir: boolean): { readonly dealt: number[]; readonly tough: number } => {
+      const base = heir ? withHeir("05").state : conjure(withBargain("05"), "22").state;
+      const toughened = patch(base, identityOf(base), { statuses: { stunned: 0, confused: 0, tough: 1 } });
+      const next = toNextRound(stackDeck(toughened, ["04", "13", "04"]));
+      const bh = blackheartIn(next.state)!;
+      return {
+        dealt: damageFrom(next.events, bh, identityOf(next.state)).filter((n) => n > 0),
+        tough: next.state.instances[identityOf(next.state)]!.statuses.tough,
+      };
+    };
+    const plain = hit(false);
+    // RRG 1.8 "Piercing" (p. 32): the attack discards the tough status card before damage is dealt, so nothing is prevented.
+    expect(plain.dealt, "control: without it the tough status card prevents the damage").toEqual([]);
+    expect(plain.tough, "and is discarded").toBe(0);
+    const pierced = hit(true);
+    expect(pierced.dealt.length, "with it the damage is dealt").toBe(1);
+    expect(pierced.tough, "the tough status card is discarded before it").toBe(0);
+  });
+
+  it("when Blackheart activates against a player with Black-Hearted, he attacks the villain instead with +1 ATK, then Treacherous Heir is discarded and the villain attacks Blackheart with a boost card", () => {
+    const { state, blackheart } = withHeir("24");
+    const heir = hostedOn(state, blackheart, "45")!;
+    const villain = villainOf(state);
+    const next = toNextRound(stackDeck(state, ["04", "13", "04", "04"]));
+    const [first, second] = attackedEnemy(next.events);
+    expect(first, "Blackheart attacks the villain with ATK 2 + 1").toMatchObject({
+      attackerInstanceId: blackheart,
+      targetInstanceId: villain,
+      damageDealt: 3,
+    });
+    expect(second, "then the villain attacks Blackheart").toMatchObject({
+      attackerInstanceId: villain,
+      targetInstanceId: blackheart,
+    });
+    expect(
+      next.events.some((e) => e.type === "boostCardDealt" && e.enemyInstanceId === villain),
+      "with a boost card",
+    ).toBe(true);
+    expect(next.state.instances[heir]!.attachedTo, "Treacherous Heir is discarded").toBeNull();
+    expect(
+      next.events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === blackheart),
+      "no attack on you",
+    ).toBe(false);
+    expect(damageFrom(next.events, blackheart, identityOf(next.state))).toEqual([]);
+  });
+
+  it("without Black-Hearted his activation is normal: he attacks you and the Heir stays", () => {
+    const { state, blackheart } = withHeir("05");
+    const next = toNextRound(stackDeck(state, ["04", "13", "04", "04"]));
+    expect(next.events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === blackheart)).toBe(true);
+    expect(attackedEnemy(next.events)).toEqual([]);
+    expect(hostedOn(next.state, blackheart, "45")).toBeDefined();
+  });
+
+  /** Hero Action on Treacherous Heir, paying by `branch` (0: discard a Bargain you control, 1: exhaust your identity). */
+  const useHeir = (branch: 0 | 1) => {
+    const { state, blackheart } = withHeir("05");
+    const heir = hostedOn(state, blackheart, "45")!;
+    const bargain = hostedOn(state, identityOf(state), "05")!;
+    const used = drive(state, {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: heir,
+      abilityId: `${P}45.hero-action` as never,
+      payment: [],
+      costChoices: branch === 0 ? { sacrifice: [bargain] } : {},
+      costSelection: { branch },
+    });
+    return { used, heir, bargain };
+  };
+
+  it("Hero Action: discard a Bargain attachment you control -> discard Treacherous Heir", () => {
+    const { used, heir, bargain } = useHeir(0);
+    expect(used.state.instances[heir]!.attachedTo, "Heir discarded").toBeNull();
+    expect(used.state.instances[bargain]!.attachedTo, "Bargain discarded").toBeNull();
+    expect(used.state.instances[identityOf(used.state)]!.exhausted, "identity not exhausted").toBe(false);
+  });
+
+  it("Hero Action: or exhaust your identity -> discard Treacherous Heir (the Bargain stays)", () => {
+    const { used, heir, bargain } = useHeir(1);
+    expect(used.state.instances[heir]!.attachedTo, "Heir discarded").toBeNull();
+    expect(used.state.instances[identityOf(used.state)]!.exhausted, "identity exhausted").toBe(true);
+    expect(used.state.instances[bargain]!.attachedTo, "Bargain stays").not.toBeNull();
+  });
+});
+
+describe("Sinful Ambitions (25), When Revealed", () => {
+  const ACCEPT_SHUFFLE = takes("Shuffle a Bargain");
+  const toughOf = (s: GameState, id: InstanceId) => s.instances[id]!.statuses.tough;
+
+  it("with Blackheart out of play, it gains surge", () => {
+    const next = toNextRound(stackDeck(open(), ["04", "25", "13"]));
+    expect(revealedCodes(next.events)).toEqual(["25", "13"]);
+  });
+
+  it("with Blackheart in play and the offer declined, it gains surge and he gets no tough status card", () => {
+    const base = conjure(withBargain("05"), "22");
+    const next = toNextRound(revealing(calm(base.state), "25", 1), takes("Decline"));
+    expect(revealedCodes(next.events)).toEqual(["25", "04"]);
+    expect(toughOf(next.state, base.id)).toBe(0);
+    expect(hostedOn(next.state, identityOf(next.state), "05"), "the Bargain stays").toBeDefined();
+  });
+
+  it("accepted with a Bargain: the Bargain is shuffled into the encounter deck and Blackheart gets a tough status card, no surge", () => {
+    const base = conjure(withBargain("05"), "22");
+    const next = toNextRound(revealing(calm(base.state), "25", 1), ACCEPT_SHUFFLE);
+    expect(revealedCodes(next.events), "no surge").toEqual(["25"]);
+    expect(toughOf(next.state, base.id)).toBe(1);
+    expect(hostedOn(next.state, identityOf(next.state), "05"), "the Bargain left your identity").toBeUndefined();
+    const bargain = Object.values(next.state.instances).find((i) => String(i.cardId) === `${P}05`)!;
+    expect(activeEncounterDeck(next.state).deck, "and is in the encounter deck").toContain(bargain.instanceId);
+  });
+
+  it("accepted with no Bargain: he still gets the tough status card, and there is no surge (RRG 'And': resolve as much as possible)", () => {
+    const base = conjure(open(), "22");
+    const next = toNextRound(revealing(calm(base.state), "25", 1), ACCEPT_SHUFFLE);
+    expect(revealedCodes(next.events), "no surge").toEqual(["25"]);
+    expect(toughOf(next.state, base.id)).toBe(1);
+  });
+});
+
+describe("Lilith (41)", () => {
+  /** Lilith (7 hit points) with 6 damage on her, P1's Spider-Man ready to attack her for 2. */
+  const wounded = (state: GameState): { readonly state: GameState; readonly id: InstanceId } => {
+    const made = conjure(state, "41");
+    return { id: made.id, state: patch(made.state, made.id, { damage: 6 }) };
+  };
+  const attackHer = (s: GameState, id: InstanceId) =>
+    drive(s, { type: "basicAttack", playerId: P1, attackerInstanceId: identityOf(s), targetInstanceId: id });
+  const defeated = (s: GameState, id: InstanceId): boolean => activeEncounterDeck(s).discard.includes(id);
+
+  it("cannot be defeated while a facedown Lilin minion is in play, and can once none is", () => {
+    const army = withArmy();
+    const her = wounded(army);
+    const lilin = lilinByHand(her.state);
+    const blocked = attackHer(lilin.state, her.id);
+    expect(defeated(blocked.state, her.id), "a Lilin minion is in play").toBe(false);
+    expect(blocked.state.instances[her.id]!.engagedWith, "she is still in play").toBe(P1);
+    expect(lilinMinions(lilin.state)).toEqual([lilin.id]);
+    const free = attackHer(her.state, her.id);
+    expect(defeated(free.state, her.id), "no Lilin character in play").toBe(true);
+  });
+
+  it("cannot be defeated while an identity with Lilin Remaking is in play", () => {
+    const remade = withBargain("43");
+    const her = wounded(remade);
+    expect(traitsOf(her.state, identityOf(her.state), deps)).toContain("LILIN");
+    const blocked = attackHer(her.state, her.id);
+    expect(defeated(blocked.state, her.id)).toBe(false);
+    expect(blocked.state.instances[her.id]!.engagedWith).toBe(P1);
+  });
+
+  it("when she would activate against you with Lilin Army in play, the activation is cancelled and the top card of the encounter discard pile enters facedown, engaged with you, as a Lilin minion (1 ATK, 1 SCH, 1 hit point)", () => {
+    const army = withArmy(withBargain("05"));
+    const her = conjure(intoEncounterDiscard(army, "33", 1), "41", { atk: 1 });
+    const top = activeEncounterDeck(her.state).discard[0]!;
+    const next = toNextRound(stackDeck(calm(her.state), ["04", "13", "04"]));
+    expect(
+      next.events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === her.id),
+      "Lilith did not attack",
+    ).toBe(false);
+    expect(next.events.some((e) => e.type === "cardPutIntoPlayFacedown" && e.instanceId === top)).toBe(true);
+    expect(isLilin(next.state, top), "the card is a Lilin minion").toBe(true);
+    expect(next.state.instances[top]!.engagedWith).toBe(P1);
+    expect(next.state.instances[top]!.faceup).toBe(false);
+    expect(profileOf(next.state, top)).toEqual([1, 1, 1]);
+    expect(activeEncounterDeck(next.state).discard).not.toContain(top);
+  });
+
+  it("without Lilin Army she activates normally", () => {
+    const her = conjure(withBargain("05"), "41", { atk: 1 });
+    const next = toNextRound(stackDeck(her.state, ["04", "13", "04"]));
+    expect(next.events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === her.id)).toBe(true);
+    expect(lilinMinions(next.state)).toEqual([]);
+  });
+});
+
+describe("Call of the Demoness (42)", () => {
+  it("reveals Lilith (she engages you), puts Lilin Army into play, and her activation becomes a Lilin minion", () => {
+    const next = toNextRound(stackDeck(open(), ["04", "42", "04", "04", "04", "04"]));
+    const lilith = lilithIn(next.state);
+    expect(lilith, "Lilith is in play engaged with you").toBeDefined();
+    expect(live(next.state, "46"), "Lilin Army is in play").toBeDefined();
+    expect(
+      next.events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === lilith),
+      "her activation was cancelled",
+    ).toBe(false);
+    expect(lilinMinions(next.state).length, "a Lilin minion engaged with you instead").toBeGreaterThanOrEqual(1);
+    expect(lilinMinions(next.state).map((id) => profileOf(next.state, id))).toContainEqual([1, 1, 1]);
+  });
+});
+
+describe("Lilin Army (46)", () => {
+  const WONDER_MAN = "wonder-man-justice";
+
+  it("a card discarded from the top of the encounter deck by a player card (Scarlet Witch, 58014) becomes a facedown Lilin minion engaged with that player", () => {
+    const army = withArmy(open({ starter: WONDER_MAN }));
+    const seat = army.players[0]!;
+    const witch = seat.deck.find((id) => String(army.instances[id]!.cardId) === "58014")!;
+    expect(witch, "Scarlet Witch is in the deck").toBeDefined();
+    const others = seat.hand.slice(0, 2);
+    const inHand: GameState = {
+      ...army,
+      players: army.players.map((p) =>
+        p.playerId === P1 ? { ...p, deck: p.deck.filter((id) => id !== witch), hand: [...p.hand, witch] } : p,
+      ),
+    };
+    const top = activeEncounterDeck(inHand).deck[0]!;
+    const played = drive(inHand, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: witch,
+      payment: others.map((fromHand) => ({ fromHand })),
+      attachToInstanceId: null,
+    });
+    expect(
+      played.events.some((e) => e.type === "cardPutIntoPlayFacedown" && e.instanceId === top),
+      "put in facedown",
+    ).toBe(true);
+    expect(isLilin(played.state, top)).toBe(true);
+    expect(played.state.instances[top]!.engagedWith).toBe(P1);
+    expect(activeEncounterDeck(played.state).discard).not.toContain(top);
+  });
+
+  it("a card discarded by a treachery (Meager Request's boost, 20) becomes one too, and only once per player per round: the next discards stay in the discard pile", () => {
+    const army = withArmy();
+    // The villain's boost card is Meager Request: after the activation, cards are discarded until a Bargain attachment is.
+    const staged = stackDeck(calm(army), ["20", "13", "12", "06", "13", "13"]);
+    const [, first, second] = activeEncounterDeck(staged).deck.slice(0, 3) as [InstanceId, InstanceId, InstanceId];
+    const next = toNextRound(staged);
+    expect(isLilin(next.state, first), "the first card discarded is a Lilin minion").toBe(true);
+    expect(next.state.instances[first]!.engagedWith).toBe(P1);
+    expect(isLilin(next.state, second), "the second is not (once per player per round)").toBe(false);
+    expect(activeEncounterDeck(next.state).discard, "it stays in the discard pile").toContain(second);
+  });
+
+  it("a Bargain attachment Lilin Army takes is never discarded, so Meager Request's boost keeps searching and reveals the next one (#1552, reading A)", () => {
+    const army = withArmy();
+    // Meager Request (20) is the villain's boost card; its search hits Gluttonous Restoration (06, a Bargain) first.
+    const staged = stackDeck(calm(army), ["20", "06", "13", "07", "04", "04"]);
+    const [, taken, passed, next] = activeEncounterDeck(staged).deck.slice(0, 4) as [
+      InstanceId,
+      InstanceId,
+      InstanceId,
+      InstanceId,
+    ];
+    const round = toNextRound(staged);
+    expect(isLilin(round.state, taken), "the first Bargain is a Lilin minion").toBe(true);
+    expect(
+      round.events.some((e) => e.type === "cardDiscardedFromEncounterDeck" && e.instanceId === taken),
+      "and was never discarded",
+    ).toBe(false);
+    expect(activeEncounterDeck(round.state).discard, "nor is it in the discard pile").not.toContain(taken);
+    expect(activeEncounterDeck(round.state).discard, "the search went on").toContain(passed);
+    expect(
+      round.events.some((e) => e.type === "encounterCardRevealed" && e.instanceId === next),
+      "and revealed the next Bargain (Lusting Existence, 07)",
+    ).toBe(true);
+  });
+
+  it("the limit is once per round: in each round one discarded card (Black-Hearted's, 24) becomes a Lilin minion", () => {
+    const army = withArmy(withBargain("24"));
+    const discardOne = (s: GameState) => (s.pendingChoice!.prompt.kind === "chooseNumber" ? ["1"] : takes()(s));
+    const roundOf = (s: GameState) => {
+      const staged = stackDeck(calm(s), ["13", "12", "14", "15", "13", "13"]);
+      const [first] = activeEncounterDeck(staged).deck;
+      return { first: first!, next: toNextRound(staged, discardOne) };
+    };
+    const one = roundOf(army);
+    const two = roundOf(one.next.state);
+    expect(isLilin(one.next.state, one.first)).toBe(true);
+    expect(isLilin(two.next.state, two.first), "again the next round").toBe(true);
+    expect(lilinMinions(two.next.state).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a defeated facedown Lilin minion ends at the bottom of the encounter discard pile", () => {
+    const army = withArmy();
+    const staged = intoEncounterDiscard(army, "12", 3);
+    const lilin = lilinByHand(staged);
+    expect(profileOf(lilin.state, lilin.id)).toEqual([1, 1, 1]);
+    const hit = drive(lilin.state, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(lilin.state),
+      targetInstanceId: lilin.id,
+    });
+    const pile = activeEncounterDeck(hit.state).discard;
+    expect(pile[pile.length - 1], "at the bottom").toBe(lilin.id);
+    expect(pile.length).toBeGreaterThan(3);
+    expect(isLilin(hit.state, lilin.id), "and no longer a minion").toBe(false);
+  });
+});
+
+describe("Lilin Remaking (43)", () => {
+  it("gives your identity the Mystic and Lilin traits, retaliate 2 and villainous", () => {
+    const state = withBargain("43");
+    const id = identityOf(state);
+    const traits = traitsOf(state, id, deps);
+    expect(traits).toContain("MYSTIC");
+    expect(traits).toContain("LILIN");
+    const keywords = keywordsOf(state, id, deps);
+    expect(keywords.find((k) => k.name === "retaliate")).toMatchObject({ value: 2 });
+    expect(keywords.some((k) => k.name === "villainous")).toBe(true);
+  });
+});
+
+describe("Spawn Magic (44), When Revealed", () => {
+  it("with Lilin Army in play, the top 2 cards of the encounter discard pile enter facedown, engaged with you, as Lilin minions", () => {
+    const army = withArmy(withBargain("05"));
+    const staged = intoEncounterDiscard(army, "13", 2);
+    const [a, b] = activeEncounterDeck(staged).discard.slice(0, 2) as [InstanceId, InstanceId];
+    const next = toNextRound(revealing(calm(staged), "44"));
+    for (const id of [a, b]) {
+      expect(isLilin(next.state, id), `${id} is a Lilin minion`).toBe(true);
+      expect(next.state.instances[id]!.engagedWith).toBe(P1);
+      expect(profileOf(next.state, id)).toEqual([1, 1, 1]);
+    }
+  });
+
+  it("without Lilin Army, you are dealt 1 facedown encounter card", () => {
+    const next = toNextRound(revealing(open(), "44"));
+    const dealt = next.events.filter((e) => e.type === "encounterCardDealt");
+    // The villain phase's own deal, then Spawn Magic's.
+    expect(dealt.length).toBe(2);
+    expect(lilinMinions(next.state)).toEqual([]);
+  });
+});
+
+describe("Exposing Intentions (14), Forced Interrupt", () => {
+  /** Exposing Intentions in play from the villain phase before: the state is a round 3 player phase, Deathless Persistence on P1. */
+  const exposing = (): GameState => toNextRound(revealing(calm(withBargain("26")), "14")).state;
+  const atTurnStart = (s: GameState): boolean =>
+    s.pendingChoice?.prompt.kind === "chooseTriggers" && JSON.stringify(s.pendingChoice.prompt).includes("turnStarted");
+
+  it("puts 1 additional card into Damnation for a batch of cards, not one for each card", () => {
+    const state = exposing();
+    expect(live(state, "14"), "Exposing Intentions is in play").toBeDefined();
+    const bargain = hostedOn(state, identityOf(state), "26")!;
+    const counted = patch(state, bargain, { counters: { corrupt: 3 } });
+    // Round 3 ends (its limit is used by the turn-end Hidden Clause); round 4 begins with Deathless Persistence's
+    // Response setting aside 3 cards at once.
+    const paused = drive(quiet(counted), { type: "endTurn", playerId: P1 }, takes(), atTurnStart);
+    const before = damnation(paused.state).length;
+    const done = drive(paused.state, null, takes("26.response"));
+    expect(damnation(done.state).length - before, "3 cards and 1 additional").toBe(4);
+  });
+
+  it("only once per round per player: a second batch in the same round adds none", () => {
+    const state = exposing();
+    const bargain = hostedOn(state, identityOf(state), "26")!;
+    const counted = patch(state, bargain, { counters: { corrupt: 3 } });
+    const before = damnation(counted).length;
+    // The turn-end Hidden Clause (1 card, +1 additional), then Soul Gambling's 3 cards in the same round (+0).
+    const next = toNextRound(revealing(counted, "30"));
+    expect(damnation(next.state).length - before).toBe(1 + 1 + 3);
+  });
+
+  it("another player's batch does: each player gets their own additional card in a round", () => {
+    // Every player ends their turn, in the order the first player token gives; the villain phase plays on.
+    const endRound = (s: GameState, pick: (s: GameState) => readonly string[] = takes()) => {
+      let current = s;
+      for (let turn = 0; turn < s.players.length; turn++) {
+        const active = (current.step as { activePlayerId?: string }).activePlayerId as typeof P1;
+        current = drive(current, { type: "endTurn", playerId: active }, pick).state;
+      }
+      return { state: current };
+    };
+    // Round 1: Mephisto activates against each player (two boost cards), then P1 reveals and accepts Endless Greed.
+    const base = endRound(stackDeck(open({ seats: 2 }), ["04", "04", "05", "13", "04", "04"]), ACCEPT).state;
+    expect(hostedOn(base, identityOf(base, 0), "05"), "P1 carries a Bargain").toBeDefined();
+    // A Bargain on the second player's identity too, by surgery.
+    const second = base.players[1]!.identity.instanceId;
+    const spare = activeEncounterDeck(base).deck[0]!;
+    const deckId = activeEncounterDeckId(base);
+    const both: GameState = {
+      ...patch(patch(base, spare, { cardId: `${P}06` as never, faceup: true, attachedTo: second }), second, {
+        attachments: [...base.instances[second]!.attachments, spare],
+      }),
+      encounterDecks: {
+        ...base.encounterDecks,
+        [deckId]: { deck: activeEncounterDeck(base).deck.slice(1), discard: activeEncounterDeck(base).discard },
+      },
+    };
+    // Round 2: Exposing Intentions is revealed (the Bargains keep Mephisto from activating).
+    const withScheme = endRound(stackDeck(calm(both), ["14", "13", "04", "04"])).state;
+    expect(live(withScheme, "14"), "Exposing Intentions is in play").toBeDefined();
+    const before = damnation(withScheme).length;
+    const next = endRound(stackDeck(calm(withScheme), ["13", "13", "13"]));
+    const added = damnation(next.state).slice(before);
+    const byOwner = (owner: string) => added.filter((id) => next.state.instances[id]!.ownerId === owner).length;
+    // Hidden Clause puts 1[per_hero] = 2 cards with two heroes, and the card adds 1 for the batch, once per player.
+    expect(byOwner("p1"), "P1: Hidden Clause's 2 cards and 1 additional").toBe(3);
+    expect(byOwner("p2"), "P2: Hidden Clause's 2 cards and 1 additional (not shared with P1's limit)").toBe(3);
   });
 });

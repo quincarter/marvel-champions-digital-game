@@ -14,7 +14,7 @@ import { readCappedText } from "./read-capped.js";
 import type { DurableObjectNamespaceLike, Env } from "./env.js";
 import { TURNSTILE_HEADER, type TransferErrorReason } from "./protocol.js";
 import { makeServerPass, publicServerPassKey, serverPassesOn } from "./server-pass.js";
-import { SERVER_ID_PATTERN } from "./server-pass-protocol.js";
+import { LISTING_SERVER_ID, SERVER_ID_PATTERN } from "./server-pass-protocol.js";
 import { turnstileOk } from "./turnstile.js";
 import {
   DEFAULT_MAX_SPACE_BYTES,
@@ -25,8 +25,8 @@ import {
   type SyncErrorReason,
 } from "./sync-protocol.js";
 
-/** `/sync/<id>`, `/sync/<id>/changes`, `/sync/<id>/batch`, `/sync/<id>/server-pass`. */
-export const SYNC_PATH = /^\/sync\/([^/]+)(?:\/(changes|batch|server-pass))?$/;
+/** `/sync/<id>`, `/sync/<id>/changes`, `/sync/<id>/batch`, `/sync/<id>/server-pass`, `/sync/<id>/list-pass`. */
+export const SYNC_PATH = /^\/sync\/([^/]+)(?:\/(changes|batch|server-pass|list-pass))?$/;
 
 type Reason = TransferErrorReason | SyncErrorReason;
 
@@ -88,11 +88,14 @@ const MAX_BODY_BYTES = Math.ceil((MAX_BATCH_BYTES * 4) / 3) + 64 * 1024;
 
 const MAX_PASS_BODY_BYTES = 1024;
 
-/** The room server a pass is asked for, or null. */
+/**
+ * The room server a pass is asked for, or null. `LISTING_SERVER_ID` is never asked for here (#1598): its passes come
+ * only from `list-pass`, for an account, so a self-hosted server that claims that id collects nothing of use.
+ */
 function serverIn(body: string | null): string | null {
   try {
     const { server } = JSON.parse(body ?? "") as { server?: unknown };
-    return typeof server === "string" && SERVER_ID_PATTERN.test(server) ? server : null;
+    return typeof server === "string" && SERVER_ID_PATTERN.test(server) && server !== LISTING_SERVER_ID ? server : null;
   } catch {
     return null;
   }
@@ -124,7 +127,8 @@ export async function handleSync(
     if (!key) return fail("disabled", cors);
     return Response.json(key, { headers: { ...cors, "Cache-Control": "public, max-age=3600" } });
   }
-  const passing = sub === "server-pass";
+  const listing = sub === "list-pass";
+  const passing = sub === "server-pass" || listing;
   if (passing && !serverPassesOn(env)) return fail("disabled", cors);
 
   // Method and route pairs; anything else is not a route (and costs the caller nothing).
@@ -232,7 +236,15 @@ export async function handleSync(
 
     let body: string | null = null;
     let server: string | null = null;
-    if (passing) {
+    if (listing) {
+      // Only an account may list: a recovery code's pass is not asked for here. Not a wrong token, so not a failed attempt.
+      if (!session) {
+        reserved = false;
+        await refund();
+        return fail("bad-request", cors);
+      }
+      server = LISTING_SERVER_ID;
+    } else if (passing) {
       server = serverIn(await readCappedText(request.body, MAX_PASS_BODY_BYTES));
       if (server === null) {
         // Not a wrong token, so not a failed attempt.

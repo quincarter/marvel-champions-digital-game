@@ -671,6 +671,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (screen === "room-play-guest") {
       await room.joinRoom(params.get("code") ?? "", name);
       await until(() => room.roomState().connection === "connected" && room.roomState().seats.length > 0, "the lobby");
+      // A real join remembers the room (the Rejoin row); the e2e that removes this guest checks it is forgotten.
+      const joined = room.roomState();
+      if (joined.code)
+        (await import("../platform/recent-rooms.js")).rememberRoom(joined.code, "guest", Date.now(), joined.server);
       room.requestSeat("s2");
       await until(() => room.roomState().mySeats.length > 0, "a seat");
       return { key: SCENES.roomLobby, data: {} };
@@ -1327,6 +1331,29 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=stunned-counter-punch`: a stunned Black Panther stopped on Counter-Punch's window after defending Rhino's
+  // attack, so picking it warns that the stunned card cancels it (`store/dev-stunned-counter-punch-game.ts`, #1591).
+  if (screen === "board" && params.get("fixture") === "stunned-counter-punch") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startStunnedCounterPunchGame } = await import("../store/dev-stunned-counter-punch-game.js");
+      await startStunnedCounterPunchGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=amplify-withheld`: Elektra in hero form against Rhino, Ninja Stars on top of the encounter deck and an
+  // amplify icon in play, so ending the turn shows a boost card that adds no amplify icon
+  // (`store/dev-amplify-withheld-game.ts`, #1538).
+  if (screen === "board" && params.get("fixture") === "amplify-withheld") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAmplifyWithheldGame } = await import("../store/dev-amplify-withheld-game.js");
+      await startAmplifyWithheldGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=retaliate-ally`: the attackers game with a Whiplash (Retaliate 1) engaged, so an ally's basic attack on him is
   // warned of his Retaliate on the target tile (`store/dev-combat-reminders-game.ts`, issue #1424).
   if (screen === "board" && params.get("fixture") === "retaliate-ally") {
@@ -1451,10 +1478,11 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
-  // `&fixture=play-area-order[&order=played|type|cost|name]` (#768) and `&fixture=surge` (#764): `store/dev-order-surge-game.ts`.
+  // `&fixture=play-area-order[&order=played|type|cost|aspect|name][&copies=1]` (#768, #1584) and `&fixture=surge` (#764):
+  // `store/dev-order-surge-game.ts`.
   if (screen === "board" && params.get("fixture") === "play-area-order") {
     const { startDevPlayAreaOrderGame } = await import("../store/dev-order-surge-game.js");
-    await startDevPlayAreaOrderGame(params.get("order"));
+    await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
     return { key: SCENES.board, data: {} };
   }
   if (screen === "board" && params.get("fixture") === "surge") {

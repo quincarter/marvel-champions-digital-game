@@ -252,6 +252,7 @@ import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js"
 import { eventOnce } from "../view/event-once.js";
 import { VILLAIN_DOCK_CHANGED, type BoardScene } from "./board.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { OverlayMotion, slideIn, slideOut } from "../ui/transitions.js";
 import {
@@ -1060,7 +1061,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** Submits an inline interrupt answer exactly as the choice overlay would (`resolveChoice`) — an empty selection is "let it resolve". */
   #resolve(selectedOptionIds: readonly string[]): void {
     if (this.#heldChoice()) return;
-    void appSession().store.resolveChoice(selectedOptionIds);
+    // A stunned hero's Counter-Punch is paid for and cancelled whole: ask first (#1591).
+    void statusCancelAllowed(this, selectedOptionIds).then(
+      (go) => go && appSession().store.resolveChoice(selectedOptionIds),
+    );
   }
 
   /**

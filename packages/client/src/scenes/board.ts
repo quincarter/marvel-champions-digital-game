@@ -198,6 +198,8 @@ import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpe
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
 import { layerMarkerSpot } from "../view/layer-marker.js";
+import { nextPlayAreaOrder } from "../view/play-area-order.js";
+import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
 import { drawCharacter } from "./board/character-panel.js";
 import { drawDealtPile } from "./board/dealt-pile.js";
@@ -259,6 +261,7 @@ import {
   type IntentBinding,
 } from "./board/input.js";
 import { BoardMotion } from "./board/motion.js";
+import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
@@ -532,6 +535,10 @@ export class BoardScene extends Phaser.Scene {
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
+    hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
+    hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
+    stepHandOrder: () => this.#stepHandOrder(),
+    stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -604,6 +611,8 @@ export class BoardScene extends Phaser.Scene {
     onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
   });
   readonly #motion = new BoardMotion(this);
+  readonly #playAreaShuffle = new PlayAreaShuffle();
+  readonly #handShuffle = new PlayAreaShuffle();
   readonly #firstPlayerToken = new BoardFirstPlayerToken();
   /** The rows under the title bar's own (`chromeExtra`), whether the whose-turn row is one, and whether it carries Chat. */
   #chromeExtra = 0;
@@ -732,6 +741,9 @@ export class BoardScene extends Phaser.Scene {
     } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();
     // A drawn card's ghost starting or landing: the ghost is redrawn from its own clock, so something has to ask.
     else if (this.#model && this.#motion.needsRedraw()) this.#draw();
+    // The play area's cards sliding to their places after a Sort step (#1584).
+    else if (this.#model && (this.#playAreaShuffle.running(this.time.now) || this.#handShuffle.running(this.time.now)))
+      this.#draw();
     // The first player token passed while the table was covered: its flight starts the moment the table is back.
     else if (
       this.#model &&
@@ -1295,6 +1307,20 @@ export class BoardScene extends Phaser.Scene {
         /** True while an Attack or Thwart press waits for its targets (#1365). */
         queuedPress: () => this.#controller.hasQueuedPress(),
         allFocusRects: () => [...this.#frame.focusRects.entries()],
+        /** The play area's cards in the order they are drawn (`Settings.playAreaOrder`, #1584). */
+        playAreaDrawn: () => this.#model?.myPlayArea.map((panel) => panel.instanceId) ?? [],
+        playAreaSlides: () => ({
+          started: this.#playAreaShuffle.slidesStarted,
+          running: this.#playAreaShuffle.running(this.time.now),
+          firstDraw: Object.fromEntries(this.#playAreaShuffle.firstDraw),
+        }),
+        /** The hand's cards in the order they are drawn (`Settings.handOrder`, #1584), and its Sort slides. */
+        handDrawn: () => this.#model?.hand.map((card) => card.instanceId) ?? [],
+        handSlides: () => ({
+          started: this.#handShuffle.slidesStarted,
+          running: this.#handShuffle.running(this.time.now),
+          firstDraw: Object.fromEntries(this.#handShuffle.firstDraw),
+        }),
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
         paymentView: () => this.paymentView(),
@@ -1692,6 +1718,26 @@ export class BoardScene extends Phaser.Scene {
    * `markAspectLessonDone` instead of the tutorial's `markTutorialFinished`.
    */
   /** The table's view model of `state`, for the seat shown. */
+  /**
+   * The play area's Sort button, by pointer or focus (#1584): this device's play area steps to its next order. Only the
+   * table's layout changes; `update` sees the setting change and rebuilds the model (`modelIsStale`).
+   */
+  #stepPlayAreaOrder(): void {
+    const session = appSession();
+    if (!session.settings.reducedMotion) this.#playAreaShuffle.start(this.time.now);
+    session.settings = nextSettingsAfterPlayAreaOrder(
+      session.settings,
+      nextPlayAreaOrder(session.settings.playAreaOrder),
+    );
+  }
+
+  /** The hand's Sort button (#1584): the hand's next order, the cards sliding there. Only this device's table changes. */
+  #stepHandOrder(): void {
+    const session = appSession();
+    if (!session.settings.reducedMotion) this.#handShuffle.start(this.time.now);
+    session.settings = nextSettingsAfterHandOrder(session.settings, nextPlayAreaOrder(session.settings.handOrder));
+  }
+
   #modelOf(state: SessionState): BoardModel | null {
     if (!state.game || state.perspectiveId === null) return null;
     // A looked-at teammate's side (`peekSeat`) is drawn with no legal actions: it is there to read.
@@ -1707,6 +1753,7 @@ export class BoardScene extends Phaser.Scene {
         appSession().settings.playAreaOrder,
         appSession().store.state.config?.localSeats ?? null,
         this.#handVisible(shown ?? state.perspectiveId, state),
+        appSession().settings.handOrder,
       ),
     );
   }
@@ -2252,6 +2299,7 @@ export class BoardScene extends Phaser.Scene {
           appSession().settings.playAreaOrder,
           appSession().store.state.config?.localSeats ?? null,
           this.#handVisible(shownSeat(state)!, state),
+          appSession().settings.handOrder,
         ),
       );
     }
@@ -2414,6 +2462,10 @@ export class BoardScene extends Phaser.Scene {
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
+      stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      playAreaShuffle: this.#playAreaShuffle,
+      stepHandOrder: () => this.#stepHandOrder(),
+      handShuffle: this.#handShuffle,
       onRegionScroll: () => {
         this.#refreshRings();
         // The RT layer's glyphs sit on cards: they follow a scrolled row.
@@ -3562,7 +3614,11 @@ export class BoardScene extends Phaser.Scene {
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
     // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
     const spot = (width: number, shown: number) =>
-      layerMarkerSpot(play, { width, height: shown, countShown: this.#playAreaScroll.row.canScroll });
+      layerMarkerSpot(play, {
+        width,
+        height: shown,
+        headerRight: this.#frame.playAreaHeader.right,
+      });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
     this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);
     this.#syncPageWord();
@@ -4734,6 +4790,7 @@ export class BoardScene extends Phaser.Scene {
         appSession().settings.playAreaOrder,
         appSession().store.state.config?.localSeats ?? null,
         this.#handVisible(shownSeat(state)!, state),
+        appSession().settings.handOrder,
       ),
     );
     this.#heldModelCache = { base: live, game, key, model };

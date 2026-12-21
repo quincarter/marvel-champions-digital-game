@@ -16,7 +16,7 @@ import { roomState } from "../../../platform/room.js";
 import { lobbyStateFor } from "../../../scenes/room-lobby/lobby-state.js";
 import { LobbyScreen } from "../../../scenes/room-lobby/lobby-screen.js";
 import { ACTIVITY_DOT_MS } from "../../../view/room-host-activity.js";
-import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
+import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
@@ -215,6 +215,7 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
           installFocusHooks(SCENES.roomLobby, {
             focused: () => this.#focus.focused,
             routes: () => this.#stops.map((stop) => ({ key: stop.id, rect: viewportBox(stop.element) })),
+            reveal: (key) => revealStopIn(this.#stops, key),
           });
       }
       screen.finish(page);

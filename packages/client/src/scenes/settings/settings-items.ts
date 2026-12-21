@@ -81,6 +81,7 @@ import {
   nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
   nextSettingsAfterPlayAreaOrder,
+  nextSettingsAfterHandOrder,
   nextSettingsAfterRenderScale,
   nextSettingsAfterSchemeFanBackground,
   nextSettingsAfterThreatMeterStyle,
@@ -90,6 +91,7 @@ import {
   onlineNameRowInfoOf,
   roomServerRowInfoOf,
   playAreaOrderRowInfoOf,
+  handOrderRowInfoOf,
   renderScaleRowInfoOf,
   renderScaleRowShown,
   schemeFanBackgroundRowInfoOf,
@@ -309,6 +311,9 @@ export class SettingsItems {
     );
     choice("play-area-order", playAreaOrderRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterPlayAreaOrder(appSession().settings, v)),
+    );
+    choice("hand-order", handOrderRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterHandOrder(appSession().settings, v)),
     );
     choice("fade-color", fadeColorRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterFadeColor(appSession().settings, v)),

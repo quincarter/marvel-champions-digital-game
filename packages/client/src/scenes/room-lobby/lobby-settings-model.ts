@@ -6,7 +6,7 @@ import type {
   PictureSource,
 } from "../../components/room-lobby/room-lobby.types.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
 import { isLanRoom } from "../../view/lan-room.js";
@@ -29,6 +29,8 @@ import { pacingOf } from "../../view/villain-pacing.js";
 import { roomDetailsGroups } from "./lobby-room-model.js";
 import { hostingGroups } from "./lobby-hosting-model.js";
 import { seatMoveGroups } from "./lobby-seat-move-model.js";
+import { setListed } from "./lobby-listing.js";
+import { mayRemoveIn } from "../../view/room-remove-model.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 
 type SettingsPatch = NonNullable<Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]>;
@@ -87,7 +89,7 @@ export function settingsModel(
     state.liveListOff
       ? toggle("listed", t("room.listed.title"), t("room.listed.serverOffDetail"), false, () => {}, true)
       : toggle("listed", t("room.listed.title"), t("room.listed.detail"), settings.listed === true, () =>
-          set({ listed: settings.listed !== true }),
+          setListed(ctx, settings.listed !== true),
         );
 
   const groups: LobbySettingsGroup[] = [];
@@ -95,6 +97,8 @@ export function settingsModel(
   groups.push({ id: "lead", heading: null, items: host && !listedInHeader && !lan ? [listed()] : [] });
   // The host's room name and password, on a server that has them (#1454).
   groups.push(...roomDetailsGroups(ctx));
+  // The host's way to let the people it removed and kept out back in (#1598), only while the room keeps someone out.
+  groups.push(...unblockGroups(ctx));
 
   // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
   const epicOn = state.epic !== null;
@@ -278,6 +282,19 @@ export function settingsModel(
     ],
   });
   return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), own: branding, groups };
+}
+
+/** "Let removed players back in (n)": the host's group while the room keeps someone out, asking before it acts. */
+function unblockGroups(ctx: ModelCtx): LobbySettingsGroup[] {
+  const { st, api, ops } = ctx;
+  const count = st.room.blockedCount;
+  if (!mayRemoveIn(st.room) || count <= 0) return [];
+  const press = keyed(ctx, "setting", LOBBY_STOP.unblock, tPlural("room.unblock.button", count), "secondary", () =>
+    ops.confirm(t("room.unblock.title"), t("room.unblock.body"), t("room.unblock.confirm"), () =>
+      api.unblockParticipants(),
+    ),
+  );
+  return [{ id: "removed", heading: t("room.remove.heading"), items: [{ kind: "action", button: press }] }];
 }
 
 function modItems(

@@ -5,6 +5,7 @@ import { POOL_CARDS } from "../../content/pool-cards.js";
 import { heroPictureOf } from "../../dom/hero-picture.js";
 import { currentCardsById, currentEncounterSets, currentScenarios } from "../../content/pool.js";
 import type {
+  LobbyButtonModel,
   LobbyPeopleModel,
   LobbyPlanModel,
   LobbySeatCountModel,
@@ -27,7 +28,8 @@ import {
   type StartResultView,
 } from "../../view/room-lobby-model.js";
 import { ROOM_SEATS_MAX, ROOM_SEATS_MIN, roomDraft } from "../../view/room-table-setup.js";
-import { button, type ModelCtx } from "./lobby-buttons.js";
+import { removablePeople, removeConfirmOf } from "../../view/room-remove-model.js";
+import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 import { readyAnswerForSeat, readyAnswersOf } from "./lobby-ready.js";
 import { bindFailedNote, campaignBannerModel, roomCampaignOf, seatHoldingUp } from "./lobby-campaign-model.js";
 
@@ -186,8 +188,31 @@ export function seatRowModels(ctx: ModelCtx, only?: readonly string[]): readonly
   return rows.filter((r) => only === undefined || only.includes(r.id)).map((r) => seatRowModel(r, ctx));
 }
 
+/**
+ * The host's Remove button on a person (a room that offers `remove`; never the host's own card or the person that is me): a
+ * keyed button whose press asks first, with Remove, Remove and keep out, and Cancel (#1598).
+ */
+function removeButton(ctx: ModelCtx, id: string, name: string): LobbyButtonModel {
+  const { api, ops } = ctx;
+  const words = removeConfirmOf(name);
+  return keyed(
+    ctx,
+    "setting",
+    LOBBY_STOP.remove(id),
+    t("room.remove.button"),
+    "secondary",
+    () =>
+      ops.confirm(words.title, words.body, words.confirm, () => api.removeParticipant(id, false), {
+        label: words.keepOut,
+        run: () => api.removeParticipant(id, true),
+      }),
+    { aria: t("room.remove.aria", { name }) },
+  );
+}
+
 export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
   const answers = readyAnswersOf(ctx.st.room);
+  const removable = new Set(removablePeople(ctx.st.room).map((person) => person.id));
   return {
     heading: t("room.people"),
     compact,
@@ -209,6 +234,7 @@ export function peopleModel(ctx: ModelCtx, compact: boolean): LobbyPeopleModel {
         pingQuality: person.ping === null ? null : pingQuality(person.ping),
         line: `${name} · ${t(person.roleKey)}${seats}${person.ping === null ? "" : ` · ${pingValue(person.ping)}`}${ready === null ? "" : ` · ${ready}`}`,
         ready,
+        remove: removable.has(person.id) ? removeButton(ctx, person.id, person.name) : null,
       };
     }),
   };

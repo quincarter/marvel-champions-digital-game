@@ -63,6 +63,7 @@ import { STATUS_NAMES, type Form, type GameState } from "../state.js";
 import {
   carriedByEvent,
   DEFEATED_ATTACHMENT_PREFIX,
+  triggerEventPlayerOf,
   eventSubjects,
   hearsEncounterDeckDiscard,
   hearsHandSizeDiscard,
@@ -943,7 +944,7 @@ function attackIsAgainstIdentityOf(state: GameState, event: TriggerEvent, you: P
 /** Who "you" is when an encounter card's ability triggers on an event. */
 function actingPlayerOf(event: TriggerEvent, pattern: EventPattern, timing: WindowTiming): PlayerId | null {
   if (event.kind === "enemyAttack" && usesAttackedPlayer(pattern, event)) return attackYouOf(event, timing);
-  return eventSubjects(event).players[0] ?? null;
+  return triggerEventPlayerOf(event);
 }
 
 /** `usesAttackedPlayer` on the pattern, or on one of its `anyOf` alternatives that hears this event's kind. */
@@ -1113,6 +1114,8 @@ function unanswerable(state: GameState, event: TriggerEvent, timing: WindowTimin
   if (timing === "response" && event.kind === "cardBeingTucked") return true;
   // So is a discard from a hand or a deck about to happen (docs/phase7-wave9.md §4.1 Q20).
   if (timing === "response" && event.kind === "cardBeingDiscarded") return true;
+  // And one from the top of an encounter deck ("after" answers `cardDiscardedFromDeck`; #1552).
+  if (timing === "response" && event.kind === "encounterCardBeingDiscarded") return true;
   // And a status card about to be given ("after a status card is placed" answers `statusPlaced`; wave 9 §3.33).
   if (timing === "response" && event.kind === "statusBeingGiven") return true;
   // And an attach about to happen: the attach itself announces what answers it (docs/phase7-wave9.md §3.49).

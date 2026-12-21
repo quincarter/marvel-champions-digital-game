@@ -42,6 +42,8 @@ export const GLOBAL_RESULTS_PER_IP_PER_DAY = 60;
 export const GLOBAL_READS_PER_IP_PER_HOUR = 120;
 /** Room code lookups (`GET /room/code/:code`) one IP may make per hour, counted in memory like global reads. */
 export const ROOM_LOOKUPS_PER_IP_PER_HOUR = 60;
+/** Quick match asks (`GET /rooms/live/match`) one IP may make per hour, counted in memory like room lookups (#1599). */
+export const ROOM_MATCHES_PER_IP_PER_HOUR = 120;
 
 /** Replay share-link uploads one IP may make per 24 hours (a fixed window in the state row). */
 export const REPLAY_UPLOADS_PER_IP_PER_DAY = 30;
@@ -55,6 +57,7 @@ export const AUTH_READS_PER_IP_PER_HOUR = 120;
 export interface RoomRateLimits {
   readonly roomsPerDay?: number;
   readonly lookupsPerHour?: number;
+  readonly matchesPerHour?: number;
 }
 
 interface LimiterState {
@@ -83,6 +86,7 @@ interface LimiterState {
 export class RateLimiterLogic {
   private reads: { s: number; n: number } | undefined;
   private lookups: { s: number; n: number } | undefined;
+  private matches: { s: number; n: number } | undefined;
   private authReads: { s: number; n: number } | undefined;
 
   constructor(
@@ -322,6 +326,22 @@ export class RateLimiterLogic {
       window.n += 1;
     } else {
       this.lookups = { s: now, n: 1 };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Takes one of the IP's Quick match asks (`GET /rooms/live/match`, ROOM_MATCHES_PER_IP_PER_HOUR unless
+   * `matchesPerHour` is set); in memory only, no row.
+   */
+  takeRoomMatch(now: number): { ok: true } | { ok: false; retryAfterMs: number } {
+    const window = this.matches;
+    const limit = this.rooms.matchesPerHour ?? ROOM_MATCHES_PER_IP_PER_HOUR;
+    if (window && now - window.s < HOUR_MS && now >= window.s) {
+      if (window.n >= limit) return { ok: false, retryAfterMs: window.s + HOUR_MS - now };
+      window.n += 1;
+    } else {
+      this.matches = { s: now, n: 1 };
     }
     return { ok: true };
   }

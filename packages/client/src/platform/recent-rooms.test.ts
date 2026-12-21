@@ -86,6 +86,7 @@ describe("recent rooms", () => {
     expect(roomIsOver("not-found")).toBe(true);
     expect(roomIsOver("closed-idle")).toBe(true);
     expect(roomIsOver("closed-host")).toBe(true);
+    expect(roomIsOver("removed")).toBe(true);
     expect(roomIsOver("full")).toBe(false);
     expect(roomIsOver(null)).toBe(false);
   });

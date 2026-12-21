@@ -1135,6 +1135,7 @@ export const playAreaOrderLabels = (): Readonly<Record<PlayAreaOrder, string>> =
   played: t("settings.playAreaOrder.played"),
   type: t("settings.playAreaOrder.type"),
   cost: t("settings.playAreaOrder.cost"),
+  aspect: t("settings.playAreaOrder.aspect"),
   name: t("settings.playAreaOrder.name"),
 });
 
@@ -1200,7 +1201,27 @@ export function playAreaOrderRowInfoOf(settings: Settings): PlayAreaOrderRowInfo
   };
 }
 
-/** `settings` with the play area order set; a value that is not one of the four changes nothing. */
+export const handOrderLabels = (): Readonly<Record<PlayAreaOrder, string>> => ({
+  ...playAreaOrderLabels(),
+  played: t("settings.handOrder.played"),
+});
+
+/** "Hand order" under Cards (#1584): how the cards in your hand are laid out. Only the drawing changes. */
+export function handOrderRowInfoOf(settings: Settings): PlayAreaOrderRowInfo {
+  return {
+    title: t("settings.handOrder.title"),
+    detail: t("settings.handOrder.detail"),
+    options: PLAY_AREA_ORDER_VALUES.map((value) => ({ value, label: handOrderLabels()[value] })),
+    selected: settings.handOrder,
+  };
+}
+
+/** `settings` with the hand order set; a value that is not one of the five changes nothing. */
+export function nextSettingsAfterHandOrder(settings: Settings, value: PlayAreaOrder): Settings {
+  return PLAY_AREA_ORDER_VALUES.includes(value) ? { ...settings, handOrder: value } : settings;
+}
+
+/** `settings` with the play area order set; a value that is not one of the five changes nothing. */
 export function nextSettingsAfterPlayAreaOrder(settings: Settings, value: PlayAreaOrder): Settings {
   return PLAY_AREA_ORDER_VALUES.includes(value) ? { ...settings, playAreaOrder: value } : settings;
 }

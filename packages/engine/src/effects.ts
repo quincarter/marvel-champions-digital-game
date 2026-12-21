@@ -1213,6 +1213,8 @@ export interface DeckDiscarder {
   readonly how?: "effect" | "cost";
   /** The effects frame making the discard, for a card of a hand it moves (`HandDiscard.madeBy`). */
   readonly madeBy?: FrameId | undefined;
+  /** The player resolving the effect, for a discard from an encounter deck (`EncounterDeckDiscarder.playerId`). */
+  readonly resolvingPlayerId?: PlayerId | null;
 }
 
 const LISTENS_FOR_TUCKED_DISCARD = new WeakMap<EngineDeps, boolean>();
@@ -1448,6 +1450,14 @@ export interface EncounterDeckDiscarder {
   readonly sourceInstanceId: InstanceId | null;
   readonly how: "effect" | "cost";
   readonly boundOn?: DeckDiscard["boundOn"];
+  /**
+   * The player resolving the effect or paying the cost that discards the card (the frame's "you": the player whose card
+   * it is, the revealing player of a treachery, the player an activation is against for a boost ability), if any. It
+   * becomes the event's `resolvingPlayerId`, the first player standing in for none (#1552).
+   */
+  readonly playerId?: PlayerId | null;
+  /** The effects frame whose discard paused for a "would be discarded" window (`DeckDiscard.madeBy`, #1552). */
+  readonly madeBy?: FrameId;
 }
 
 /**
@@ -1494,6 +1504,8 @@ export function recordEncounterDeckDiscard(
     ...(side ? { by: side } : {}),
     how: by.how,
     ...(by.boundOn ? { boundOn: by.boundOn } : {}),
+    resolvingPlayerId: by.playerId ?? ctx.state.firstPlayerId,
+    ...(by.madeBy !== undefined ? { madeBy: by.madeBy } : {}),
   };
   ctx.state = { ...ctx.state, pendingDeckDiscards: [...(ctx.state.pendingDeckDiscards ?? []), discard] };
 }
@@ -1880,8 +1892,17 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
     !victory && tuckHost !== undefined && tuckHost !== id && cardsInPlay(ctx.state).includes(tuckHost)
       ? tuckHost
       : null;
+  // "The bottom of the encounter discard pile" for a card with no encounter discard pile to go to (a player card, a
+  // scenario deck's card with its own pile) is its plain discard, as `moveCardsTo` reads it: an engine reading
+  // (authority step 5), no RRG line settles it; the closest is RRG 1.8 "Ownership and Control" (p. 31), a card goes to
+  // its owner's out-of-play areas. That plain discard is what the leaving records (`instead` below), so a replacement
+  // that gives way to a defeat destination (`tuckLeavingCard`, `leaveToSeparateDeck`) still applies to it.
+  const fallsBackToDiscard =
+    placement === "encounterDiscardBottom" && discardZoneFor(ctx.state, id).kind !== "encounterDiscard";
   const insteadTo =
-    typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement) ? undefined : placement;
+    (typeof placement === "object" && ("boostCardOf" in placement || "tuckedUnder" in placement)) || fallsBackToDiscard
+      ? undefined
+      : placement;
   const going: ZoneId["kind"] = victory
     ? "victoryDisplay"
     : holder !== null
@@ -1892,7 +1913,8 @@ export function defeatFromPlay(ctx: Ctx, id: InstanceId, placement?: DefeatPlace
           ? destinationZoneKind(insteadTo)
           : leaveDestinationKind(ctx.state, ctx.deps, id, discardZoneFor(ctx.state, id).kind, true);
   const source = sourceCardId !== undefined ? { sourceCardId } : {};
-  const instead = placement !== undefined && tuckHost === undefined ? { insteadTo: placement } : {};
+  const instead =
+    placement !== undefined && tuckHost === undefined && !fallsBackToDiscard ? { insteadTo: placement } : {};
   const defeat: ReplaceableLeave = { kind: "defeat", ...instead, ...source };
   // The tuck takes the defeat's place as a leaving sent under a card does (`LeaveRequest tuck`, RRG 1.8 "Tuck",
   // p. 45): its apply step tucks the card, or makes the defeat it replaced when the host has gone.
@@ -2097,10 +2119,13 @@ const requestDiscardedBy = (request: LeaveRequest): PlayerId | undefined => {
   return made.kind === "zone" || made.kind === "moveCards" ? made.discardedBy : undefined;
 };
 
-/** The cause of the move a waiting leaving describes (`leaveCauseSide`); an attachment going with its host has none. */
+/**
+ * The cause of the move a waiting leaving describes (`leaveCauseSide`); an attachment going with its host has none, nor
+ * a villain leaving through a host step (as when it is recorded for the responses only, `recordVillainLeftPlay`).
+ */
 const requestCauseSide = (state: GameState, request: LeaveRequest): LeaveCauseSide | undefined => {
   const made = leaveMadeBy(request);
-  return made.kind === "withHost"
+  return made.kind === "withHost" || made.kind === "villain"
     ? undefined
     : leaveCauseSide(state, made.sourceCardId, "asCost" in made && made.asCost === true);
 };
@@ -2172,11 +2197,14 @@ export function villainLeavingSnapshot(ctx: Ctx, id: InstanceId): VillainLeaving
  *
  * RRG v1.8 "Leaves Play" (p. 27) and "In Play and Out of Play" (pp. 23-24): a villain removed from the game (Defeat,
  * p. 15) or set aside (p. 39) leaves play, so every "after a card / enemy leaves play" response hears it. A stage replaced
- * by a same-title stage does not leave play (Villain Defeat, p. 47) and never comes here. Engine limit, not a rules
- * reading: this opens responses only, with no interrupt window for "when a villain would leave play". The one printed
- * interrupt that could match a villain, MojoMania 1B (`mojo` 39025b, "when a character flips or leaves play, move all
- * threat from that character"), does not reach it in play today: Mojo is that scenario's only villain, and his last
- * stage's defeat ends the game.
+ * by a same-title stage does not leave play (Villain Defeat, p. 47) and never comes here.
+ *
+ * When an interrupt heard it leaving, its own `cardLeavesPlay` waited on the stack with its attachments'
+ * (`LeaveRequest villain`, `waitsForHostStep`; issue #1312): the move is recorded on that frame instead, whose apply
+ * step is running it, and its responses follow from there, so it is announced once. Those responses read the villain as
+ * it was when its window opened (the frame's event), as an attachment's `withHost` leaving does, not as it moves. The
+ * competitive path (`removeDefeatedVillain`) still records it for the responses only, with no interrupt window: its
+ * leader's defeat usually ends the game, though a team game may go on (`closeCompetitiveIfDue`).
  */
 export function recordVillainLeftPlay(
   ctx: Ctx,
@@ -2184,6 +2212,16 @@ export function recordVillainLeftPlay(
   to: ZoneId["kind"],
   left: VillainLeaving | null = villainLeavingSnapshot(ctx, id),
 ): void {
+  const waited = leavingFrameFor(ctx.state, id);
+  if (waited?.event.kind === "cardLeavesPlay" && waited.event.leaving?.kind === "villain") {
+    const leaving = waited.event.leaving;
+    updateFrame(ctx, waited.frameId, (f) =>
+      f.kind === "event" && f.event.kind === "cardLeavesPlay"
+        ? { ...f, event: { ...f.event, leaving: { ...leaving, moved: to } } }
+        : f,
+    );
+    return;
+  }
   if (left === null) return;
   ctx.state = { ...ctx.state, pendingLeftPlay: [...(ctx.state.pendingLeftPlay ?? []), { ...left, to }] };
 }
@@ -2242,6 +2280,8 @@ export function destinationZoneKind(destination: CardDestination): ZoneId["kind"
       return "scenarioDeck";
     case "encounterDeckShuffle":
       return "encounterDeck";
+    case "encounterDiscardBottom":
+      return "encounterDiscard";
     default:
       return destination;
   }
@@ -2316,7 +2356,7 @@ export function waitsForLeaveInterrupts(
   if (!cardsInPlay(ctx.state).includes(id)) return false;
   // Blocked leaves are refused (and logged) by the caller's own path.
   const made = leaveMadeBy(request);
-  const sourceCardId = made.kind === "withHost" ? undefined : made.sourceCardId;
+  const sourceCardId = made.kind === "withHost" || made.kind === "villain" ? undefined : made.sourceCardId;
   if (
     permanentStopsLeaving(ctx.state, ctx.deps, id, sourceCardId) ||
     cannotLeavePlay(ctx.state, ctx.deps, id, sourceCardId, isDiscardRequest(request))
@@ -2358,17 +2398,51 @@ export function waitsForHostStep(
   stays?: (attachment: InstanceId) => boolean,
 ): boolean {
   if (!listensForLeavingPlay(ctx.deps)) return false;
-  // Already waited: some attachment (or an attachment's attachment, §4.1 Q50) has its leaving on the stack.
+  // Already waited: a leaving villain (#1312), or some attachment (or an attachment's attachment, §4.1 Q50), has its
+  // leaving on the stack.
   const attachments = hostIds.flatMap((host) => attachedTree(ctx.state, host));
-  if (attachments.some((attachment) => leavingFrameFor(ctx.state, attachment) !== undefined)) return false;
+  if ([...hostIds, ...attachments].some((id) => leavingFrameFor(ctx.state, id) !== undefined)) return false;
   // A flipped host stays in play; every other step takes its host out of play (§4.1 Q50).
   const flips = step.kind === "flipMainSchemeStage" || step.kind === "flipToOtherFace" || step.kind === "setForm";
-  const companions = hostIds.flatMap((host) => leavingWithHost(ctx, host, flips ? "flip" : "leaveNow", stays));
-  if (!companions.some((event) => hasCandidates(ctx.state, ctx.deps, event, "interrupt"))) return false;
-  const [first, ...rest] = companions;
-  if (first?.kind !== "cardLeavesPlay" || first.leaving?.kind !== "withHost") return false;
+  // A villain leaving play is a card leaving play too (RRG v1.8 "Leaves Play", p. 27): its own leaving comes first, its
+  // attachments' right after it, all in one interrupt window (RRG v1.8 "Triggering Condition", p. 45; §4.1 Q32-Q33).
+  const going = villainStepDestination(step);
+  const events = hostIds.flatMap((host) => [
+    ...(going !== null ? villainLeavingEvent(ctx, host, going) : []),
+    ...leavingWithHost(ctx, host, flips ? "flip" : "leaveNow", stays),
+  ]);
+  if (!events.some((event) => hasCandidates(ctx.state, ctx.deps, event, "interrupt"))) return false;
+  const [first, ...rest] = events;
+  if (first?.kind !== "cardLeavesPlay" || (first.leaving?.kind !== "withHost" && first.leaving?.kind !== "villain"))
+    return false;
   insertWaitingLeaves(ctx, [{ ...first, leaving: { ...first.leaving, step } }, ...rest]);
   return true;
+}
+
+/** Where a host step takes the villains it names out of play to, or null for a step whose hosts are not villains. */
+function villainStepDestination(step: HostStep): ZoneId["kind"] | null {
+  switch (step.kind) {
+    case "removeVillains":
+      return "removedFromGame";
+    case "setVillainsAside":
+      return "setAside";
+    case "villainLeavesAfterDefeat":
+      return step.toVictoryDisplay ? "victoryDisplay" : "removedFromGame";
+    default:
+      return null;
+  }
+}
+
+/**
+ * A villain's own `cardLeavesPlay` (`LeaveRequest villain`, issue #1312) for a host step that takes it out of play, read
+ * while it is still in play; none when it is not in play or nothing hears it.
+ */
+function villainLeavingEvent(ctx: Ctx, villainId: InstanceId, to: ZoneId["kind"]): readonly TriggerEvent[] {
+  if (!cardsInPlay(ctx.state).includes(villainId)) return [];
+  const left = villainLeavingSnapshot(ctx, villainId);
+  if (left === null) return [];
+  const event: TriggerEvent = { kind: "cardLeavesPlay", ...left, to, leaving: { kind: "villain" } };
+  return heard(ctx.state, ctx.deps, event) ? [event] : [];
 }
 
 /**

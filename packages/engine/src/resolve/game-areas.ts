@@ -9,6 +9,7 @@ import { type Ctx, emit, moveCard, nextInstanceId, updateInstance } from "../ctx
 import {
   discardAtOnce,
   discardWithLeavingHost,
+  leavingCancelled,
   recordVillainLeftPlay,
   inLeavingOrder,
   recordTuckedDiscard,
@@ -753,6 +754,8 @@ export function setVillainsAside(ctx: Ctx, ids: readonly InstanceId[]): void {
   for (const id of ids) {
     const villain = villainOf(ctx.state, id);
     if (!villain || ctx.state.encounterSetAside.includes(id)) continue;
+    // Its own leaving cancelled by an interrupt (RRG v1.8 "Cancel", p. 11; #1312): it stays in play as it was.
+    if (leavingCancelled(ctx.state, id)) continue;
     // In play: not defeated, or defeated and still in play while its When Defeated abilities resolve (a Sinister Six
     // villain's own "Set this villain aside"; `VillainState.leavesAfterWhenDefeated`, RRG 1.8 p. 48).
     const wasInPlay = !villain.defeated || villain.leavesAfterWhenDefeated === true;
@@ -807,7 +810,8 @@ export function removeVillains(ctx: Ctx, ids: readonly InstanceId[]): void {
   if (waitsForHostStep(ctx, leaving, { kind: "removeVillains", ids })) return;
   for (const id of ids) {
     const villain = villainOf(ctx.state, id);
-    if (!villain || villain.defeated) continue;
+    // Its own leaving cancelled by an interrupt (RRG v1.8 "Cancel", p. 11; #1312): it stays in play as it was.
+    if (!villain || villain.defeated || leavingCancelled(ctx.state, id)) continue;
     recordVillainLeftPlay(ctx, id, "removedFromGame");
     discardVillainCarried(ctx, id);
     ctx.state = {

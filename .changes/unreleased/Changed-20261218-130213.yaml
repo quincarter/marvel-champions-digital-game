@@ -1,3 +1,0 @@
-kind: Changed
-body: The online room e2e specs each run their own room server on a free port, so they run side by side and a server left on 8787 no longer blocks them (#1476)
-time: 2026-12-18T13:02:13.7972319-05:00

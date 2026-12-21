@@ -24,3 +24,18 @@ Needs `@mc/ui` defined (`mc-section-header`, `mc-list-row`, `mc-chip`, `mc-empty
 A second instance, given a second model, is the "LAN games" list. A row with `url` is a LAN row: stop
 `lan:<code>:<action>:<url>`, event `{ type: "lan", target, url }`. A model with `look` shows its line and the chip
 `lan-look` (`{ type: "lan-look" }`) in place of the rows.
+
+## Search, filters and row menu (#1598)
+
+A model with `filters` draws, between the switch and the rows: an `mc-search-bar` (stop `live-search`, each input says
+`{ type: "live-query", text }`), the "Filters" chip (`live-filters`, selected while open) and, when `clear` is set, the
+"Clear filters" chip (`live-clear`); while `toggle.open`, each group (its label, then its chips, stop = `chip.key`,
+wrapping); then the `note` line. Each chip says its own `action`.
+
+A row with `menu` gets a second trailing chip "⋯" (stop `<row key>:menu`, accessible name `model.moreLabel` or "More").
+Its press says `{ type: "live-menu-toggle", row }`; the element keeps no menu state: the row's `open` draws the items
+inline under it (one chip per item, stop `item.key`, says `item.action`). The online store owns which menu is open (one at
+a time): it closes after an item is pressed, on Escape or B (the route) and when the row leaves the list. A model with
+`emptyAction` draws that chip (`live-empty-show`) under the empty note. A row with `hidden` is dimmed
+(`data-hidden` on its `.entry`). The route walks `live-search`, `live-filters`, `live-clear` and the filter chips after
+`live-both` and before the rows.

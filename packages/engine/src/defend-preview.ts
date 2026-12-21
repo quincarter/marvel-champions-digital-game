@@ -284,15 +284,25 @@ function boundOf(
   count: number,
   scope: BoostScope,
   perCard: number,
+  /** One icon per amplify icon in play, which each card gets only if it is still a boost card at the count. */
+  amplify: number,
   /** The defending player: a boost card's own "you" when it is turned up (`boostIconsFor`; RRG 1.8 p. 16). */
   youId: PlayerId,
 ): BoostBound {
   const pool = unseenPool(state, enemyId, count, scope);
-  const icons = pool.map((id) => boostIconsFor(state, deps, id, youId) + perCard).sort((a, b) => a - b);
-  const take = Math.min(count, icons.length);
-  const min = icons.slice(0, take).reduce((total, value) => total + value, 0);
-  const max = icons.slice(icons.length - take).reduce((total, value) => total + value, 0);
-  const withAbility = pool.filter((id) => hasBoostAbility(state, deps, id)).length;
+  const cards = pool.map((id) => ({
+    base: boostIconsFor(state, deps, id, youId) + perCard,
+    ability: hasBoostAbility(state, deps, id),
+  }));
+  // A card whose own Boost moves it out before the count gets no amplify (ruling December 4, 2026 - Ruling 4; the
+  // owner's call of 2026-12-17, #1535): a Ninja card shuffled into the Ninja deck or given to Elektra. Which Boost
+  // does that is not known before it resolves, so a card with a Boost counts amplify toward the top of the range only.
+  const low = cards.map((c) => c.base + (c.ability ? 0 : amplify)).sort((a, b) => a - b);
+  const high = cards.map((c) => c.base + amplify).sort((a, b) => a - b);
+  const take = Math.min(count, cards.length);
+  const min = low.slice(0, take).reduce((total, value) => total + value, 0);
+  const max = high.slice(high.length - take).reduce((total, value) => total + value, 0);
+  const withAbility = cards.filter((c) => c.ability).length;
   return {
     facedownCount: count,
     min,
@@ -318,7 +328,7 @@ const ownCardBound = (
   count: number,
   scope: BoostScope,
   youId: PlayerId,
-): BoostBound => boundOf(state, deps, enemyId, count, scope, amplifyIconsInPlay(state, deps), youId);
+): BoostBound => boundOf(state, deps, enemyId, count, scope, 0, amplifyIconsInPlay(state, deps), youId);
 
 interface Outcome {
   readonly damageDealt: number;
@@ -534,16 +544,17 @@ export function defendPreview(
     (id) => getInstance(state, id)?.faceup !== true,
   ).length;
   // "Each boost card turned faceup during that activation gets +N boost icons" (§4.1 Q66) is known now, so it is
-  // folded into every card of the pool, as is one icon per amplify icon in play (RRG 1.8 "Amplify Icon", p. 7), which
-  // the activation's flip adds to each of its cards (`enemy-activation.ts` `flipBoostCard`).
-  const perCard = (activationVarsOf(state, frame.eventFrameId).boostIconsEach ?? 0) + amplifyIconsInPlay(state, deps);
+  // folded into every card of the pool. So is one icon per amplify icon in play (RRG 1.8 "Amplify Icon", p. 7) for a
+  // card that is still a boost card at the count (`enemy-activation.ts`, `boundOf`).
+  const perCard = activationVarsOf(state, frame.eventFrameId).boostIconsEach ?? 0;
+  const amplify = amplifyIconsInPlay(state, deps);
   // A boost card's "you", and a constant's while the attack resolves, is the defending player (RRG 1.8 "Defend,
   // Defense", p. 16), so both are read per option, as they will be once that option's defender is declared.
   const boostBounds = new Map<PlayerId, BoostBound>();
   const boundFor = (youId: PlayerId): BoostBound => {
     const known = boostBounds.get(youId);
     if (known) return known;
-    const bound = boundOf(state, deps, frame.enemyInstanceId, facedownCount, scope, perCard, youId);
+    const bound = boundOf(state, deps, frame.enemyInstanceId, facedownCount, scope, perCard, amplify, youId);
     boostBounds.set(youId, bound);
     return bound;
   };

@@ -20,7 +20,13 @@ export interface LobbyOps {
   retryStart(): void;
   /** The host types a room name or password in the small dialog over the lobby (#1454); an empty name takes the name away. */
   askRoomText(mode: "name" | "change", value: string, done: (text: string) => void): void;
-  confirm(title: string, body: string, confirm: string, run: () => void): void;
+  confirm(
+    title: string,
+    body: string,
+    confirm: string,
+    run: () => void,
+    alt?: { readonly label: string; readonly run: () => void },
+  ): void;
   openModePicker(current: RoomModeId, choose: (mode: RoomModeId) => void): void;
   pickHostSide(team: TeamId): void;
   /** Campaign mode: the host's run picker over the lobby. */
@@ -29,6 +35,8 @@ export interface LobbyOps {
   openSeatMove(): void;
   /** A LAN room: the sheet with its room code and a QR code of its link opens over the lobby (#956). */
   openLanQr(): void;
+  /** The host turns "List this room in Live now" on in a room that asks for an account to list it (#1598). */
+  listRoom(): void;
   /** The host stops the room's campaign (the room plays no run again). */
   stopCampaign(): Promise<boolean>;
 }

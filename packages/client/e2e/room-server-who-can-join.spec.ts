@@ -203,7 +203,7 @@ test("a server that starts asking in the middle of a game has both players prove
     const [room] = await server.admin().rooms();
     const ava = room!.people.find((each) => each.name === "Ava")!;
     await server.admin().removePerson(room!.id, ava.id, { scope: "server", by: "quin" });
-    await expect(guest.locator('[data-scene="OptionNoticeOverlay"]')).toContainText("removed you from the room", {
+    await expect(guest.locator('[data-scene="OptionNoticeOverlay"]')).toContainText("removed you from this room", {
       timeout: 30_000,
     });
   } finally {
