@@ -11,8 +11,8 @@ import { SHOT, boardUp, press, pressCard, startDevGame, waitForBoardText } from 
  * opened, its ability pressed, and the bar must name each branch by the status card it removes, in English and Spanish.
  */
 
-/** Titanium Exoskeleton's instance and the name of the enemy it is attached to, read from the page's own store. */
-const titanium = (page: Page): Promise<{ id: string; host: string }> =>
+/** Titanium Exoskeleton's instance, read from the page's own store. */
+const titanium = (page: Page): Promise<string> =>
   page.evaluate(async () => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
       appSession: () => {
@@ -20,7 +20,6 @@ const titanium = (page: Page): Promise<{ id: string; host: string }> =>
           state: {
             game: {
               instances: Record<string, { instanceId: string; cardId: string; attachedTo: string | null }>;
-              cardPool: Record<string, { name: string }>;
             };
           };
         };
@@ -28,7 +27,7 @@ const titanium = (page: Page): Promise<{ id: string; host: string }> =>
     };
     const game = appSession().store.state.game;
     const card = Object.values(game.instances).find((i) => i.cardId === "40091" && i.attachedTo !== null)!;
-    return { id: card.instanceId, host: game.cardPool[game.instances[card.attachedTo!]!.cardId]!.name };
+    return card.instanceId;
   });
 
 const branches = async (page: Page): Promise<string[]> =>
@@ -51,7 +50,7 @@ for (const lang of ["en", "es"] as const) {
     await openApp(page);
     await startDevGame(page, "startTitaniumExoskeletonDevGame");
     await boardUp(page);
-    const { id, host } = await titanium(page);
+    const id = await titanium(page);
 
     if (phone) {
       // The phone board shows one zone at a time: the enemy and its attachment are on the enemies tab.
@@ -60,12 +59,12 @@ for (const lang of ["en", "es"] as const) {
       await settle(page, { quietMs: 300, maxMs: 2000 });
     }
 
-    // The card opens Inspect; its ability button starts the use.
+    // The card opens Inspect; its ability button ("Titanium Exoskeleton — spend 3 or remove …") starts the use.
     const abilityButton = async () =>
       (await visibleTexts(page)).find(
         (t) =>
           t.scene === "InspectOverlay" &&
-          /^(use|usar)\b|remove|quita|discard this card|descarta esta carta/i.test(t.text),
+          / — spend 3 or remove a confused status card or remove a stunned status card/i.test(t.text),
       );
     await pressUntil(
       page,
@@ -79,12 +78,8 @@ for (const lang of ["en", "es"] as const) {
     await settle(page, { quietMs: 400, maxMs: 3000 });
     await shot("bar");
 
-    const name = host.toLowerCase();
-    const expected =
-      lang === "en"
-        ? [`remove confused from ${name}`, `remove stunned from ${name}`]
-        : [`quita confundido de ${name}`, `quita aturdido de ${name}`];
-    await expect.poll(() => branches(page), { timeout: 10_000 }).toEqual(expect.arrayContaining(expected));
+    const expected = lang === "en" ? ["remove confused", "remove stunned"] : ["quita confundido", "quita aturdido"];
+    await expect.poll(() => branches(page), { timeout: 10_000 }).toEqual(expected);
     expect(
       (await visibleTexts(page)).some((t) => t.scene === "Board" && /^(pay this cost|paga este coste)$/i.test(t.text)),
       "no branch is a bare 'pay this cost'",

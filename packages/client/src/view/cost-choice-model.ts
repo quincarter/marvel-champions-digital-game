@@ -16,7 +16,6 @@ import {
   costAsDetermined,
   inPlayPicksOf,
   playCostWith,
-  resolveRef,
   resolveValue,
   type AbilityCost,
   type Command,
@@ -29,9 +28,8 @@ import {
   type TargetQuery,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { languageNow, listAnd, t, tPlural, type MessageKey } from "../i18n/translate.js";
+import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
-import { cardName } from "./names-shown.js";
 import { localizedTraitOf } from "./trait-names.js";
 
 export type CostChoicePrompt =
@@ -139,7 +137,7 @@ function eventActionCost(
   return undefined;
 }
 
-/** The game the cost is described against, to show real counts and the names of the cards a cost names. */
+/** The game the cost is described against, to show the real count of a cost sized by the board. */
 type ResolveContext = {
   readonly state: GameState;
   readonly deps: EngineDeps;
@@ -290,33 +288,19 @@ function discardFromHandPhrase(pick: NonNullable<AbilityCost["discardFromHand"]>
 }
 
 /**
- * "remove confused from Arclight" (Titanium Exoskeleton, 40091, issue #1608): a status card discarded from the cards
- * `discardStatus.from` names, by their names when there is a game to read them from. Two branches of one either/or
- * cost can differ only by the status (confused or stunned), so the status is always said.
+ * "remove confused" (Titanium Exoskeleton, 40091, issue #1608: "remove a confused or stunned status card from attached
+ * enemy"): a status card discarded from the cards `discardStatus.from` names. Two branches of one either/or cost can
+ * differ only by the status, so the status is what the label says; the card it comes off is the one the card text
+ * names, and naming it too cut both labels short on a phone, alike again.
  */
-function discardStatusPhrase(
-  { status, from }: NonNullable<AbilityCost["discardStatus"]>,
-  resolveContext: ResolveContext,
-): string {
-  const word = STATUS_WORD[status] ? t(STATUS_WORD[status]) : status;
-  if (resolveContext) {
-    const { state, deps, selfInstanceId, controllerId } = resolveContext;
-    const ids = resolveRef(state, from, { selfInstanceId, controllerId, event: null, bindings: {}, deps });
-    if (ids.length > 0) {
-      return t("costChoice.cost.removeStatusFrom", {
-        status: word,
-        target: listAnd(ids.map((id) => cardName(state, id))),
-      });
-    }
-  }
-  return t("costChoice.cost.removeStatus", { status: word });
-}
+const discardStatusPhrase = ({ status }: NonNullable<AbilityCost["discardStatus"]>): string =>
+  t("costChoice.cost.removeStatus", { status: STATUS_WORD[status] ? t(STATUS_WORD[status]) : status });
 
 /**
  * A short phrase for one cost, in the player's language, naming each part the payer gives up: the either/or cost
  * bar labels each branch with it, so two branches must never read alike when they cost different things (#1608).
- * `resolveContext` lets `discardFromDeck` show a `ValueSpec`'s real, resolved count and `discardStatus` the name of the
- * card it comes off; omit it only where there's no game to resolve against.
+ * `resolveContext` lets `discardFromDeck` show a `ValueSpec`'s real, resolved count; omit it only where there's no game
+ * to resolve against.
  */
 export function describeCost(cost: AbilityCost, resolveContext: ResolveContext = null): string {
   const parts: string[] = [];
@@ -358,7 +342,7 @@ export function describeCost(cost: AbilityCost, resolveContext: ResolveContext =
   if (cost.discardFromDeck !== undefined) parts.push(discardFromDeckPhrase(cost.discardFromDeck, resolveContext));
   if (cost.discardFromHand) parts.push(discardFromHandPhrase(cost.discardFromHand));
   parts.push(...inPlayPickPhrase(cost));
-  if (cost.discardStatus) parts.push(discardStatusPhrase(cost.discardStatus, resolveContext));
+  if (cost.discardStatus) parts.push(discardStatusPhrase(cost.discardStatus));
   if (typeof cost.damageSelf === "number") {
     parts.push(
       t(cost.damageSelfUnpreventable ? "costChoice.cost.takeUnpreventable" : "costChoice.cost.take", {

@@ -34,15 +34,12 @@ describe("the #1608 Titanium Exoskeleton dev game", () => {
         entry.action.abilityId === TITANIUM_EXOSKELETON_ACTION,
     );
     expect(use?.costBranches).toEqual(expect.arrayContaining([1, 2]));
-    const name = game.cardPool[host.cardId as string]!.name;
     const labels = (lang: "en" | "es") =>
       inLanguage(lang, () => {
         const prompt = costChoicePromptFor(game, POOL_DEPS, use!);
         return prompt?.kind === "branch" ? prompt.options.map((option) => option.label) : [];
       });
-    expect(labels("en")).toEqual(
-      expect.arrayContaining([`remove confused from ${name}`, `remove stunned from ${name}`]),
-    );
-    expect(labels("es")).toEqual(expect.arrayContaining([`quita Confundido de ${name}`, `quita Aturdido de ${name}`]));
+    expect(labels("en")).toEqual(expect.arrayContaining(["remove confused", "remove stunned"]));
+    expect(labels("es")).toEqual(expect.arrayContaining(["quita Confundido", "quita Aturdido"]));
   });
 });

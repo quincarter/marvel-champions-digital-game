@@ -15,7 +15,6 @@ import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { inLanguage, t } from "../i18n/translate.js";
-import { cardName } from "./names-shown.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
@@ -384,10 +383,10 @@ describe("describeCost: every either/or branch says what it costs (#1608)", () =
 
   test("Titanium Exoskeleton's branches name the status card each removes, in English and Spanish", () => {
     const [, confused, stunned] = POOL_DEPS.abilities["40091.titanium-exoskeleton-action" as AbilityId]!.cost!.either!;
-    expect(describeCost(confused!)).toBe("remove a confused status card");
-    expect(describeCost(stunned!)).toBe("remove a stunned status card");
-    expect(inLanguage("es", () => describeCost(confused!))).toBe("quita una carta de Estado Confundido");
-    expect(inLanguage("es", () => describeCost(stunned!))).toBe("quita una carta de Estado Aturdido");
+    expect(describeCost(confused!)).toBe("remove confused");
+    expect(describeCost(stunned!)).toBe("remove stunned");
+    expect(inLanguage("es", () => describeCost(confused!))).toBe("quita Confundido");
+    expect(inLanguage("es", () => describeCost(stunned!))).toBe("quita Aturdido");
   });
 
   test("Haywire's three branches (zzzax 29038) say where the card comes from and what it must print", () => {
@@ -399,21 +398,5 @@ describe("describeCost: every either/or branch says what it costs (#1608)", () =
       "discard a card with a printed energy resource",
       "take 2 indirect damage",
     ]);
-  });
-});
-
-describe("describeCost: a status card's card named from the game (#1608)", () => {
-  beforeEach(intoTurn);
-
-  test("the status card's card is named, in English and Spanish", () => {
-    // The card the status card comes off: here the hero, the cost read with it as `self`.
-    const heroId = state.players.find((player) => player.playerId === me)!.identity.instanceId;
-    const context = { state, deps: POOL_DEPS, selfInstanceId: heroId, controllerId: me };
-    const cost = { discardStatus: { status: "confused" as const, from: { kind: "self" as const } } };
-    const name = cardName(state, heroId);
-    expect(describeCost(cost, context)).toBe(`remove confused from ${name}`);
-    expect(inLanguage("es", () => describeCost(cost, context))).toBe(
-      `quita Confundido de ${inLanguage("es", () => cardName(state, heroId))}`,
-    );
   });
 });

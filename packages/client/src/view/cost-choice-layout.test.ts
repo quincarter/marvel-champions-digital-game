@@ -7,6 +7,8 @@ import { describe, expect, test } from "vitest";
 import {
   MIN_COUNT_WIDTH,
   QUESTION_ROW,
+  BRANCH_LABEL_INSET,
+  costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
   type BarBox,
@@ -94,5 +96,55 @@ describe("costStepperLayout height", () => {
     expect(costStepperLayout(375, ROW).question.stacked).toBe(true);
     expect(costStepperLayout(1440, ROW).height).toBe(ROW);
     expect(costStepperLayout(1440, ROW).question.stacked).toBe(false);
+  });
+});
+
+/**
+ * The either/or branch bar (#1608): Titanium Exoskeleton's three branches on a phone were cut to "SPEND…", "REMOV…" and
+ * "REMOV…", two of them alike again. A label that would not fit its share of the row moves every choice to a row of
+ * its own grid under the question, as many columns as hold every label (two at least); short labels stay side by side, as they always were.
+ */
+describe("costBranchesLayout", () => {
+  for (const width of WIDTHS) {
+    for (const labels of [
+      [80, 90],
+      [150, 170, 170],
+      [220, 230],
+    ]) {
+      test(`${labels.length} choices (${labels.join(", ")} px) on a ${width} px bar stay clear of Cancel and each other`, () => {
+        const layout = costBranchesLayout(width, ROW, labels);
+        expect(layout.options).toHaveLength(labels.length);
+        layout.options.forEach((box, i) => {
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.height).toBeLessThanOrEqual(layout.height);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(overlap(box, layout.cancel)).toBe(false);
+          layout.options.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false));
+        });
+        if (layout.question.stacked) expect(layout.options[0]!.y).toBeGreaterThanOrEqual(QUESTION_ROW);
+      });
+    }
+  }
+
+  test("short labels on a desktop bar stay in one row beside the question", () => {
+    const layout = costBranchesLayout(1440, ROW, [120, 180]);
+    expect(layout.question.stacked).toBe(false);
+    expect(layout.height).toBe(ROW);
+    expect(new Set(layout.options.map((box) => box.y)).size).toBe(1);
+  });
+
+  test("on a phone, three branches and Cancel fill two rows of two under the question", () => {
+    const layout = costBranchesLayout(390, ROW, [150, 160, 155]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.height).toBe(QUESTION_ROW + 2 * ROW);
+    expect(layout.options.every((box) => box.width >= 150 + BRANCH_LABEL_INSET)).toBe(true);
+    expect(layout.cancel.y).toBe(layout.options[2]!.y);
+  });
+
+  test("a wider bar with labels that still miss one row takes three columns", () => {
+    const layout = costBranchesLayout(1024, ROW, [200, 230, 220]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.height).toBe(QUESTION_ROW + 2 * ROW);
+    expect(layout.options.every((box) => box.width >= 230 + BRANCH_LABEL_INSET)).toBe(true);
   });
 });

@@ -106,3 +106,62 @@ export function costCountsLayout(barWidth: number, rowHeight: number, count: num
     cancel: { x: cancelX, y: top + 4, width: cancelWidth, height: rowHeight - 8 },
   };
 }
+
+/** A button's label room: its width less the inset `McButton` keeps either side of the label. */
+export const BRANCH_LABEL_INSET = 24;
+
+export interface CostBranchesLayout {
+  /** The bar's whole height: one `rowHeight` beside the question, or the question's line and the grid's rows. */
+  readonly height: number;
+  /** The question: beside the choices, or on its own line above them. */
+  readonly question: BarBox & { readonly stacked: boolean };
+  readonly options: readonly BarBox[];
+  readonly cancel: BarBox;
+}
+
+/**
+ * Where the "Pick how to pay →" bar puts its question, one button per either/or branch and Cancel (#1608).
+ *
+ * Wide: the question on the left, the choices side by side, Cancel on the right. When any choice's label, `labelWidths`
+ * as drawn, would not fit its share of that row (three branches on a phone: "remove confused from Harpoon" and "remove
+ * stunned from Harpoon" were both cut to "REMOV…", alike again), the question moves to its own line and the choices,
+ * then Cancel, fill a grid under it: as many columns as still hold every label whole, and never fewer than two, so the
+ * bar stays short enough to leave the hand on screen. The bar grows by the grid's rows.
+ */
+export function costBranchesLayout(
+  barWidth: number,
+  rowHeight: number,
+  labelWidths: readonly number[],
+): CostBranchesLayout {
+  const n = Math.max(1, labelWidths.length);
+  const cancelWidth = cancelWidthOf(barWidth);
+  const cancelX = barWidth - cancelWidth - 10;
+  const titleWidth = Math.min(220, barWidth * 0.28);
+  const besideWidth = Math.max(60, (cancelX - COUNT_GAP - titleWidth - COUNT_GAP * (n - 1)) / n);
+  const holds = (width: number): boolean => labelWidths.every((label) => label + BRANCH_LABEL_INSET <= width);
+  const box = (x: number, y: number, width: number): BarBox => ({ x, y: y + 4, width, height: rowHeight - 8 });
+  if (holds(besideWidth)) {
+    return {
+      height: rowHeight,
+      question: { x: 12, y: 0, width: titleWidth - 16, height: rowHeight, stacked: false },
+      options: Array.from({ length: n }, (_, i) => box(titleWidth + i * (besideWidth + COUNT_GAP), 0, besideWidth)),
+      cancel: box(cancelX, 0, cancelWidth),
+    };
+  }
+  // The grid: the choices, then Cancel, left to right and row by row, across the bar less a 10 px margin each side.
+  const room = barWidth - 20;
+  const cells = n + 1;
+  const cellWidth = (columns: number): number => (room - COUNT_GAP * (columns - 1)) / columns;
+  let columns = Math.min(cells, 3);
+  while (columns > 2 && !holds(cellWidth(columns))) columns -= 1;
+  const width = cellWidth(columns);
+  const rows = Math.ceil(cells / columns);
+  const at = (i: number): BarBox =>
+    box(10 + (i % columns) * (width + COUNT_GAP), QUESTION_ROW + Math.floor(i / columns) * rowHeight, width);
+  return {
+    height: QUESTION_ROW + rows * rowHeight,
+    question: { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
+    options: Array.from({ length: n }, (_, i) => at(i)),
+    cancel: at(n),
+  };
+}

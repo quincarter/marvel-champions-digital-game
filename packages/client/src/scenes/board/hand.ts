@@ -79,6 +79,8 @@ const HAND_CAPTION_HEIGHT = 20;
  */
 /** A mode bar: 44px controls with 4px above and below (`hit.target` is the floor for anything tapped). */
 const BAR_HEIGHT = BAR_ROW;
+/** Below this much height under a bar there is no room for a card or a pile: the hand row is left out (#1608). */
+const MIN_HAND_ROW = 40;
 
 export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, hand, tabbed } = ctx;
@@ -141,7 +143,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     top = rect.y + height + 4;
   } else if (costChoice) {
     // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
-    const height = costChoiceBarHeight(rect.width, costChoice);
+    const height = costChoiceBarHeight(scene, rect.width, costChoice);
     drawCostChoiceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costChoice);
     top = rect.y + height + 4;
   } else if (payment) {
@@ -203,6 +205,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     drawHiddenHand(ctx, inner, model, tabbed);
     return;
   }
+  // A bar that takes the whole hand area (the either/or choices in a grid on a small phone, #1608) leaves no room for a
+  // card: the row is left out rather than drawn squeezed under the bar, its piles over the bar's buttons. It is back
+  // as soon as the choice is made and the bar is one row again.
+  if (inner.height < MIN_HAND_ROW) return;
   const fan: false | "expanded" = tabbed ? "expanded" : false;
   const row = handRow(inner, {
     handCount: model.hand.length,
