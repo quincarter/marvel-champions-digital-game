@@ -36,16 +36,17 @@ export function drawCostChoiceBar(ctx: BoardDrawContext, rect: Rect, prompt: Cos
 /**
  * The bar's height for this prompt over a hand `width` wide: one usual bar row (`BAR_ROW`), taller when the counts
  * stack under their question or wrap (`costCountsLayout`), or when the branches' labels need a row each
- * (`costBranchesLayout`, #1608).
+ * (`costBranchesLayout`, #1608): kept under `room` where more columns can, and never past `area`, the whole hand area.
  */
 export function costChoiceBarHeight(
   scene: Phaser.Scene,
   width: number,
   room: number,
+  area: number,
   prompt: CostChoicePrompt,
 ): number {
   if (prompt.kind !== "counters") {
-    return costBranchesLayout(width, BAR_ROW, branchLabelWidths(scene, prompt), room).height;
+    return costBranchesLayout(width, BAR_ROW, branchLabelWidths(scene, prompt), room, area).height;
   }
   if (costCountsMode(prompt) === "stepper") return costStepperLayout(width, BAR_ROW).height;
   return costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height;
@@ -68,7 +69,7 @@ function drawBranches(
   prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
 ): void {
   const { scene, controller } = ctx;
-  const layout = costBranchesLayout(rect.width, BAR_ROW, branchLabelWidths(scene, prompt), rect.height);
+  const layout = costBranchesLayout(rect.width, BAR_ROW, branchLabelWidths(scene, prompt), rect.height, rect.height);
   const at = (box: BarBox): Rect => ({ x: rect.x + box.x, y: rect.y + box.y, width: box.width, height: box.height });
   const q = at(layout.question);
   const title = scene.add

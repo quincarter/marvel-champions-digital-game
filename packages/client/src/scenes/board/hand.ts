@@ -144,7 +144,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   } else if (costChoice) {
     // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
     // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
-    const height = costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, costChoice);
+    const height = costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
     drawCostChoiceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costChoice);
     top = rect.y + height + 4;
   } else if (payment) {

@@ -9,6 +9,7 @@ import {
   QUESTION_ROW,
   BRANCH_LABEL_INSET,
   MIN_WRAP_CELL,
+  MIN_GRID_ROW,
   costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
@@ -182,6 +183,22 @@ describe("costBranchesLayout", () => {
       expect(layout.height).toBeLessThanOrEqual(132);
       // Beside the question (1366: the labels fit one row), or in a grid of cells wide enough to read.
       if (layout.question.stacked) expect(layout.options.every((box) => box.width >= MIN_WRAP_CELL)).toBe(true);
+    },
+  );
+
+  test.each([
+    [320, 120],
+    [360, 128],
+    [375, 133],
+  ])(
+    "a %i px phone's grid stays inside its %i px hand area, the action bar's edge (review of #1608)",
+    (width, area) => {
+      const layout = costBranchesLayout(width, ROW, [250, 130, 125], area - 40 - 12, area);
+      expect(layout.height).toBeLessThanOrEqual(area);
+      for (const box of [...layout.options, layout.cancel]) {
+        expect(box.y + box.height).toBeLessThanOrEqual(layout.height);
+        expect(box.height).toBeGreaterThanOrEqual(MIN_GRID_ROW - 4);
+      }
     },
   );
 

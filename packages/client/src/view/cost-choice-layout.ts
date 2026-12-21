@@ -111,6 +111,8 @@ export function costCountsLayout(barWidth: number, rowHeight: number, count: num
 export const BRANCH_LABEL_INSET = 24;
 /** The narrowest grid cell a wrapped label still reads in (two lines of a phone's label type): more columns stop here. */
 export const MIN_WRAP_CELL = 150;
+/** The shortest grid row the branch bar tightens to on a short phone: a 40 px button, about a fingertip. */
+export const MIN_GRID_ROW = 44;
 
 export interface CostBranchesLayout {
   /** The bar's whole height: one `rowHeight` beside the question, or the question's line and the grid's rows. */
@@ -142,6 +144,7 @@ export function costBranchesLayout(
   rowHeight: number,
   labelWidths: readonly number[],
   maxHeight = Number.POSITIVE_INFINITY,
+  hardMax = Number.POSITIVE_INFINITY,
 ): CostBranchesLayout {
   const n = Math.max(1, labelWidths.length);
   const cancelWidth = cancelWidthOf(barWidth);
@@ -177,10 +180,17 @@ export function costBranchesLayout(
   }
   const width = cellWidth(columns);
   const rows = Math.ceil(cells / columns);
-  const at = (i: number): BarBox =>
-    box(10 + (i % columns) * (width + COUNT_GAP), QUESTION_ROW + Math.floor(i / columns) * rowHeight, width);
+  // `hardMax` is the whole hand area: the action bar is drawn right under it, so a grid that still runs past it (a
+  // 320x568 phone's 120 px, two rows of two) tightens its rows, down to `MIN_GRID_ROW`, rather than slide under it.
+  const gridRow = Math.max(MIN_GRID_ROW, Math.min(rowHeight, Math.floor((hardMax - QUESTION_ROW) / rows)));
+  const at = (i: number): BarBox => ({
+    x: 10 + (i % columns) * (width + COUNT_GAP),
+    y: QUESTION_ROW + Math.floor(i / columns) * gridRow + (gridRow < rowHeight ? 2 : 4),
+    width,
+    height: gridRow - (gridRow < rowHeight ? 4 : 8),
+  });
   return {
-    height: QUESTION_ROW + rows * rowHeight,
+    height: QUESTION_ROW + rows * gridRow,
     question: { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
     options: Array.from({ length: n }, (_, i) => at(i)),
     cancel: at(n),
