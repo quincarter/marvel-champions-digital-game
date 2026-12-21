@@ -119,7 +119,13 @@ const inWorker = new Map<string, Promise<BuiltCommunityPack>>();
 export function builtCommunityPack(name: string): Promise<BuiltCommunityPack> {
   // Checked on the manifests before any build starts: the builds run side by side, so a loop found while building
   // would leave two packs each waiting on the other's pending build.
-  const loop = requireLoop(name, []);
+  let loop: readonly string[] | null;
+  try {
+    loop = requireLoop(name, []);
+  } catch (error) {
+    // A pack.json that does not parse fails that pack's own "builds" test, not the whole file.
+    return Promise.reject(error);
+  }
   if (loop) return Promise.reject(new Error(`packs require each other in a loop: ${loop.join(" -> ")}`));
   return builtWithin(name, []);
 }
