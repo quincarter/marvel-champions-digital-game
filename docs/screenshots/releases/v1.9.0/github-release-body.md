@@ -6,7 +6,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.9.0/index.es.html)**
 
-![The numbers: 35 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
+![The numbers: 36 changes, 7 players who asked, and 566 choices now in Spanish](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-01-the-numbers.jpg)
 
 ![Roll for it: Tinkerer rolls She-Hulk in Justice, and a Random modular draw takes a nemesis set](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-02-roll-for-it.jpg)
 
@@ -28,7 +28,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 ![Thank you to @bluefireF5ran, @GarethMagi, @instantfred, @zackburnley, @ZanVanSer, Andr.maks and justincasen1](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-11-thank-you.jpg)
 
-![Code shipped since v1.8.0: 36 pull requests, 689 files, 36,499 lines added and 2,746 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-12-code-shipped.jpg)
+![Code shipped since v1.8.0: 37 pull requests, 702 files, 36,820 lines added and 2,756 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/096f2ee1d1926d48188e2e08f766e7ea3ad60f83/docs/screenshots/releases/v1.9.0/v1-9-0-release-12-code-shipped.jpg)
 
 ---
 
@@ -45,6 +45,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 - Play online's Live now list can be searched and filtered by scenario, difficulty, mode, language, free seats and version, and a player can hide a room or a host or report a room; listing a room on the official server needs an account (#1598)
 - Hosts can remove someone from their room, and keep them out so they can't come back under another name from the same device, account or network.
 - Quick match on Play online: pick a scenario, difficulty and mode (or any) and the game seats you in the best open room that fits, or offers to host a listed one with your picks.
+- Hosts can remove someone from the Room section of Pause during a game, and a player removed from a room no longer sees it as a room to rejoin.
 
 ### Changed
 
