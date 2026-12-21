@@ -29,9 +29,9 @@ import {
   type TargetQuery,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
-import { localizedTraitOf } from "./trait-names.js";
+import { traitWord } from "./ability-refusal.js";
 
 export type CostChoicePrompt =
   | { readonly kind: "branch"; readonly options: readonly { readonly branch: number; readonly label: string }[] }
@@ -182,10 +182,6 @@ const STATUS_WORD: Readonly<Record<string, MessageKey>> = {
 /** A printed resource type as the player reads it ("energy", "Energía"); an unknown one as the data names it. */
 const resourceWord = (type: string): string =>
   type in RESOURCE_WORD ? t(RESOURCE_WORD[type as keyof typeof RESOURCE_WORD]) : type;
-
-/** A trait as printed ("Persona"), in the player's language when its Spanish print is known. */
-const traitWord = (trait: string): string =>
-  localizedTraitOf(trait, languageNow()) ?? `${trait.charAt(0)}${trait.slice(1).toLowerCase()}`;
 
 /**
  * "a support", "a character", "a card": one card a query asks for, by the category it names (an identity or ally is a

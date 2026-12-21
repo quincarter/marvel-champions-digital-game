@@ -208,8 +208,9 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   // A bar that takes the whole hand area (the either/or choices in a grid on a small phone, #1608) leaves no room for a
   // card: the row is left out rather than drawn squeezed under the bar, its piles over the bar's buttons. It is back
   // as soon as the choice is made and the bar is one row again. The last draw's row is released, so a coasting flick or
-  // a wheel scroll does not move what this redraw destroyed.
-  if (inner.height < MIN_HAND_ROW) {
+  // a wheel scroll does not move what this redraw destroyed. The payment and discard bars always keep the row: its
+  // cards are what they pay with.
+  if (costChoice && inner.height < MIN_HAND_ROW) {
     hand.release();
     return;
   }
