@@ -32,7 +32,7 @@ Random on Take your seats can now roll a hero and an aspect combination with Tin
 
 ---
 
-## [v1.9.0] - 2026-12-20
+## [v1.9.0] - 2026-12-21
 
 ### Added
 
