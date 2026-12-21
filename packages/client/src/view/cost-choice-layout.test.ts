@@ -9,7 +9,6 @@ import {
   QUESTION_ROW,
   BRANCH_LABEL_INSET,
   MIN_WRAP_CELL,
-  MIN_GRID_ROW,
   costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
@@ -197,7 +196,7 @@ describe("costBranchesLayout", () => {
       expect(layout.height).toBeLessThanOrEqual(area);
       for (const box of [...layout.options, layout.cancel]) {
         expect(box.y + box.height).toBeLessThanOrEqual(layout.height);
-        expect(box.height).toBeGreaterThanOrEqual(MIN_GRID_ROW - 4);
+        expect(box.height).toBeGreaterThanOrEqual(44);
       }
     },
   );

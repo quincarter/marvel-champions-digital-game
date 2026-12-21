@@ -8,6 +8,8 @@
  * grows to hold them. A count is never narrower than `MIN_COUNT_WIDTH` and never reaches into Cancel.
  */
 
+import { hit } from "../tokens.js";
+
 export const MIN_COUNT_WIDTH = 40;
 export const MAX_COUNT_WIDTH = 56;
 export const COUNT_GAP = 6;
@@ -111,8 +113,10 @@ export function costCountsLayout(barWidth: number, rowHeight: number, count: num
 export const BRANCH_LABEL_INSET = 24;
 /** The narrowest grid cell a wrapped label still reads in (two lines of a phone's label type): more columns stop here. */
 export const MIN_WRAP_CELL = 150;
-/** The shortest grid row the branch bar tightens to on a short phone: a 40 px button, about a fingertip. */
-export const MIN_GRID_ROW = 44;
+/** The shortest grid row the branch bar tightens to on a short phone: a full `hit.target` button and 1 px each side. */
+export const MIN_GRID_ROW = hit.target + 2;
+/** The shortest the question line above the grid gets: the bar title's one line (22 px type) and a 2 px top margin. */
+export const MIN_QUESTION_ROW = 24;
 
 export interface CostBranchesLayout {
   /** The bar's whole height: one `rowHeight` beside the question, or the question's line and the grid's rows. */
@@ -181,17 +185,22 @@ export function costBranchesLayout(
   const width = cellWidth(columns);
   const rows = Math.ceil(cells / columns);
   // `hardMax` is the whole hand area: the action bar is drawn right under it, so a grid that still runs past it (a
-  // 320x568 phone's 120 px, two rows of two) tightens its rows, down to `MIN_GRID_ROW`, rather than slide under it.
-  const gridRow = Math.max(MIN_GRID_ROW, Math.min(rowHeight, Math.floor((hardMax - QUESTION_ROW) / rows)));
+  // 320x568 phone's 120 px, two rows of two) tightens rather than slide under it: first the question line, down to
+  // `MIN_QUESTION_ROW`, then the space around each button, never a button below `hit.target`.
+  const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+  const questionRow = clamp(hardMax - rows * rowHeight, MIN_QUESTION_ROW, QUESTION_ROW);
+  const gridRow = clamp(Math.floor((hardMax - questionRow) / rows), MIN_GRID_ROW, rowHeight);
+  const inset = Math.min(4, Math.floor((gridRow - hit.target) / 2));
   const at = (i: number): BarBox => ({
     x: 10 + (i % columns) * (width + COUNT_GAP),
-    y: QUESTION_ROW + Math.floor(i / columns) * gridRow + (gridRow < rowHeight ? 2 : 4),
+    y: questionRow + Math.floor(i / columns) * gridRow + inset,
     width,
-    height: gridRow - (gridRow < rowHeight ? 4 : 8),
+    height: gridRow - 2 * inset,
   });
+  const questionTop = questionRow < QUESTION_ROW ? 2 : 4;
   return {
-    height: QUESTION_ROW + rows * gridRow,
-    question: { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
+    height: questionRow + rows * gridRow,
+    question: { x: 12, y: questionTop, width: barWidth - 24, height: questionRow - questionTop, stacked: true },
     options: Array.from({ length: n }, (_, i) => at(i)),
     cancel: at(n),
     wrap: !holds(width),
