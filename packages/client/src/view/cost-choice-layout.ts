@@ -117,6 +117,11 @@ export interface CostBranchesLayout {
   readonly question: BarBox & { readonly stacked: boolean };
   readonly options: readonly BarBox[];
   readonly cancel: BarBox;
+  /**
+   * The grid's cells are still narrower than a label even at two columns (a phone's "spend 3 resources of any type"):
+   * the buttons wrap their labels onto a second line, stepping the size down if they must, so none is cut short.
+   */
+  readonly wrap: boolean;
 }
 
 /**
@@ -126,7 +131,8 @@ export interface CostBranchesLayout {
  * as drawn, would not fit its share of that row (three branches on a phone: "remove confused from Harpoon" and "remove
  * stunned from Harpoon" were both cut to "REMOV…", alike again), the question moves to its own line and the choices,
  * then Cancel, fill a grid under it: as many columns as still hold every label whole, and never fewer than two, so the
- * bar stays short enough to leave the hand on screen. The bar grows by the grid's rows.
+ * bar stays short enough to leave the hand on screen; a label too long even for two columns wraps (`wrap`). The bar
+ * grows by the grid's rows.
  */
 export function costBranchesLayout(
   barWidth: number,
@@ -146,6 +152,7 @@ export function costBranchesLayout(
       question: { x: 12, y: 0, width: titleWidth - 16, height: rowHeight, stacked: false },
       options: Array.from({ length: n }, (_, i) => box(titleWidth + i * (besideWidth + COUNT_GAP), 0, besideWidth)),
       cancel: box(cancelX, 0, cancelWidth),
+      wrap: false,
     };
   }
   // The grid: the choices, then Cancel, left to right and row by row, across the bar less a 10 px margin each side.
@@ -163,5 +170,6 @@ export function costBranchesLayout(
     question: { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
     options: Array.from({ length: n }, (_, i) => at(i)),
     cancel: at(n),
+    wrap: !holds(width),
   };
 }

@@ -62,9 +62,7 @@ for (const lang of ["en", "es"] as const) {
     // The card opens Inspect; its ability button ("Titanium Exoskeleton — spend 3 or remove …") starts the use.
     const abilityButton = async () =>
       (await visibleTexts(page)).find(
-        (t) =>
-          t.scene === "InspectOverlay" &&
-          / — spend 3 or remove a confused status card or remove a stunned status card/i.test(t.text),
+        (t) => t.scene === "InspectOverlay" && / — spend 3 or remove confused or remove stunned/i.test(t.text),
       );
     await pressUntil(
       page,

@@ -262,7 +262,7 @@ function costWords(cost: AbilityCost | undefined): { readonly phrase: string | n
     parts.push(`give ${cost.giveStatuses.map(({ status }) => STATUS_GIVEN_WORD[status] ?? status).join(" and ")}`);
   }
   // "Remove a confused or stunned status card from attached enemy →" (Titanium Exoskeleton 40091, #1608): one branch each.
-  if (cost.discardStatus) parts.push(`remove a ${cost.discardStatus.status} status card`);
+  if (cost.discardStatus) parts.push(`remove ${cost.discardStatus.status}`);
   if (cost.payPrintedCostOf) parts.push("pay a card's printed cost");
   return { phrase: parts.length > 0 ? parts.join(", ") : null, unsaid };
 }

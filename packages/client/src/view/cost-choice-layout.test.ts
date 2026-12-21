@@ -146,5 +146,19 @@ describe("costBranchesLayout", () => {
     expect(layout.question.stacked).toBe(true);
     expect(layout.height).toBe(QUESTION_ROW + 2 * ROW);
     expect(layout.options.every((box) => box.width >= 230 + BRANCH_LABEL_INSET)).toBe(true);
+    expect(layout.wrap).toBe(false);
+  });
+
+  test("labels that fit two columns stay on one line", () => {
+    expect(costBranchesLayout(390, ROW, [120, 130, 125]).wrap).toBe(false);
+    expect(costBranchesLayout(1440, ROW, [120, 180]).wrap).toBe(false);
+  });
+
+  test("a label too long even for two columns on an SE wraps instead of being cut (review of #1608)", () => {
+    // "SPEND 3 RESOURCES OF ANY TYPE" beside "REMOVE CONFUSED" and "REMOVE STUNNED", at 375 px.
+    const layout = costBranchesLayout(375, ROW, [250, 130, 125]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.options.length).toBe(3);
+    expect(layout.wrap).toBe(true);
   });
 });

@@ -92,6 +92,8 @@ function drawBranches(
       label: option.label,
       type: typeRole.label,
       rect: at(layout.options[index]!),
+      wrap: layout.wrap,
+      wrapFit: layout.wrap,
       onClick: () => void option.pick(),
     }),
   );

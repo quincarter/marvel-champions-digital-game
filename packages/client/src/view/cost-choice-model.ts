@@ -22,6 +22,7 @@ import {
   type CostSelection,
   type EngineDeps,
   type GameState,
+  type InPlayCombined,
   type InstanceId,
   type LegalAction,
   type PlayerId,
@@ -190,9 +191,36 @@ const traitWord = (trait: string): string =>
  * "a support", "a character", "a card": one card a query asks for, by the category it names (an identity or ally is a
  * character, RRG 1.8 "Character", p. 13), else "a card", then narrowed by the printed trait and resource it asks for.
  */
+/**
+ * A query for characters: an ally with an identity or a hero (Raft Breakout's `["identity", "ally"]`, the Disasters'
+ * `["hero", "ally"]`, 60177-60179), and nothing else.
+ */
+function asksForCharacters(query: TargetQuery): boolean {
+  const categories = query.categories ?? [];
+  return (
+    categories.length === 2 &&
+    categories.includes("ally") &&
+    (categories.includes("identity") || categories.includes("hero"))
+  );
+}
+
+const STAT_WORD = {
+  atk: "cardIcons.stat.atk",
+  thw: "cardIcons.stat.thw",
+  def: "cardIcons.stat.def",
+  rec: "cardIcons.stat.rec",
+  sch: "cardIcons.stat.sch",
+} as const satisfies Readonly<Record<InPlayCombined["stat"], MessageKey>>;
+
+/** A value as printed: a constant's number, or "X" for one the game works out. */
+function printedNumberOf(value: InPlayCombined["moreThan"]): number | string {
+  if (typeof value === "number") return value;
+  return value.kind === "const" ? value.value : "X";
+}
+
 function oneCardPhrase(query: TargetQuery): string {
   const categories = query.categories ?? [];
-  const isCharacter = categories.length === 2 && categories.includes("identity") && categories.includes("ally");
+  const isCharacter = asksForCharacters(query);
   const only = categories.length === 1 ? categories[0] : undefined;
   let noun = isCharacter
     ? t("costChoice.cost.noun.character")
@@ -231,8 +259,18 @@ function inPlayPickPhrase(cost: AbilityCost): readonly string[] {
         : `${count} ${named}`
       : exactlyOne
         ? oneCardPhrase(pick.query)
-        : t("costChoice.cost.cardsOf", { count });
-    return t(IN_PLAY_VERB[mode], { what });
+        : asksForCharacters(pick.query)
+          ? t("costChoice.cost.charactersOf", { count })
+          : t("costChoice.cost.cardsOf", { count });
+    // Raft Breakout (60150): "any number of characters with a combined THW of more than 2".
+    const combined = pick.combined
+      ? t("costChoice.cost.withCombined", {
+          noun: what,
+          stat: t(STAT_WORD[pick.combined.stat]),
+          moreThan: printedNumberOf(pick.combined.moreThan),
+        })
+      : what;
+    return t(IN_PLAY_VERB[mode], { what: combined });
   });
 }
 

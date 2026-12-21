@@ -399,4 +399,22 @@ describe("describeCost: every either/or branch says what it costs (#1608)", () =
       "take 2 indirect damage",
     ]);
   });
+
+  // Review of #1608: a pick of characters (`["hero", "ally"]`, `["identity", "ally"]`) read "a card", and Raft
+  // Breakout's combined THW condition went unsaid.
+  test("a Disaster's exhaust branch (60177) names a character, and Raft Breakout's (60150) its combined THW", () => {
+    const branchesOf = (id: string): readonly string[] =>
+      POOL_DEPS.abilities[id as AbilityId]!.cost!.either!.map((branch) => describeCost(branch));
+    expect(branchesOf("60177.mystic-incursion-action")).toContain("exhaust a character");
+    expect(branchesOf("60150.imprisoned-action")).toContain(
+      "exhaust any number of characters with a combined THW of more than 2",
+    );
+    expect(
+      inLanguage("es", () =>
+        POOL_DEPS.abilities["60150.imprisoned-action" as AbilityId]!.cost!.either!.map((branch) =>
+          describeCost(branch),
+        ),
+      ),
+    ).toContain("agota cualquier número de personajes con un INT combinado de más de 2");
+  });
 });

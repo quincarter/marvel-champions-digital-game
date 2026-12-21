@@ -5714,6 +5714,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "costChoice.cost.count.any": "cualquier número de",
   "costChoice.cost.count.orMore": "{count} o más",
   "costChoice.cost.cardsOf": "{count} cartas",
+  "costChoice.cost.charactersOf": "{count} personajes",
+  "costChoice.cost.withCombined": "{noun} con un {stat} combinado de más de {moreThan}",
   "costChoice.cost.noun.card": "una carta",
   "costChoice.cost.noun.character": "un personaje",
   "costChoice.cost.noun.ally": "un aliado",

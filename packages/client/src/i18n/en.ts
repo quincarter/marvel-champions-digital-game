@@ -5623,6 +5623,8 @@ export const en = {
   "costChoice.cost.count.any": "any number of",
   "costChoice.cost.count.orMore": "{count} or more",
   "costChoice.cost.cardsOf": "{count} cards",
+  "costChoice.cost.charactersOf": "{count} characters",
+  "costChoice.cost.withCombined": "{noun} with a combined {stat} of more than {moreThan}",
   "costChoice.cost.noun.card": "a card",
   "costChoice.cost.noun.character": "a character",
   "costChoice.cost.noun.ally": "an ally",
