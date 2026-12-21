@@ -126,7 +126,9 @@ lookup_latest() {
 my ($lang, $chip) = @ARGV; local $/;
 my $release = JSON::PP->new->utf8->decode(scalar <STDIN>);
 (my $version = $release->{tag_name}) =~ s/^v//;
-my ($dmg) = grep { $_->{name} =~ /-\U$lang\E-macOS-\Q$chip\E\.dmg$/ } @{ $release->{assets} };
+# One .dmg for every language since #1486 (MarvelChampions-<v>-macOS-<chip>.dmg); before it, one per language.
+my ($dmg) = grep { $_->{name} =~ /^MarvelChampions-[0-9.]+-macOS-\Q$chip\E\.dmg$/ } @{ $release->{assets} };
+($dmg) = grep { $_->{name} =~ /-\U$lang\E-macOS-\Q$chip\E\.dmg$/ } @{ $release->{assets} } unless $dmg;
 my $digest = $dmg && $dmg->{digest} ? $dmg->{digest} : ""; $digest =~ s/^sha256://;
 print "$version\t", ($dmg ? $dmg->{browser_download_url} : ""), "\t$digest\n";
 ' "$language" "$chip")" || return 1

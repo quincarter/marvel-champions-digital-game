@@ -85,8 +85,14 @@ function Get-LatestRelease([string]$kind) {
   try {
     $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$Repo/releases/latest"
   } catch { return $null }
-  $name = "-" + $Language.ToUpperInvariant() + $suffix
-  $asset = @($release.assets | Where-Object { $_.name.EndsWith($name) }) | Select-Object -First 1
+  # One installer for every language since #1486 (MarvelChampions-<v>-Windows-x64-Setup.exe); before it, one per
+  # language.
+  $asset = @($release.assets | Where-Object { $_.name -match ('^MarvelChampions-[0-9.]+' + [regex]::Escape($suffix) + '$') }) |
+    Select-Object -First 1
+  if ($null -eq $asset) {
+    $name = "-" + $Language.ToUpperInvariant() + $suffix
+    $asset = @($release.assets | Where-Object { $_.name.EndsWith($name) }) | Select-Object -First 1
+  }
   if ($null -eq $asset) { return $null }
   return @{
     Version = $release.tag_name.TrimStart("v"); Url = $asset.browser_download_url; Name = $asset.name

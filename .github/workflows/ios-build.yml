@@ -1,12 +1,13 @@
-# The iOS app as an unsigned .ipa, one per card language (issue #874; scripts/build-ios.mjs).
+# The iOS app as an unsigned .ipa (issue #874; scripts/build-ios.mjs).
 #
 # There is no Apple Developer account behind the game, so it can't go on the App Store or TestFlight. Players
 # sideload the unsigned .ipa with a free Apple ID through SideStore, AltStore or Sideloadly, which sign it on install
 # (docs/project/ios-install.md).
 #
-# release-on-merge.yml calls this as its `ios-build` job once it has tagged a release: the English .ipa goes up to the
-# release as soon as it is built, and the other languages' wait for finalize-release, as the other installers do. A
-# manual run from the Actions tab builds from the branch it runs on and keeps the .ipa as a workflow artifact only.
+# release-on-merge.yml calls this as its `ios-build` job once it has tagged a release: one .ipa for every language,
+# without card pictures, music or full-size art, which the app downloads on first launch (#1486), goes up to the release
+# as soon as it is built (finalize-release adds the older versions' -EN- and -ES- copies). A manual run from the Actions
+# tab builds from the branch it runs on, with the media, and keeps the .ipa as a workflow artifact only.
 # pr-platform-builds.yml calls it as its `ios` job on a pull request labelled `iOS`, beside the Android and Linux
 # previews: English only, put up as a preview pre-release (the `preview` job below).
 name: iOS build
@@ -15,7 +16,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: "The release tag to build from and attach the English .ipa to (none for a pull request's preview)"
+        description: "The release tag to build from and attach the .ipa to (none for a pull request's preview)"
         required: false
         default: ""
         type: string
@@ -33,15 +34,13 @@ permissions:
 
 jobs:
   ipa:
-    name: iOS unsigned .ipa (${{ matrix.lang }})
+    name: iOS unsigned .ipa
     runs-on: macos-latest
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        lang: ${{ github.event_name == 'pull_request' && fromJSON('["en"]') || fromJSON('["en", "es"]') }}
     env:
-      MC_CARD_LANG: ${{ matrix.lang }}
+      MC_CARD_LANG: en
+      # A release's .ipa carries no media and no language in its name (#1486), like the other installers.
+      MC_ASSET_LANG: ${{ inputs.tag != '' && 'none' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,7 +61,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ inputs.media_preview && 'art' || format('card-art music art{0}', matrix.lang == 'es' && ' card-art-es' || '') }}
+          bundles: ${{ (inputs.media_preview || inputs.tag != '') && 'art' || 'card-art music art' }}
 
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site
@@ -79,13 +78,13 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
             github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
-          MC_CARD_ART: ${{ inputs.media_preview && 'none' || 'pool' }}
+          MC_CARD_ART: ${{ (inputs.media_preview || inputs.tag != '') && 'none' || 'pool' }}
           MC_MEDIA_PREVIEW: ${{ inputs.media_preview && '1' || '' }}
         run: pnpm ios:build
 
       - uses: actions/upload-artifact@v7
         with:
-          name: marvel-champions-ios-${{ matrix.lang }}
+          name: marvel-champions-ios
           if-no-files-found: error
           path: release/*.ipa
 
@@ -97,24 +96,23 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'pull_request'
         with:
-          name: marvel-champions-ios-simulator-${{ matrix.lang }}
+          name: marvel-champions-ios-simulator
           if-no-files-found: error
           path: release/*-iOS-Simulator.zip
 
-  # The English .ipa, attached to the release as soon as it is built. Other languages wait for finalize-release (see
-  # the desktop upload in release-on-merge.yml). Only for a release tag: never on a pull request or a manual run.
+  # The .ipa, attached to the release as soon as it is built. Only for a release tag: never on a pull request or a
+  # manual run.
   upload:
-    name: Attach the English .ipa to the release
+    name: Attach the .ipa to the release
     needs: ipa
-    # The English .ipa goes up even if the Spanish build failed.
-    if: ${{ !cancelled() && inputs.tag != '' }}
+    if: ${{ !cancelled() && needs.ipa.result == 'success' && inputs.tag != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: marvel-champions-ios-en
+          name: marvel-champions-ios
           path: ipa
 
       - name: Upload the .ipa to the GitHub release
@@ -144,12 +142,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: marvel-champions-ios-en
+          name: marvel-champions-ios
           path: ipa
 
       - uses: actions/download-artifact@v8
         with:
-          name: marvel-champions-ios-simulator-en
+          name: marvel-champions-ios-simulator
           path: simulator
 
       - name: Publish the pre-release

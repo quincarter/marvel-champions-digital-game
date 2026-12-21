@@ -145,10 +145,15 @@ function isRepoUrl(url: unknown): url is string {
 }
 
 /**
- * The update to offer, or null: not newer, or published without an installer for the target's platform. Only
- * installers built in this app's card language count (`assetLanguage`), so a Spanish install is offered the Spanish
- * download and an English one never is.
+ * The update to offer, or null: not newer, or published without an installer for the target's platform. A release's
+ * installers have no language in their names since they stopped carrying card pictures (#1486): one serves every
+ * language. That release still attaches `-EN-` and `-ES-` copies for older versions; this app takes the file without a
+ * language whenever the release has one for its platform. Releases from #337 to v1.9.0 only had language-tagged
+ * installers, so for those only this app's card language counts (`assetLanguage`).
  */
+/** An installer named without a language: `MarvelChampions-2.0.0-Android.apk`, not `MarvelChampions-2.0.0-EN-Android.apk`. */
+const LANGUAGE_NEUTRAL = /^MarvelChampions-\d+\.\d+\.\d+-(?:Windows|macOS|Linux|Android|iOS)[-.]/;
+
 export function updateFor(
   release: LatestRelease,
   currentVersion: string,
@@ -156,7 +161,10 @@ export function updateFor(
   language: CardLanguage = cardLanguage(),
 ): AvailableUpdate | null {
   if (!isNewerVersion(release.version, currentVersion)) return null;
-  const assets = release.assets.filter((asset) => assetLanguage(asset.name) === language);
+  const neutral = release.assets.filter((asset) => LANGUAGE_NEUTRAL.test(asset.name));
+  const assets = neutral.some((asset) => OS_INSTALLERS[target.os].test(asset.name))
+    ? neutral
+    : release.assets.filter((asset) => assetLanguage(asset.name) === language);
   if (!assets.some((asset) => OS_INSTALLERS[target.os].test(asset.name))) return null;
   const file = target.kind === null ? null : KIND_INSTALLER[target.kind].file;
   const installer = file === null ? undefined : assets.find((asset) => file.test(asset.name));
