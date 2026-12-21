@@ -161,4 +161,15 @@ describe("costBranchesLayout", () => {
     expect(layout.options.length).toBe(3);
     expect(layout.wrap).toBe(true);
   });
+
+  test("a phone held sideways keeps the grid inside its short hand area: one row of four (review of #1608)", () => {
+    // About 860 px wide with a 108 px hand area: two rows (134 px) would run under the action bar drawn below it.
+    const labels = [250, 130, 125];
+    expect(costBranchesLayout(860, ROW, labels).height).toBeGreaterThan(108);
+    const layout = costBranchesLayout(860, ROW, labels, 108);
+    expect(layout.height).toBeLessThanOrEqual(108);
+    expect(new Set([...layout.options, layout.cancel].map((box) => box.y)).size).toBe(1);
+    const right = Math.max(...[...layout.options, layout.cancel].map((box) => box.x + box.width));
+    expect(right).toBeLessThanOrEqual(860);
+  });
 });

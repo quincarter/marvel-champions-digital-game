@@ -143,7 +143,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     top = rect.y + height + 4;
   } else if (costChoice) {
     // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
-    const height = costChoiceBarHeight(scene, rect.width, costChoice);
+    const height = costChoiceBarHeight(scene, rect.width, rect.height, costChoice);
     drawCostChoiceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costChoice);
     top = rect.y + height + 4;
   } else if (payment) {
@@ -207,8 +207,12 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   }
   // A bar that takes the whole hand area (the either/or choices in a grid on a small phone, #1608) leaves no room for a
   // card: the row is left out rather than drawn squeezed under the bar, its piles over the bar's buttons. It is back
-  // as soon as the choice is made and the bar is one row again.
-  if (inner.height < MIN_HAND_ROW) return;
+  // as soon as the choice is made and the bar is one row again. The last draw's row is released, so a coasting flick or
+  // a wheel scroll does not move what this redraw destroyed.
+  if (inner.height < MIN_HAND_ROW) {
+    hand.release();
+    return;
+  }
   const fan: false | "expanded" = tabbed ? "expanded" : false;
   const row = handRow(inner, {
     handCount: model.hand.length,
