@@ -50,7 +50,29 @@ export interface StagedCatalog {
   dispose(): void;
 }
 
-/** Builds the packs and the catalog that lists them, with every URL under `<origin>/e2e-packs/`. */
+/**
+ * `packIds` and every pack they require (`requires.packs`, followed through), each after the packs it needs, as the
+ * store installs them together (`view/mod-store-box-set.ts`). A required pack comes from `sourceDirs` or
+ * `content-packs/community/<id>`.
+ */
+function withRequiredPacks(packIds: readonly string[], sourceDirs: Readonly<Record<string, string>>): string[] {
+  const order: string[] = [];
+  const visit = (id: string, chain: readonly string[]): void => {
+    if (order.includes(id)) return;
+    if (chain.includes(id)) throw new Error(`packs require each other in a loop: ${[...chain, id].join(" -> ")}`);
+    const source = sourceDirs[id] ?? join(COMMUNITY, id);
+    const manifest = JSON.parse(readFileSync(join(source, "pack.json"), "utf8")) as { requires?: { packs?: string[] } };
+    for (const need of manifest.requires?.packs ?? []) visit(need, [...chain, id]);
+    order.push(id);
+  };
+  for (const id of packIds) visit(id, []);
+  return order;
+}
+
+/**
+ * Builds the packs, and the packs they require, and the catalog that lists them, with every URL under
+ * `<origin>/e2e-packs/`.
+ */
 export async function stageCatalog(
   origin: string,
   packIds: readonly string[],
@@ -62,7 +84,8 @@ export async function stageCatalog(
   const packName: Record<string, string> = {};
   const heroName: Record<string, string> = {};
   const sources: string[] = [];
-  for (const id of packIds) {
+  const outDirs: Record<string, string> = {};
+  for (const id of withRequiredPacks(packIds, sourceDirs)) {
     const source = sourceDirs[id] ?? join(COMMUNITY, id);
     const manifest = JSON.parse(readFileSync(join(source, "pack.json"), "utf8")) as {
       version: string;
@@ -73,10 +96,20 @@ export async function stageCatalog(
     if (existsSync(join(source, "decks"))) heroName[id] = preconOf(source).hero;
     const staged = stagePackSource(source, id);
     sources.push(staged.root);
+    const out = join(dir, id, manifest.version);
+    // The packs it requires were built first (withRequiredPacks' order); the staged copy has no sibling folders, so
+    // they are handed over with --with, as a creator would.
+    const required = withRequiredPacks([id], sourceDirs)
+      .filter((need) => need !== id)
+      .flatMap((need) => ["--with", outDirs[need]!]);
     // The SDK is TypeScript ESM that Playwright's own loader cannot import, so the build runs as the `mc-pack` CLI does.
-    execFileSync(process.execPath, [JITI, MC_PACK, "build", staged.src, "--out", join(dir, id, manifest.version)], {
+    // Community packs import the SDK by its published npm name (mod-sdk's scripts/build-npm.mjs), which the CLI
+    // resolves to itself when MC_SDK_PACKAGE_NAME names it (mod-sdk's src/loader.ts).
+    execFileSync(process.execPath, [JITI, MC_PACK, "build", staged.src, "--out", out, ...required], {
       stdio: "pipe",
+      env: { ...process.env, MC_SDK_PACKAGE_NAME: "@champions-digital-game/mod-sdk" },
     });
+    outDirs[id] = out;
   }
   const today = new Date().toISOString().slice(0, 10);
   const built = await readStagedPacks(dir, `${origin}${SERVED}`, today);

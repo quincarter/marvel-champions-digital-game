@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -115,6 +115,22 @@ const identityPicture = (keys: readonly string[], face: "a" | "b"): boolean =>
   keys.some((key) => key.endsWith(`.01${face}.webp`));
 
 /**
+ * The name of a community pack hero's first hero form, when the hero has more than one (`additionalHeroForms`, as
+ * Invisible Woman's Invisible and Psionic forms): the flip then opens "Which form?" rather than changing at once.
+ */
+function firstOfSeveralHeroForms(packId: string): string | null {
+  const file = fileURLToPath(
+    new URL(`../../../content-packs/community/${packId}/cards/x.${packId}.01a.json`, import.meta.url),
+  );
+  if (!existsSync(file)) return null;
+  const card = JSON.parse(readFileSync(file, "utf8")) as {
+    hero?: { faceName?: string };
+    additionalHeroForms?: readonly unknown[];
+  };
+  return (card.additionalHeroForms?.length ?? 0) > 0 ? (card.hero?.faceName ?? null) : null;
+}
+
+/**
  * A community pack, installed from the Mod Store and played: the player's own path from the store to the table. The
  * catalog and every pack file are built from `content-packs/community/<id>` with the SDK and served through
  * `page.route`, so nothing reaches R2. Each pack's precon is the only seat ("Play 1 hero"); the setup screen must
@@ -209,6 +225,24 @@ for (const packId of communityHeroPackIds()) {
       expect(identityPicture(await boardPackPictures(page), "a")).toBe(false);
       const flip = await waitFor(() => focusRect(page, "basic:changeForm"), "the flip control", 15_000);
       await press(page, test.info().project.name === "phone", flip.x + flip.width / 2, flip.y + flip.height / 2);
+      // A hero with several hero forms is asked which one; the first (the 01a picture's) is picked, the leftmost
+      // option on the "Which form?" bar, in the row of its Cancel (a phone's bar has no "Which form?" title).
+      const formName = firstOfSeveralHeroForms(packId);
+      if (formName !== null) {
+        const option = await waitFor(
+          async () => {
+            const [cancel] = await findText(page, "Cancel", "Board");
+            if (!cancel) return null;
+            const options = (await findText(page, formName, "Board"))
+              .filter((match) => Math.abs(match.y - cancel.y) < 30 && match.x < cancel.x)
+              .sort((a, b) => a.x - b.x);
+            return options[0] ?? null;
+          },
+          `${packId}'s first hero form on "Which form?"`,
+          15_000,
+        );
+        await press(page, test.info().project.name === "phone", option.x, option.y);
+      }
       await waitFor(
         async () => {
           const keys = await boardPackPictures(page);
