@@ -1,10 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+const SDK_ENTRY = fileURLToPath(new URL("./src/index.ts", import.meta.url));
+
 export default defineConfig({
   resolve: {
-    // The sample pack (content-packs/sample-hero) imports the SDK by its package name, like a creator's pack does.
-    alias: { "@mc/mod-sdk": fileURLToPath(new URL("./src/index.ts", import.meta.url)) },
+    // The sample pack (content-packs/sample-hero) imports the SDK by its workspace name; the community packs import it
+    // by its published npm name (scripts/build-npm.mjs DEFAULT_NAME), as a creator's own repo installs it.
+    alias: {
+      "@mc/mod-sdk": SDK_ENTRY,
+      "@champions-digital-game/mod-sdk": SDK_ENTRY,
+    },
   },
   test: {
     globals: true,

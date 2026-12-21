@@ -15,7 +15,9 @@ import { fileURLToPath } from "node:url";
 import type { PackManifest } from "@mc/content";
 import { inject } from "vitest";
 import { buildPack } from "../build.js";
-import { readPackInput, type PackInput } from "../validate.js";
+import { requiredPackIds, resolveRequiredPacks, type ResolvedRequiredPacks } from "../required-load.js";
+import { requiredPackContentOf, requiredPackValidateOptions } from "../required-packs.js";
+import { readPackInput, type PackInput, type ValidateOptions } from "../validate.js";
 
 /**
  * The community packs (content-packs/community, fetched by `pnpm packs:fetch`), built the way a client installs them,
@@ -25,6 +27,10 @@ import { readPackInput, type PackInput } from "../validate.js";
  *
  * The art is not in git (.gitignore: the pack folders' cards/<lang>/, alt-art/ and the store cover). A checkout without
  * the images builds the pack without its alternate-art list and its cover; one with them builds the pack as it ships.
+ *
+ * A pack that lists other packs in `requires.packs` (issue #1222) is built against them as `mc-pack build` builds it
+ * against sibling folders: each required pack is built first (here, once for the run like any other), then handed to
+ * `resolveRequiredPacks` by its built folder.
  */
 export const COMMUNITY_DIR = fileURLToPath(new URL("../../../../content-packs/community", import.meta.url));
 
@@ -47,6 +53,15 @@ export interface BuiltCommunityPack {
   readonly pack: PackInput;
   /** Whether the checkout has the pack's pictures, so the build carries them. */
   readonly hasArt: boolean;
+  /** The built output folder (a built pack folder, as `mc-pack build --out` writes it). */
+  readonly outDir: string;
+  /**
+   * The packs `requires.packs` lists (`direct`) and every pack a game installs beside it (`all`, each after the packs
+   * it needs), as `mc-pack test` finds them.
+   */
+  readonly required: ResolvedRequiredPacks;
+  /** The `validatePack` options those required packs give, as `mc-pack validate` and `build` pass them. */
+  readonly validateOptions: ValidateOptions;
 }
 
 const walk = (dir: string): string[] =>
@@ -102,9 +117,16 @@ const inWorker = new Map<string, Promise<BuiltCommunityPack>>();
  * comes (the builder crashed), the waiter builds the pack itself rather than hang.
  */
 export function builtCommunityPack(name: string): Promise<BuiltCommunityPack> {
+  return builtWithin(name, []);
+}
+
+function builtWithin(name: string, chain: readonly string[]): Promise<BuiltCommunityPack> {
+  // A loop would wait on its own build forever; resolveRequiredPacks names it the same way the CLI does.
+  if (chain.includes(name))
+    return Promise.reject(new Error(`packs require each other in a loop: ${[...chain, name].join(" -> ")}`));
   let pending = inWorker.get(name);
   if (!pending) {
-    pending = load(name);
+    pending = load(name, chain);
     inWorker.set(name, pending);
   }
   return pending;
@@ -115,7 +137,43 @@ const writeMarker = (file: string, value: unknown): void => {
   renameSync(`${file}.tmp`, file);
 };
 
-async function load(name: string): Promise<BuiltCommunityPack> {
+/**
+ * The packs the community pack `name` requires, each built for the run first (and theirs in turn), then resolved from
+ * those built folders by the SDK's own `resolveRequiredPacks`, as `mc-pack` resolves `--with` packs.
+ */
+async function requiredOf(
+  name: string,
+  chain: readonly string[],
+): Promise<Pick<BuiltCommunityPack, "required" | "validateOptions">> {
+  const source = join(COMMUNITY_DIR, name);
+  const manifest = JSON.parse(readFileSync(join(source, "pack.json"), "utf8")) as {
+    id: string;
+    requires?: { packs?: unknown };
+  };
+  const requires = manifest.requires?.packs;
+  const outDirs = new Set<string>();
+  const gather = async (ids: readonly string[]): Promise<void> => {
+    for (const id of ids) {
+      const built = await builtWithin(id, [...chain, name]);
+      if (outDirs.has(built.outDir)) continue;
+      outDirs.add(built.outDir);
+      await gather(built.required.all.map((pack) => pack.manifest.id));
+    }
+  };
+  try {
+    await gather(requiredPackIds(requires, manifest.id));
+  } catch (error) {
+    throw new Error(
+      `${name} requires packs that failed to build: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  const required = await resolveRequiredPacks(manifest.id, requires, source, { with: [...outDirs] });
+  return { required, validateOptions: requiredPackValidateOptions(requiredPackContentOf(required.direct)) };
+}
+
+async function load(name: string, chain: readonly string[]): Promise<BuiltCommunityPack> {
+  const { required, validateOptions } = await requiredOf(name, chain);
   const root = buildsRoot();
   const dir = join(root, name);
   const done = join(dir, "done.json");
@@ -123,6 +181,9 @@ async function load(name: string): Promise<BuiltCommunityPack> {
   const read = (): BuiltCommunityPack => ({
     pack: readBuilt(join(dir, "out")),
     hasArt: (JSON.parse(readFileSync(done, "utf8")) as { hasArt: boolean }).hasArt,
+    outDir: join(dir, "out"),
+    required,
+    validateOptions,
   });
   let owner = true;
   try {
@@ -140,12 +201,12 @@ async function load(name: string): Promise<BuiltCommunityPack> {
     // The other worker never finished: build a copy of our own, in the run's folder so the teardown removes it.
     const own = mkdtempSync(join(root, `${name}-own-`));
     const hasArt = stage(name, join(own, "src"));
-    await buildPack(join(own, "src"), join(own, "out"));
-    return { pack: readBuilt(join(own, "out")), hasArt };
+    await buildPack(join(own, "src"), join(own, "out"), validateOptions);
+    return { pack: readBuilt(join(own, "out")), hasArt, outDir: join(own, "out"), required, validateOptions };
   }
   try {
     const hasArt = stage(name, join(dir, "src"));
-    await buildPack(join(dir, "src"), join(dir, "out"));
+    await buildPack(join(dir, "src"), join(dir, "out"), validateOptions);
     writeMarker(done, { hasArt });
   } catch (error) {
     writeMarker(failed, {
