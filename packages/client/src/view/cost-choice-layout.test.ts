@@ -7,6 +7,9 @@ import { describe, expect, test } from "vitest";
 import {
   MIN_COUNT_WIDTH,
   QUESTION_ROW,
+  BRANCH_LABEL_INSET,
+  MIN_WRAP_CELL,
+  costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
   type BarBox,
@@ -94,5 +97,113 @@ describe("costStepperLayout height", () => {
     expect(costStepperLayout(375, ROW).question.stacked).toBe(true);
     expect(costStepperLayout(1440, ROW).height).toBe(ROW);
     expect(costStepperLayout(1440, ROW).question.stacked).toBe(false);
+  });
+});
+
+/**
+ * The either/or branch bar (#1608): Titanium Exoskeleton's three branches on a phone were cut to "SPEND…", "REMOV…" and
+ * "REMOV…", two of them alike again. A label that would not fit its share of the row moves every choice to a row of
+ * its own grid under the question, as many columns as hold every label (two at least); short labels stay side by side, as they always were.
+ */
+describe("costBranchesLayout", () => {
+  for (const width of WIDTHS) {
+    for (const labels of [
+      [80, 90],
+      [150, 170, 170],
+      [220, 230],
+    ]) {
+      test(`${labels.length} choices (${labels.join(", ")} px) on a ${width} px bar stay clear of Cancel and each other`, () => {
+        const layout = costBranchesLayout(width, ROW, labels);
+        expect(layout.options).toHaveLength(labels.length);
+        layout.options.forEach((box, i) => {
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.height).toBeLessThanOrEqual(layout.height);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(overlap(box, layout.cancel)).toBe(false);
+          layout.options.slice(i + 1).forEach((other) => expect(overlap(box, other)).toBe(false));
+        });
+        if (layout.question.stacked) expect(layout.options[0]!.y).toBeGreaterThanOrEqual(QUESTION_ROW);
+      });
+    }
+  }
+
+  test("short labels on a desktop bar stay in one row beside the question", () => {
+    const layout = costBranchesLayout(1440, ROW, [120, 180]);
+    expect(layout.question.stacked).toBe(false);
+    expect(layout.height).toBe(ROW);
+    expect(new Set(layout.options.map((box) => box.y)).size).toBe(1);
+  });
+
+  test("on a phone, three branches and Cancel fill two rows of two under the question", () => {
+    const layout = costBranchesLayout(390, ROW, [150, 160, 155]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.height).toBe(QUESTION_ROW + 2 * ROW);
+    expect(layout.options.every((box) => box.width >= 150 + BRANCH_LABEL_INSET)).toBe(true);
+    expect(layout.cancel.y).toBe(layout.options[2]!.y);
+  });
+
+  test("a wider bar with labels that still miss one row takes three columns", () => {
+    const layout = costBranchesLayout(1024, ROW, [200, 230, 220]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.height).toBe(QUESTION_ROW + 2 * ROW);
+    expect(layout.options.every((box) => box.width >= 230 + BRANCH_LABEL_INSET)).toBe(true);
+    expect(layout.wrap).toBe(false);
+  });
+
+  test("labels that fit two columns stay on one line", () => {
+    expect(costBranchesLayout(390, ROW, [120, 130, 125]).wrap).toBe(false);
+    expect(costBranchesLayout(1440, ROW, [120, 180]).wrap).toBe(false);
+  });
+
+  test("a label too long even for two columns on an SE wraps instead of being cut (review of #1608)", () => {
+    // "SPEND 3 RESOURCES OF ANY TYPE" beside "REMOVE CONFUSED" and "REMOVE STUNNED", at 375 px.
+    const layout = costBranchesLayout(375, ROW, [250, 130, 125]);
+    expect(layout.question.stacked).toBe(true);
+    expect(layout.options.length).toBe(3);
+    expect(layout.wrap).toBe(true);
+  });
+
+  test("a phone held sideways keeps the grid inside its short hand area: one row of four (review of #1608)", () => {
+    // About 860 px wide with a 108 px hand area: two rows (134 px) would run under the action bar drawn below it.
+    const labels = [250, 130, 125];
+    expect(costBranchesLayout(860, ROW, labels).height).toBeGreaterThan(108);
+    const layout = costBranchesLayout(860, ROW, labels, 108);
+    expect(layout.height).toBeLessThanOrEqual(108);
+    expect(new Set([...layout.options, layout.cancel].map((box) => box.y)).size).toBe(1);
+    const right = Math.max(...[...layout.options, layout.cancel].map((box) => box.x + box.width));
+    expect(right).toBeLessThanOrEqual(860);
+  });
+
+  test.each([1024, 1366])(
+    "a %i px bar over a 184 px hand area keeps room for the hand row (review of #1608)",
+    (width) => {
+      // A 768-tall screen: the bar may take 184 less the hand row's 40 and the 12 px of margins.
+      const layout = costBranchesLayout(width, ROW, [300, 260, 250], 184 - 40 - 12);
+      expect(layout.height).toBeLessThanOrEqual(132);
+      // Beside the question (1366: the labels fit one row), or in a grid of cells wide enough to read.
+      if (layout.question.stacked) expect(layout.options.every((box) => box.width >= MIN_WRAP_CELL)).toBe(true);
+    },
+  );
+
+  test.each([
+    [320, 120],
+    [360, 128],
+    [375, 133],
+  ])(
+    "a %i px phone's grid stays inside its %i px hand area, the action bar's edge (review of #1608)",
+    (width, area) => {
+      const layout = costBranchesLayout(width, ROW, [250, 130, 125], area - 40 - 12, area);
+      expect(layout.height).toBeLessThanOrEqual(area);
+      for (const box of [...layout.options, layout.cancel]) {
+        expect(box.y + box.height).toBeLessThanOrEqual(layout.height);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    },
+  );
+
+  test("a portrait phone keeps two columns, never cells too narrow to read, however short its hand area", () => {
+    const layout = costBranchesLayout(375, ROW, [250, 130, 125], 40);
+    expect(layout.options[0]!.width).toBeGreaterThanOrEqual(MIN_WRAP_CELL);
+    expect(layout.cancel.y).toBeGreaterThan(layout.options[0]!.y);
   });
 });
