@@ -96,6 +96,34 @@ describe("mc-pause-room", () => {
     expect(el.getAttribute("tone")).toBe("ink");
   });
 
+  it("draws the People group's Remove rows as stops, alone when there is no hand-over or Ready check", async () => {
+    const people = {
+      heading: "People",
+      rows: [
+        {
+          stop: "remove-person:p2",
+          title: "Remove Ana from the room",
+          detail: "Player",
+          selected: false,
+          disabled: false,
+          action: { type: "room-host" as const, id: "remove:p2" },
+        },
+      ],
+    };
+    const alone = await room({ ...input(false), hosting: false, people });
+    expect([...alone.shadowRoot!.querySelectorAll("[data-stop]")].map((n) => n.getAttribute("data-stop"))).toEqual([
+      "remove-person:p2",
+    ]);
+    expect(alone.shadowRoot!.querySelector(".people .label")!.textContent).toBe("People");
+    const seen: PauseEventDetail[] = [];
+    alone.addEventListener("mc-pause", (e) => seen.push(e.detail));
+    press(alone, "remove-person:p2");
+    expect(seen).toEqual([{ type: "room-host", id: "remove:p2" }]);
+    document.body.replaceChildren();
+    const none = await room({ ...input(false), people: { heading: "People", rows: [] } });
+    expect(none.shadowRoot!.querySelector(".people")).toBeNull();
+  });
+
   it("draws the Ready check row first, and alone when the room offers no hand-over", async () => {
     const ready = {
       heading: "Ready check",

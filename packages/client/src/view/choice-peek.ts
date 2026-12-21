@@ -7,6 +7,7 @@
  * Pure: `scenes/choice.ts` draws into these rectangles. While a sheet is peeking, `choicePeeking()` says so, so the
  * Board's hover popover works over the table as it does beside a docked sheet (`scenes/board.ts`).
  */
+import { t } from "../i18n/translate.js";
 import { hit } from "../tokens.js";
 import type { FormFactor, Rect } from "./layout.js";
 import { peekBannerLayout, peekEdge, peekTopClear, type PeekBannerLayout, type PeekEdge } from "./peek-banner.js";
@@ -53,7 +54,7 @@ export function choicePeekButtonRect(bar: Rect, rightEdge: number, phone: boolea
 
 /** The peek control's label: short on a phone's narrow title bar. */
 export function choicePeekLabel(phone: boolean): string {
-  return phone ? "Peek ▾" : "Peek at table ▾";
+  return t(phone ? "choice.peekShort" : "choice.peek");
 }
 
 let peeking = false;

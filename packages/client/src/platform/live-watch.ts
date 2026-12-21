@@ -8,11 +8,14 @@
  * Hook points for the UI: `liveStatus()` / `onLiveStatus(listener)` (the watch link, the watcher count, whether the
  * host's socket is up), and `liveWatchDefault()` for the setup toggle.
  */
+import { workerName } from "../save-data/transfer-config.js";
 import { abortPageFetch, answerPageFetch } from "../live/page-fetch.js";
 import { receiveRoomBranding } from "./room-branding.js";
 import { appSession } from "../session.js";
+import { languageNow } from "../i18n/translate.js";
 import { WorkerEngineHost } from "../engine/worker-host.js";
 import { roomServerLeave, roomServiceUrl } from "./room-server.js";
+import { deviceRoomSecret } from "./device-room-secret.js";
 import { seatMaster } from "./seat-identity.js";
 import { WEB_VERSION_URL } from "../view/language-button.js";
 import { NO_LIVE_STATUS, type LiveStatus } from "../live/live-publisher.js";
@@ -21,9 +24,7 @@ import type { LiveRoomHostOut, LiveRoomIn, LiveRoomOut } from "../live/live-room
 import { answerCampaignPreflight } from "../live/campaign-preflight-answer.js";
 import { currentRoomDevice } from "./room-device.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.js";
-import { CLIENT_VERSION } from "../version.js";
-import { roomAppVersion, rulesFingerprint } from "../view/app-version.js";
-import { POOL_VERSION } from "../content/pool.js";
+import { thisRoomBuild } from "./room-build.js";
 import { emitRoomHostEvent } from "../live/room-play-tracker.js";
 import { takeLiveEnd } from "./live-presence-link.js";
 import { detectPlatform } from "./platform.js";
@@ -224,7 +225,7 @@ function spawn(): boolean {
   if (!(host instanceof WorkerEngineHost)) return false;
   const next = new Worker(new URL("../workers/live-room.worker.ts", import.meta.url), {
     type: "module",
-    name: "mc-live-room",
+    name: workerName("mc-live-room"),
   });
   worker = next;
   next.addEventListener("message", (event: MessageEvent<LiveRoomOut>) => {
@@ -318,7 +319,6 @@ function spawn(): boolean {
   host.attachLivePort(channel.port1);
   const presencePort = takeLiveEnd();
   const device = currentRoomDevice();
-  const rules = rulesFingerprint();
   // A game resumed after a reload goes back to its room with no room command first: its seat master (#886) is given here.
   const master = seatMaster();
   const init: LiveRoomIn = {
@@ -328,9 +328,11 @@ function spawn(): boolean {
     watchBase: watchBaseOf(detectPlatform() !== "web"),
     gamePort: channel.port2,
     // The beta site gives `1.0.0-<commit>` (`roomAppVersion`), so rooms tell it apart from the release it names.
-    build: { appVersion: roomAppVersion(CLIENT_VERSION), contentVersion: POOL_VERSION, ...(rules ? { rules } : {}) },
+    build: thisRoomBuild(),
     onlineName: appSession().settings.onlineName,
     ...(device ? { device } : {}),
+    lang: languageNow(),
+    deviceSecret: deviceRoomSecret(),
     ...(master ? { seatMasterComing: true } : {}),
     ...(presencePort ? { presencePort } : {}),
   };

@@ -20,6 +20,8 @@ import {
   setLobby,
   setRoomDetails,
   startReadyCheck,
+  removeParticipant,
+  unblockParticipants,
   setServerBranding,
   setTeam,
   setTeamReady,
@@ -45,6 +47,9 @@ export interface RoomApi {
   readonly setTeamReady: typeof setTeamReady;
   /** The host asks the table if it is ready (#1490). */
   readonly startReadyCheck: typeof startReadyCheck;
+  /** The host puts a participant out of the room, and with `block` keeps them out; or lets the kept-out back in. */
+  readonly removeParticipant: typeof removeParticipant;
+  readonly unblockParticipants: typeof unblockParticipants;
   /** Host hand-over (#884). */
   readonly orderHosts: typeof orderHosts;
   readonly handOffHost: typeof handOffHost;
@@ -71,6 +76,8 @@ export const REAL_API: RoomApi = {
   setTeam,
   setTeamReady,
   startReadyCheck,
+  removeParticipant,
+  unblockParticipants,
   orderHosts,
   handOffHost,
   claimHost,

@@ -111,7 +111,7 @@ import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../vi
 import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
 import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villain-walkthrough.js";
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { roomState } from "../platform/room.js";
 import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
@@ -202,7 +202,7 @@ import {
   type ReportNumberEntry,
 } from "../view/report-fact-entry.js";
 import { breakAnswerAt, breakReadout, breakStartedAt, clearBreakStart, isBreakChoice } from "../view/break-timer.js";
-import { LOOK_AT_CAPTION, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
+import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { stepFocus } from "../view/focus.js";
 import { directionOf, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep } from "../view/spatial-nav.js";
@@ -229,6 +229,7 @@ import type { VillainPhaseOverlay } from "./villain-phase.js";
 import type { BoardScene } from "./board.js";
 import { setSceneBannerOnly } from "../dom/dom-region.js";
 import { SCENES } from "./keys.js";
+import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { reportSlots } from "../ui/report-slot.js";
 import { chromeBarBottom, topClearOfBar } from "../view/report-button.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
@@ -797,7 +798,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             // Refused (a combined total short of its mark): the sheet stays, with the reason in its note.
             if (!taken) redraw();
           })
-        : appSession().store.resolveChoice(ids));
+        : statusCancelAllowed(this, ids).then((go) => go && appSession().store.resolveChoice(ids)));
 
     const { width, height } = this.scale.gameSize;
     this.add.graphics().fillStyle(surface.ink.hex, 0.85).fillRect(0, 0, width, height);
@@ -876,7 +877,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       addButton({
         kind: "primary",
-        label: "Confirm",
+        label: t("choice.confirm"),
         type: typeRole.label,
         rect: { x, y: footerTop, width: sheetWidth, height: ROW },
         onClick: () => answer(reportAnswerOf(report, value)),
@@ -928,11 +929,11 @@ export class ChoiceOverlay extends Phaser.Scene {
         .text(
           x + third + GAP + third / 2,
           footerTop - pagerHeight + ROW / 2,
-          `${state.page + 1} of ${pages}`,
+          t("choice.pageOf", { page: state.page + 1, pages }),
           textStyle(typeRole.label, surface.paper.hex, ink.secondary),
         )
         .setOrigin(0.5);
-      pager(2, "More ›", state.page < pages - 1, () => {
+      pager(2, t("choice.more"), state.page < pages - 1, () => {
         state.page += 1;
         redraw();
       });
@@ -942,9 +943,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       const confirm = view.confirm;
       footer.push({ label: confirm.label, enabled: confirm.enabled, onClick: () => answer(state.selected) });
     }
-    if (view.canChooseNone) footer.push({ label: "Choose none", enabled: true, onClick: () => answer([]) });
+    if (view.canChooseNone) footer.push({ label: t("choice.chooseNone"), enabled: true, onClick: () => answer([]) });
     // The Board's own cost question is a play not yet made: Back out drops it, as on the normal sheet.
-    if (local) footer.push({ label: "Back out", enabled: true, onClick: () => local.backOut() });
+    if (local) footer.push({ label: t("choice.backOut"), enabled: true, onClick: () => local.backOut() });
     const each = footer.length > 0 ? (sheetWidth - (footer.length - 1) * GAP) / footer.length : 0;
     footer.forEach((button, index) => {
       addButton({
@@ -1408,7 +1409,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         "ink",
         new McButton(this, {
           kind: "onInk",
-          label: "Collapse",
+          label: t("choice.collapse"),
           type: typeRole.label,
           rect: collapseRect,
           onClick: collapse,
@@ -1420,7 +1421,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (backOutRect) {
       const backOut = new McButton(this, {
         kind: "secondary",
-        label: takeback !== null ? "Nevermind" : "Back out",
+        label: takeback !== null ? t("board.action.nevermind") : t("choice.backOut"),
         type: typeRole.label,
         rect: backOutRect,
         onClick: () => void this.#backOut(backOutTarget!),
@@ -1457,7 +1458,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const reason = decisionLabel(choice, state.game, state.perspectiveId);
     // An enemy-team choice (MC56 p. 6) carries its tag, whom it acts against, the instruction and the grim rule.
     const enemyTeam = enemyTeamNoticeOf(choice, state.game, state.perspectiveId);
-    const reasonText = choice.soleDecider ? `${reason} · Peril — nobody else may act` : reason;
+    const reasonText = choice.soleDecider ? `${reason} · ${t("choice.peril")}` : reason;
     const advisory = this.add
       .text(
         sheet.x + 12,
@@ -1491,7 +1492,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             discardCountNoteOf(choice.prompt, choice) ??
             pickCapNoteOf(choice) ??
             requiredPaymentNoteOf(state.game, choice) ??
-            `select ${shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}`}${choice.ordered ? " · order matters" : ""}`),
+            `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -1721,7 +1722,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const texts = rows.map((row) =>
       row.kind === "option"
         ? wrapOptionLabel(optionText(shown.options[row.optionIndex]!), maxChars)
-        : `${wrapOptionLabel(row.label, maxChars)}\n${wrapOptionLabel(`Not available: ${row.why}.`, maxChars)}`,
+        : `${wrapOptionLabel(row.label, maxChars)}\n${wrapOptionLabel(t("choice.notAvailable", { why: row.why }), maxChars)}`,
     );
     const heights = texts.map(
       (text) =>
@@ -1981,7 +1982,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       "ink",
       new McButton(this, {
         kind: "primary",
-        label: "Back ▴",
+        label: t("choice.backUp"),
         type: typeRole.label,
         rect: layout.back,
         tint: { fill: signal.caution.hex, ink: surface.ink.hex },
@@ -2277,7 +2278,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         "ink",
         new McButton(this, {
           kind: "onInk",
-          label: "Collapse",
+          label: t("choice.collapse"),
           type: typeRole.label,
           rect: headerControls.collapse,
           onClick: host.collapse,
@@ -2500,11 +2501,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     const picked = view.options.find((option) => option.selected) ?? null;
     const defendCommit = new McButton(this, {
       kind: "primary",
-      label: picked ? `Confirm — ${picked.title}` : "Confirm",
+      label: picked ? t("choice.confirmPicked", { title: picked.title }) : t("choice.confirm"),
       type: typeRole.barTitle,
       rect: layout.commit,
       enabled: this.#selected.length === 1,
-      reason: "choose one option to continue",
+      reason: t("choice.chooseOneOption"),
       onClick: () => void this.#confirm(),
     });
     this.#buttons.push(defendCommit);
@@ -3152,12 +3153,12 @@ export class ChoiceOverlay extends Phaser.Scene {
         area.x,
         area.y,
         isAcknowledgeOnly(choice)
-          ? LOOK_AT_CAPTION
+          ? lookAtCaption()
           : divideTally
             ? divideTally
             : this.#selected.length > 0
-              ? `selected ${this.#selected.length} · tap to add or remove${layout.scrolls ? " · scroll for more" : ""}`
-              : `tap to select · long press/right click to read it${layout.scrolls ? " · scroll for more" : ""}`,
+              ? `${tPlural("choice.hint.selected", this.#selected.length)}${layout.scrolls ? ` · ${t("choice.hint.scrollMore")}` : ""}`
+              : `${t("choice.hint.tapSelect")}${layout.scrolls ? ` · ${t("choice.hint.scrollMore")}` : ""}`,
         typeRole.label,
         surface.ink.hex,
         ink.label,
@@ -3233,10 +3234,10 @@ export class ChoiceOverlay extends Phaser.Scene {
         area.x,
         top,
         isAcknowledgeOnly(choice)
-          ? LOOK_AT_CAPTION
+          ? lookAtCaption()
           : picked.length > 0
-            ? "tap to add · long press/right click to read it"
-            : "tap to select · long press/right click to read it",
+            ? t("choice.hint.tapAdd")
+            : t("choice.hint.tapSelect"),
         typeRole.label,
         surface.ink.hex,
         ink.label,
@@ -3483,7 +3484,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         height: hit.primary,
       },
       enabled: canCommit,
-      reason: payment ? payment.confirmLabel : `choose ${confirmMinimum(choice)} to continue`,
+      reason: payment ? payment.confirmLabel : t("choice.chooseToContinue", { count: confirmMinimum(choice) }),
       onClick: () => void this.#confirm(),
     });
     this.#buttons.push(commit);
@@ -3601,9 +3602,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this,
       area.x,
       area.y + 4,
-      this.#selected.length > 0
-        ? "selected 1 · tap again to put it back"
-        : "tap to select · long press/right click to read it",
+      this.#selected.length > 0 ? t("choice.hint.selectedOne") : t("choice.hint.tapSelect"),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -3717,7 +3716,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #inspectCollection(row: CollectionRow, picked: boolean): void {
     this.scene.launch(SCENES.inspect, {
       card: { cardId: row.cardId, face: row.face },
-      choice: { optionId: row.optionId, label: picked ? "Deselect" : "Select" },
+      choice: { optionId: row.optionId, label: picked ? t("choice.deselect") : t("choice.select") },
     });
     this.scene.bringToTop(SCENES.inspect);
   }
@@ -4184,7 +4183,10 @@ export class ChoiceOverlay extends Phaser.Scene {
               SCENES.inspect,
               this.#maxSelections === 0
                 ? { instanceId }
-                : { instanceId, choice: { optionId: option.optionId, label: picked ? "Deselect" : "Select" } },
+                : {
+                    instanceId,
+                    choice: { optionId: option.optionId, label: picked ? t("choice.deselect") : t("choice.select") },
+                  },
             )
         : undefined,
     });
@@ -4524,7 +4526,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.scene.launch(SCENES.inspect, {
       instanceId,
-      choice: { optionId, label: this.#selected.includes(optionId) ? "Deselect" : "Select" },
+      choice: { optionId, label: this.#selected.includes(optionId) ? t("choice.deselect") : t("choice.select") },
     });
   }
 
@@ -4607,6 +4609,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#motion.leaving) return;
     const pending = this.#sessionState().game?.pendingChoice;
     const selected = pending && isSpendChoice(pending) ? spendAnswerOf(pending, this.#selected) : this.#selected;
+    // A stunned hero's Counter-Punch is paid for and cancelled whole: ask first (#1591). The sheet stays on a back-out.
+    if (!this.#localNow() && !(await statusCancelAllowed(this, selected))) return;
+    if (this.#motion.leaving) return;
     // Fade the moment the answer is sent, not once the store update lands —
     // dispatch is a round trip through the worker, so this runs while the
     // engine is still answering. If the Board stops this scene mid-fade

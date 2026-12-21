@@ -124,6 +124,7 @@ export function executePayEncounterLookDiscard(
     recordEncounterDeckDiscard(ctx, deckId, id, {
       sourceInstanceId: frame.selfInstanceId,
       how: "cost",
+      playerId: payer,
       ...(effect.paidFor ? { boundOn: { frameId: effect.paidFor, slot: effect.slot } } : {}),
     });
   }

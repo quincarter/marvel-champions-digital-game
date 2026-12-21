@@ -27,8 +27,10 @@ import { GLOBAL_PATH, handleGlobal } from "./global-handler.js";
 import { handleReplay, REPLAY_PATH } from "./replay-handler.js";
 import {
   handleLiveRooms,
+  handleLiveRoomsMatch,
   handleLiveRoomsSocket,
   handleRoom,
+  LIVE_ROOMS_MATCH_PATH,
   LIVE_ROOMS_PATH,
   LIVE_ROOMS_SOCKET,
   ROOM_PATH,
@@ -164,6 +166,7 @@ export async function handleRequest(request: Request, env: Env, deps: HandlerDep
   if (replayMatch) return handleReplay(request, env, deps, cors, origin, replayMatch);
 
   if (LIVE_ROOMS_SOCKET.test(url.pathname)) return handleLiveRoomsSocket(request, env, cors, origin);
+  if (LIVE_ROOMS_MATCH_PATH.test(url.pathname)) return handleLiveRoomsMatch(request, env, deps, cors, origin);
   if (LIVE_ROOMS_PATH.test(url.pathname)) return handleLiveRooms(request, env, deps, cors, origin);
 
   const gameRoomMatch = ROOM_PATH.exec(url.pathname);

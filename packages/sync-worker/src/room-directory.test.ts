@@ -453,3 +453,43 @@ describe("GET /rooms/live edge cache", () => {
     expect(((await (await get()).json()) as { rooms: unknown[] }).rooms).toHaveLength(2);
   });
 });
+
+describe("the newer listing fields (#1598)", () => {
+  const good = {
+    kind: "epic",
+    campaign: true,
+    difficulty: "expert",
+    lang: "es",
+    scenarioId: "rhino",
+    build: { appVersion: "1.2.3", contentVersion: "c9", rules: "r1" },
+    hostId: "A".repeat(20),
+    askToSit: true,
+  };
+
+  it("accepts each and keeps it", () => {
+    expect(cleanLiveInput({ ...input("AAAAAA"), ...good })).toMatchObject(good);
+  });
+
+  it("drops a bad optional field and keeps the entry", () => {
+    const bad = cleanLiveInput({
+      ...input("AAAAAA"),
+      kind: "standard",
+      campaign: "yes",
+      difficulty: "hard",
+      lang: "English",
+      scenarioId: "not an id",
+      build: { appVersion: 3 },
+      hostId: "short",
+      askToSit: "yes",
+    });
+    expect(bad).not.toBeNull();
+    for (const key of ["kind", "campaign", "difficulty", "lang", "scenarioId", "build", "hostId", "askToSit"])
+      expect(bad).not.toHaveProperty(key);
+  });
+
+  it("an upsert stores them for the list to read back", async () => {
+    const dir = new RoomDirectoryLogic(new MemoryStorage());
+    await dir.upsert(cleanLiveInput({ ...input("AAAAAA"), ...good })!, 1_000);
+    expect((await dir.list(1_001))[0]).toMatchObject(good);
+  });
+});

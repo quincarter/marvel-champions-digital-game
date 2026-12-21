@@ -9,6 +9,16 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   server: {},
   elsewhere: {},
   host: {},
+  "quick-open": {},
+  "quick-query": {
+    text: ["string"],
+  },
+  "quick-pick": {
+    pick: oneOfAt<OnlineEventDetail, "quick-pick", "pick">()(["difficulty", "scenario", "kind"]),
+    value: ["string", "null"],
+  },
+  "quick-go": {},
+  "quick-cancel": {},
   "host-lan": {},
   lan: {
     target: ["string"],
@@ -26,6 +36,30 @@ export const ONLINE_FEATURE = defineFeature<OnlineEventDetail>(ONLINE_EVENT, {
   live: {
     target: ["string"],
     server: oneOfAt<OnlineEventDetail, "live", "server">()(["official", "custom"], true),
+  },
+  "live-query": {
+    text: ["string"],
+  },
+  "live-filter": {
+    patch: ["object"],
+  },
+  "live-filters-open": {},
+  "live-clear": {},
+  "live-menu": {
+    action: oneOfAt<OnlineEventDetail, "live-menu", "action">()([
+      "report",
+      "hide-room",
+      "hide-host",
+      "show-room",
+      "show-host",
+    ]),
+    target: ["string"],
+    place: ["string"],
+    server: oneOfAt<OnlineEventDetail, "live-menu", "server">()(["official", "custom"], true),
+    hostId: ["string", "undefined"],
+  },
+  "live-menu-toggle": {
+    row: ["string"],
   },
   continue: {
     target: ["string"],

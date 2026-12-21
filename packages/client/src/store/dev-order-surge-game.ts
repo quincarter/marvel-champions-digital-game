@@ -4,12 +4,13 @@
  *
  * - play-area-order: the crowded three-seat game (`dev-crowded-game.ts`), whose first seat has allies, supports and
  *   upgrades in play in the order they were played; the order itself is the `playAreaOrder` setting (`&order=type`).
+ *   `&copies=1` is a one-seat game with copies of cards in play apart (#1584).
  * - surge: a real Rhino game (the shape of `view/surge-marks.test.ts`) whose first villain-phase card is swapped to a
  *   core treachery that prints surge. A state edit made once before the game starts (`DevStateHost`), then every
  *   command is the engine's own. The returned function ends the turn once the board is up, because the walkthrough only
  *   collects beats while Board is mounted.
  */
-import type { GameEvent, GameState } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -27,11 +28,42 @@ export const SURGE_CONFIG: SessionConfig = {
   seed: 7,
 };
 
-export async function startDevPlayAreaOrderGame(order: string | null): Promise<void> {
+export async function startDevPlayAreaOrderGame(order: string | null, copies = false): Promise<void> {
   const picked = PLAY_AREA_ORDER_VALUES.find((value) => value === order);
   const session = appSession();
   if (picked) session.settings = { ...session.settings, playAreaOrder: picked };
-  await startCrowdedGame(session.store);
+  if (copies) await startCopiesGame();
+  else await startCrowdedGame(session.store);
+}
+
+/**
+ * `&copies=1` (#1584): a Spider-Man game with every ally, support and upgrade of his deck in play, the last card first,
+ * so copies of a card enter play apart from each other (the shape of `view/play-area-order.test.ts`).
+ */
+async function startCopiesGame(): Promise<void> {
+  const probe = new SessionStore(new LocalEngineHost());
+  await probe.start(SURGE_CONFIG);
+  const game = probe.state.game!;
+  const typeOf = (id: InstanceId): string | undefined => cardOf(game, id)?.type;
+  const staged: GameState = {
+    ...game,
+    players: game.players.map((seat, index) => {
+      if (index !== 0) return seat;
+      const played = [...seat.hand, ...seat.deck]
+        .filter((id) => ["ally", "support", "upgrade"].includes(typeOf(id) ?? ""))
+        .reverse();
+      return {
+        ...seat,
+        hand: seat.hand.filter((id) => !played.includes(id)),
+        deck: seat.deck.filter((id) => !played.includes(id)),
+        playArea: [...seat.playArea, ...played],
+      };
+    }),
+  };
+  useDevHost(new DevStateHost(staged, POOL_DEPS));
+  const store = appSession().store;
+  await store.start(SURGE_CONFIG);
+  await nextTurn(store);
 }
 
 async function endTurn(store: SessionStore): Promise<void> {

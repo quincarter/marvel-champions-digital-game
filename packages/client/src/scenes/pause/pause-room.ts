@@ -98,6 +98,7 @@ export const roomConnectionKey = (): string => JSON.stringify(roomConnectionOf()
 export function pauseRoomStops(input: PauseRoomInput): readonly string[] {
   return [
     ...(input.ready ? [input.ready.row.stop] : []),
+    ...(input.people?.rows.map((row) => row.stop) ?? []),
     ...input.coHosts.rows.map((row) => row.stop),
     ...input.handOver.rows.map((row) => row.stop),
     ...(input.handOver.confirm ? [input.handOver.confirm.yes.stop, input.handOver.confirm.cancel.stop] : []),

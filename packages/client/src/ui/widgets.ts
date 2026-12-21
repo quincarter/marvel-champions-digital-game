@@ -11,6 +11,7 @@
  * system except the red selection ring, which `McSelectionRing` owns.
  */
 
+import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import type {
   InputText as RexInputText,
@@ -167,7 +168,7 @@ export function paintThreatMeter(
   const shown = Math.round(threat);
   const reading = previewed ? `${shown} → ${Math.round(projected)}` : `${shown}`;
   // Beside the bar, the count's own box has no room for the word, and the bar already says what it counts.
-  const word = style === "beside" ? "" : " THREAT";
+  const word = style === "beside" ? "" : ` ${t("board.threatWord")}`;
   meterText.setText(
     scheme.target === null
       ? scheme.targetDashed
@@ -323,6 +324,11 @@ export class McButton {
   readonly #label: Phaser.GameObjects.Text;
   readonly #value: Phaser.GameObjects.Text | null;
   readonly #zone: Phaser.GameObjects.Zone;
+
+  /** The press area, for a caller that also binds a drag to it (a button over a scrolling row's edge, `bindDragSurface`). */
+  get pressZone(): Phaser.GameObjects.Zone {
+    return this.#zone;
+  }
   readonly #scene: Phaser.Scene;
   #options: McButtonOptions;
   #hovered = false;

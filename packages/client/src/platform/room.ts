@@ -574,6 +574,27 @@ export function startReadyCheck(): void {
   postRoomCommand({ kind: "room-ready-check-start" });
 }
 
+/** The host (the organizer in an Epic room) of a connected room that offers `remove`. */
+function mayRemoveFromRoom(): boolean {
+  if (state.role !== "host" || state.connection !== "connected" || !state.canRemove) return false;
+  return state.epic === null || state.epic.organizer;
+}
+
+/**
+ * Host only, in a room that offers `remove`: puts a participant out of the room (a roster id, never the host or yourself).
+ * With `block` the room also keeps them out, whatever name they come back under. The room answers by roster, or refuses.
+ */
+export function removeParticipant(participant: string, block: boolean): void {
+  if (!mayRemoveFromRoom()) return;
+  postRoomCommand({ kind: "room-participant-remove", participant, block });
+}
+
+/** Host only, in a room that offers `remove`: lets everyone the room kept out come back in. */
+export function unblockParticipants(): void {
+  if (!mayRemoveFromRoom()) return;
+  postRoomCommand({ kind: "room-participants-unblock" });
+}
+
 /** A seat holder's answer to the running ready check `id`; they may change it until it ends. */
 export function answerReadyCheck(id: number, answer: ReadyCheckAnswer): void {
   if (state.connection !== "connected") return;
@@ -1054,6 +1075,8 @@ export function setLobby(change: {
   readonly seats?: readonly LobbySeatSpec[];
   /** Compare and swap: the lobby revision this change was worked out against (the room refuses it if it moved on). */
   readonly ifRev?: number;
+  /** A room with `list-pass`: the account's pass for turning `settings.listed` on (#1598). */
+  readonly listPass?: string;
   /** Not a choice of the host's (a new lobby's own defaults): not kept for the next room. */
   readonly keep?: false;
 }): void {

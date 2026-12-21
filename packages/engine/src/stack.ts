@@ -1,7 +1,7 @@
 import type { AbilityId, CardId } from "@mc/content";
 import type { AbilitySource } from "./abilities.js";
 import type { CostChoices } from "./commands.js";
-import type { FrameId, InstanceId, PlayerId } from "./ids.js";
+import type { EncounterDeckId, FrameId, InstanceId, PlayerId } from "./ids.js";
 import type { LastingEffect } from "./lasting.js";
 import {
   RESOURCE_TYPES,
@@ -21,6 +21,33 @@ import type { GameState, ZoneId } from "./state.js";
  * so resolution can suspend on a `PendingChoice` and resume exactly where it
  * left off — `runFlow` steps the top frame the same way it steps `state.step`.
  */
+
+/**
+ * A discard from the top of an encounter deck in progress (`Frame<"effects">.encounterTopDiscard`, #1552): what it has
+ * done so far, as plain data so a paused discard is saved and replayed with the stack.
+ */
+export interface EncounterTopDiscardRun {
+  readonly deckId: EncounterDeckId;
+  /** Cards taken off the top so far, discarded or replaced alike (each is one of the `count`, or one of the search). */
+  readonly reached: number;
+  /** How many cards it may reach: the count for `discardEncounterCards`, the cards there were for a search. */
+  readonly limit: number;
+  /** The cards discarded, top first; a replaced card is not one. */
+  readonly discarded: readonly InstanceId[];
+  /** Their boost icons, star icons and printed resources, read as each was discarded (`EncounterTopDiscard`). */
+  readonly boostIcons: number;
+  readonly starIcons: number;
+  readonly resources: ResourcePool;
+  /**
+   * The discarding is over: the deck's last card was reached, discarded or replaced (RRG 1.8 "Encounter Deck", p. 17;
+   * owner decision on #1552).
+   */
+  readonly stopped: boolean;
+  /** `discardEncounterUntil`'s match, once one is discarded. */
+  readonly found?: InstanceId;
+  /** The card waiting in its window (`TriggerEvent encounterCardBeingDiscarded`) while the discard is paused. */
+  readonly waitingOn?: InstanceId;
+}
 
 /** Which half of a timing window a trigger window is filling. */
 export type WindowTiming = "interrupt" | "response";
@@ -824,6 +851,13 @@ export type StackFrame =
        * the attack's damage it still holds is not dealt. Absent otherwise.
        */
       readonly enemyAttackEndedByElimination?: true;
+      /**
+       * A discard from the top of an encounter deck part way through (`discardEncounterCards`,
+       * `discardEncounterUntil`), paused while one card waits in its "would be discarded" window
+       * (`TriggerEvent encounterCardBeingDiscarded`, `resolve/encounter-would-discard.ts`, #1552). The cursor stays on
+       * the discarding effect, which picks up from here once the window has closed. Absent otherwise.
+       */
+      readonly encounterTopDiscard?: EncounterTopDiscardRun;
       readonly bindings: Bindings;
       readonly vars: Vars;
       /** "That player" inside `forEachPlayer`. */

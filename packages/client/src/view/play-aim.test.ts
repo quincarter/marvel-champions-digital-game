@@ -5,6 +5,7 @@
  * (QA playthrough C, defect C1: it attached to Spiral, who cannot take damage). Real content, real commands.
  */
 import { describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { applyCommand, legalActions, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -265,5 +266,18 @@ describe("Make the Call (01071): every ally in the discard piles is listed with 
       [fury, true],
       [mockingbird, true],
     ]);
+  });
+});
+
+describe("the play aim prompt in Spanish (#1579)", () => {
+  test("Energy Transfer asks for its host in Spanish", async () => {
+    const { state, me, transfer } = await rogueWithEnergyTransfer();
+    const entry = playEntry(state, me, transfer);
+    useSpanish();
+    try {
+      expect(playAimPrompt(state, POOL_DEPS, entry)).toMatch(/: elige el personaje al que se vincula$/);
+    } finally {
+      useEnglish();
+    }
   });
 });

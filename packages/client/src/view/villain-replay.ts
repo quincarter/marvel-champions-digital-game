@@ -7,8 +7,9 @@
  * until the rail reaches them (the QA of 2026-10-15: the board showed round 2 and "Your turn" over round 1's step 2).
  */
 import { locateCard, type GameOutcome, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import { revealOf } from "./villain-phase-reveal.js";
-import { dealtByBeat, VILLAIN_STEPS, type Walkthrough } from "./villain-walkthrough.js";
+import { dealtByBeat, type Walkthrough } from "./villain-walkthrough.js";
 
 export const totalBeats = (walkthrough: Walkthrough): number =>
   walkthrough.steps.reduce((sum, step) => sum + step.beats.length, 0);
@@ -76,9 +77,8 @@ export function tableHoldOf(
   const game = tableAt(walkthrough, revealed);
   return {
     round: walkthrough.round,
-    stepLabel: active
-      ? `Villain phase · step ${active.number} of ${VILLAIN_STEPS.length}`
-      : "Villain phase · about to begin",
+    // The same words as the live label (`board-model.ts`'s `liveStepLabel`), which counts the five steps too.
+    stepLabel: active ? t("board.step.villainStep", { step: active.number }) : t("board.step.villainAboutToBegin"),
     ...(facedown.length > 0 ? { facedown } : {}),
     ...(game ? { game } : {}),
   };

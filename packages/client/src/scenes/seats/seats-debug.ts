@@ -52,6 +52,9 @@ export function installSeatsDebug(source: SeatsDebugSource): void {
         // Judged not seatable; a deck the pool worker is still judging is not counted (it is judged on a press).
         .filter((o) => !o.seatable && !o.checking)
         .map((o) => o.deck.id as string),
+    // Decks the pool worker is still judging; Random draws among them and judges its pick on the press.
+    judging: () => source.book.deckOptions().filter((o) => o.checking).length,
+    deckCount: () => source.book.deckOptions().length,
     activeSeat: () => source.draft().activeSeatIndex,
     decksOpen: () => source.decksOpen(),
     tinkerer: () => {

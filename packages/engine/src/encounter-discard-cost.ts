@@ -79,12 +79,10 @@ export function discardTopOfEncounterDeck(
     const id = drawEncounterCard(ctx, deckId);
     if (!id) break;
     const last = encounterDeckOf(ctx.state, deckId).deck.length === 1;
-    updateInstance(ctx, id, (instance) => ({ ...instance, faceup: true }));
-    boostIcons += boostIconsFor(ctx.state, ctx.deps, id);
-    if (hasStarIcon(ctx.state, id)) starIcons += 1;
-    resources = addPools(resources, showingResources(ctx.state, id));
-    moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
-    recordEncounterDeckDiscard(ctx, deckId, id, by);
+    const read = discardEncounterTopCard(ctx, deckId, id, by);
+    boostIcons += read.boostIcons;
+    starIcons += read.starIcons;
+    resources = addPools(resources, read.resources);
     discarded.push(id);
     if (last) {
       deckEmptied = true;
@@ -92,6 +90,37 @@ export function discardTopOfEncounterDeck(
     }
   }
   return { discarded, boostIcons, starIcons, resources, deckEmptied };
+}
+
+/** What one card discarded from the top of an encounter deck carried, read before it moved. */
+export interface EncounterTopCardRead {
+  readonly boostIcons: number;
+  /** 1 when it prints a star in the boost area, else 0. */
+  readonly starIcons: number;
+  readonly resources: ResourcePool;
+}
+
+/**
+ * Discards one card from the top of encounter deck `deckId` into its discard pile, faceup, and records the discard
+ * (`recordEncounterDeckDiscard`). Returns its boost icons, star icons and printed resources, read before it moves. The
+ * one step of `discardTopOfEncounterDeck`, and of a discard paused for a "would be discarded" window
+ * (`resolve/encounter-would-discard.ts`, #1552).
+ */
+export function discardEncounterTopCard(
+  ctx: Ctx,
+  deckId: EncounterDeckId,
+  id: InstanceId,
+  by: EncounterDeckDiscarder,
+): EncounterTopCardRead {
+  updateInstance(ctx, id, (instance) => ({ ...instance, faceup: true }));
+  const read = {
+    boostIcons: boostIconsFor(ctx.state, ctx.deps, id),
+    starIcons: hasStarIcon(ctx.state, id) ? 1 : 0,
+    resources: showingResources(ctx.state, id),
+  };
+  moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
+  recordEncounterDeckDiscard(ctx, deckId, id, by);
+  return read;
 }
 
 /** The vars a set of cards discarded from the top of the encounter deck binds under `slot`. */
@@ -174,6 +203,7 @@ export function executePayEncounterDeckDiscard(
   const taken = discardTopOfEncounterDeck(ctx, Math.max(0, chosen), {
     sourceInstanceId: frame.selfInstanceId,
     how: "cost",
+    playerId: frame.controllerId,
     ...(effect.paidFor ? { boundOn: { frameId: effect.paidFor, slot: effect.slot } } : {}),
   });
   addFrameSlots(ctx, effect.paidFor, { [effect.slot]: taken.discarded });

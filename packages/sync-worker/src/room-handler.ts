@@ -33,6 +33,7 @@ import {
   type RoomError,
   type RoomErrorReason,
 } from "./room-protocol.js";
+import { liveMatchQuery, parseLiveMatchQuery, type LiveMatchAnswer } from "./room-directory-protocol.js";
 import { turnstileOk } from "./turnstile.js";
 
 /**
@@ -47,6 +48,9 @@ export const LIVE_ROOMS_SOCKET = /^\/rooms\/live\/ws$/;
 
 /** `GET /rooms/live`: the opt-in "Live now" list. */
 export const LIVE_ROOMS_PATH = /^\/rooms\/live$/;
+
+/** `GET /rooms/live/match`: Quick match (#1599), the rooms a player could sit in, best first. */
+export const LIVE_ROOMS_MATCH_PATH = /^\/rooms\/live\/match$/;
 
 const MAX_ID_ATTEMPTS = 5;
 const MAX_CODE_ATTEMPTS = 8;
@@ -167,6 +171,54 @@ export async function handleLiveRooms(
   return new Response(text, {
     headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "public, max-age=10" },
   });
+}
+
+/**
+ * `GET /rooms/live/match` (#1599): the listed rooms that fit the asker, best first, at most `LIVE_MATCH_MAX`, judged by
+ * the directory over every entry it holds. A bad query is 400 (before an allowance is spent); each address gets
+ * `ROOM_MATCHES_PER_IP_PER_HOUR` asks, 429 past it. Never cached (the answer depends on the whole query and a room
+ * that just filled must not be offered), and `{ rooms: [] }` when the Worker has no directory or lists nothing.
+ */
+export async function handleLiveRoomsMatch(
+  request: Request,
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  origin: string | null,
+): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: origin ? preflightHeaders(origin) : {} });
+  }
+  if (env.ROOMS_ENABLED !== "true") return fail("disabled", cors);
+  if (request.method !== "GET") return fail("not-found", cors);
+  const ask = parseLiveMatchQuery(new URL(request.url).searchParams);
+  if (!ask) return fail("bad-request", cors);
+  const now = deps.now();
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const limiter = env.RATE_LIMITER;
+  const allowance = await limiter
+    .get(limiter.idFromName(`ip:${clientKey(ip)}`))
+    .fetch(new Request("https://limiter/room-match", { method: "POST", headers: { "X-Now": String(now) } }));
+  if (allowance.status === 429) {
+    const { retryAfterMs } = (await allowance.json()) as { retryAfterMs: number };
+    return fail("rate-limited", cors, retryAfterMs);
+  }
+  if (!allowance.ok) return fail("server", cors);
+  let answer: LiveMatchAnswer = { rooms: [] };
+  const ns = env.ROOM_DIRECTORY;
+  if (ns) {
+    try {
+      // The directory is asked with the query as parsed, written back out, so nothing unchecked travels on.
+      const res = await ns
+        .get(ns.idFromName("live"))
+        .fetch(new Request(`https://directory/match?${liveMatchQuery(ask)}`, { headers: { "X-Now": String(now) } }));
+      if (!res.ok) return fail("server", cors);
+      answer = (await res.json()) as LiveMatchAnswer;
+    } catch {
+      return fail("server", cors);
+    }
+  }
+  return Response.json(answer, { headers: { ...cors, "Cache-Control": "no-store" } });
 }
 
 /** `GET /rooms/live/ws`: the upgrade goes to the one directory, which answers 101, 503 past its socket cap, or 426. */
@@ -438,6 +490,11 @@ async function join(request: Request, env: Env, cors: Record<string, string>, id
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response(null, { status: 426, headers: { ...cors, Upgrade: "websocket" } });
   }
-  // The room answers 404 for an id nobody created, before it upgrades; its response (101 or an error) goes straight back.
-  return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(request);
+  // The room answers 404 for an id nobody created, before it upgrades; its response (101 or an error) goes straight back. The
+  // address Cloudflare saw rides along as `X-Client-Address` (a client's own is dropped), for a host's block of a removed person.
+  const ip = request.headers.get("CF-Connecting-IP");
+  const headers = new Headers(request.headers);
+  headers.delete("X-Client-Address");
+  if (ip) headers.set("X-Client-Address", ip);
+  return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(id)).fetch(new Request(request, { headers }));
 }

@@ -607,6 +607,35 @@ const ADDED_GRANT_UNTIL_VALUES: Readonly<Record<string, ReadonlySet<string>>> = 
   grantTraitUntil: new Set(["whileInPlay"]),
 };
 
+/**
+ * Other string-valued effect fields that took a value after the released baseline, recorded the same way as
+ * `<slot>:<kind>.<field>.<value>` (community pack `mephisto-nep` 1.2.6; #1552):
+ * - `putIntoPlayFacedown.from: "encounterDiscard"`: a released engine reads an unknown `from` as the player's deck, so
+ *   it would put the wrong card into play;
+ * - `to: "encounterDiscardBottom"` (`CardDestination`), wherever a destination is taken: `moveCards.to`,
+ *   `findCard.to`, `setDefeatDestination.to` and the rule `defeatDestination.to` (`rule:defeatDestination.…` in a
+ *   constant ability, `expr:defeatDestination.…` under an `applyRuleUntil`): a released engine has no zone for it and
+ *   would move nothing or fail, which on a defeat leaves the defeated card in play.
+ *
+ * `discardFromPlay.insteadTo` takes the same destination but is not listed: it is the engine's own ally and minion
+ * defeat, which no base card or `ENGINE_ONLY_DSL_EXAMPLES` writes, so `effect:discardFromPlay.insteadTo` is outside
+ * `SUPPORTED_DSL_FEATURES` and a pack that writes it is refused by every app, this one included. List its value here
+ * if a base card or example ever uses the field.
+ *
+ * The map is keyed by kind alone; the slot the object sits in (`effect`, `rule`, `expr`) prefixes the key.
+ *
+ * A pack that only listens with `on.discardedFromEncounterDeck()` and reads "you" or `eventPlayer` on that event, with
+ * none of these values, records no new key and loads on an older app, where that event names no player, so "you" there
+ * is null (the event's `resolvingPlayerId` came with #1552).
+ */
+const ADDED_EFFECT_FIELD_VALUES: Readonly<Record<string, Readonly<Record<string, ReadonlySet<string>>>>> = {
+  putIntoPlayFacedown: { from: new Set(["encounterDiscard"]) },
+  moveCards: { to: new Set(["encounterDiscardBottom"]) },
+  findCard: { to: new Set(["encounterDiscardBottom"]) },
+  setDefeatDestination: { to: new Set(["encounterDiscardBottom"]) },
+  defeatDestination: { to: new Set(["encounterDiscardBottom"]) },
+};
+
 /** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */
 function recordPatternFields(pattern: Record<string, Json>, found: Set<string>): void {
   for (const [field, value] of Object.entries(pattern)) {
@@ -632,12 +661,36 @@ function recordPatternFields(pattern: Record<string, Json>, found: Set<string>):
   }
 }
 
+/**
+ * A pattern's open maps (`requireResults`, `resultsAtMost`, `eventAtLeast`, `eventAtMost`, `eventIs`): maps from a
+ * result or event field name to a number or string, read by `recordPatternFields`. They are not queries, but SDK 1.8.0
+ * and earlier walked them like any object, so a map with a key named like a query field recorded `query:<key>`
+ * (`eventIs: { abilityTiming: "action" }` in Namor, `namor-ody` 0.1.3), and published packs list those keys. The walk
+ * keeps that reading for the query fields released by then and no later ones: once `defeated` became a query field
+ * (#1547), `requireResults: { defeated: 1 }` recorded `query:defeated`, and every published pack that waits on a
+ * defeat (Carnage, Mephisto, Throg) failed its `requires.dslFeatures` check and would not load.
+ */
+const PATTERN_OPEN_MAPS = new Set(["requireResults", "resultsAtMost", "eventAtLeast", "eventAtMost", "eventIs"]);
+
+/**
+ * The `TargetQuery` fields added after SDK 1.8.0. A pattern's open map never records these (see `PATTERN_OPEN_MAPS`).
+ * Add every new query field here as well as to `TARGET_QUERY_FIELDS`; `features.test.ts` fails until you do.
+ */
+export const QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0: readonly string[] = ["defeated"];
+
 const QUERY_FIELD_SET = new Set(TARGET_QUERY_FIELDS);
+const RELEASED_OPEN_MAP_QUERY_FIELD_SET = new Set(
+  TARGET_QUERY_FIELDS.filter((field) => !QUERY_FIELDS_ADDED_AFTER_SDK_1_8_0.includes(field)),
+);
 
 /** `query:<field>` for each `TargetQuery` field on a kind-less object that is recognizably a query. */
-function recordQueryFields(value: Record<string, Json>, found: Set<string>): void {
+function recordQueryFields(
+  value: Record<string, Json>,
+  found: Set<string>,
+  fields: ReadonlySet<string> = QUERY_FIELD_SET,
+): void {
   if (typeof value.kind === "string") return;
-  const own = Object.keys(value).filter((key) => value[key] !== undefined && QUERY_FIELD_SET.has(key));
+  const own = Object.keys(value).filter((key) => value[key] !== undefined && fields.has(key));
   if (!own.some((key) => !SHARED_QUERY_FIELDS.has(key))) return;
   for (const key of own) found.add(`query:${key}`);
   recordRankedByOptions(value.rankedBy, found);
@@ -674,6 +727,10 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
     const until = value.until;
     if (typeof until === "string" && ADDED_GRANT_UNTIL_VALUES[kind]?.has(until))
       found.add(`${slot}:${kind}.until.${until}`);
+    for (const [field, values] of Object.entries(ADDED_EFFECT_FIELD_VALUES[kind] ?? {})) {
+      const one = value[field];
+      if (typeof one === "string" && values.has(one)) found.add(`${slot}:${kind}.${field}.${one}`);
+    }
   }
   // An event pattern: `{ on: "dealDamage" | ["enemyScheme", ...], ... }`, nested in `anyOf`.
   const on = value.on;
@@ -684,6 +741,11 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
   }
   for (const [childKey, child] of Object.entries(value)) {
     if (hearsEvents && childKey === "on") continue;
+    if (hearsEvents && PATTERN_OPEN_MAPS.has(childKey)) {
+      // Its values are numbers and strings, so there is nothing below it to walk.
+      if (isRecord(child)) recordQueryFields(child, found, RELEASED_OPEN_MAP_QUERY_FIELD_SET);
+      continue;
+    }
     visit(child, slotFor(kind, slot, childKey), found, childKey === "anyOf");
   }
 }

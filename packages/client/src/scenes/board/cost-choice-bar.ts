@@ -5,8 +5,9 @@
  * cost can even be priced (docs/phase7-wave3.md §3.32, §3.36; `view/cost-choice-model.ts`).
  */
 
+import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
-import { textStyle } from "../../ui/theme.js";
+import { caseOf, textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped } from "../../ui/widgets.js";
 import {
   costChoiceTitle,
@@ -15,7 +16,7 @@ import {
   type CostChoicePrompt,
 } from "../../view/cost-choice-model.js";
 import type { CostHelpPrompt } from "../../view/cost-help-model.js";
-import { costCountsLayout, costStepperLayout, type BarBox } from "../../view/cost-choice-layout.js";
+import { costBranchesLayout, costCountsLayout, costStepperLayout, type BarBox } from "../../view/cost-choice-layout.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import { onTap } from "../../ui/tap.js";
@@ -34,12 +35,32 @@ export function drawCostChoiceBar(ctx: BoardDrawContext, rect: Rect, prompt: Cos
 
 /**
  * The bar's height for this prompt over a hand `width` wide: one usual bar row (`BAR_ROW`), taller when the counts
- * stack under their question or wrap (`costCountsLayout`).
+ * stack under their question or wrap (`costCountsLayout`), or when the branches' labels need a row each
+ * (`costBranchesLayout`, #1608): kept under `room` where more columns can, and never past `area`, the whole hand area.
  */
-export function costChoiceBarHeight(width: number, prompt: CostChoicePrompt): number {
-  if (prompt.kind !== "counters") return BAR_ROW;
+export function costChoiceBarHeight(
+  scene: Phaser.Scene,
+  width: number,
+  room: number,
+  area: number,
+  prompt: CostChoicePrompt,
+): number {
+  if (prompt.kind !== "counters") {
+    return costBranchesLayout(width, BAR_ROW, branchLabelWidths(scene, prompt), room, area).height;
+  }
   if (costCountsMode(prompt) === "stepper") return costStepperLayout(width, BAR_ROW).height;
   return costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height;
+}
+
+/** Each choice's label as its button draws it (`McButton`: `typeRole.label`, upper-cased), measured at full size. */
+function branchLabelWidths(
+  scene: Phaser.Scene,
+  prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
+): readonly number[] {
+  const probe = scene.add.text(0, 0, "", textStyle(typeRole.label, 0)).setVisible(false);
+  const widths = prompt.options.map((option) => probe.setText(caseOf(typeRole.label, option.label)).width);
+  probe.destroy();
+  return widths;
 }
 
 function drawBranches(
@@ -48,22 +69,20 @@ function drawBranches(
   prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
 ): void {
   const { scene, controller } = ctx;
-  const titleWidth = Math.min(220, rect.width * 0.28);
+  const layout = costBranchesLayout(rect.width, BAR_ROW, branchLabelWidths(scene, prompt), rect.height, rect.height);
+  const at = (box: BarBox): Rect => ({ x: rect.x + box.x, y: rect.y + box.y, width: box.width, height: box.height });
+  const q = at(layout.question);
   const title = scene.add
     .text(
-      rect.x + 12,
-      rect.y + rect.height / 2,
+      q.x,
+      layout.question.stacked ? q.y : q.y + q.height / 2,
       costChoiceTitle(prompt),
       textStyle(typeRole.barTitle, surface.paper.hex),
     )
-    .setOrigin(0, 0.5)
+    .setOrigin(0, layout.question.stacked ? 0 : 0.5)
     .setLetterSpacing(1);
-  fitText(title, titleWidth - 16, typeRole.barTitle.size);
+  fitText(title, q.width, typeRole.barTitle.size);
 
-  const cancelWidth = Math.max(64, Math.min(110, rect.width * 0.12));
-  const gap = 6;
-  const left = rect.x + titleWidth;
-  const right = rect.x + rect.width - cancelWidth - 10 - gap;
   // A branch of an either/or cost, or which counters an "any type" counter cost takes (Energy Surge, review of #1172).
   const options =
     prompt.kind === "branch"
@@ -75,20 +94,26 @@ function drawBranches(
           label: option.label,
           pick: () => controller.chooseCostCounterTypes(option.counterTypes),
         }));
-  const count = Math.max(1, options.length);
-  const width = Math.max(60, (right - left - gap * (count - 1)) / count);
   const buttons = options.map((option, index) =>
     addBarButton(ctx, {
       kind: "secondary",
       label: option.label,
       type: typeRole.label,
-      rect: { x: left + index * (width + gap), y: rect.y + 4, width, height: rect.height - 8 },
+      rect: at(layout.options[index]!),
+      wrap: layout.wrap,
+      wrapFit: layout.wrap,
       onClick: () => void option.pick(),
     }),
   );
   // The red title reads as a button, and a press on it used to do nothing, so the cost seemed stuck (#1339): a press
   // there points at the choices instead, blinking them (held still under reduced motion, where the arrow says it).
-  const titleZone = scene.add.zone(rect.x, rect.y, titleWidth, rect.height).setOrigin(0, 0).setInteractive();
+  const titleZone = scene.add.zone(
+    q.x - 12,
+    rect.y,
+    q.width + 16,
+    layout.question.stacked ? q.height + 4 : rect.height,
+  );
+  titleZone.setOrigin(0, 0).setInteractive();
   onTap(
     titleZone,
     () => {
@@ -103,9 +128,9 @@ function drawBranches(
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
-    rect: { x: rect.x + rect.width - cancelWidth - 10, y: rect.y + 4, width: cancelWidth, height: rect.height - 8 },
+    rect: at(layout.cancel),
     onClick: () => controller.cancel(),
   });
 }
@@ -162,7 +187,7 @@ function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoi
     ctx,
     {
       kind: "secondary",
-      label: "Confirm",
+      label: t("choice.confirm"),
       type: typeRole.label,
       rect: at(layout.confirm),
       onClick: () => void controller.confirmCostStep(),
@@ -171,7 +196,7 @@ function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoi
   );
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: at(layout.cancel),
     onClick: () => controller.cancel(),
@@ -220,7 +245,7 @@ function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoic
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: at(layout.cancel),
     onClick: () => controller.cancel(),
@@ -253,7 +278,12 @@ export function drawCostHelpBar(ctx: BoardDrawContext, rect: Rect, prompt: CostH
   fitText(title, titleWidth - 16, typeRole.barTitle.size);
   if (refusal) {
     const note = scene.add
-      .text(rect.x + 12, rect.y + 6, `Cannot help: ${refusal}`, textStyle(typeRole.label, surface.paper.hex, 0.9))
+      .text(
+        rect.x + 12,
+        rect.y + 6,
+        t("board.bar.cannotHelp", { refusal }),
+        textStyle(typeRole.label, surface.paper.hex, 0.9),
+      )
       .setOrigin(0, 0);
     fitText(note, rect.width - 24, typeRole.label.size);
   }
@@ -275,7 +305,7 @@ export function drawCostHelpBar(ctx: BoardDrawContext, rect: Rect, prompt: CostH
   });
   addBarCancel(ctx, {
     kind: "quiet",
-    label: "Cancel",
+    label: t("common.cancel"),
     type: typeRole.label,
     rect: { x: rect.x + rect.width - cancelWidth - 10, y: top + 4, width: cancelWidth, height: row - 8 },
     onClick: () => controller.cancel(),

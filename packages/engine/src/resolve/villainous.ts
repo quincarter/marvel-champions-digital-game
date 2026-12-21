@@ -469,9 +469,19 @@ export function executeCharacterBoostFrame(ctx: Ctx, frame: Frame<"characterBoos
   // owner's call (2026-12-17, #1535), as `enemy-activation.ts` counts an enemy's.
   const countedAt = locateCard(ctx.state, boost.instanceId);
   const stillABoostCard = countedAt?.kind === "boost" && countedAt.hostInstanceId === character;
+  const amplify = characterAmplify(ctx);
+  // Its flip line showed those icons; say they were left out (#1538), as `enemy-activation.ts` does.
+  if (!stillABoostCard && amplify > 0 && !boost.iconsCancelled) {
+    emit(ctx, {
+      type: "boostAmplifyWithheld",
+      holderInstanceId: character,
+      instanceId: boost.instanceId,
+      icons: amplify,
+    });
+  }
   const counted =
     boostIconsFor(ctx.state, ctx.deps, boost.countFrom ?? boost.instanceId, frame.playerId) +
-    (stillABoostCard ? characterAmplify(ctx) : 0) +
+    (stillABoostCard ? amplify : 0) +
     (boost.countAdjust ?? 0);
   const icons = Math.max(0, (boost.iconsCancelled ? 0 : counted) + (boost.boostAbilityAdjust ?? 0));
   setFrame(ctx, { ...frame, boost: null });

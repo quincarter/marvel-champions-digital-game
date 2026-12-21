@@ -19,6 +19,8 @@
  * room that wakes from hibernation loads the chunks and asks the host for the tail with `resend { from }`.
  */
 
+import { MAX_SERVER_PASS_LENGTH, SERVER_PLAYER_PATTERN } from "./server-pass-protocol.js";
+
 export const ROOM_PROTOCOL_VERSION = 1;
 
 /** A room's id: 12 characters of the URL-safe base64 alphabet, 72 random bits (the same shape as a replay id). */
@@ -324,6 +326,49 @@ export interface LiveRoomEntry {
   readonly started: boolean;
   /** Epoch milliseconds of the room's last publish; the directory sets it. */
   readonly updatedAt: number;
+  /** The room's mode (`LobbySettings.mode`) when it is not Standard (#1598). */
+  readonly kind?: Exclude<LobbyMode, "standard">;
+  /** The room plays a campaign run (`LobbySettings.campaign`). */
+  readonly campaign?: true;
+  /** The difficulty of the host's table plan, once it has one. */
+  readonly difficulty?: TablePlanDifficulty;
+  /** The host's game language (`hello.lang`), when it said. */
+  readonly lang?: string;
+  /**
+   * The id of the scenario in the host's table plan, once it has one (`TablePlan.scenarioId`). `scenario` is a name for
+   * display; Quick match (#1599) matches on this id.
+   */
+  readonly scenarioId?: string;
+  /** The build the room seats (`LobbySettings` versions); a player on another build can only watch. */
+  readonly build?: RoomBuild;
+  /**
+   * Who listed the room, on a server that asks for an account to list one (capability `list-pass`): the pass's `player`
+   * for `LISTING_SERVER_ID`, the same for every room that account lists and another for every other account. A player can
+   * hide a host by it (#1598). Rooms on other servers carry none.
+   */
+  readonly hostId?: string;
+  /** The host approves each seat (`LobbySettings.askToSit`); Quick match (#1599) cannot seat a player in such a room. */
+  readonly askToSit?: true;
+}
+
+/** A scenario id as Quick match asks for it and an entry carries it (`LiveRoomEntry.scenarioId`): short, no spaces. */
+export const LIVE_SCENARIO_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+
+/** A `hello.lang` / `LiveRoomEntry.lang`: a lowercase two- or three-letter language code. */
+export const LIVE_LANG_PATTERN = /^[a-z]{2,3}$/;
+
+/**
+ * Whether a player on `build` can take a seat in a room seating `room` (the room's own `sameBuild` check): both versions
+ * equal, and the rules fingerprints too when both sides have one. A room with no versions seats nobody.
+ */
+export function sameRoomBuild(build: RoomBuild | undefined, room: RoomBuild): boolean {
+  return (
+    build !== undefined &&
+    room.appVersion !== "" &&
+    build.appVersion === room.appVersion &&
+    build.contentVersion === room.contentVersion &&
+    (!build.rules || !room.rules || build.rules === room.rules)
+  );
 }
 
 /** `GET /rooms/live` answers this. */
@@ -355,7 +400,48 @@ export function parseLiveRoomEntry(v: unknown): LiveRoomEntry | null {
     seatsTotal: r.seatsTotal,
     started: r.started,
     updatedAt: r.updatedAt,
+    ...liveExtras(r),
   };
+}
+
+/**
+ * The newer optional fields of a listed room (#1598), cleaned: a bad one is dropped rather than the whole entry, so an
+ * older directory's or a newer one's rooms still list. Shared by the client's parse and the directory's input check.
+ */
+export function liveExtras(r: Record<string, unknown>): Partial<LiveRoomEntry> {
+  const kind = r.kind === "epic" || r.kind === "competitive" ? r.kind : undefined;
+  const difficulty = TABLE_PLAN_DIFFICULTIES.find((d) => d === r.difficulty);
+  const lang = typeof r.lang === "string" && LIVE_LANG_PATTERN.test(r.lang) ? r.lang : undefined;
+  const scenarioId =
+    typeof r.scenarioId === "string" && LIVE_SCENARIO_ID_PATTERN.test(r.scenarioId) ? r.scenarioId : undefined;
+  const build = isLiveBuild(r.build) ? r.build : undefined;
+  const hostId = typeof r.hostId === "string" && SERVER_PLAYER_PATTERN.test(r.hostId) ? r.hostId : undefined;
+  return {
+    ...(kind ? { kind } : {}),
+    ...(r.campaign === true ? { campaign: true as const } : {}),
+    ...(difficulty ? { difficulty } : {}),
+    ...(lang ? { lang } : {}),
+    ...(scenarioId ? { scenarioId } : {}),
+    ...(build
+      ? {
+          build: {
+            appVersion: build.appVersion,
+            contentVersion: build.contentVersion,
+            ...(build.rules ? { rules: build.rules } : {}),
+          },
+        }
+      : {}),
+    ...(hostId ? { hostId } : {}),
+    ...(r.askToSit === true ? { askToSit: true as const } : {}),
+  };
+}
+
+/** A listed room's build: the version strings, each a short string. */
+function isLiveBuild(v: unknown): v is RoomBuild {
+  if (typeof v !== "object" || v === null) return false;
+  const b = v as Record<string, unknown>;
+  const short = (x: unknown): x is string => typeof x === "string" && x.length <= LIVE_TEXT_MAX * 2;
+  return short(b.appVersion) && short(b.contentVersion) && (b.rules === undefined || short(b.rules));
 }
 
 /**
@@ -384,6 +470,12 @@ export type RoomCapability =
   /** This server does not list rooms in Live now (a self-hosted one, #1454): the host's "List in Live now" switch is off. */
   | "no-live-list"
   /**
+   * Listing a room in Live now needs an account (the official server, #1598): a `lobby-set` that turns `settings.listed`
+   * on carries `listPass`, a pass from the official service for `LISTING_SERVER_ID` made for an account
+   * (`server-pass-protocol.ts`). Without a good one it is refused `list-needs-account` and nothing changes.
+   */
+  | "list-pass"
+  /**
    * Room names and passwords (a self-hosted server, #1454). From the server: its admins can name a room and lock it with
    * a password, so the lobby may carry `name` and `locked`, and its `POST /room/<id>/door` answers a password with a ticket
    * (`RoomDoorTicket`). From a client: it can go to the door when `hello` is refused `room-password`, and sends the ticket
@@ -395,10 +487,18 @@ export type RoomCapability =
    * it in `hello` when it can answer one, and the room marks that participant `readyCheck`; a host gets the Ready check
    * button only from a room that lists it in `welcome`.
    */
-  | "ready-check";
+  | "ready-check"
+  /**
+   * The host may put a participant out of the room (`participant-remove`) and keep them out (`block`, so they can't come back
+   * under a new name), and let the kept-out back in (`participants-unblock`). The room tells the host how many are kept out
+   * (`blocked`). A host shows the controls only for a room that lists it in `welcome`.
+   */
+  | "remove";
 
 /** A room's name, as an admin of a self-hosted server gives it (#1454): trimmed, at most this many characters. */
 export const MAX_ROOM_NAME_LENGTH = 40;
+/** People a room keeps out after the host removed them with `block` (`participant-remove`): the last this many, the oldest dropped. */
+export const MAX_BLOCKED_PEOPLE = 50;
 /** A room's password (#1454): what a player types, at most this many code points (an emoji counts once). */
 export const MAX_ROOM_PASSWORD_LENGTH = 64;
 /** The most UTF-16 units a password message may carry: a raw cap on the wire, since 64 code points never need more. */
@@ -508,6 +608,11 @@ export const SEAT_CODE_LENGTH = 6;
 export const SEAT_CODE_PATTERN = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const SEAT_CODE_TTL_MS = 5 * 60 * 1000;
 export const SEAT_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/**
+ * `hello.deviceKey`: what a device shows one room, from a secret only that device holds (HMAC of the room id, the first 22
+ * base64url characters, 132 bits). Every client sends one, sync identity or not; two rooms cannot tell it is one device.
+ */
+export const DEVICE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 /** `seat-claim.token`: 32 random bytes in base64url. */
 export const SEAT_CLAIM_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -657,6 +762,8 @@ export interface Participant {
   readonly build?: RoomBuild;
   /** From the participant's `hello`, in every room (watch rooms too); absent when it sent none or an unknown one. */
   readonly device?: RoomDevice;
+  /** From the participant's `hello.lang` (#1598); kept in the attachment, never sent to the room's roster. */
+  readonly lang?: string;
   /**
    * Their last reported round trip to the room server, in whole milliseconds (`latency`, #1419); absent until they
    * report one (an older client never does).
@@ -687,6 +794,8 @@ export interface Participant {
    * the socket attachment so it survives hibernation (docs/seat-moves.md).
    */
   readonly seatIdent?: string;
+  /** Internal, like `seatIdent`: the SHA-256 of the `hello.deviceKey` (what keeps a removed guest out, #1598). */
+  readonly deviceIdent?: string;
 }
 
 /**
@@ -1284,6 +1393,8 @@ export type ClientMessage =
       readonly build?: RoomBuild;
       /** Optional and never refused: an unknown value is ignored. */
       readonly device?: RoomDevice;
+      /** The player's game language (`LIVE_LANG_PATTERN`); the host's goes in the room's listing. Optional, never refused. */
+      readonly lang?: string;
       readonly seatTokens?: readonly string[];
       /** Epic rooms: tokens from earlier `table-host-token` messages, which make the sender those tables' host again. */
       readonly tableTokens?: readonly string[];
@@ -1292,6 +1403,13 @@ export type ClientMessage =
        * seat by itself: the room answers with `seat-elsewhere`, and the device asks with `seat-claim`.
        */
       readonly seatKey?: string;
+      /**
+       * This device's key for this room (`DEVICE_KEY_PATTERN`), from a secret kept on the device alone: the same on every
+       * visit, never shared by two devices or two rooms. The room keeps only its hash, so a person the host removed and kept
+       * out stays out when they send no `seatKey` and share the host's address (#1598). Optional: absent is never refused, a
+       * malformed one is refused like a malformed `seatKey`; an older server ignores the field.
+       */
+      readonly deviceKey?: string;
       /**
        * The claim code this device is about to take a seat over with (`seat-claim`), so that a full room lets it in. The
        * room looks at it only then, and it is not spent by it.
@@ -1326,6 +1444,8 @@ export type ClientMessage =
       /** Epic rooms (`settings.mode` `epic`): 2 to `MAX_LOBBY_TABLES` tables, each seat naming its table. */
       readonly tables?: readonly LobbyTableSpec[];
       readonly pods?: readonly LobbyPod[];
+      /** Rooms with `list-pass`: the account's pass, sent with a change that turns `settings.listed` on (#1598). */
+      readonly listPass?: string;
       /**
        * Compare and swap: the lobby revision (`LobbyState.rev`) this change was worked out against. A room whose lobby
        * has moved on refuses it with `lobby-changed` and stores nothing; absent, the change applies as before.
@@ -1570,6 +1690,26 @@ export type ClientMessage =
       readonly seat: string;
       readonly participant: string;
     }
+  /**
+   * Rooms with `remove`; the room's host only (the organizer in an Epic room), refused `not-allowed` from anyone else, for
+   * yourself or for the host, `no-such-participant` for an id the room does not hold. Puts the participant out: their socket gets
+   * `closed { reason: "removed" }` and is closed, they leave the roster, the seats they held open (their seat tokens, seat key
+   * and claim codes stop opening them; in a running game the seat is vacant for the host to take over or give on, as when its
+   * player leaves), and a table they hosted has no host. With `block`, the room also refuses a later `hello` from them (by their
+   * device key, seat key, server pass, or their network address where the room knows it; an address-only match spares
+   * someone already seated who comes back with their seat token or key) with `closed { reason: "removed" }` and
+   * closes that socket; the room keeps the last `MAX_BLOCKED_PEOPLE` and tells the host the count (`blocked`). Rate limited with
+   * the other lobby messages.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "participant-remove";
+      readonly participant: string;
+      readonly block: boolean;
+    }
+  /** Rooms with `remove`, host only: let everyone the room kept out come back (the host is told `blocked { count: 0 }`). */
+  | { readonly v: 1; readonly ch: "room"; readonly kind: "participants-unblock" }
   /** Host only: turn down a request, or take the seat from its holder. */
   | {
       readonly v: 1;
@@ -1887,7 +2027,19 @@ export type ServerMessage =
       readonly watching?: Readonly<Record<string, number>>;
     }
   | { readonly v: 1; readonly ch: "room"; readonly kind: "table"; readonly table: TableInfo }
-  /** The room is closing. */
+  /**
+   * Rooms with `remove`, to the room's host only (a count, never who): how many people the room keeps out. Sent after the host's
+   * `welcome`, whenever the count changes, and on `participants-unblock`.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "room";
+      readonly kind: "blocked";
+      readonly count: number;
+      /** Only on the answer to a keep-out that kept nobody: the person was removed, but nothing identifies them. */
+      readonly unmatched?: true;
+    }
+  /** The room is closing, or this one participant was put out (`removed`: the socket closes right after). */
   | {
       readonly v: 1;
       readonly ch: "room";
@@ -2380,6 +2532,8 @@ export type RefusalReason =
   /** A `room-set` taking away the password of a room on a server that asks for one in every room (#1454). */
   | "password-required"
   | "build-mismatch"
+  /** A `lobby-set` turning `settings.listed` on, in a `list-pass` room, without a good account pass (#1598). */
+  | "list-needs-account"
   | "multi-seat"
   | "not-seated"
   | "strict"
@@ -2699,6 +2853,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
               m.tableTokens.length <= MAX_HELLO_TABLE_TOKENS &&
               m.tableTokens.every((t) => typeof t === "string" && t.length <= 64))) &&
           (m.seatKey === undefined || (typeof m.seatKey === "string" && SEAT_KEY_PATTERN.test(m.seatKey))) &&
+          (m.deviceKey === undefined || (typeof m.deviceKey === "string" && DEVICE_KEY_PATTERN.test(m.deviceKey))) &&
           (m.seatCode === undefined || (typeof m.seatCode === "string" && m.seatCode.length <= 32)) &&
           (m.roomTicket === undefined || isRoomTicket(m.roomTicket)) &&
           (m.follow === undefined || isFollow(m.follow)),
@@ -2714,6 +2869,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
           (m.tables === undefined || isTableSpecs(m.tables)) &&
           (m.pods === undefined || isPods(m.pods)) &&
           (m.ifRev === undefined || isCount(m.ifRev)) &&
+          (m.listPass === undefined ||
+            (typeof m.listPass === "string" && m.listPass.length <= MAX_SERVER_PASS_LENGTH)) &&
           (m.settings !== undefined || m.seats !== undefined || m.tables !== undefined || m.pods !== undefined),
       );
     case "room:seat-request":
@@ -2863,7 +3020,15 @@ export function parseClientMessage(text: string): ClientMessage | null {
       );
     case "room:seat-decks-request":
     case "room:room-close":
+    case "room:participants-unblock":
       return ok(true);
+    case "room:participant-remove":
+      return ok(
+        typeof m.participant === "string" &&
+          m.participant.length > 0 &&
+          m.participant.length <= 32 &&
+          typeof m.block === "boolean",
+      );
     case "room:room-set":
       return ok(
         (m.name !== undefined || m.password !== undefined) &&

@@ -16,6 +16,7 @@ describe("settingsSectionsOf", () => {
       ...guideRowIds,
       "card-size",
       "play-area-order",
+      "hand-order",
       "scheme-fan-background",
       "threat-meter-style",
       "hero-art",

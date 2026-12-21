@@ -1,10 +1,12 @@
+import { DEV_SYNC_URL } from "../src/save-data/local-sync-url.js";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { activeScenes, clickText, hasText, isPhonePage, isSceneUp, pressAt, settle, waitFor } from "./helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 
 /** Shared driving code for the device-sync UI specs (`sync-ui.spec.ts`, `sync-ui-touch.spec.ts`). */
 
-export const SYNC = "http://localhost:8787";
+/** The e2e build's sync address (`DEV_SYNC_URL`): these specs give their pages no address of their own, and route it. */
+export const SYNC = DEV_SYNC_URL;
 export const SYNC_DATA = "SyncDataOverlay";
 export const SAVE_DATA = "SaveDataOverlay";
 

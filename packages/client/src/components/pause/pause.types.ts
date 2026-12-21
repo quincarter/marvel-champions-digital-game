@@ -154,6 +154,8 @@ export interface PauseRoomInput {
   readonly hosting?: boolean;
   /** The host's Ready check (#1490): a row that asks the table, with its note and the live count; null when the room has none. */
   readonly ready?: PauseRoomReadyInput | null;
+  /** The host's Remove (#1598): one row per person the host may remove (stop `remove-person:<id>`); null or empty: none. */
+  readonly people?: { readonly heading: string; readonly rows: readonly PauseRoomRowInput[] } | null;
   readonly coHosts: { readonly heading: string; readonly note: string; readonly rows: readonly PauseRoomRowInput[] };
   readonly handOver: {
     readonly heading: string;

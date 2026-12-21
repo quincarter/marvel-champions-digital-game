@@ -80,6 +80,9 @@ vi.mock("../../mc-online-page/mc-online-page.js", () => ({}));
 vi.mock("../../../../scenes/online/online-page-model.js", () => ({ buildOnlineModel: () => ({}) }));
 vi.mock("../online-route-focus.js", () => ({ onlineFocusHandlers: () => ({}), onlineStopsOf: () => null }));
 vi.mock("../../../../ui/campaign-chrome.js", () => ({ campaignFrameOf: vi.fn() }));
+vi.mock("../../../../scenes/online/online-hidden.js", () => ({
+  currentLiveHidden: () => ({ rooms: new Set(), hosts: new Map(), serverHost: "" }),
+}));
 
 beforeEach(() => {
   vi.stubGlobal(

@@ -548,12 +548,14 @@ describe("§4.1 Q32 attachments leaving with their host get their interrupts in 
     const leavings = events.flatMap((e) =>
       e.type === "triggerEvent" && e.event.kind === "cardLeavesPlay" ? [`${e.phase}:${e.event.to}`] : [],
     );
-    // The villain's own leaving is announced too (RRG v1.8 "Leaves Play", p. 27; #1297).
+    // The villain's own leaving is announced too (RRG v1.8 "Leaves Play", p. 27; #1297), first in the window its
+    // attachment shares (#1312): both begin, the villain goes (its set-aside takes the attachment where it was sent),
+    // then the attachment's replaced leaving ends and its replacement is announced.
     expect(leavings).toEqual([
-      "initiated:discard",
-      "cancelled:discard",
       "initiated:setAside",
+      "initiated:discard",
       "resolved:setAside",
+      "cancelled:discard",
       "resolved:hand",
     ]);
     expect(state.stack).toEqual([]);

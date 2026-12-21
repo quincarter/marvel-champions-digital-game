@@ -1,3 +1,4 @@
+import { LISTING_SERVER_ID } from "@mc/sync-worker/server-pass-protocol";
 import { describe, expect, it } from "vitest";
 import { checkRoomServer, roomServiceUrlOf, sameVersion } from "./room-server.js";
 
@@ -66,6 +67,8 @@ describe("checkRoomServer", () => {
     expect(await asks("name", "code")).toBeUndefined();
     expect(await asks(undefined, "code")).toBeUndefined();
     expect(await asks("code", "code", false, "../x")).toBeUndefined();
+    // The listing's id is the official service's own: a self-hosted server that claims it is asked for no pass.
+    expect(await asks("code", "code", false, LISTING_SERVER_ID)).toBeUndefined();
   });
 
   it("reads the server's name and version from /health", async () => {

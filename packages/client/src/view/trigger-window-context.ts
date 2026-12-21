@@ -507,7 +507,7 @@ export function offeredAgainLater(state: GameState, choice: TriggerChoiceLike): 
 
 /** The decline button's label for a choice: "Not now" for the early round of a combined window, else "Decline". */
 export function declineLabelOf(state: GameState | null, choice: TriggerChoiceLike): string {
-  return state && offeredAgainLater(state, choice) ? "Not now" : "Decline";
+  return t(state && offeredAgainLater(state, choice) ? "choice.notNow" : "choice.decline");
 }
 
 /**

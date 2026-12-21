@@ -14,6 +14,7 @@
  * A tick that runs late (a page or worker that was frozen or busy) only pings again: the answer may be queued behind it.
  */
 import {
+  LIVE_LANG_PATTERN,
   ROOM_ID_PATTERN,
   ROOM_PING,
   ROOM_PING_INTERVAL_MS,
@@ -142,6 +143,7 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "villain-cursor",
     "table-plan",
     "ready-check",
+    "blocked",
     "campaign-copy",
     "campaign-have",
     "campaign-between",
@@ -194,10 +196,14 @@ export interface RoomSocketOptions {
   readonly build?: RoomBuild;
   /** The coarse device (platform and form) shown in the roster; any room's hello may carry it. */
   readonly device?: RoomDevice;
+  /** The player's game language (`LIVE_LANG_PATTERN`), said in the hello; the host's goes in the room's listing (#1598). */
+  readonly lang?: string;
   /** Read at each (re)connect, so a token the room gave since the last hello is presented next time. */
   readonly seatTokens?: () => readonly string[];
   /** This player's key for the room (`live/seat-key.ts`), or null: lets their other devices take the seat over (#886). */
   readonly seatKey?: () => string | null;
+  /** This device's key for the room (`live/device-key.ts`), or null: lets the host keep a removed guest out with no sync identity (#1598). */
+  readonly deviceKey?: () => string | null;
   /** The claim code this device is about to use, or null: lets it into a full room (#886). */
   readonly seatCode?: () => string | null;
   /**
@@ -305,6 +311,7 @@ export class RoomSocket {
     this.#stopPing();
     socket.onopen = () => {
       const seatKey = this.#options.seatKey?.() ?? null;
+      const deviceKey = this.#options.deviceKey?.() ?? null;
       const seatCode = this.#options.seatCode?.() ?? null;
       const roomTicket = this.#options.roomTicket?.() ?? null;
       const hello: ClientMessage = {
@@ -315,9 +322,11 @@ export class RoomSocket {
         ...(this.#options.name !== undefined ? { name: this.#options.name } : {}),
         ...(this.#options.build ? { build: this.#options.build } : {}),
         ...(this.#options.device ? { device: this.#options.device } : {}),
+        ...(this.#options.lang && LIVE_LANG_PATTERN.test(this.#options.lang) ? { lang: this.#options.lang } : {}),
         ...tokensOf(this.#options.seatTokens),
         ...tableTokensOf(this.#options.tableTokens),
         ...(seatKey ? { seatKey } : {}),
+        ...(deviceKey ? { deviceKey } : {}),
         ...(seatCode ? { seatCode } : {}),
         ...(roomTicket ? { roomTicket } : {}),
         ...(this.#options.follow ? { follow: this.#options.follow } : {}),

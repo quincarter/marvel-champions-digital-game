@@ -5,7 +5,8 @@ import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { type OnlineEventDetail } from "../shared/online-events.types.js";
 import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineLiveStyles } from "./mc-online-live.styles.js";
-import type { OnlineLiveModel } from "./mc-online-live.types.js";
+import type { McSearchDetail } from "@mc/ui";
+import type { OnlineLiveFiltersModel, OnlineLiveModel, OnlineLiveRowModel } from "./mc-online-live.types.js";
 
 /**
  * # Online live list
@@ -29,14 +30,85 @@ import type { OnlineLiveModel } from "./mc-online-live.types.js";
 export class McOnlineLive extends LitElement {
   static override styles = [ThemeStyles, McOnlineLiveStyles];
 
-  static override properties: PropertyDeclarations = { model: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+  };
 
   declare model: OnlineLiveModel | null;
 
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE, {
+      also: {
+        "mc-search": (event) => ({ type: "live-query", text: (event as CustomEvent<McSearchDetail>).detail.value }),
+      },
+    });
+  }
+
+  /** The search field, filter chips and groups (#1598). */
+  #filters(f: OnlineLiveFiltersModel) {
+    return html`<mc-search-bar
+        class="search"
+        value=${f.query}
+        placeholder=${f.placeholder}
+        search-stop="live-search"
+        wrap
+      >
+        <mc-chip
+          class="control"
+          .stop=${"live-filters"}
+          .label=${f.toggle.label}
+          .action=${f.toggle.action}
+          ?selected=${f.toggle.open}
+        ></mc-chip>
+        ${
+          f.clear
+            ? html`<mc-chip
+                class="control"
+                .stop=${"live-clear"}
+                .label=${f.clear.label}
+                .action=${f.clear.action}
+              ></mc-chip>`
+            : nothing
+        }
+      </mc-search-bar>
+      ${
+        f.toggle.open
+          ? html`<div class="groups">
+              ${f.groups.map(
+                (g) =>
+                  html`<div class="group" data-group=${g.id}>
+                    ${g.label ? html`<span class="group-label">${g.label}</span>` : nothing}
+                    <div class="group-chips">
+                      ${g.chips.map(
+                        (chip) =>
+                          html`<mc-chip
+                            class="control"
+                            .stop=${chip.key}
+                            .label=${chip.label}
+                            .action=${chip.action}
+                            ?selected=${chip.selected}
+                          ></mc-chip>`,
+                      )}
+                    </div>
+                  </div>`,
+              )}
+            </div>`
+          : nothing
+      }
+      ${f.note ? html`<div class="note">${f.note}</div>` : nothing}`;
+  }
+
+  /** A row's menu items, under the row while its "more" chip has them open. */
+  #menuItems(row: OnlineLiveRowModel) {
+    if (!row.menu || row.open !== true) return nothing;
+    return html`<div class="menu">
+      ${row.menu.map(
+        (item) =>
+          html`<mc-chip class="control" .stop=${item.key} .label=${item.label} .action=${item.action}></mc-chip>`,
+      )}
+    </div>`;
   }
 
   override render() {
@@ -56,6 +128,7 @@ export class McOnlineLive extends LitElement {
             ></mc-chip>`
           : nothing
       }
+      ${m.filters ? this.#filters(m.filters) : nothing}
       ${
         m.look
           ? html`<mc-empty-state .message=${m.look.body}></mc-empty-state>
@@ -67,50 +140,77 @@ export class McOnlineLive extends LitElement {
                 ?disabled=${m.look.disabled}
               ></mc-chip>`
           : m.rows.length === 0
-            ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state>`
+            ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state> ${
+                  m.emptyAction
+                    ? html`<mc-chip
+                        class="both"
+                        .stop=${"live-empty-show"}
+                        .label=${m.emptyAction.label}
+                        .action=${m.emptyAction.action}
+                      ></mc-chip>`
+                    : nothing
+                }`
             : html`<div class="rows">
                 ${repeat(
                   m.rows,
                   (row) => row.key,
                   (row) =>
-                    html`<mc-list-row
-                      .model=${
-                        {
-                          leading: row.badge,
-                          title: row.title,
-                          detail: row.detail,
-                          open: true,
-                          active: false,
-                          ...(row.server
-                            ? {
-                                stamp: {
-                                  label: row.server.label,
-                                  tone: row.server.id === "official" ? "ink" : "parchment",
-                                },
-                              }
-                            : // A room with a password wears the lock where the server badge would be (#1454).
-                              row.lock
-                              ? { stamp: { label: row.lock, tone: "parchment" } }
-                              : {}),
-                        } satisfies McListRowModel
-                      }
-                    >
-                      <mc-chip
-                        slot="trailing"
-                        .stop=${row.key}
-                        .label=${row.actionLabel}
-                        .action=${
-                          (row.url === undefined
-                            ? {
-                                type: "live",
-                                target: row.target,
-                                ...(row.server ? { server: row.server.id } : {}),
-                              }
-                            : { type: "lan", target: row.target, url: row.url }) satisfies OnlineEventDetail
+                    html`<div class="entry" ?data-hidden=${row.hidden === true}>
+                      <mc-list-row
+                        .model=${
+                          {
+                            leading: row.badge,
+                            title: row.title,
+                            detail: row.detail,
+                            open: true,
+                            active: false,
+                            ...(row.server
+                              ? {
+                                  stamp: {
+                                    label: row.server.label,
+                                    tone: row.server.id === "official" ? "ink" : "parchment",
+                                  },
+                                }
+                              : // A room with a password wears the lock where the server badge would be (#1454).
+                                row.lock
+                                ? { stamp: { label: row.lock, tone: "parchment" } }
+                                : {}),
+                          } satisfies McListRowModel
                         }
-                        ?disabled=${row.disabled}
-                      ></mc-chip>
-                    </mc-list-row>`,
+                      >
+                        <mc-chip
+                          slot="trailing"
+                          .stop=${row.key}
+                          .label=${row.actionLabel}
+                          .action=${
+                            (row.url === undefined
+                              ? {
+                                  type: "live",
+                                  target: row.target,
+                                  ...(row.server ? { server: row.server.id } : {}),
+                                }
+                              : { type: "lan", target: row.target, url: row.url }) satisfies OnlineEventDetail
+                          }
+                          ?disabled=${row.disabled}
+                        ></mc-chip>
+                        ${
+                          row.menu
+                            ? html`<mc-chip
+                                slot="trailing"
+                                class="more"
+                                .stop=${`${row.key}:menu`}
+                                .label=${"⋯"}
+                                aria-label=${m.moreLabel ?? "More"}
+                                aria-haspopup="menu"
+                                aria-expanded=${row.open === true ? "true" : "false"}
+                                .action=${{ type: "live-menu-toggle", row: row.key } satisfies OnlineEventDetail}
+                                ?selected=${row.open === true}
+                              ></mc-chip>`
+                            : nothing
+                        }
+                      </mc-list-row>
+                      ${this.#menuItems(row)}
+                    </div>`,
                 )}
               </div>`
       }`;

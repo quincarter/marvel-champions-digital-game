@@ -275,9 +275,119 @@ exactly as watching did):
   host stamp), written only when the host sets or changes the lobby, a seat's holder changes (assigned, released, taken back, or
   restored by token) or the host's build is first stamped or changes. Pending seat requests are memory only (a woken room
   starts with none; the client asks again), and a participant's lobby messages are rate limited (burst 10, then 2 a second),
-  so no loop of requests writes a row. Nothing is written per chat line, join or leave. A socket with 50 soft refusals in
+  so no loop of requests writes a row. A listed room also keeps a `listing` row (who listed it and at which host
+  generation, so a hand-over or succession drops the old host's listing) and a `listPasses` row (the listing passes the room
+  accepted, until they run out); both are written in the same put as the `lobby` row, never in `meta`. Nothing is written per chat line, join or leave. A socket with 50 soft refusals in
   10 seconds is closed. The cost notes are in `packages/sync-worker/wrangler.jsonc`.
 - The room's limits and kill switch are the ones #878 set up.
+
+### Live now: the public room list (issue #1598)
+
+A host can list a room (`settings.listed`); the directory behind `GET /rooms/live` holds one entry per listed room
+(`LiveRoomEntry`, `room-protocol.ts`). Besides the code, host, scenario, seats and `started`, an entry carries:
+
+- `kind`: the room's mode when it is not Standard (Epic, Competitive).
+- `campaign`: `true` when the room plays a campaign run.
+- `difficulty`: the difficulty of the host's table plan, once it has one.
+- `lang`: the host's game language, from `hello.lang` (a lowercase two or three letter code; the field is optional and
+  kept with the participant, never in the roster).
+- `scenarioId`: the id of the scenario in the host's table plan (`scenario` is only a name for display). Quick match
+  finds rooms by it.
+- `build`: the build the room seats; a player on another build can only watch.
+- `askToSit`: `true` when the host approves each seat (`settings.askToSit`). It is republished when the host changes the
+  setting. Quick match cannot seat a player there and skips it; Live now ignores it.
+- `hostId`: who listed the room, on a server with `list-pass`. It is the account's id for listing, the same for every
+  room that account lists. Players hide a host by it. Rooms on other servers carry none.
+
+The official server asks for an account to list a room. It says so with the `list-pass` capability in `welcome`. The
+client then gets a pass from `POST /sync/<space>/list-pass` and sends it as `listPass` in the `lobby-set` that turns
+`listed` on. The route answers only for an account; a recovery code is not enough. It makes a pass for the fixed
+`LISTING_SERVER_ID`, which the generic `POST /sync/<space>/server-pass` refuses, so a self-hosted server that claims that
+id gets no listing pass from a player. A pass works once per room and only for a moment. A `lobby-set` that turns `listed`
+on without a good pass, or with one the room has used, is refused `list-needs-account` and nothing changes. The pass is
+only checked when `listed` goes from off to on, and the client drops `listPass` from any other change.
+
+A host change (a hand-over or a succession) unlists the room, as does turning `listed` off. The new host lists it again
+with their own pass. LAN and self-hosted rooms do not ask for a pass: they have no `list-pass` capability and list
+without an account, with no `hostId`.
+
+### Quick match: the directory finds the seat (issue #1599)
+
+`GET /rooms/live/match` answers which listed rooms a player could sit in, best first, so the client can join one without
+the player reading the list. It is judged by the directory over every entry it holds (up to `LIVE_DIRECTORY_MAX`), not
+only the newest `LIVE_LIST_MAX` that Live now shows.
+
+- Query: `scenario` (a scenario id), `difficulty` (`standard`, `expert`, `extreme`), `kind` (`standard`, `campaign`,
+  `epic`, `competitive`) and `lang` (a two or three letter code); each is `any` when left out or given as `any`. The
+  asker's build is required: `appVersion`, `contentVersion` and, when it has one, `rules`. An unknown, repeated or
+  malformed parameter, or a missing build, is a 400 `bad-request`.
+- Optional `skip` (room codes) and `skipHost` (host ids): each a comma-separated list of at most `LIVE_MATCH_SKIP_MAX`
+  (50) items, each a room code or a `hostId` in its usual shape; more than 50 or a bad item is a 400. These carry the
+  rooms and hosts the player hid, so they never use up the answer's 8 places. A listed room that matches a skipped code or
+  a skipped `hostId` does not fit. (`LiveMatchAsk.skipCodes` / `skipHosts`; `liveMatchQuery` writes them.)
+- A room fits when it is listed, has not started, has a free seat, has no password, does not have the host approve seats
+  (`askToSit`), is not skipped, seats the asker's build
+  (`sameRoomBuild`; an entry that names no build cannot be judged and does not fit), and matches each ask that is not
+  `any`. A room that has not said its scenario, difficulty or language yet fits only an `any` for it. A campaign room
+  fits only `kind=campaign`: `any` leaves campaign rooms out.
+- Answer: `{ rooms: LiveRoomEntry[] }`, at most `LIVE_MATCH_MAX` (8), fullest first (fewest free seats, so games fill and
+  start sooner), then the most recently published, then by code. The fit rule and the order are `matchLiveRooms` in
+  `room-directory-protocol.ts`, shared by the directory, the client and the tests.
+- The directory only knows the hidden rooms and hosts the ask names (`skip`, `skipHost`); the client still drops any it
+  missed from the answer and tries the rest in order; a room can fill between the answer and the join, so it tries the next one. When nothing
+  fits it offers to host a listed room with the same settings.
+- The answer is never cached (a room that just filled must not be offered), each address may ask
+  `ROOM_MATCHES_PER_IP_PER_HOUR` (120) times an hour (429 `rate-limited` with `Retry-After`; counted in memory, no row),
+  and a bad query is refused before an ask is counted. A server that lists nothing (`LIVE_LIST` off) or has no
+  directory answers `{ rooms: [] }`, as `GET /rooms/live` does. The self-hosted room server answers the same route over
+  its own directory, behind its password like every other call.
+
+### Removing someone (issue #1598)
+
+Rooms are found by strangers in Live now, so the host can put a participant out. The capability is `remove` (every lobby room
+lists it in `welcome`; a client shows the controls only for a room that does).
+
+- `participant-remove { participant, block }`: the room's host only (the organizer in an Epic room; a table host cannot). Refused
+  `not-allowed` from anyone else and for oneself or the host, `no-such-participant` for an unknown id, `rate-limited` with the
+  other lobby messages, `not-saved` (nothing changed) when the write fails.
+- `participants-unblock`: the host only; the room forgets everyone it kept out.
+- `blocked { count }` (server to the host only, never who): sent after the host's `welcome`, after each removal that kept someone,
+  and on unblock. The client shows "Let removed players back in (n)" from it.
+- The removed participant gets `closed { reason: "removed" }` (the reason an admin's removal already uses) and the socket is
+  closed. They leave the roster; the seats they held open and their seat token, seat key and claim code stop opening them; a table
+  they hosted loses its host. One lobby turn and one put store the lobby row and the `blocked` row together.
+- **After the game has started** a seated player may be removed too: the seat becomes vacant, as when its player leaves, and the
+  host takes it over (`take-over`) or gives it to someone (`seat-assign`). With `handover` off the seat is freed too (it is not
+  kept for them, as a seat they gave up themselves would be), so the host may seat somebody else. The game itself is untouched.
+- **`block: true`** also keeps them out: the room stores the last 50 (the oldest dropped) in its own `blocked` storage row, and
+  refuses a later `hello` that matches any of: the SHA-256 of the `seatKey` (never stored raw), the SHA-256 of the `deviceKey`
+  (below), a hash of the server pass's `player` (self-hosted servers that ask for a pass), or a hash of the address as `clientKey`
+  counts it. The refusal is the same `closed { reason: "removed" }` and a closed socket, before the password door, a seat token, key
+  or claim code is looked at. Only the room's own token is never refused (and the host's own address and device key are never stored). A table's host token is
+  spared an address-only match, never a key match (seat key, device key or pass). A table host's own keys are not recorded on the
+  table, so removing someone with block does not clear the host of a seatless table whose connection had dropped: that table keeps
+  its old host until host migration's vacancy grace or the organizer reassigns it. The same person's other connections (same seat key, device key or pass) are removed with them. A
+  block by address also keeps out new joiners behind the same address, but spares people already seated: an address-only
+  match (no seat key, device key or pass of theirs) does not turn away a `hello` whose seat token or seat key opens a seat that
+  person holds now, so a player at the same network keeps their game. Two people kept out behind one address stay two entries (one is not folded into the other by the address); the same person
+  is one entry only by a key of theirs. The address and pass hashes carry a per-room random salt
+  (the `blockSalt` row, made with the room's first block and kept when the list is cleared), so a stored hash means nothing
+  outside this room.
+- **`hello.deviceKey`** (optional, `DEVICE_KEY_PATTERN`: 22 base64url characters): every client sends one, sync identity or not,
+  because a guest with no sync identity sends no `seatKey`, holds no pass, and on a LAN, in a household or in a test shares the
+  host's address, so nothing else could keep them out. The device holds one random 32-byte secret (`platform/device-room-secret.ts`,
+  `mc-device-room-secret`, a device-local key that device sync and a save from another platform never carry); the key for a room is
+  `base64url(HMAC-SHA256(secret, "room:" + roomId))` cut to 22 characters (`live/device-key.ts`, derived in the live-room worker, the
+  secret read on main and sent in `init`), so a room cannot tell that two keys are one device and a key opens nothing. It goes to
+  every server, the official one and a self-hosted or LAN one, since it says nothing about the player. The room keeps only its
+  SHA-256 (in the participant's attachment as `deviceIdent`, never in a roster or welcome, and in a `blocked` entry). It is never
+  required: an absent one is never refused, a malformed one refuses the hello as a malformed `seatKey` does, and an older server
+  ignores the field (the parser checks the fields it knows and rejects none it does not). Limits: the same browser profile is one
+  device (two tabs are one), and clearing site data makes a new one, so a block is a courtesy, not a ban.
+- The address comes from the Worker (`X-Client-Address`, written from `CF-Connecting-IP`, a client's own is dropped) and is kept as an
+  `ip:` tag on the accepted socket so it outlives hibernation; the self-hosted room server's socket tells it, and the pass's
+  player, itself. A watcher with no device key, seat key, pass or known address cannot be kept out (a current client always sends a
+  device key).
 
 ### A server with a password (issue #1457)
 

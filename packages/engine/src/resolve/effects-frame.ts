@@ -249,6 +249,7 @@ import {
 } from "./frames.js";
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
+import { listensForEncounterWouldDiscard, stepEncounterTopDiscard } from "./encounter-would-discard.js";
 import { hasKeyword, keywordTotal, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
 import { fewestBoostIcons } from "../boost-pick.js";
 import { cardEffectBonus } from "../modifiers.js";
@@ -548,6 +549,16 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
     return;
   }
 
+  // #1552: a discard from the top of an encounter deck, card by card, when an ability listens for a card about to be
+  // discarded from it; the frame keeps its cursor here while a card waits in its window.
+  if (
+    (effect.kind === "discardEncounterCards" || effect.kind === "discardEncounterUntil") &&
+    listensForEncounterWouldDiscard(ctx.deps)
+  ) {
+    const done = stepEncounterTopDiscard(ctx, frame, effect, context);
+    if (done) applyEffect(ctx, effect, context, done);
+    return;
+  }
   if (effect.kind === "chooseTarget") {
     if (frame.answer === null) return requestTargetChoice(ctx, frame, effect, context);
     const chosen = frame.answer.filter((id) => id !== "none").map((id) => asInstanceId(id));

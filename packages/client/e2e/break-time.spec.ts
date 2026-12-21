@@ -223,8 +223,27 @@ test("Break Time's Inspect shows 3 per player × 2 players as 6", async ({ page 
     { minWaitMs: 3000 },
   );
   await settle(page, { quietMs: 400, maxMs: 2000 });
-  const texts = (await visibleTexts(page)).filter((t) => t.scene === "InspectOverlay").map((t) => t.text.trim());
-  const lower = texts.map((t) => t.toLowerCase().replace(/\s+/g, " "));
+  const inspectTexts = async (): Promise<string[]> =>
+    (await visibleTexts(page))
+      .filter((t) => t.scene === "InspectOverlay")
+      .map((t) => t.text.trim().toLowerCase().replace(/\s+/g, " "));
+  // On a phone the sheet's one scrolling body puts the card picture first, and the cost row sits under the Play bar
+  // since the hand's "card 1 of 6" header (#1498): the player scrolls the body down to it, so the test does too.
+  if (phone) {
+    const size = page.viewportSize()!;
+    await waitFor(
+      async () => {
+        if ((await inspectTexts()).some((t) => t.includes("3 per player"))) return true;
+        await page.mouse.move(size.width / 2, size.height / 2);
+        await page.mouse.wheel(0, 200);
+        await settle(page, { quietMs: 200, maxMs: 1000 });
+        return null;
+      },
+      "the cost row scrolled into view",
+      15_000,
+    );
+  }
+  const lower = await inspectTexts();
   expect(lower, "the badge leads with the scaled price").toContain("6");
   expect(
     lower.some((t) => t.includes("3 per player")),

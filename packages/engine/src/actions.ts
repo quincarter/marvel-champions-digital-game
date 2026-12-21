@@ -6199,6 +6199,8 @@ function eventActionFault(
   if (restricted) return { ...restricted, note: "its play restriction is not met" };
   if (fault === "moveSource")
     return { code: "no_valid_target", message: TARGET_FAULT_MESSAGE.moveSource, note: "it has no threat to move" };
+  if (fault === "counterSource")
+    return { code: "no_valid_target", message: TARGET_FAULT_MESSAGE.counterSource, note: "it has no counters to move" };
   if (fault !== null)
     return { code: "no_valid_target", message: "this event has no valid target", note: "it has no valid target" };
   return null;

@@ -13,6 +13,7 @@
  * docs/phase4-screen-gaps.md's S5.2 note that a preview panel is "mostly `logLine` in the future tense".
  */
 
+import { t } from "../i18n/translate.js";
 import {
   cardOf,
   getInstance,
@@ -142,7 +143,7 @@ export function targetingPanelOf(
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
   return {
-    title: "Choose a target",
+    title: t("choice.title.chooseTarget"),
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
     excluded: groupBlockedByMessage(

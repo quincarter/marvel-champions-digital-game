@@ -9,7 +9,7 @@ import {
   waitForScene,
 } from "./wave6-helpers-a.js";
 import { dealToFirstTurn, declineMulligans, quietGuide } from "./wave6-helpers-b.js";
-import { ROOM_PORT, test, type RoomServer } from "./live-room-helpers.js";
+import { test, type RoomServer } from "./live-room-helpers.js";
 
 /**
  * Watching a live game from its link (issue #876): `#watch=<roomId>` joins the room, rebuilds the game from the log the
@@ -214,12 +214,12 @@ test("a room that is gone says the link is not open any more", async ({ page, ro
 });
 
 test.describe("a room of one", () => {
-  // The fixture's server holds the dev sync port for every test, so this one asks it for a room of one.
+  // The fixture's server is this test's own, so it is asked for a room of one.
   test.use({ roomOptions: { maxParticipants: 1 } });
 
   test("a full room says so", async ({ page, room }) => {
     test.setTimeout(120_000);
-    const created = await fetch(`http://localhost:${ROOM_PORT}/room`, { method: "POST", body: "{}" });
+    const created = await fetch(`${room.url}/room`, { method: "POST", body: "{}" });
     const { roomId } = (await created.json()) as { roomId: string };
     await room.joinWatcher(roomId);
     await openWatch(page, roomId);
@@ -326,7 +326,7 @@ test("a viewer's watch link says their online name (#1021)", async ({ page, room
   await page.addInitScript(() =>
     localStorage.setItem("mc-settings", JSON.stringify({ version: 1, onlineName: "Gareth" })),
   );
-  const created = await fetch(`http://localhost:${ROOM_PORT}/room`, { method: "POST", body: "{}" });
+  const created = await fetch(`${room.url}/room`, { method: "POST", body: "{}" });
   const { roomId } = (await created.json()) as { roomId: string };
   await openWatch(page, roomId);
   const hello = await waitFor(async () => watchLinkHello(room) ?? null, "the watcher's hello", 60000);

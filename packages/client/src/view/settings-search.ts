@@ -139,6 +139,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "deck-boost-average": ["boost", "odds", "average"],
   "guide-level": ["tutorial", "hints", "help", "beginner", "coach"],
   "play-area-order": ["sort", "arrange", "layout"],
+  "hand-order": ["sort", "arrange", "layout", "hand"],
 };
 
 /** A Settings row, as the scene knows it (its title and detail depend on what it can draw on this device). */

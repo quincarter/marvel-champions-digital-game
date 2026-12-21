@@ -5,6 +5,7 @@
  * candidates are the engine's `LegalAction.targets` and the faces are read from them (`view/play-aim.ts`); this file
  * only lays them out (`view/searched-pick-layout.ts`) and wires the taps.
  */
+import { t } from "../../i18n/translate.js";
 import { drawArt } from "../../art/card-art.js";
 import { accent, border, ink, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
@@ -46,7 +47,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
   ctx.frame.buttons.push(
     new McButton(scene, {
       kind: "quiet",
-      label: "Cancel",
+      label: t("common.cancel"),
       type: typeRole.label,
       rect: layout.cancel,
       onClick: () => controller.cancel(),
@@ -56,11 +57,11 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "primary",
-        label: "Confirm",
+        label: t("choice.confirm"),
         type: typeRole.label,
         rect: layout.confirm,
         enabled: !!pick.chosen,
-        reason: "Choose an ally first",
+        reason: t("board.bar.chooseAllyFirst"),
         onClick: () => void controller.confirmSearched(),
       }),
     );
@@ -73,7 +74,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "secondary",
-        label: "Previous",
+        label: t("board.bar.previous"),
         type: typeRole.label,
         rect: pager.previous,
         enabled: pager.page > 0,
@@ -81,7 +82,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       }),
       new McButton(scene, {
         kind: "secondary",
-        label: "Next",
+        label: t("board.bar.next"),
         type: typeRole.label,
         rect: pager.next,
         enabled: pager.page < pager.pages - 1,
@@ -92,7 +93,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
       .text(
         pager.label.x + pager.label.width / 2,
         pager.label.y + pager.label.height / 2,
-        `Page ${pager.page + 1} of ${pager.pages}`,
+        t("board.bar.page", { page: pager.page + 1, pages: pager.pages }),
         textStyle(typeRole.label, surface.ink.hex),
       )
       .setOrigin(0.5);
@@ -163,7 +164,7 @@ export function drawSearchedPickSheet(ctx: BoardDrawContext, viewport: Rect, pic
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "secondary",
-        label: "Inspect",
+        label: t("board.bar.inspect"),
         type: typeRole.label,
         rect: inspect,
         onClick: openInspect,

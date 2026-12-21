@@ -11,6 +11,7 @@ import type { CardId } from "@mc/content";
 import type { PlayerId } from "@mc/engine";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { POOL_DEPS } from "../content/pool.js";
+import { t } from "../i18n/translate.js";
 import { appSession } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
 import { ink, surface, typeRole } from "../tokens.js";
@@ -150,7 +151,7 @@ export class DeckLeftOverlay extends Phaser.Scene {
   /** A teammate's deck, while the table is peeking at their seat, is not "Your deck". */
   #tabLabel(tab: DeckLeftTab): string {
     const peeking = tab === "hero" && appSession().store.state.perspectiveId !== this.#data.perspectiveId;
-    return peeking ? "Teammate's deck" : DECK_LEFT_TAB_LABELS[tab];
+    return t(peeking ? "board.deckLeft.teammate" : DECK_LEFT_TAB_LABELS[tab]);
   }
 
   #show(tab: DeckLeftTab): void {

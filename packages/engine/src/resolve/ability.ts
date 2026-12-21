@@ -10,7 +10,8 @@ import { statusActive } from "../keywords.js";
 import { cardOf, mustPlayer, playerCardOwnerOf } from "../query.js";
 import { abilityIgnored, categoriesOf } from "../select.js";
 import type { GameState } from "../state.js";
-import { eventSubjects, slotsCarriedByResolved, type TriggerEvent } from "../trigger-events.js";
+import type { EngineDeps } from "../abilities.js";
+import { eventSubjects, triggerEventPlayerOf, slotsCarriedByResolved, type TriggerEvent } from "../trigger-events.js";
 import { declareWildTypes } from "./declare-wilds.js";
 import { declareLabeledDefense, declaresDefender, recordDefenseLabel } from "./enemy-activation.js";
 import { announce, type Frame, pushEffects, pushEvent } from "./frames.js";
@@ -64,7 +65,7 @@ export function limitKeyOf(
   if (definition.limit?.per === "player") return `${base}#player:${playerId ?? "none"}`;
   // "Once per phase per player" on a forced ability nobody controls (docs/phase7-wave10.md §3.14): the event's player.
   if (definition.limit?.per === "eventPlayer") {
-    const [eventPlayer] = event ? eventSubjects(event).players : [];
+    const eventPlayer = event ? triggerEventPlayerOf(event) : null;
     return `${base}#eventPlayer:${eventPlayer ?? "none"}`;
   }
   if (definition.limit?.per !== "aspectOfEventCard") return base;
@@ -136,7 +137,7 @@ function askWouldAct(ctx: Ctx, frame: Frame<"ability">): boolean {
   if ((frame.vars[COST_NOT_PAID_VAR] ?? 0) > 0) return false;
   if (limitReached(ctx.state, frame.instanceId, frame.abilityId, definition, frame.event, playerId)) return false;
   const identity = mustPlayer(ctx.state, playerId).identity.instanceId;
-  if (statusesCancelling(ctx, identity, definition.label ?? []).length > 0) return false;
+  if (statusesCancelling(ctx.state, ctx.deps, identity, definition.label ?? []).length > 0) return false;
   const events = acts
     .map((act): TriggerEvent => ({
       kind: "characterWouldAct",
@@ -305,11 +306,8 @@ export function labelCancels(
   labels: readonly string[],
   sourceId: InstanceId | null = null,
 ): boolean {
-  const identity =
-    sourceId !== null && categoriesOf(ctx.state, sourceId).includes("ally")
-      ? sourceId
-      : mustPlayer(ctx.state, playerId).identity.instanceId;
-  const cancelling = statusesCancelling(ctx, identity, labels);
+  const identity = labelCharacterOf(ctx.state, playerId, sourceId);
+  const cancelling = statusesCancelling(ctx.state, ctx.deps, identity, labels);
   announceStatusDiscarded(
     ctx,
     cancelling.flatMap((status) =>
@@ -319,12 +317,40 @@ export function labelCancels(
   return cancelling.length > 0;
 }
 
+/** Whose status cards a labelled ability's use reads: an ally's own card's ally, else the player's identity (`labelCancels`). */
+function labelCharacterOf(state: GameState, playerId: PlayerId, sourceId: InstanceId | null): InstanceId {
+  return sourceId !== null && categoriesOf(state, sourceId).includes("ally")
+    ? sourceId
+    : mustPlayer(state, playerId).identity.instanceId;
+}
+
 /** The status cards on `identity` that cancel an ability with these labels (`labelCancels`). */
-function statusesCancelling(ctx: Ctx, identity: InstanceId, labels: readonly string[]): ("stunned" | "confused")[] {
+function statusesCancelling(
+  state: GameState,
+  deps: EngineDeps,
+  identity: InstanceId,
+  labels: readonly string[],
+): ("stunned" | "confused")[] {
   const cancelling: ("stunned" | "confused")[] = [];
-  if (labels.includes("attack") && statusActive(ctx.state, identity, "stunned", ctx.deps)) cancelling.push("stunned");
-  if (labels.includes("thwart") && statusActive(ctx.state, identity, "confused", ctx.deps)) cancelling.push("confused");
+  if (labels.includes("attack") && statusActive(state, identity, "stunned", deps)) cancelling.push("stunned");
+  if (labels.includes("thwart") && statusActive(state, identity, "confused", deps)) cancelling.push("confused");
   return cancelling;
+}
+
+/**
+ * Read-only `labelCancels`: the character whose status cards a use of an ability with `labels` by `playerId`, from
+ * the card `sourceId`, would read, and which of its status cards would cancel that use whole (and be removed). For a
+ * client warning before the use is paid for (#1589); the engine's own check is `labelCancels`.
+ */
+export function labelStatusesCancelling(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  labels: readonly string[],
+  sourceId: InstanceId | null = null,
+): { readonly characterId: InstanceId; readonly statuses: readonly ("stunned" | "confused")[] } {
+  const characterId = labelCharacterOf(state, playerId, sourceId);
+  return { characterId, statuses: statusesCancelling(state, deps, characterId, labels) };
 }
 
 export function recordAbilityUse(

@@ -5,6 +5,7 @@
  */
 import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
+import { accountsOffered } from "../sync/account/accounts-offered.js";
 import { aspectName } from "./aspect-stamp.js";
 import { deckNameIn, localHeroName } from "./deck-names.js";
 import { en } from "../i18n/en.js";
@@ -153,11 +154,19 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "campaign-changed": "room.refusal.generic",
   // Only ever answers a claim on a seat (#886), which `view/seat-move-model.ts` words.
   "bad-code": "seatMove.problem.code",
+  // Listing a room in Live now needs an account (#1598).
+  "list-needs-account": "room.listed.needsAccount",
 };
 
 /** What to say about the room's last refusal, in plain language. */
-export function refusalWords(refusal: RoomRefusal | null, state: RoomState): Words | null {
+export function refusalWords(
+  refusal: RoomRefusal | null,
+  state: RoomState,
+  accounts: boolean = accountsOffered(),
+): Words | null {
   if (!refusal) return null;
+  // A build without accounts has no Account page to send the host to.
+  if (refusal.reason === "list-needs-account" && !accounts) return { key: "room.listed.needsAccountNoPage" };
   const seat = refusal.seat ? state.seats.find((s) => s.id === refusal.seat) : undefined;
   if (
     refusal.reason === "not-allowed" &&
@@ -175,7 +184,7 @@ export function refusalWords(refusal: RoomRefusal | null, state: RoomState): Wor
     return typeof mine === "string" ? { key: mine } : mine;
   }
   return {
-    key: REFUSAL_KEYS[refusal.reason],
+    key: REFUSAL_KEYS[refusal.reason] ?? "room.refusal.generic",
     params: { seat: seat ? seatNameOf(seat, state.seats.indexOf(seat)) : "" },
   };
 }
@@ -209,6 +218,8 @@ export interface ParticipantRow {
   /** Said in words beside the name, never by the name alone. */
   readonly role: RoleKind;
   readonly roleKey: MessageKey;
+  /** Epic rooms: this host is the room's organizer. */
+  readonly organizer: boolean;
   /** The labels of the seats they hold. */
   readonly seats: readonly string[];
   readonly differentVersion: boolean;
@@ -228,6 +239,7 @@ export function participantRows(state: RoomState): readonly ParticipantRow[] {
       name: p.name,
       me: p.me,
       role,
+      organizer: p.organizer === true,
       roleKey: role === "host" ? "room.role.host" : role === "player" ? "room.role.player" : "room.role.watcher",
       seats: p.seats.map((id) => {
         const index = state.seats.findIndex((s) => s.id === id);

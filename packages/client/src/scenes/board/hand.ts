@@ -4,7 +4,7 @@
  */
 
 import { countChipText } from "../../view/gift-count.js";
-import { noTargetTag, unpayableTag } from "../../view/hand-reason.js";
+import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -16,7 +16,8 @@ import { appSession } from "../../session.js";
 import { accent, hit, ink, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
 import { glyphsFitLayout, zonesHintFits } from "../../view/glyph-placement.js";
-import { McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { McButton, McSelectionRing, fitText, fitWrapped, label } from "../../ui/widgets.js";
+import { sortChipAt } from "../../view/play-area-header.js";
 import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
@@ -78,6 +79,8 @@ const HAND_CAPTION_HEIGHT = 20;
  */
 /** A mode bar: 44px controls with 4px above and below (`hit.target` is the floor for anything tapped). */
 const BAR_HEIGHT = BAR_ROW;
+/** Below this much height under a bar there is no room for a card or a pile: the hand row is left out (#1608). */
+const MIN_HAND_ROW = 40;
 
 export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { scene, hand, tabbed } = ctx;
@@ -101,6 +104,7 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   const destinationChoice = ctx.controller.destinationChoice();
   const thwartStatChoice = ctx.controller.thwartStatChoice();
   let top = rect.y + HAND_CAPTION_HEIGHT;
+  let sortButton: { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null = null;
   if (thwartStatChoice) {
     drawThwartStatBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height: BAR_HEIGHT }, thwartStatChoice);
     top = rect.y + BAR_HEIGHT + 4;
@@ -139,7 +143,8 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     top = rect.y + height + 4;
   } else if (costChoice) {
     // Taller when its counts stack under the question or wrap onto more rows (a narrow phone, many counters).
-    const height = costChoiceBarHeight(rect.width, costChoice);
+    // The bar keeps a hand row's room under it where more columns can (a 768-tall screen); a portrait phone gives it up.
+    const height = costChoiceBarHeight(scene, rect.width, rect.height - MIN_HAND_ROW - 12, rect.height, costChoice);
     drawCostChoiceBar(ctx, { x: rect.x, y: rect.y, width: rect.width, height }, costChoice);
     top = rect.y + height + 4;
   } else if (payment) {
@@ -158,19 +163,26 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       // The hand size beside it, so a hand already at a small hand size (Iron Man's 1) reads as full (#150).
       model.handHidden
         ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
-        : `hand ${model.handLimit} · size ${model.myHandSize}`,
+        : t("board.hand.caption", { limit: model.handLimit, size: model.myHandSize }),
       typeRole.label,
       surface.paper.hex,
       ink.label,
     );
+    // The Sort button at the caption row's right end (#1584), with two cards or more to sort.
+    const sortRight = rect.x + rect.width - 10;
+    sortButton = model.handHidden
+      ? null
+      : drawHandSort(ctx, rect, top, sortRight, caption.x + caption.width, model.handLimit);
+    const sortChip = sortButton?.rect ?? null;
+    const right = sortChip ? sortChip.x - 8 : sortRight;
     // A Forced Action still owed: End turn waits for it, and the caption row says which card (words, in caution yellow).
     const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
     // (The tabbed phone board puts the reason on the End turn button itself.)
-    let noteLeft: number | null = null;
+    let noteLeft: number | null = sortChip ? right : null;
     if (!tabbed && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
       // A long list steps down to fit the room left of the pile column, never over the hand's own tags.
       const note = scene.add
-        .text(rect.x + rect.width - 10, rect.y + 3, endTurn.reason, textStyle(typeRole.label, signal.caution.hex))
+        .text(right, rect.y + 3, endTurn.reason, textStyle(typeRole.label, signal.caution.hex))
         .setOrigin(1, 0)
         .setMaxLines(1);
       fitText(note, Math.min(rect.width * 0.6, 520), typeRole.label.size);
@@ -181,7 +193,10 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const zonesX = caption.x + caption.width + 12;
     if (glyphsFitLayout(tabbed) && zonesHintFits(zonesX, noteLeft, appSession().settings.glyphSize)) {
       // The word sits after the glyph's full width and stays put as the glyph closes: nothing shifts.
-      const word = label(scene, 0, 0, "Zones", typeRole.label, surface.paper.hex, ink.label).setOrigin(0, 0.5);
+      const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
+        0,
+        0.5,
+      );
       ctx.hints.inline(zonesX, rect.y + 4 + caption.height / 2, ["zonePrevious", "zoneNext"], 14, { word });
     }
   }
@@ -189,6 +204,15 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   const inner: Rect = { x: rect.x + 10, y: top, width: rect.width - 20, height: rect.y + rect.height - top - 8 };
   if (model.handHidden) {
     drawHiddenHand(ctx, inner, model, tabbed);
+    return;
+  }
+  // A bar that takes the whole hand area (the either/or choices in a grid on a small phone, #1608) leaves no room for a
+  // card: the row is left out rather than drawn squeezed under the bar, its piles over the bar's buttons. It is back
+  // as soon as the choice is made and the bar is one row again. The last draw's row is released, so a coasting flick or
+  // a wheel scroll does not move what this redraw destroyed. The payment and discard bars always keep the row: its
+  // cards are what they pay with.
+  if (costChoice && inner.height < MIN_HAND_ROW) {
+    hand.release();
     return;
   }
   const fan: false | "expanded" = tabbed ? "expanded" : false;
@@ -215,17 +239,26 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     bindDragSurface(scene, dragSurface, hand.drag);
   }
 
+  // A step of the order slides each card from where it was drawn to its new slot (#1584), in the row's own x before its
+  // scroll, as the play area's do (`view/play-area-shuffle.ts`); its rects follow the card as it is drawn.
+  const now = scene.time.now;
+  const places = new Map<string, number>();
+  model.hand.forEach((card, index) => {
+    const slot = slots[index];
+    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now));
+  });
   const drawCards = (scrollX: number): void => {
     model.hand.forEach((card, index) => {
       const slot = slots[index];
       if (!slot) return;
-      const drawn: Rect = { ...slot, x: slot.x - scrollX };
+      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX };
       ctx.frame.hitRects.set(card.instanceId, drawn);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), drawn);
     });
   };
   const drawnAt = hand.scrollX;
   drawCards(drawnAt);
+  ctx.handShuffle.drawn(places, now, drawnAt);
 
   const before = scene.children.list.length;
   // The tabbed hand's clipped strip (the mask below): a card takes presses only where it shows.
@@ -237,7 +270,14 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const slot = slots[index];
     // A card still flying in from the deck leaves its slot empty; its ghost fills it (`BoardMotion#isArriving`).
     if (slot && !ctx.motion.isArriving(card.instanceId))
-      drawHandCard(ctx, { ...slot, x: slot.x - drawnAt }, card, payment, discard, strip);
+      drawHandCard(
+        ctx,
+        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt },
+        card,
+        payment,
+        discard,
+        strip,
+      );
   });
   if (tabbed) {
     // Everything the cards just added (frames, scans, rings, tap zones), reparented into one clipped strip —
@@ -273,8 +313,49 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       hint(scrollX);
     });
   } else drawHandTagLayer(ctx);
+  // Over the cards' tags, which ride up into the caption row (the phone's fanned-out hand): the button stays readable,
+  // and its press area stops above the cards, so it never takes a card's tap.
+  if (sortButton) scene.children.bringToTop(sortButton.container);
 
   drawMyPiles(ctx, row, model);
+}
+
+/**
+ * The hand's Sort button (#1584) at the caption row's right end, ending at `right`: the order it shows
+ * (`Settings.handOrder`), and a tap steps to the next one. Only this device's table changes, never the game. Drawn with
+ * two cards or more and room beside the caption; returns where it sits and its container, or null.
+ */
+function drawHandSort(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  top: number,
+  right: number,
+  captionRight: number,
+  cards: number,
+): { readonly rect: Rect; readonly container: Phaser.GameObjects.Container } | null {
+  const { scene } = ctx;
+  const order = appSession().settings.handOrder;
+  const words = t("board.playArea.sort", {
+    order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
+  });
+  const measure = label(scene, 0, 0, words, typeRole.label, surface.paper.hex);
+  // Laid out as the play area's is (`view/play-area-header.ts`), never over the caption's own words ("Hand 6 · size 6").
+  const chip = sortChipAt({ right, y: rect.y + 2, cards, sortWords: measure.width, leftLimit: captionRight });
+  measure.destroy();
+  if (!chip) return null;
+  const button = new McButton(scene, {
+    kind: "secondary",
+    label: words,
+    type: typeRole.label,
+    rect: chip,
+    // The caption row's full height to press (20px), as the play area's Sort button takes its header's (`zones.ts`):
+    // the cards start right below it and are tap targets of their own.
+    hit: { ...chip, y: rect.y, height: Math.max(chip.height, top - rect.y) },
+    onClick: ctx.stepHandOrder,
+  });
+  ctx.frame.buttons.push(button);
+  ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
+  return { rect: chip, container: button.container };
 }
 
 /**
@@ -364,7 +445,7 @@ function drawPaymentTable(ctx: BoardDrawContext, row: HandRowLayout, payment: Pa
   if (subject && subjectTile) {
     const tile = subjectTile;
     drawTableTile(ctx, tile, game, subject, "selected");
-    tableTag(scene, tile, "paying for", accent.heroRed.hex, "top");
+    tableTag(scene, tile, t("board.tag.payingFor"), accent.heroRed.hex, "top");
     const ring = new McSelectionRing(scene);
     ring.cardShaped = true;
     ring.show(tile, "static", true);
@@ -607,15 +688,18 @@ function drawHandCard(
   // which side of a payment this card is on.
   const tag = payment
     ? subject
-      ? { text: "paying for", ground: accent.heroRed.hex }
+      ? { text: t("board.tag.payingFor"), ground: accent.heroRed.hex }
       : spent
-        ? { text: source ? spentTagText(source, isCompactTag(slot.width)) : "spent", ground: surface.ink.hex }
+        ? {
+            text: source ? spentTagText(source, isCompactTag(slot.width)) : t("board.tag.spent"),
+            ground: surface.ink.hex,
+          }
         : null
     : discard
       ? subject
-        ? { text: "discarding for", ground: accent.heroRed.hex }
+        ? { text: t("board.tag.discardingFor"), ground: accent.heroRed.hex }
         : spent
-          ? { text: "discarding", ground: surface.ink.hex }
+          ? { text: t("board.tag.discarding"), ground: surface.ink.hex }
           : null
       : (() => {
           // The villain phase's own tag while it is up: when this card can answer it (D1/D2).
@@ -627,7 +711,7 @@ function drawHandCard(
             // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
             const text =
               ctx.attackBarTags?.get(card.instanceId) ??
-              shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null);
+              handTagOf(shortReason(reason, ctx.teamUpRoles?.get(card.instanceId) ?? null));
             // One tag only: a Team-Up card held up by a hero's form carries the quiet TEAM-UP tag; the reason is in
             // Inspect and in the yellow blurb on that hero.
             if (text !== null) return { text, ground: surface.ink.hex };
@@ -702,7 +786,7 @@ function onTopHover(
 }
 
 /**
- * The hover note over the payment's "on top" card (`ON_TOP_NOTE`), built hidden above the card and only shown or
+ * The hover note over the payment's "on top" card (`onTopNote`), built hidden above the card and only shown or
  * hidden after: a hover must never redraw the board, which would rebuild the card's own tap target under the mouse
  * (the team-up ring's label does the same, `team-up-badge.ts`). Returns the card's hover handler.
  */
@@ -896,7 +980,7 @@ function villainTagGround(kind: VillainHandTagKind): number {
  * The engine's reason as a tag that fits on a card corner. The full sentence
  * stays available — this only picks the short form of a code the engine gave.
  */
-function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | null {
+function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
   if (isDefenseBarMessage(reason.message)) return DEFENSE_LOCKOUT_TAG;
   switch (reason.code) {
     case "wrong_form":
@@ -920,3 +1004,6 @@ function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | n
       return "illegal";
   }
 }
+
+/** A short reason in the app's language, or null for none. */
+const handTagOf = (tag: HandTag | null): string | null => (tag === null ? null : handTagWord(tag));
