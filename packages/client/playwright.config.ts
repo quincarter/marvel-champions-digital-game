@@ -187,6 +187,7 @@ export default defineConfig({
         "any-number-cost.spec.ts",
         "repurpose-cost-sheet.spec.ts",
         "power-man-chi.spec.ts",
+        "titanium-exoskeleton-cost-labels.spec.ts",
         "tap-redraw.spec.ts",
         "language-button.spec.ts",
         "discard-pile-view.spec.ts",

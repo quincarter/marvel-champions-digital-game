@@ -22,13 +22,16 @@ import {
   type CostSelection,
   type EngineDeps,
   type GameState,
+  type InPlayCombined,
   type InstanceId,
   type LegalAction,
   type PlayerId,
+  type TargetQuery,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { t } from "../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
+import { traitWord } from "./ability-refusal.js";
 
 export type CostChoicePrompt =
   | { readonly kind: "branch"; readonly options: readonly { readonly branch: number; readonly label: string }[] }
@@ -135,37 +138,135 @@ function eventActionCost(
   return undefined;
 }
 
+/** The game the cost is described against, to show the real count of a cost sized by the board. */
+type ResolveContext = {
+  readonly state: GameState;
+  readonly deps: EngineDeps;
+  readonly selfInstanceId: InstanceId;
+  readonly controllerId: PlayerId;
+} | null;
+
 const IN_PLAY_VERB = {
-  exhaust: "exhaust",
-  ready: "ready",
-  return: "return",
-  discard: "discard",
-  damage: "deal 1 damage to",
-  flip: "flip",
-  status: "discard a status card from",
-  choose: "choose",
-} as const;
+  exhaust: "costChoice.cost.inPlay.exhaust",
+  ready: "costChoice.cost.inPlay.ready",
+  return: "costChoice.cost.inPlay.return",
+  discard: "costChoice.cost.inPlay.discard",
+  damage: "costChoice.cost.inPlay.damage",
+  flip: "costChoice.cost.inPlay.flip",
+  status: "costChoice.cost.inPlay.status",
+  choose: "costChoice.cost.inPlay.choose",
+} as const satisfies Readonly<Record<string, MessageKey>>;
+
+/** "a support", "an ally": one card of a category, with its article, for the categories a cost names. */
+const ONE_OF_CATEGORY = {
+  ally: "costChoice.cost.noun.ally",
+  support: "costChoice.cost.noun.support",
+  upgrade: "costChoice.cost.noun.upgrade",
+  minion: "costChoice.cost.noun.minion",
+  enemy: "costChoice.cost.noun.enemy",
+} as const satisfies Readonly<Record<string, MessageKey>>;
+
+const RESOURCE_WORD = {
+  physical: "board.bar.resource.physical",
+  mental: "board.bar.resource.mental",
+  energy: "board.bar.resource.energy",
+  wild: "board.bar.resource.wild",
+} as const satisfies Readonly<Record<string, MessageKey>>;
+
+const STATUS_WORD: Readonly<Record<string, MessageKey>> = {
+  stunned: "costChoice.cost.status.stunned",
+  confused: "costChoice.cost.status.confused",
+  tough: "costChoice.cost.status.tough",
+};
+
+/** A printed resource type as the player reads it ("energy", "Energía"); an unknown one as the data names it. */
+const resourceWord = (type: string): string =>
+  type in RESOURCE_WORD ? t(RESOURCE_WORD[type as keyof typeof RESOURCE_WORD]) : type;
 
 /**
- * "exhaust Arms (Intact)", "discard 2 Gadget cards": a cost paid with cards in play (`exhaustCards`, `flipCards`, …),
- * named by the title its query asks for when it names one, else by how many cards it takes.
+ * "a support", "a character", "a card": one card a query asks for, by the category it names (an identity or ally is a
+ * character, RRG 1.8 "Character", p. 13), else "a card", then narrowed by the printed trait and resource it asks for.
+ */
+/**
+ * A query for characters: an ally with an identity or a hero (Raft Breakout's `["identity", "ally"]`, the Disasters'
+ * `["hero", "ally"]`, 60177-60179), and nothing else.
+ */
+function asksForCharacters(query: TargetQuery): boolean {
+  const categories = query.categories ?? [];
+  return (
+    categories.length === 2 &&
+    categories.includes("ally") &&
+    (categories.includes("identity") || categories.includes("hero"))
+  );
+}
+
+const STAT_WORD = {
+  atk: "cardIcons.stat.atk",
+  thw: "cardIcons.stat.thw",
+  def: "cardIcons.stat.def",
+  rec: "cardIcons.stat.rec",
+  sch: "cardIcons.stat.sch",
+} as const satisfies Readonly<Record<InPlayCombined["stat"], MessageKey>>;
+
+/** A value as printed: a constant's number, or "X" for one the game works out. */
+function printedNumberOf(value: InPlayCombined["moreThan"]): number | string {
+  if (typeof value === "number") return value;
+  return value.kind === "const" ? value.value : "X";
+}
+
+function oneCardPhrase(query: TargetQuery): string {
+  const categories = query.categories ?? [];
+  const isCharacter = asksForCharacters(query);
+  const only = categories.length === 1 ? categories[0] : undefined;
+  let noun = isCharacter
+    ? t("costChoice.cost.noun.character")
+    : only !== undefined && only in ONE_OF_CATEGORY
+      ? t(ONE_OF_CATEGORY[only as keyof typeof ONE_OF_CATEGORY])
+      : t("costChoice.cost.noun.card");
+  if (typeof query.trait === "string") noun = t("costChoice.cost.withTrait", { noun, trait: traitWord(query.trait) });
+  if (query.printedResource) {
+    noun = t("costChoice.cost.withResource", { noun, resource: resourceWord(query.printedResource) });
+  }
+  return noun;
+}
+
+/**
+ * "exhaust Arms (Intact)", "discard a support with the Persona trait", "discard 2 Gadget cards": a cost paid with cards
+ * in play (`exhaustCards`, `flipCards`, …), named by the title its query asks for when it names one, else by the kind
+ * of card one pick takes, else by how many cards it takes.
  */
 function inPlayPickPhrase(cost: AbilityCost): readonly string[] {
   return inPlayPicksOf(cost).map(({ mode, pick }) => {
+    const exactlyOne = !pick.count && pick.min === 1 && pick.max === 1;
+    const named = typeof pick.query.name === "string" ? pick.query.name : null;
     // A pick sized by a value ("X enemies", `InPlayCostPick.count`) is said as X.
     const count = pick.count
       ? "X"
       : pick.max === undefined
         ? pick.min <= 1
-          ? "any number of"
-          : `${pick.min} or more`
+          ? t("costChoice.cost.count.any")
+          : t("costChoice.cost.count.orMore", { count: pick.min })
         : pick.min === pick.max
           ? `${pick.min}`
           : `${pick.min}-${pick.max}`;
-    const named = typeof pick.query.name === "string" ? pick.query.name : null;
-    const what = named ?? (count === "1" ? "a card" : `${count} cards`);
-    const subject = named && count !== "1" ? `${count} ${named}` : what;
-    return `${IN_PLAY_VERB[mode]} ${subject}`;
+    const what = named
+      ? exactlyOne
+        ? named
+        : `${count} ${named}`
+      : exactlyOne
+        ? oneCardPhrase(pick.query)
+        : asksForCharacters(pick.query)
+          ? t("costChoice.cost.charactersOf", { count })
+          : t("costChoice.cost.cardsOf", { count });
+    // Raft Breakout (60150): "any number of characters with a combined THW of more than 2".
+    const combined = pick.combined
+      ? t("costChoice.cost.withCombined", {
+          noun: what,
+          stat: t(STAT_WORD[pick.combined.stat]),
+          moreThan: printedNumberOf(pick.combined.moreThan),
+        })
+      : what;
+    return t(IN_PLAY_VERB[mode], { what: combined });
   });
 }
 
@@ -182,83 +283,114 @@ function inPlayPickPhrase(cost: AbilityCost): readonly string[] {
  */
 function discardFromDeckPhrase(
   value: NonNullable<AbilityCost["discardFromDeck"]>,
-  resolveContext: {
-    readonly state: GameState;
-    readonly deps: EngineDeps;
-    readonly selfInstanceId: InstanceId;
-    readonly controllerId: PlayerId;
-  } | null,
+  resolveContext: ResolveContext,
 ): string {
-  if (typeof value === "number") return `the top ${value} card${value === 1 ? "" : "s"}`;
+  if (typeof value === "number") return tPlural("costChoice.cost.discardTop", value);
   // "Discard up to 3 cards from the top of your deck →": a size the payer chooses (docs/phase7-wave8.md §3.55).
   if ("choose" in value) {
     const { min, max } = value.choose;
-    return min <= 1 ? `up to ${max} cards from the top` : `${min} to ${max} cards from the top`;
+    return min <= 1 ? t("costChoice.cost.discardTopUpTo", { max }) : t("costChoice.cost.discardTopRange", { min, max });
   }
   if (value.kind !== "eventAmount") {
     if (resolveContext) {
       const { state, deps, selfInstanceId, controllerId } = resolveContext;
       const n = resolveValue(state, value, { selfInstanceId, controllerId, event: null, bindings: {}, deps }, deps);
-      return `the top ${n} card${n === 1 ? "" : "s"}`;
+      return tPlural("costChoice.cost.discardTop", n);
     }
     if (value.kind === "conditional" && value.then.kind === "const" && value.else.kind === "const") {
-      return `the top ${value.else.value} (${value.then.value} in alter-ego) cards`;
+      return t("costChoice.cost.discardTopAlterEgo", { count: value.else.value, alterEgo: value.then.value });
     }
   }
-  return "however many cards it takes";
+  return t("costChoice.cost.discardTopUnknown");
+}
+
+/** "discard a card from your hand with a printed energy resource" (Haywire 29038), "discard up to 2 cards from your hand". */
+function discardFromHandPhrase(pick: NonNullable<AbilityCost["discardFromHand"]>): string {
+  const { min, max, filter } = pick;
+  let phrase =
+    max === min
+      ? tPlural("costChoice.cost.discardHand", min)
+      : max !== undefined
+        ? t("costChoice.cost.discardHandUpTo", { max })
+        : t("costChoice.cost.discardHandAny");
+  if (typeof filter?.trait === "string")
+    phrase = t("costChoice.cost.withTrait", { noun: phrase, trait: traitWord(filter.trait) });
+  if (filter?.printedResource) {
+    phrase = t("costChoice.cost.withResource", { noun: phrase, resource: resourceWord(filter.printedResource) });
+  }
+  return phrase;
 }
 
 /**
- * A short, generic phrase for one cost, covering the shapes cycle 2's `either` branches and counter costs use.
- * `resolveContext` lets `discardFromDeck` show a `ValueSpec`'s real, resolved count; omit it only where there's no
- * game to resolve against.
+ * "remove confused" (Titanium Exoskeleton, 40091, issue #1608: "remove a confused or stunned status card from attached
+ * enemy"): a status card discarded from the cards `discardStatus.from` names. Two branches of one either/or cost can
+ * differ only by the status, so the status is what the label says; the card it comes off is the one the card text
+ * names, and naming it too cut both labels short on a phone, alike again.
  */
-export function describeCost(
-  cost: AbilityCost,
-  resolveContext: {
-    readonly state: GameState;
-    readonly deps: EngineDeps;
-    readonly selfInstanceId: InstanceId;
-    readonly controllerId: PlayerId;
-  } | null = null,
-): string {
+const discardStatusPhrase = ({ status }: NonNullable<AbilityCost["discardStatus"]>): string =>
+  t("costChoice.cost.removeStatus", { status: STATUS_WORD[status] ? t(STATUS_WORD[status]) : status });
+
+/**
+ * A short phrase for one cost, in the player's language, naming each part the payer gives up: the either/or cost
+ * bar labels each branch with it, so two branches must never read alike when they cost different things (#1608).
+ * `resolveContext` lets `discardFromDeck` show a `ValueSpec`'s real, resolved count; omit it only where there's no game
+ * to resolve against.
+ */
+export function describeCost(cost: AbilityCost, resolveContext: ResolveContext = null): string {
   const parts: string[] = [];
-  if (cost.changeForm) parts.push(`change to ${cost.changeForm === "hero" ? "hero" : "alter-ego"} form`);
-  if (cost.exhaustIdentity) parts.push("exhaust your hero");
-  else if (cost.exhaustSelf) parts.push("exhaust this card");
+  if (cost.changeForm) {
+    parts.push(
+      t(cost.changeForm === "hero" ? "costChoice.cost.changeForm.hero" : "costChoice.cost.changeForm.alterEgo"),
+    );
+  }
+  if (cost.exhaustIdentity) parts.push(t("costChoice.cost.exhaustHero"));
+  else if (cost.exhaustSelf) parts.push(t("costChoice.cost.exhaustSelf"));
   const everyone = eachPlayerPhrase(cost.eachPlayer);
   if (everyone) parts.push(everyone);
   if (cost.resources !== undefined) {
     parts.push(
       typeof cost.resources === "number"
-        ? `spend ${cost.resources} resource${cost.resources === 1 ? "" : "s"} of any type`
-        : `spend ${Object.entries(cost.resources)
-            .filter(([, n]) => (n ?? 0) > 0)
-            .map(([type, n]) => `${n} ${type}`)
-            .join(", ")}`,
+        ? tPlural("costChoice.cost.spendAny", cost.resources)
+        : t("costChoice.cost.spend", {
+            list: Object.entries(cost.resources)
+              .filter(([, n]) => (n ?? 0) > 0)
+              .map(([type, n]) => t("costChoice.cost.typedResources", { count: n ?? 0, type: resourceWord(type) }))
+              .join(", "),
+          }),
     );
   }
-  if (cost.resourcesX) parts.push(`spend up to ${cost.resourcesX.max ?? "X"} resources of any type`);
+  if (cost.resourcesX) parts.push(t("costChoice.cost.spendUpTo", { max: cost.resourcesX.max ?? "X" }));
   if (cost.spendCounters) {
     const { amount, counterType, upTo } = cost.spendCounters;
+    const type = counterTypeName(counterType);
     // An amount read from the board (a value spec, 61009) is said as X rather than printed as an object.
     parts.push(
-      typeof amount === "number"
-        ? `remove ${upTo ? "up to " : ""}${amount} ${counterType} counter${amount === 1 ? "" : "s"}`
-        : `remove X ${counterType} counters`,
+      typeof amount !== "number"
+        ? t("costChoice.cost.removeCountersX", { type })
+        : upTo
+          ? tPlural("costChoice.cost.removeCountersUpTo", amount, { type })
+          : tPlural("costChoice.cost.removeCounters", amount, { type }),
     );
   }
-  if (cost.dealEncounterCards) parts.push(`deal yourself ${cost.dealEncounterCards} facedown encounter card`);
-  if (cost.discardFromDeck !== undefined) {
-    parts.push(`discard ${discardFromDeckPhrase(cost.discardFromDeck, resolveContext)} of your deck`);
-  }
+  if (cost.dealEncounterCards) parts.push(tPlural("costChoice.cost.dealEncounter", cost.dealEncounterCards));
+  if (cost.discardFromDeck !== undefined) parts.push(discardFromDeckPhrase(cost.discardFromDeck, resolveContext));
+  if (cost.discardFromHand) parts.push(discardFromHandPhrase(cost.discardFromHand));
   parts.push(...inPlayPickPhrase(cost));
-  if (cost.damageSelf)
-    parts.push(`take ${cost.damageSelf}${cost.damageSelfUnpreventable ? " unpreventable" : ""} damage`);
-  if (cost.healIdentity) parts.push(`heal ${cost.healIdentity} damage from your identity`);
-  if (cost.healCharacter) parts.push(`heal ${cost.healCharacter.amount} damage from a character you choose`);
-  if (cost.discardSelf) parts.push("discard this card");
-  return parts.length > 0 ? parts.join(", ") : "pay this cost";
+  if (cost.discardStatus) parts.push(discardStatusPhrase(cost.discardStatus));
+  if (typeof cost.damageSelf === "number") {
+    parts.push(
+      t(cost.damageSelfUnpreventable ? "costChoice.cost.takeUnpreventable" : "costChoice.cost.take", {
+        count: cost.damageSelf,
+      }),
+    );
+  } else if (cost.damageSelf) parts.push(t("costChoice.cost.takeSome"));
+  if (typeof cost.indirectDamage === "number") {
+    parts.push(t("costChoice.cost.takeIndirect", { count: cost.indirectDamage }));
+  }
+  if (cost.healIdentity) parts.push(t("costChoice.cost.healIdentity", { count: cost.healIdentity }));
+  if (cost.healCharacter) parts.push(t("costChoice.cost.healCharacter", { count: cost.healCharacter.amount }));
+  if (cost.discardSelf) parts.push(t("costChoice.cost.discardSelf"));
+  return parts.length > 0 ? parts.join(", ") : t("costChoice.cost.fallback");
 }
 
 /**
@@ -331,7 +463,9 @@ export function costChoicePromptFor(
       kind: "branch",
       options: entry.costBranches.map((branch) => ({
         branch,
-        label: branches[branch] ? describeCost(branches[branch], resolveContext) : `option ${branch + 1}`,
+        label: branches[branch]
+          ? describeCost(branches[branch], resolveContext)
+          : t("costChoice.cost.option", { number: branch + 1 }),
       })),
     };
   }
