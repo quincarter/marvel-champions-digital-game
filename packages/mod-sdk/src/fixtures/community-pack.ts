@@ -117,7 +117,24 @@ const inWorker = new Map<string, Promise<BuiltCommunityPack>>();
  * comes (the builder crashed), the waiter builds the pack itself rather than hang.
  */
 export function builtCommunityPack(name: string): Promise<BuiltCommunityPack> {
+  // Checked on the manifests before any build starts: the builds run side by side, so a loop found while building
+  // would leave two packs each waiting on the other's pending build.
+  const loop = requireLoop(name, []);
+  if (loop) return Promise.reject(new Error(`packs require each other in a loop: ${loop.join(" -> ")}`));
   return builtWithin(name, []);
+}
+
+/** The chain of `requires.packs` from `name` back to a pack already on it, read from the pack folders; null if none. */
+function requireLoop(name: string, chain: readonly string[]): readonly string[] | null {
+  if (chain.includes(name)) return [...chain, name];
+  const file = join(COMMUNITY_DIR, name, "pack.json");
+  if (!existsSync(file)) return null;
+  const manifest = JSON.parse(readFileSync(file, "utf8")) as { id: string; requires?: { packs?: unknown } };
+  for (const id of requiredPackIds(manifest.requires?.packs, manifest.id)) {
+    const loop = requireLoop(id, [...chain, name]);
+    if (loop) return loop;
+  }
+  return null;
 }
 
 function builtWithin(name: string, chain: readonly string[]): Promise<BuiltCommunityPack> {
