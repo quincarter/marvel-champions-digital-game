@@ -109,6 +109,8 @@ export function costCountsLayout(barWidth: number, rowHeight: number, count: num
 
 /** A button's label room: its width less the inset `McButton` keeps either side of the label. */
 export const BRANCH_LABEL_INSET = 24;
+/** The narrowest grid cell a wrapped label still reads in (two lines of a phone's label type): more columns stop here. */
+export const MIN_WRAP_CELL = 150;
 
 export interface CostBranchesLayout {
   /** The bar's whole height: one `rowHeight` beside the question, or the question's line and the grid's rows. */
@@ -132,7 +134,8 @@ export interface CostBranchesLayout {
  * stunned from Harpoon" were both cut to "REMOV…", alike again), the question moves to its own line and the choices,
  * then Cancel, fill a grid under it: as many columns as still hold every label whole, and never fewer than two, so the
  * bar stays short enough to leave the hand on screen; a label too long even for two columns wraps (`wrap`). The bar
- * grows by the grid's rows, never past `maxHeight`, the hand area's height, while more columns can keep it inside.
+ * grows by the grid's rows, never past `maxHeight` (what the hand area spares
+ * beside a row of cards) while more columns, each still `MIN_WRAP_CELL` wide, can keep it inside.
  */
 export function costBranchesLayout(
   barWidth: number,
@@ -162,9 +165,16 @@ export function costBranchesLayout(
   const cellWidth = (columns: number): number => (room - COUNT_GAP * (columns - 1)) / columns;
   let columns = Math.min(cells, 3);
   while (columns > 2 && !holds(cellWidth(columns))) columns -= 1;
-  // A short hand area (a phone held sideways, a landscape tablet under a tall villain band) cannot take another row:
-  // more columns, their labels wrapped, keep the grid inside it, so the action bar drawn under it never covers a choice.
-  while (columns < cells && QUESTION_ROW + Math.ceil(cells / columns) * rowHeight > maxHeight) columns += 1;
+  // A short hand area (a phone held sideways, a 768-tall screen, a landscape tablet under a tall villain band) cannot
+  // take another row: more columns, their labels wrapped, keep the grid under `maxHeight`, as long as a cell stays wide
+  // enough to read a wrapped label. A portrait phone keeps its two columns and lets the grid take the hand area.
+  while (
+    columns < cells &&
+    QUESTION_ROW + Math.ceil(cells / columns) * rowHeight > maxHeight &&
+    cellWidth(columns + 1) >= MIN_WRAP_CELL
+  ) {
+    columns += 1;
+  }
   const width = cellWidth(columns);
   const rows = Math.ceil(cells / columns);
   const at = (i: number): BarBox =>

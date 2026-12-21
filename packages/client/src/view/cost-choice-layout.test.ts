@@ -8,6 +8,7 @@ import {
   MIN_COUNT_WIDTH,
   QUESTION_ROW,
   BRANCH_LABEL_INSET,
+  MIN_WRAP_CELL,
   costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
@@ -171,5 +172,22 @@ describe("costBranchesLayout", () => {
     expect(new Set([...layout.options, layout.cancel].map((box) => box.y)).size).toBe(1);
     const right = Math.max(...[...layout.options, layout.cancel].map((box) => box.x + box.width));
     expect(right).toBeLessThanOrEqual(860);
+  });
+
+  test.each([1024, 1366])(
+    "a %i px bar over a 184 px hand area keeps room for the hand row (review of #1608)",
+    (width) => {
+      // A 768-tall screen: the bar may take 184 less the hand row's 40 and the 12 px of margins.
+      const layout = costBranchesLayout(width, ROW, [300, 260, 250], 184 - 40 - 12);
+      expect(layout.height).toBeLessThanOrEqual(132);
+      // Beside the question (1366: the labels fit one row), or in a grid of cells wide enough to read.
+      if (layout.question.stacked) expect(layout.options.every((box) => box.width >= MIN_WRAP_CELL)).toBe(true);
+    },
+  );
+
+  test("a portrait phone keeps two columns, never cells too narrow to read, however short its hand area", () => {
+    const layout = costBranchesLayout(375, ROW, [250, 130, 125], 40);
+    expect(layout.options[0]!.width).toBeGreaterThanOrEqual(MIN_WRAP_CELL);
+    expect(layout.cancel.y).toBeGreaterThan(layout.options[0]!.y);
   });
 });
