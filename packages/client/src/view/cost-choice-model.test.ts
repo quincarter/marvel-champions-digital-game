@@ -14,6 +14,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_DEPS } from "../content/pool.js";
+import { inLanguage, t } from "../i18n/translate.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
@@ -350,5 +351,70 @@ describe("stepper over sparse values", () => {
     const values = [1, 2, 5, 9];
     expect(values[stepperMove(1, 1, values.length)]).toBe(5);
     expect(values[stepperMove(3, 1, values.length)]).toBe(9);
+  });
+});
+
+/**
+ * Issue #1608: Titanium Exoskeleton (`next_evol` 40091) offered two "PAY THIS COST" buttons, one removing a confused
+ * status card from the attached enemy and one a stunned one, with nothing to tell them apart. Every either/or cost in
+ * the card pool is labeled here branch by branch, so a cost shape `describeCost` has no words for fails this test
+ * rather than showing the player a blank choice.
+ */
+describe("describeCost: every either/or branch says what it costs (#1608)", () => {
+  const eitherCosts = Object.entries(POOL_DEPS.abilities).flatMap(([id, definition]) =>
+    definition?.cost?.either ? [{ id, branches: definition.cost.either }] : [],
+  );
+
+  test("the pool has either/or costs to check, Titanium Exoskeleton's among them", () => {
+    expect(eitherCosts.map(({ id }) => id)).toContain("40091.titanium-exoskeleton-action");
+  });
+
+  test.each(["en", "es"] as const)(
+    "no branch falls back to 'pay this cost', and no two branches read alike (%s)",
+    (lang) => {
+      for (const { id, branches } of eitherCosts) {
+        const labels = inLanguage(lang, () => branches.map((branch) => describeCost(branch)));
+        const fallback = inLanguage(lang, () => t("costChoice.cost.fallback"));
+        expect(labels, id).not.toContain(fallback);
+        expect(new Set(labels).size, `${id}: ${labels.join(" | ")}`).toBe(labels.length);
+      }
+    },
+  );
+
+  test("Titanium Exoskeleton's branches name the status card each removes, in English and Spanish", () => {
+    const [, confused, stunned] = POOL_DEPS.abilities["40091.titanium-exoskeleton-action" as AbilityId]!.cost!.either!;
+    expect(describeCost(confused!)).toBe("remove confused");
+    expect(describeCost(stunned!)).toBe("remove stunned");
+    expect(inLanguage("es", () => describeCost(confused!))).toBe("quita Confundido");
+    expect(inLanguage("es", () => describeCost(stunned!))).toBe("quita Aturdido");
+  });
+
+  test("Haywire's three branches (zzzax 29038) say where the card comes from and what it must print", () => {
+    const labels = POOL_DEPS.abilities["29038.haywire-action" as AbilityId]!.cost!.either!.map((branch) =>
+      describeCost(branch),
+    );
+    expect(labels).toEqual([
+      "discard a card from your hand with a printed energy resource",
+      "discard a card with a printed energy resource",
+      "take 2 indirect damage",
+    ]);
+  });
+
+  // Review of #1608: a pick of characters (`["hero", "ally"]`, `["identity", "ally"]`) read "a card", and Raft
+  // Breakout's combined THW condition went unsaid.
+  test("a Disaster's exhaust branch (60177) names a character, and Raft Breakout's (60150) its combined THW", () => {
+    const branchesOf = (id: string): readonly string[] =>
+      POOL_DEPS.abilities[id as AbilityId]!.cost!.either!.map((branch) => describeCost(branch));
+    expect(branchesOf("60177.mystic-incursion-action")).toContain("exhaust a character");
+    expect(branchesOf("60150.imprisoned-action")).toContain(
+      "exhaust any number of characters with a combined THW of more than 2",
+    );
+    expect(
+      inLanguage("es", () =>
+        POOL_DEPS.abilities["60150.imprisoned-action" as AbilityId]!.cost!.either!.map((branch) =>
+          describeCost(branch),
+        ),
+      ),
+    ).toContain("agota cualquier número de personajes con un INT combinado de más de 2");
   });
 });

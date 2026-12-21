@@ -15,7 +15,8 @@ type DevGame =
   | "startPeacekeepersDevGame"
   | "startGiantWaspDevGame"
   | "startStolenMemoriesDevGame"
-  | "startPowerManChiDevGame";
+  | "startPowerManChiDevGame"
+  | "startTitaniumExoskeletonDevGame";
 
 const MODULE: Record<DevGame, string> = {
   startUncannyDevGame: "/src/store/dev-uncanny-game.ts",
@@ -23,6 +24,7 @@ const MODULE: Record<DevGame, string> = {
   startGiantWaspDevGame: "/src/store/dev-giant-wasp-game.ts",
   startStolenMemoriesDevGame: "/src/store/dev-stolen-memories-game.ts",
   startPowerManChiDevGame: "/src/store/dev-power-man-chi-game.ts",
+  startTitaniumExoskeletonDevGame: "/src/store/dev-titanium-exoskeleton-game.ts",
 };
 
 /** Starts one of the dev games through the store and jumps to the Board. */
