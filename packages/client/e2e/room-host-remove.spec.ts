@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, waitFor } from "./helpers.js";
+import { activeScenes, clickText, waitFor } from "./helpers.js";
 import { openJoinLink } from "./live-room-helpers.js";
 import { hosted, player, useServer } from "./room-server-helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
@@ -19,6 +19,9 @@ const person = (page: Page, name: string) => page.locator('[data-scene="RoomLobb
 
 const codeOf = (host: Page): Promise<string> =>
   waitFor(() => host.evaluate(() => new URLSearchParams(location.search).get("room")), "the room's code", 60_000);
+
+/** The guest's remembered rooms (the Rejoin list's storage), as text. */
+const rooms = (guest: Page): Promise<string> => guest.evaluate(() => localStorage.getItem("mc-recent-rooms") ?? "");
 
 /** A guest opens the host's join link and reaches the lobby. */
 async function join(guest: Page, code: string): Promise<void> {
@@ -78,6 +81,8 @@ test("the host removes a guest, who is told and can join again", async ({ browse
     const keys = (await routeStops(host, "EndTurnConfirmOverlay"))?.stops.map(({ key }) => key);
     expect(keys).toEqual(expect.arrayContaining(["cancel", "alt", "ok"]));
     await expect(confirmOn(host)).toContainText("Remove and keep out");
+    // The guest remembered the room, so a Rejoin row would show if the removal did not forget it.
+    await expect.poll(() => rooms(guest), { timeout: 30_000 }).toContain(code);
     await clickStop(host, "ok", "EndTurnConfirmOverlay");
     await expect(person(host, "Ava")).toHaveCount(0, { timeout: 30_000 });
 
@@ -86,6 +91,9 @@ test("the host removes a guest, who is told and can join again", async ({ browse
       timeout: 30_000,
     });
     await expect.poll(() => activeScenes(guest), { timeout: 30_000 }).toContain("Online");
+    // The room is forgotten, so Play online has no Rejoin row for it.
+    await expect(guest.locator('[data-scene="Online"]').getByText("Rejoin", { exact: true })).toHaveCount(0);
+    await expect.poll(() => rooms(guest), { timeout: 30_000 }).not.toContain(code);
 
     // A plain Remove keeps nobody out: the same guest joins again.
     await join(guest, code);
@@ -149,6 +157,69 @@ test("Remove and keep out refuses the guest, even under a new name, until the ho
 
     await join(guest, code);
     await expect(person(host, "Zed")).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await guest.context().close();
+    await host.context().close();
+    await server.stop();
+  }
+});
+
+/** Both players in a started game of one room, past their mulligans. */
+async function startedGame(host: Page, guest: Page, server: { address: string }): Promise<string> {
+  await useServer(host, server.address, PASSWORD);
+  await useServer(guest, server.address, PASSWORD);
+  await host.goto("/?screen=room-play-host&name=Mara&setup=1");
+  const code = await waitFor(
+    async () => (await host.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
+    "the room code",
+    60_000,
+  );
+  await guest.goto(`/?screen=room-play-guest&code=${code}&name=Ava`);
+  for (const page of [host, guest]) {
+    await waitForScene(page, "SetupDeal", 60_000);
+    await clickText(page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 45_000 });
+  }
+  for (const page of [host, guest]) await waitForScene(page, "Board", 60_000);
+  return code;
+}
+
+test("the host removes a guest from Pause during a game, and the guest has no Rejoin row", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two desktop contexts");
+  test.setTimeout(300_000);
+  const server = await hosted(new URL(baseURL!).origin, PASSWORD);
+  const host = await player(browser, baseURL!, "Mara");
+  const guest = await player(browser, baseURL!, "Ava");
+  try {
+    const code = await startedGame(host, guest, server);
+
+    // Pause > Room lists the other people; the guest's row asks first.
+    await host.keyboard.press("Escape");
+    await waitForScene(host, "PauseOverlay", 10_000);
+    await host.getByRole("button", { name: "Room", exact: true }).first().click();
+    const stop = await waitFor(
+      async () =>
+        (await routeStops(host, "PauseOverlay"))?.stops.find(({ key }) => key.startsWith("remove-person:"))?.key ??
+        null,
+      "the guest's Remove row in Pause",
+      30_000,
+    );
+    await clickStop(host, stop, "PauseOverlay");
+    await expect(confirmOn(host)).toContainText("Remove Ava?", { timeout: 10_000 });
+    const keys = (await routeStops(host, "EndTurnConfirmOverlay"))?.stops.map(({ key }) => key);
+    expect(keys).toEqual(expect.arrayContaining(["cancel", "alt", "ok"]));
+    // The guest remembered the room, so a Rejoin row would show if the removal did not forget it.
+    await expect.poll(() => rooms(guest), { timeout: 30_000 }).toContain(code);
+    await clickStop(host, "ok", "EndTurnConfirmOverlay");
+
+    // The guest is told, lands on Play online, and has no Rejoin row for the room.
+    await expect(notice(guest)).toContainText("removed you from this room", { timeout: 30_000 });
+    await expect.poll(() => activeScenes(guest), { timeout: 30_000 }).toContain("Online");
+    await expect(guest.locator('[data-scene="Online"]')).not.toContainText("Rejoin");
+    await expect(guest.locator('[data-scene="Online"]')).not.toContainText(code);
+    await expect.poll(() => rooms(guest), { timeout: 30_000 }).not.toContain(code);
   } finally {
     await guest.context().close();
     await host.context().close();

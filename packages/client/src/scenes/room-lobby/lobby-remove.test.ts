@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NO_ROOM, type RoomParticipant, type RoomState } from "../../live/room-state.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { roomLobbyFixture } from "../../view/room-lobby-fixture.js";
+import { removablePeople } from "../../view/room-remove-model.js";
 import { peopleModel } from "./lobby-seats-model.js";
 import { settingsModel } from "./lobby-settings-model.js";
 import type { ModelCtx } from "./lobby-buttons.js";
@@ -52,6 +53,25 @@ describe("the People list's Remove (#1598)", () => {
     const rows = peopleModel(ctx, false).rows;
     expect(rows.map((r) => r.remove?.stop ?? null)).toEqual([null, LOBBY_STOP.remove("a"), LOBBY_STOP.remove("b")]);
     expect(rows[1]!.remove).toMatchObject({ label: "Remove", aria: "Remove A from the room" });
+  });
+
+  it("agrees with Pause's rows on a mixed Epic room (organizer, table host, me, guest)", () => {
+    for (const organizer of [true as boolean, false]) {
+      const mixed = room({
+        epic: { organizer } as unknown as RoomState["epic"],
+        participants: [
+          person("me", { role: "host", me: true, ...(organizer ? { organizer: true as const } : {}) }),
+          person("org", { role: "host", organizer: true }),
+          person("table", { role: "host" }),
+          person("g", { role: "watcher" }),
+        ] as unknown as RoomState["participants"],
+      });
+      const lobby = peopleModel(ctxOf(mixed).ctx, false)
+        .rows.filter((r) => r.remove)
+        .map((r) => r.id);
+      expect(lobby).toEqual(removablePeople(mixed).map((p) => p.id));
+      expect(lobby).toEqual(organizer ? ["table", "g"] : []);
+    }
   });
 
   it("is absent for a guest, a room without the capability and a room that is not connected", () => {

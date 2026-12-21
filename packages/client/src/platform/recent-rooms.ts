@@ -23,6 +23,8 @@ const ROOM_OVER: ReadonlySet<string> = new Set([
   "closed-disabled",
   "closed-host",
   "closed-admin",
+  // Taken out of the room by its host or server (#1598), told on the socket or on a refused rejoin: no Rejoin row to offer.
+  "removed",
 ]);
 /** A remembered room with the room server it was on (#1395); absent means the official server. */
 type StoredRoom = RecentRoom & ServerStamped;

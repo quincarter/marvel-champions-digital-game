@@ -24,6 +24,7 @@ import type { ManualAdjustData } from "../manual-adjust.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
+import { askToConfirm } from "../end-turn-confirm.js";
 import { leaveSeatForWatch } from "../seat-drop.js";
 import type { OverlayMotion } from "../../ui/transitions.js";
 import type { BoardScene } from "../board.js";
@@ -272,6 +273,16 @@ export class PauseActions {
   /** A press in the Room section: a co-host toggled, a player picked for hand-over, or its confirm answered. */
   #roomHost(id: string): void {
     // The section only shows once the module loaded, so a press finds it; without it there is nothing to answer.
+    if (id.startsWith("remove:")) {
+      // The lobby's confirm, with its words: Cancel, Remove and Remove and keep out (#1598).
+      const ask = this.roomHost?.pauseRemoveAskOf(roomState(), id.slice("remove:".length));
+      if (ask)
+        askToConfirm(this.#api.scene, ask.title, ask.body, ask.confirm, ask.remove, undefined, {
+          label: ask.keepOut,
+          run: ask.removeAndBlock,
+        });
+      return;
+    }
     const next = this.roomHost?.pauseRoomHostPress(roomState(), this, id, Date.now());
     if (!next) return;
     this.coHostsSent = next.coHostsSent;

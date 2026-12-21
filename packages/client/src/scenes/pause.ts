@@ -285,7 +285,9 @@ export class PauseOverlay extends Phaser.Scene {
   #stopReadyTick: () => void = () => {};
 
   #loadRoomHost(): void {
-    if (this.#actions.roomHost || !(roomState().succession || roomState().readyCheckOffered)) return;
+    const room = roomState();
+    const offered = room.succession || room.readyCheckOffered || (room.role === "host" && room.canRemove);
+    if (this.#actions.roomHost || !offered) return;
     void import("./pause/pause-room-host.js").then((module) => {
       this.#actions.roomHost = module;
       if (this.sys.isActive()) this.#draw();

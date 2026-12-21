@@ -671,6 +671,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (screen === "room-play-guest") {
       await room.joinRoom(params.get("code") ?? "", name);
       await until(() => room.roomState().connection === "connected" && room.roomState().seats.length > 0, "the lobby");
+      // A real join remembers the room (the Rejoin row); the e2e that removes this guest checks it is forgotten.
+      const joined = room.roomState();
+      if (joined.code)
+        (await import("../platform/recent-rooms.js")).rememberRoom(joined.code, "guest", Date.now(), joined.server);
       room.requestSeat("s2");
       await until(() => room.roomState().mySeats.length > 0, "a seat");
       return { key: SCENES.roomLobby, data: {} };
