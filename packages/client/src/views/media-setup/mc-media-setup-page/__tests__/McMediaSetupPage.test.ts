@@ -323,4 +323,83 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     expect(installs.at(-1)!.wifiOnly).toBe(false);
   });
+  it("B goes one step back: parts to language, parts to why for an updater, why to language; the first step stays", async () => {
+    const fresh = setup();
+    document.body.append(fresh.page);
+    await settle(fresh.page);
+    expect(fresh.page.goBack()).toBe(false);
+    inside(fresh.page, "[data-stop=next]").click();
+    await settle(fresh.page);
+    expect(step(fresh.page).localName).toBe("mc-media-parts");
+    expect(fresh.page.goBack()).toBe(true);
+    await settle(fresh.page);
+    expect(step(fresh.page).localName).toBe("mc-media-language");
+    fresh.page.remove();
+
+    const updater = setup();
+    updater.page.showWhy = true;
+    document.body.append(updater.page);
+    await settle(updater.page);
+    inside(updater.page, "[data-stop=next]").click();
+    await settle(updater.page);
+    inside(updater.page, "[data-stop=next]").click();
+    await settle(updater.page);
+    expect(step(updater.page).localName).toBe("mc-media-parts");
+    expect(updater.page.goBack()).toBe(true);
+    await settle(updater.page);
+    expect(step(updater.page).localName).toBe("mc-media-why");
+    expect(updater.page.goBack()).toBe(true);
+    await settle(updater.page);
+    expect(step(updater.page).localName).toBe("mc-media-language");
+  });
+
+  it("B does nothing on the splash, where a download is under way", async () => {
+    const { page, installs } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(installs.length).toBe(1);
+    expect(step(page).localName).toBe("mc-media-splash");
+    expect(page.goBack()).toBe(false);
+    expect(step(page).localName).toBe("mc-media-splash");
+  });
+
+  it("the Back buttons on why and parts go back, and show the B glyph for a pad", async () => {
+    const { page } = setup();
+    const glyph = {
+      specs: [{ kind: "key" as const, label: "B" }],
+      width: 20,
+      height: 20,
+      ground: "paper" as const,
+      openness: 1,
+    };
+    page.backGlyph = glyph;
+    page.confirmGlyph = { ...glyph, ground: "ink" };
+    document.body.append(page);
+    await settle(page);
+    // The first step has no Back, and its Continue carries the Start glyph.
+    expect(inside(page, "[data-stop=back]")).toBeNull();
+    expect(step(page).shadowRoot!.querySelectorAll("mc-glyph-hint")).toHaveLength(1);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const hints = [...step(page).shadowRoot!.querySelectorAll<HTMLElement & { glyph: unknown }>("mc-glyph-hint")];
+    expect(hints.map((h) => (h.glyph as typeof glyph).ground)).toEqual(["ink", "paper"]);
+    inside(page, "[data-stop=back]").click();
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-language");
+  });
+
+  it("draws no glyph while none is given (touch or mouse)", async () => {
+    const { page } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const hints = [...step(page).shadowRoot!.querySelectorAll<HTMLElement & { glyph: unknown }>("mc-glyph-hint")];
+    expect(hints.every((h) => h.glyph === undefined)).toBe(true);
+    expect(inside(page, "[data-stop=back]").textContent).toBe("Back");
+  });
 });

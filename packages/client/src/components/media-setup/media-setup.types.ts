@@ -29,6 +29,7 @@ export interface MediaSplashPart {
 
 export const MEDIA_PICK_EVENT = "mc-media-pick";
 export const MEDIA_NEXT_EVENT = "mc-media-next";
+export const MEDIA_BACK_EVENT = "mc-media-back";
 export const MEDIA_TOGGLE_EVENT = "mc-media-toggle";
 export const MEDIA_START_EVENT = "mc-media-start";
 export const MEDIA_LATER_EVENT = "mc-media-later";

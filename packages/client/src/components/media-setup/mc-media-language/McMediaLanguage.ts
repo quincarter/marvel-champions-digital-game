@@ -1,5 +1,6 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { BaseStyles } from "@mc/ui";
+import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import { MEDIA_NEXT_EVENT, MEDIA_PICK_EVENT, type MediaLanguageOption } from "../media-setup.types.js";
 import { McMediaLanguageStyles } from "./mc-media-language.styles.js";
@@ -24,6 +25,7 @@ export class McMediaLanguage extends LitElement {
     body: { type: String },
     later: { type: String },
     cta: { type: String },
+    confirmGlyph: { attribute: false },
     options: { attribute: false },
     picked: { type: String },
   };
@@ -33,6 +35,7 @@ export class McMediaLanguage extends LitElement {
   declare body: string;
   declare later: string;
   declare cta: string;
+  declare confirmGlyph: ControlGlyph | undefined;
   declare options: readonly MediaLanguageOption[];
   declare picked: string;
 
@@ -43,6 +46,7 @@ export class McMediaLanguage extends LitElement {
     this.body = "";
     this.later = "";
     this.cta = "";
+    this.confirmGlyph = undefined;
     this.options = [];
     this.picked = "";
   }
@@ -82,7 +86,10 @@ export class McMediaLanguage extends LitElement {
         <p class="small">${this.later}</p>
       </div>
       <div slot="foot" class="actions">
-        <button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>
+        ${withGlyph(
+          this.confirmGlyph,
+          html`<button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>`,
+        )}
       </div>
     </mc-media-frame>`;
   }

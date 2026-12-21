@@ -1,7 +1,9 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { BaseStyles } from "@mc/ui";
+import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import {
+  MEDIA_BACK_EVENT,
   MEDIA_LATER_EVENT,
   MEDIA_START_EVENT,
   MEDIA_TOGGLE_EVENT,
@@ -43,6 +45,9 @@ export class McMediaParts extends LitElement {
     download: { type: String },
     waitLabel: { type: String },
     laterLabel: { type: String },
+    confirmGlyph: { attribute: false },
+    backGlyph: { attribute: false },
+    backLabel: { type: String },
   };
 
   declare heading: string;
@@ -60,6 +65,9 @@ export class McMediaParts extends LitElement {
   declare download: string;
   declare waitLabel: string;
   declare laterLabel: string;
+  declare confirmGlyph: ControlGlyph | undefined;
+  declare backGlyph: ControlGlyph | undefined;
+  declare backLabel: string;
 
   constructor() {
     super();
@@ -78,6 +86,9 @@ export class McMediaParts extends LitElement {
     this.download = "";
     this.waitLabel = "";
     this.laterLabel = "";
+    this.confirmGlyph = undefined;
+    this.backGlyph = undefined;
+    this.backLabel = "";
   }
 
   protected override updated(): void {
@@ -116,6 +127,10 @@ export class McMediaParts extends LitElement {
     </button>`;
   }
 
+  readonly #back = (): void => {
+    this.dispatchEvent(new CustomEvent(MEDIA_BACK_EVENT, { bubbles: true, composed: true }));
+  };
+
   override render() {
     return html`<mc-media-frame wide>
       <div class="content">
@@ -136,9 +151,17 @@ export class McMediaParts extends LitElement {
         }
       </div>
       <div slot="foot" class="actions">
-        <button class="cta" data-stop="download" ?disabled=${this.blocked} @click=${() => this.#start(!this.metered)}>
-          ${this.download} ▸
-        </button>
+        ${withGlyph(
+          this.confirmGlyph,
+          html`<button
+            class="cta"
+            data-stop="download"
+            ?disabled=${this.blocked}
+            @click=${() => this.#start(!this.metered)}
+          >
+            ${this.download} ▸
+          </button>`,
+        )}
         ${
           this.metered
             ? html`<button
@@ -152,6 +175,14 @@ export class McMediaParts extends LitElement {
             : nothing
         }
         <button class="quiet plain" data-stop="later" @click=${this.#later}>${this.laterLabel}</button>
+        ${
+          this.backLabel
+            ? withGlyph(
+                this.backGlyph,
+                html`<button class="quiet plain" data-stop="back" @click=${this.#back}>${this.backLabel}</button>`,
+              )
+            : nothing
+        }
       </div>
     </mc-media-frame>`;
   }

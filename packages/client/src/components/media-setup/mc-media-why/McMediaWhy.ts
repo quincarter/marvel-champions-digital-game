@@ -1,7 +1,8 @@
-import { html, LitElement, type PropertyDeclarations } from "lit";
-import { BaseStyles } from "@mc/ui";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
-import { MEDIA_NEXT_EVENT } from "../media-setup.types.js";
+import { MEDIA_BACK_EVENT, MEDIA_NEXT_EVENT } from "../media-setup.types.js";
 import { McMediaWhyStyles } from "./mc-media-why.styles.js";
 
 /**
@@ -28,6 +29,9 @@ export class McMediaWhy extends LitElement {
     afterShare: { type: Number },
     points: { attribute: false },
     cta: { type: String },
+    confirmGlyph: { attribute: false },
+    backGlyph: { attribute: false },
+    backLabel: { type: String },
   };
 
   declare stamp: string;
@@ -40,6 +44,9 @@ export class McMediaWhy extends LitElement {
   declare afterShare: number;
   declare points: readonly string[];
   declare cta: string;
+  declare confirmGlyph: ControlGlyph | undefined;
+  declare backGlyph: ControlGlyph | undefined;
+  declare backLabel: string;
 
   constructor() {
     super();
@@ -53,6 +60,9 @@ export class McMediaWhy extends LitElement {
     this.afterShare = 0.04;
     this.points = [];
     this.cta = "";
+    this.confirmGlyph = undefined;
+    this.backGlyph = undefined;
+    this.backLabel = "";
   }
 
   protected override updated(): void {
@@ -62,6 +72,10 @@ export class McMediaWhy extends LitElement {
 
   readonly #next = (): void => {
     this.dispatchEvent(new CustomEvent(MEDIA_NEXT_EVENT, { bubbles: true, composed: true }));
+  };
+
+  readonly #back = (): void => {
+    this.dispatchEvent(new CustomEvent(MEDIA_BACK_EVENT, { bubbles: true, composed: true }));
   };
 
   override render() {
@@ -85,7 +99,15 @@ export class McMediaWhy extends LitElement {
         </ul>
       </div>
       <div slot="foot" class="actions">
-        <button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>
+        ${withGlyph(this.confirmGlyph, html`<button class="cta" data-stop="next" @click=${this.#next}>${this.cta} ▸</button>`)}
+        ${
+          this.backLabel
+            ? withGlyph(
+                this.backGlyph,
+                html`<button class="quiet plain" data-stop="back" @click=${this.#back}>${this.backLabel}</button>`,
+              )
+            : nothing
+        }
       </div>
     </mc-media-frame>`;
   }

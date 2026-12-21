@@ -13,3 +13,7 @@ what is downloading now, a line per part, and Play now. A failure shows a notice
 `waiting` (with `mobileLabel`): the download waits for Wi-Fi, so the notice offers Download on mobile data now instead of Try again.
 
 Events: `mc-media-play`, `mc-media-retry`, `mc-media-mobile`. Slots: none. Focus stops: `retry`, `mobile`, `play`.
+
+## Controller glyphs
+
+`confirmGlyph` (`ControlGlyph`, property): the Start glyph hung inside the main button while a controller is in use (`media-glyph.ts`, `mc-glyph-hint`); none draws nothing.

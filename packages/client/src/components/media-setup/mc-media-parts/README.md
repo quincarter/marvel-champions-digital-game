@@ -11,5 +11,9 @@
 | `metered`, `meteredNotice`                                                          | On mobile data: the notice and a Wait for Wi-Fi button.                |
 | `blocked`, `blockedNotice`                                                          | The total does not fit: the notice, and Download is off.               |
 
-Events: `mc-media-toggle` (a row id), `mc-media-start` (`{ wifiOnly }`), `mc-media-later`. Slots: none.
-Focus stops: `part:<id>`, `download`, `wifi`, `later`.
+Events: `mc-media-toggle` (a row id), `mc-media-start` (`{ wifiOnly }`), `mc-media-later`, `mc-media-back` (Back). Slots: none.
+Focus stops: `part:<id>`, `download`, `wifi`, `later`, `back`.
+
+## Controller glyphs
+
+`confirmGlyph` (`ControlGlyph`, property): the Start glyph hung inside the main button while a controller is in use (`media-glyph.ts`, `mc-glyph-hint`); none draws nothing. `backGlyph` and `backLabel` draw a Back button (event `mc-media-back`) with the B glyph; an empty `backLabel` draws none.

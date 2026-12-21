@@ -2,6 +2,7 @@ import { html, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../mc-media-setup-page/mc-media-setup-page.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import type { CardLanguage } from "../../../art/card-language.js";
+import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { focusStopsOf } from "../../../dom/element-stops.js";
 import { padInputTracked } from "../../../platform/input-device.js";
 import { settleElements } from "../../../dom/element-settle.js";
@@ -11,7 +12,7 @@ import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { mediaSetupVisits } from "../../../scenes/media-setup.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
-import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import type { FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
@@ -27,6 +28,8 @@ import {
   openingLanguage,
   readMediaSetup,
 } from "../../../view/media-setup-model.js";
+import { mediaSetupGlyphsOf, NO_MEDIA_GLYPHS } from "./media-setup-glyphs.js";
+import { mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -58,6 +61,7 @@ export class McMediaSetupRoute extends McRoutePage {
   #lang: CardLanguage = "en";
   #step: string | null = null;
   #wiring = 0;
+  #glyphs: ControlGlyphs | null = null;
 
   constructor() {
     super();
@@ -86,6 +90,8 @@ export class McMediaSetupRoute extends McRoutePage {
     this.#focus.clear();
     this.#host = null;
     this.#page = null;
+    this.#glyphs?.dispose();
+    this.#glyphs = null;
   }
 
   #start(screen: SceneVisit<object>, visit: RouteVisit): void {
@@ -111,6 +117,19 @@ export class McMediaSetupRoute extends McRoutePage {
       artLanguageNow(),
       globalThis.navigator?.languages ?? [],
       storedSettingsOverrides().cardLanguage,
+    );
+    // The key and pad glyphs on the buttons (the way the other pages show them): drawn again when the input device changes.
+    this.#glyphs = new ControlGlyphs(
+      {
+        now: () => performance.now(),
+        nextFrame: (fn) => void requestAnimationFrame(() => fn()),
+        cancelFrame: () => undefined,
+        onEnd: (fn) => visit.add(fn),
+        offEnd: () => undefined,
+      },
+      () => {
+        if (visit.alive) this.requestUpdate();
+      },
     );
     visit.listen(window, PAGE_LIVE_EVENT, () => this.#readStops());
     visit.listen(this, "mc-media-step", (event) => {
@@ -150,10 +169,9 @@ export class McMediaSetupRoute extends McRoutePage {
         });
       }
       const order = stops.map((stop) => stop.id);
-      const handlers: FocusHandlers = {
-        order,
-        // The flow ends by its own buttons: B leaves nothing.
-        onCancel: () => {},
+      const handlers = mediaSetupFocusHandlers(order, {
+        step: () => this.#step,
+        goBack: () => this.#page?.goBack() ?? false,
         blocked: () =>
           pageInputOwnedElsewhere({
             runningKeys: host.runningKeys(),
@@ -161,7 +179,7 @@ export class McMediaSetupRoute extends McRoutePage {
             listHeld: false,
           }),
         padHeld: () => padHeldByTopRowPopup(host.runningKeys()),
-      };
+      });
       this.#focus.set(stops, handlers);
       const first = order[0];
       // Only for a controller: on touch or mouse a ring on a control nobody pressed is noise (Quin, 2026-12-17).
@@ -171,11 +189,17 @@ export class McMediaSetupRoute extends McRoutePage {
 
   protected override render(): TemplateResult {
     if (!this.ready) return html``;
+    const glyphs = this.#glyphs;
+    const shown = glyphs ? mediaSetupGlyphsOf(glyphs, this.#page?.downloadBlocked ?? false) : NO_MEDIA_GLYPHS;
+    glyphs?.settled();
     return html`<mc-media-setup-page
       .store=${mediaDownload()}
       .lang=${this.#lang}
       .showWhy=${this.#showWhy}
       .setLanguage=${applyLanguage}
+      .confirmGlyph=${shown.confirm}
+      .confirmQuietGlyph=${shown.confirmQuiet}
+      .backGlyph=${shown.back}
       .onExit=${() => this.#leave()}
     ></mc-media-setup-page>`;
   }

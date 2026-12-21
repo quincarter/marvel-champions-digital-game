@@ -10,3 +10,7 @@ First step of the installed app's first launch (#1486): choose the language of t
 
 Events: `mc-media-pick` (detail: the id, on each pick), `mc-media-next` (Continue). Slots: none. Parts: none.
 Focus stops: `language:<id>`, `next`.
+
+## Controller glyphs
+
+`confirmGlyph` (`ControlGlyph`, property): the Start glyph hung inside the main button while a controller is in use (`media-glyph.ts`, `mc-glyph-hint`); none draws nothing.

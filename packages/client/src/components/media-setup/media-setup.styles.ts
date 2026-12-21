@@ -90,6 +90,15 @@ export const MediaStepStyles = css`
     letter-spacing: 0;
     text-transform: none;
   }
+  .ctl {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .ctl > button {
+    flex: 1;
+    padding-left: var(--mc-label-shift, 0px);
+  }
   @media (max-height: 500px) {
     .content {
       padding: 14px 20px 8px;

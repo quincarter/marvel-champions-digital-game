@@ -1,6 +1,6 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, LitElement, type PropertyDeclarations, type TemplateResult } from "lit";
-import { BaseStyles } from "@mc/ui";
+import { BaseStyles, type ControlGlyph } from "@mc/ui";
 import {
   CARD_LANGUAGES,
   CARD_LANGUAGE_NAMES,
@@ -65,6 +65,9 @@ export const UPDATE_AFTER_BYTES = 40e6;
  * @prop lang - The language the flow opens in; a pick changes it.
  * @prop showWhy - Show the "why it downloads" step.
  * @prop setLanguage - Applies a picked language to the app (text and card pictures).
+ * @prop confirmGlyph - The Start glyph on the step's main button while a controller is in use (`ControlGlyph`).
+ * @prop confirmQuietGlyph - The same glyph on the splash's quiet (paper) Play now button.
+ * @prop backGlyph - The B glyph on the Back button of the why and parts steps.
  * @prop onExit - Called once, with how the flow ended.
  */
 export class McMediaSetupPage extends SignalWatcher(LitElement) {
@@ -74,6 +77,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     store: { attribute: false },
     lang: { attribute: false },
     showWhy: { type: Boolean },
+    confirmGlyph: { attribute: false },
+    confirmQuietGlyph: { attribute: false },
+    backGlyph: { attribute: false },
     step: { state: true },
     picked: { state: true },
   };
@@ -81,6 +87,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   declare store: MediaDownloadStore | null;
   declare lang: CardLanguage;
   declare showWhy: boolean;
+  declare confirmGlyph: ControlGlyph | undefined;
+  declare confirmQuietGlyph: ControlGlyph | undefined;
+  declare backGlyph: ControlGlyph | undefined;
   declare step: MediaSetupStep;
   declare picked: ReadonlySet<MediaPart>;
   setLanguage: (lang: CardLanguage) => void = () => {};
@@ -96,6 +105,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.store = null;
     this.lang = "en";
     this.showWhy = false;
+    this.confirmGlyph = undefined;
+    this.confirmQuietGlyph = undefined;
+    this.backGlyph = undefined;
     this.step = "language";
     this.picked = defaultParts("en");
   }
@@ -186,6 +198,17 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.step = this.showWhy ? "why" : "parts";
   }
 
+  /**
+   * B (and the Back buttons): one step back. Parts goes to Why when it was shown, else to Language; Why goes to Language. The
+   * first step and the splash (a download under way) stay. True when a step was left.
+   */
+  goBack(): boolean {
+    if (this.step === "parts") this.step = this.showWhy ? "why" : "language";
+    else if (this.step === "why") this.step = "language";
+    else return false;
+    return true;
+  }
+
   #afterWhy(): void {
     markWhySeen();
     this.step = "parts";
@@ -248,6 +271,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .body=${this.#t("media.language.body")}
       .later=${this.#t("media.language.later")}
       .cta=${this.#t("media.language.cta")}
+      .confirmGlyph=${this.confirmGlyph}
       .picked=${this.lang}
       .options=${CARD_LANGUAGES.map((id) => ({
         id,
@@ -274,8 +298,24 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .afterShare=${everything > 0 ? UPDATE_AFTER_BYTES / everything : 0.04}
       .points=${[this.#t("media.why.point1"), this.#t("media.why.point2"), this.#t("media.why.point3")]}
       .cta=${this.#t("media.why.cta")}
+      .confirmGlyph=${this.confirmGlyph}
+      .backGlyph=${this.backGlyph}
+      .backLabel=${this.#t("common.back")}
+      @mc-media-back=${() => this.goBack()}
       @mc-media-next=${() => this.#afterWhy()}
     ></mc-media-why>`;
+  }
+
+  /** Download cannot be pressed: the total does not fit the free space. */
+  get downloadBlocked(): boolean {
+    const store = this.store;
+    if (!store || this.step !== "parts") return false;
+    const state = store.mediaState.get();
+    if (state === null || !Number.isFinite(state.freeBytes)) return false;
+    const remaining = this.#remaining();
+    let total = 0;
+    for (const part of offeredParts(this.lang)) if (this.picked.has(part)) total += remaining[part];
+    return roomShort(total, state.freeBytes);
   }
 
   #partsStep(): TemplateResult {
@@ -304,6 +344,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const stateNow = store?.mediaState.get() ?? null;
     const free = stateNow?.freeBytes ?? 0;
     const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
+    const blocked = known && roomShort(total, free);
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}
@@ -315,11 +356,15 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .addShare=${known && free > 0 ? Math.min(1, total / free) : known ? 1 : 0}
       .metered=${store?.mediaState.get()?.metered === true}
       .meteredNotice=${this.#t("media.parts.metered")}
-      .blocked=${known && roomShort(total, free)}
+      .blocked=${blocked}
       .blockedNotice=${this.#t("media.parts.noRoom")}
       .download=${this.#t("media.parts.download", { size: bytesLabel(total, lang) })}
       .waitLabel=${this.#t("media.parts.waitWifi")}
       .laterLabel=${this.#t("media.parts.notNow")}
+      .confirmGlyph=${blocked ? undefined : this.confirmGlyph}
+      .backGlyph=${this.backGlyph}
+      .backLabel=${this.#t("common.back")}
+      @mc-media-back=${() => this.goBack()}
       @mc-media-toggle=${(event: CustomEvent<string>) => this.#toggle(event.detail)}
       @mc-media-start=${(event: CustomEvent<MediaStartDetail>) => void this.#start(event.detail)}
       @mc-media-later=${() => this.#exit("later")}
@@ -394,6 +439,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
       .playNote=${this.#t("media.splash.playNote")}
+      .confirmGlyph=${this.confirmQuietGlyph}
       @mc-media-play=${() => this.#exit("play")}
       @mc-media-retry=${() => this.#retry()}
       @mc-media-mobile=${() => this.#mobileNow()}
