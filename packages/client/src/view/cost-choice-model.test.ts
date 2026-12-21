@@ -14,6 +14,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
 import { POOL_DEPS } from "../content/pool.js";
+import { inLanguage, t } from "../i18n/translate.js";
+import { cardName } from "./names-shown.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
@@ -350,5 +352,68 @@ describe("stepper over sparse values", () => {
     const values = [1, 2, 5, 9];
     expect(values[stepperMove(1, 1, values.length)]).toBe(5);
     expect(values[stepperMove(3, 1, values.length)]).toBe(9);
+  });
+});
+
+/**
+ * Issue #1608: Titanium Exoskeleton (`next_evol` 40091) offered two "PAY THIS COST" buttons, one removing a confused
+ * status card from the attached enemy and one a stunned one, with nothing to tell them apart. Every either/or cost in
+ * the card pool is labeled here branch by branch, so a cost shape `describeCost` has no words for fails this test
+ * rather than showing the player a blank choice.
+ */
+describe("describeCost: every either/or branch says what it costs (#1608)", () => {
+  const eitherCosts = Object.entries(POOL_DEPS.abilities).flatMap(([id, definition]) =>
+    definition?.cost?.either ? [{ id, branches: definition.cost.either }] : [],
+  );
+
+  test("the pool has either/or costs to check, Titanium Exoskeleton's among them", () => {
+    expect(eitherCosts.map(({ id }) => id)).toContain("40091.titanium-exoskeleton-action");
+  });
+
+  test.each(["en", "es"] as const)(
+    "no branch falls back to 'pay this cost', and no two branches read alike (%s)",
+    (lang) => {
+      for (const { id, branches } of eitherCosts) {
+        const labels = inLanguage(lang, () => branches.map((branch) => describeCost(branch)));
+        const fallback = inLanguage(lang, () => t("costChoice.cost.fallback"));
+        expect(labels, id).not.toContain(fallback);
+        expect(new Set(labels).size, `${id}: ${labels.join(" | ")}`).toBe(labels.length);
+      }
+    },
+  );
+
+  test("Titanium Exoskeleton's branches name the status card each removes, in English and Spanish", () => {
+    const [, confused, stunned] = POOL_DEPS.abilities["40091.titanium-exoskeleton-action" as AbilityId]!.cost!.either!;
+    expect(describeCost(confused!)).toBe("remove a confused status card");
+    expect(describeCost(stunned!)).toBe("remove a stunned status card");
+    expect(inLanguage("es", () => describeCost(confused!))).toBe("quita una carta de Estado Confundido");
+    expect(inLanguage("es", () => describeCost(stunned!))).toBe("quita una carta de Estado Aturdido");
+  });
+
+  test("Haywire's three branches (zzzax 29038) say where the card comes from and what it must print", () => {
+    const labels = POOL_DEPS.abilities["29038.haywire-action" as AbilityId]!.cost!.either!.map((branch) =>
+      describeCost(branch),
+    );
+    expect(labels).toEqual([
+      "discard a card from your hand with a printed energy resource",
+      "discard a card with a printed energy resource",
+      "take 2 indirect damage",
+    ]);
+  });
+});
+
+describe("describeCost: a status card's card named from the game (#1608)", () => {
+  beforeEach(intoTurn);
+
+  test("the status card's card is named, in English and Spanish", () => {
+    // The card the status card comes off: here the hero, the cost read with it as `self`.
+    const heroId = state.players.find((player) => player.playerId === me)!.identity.instanceId;
+    const context = { state, deps: POOL_DEPS, selfInstanceId: heroId, controllerId: me };
+    const cost = { discardStatus: { status: "confused" as const, from: { kind: "self" as const } } };
+    const name = cardName(state, heroId);
+    expect(describeCost(cost, context)).toBe(`remove confused from ${name}`);
+    expect(inLanguage("es", () => describeCost(cost, context))).toBe(
+      `quita Confundido de ${inLanguage("es", () => cardName(state, heroId))}`,
+    );
   });
 });
