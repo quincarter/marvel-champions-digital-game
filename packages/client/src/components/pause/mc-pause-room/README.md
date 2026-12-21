@@ -19,9 +19,9 @@ html`<mc-pause-room .input=${model.room} tone="paper"></mc-pause-room>`;
 
 ## Events
 
-`mc-pause` (bubbles, composed): `{ type: "room-host", id }` with `cohost:<seat>`, `handover:<seat>`, `handover-yes` or
+`mc-pause` (bubbles, composed): `{ type: "room-host", id }` with `cohost:<seat>`, `handover:<seat>`, `handover-yes`, `remove:<id>` (the host's Remove, #1598) or
 `handover-cancel`. A press needs the press and the release on the button (no press on a finger lift).
 
 ## Slots
 
-None. Focus stops: `room:ready` (the host's Ready check, #1490; `input.ready`, and with `input.hosting: false` the only row), `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
+None. Focus stops: `room:ready` (the host's Ready check, #1490; `input.ready`, and with `input.hosting: false` the only row), `remove-person:<id>` (`input.people`, the host's Remove rows), `room:cohost:<seat>`, `room:handover:<seat>`, `room:handover-yes`, `room:handover-cancel`.
