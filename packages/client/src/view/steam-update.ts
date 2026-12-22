@@ -24,7 +24,14 @@ export interface SteamUpdateStatus {
  */
 export type UpdateMode = "steam" | "installer" | "installer-admin" | "add-steam";
 
-export type SteamUpdatePhase = "ask" | "working" | "ready" | "current" | "done" | "failed";
+/** The media the new version wants, downloading before the restart (`platform/update-media.ts`): bytes so far, of all. */
+export interface UpdateMediaStatus {
+  readonly received: number;
+  /** 0 while it is still finding out what changed. */
+  readonly total: number;
+}
+
+export type SteamUpdatePhase = "ask" | "working" | "media" | "ready" | "current" | "done" | "failed";
 
 export interface SteamUpdateView {
   readonly phase: SteamUpdatePhase;
@@ -152,6 +159,28 @@ export function steamUpdateViewOf(
     heading: "The update didn't finish",
     body: `${failureOf(status.log)} The game is unchanged. The script's output is in ${LOG_PATH}.`,
     percent: null,
+  };
+}
+
+/**
+ * `view` with the new version's media in mind: an update that is ready waits, on screen, for the media still downloading,
+ * and the player can restart without it.
+ */
+export function withUpdateMedia(
+  view: SteamUpdateView,
+  media: UpdateMediaStatus | null,
+  version: string | null,
+): SteamUpdateView {
+  if (view.phase !== "ready" || media === null || version === null) return view;
+  if (media.total === 0) {
+    const heading = t("update.working.heading", { version });
+    return { phase: "working", heading, body: t("update.working.body"), percent: 100 };
+  }
+  return {
+    phase: "media",
+    heading: t("update.media.heading"),
+    body: t("update.media.body", { version, size: String(Math.max(1, Math.round(media.total / 1_000_000))) }),
+    percent: Math.min(100, (media.received / media.total) * 100),
   };
 }
 

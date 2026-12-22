@@ -19,6 +19,11 @@ vi.mock("../../platform/self-update.js", () => ({
   readyUpdateVersion: async () => "9.9.9",
   selfUpdateInfo: async () => null,
 }));
+const media = vi.hoisted(() => ({ status: null as { received: number; total: number } | null, asked: [] as string[] }));
+vi.mock("../../platform/update-media.js", () => ({
+  fetchUpdateMedia: (version: string) => void media.asked.push(version),
+  updateMediaStatus: () => media.status,
+}));
 vi.mock("../../platform/steam-install.js", () => ({
   onSteamInstallChange: () => () => {},
   steamInstall: async () => null,
@@ -112,6 +117,19 @@ describe("TitleStore", () => {
     feeds.checkReady();
     await tick();
     expect(feeds.readyVersion).toBeNull();
+  });
+
+  it("asks for the restart only once the new version's media is in", async () => {
+    const feeds = new TitleStore(() => true);
+    media.status = { received: 1, total: 2 };
+    feeds.checkReady();
+    await tick();
+    expect(media.asked).toContain("9.9.9");
+    expect(feeds.readyVersion).toBeNull();
+    media.status = null;
+    feeds.checkReady();
+    await tick();
+    expect(feeds.readyVersion).toBe("9.9.9");
   });
 
   it("polls for a finished update download on a browser timer, only in the desktop app, and stops with the screen", () => {

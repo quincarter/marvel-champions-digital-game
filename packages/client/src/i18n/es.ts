@@ -46,6 +46,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "update.ask.notNow": "Ahora no",
   "update.working.heading": "Descargando la versión {version}",
   "update.working.body": "Puedes cerrar esto y seguir jugando mientras se descarga.",
+  "update.media.heading": "Descargando los archivos nuevos",
+  "update.media.body":
+    "La versión {version} ya está descargada. Trae {size} MB de imágenes y música nuevas, que se descargan antes para que empiece con todo. Puedes cerrar esto y seguir jugando.",
+  "update.media.keepPlaying": "Seguir jugando",
+  "update.media.restart": "Reiniciar sin esperar",
+  "update.media.quit": "Salir sin esperar",
   "update.ready.heading": "El juego se ha actualizado",
   "update.ready.body": "Reinicia para aplicar la versión {version}. El juego se cierra, la instala y vuelve a abrirse.",
   "update.ready.restart": "Reiniciar ahora",
@@ -6010,6 +6016,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.splash.failedPart": "No terminó",
   "media.splash.play": "Jugar ya",
   "media.splash.playNote": "La descarga sigue mientras juegas. Verás el progreso arriba.",
+  "media.splash.playNoteStays":
+    "La descarga sigue mientras juegas, y también si cierras el juego. Verás el progreso arriba.",
   "media.splash.failed": "Algunas partes no se descargaron. Revisa tu conexión e inténtalo de nuevo.",
   "media.splash.waitingWifi": "Esperando al wifi. La descarga empieza cuando te conectes.",
   "media.splash.retry": "Reintentar",
@@ -6044,6 +6052,40 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
+  "media.settings.file": "Añadir desde un archivo",
+  "media.settings.file.type": "Contenido de Marvel Champions",
+  "media.settings.file.get": "Obtener el archivo",
+  "media.settings.file.detail":
+    "Un solo archivo con todas las cartas, el arte y la música. Descárgalo en cualquier dispositivo, tráelo aquí y añádelo sin conexión.",
+  "media.settings.file.adding": "Añadiendo el archivo…",
+  "media.settings.file.done": "Añadido. Todo lo nuevo de ese archivo está instalado.",
+  "media.settings.file.nothing": "Todo lo de ese archivo ya está instalado.",
+  "media.settings.file.busy":
+    "Mientras tanto empezó otra descarga. Deja que termine o cancélala y vuelve a añadir el archivo.",
+  "media.settings.file.wrong":
+    "Ese archivo no tiene nada para esta versión del juego. Consigue el archivo más reciente o actualiza el juego.",
+  "media.settings.file.noRoom": "No hay espacio libre suficiente para añadir ese archivo.",
+  "media.settings.file.failed":
+    "No se ha podido leer parte de ese archivo. Comprueba que se descargó entero e inténtalo de nuevo.",
+  "media.settings.repair": "Reparar",
+  "media.settings.repair.checking": "Comprobando…",
+  "media.settings.repair.detail":
+    "¿Faltan imágenes o música, o se ven o suenan mal? Comprueba todos los archivos descargados y vuelve a descargar los dañados.",
+  "media.settings.repair.wait": "Espera a que termine la comprobación.",
+  "media.settings.repair.ok": "Todos los archivos descargados están bien. No hay nada que reparar.",
+  "media.settings.repair.found": "Había archivos dañados, antiguos o que faltaban. Se están descargando de nuevo.",
+  "media.settings.repair.done": "Reparado. Esos archivos se han vuelto a descargar.",
+  "media.settings.repair.noRoom":
+    "Hay archivos dañados, antiguos o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
+  "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
+  "media.settings.stays": "Puedes cerrar el juego: la descarga sigue sin él.",
+  "media.settings.clear": "Quitar todo",
+  "media.settings.clear.detail":
+    "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
+  "media.settings.clear.ask":
+    "¿Quitar todas las imágenes y la música? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
+  "media.settings.clear.yes": "Sí, quitar todo",
+  "media.settings.clear.no": "Conservar",
   "media.settings.restart": "Repetir el primer inicio",
   "media.settings.restartDetail":
     "Elige tu idioma y lo que quieres descargar, como la primera vez que abriste la app. No se quita nada de lo que ya tienes.",

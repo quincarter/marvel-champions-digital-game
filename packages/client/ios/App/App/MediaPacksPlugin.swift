@@ -3,6 +3,8 @@ import Capacitor
 import UIKit
 import CryptoKit
 import Network
+import UniformTypeIdentifiers
+import zlib
 
 /// Media packs in native storage (#1486): the iOS side of `src/platform/native-media.ts`, the twin of the Android
 /// `MediaPacksPlugin.java` and the desktop's `src-tauri/src/media_packs.rs`.
@@ -25,6 +27,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "install", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "check", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
     ]
@@ -36,11 +40,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     static let meteredError = "metered"
     static let checksumMismatch = "checksum mismatch"
     static let sizeMismatch = "size mismatch"
+    static let notInFile = "not in the file"
 
     /// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
     /// out of step with the release), so trying again would only download the whole pack again.
     static func isFinal(_ message: String) -> Bool {
-        message.hasPrefix(checksumMismatch) || message.hasPrefix(sizeMismatch)
+        message.hasPrefix(checksumMismatch) || message.hasPrefix(sizeMismatch) || message.hasPrefix(notInFile)
     }
     /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`).
     static let releases = "https://github.com/quincarter/marvel-champions-content/releases/download/"
@@ -52,8 +57,16 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft` and `tasks`.
     private let flags = NSLock()
     private var running = false
+    /// What runs is a check: it downloads nothing.
+    private var checking = false
     private var cancelRequested = false
     private var wifiOnly = false
+    /// The all-media file the player last chose (`pick`). Kept here, so the page never names a file to read.
+    private var picked: URL?
+    /// The run under way reads its packs from this file, not the network.
+    private var source: URL?
+    /// The `pick` call waiting for the player's choice. Main thread only.
+    private var pickCall: CAPPluginCall?
     private var workersLeft = 0
     /// Asks iOS for time to finish while the player is in another app (Android keeps a foreground service instead).
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
@@ -100,6 +113,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "root": root.path,
                     "installed": installed,
                     "running": self.isRunning(),
+                    "checking": self.isChecking(),
                     "freeBytes": free,
                     "metered": self.metered()
                 ])
@@ -127,9 +141,16 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("already installing")
             return
         }
+        let fromFile = call.getBool("fromFile") ?? false
+        if fromFile && picked == nil {
+            flags.unlock()
+            call.reject("no file chosen")
+            return
+        }
         running = true
         cancelRequested = false
         wifiOnly = call.getBool("wifiOnly") ?? false
+        source = fromFile ? picked : nil
         flags.unlock()
 
         let fail: (String) -> Void = { message in
@@ -222,6 +243,100 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
+    /// names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's
+    /// next install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works.
+    @objc func check(_ call: CAPPluginCall) {
+        // Held for the check, so no install or removal changes the files while they are read.
+        flags.lock()
+        if running {
+            flags.unlock()
+            call.reject("installing")
+            return
+        }
+        running = true
+        checking = true
+        flags.unlock()
+        let packs = (call.options?["packs"] as? [[String: Any]]) ?? []
+        DispatchQueue.global(qos: .utility).async {
+            // Running is cleared before the answer, so the page's download of what is damaged is not refused.
+            do {
+                let damaged = try self.checkPacks(packs)
+                self.setRunning(false)
+                call.resolve(["damaged": damaged])
+            } catch {
+                self.setRunning(false)
+                call.reject(MediaPacksPlugin.message(error))
+            }
+            // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+            self.send("finished", [:])
+        }
+    }
+
+    private func checkPacks(_ packs: [[String: Any]]) throws -> [String] {
+        let root = try self.root().path
+        store.lock()
+        let installed = MediaPacksPlugin.readInstalled(root)
+        store.unlock()
+        var damaged: [String] = []
+        for want in packs {
+            guard let name = want["name"] as? String, let sha = want["sha256"] as? String else { continue }
+            // A pack at another version is due for a download already.
+            guard let have = installed.first(where: { record in
+                (record["name"] as? String) == name
+                    && ((record["sha256"] as? String) ?? "").lowercased() == sha.lowercased()
+            }) else { continue }
+            if !MediaPacksPlugin.isSound(root, have, contents: want["contents"] as? String) {
+                damaged.append(name)
+            }
+        }
+        if damaged.isEmpty { return damaged }
+        store.lock()
+        defer { store.unlock() }
+        let list = MediaPacksPlugin.readInstalled(root).map { record -> [String: Any] in
+            guard let name = record["name"] as? String, damaged.contains(name) else { return record }
+            var due = record
+            due["sha256"] = ""
+            return due
+        }
+        try MediaPacksPlugin.writeInstalled(root, list)
+        return damaged
+    }
+
+    /// Whether every file of `pack` is on disk and, where the page knows what they add up to, whole: a SHA-256 over
+    /// `<name>\n<size>\n<crc32>\n` for each file in the zip's order, as `scripts/lib/assets.mjs` `contentsOf` writes it.
+    static func isSound(_ root: String, _ pack: [String: Any], contents: String?) -> Bool {
+        guard let dir = pack["dir"] as? String, let dirPath = try? safeChild(root, dir) else { return false }
+        var digest = SHA256()
+        for name in (pack["files"] as? [String]) ?? [] {
+            guard let path = try? safeChild(dirPath, name) else { return false }
+            guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return false }
+            defer { try? handle.close() }
+            if contents == nil { continue }
+            var crc: uLong = crc32(0, nil, 0)
+            var size = 0
+            var ended = false
+            while !ended {
+                // A pool per chunk: a gigabyte of autoreleased reads would otherwise pile up until the check ends.
+                let read: Bool = autoreleasepool {
+                    guard let chunk = try? handle.read(upToCount: 1 << 18), !chunk.isEmpty else { return false }
+                    chunk.withUnsafeBytes { bytes in
+                        crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(chunk.count))
+                    }
+                    size += chunk.count
+                    return true
+                }
+                // The end, or a read that failed: what is missing then shows in the digest.
+                ended = !read
+            }
+            let hex = String(UInt32(truncatingIfNeeded: crc), radix: 16)
+            let padded = String(repeating: "0", count: 8 - hex.count) + hex
+            digest.update(data: Data("\(name)\n\(size)\n\(padded)\n".utf8))
+        }
+        guard let contents = contents else { return true }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined() == contents.lowercased()
+    }
+
     // MARK: - Running state
 
     private func isRunning() -> Bool {
@@ -230,9 +345,16 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         return running
     }
 
+    private func isChecking() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return checking
+    }
+
     private func setRunning(_ value: Bool) {
         flags.lock()
         running = value
+        checking = false
         flags.unlock()
     }
 
@@ -598,6 +720,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let partialDir = root.appendingPathComponent(".partial", isDirectory: true)
         try fm.createDirectory(at: partialDir, withIntermediateDirectories: true)
         let part = partialDir.appendingPathComponent(sha + ".zip")
+        flags.lock()
+        let from = source
+        flags.unlock()
+        if let from = from {
+            try copyFromFile(from, pack, sha: sha, to: part)
+        }
 
         var hasher = SHA256()
         var have = 0
@@ -607,16 +735,22 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             } else {
                 let reader = try FileHandle(forReadingFrom: part)
                 defer { try? reader.close() }
-                while let chunk = try reader.read(upToCount: 1 << 16), !chunk.isEmpty {
-                    hasher.update(data: chunk)
-                    have += chunk.count
+                var more = true
+                while more {
+                    // A pool per chunk, as in `isSound`: a pack is hundreds of megabytes.
+                    more = try autoreleasepool { () -> Bool in
+                        guard let chunk = try reader.read(upToCount: 1 << 16), !chunk.isEmpty else { return false }
+                        hasher.update(data: chunk)
+                        have += chunk.count
+                        return true
+                    }
                 }
             }
         }
 
         // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
         // power cut mid-write), which a fresh download mends, not a bad release file.
-        var fromPartial = have > 0
+        var fromPartial = have > 0 && from == nil
         if have < pack.size {
             do {
                 let result = try download(pack, to: part, have: have, hasher: hasher)
@@ -666,6 +800,74 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         try? fm.removeItem(at: part)
         emit(pack, "done", have, nil)
+    }
+
+    // MARK: - Add from a file
+
+    /// Settings > Downloaded media > Add from a file (#1621): the system's file picker, for an all-media file (a zip of
+    /// the packs' own zips, each named `<sha256>.zip`; `scripts/assets-all-media.mjs` writes it). Answers `packs`, the
+    /// checksums of the packs in the chosen file (none for any other file), or null when the player closed the picker.
+    /// `install({ fromFile: true })` then reads the packs from it.
+    @objc func pick(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else {
+                call.reject("no window")
+                return
+            }
+            // A picker still up (a second press) is answered as closed.
+            self.pickCall?.resolve(["packs": NSNull()])
+            self.pickCall = call
+            // Opened in place: a copy of the file would take its whole size again.
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: false)
+            picker.delegate = self
+            host.present(picker, animated: true)
+        }
+    }
+
+    /// The packs' zips in an all-media file, by checksum (lower case).
+    private static func packsInFile(_ handle: FileHandle) throws -> [String: StoreZip.Entry] {
+        let size = try handle.seekToEnd()
+        var out: [String: StoreZip.Entry] = [:]
+        for entry in try StoreZip.entries(handle, fileSize: size) where entry.name.hasSuffix(".zip") {
+            let sha = String(entry.name.dropLast(4))
+            if validSha256(sha) {
+                out[sha.lowercased()] = entry
+            }
+        }
+        return out
+    }
+
+    /// Opens the chosen file for `body`: a file outside the app's own folders is readable only between the two calls.
+    private static func reading<T>(_ url: URL, _ body: (FileHandle) throws -> T) throws -> T {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try body(handle)
+    }
+
+    /// Copies the pack's zip out of the all-media file `from` to `part`, where a download would have put it.
+    private func copyFromFile(_ from: URL, _ pack: Pack, sha: String, to part: URL) throws {
+        try MediaPacksPlugin.reading(from) { handle in
+            guard let entry = try MediaPacksPlugin.packsInFile(handle)[sha] else {
+                throw MediaError("\(MediaPacksPlugin.notInFile): \(pack.name)")
+            }
+            guard entry.size == pack.size else {
+                throw MediaError("\(MediaPacksPlugin.sizeMismatch) (\(entry.size) bytes, expected \(pack.size))")
+            }
+            var last = Date.distantPast
+            try StoreZip.copy(entry, from: handle, to: part.path) { have in
+                let now = Date()
+                guard now.timeIntervalSince(last) > 0.25 else { return }
+                last = now
+                self.emit(pack, "download", have, nil)
+                if let stop = self.stopReason() {
+                    throw MediaError(stop)
+                }
+            }
+        }
     }
 
     /// Downloads the rest of `pack` into `part` from byte `have` (all of it if the server ignores the Range).
@@ -764,6 +966,30 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     static func fileSize(_ path: String) -> Int {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
         return (attributes?[.size] as? NSNumber)?.intValue ?? 0
+    }
+}
+
+extension MediaPacksPlugin: UIDocumentPickerDelegate {
+    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        let call = pickCall
+        pickCall = nil
+        guard let url = urls.first else {
+            call?.resolve(["packs": NSNull()])
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Any other file is answered as holding no packs.
+            let packs = (try? MediaPacksPlugin.reading(url) { try MediaPacksPlugin.packsInFile($0) }) ?? [:]
+            self.flags.lock()
+            self.picked = url
+            self.flags.unlock()
+            call?.resolve(["packs": Array(packs.keys)])
+        }
+    }
+
+    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        pickCall?.resolve(["packs": NSNull()])
+        pickCall = nil
     }
 }
 
@@ -984,7 +1210,10 @@ enum StoreZip {
     }
 
     /// Writes `entry`'s bytes to a new file at `path`, on disk before it returns.
-    static func copy(_ entry: Entry, from handle: FileHandle, to path: String) throws {
+    /// `report` hears the bytes so far, and throws to stop.
+    static func copy(
+        _ entry: Entry, from handle: FileHandle, to path: String, report: (Int) throws -> Void = { _ in }
+    ) throws {
         guard FileManager.default.createFile(atPath: path, contents: nil) else {
             throw MediaError("could not create \(path)")
         }
@@ -993,11 +1222,16 @@ enum StoreZip {
         try handle.seek(toOffset: entry.offset)
         var left = entry.size
         while left > 0 {
-            guard let chunk = try handle.read(upToCount: min(left, 1 << 16)), !chunk.isEmpty else {
-                throw MediaError("\(entry.name) ends early")
+            try report(entry.size - left)
+            let want = min(left, 1 << 16)
+            let copied = try autoreleasepool { () -> Int in
+                guard let chunk = try handle.read(upToCount: want), !chunk.isEmpty else {
+                    throw MediaError("\(entry.name) ends early")
+                }
+                try writer.write(contentsOf: chunk)
+                return chunk.count
             }
-            try writer.write(contentsOf: chunk)
-            left -= chunk.count
+            left -= copied
         }
         // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
         try writer.synchronize()
