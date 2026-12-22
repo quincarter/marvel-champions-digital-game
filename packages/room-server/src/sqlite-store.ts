@@ -206,12 +206,20 @@ export type AlarmListener = (at: number | null) => void;
 
 /** One object's view of the store: the `KeyValueStorage` the room logic runs over. */
 export class SqliteStorage implements KeyValueStorage {
+  /** The rows were replaced under its object (`ObjectNamespace.startOver`): nothing of it may be read or written now. */
+  retired = false;
+
   constructor(
-    protected readonly store: SqliteStore,
+    private readonly kept: SqliteStore,
     readonly ns: string,
     readonly name: string,
     private readonly onAlarm?: AlarmListener,
   ) {}
+
+  protected get store(): SqliteStore {
+    if (this.retired) throw new Error("this object was replaced");
+    return this.kept;
+  }
 
   get<T>(key: string): Promise<T | undefined>;
   get<T>(keys: string[]): Promise<Map<string, T>>;

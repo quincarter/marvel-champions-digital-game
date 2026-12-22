@@ -191,7 +191,11 @@ export type AdminAction =
   | "rename-room"
   | "set-room-password"
   | "remove-room-password"
-  | "change-room-rules";
+  | "change-room-rules"
+  | "back-up"
+  | "download-backup"
+  | "restore-backup"
+  | "change-backups";
 
 export interface AdminLogEntry {
   readonly id: number;
@@ -224,6 +228,61 @@ export interface AdminPerson extends RoomAdminPerson {
 export interface AdminRoom extends Omit<RoomAdminView, "people"> {
   readonly id: string;
   readonly people: readonly AdminPerson[];
+}
+
+/** A room with the bytes it takes up on the server. */
+export interface AdminStoredRoom extends AdminRoom {
+  readonly size: number;
+}
+
+/** A backup of the rooms the server keeps. `id` is also in its address, `/api/backups/<id>`. */
+export interface AdminBackup {
+  readonly id: string;
+  readonly at: number;
+  readonly size: number;
+}
+
+/** Why no backup was made. `no-rooms`: none is open. `no-space`: the server's disk is full. */
+export type AdminBackupProblem = "no-rooms" | "no-space" | "failed";
+
+export interface AdminBackups {
+  /** One is made every day, when a room is open. */
+  readonly daily: boolean;
+  /** How many are kept, the newest, whoever made them; and what an owner may choose. */
+  readonly keep: number;
+  readonly minKeep: number;
+  readonly maxKeep: number;
+  /** When the next daily one is made, or would be: always the same time by the server's own clock. */
+  readonly dailyAt: number;
+  /** The newest first. */
+  readonly backups: readonly AdminBackup[];
+  /** The last daily one failed, and none has been made since. */
+  readonly failed?: { readonly at: number; readonly reason: AdminBackupProblem };
+}
+
+/** `PATCH /api/backups`: what is left out stays as it is. */
+export interface AdminBackupsChange {
+  readonly daily?: boolean;
+  readonly keep?: number;
+}
+
+/** `GET /api/storage`: what the server stores. */
+export interface AdminStorage {
+  readonly rooms: readonly AdminStoredRoom[];
+  readonly backups: AdminBackups;
+}
+
+/** `PUT /api/restore`: an uploaded backup, read and ready. Nothing changes until `POST /api/restore/<id>`. */
+export interface AdminRestore {
+  readonly id: string;
+  /** When it was made, and how many rooms it holds. */
+  readonly at: number;
+  readonly rooms: number;
+}
+
+/** `POST /api/restore/<id>`: the yes. It names the rooms the owner was told would be erased. */
+export interface AdminRestoreYes {
+  readonly rooms: readonly string[];
 }
 
 /** A line of a room's chat. One an admin took out is here without its words, until the server restarts. */

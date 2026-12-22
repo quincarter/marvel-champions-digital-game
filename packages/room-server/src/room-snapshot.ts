@@ -1,0 +1,149 @@
+/**
+ * Every open room's rows, read out and put back whole (GitHub issue #1454), for backups (`backups/`). Only the rooms
+ * themselves: their codes and the Live now list are made again from them, and the limits' counts and the admins' blocks,
+ * which hold players' network addresses, are left out.
+ */
+import { DatabaseSync } from "node:sqlite";
+import { deserialize, serialize } from "node:v8";
+import { ROOM_CODE_MARGIN_MS, ROOM_ID_PATTERN, ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
+import type { SqliteStore } from "./sqlite-store.js";
+
+/** The kinds of object a restore replaces. */
+const ROOMS = "GAME_ROOM";
+const CODES = "ROOM_CODE";
+const LIST = "ROOM_DIRECTORY";
+
+/** A room's `meta` row, as much of it as matters here; `GameRoomLogic` owns the rest. */
+interface Meta {
+  readonly code?: string;
+  readonly ended?: boolean;
+  readonly roomEndedAt?: number;
+  readonly lastHostAt?: number;
+}
+
+/** One stored row of a room. */
+export interface RoomRow {
+  readonly room: string;
+  readonly key: string;
+  /** As the store keeps it: V8's own format, never to be read from a file that isn't this server's. */
+  readonly value: Uint8Array;
+}
+
+export interface RoomSnapshot {
+  /** How many rooms it holds. */
+  readonly rooms: number;
+  /** Their rows, as they all were at the same moment, whatever is written meanwhile. */
+  rows(): Generator<RoomRow>;
+  close(): void;
+}
+
+/** The rooms in `file` as they are now, through a connection of its own, so players' rooms are never kept waiting. */
+export function openSnapshot(file: string): RoomSnapshot {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    // From its first read on, a transaction sees the file as it was then.
+    db.exec("BEGIN");
+    const metas = db.prepare("SELECT name, value FROM kv WHERE ns = ? AND key = 'meta'").all(ROOMS) as {
+      name: string;
+      value: Uint8Array;
+    }[];
+    // A room whose game is over closes within minutes: there is nothing in it to come back to.
+    const open = metas.filter(({ value }) => {
+      const meta = deserialize(value) as Meta;
+      return !meta.ended && meta.roomEndedAt === undefined;
+    });
+    const rowsOf = db.prepare("SELECT key, value FROM kv WHERE ns = ? AND name = ?");
+    return {
+      rooms: open.length,
+      *rows() {
+        for (const { name } of open) {
+          for (const row of rowsOf.iterate(ROOMS, name)) {
+            yield { room: name, key: row.key as string, value: row.value as Uint8Array };
+          }
+        }
+      },
+      close: () => db.close(),
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** A file of its own the rooms of a backup are gathered in, before any of them replaces one that is there. */
+export class StagedRooms {
+  readonly #db: DatabaseSync;
+  readonly #put;
+
+  constructor(readonly file: string) {
+    this.#db = new DatabaseSync(file);
+    // Lost with the process, whatever happens: it is never picked up again.
+    this.#db.exec(`
+      PRAGMA journal_mode = OFF;
+      PRAGMA synchronous = OFF;
+      CREATE TABLE kv (name TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY (name, key)) WITHOUT ROWID;
+    `);
+    this.#put = this.#db.prepare("INSERT INTO kv (name, key, value) VALUES (?, ?, ?)");
+  }
+
+  add(rows: readonly RoomRow[]): void {
+    this.#db.exec("BEGIN");
+    for (const { room, key, value } of rows) this.#put.run(room, key, value);
+    this.#db.exec("COMMIT");
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+}
+
+/**
+ * Puts the staged rooms in place of every room there is, in one transaction: all of it happens or, when anything throws,
+ * none. Each room starts its idle time anew, or one from yesterday's backup would close at once, and is woken
+ * (its alarm is due) to settle whatever else was waiting. Nothing else runs in this process until it returns.
+ */
+export function replaceRooms(store: SqliteStore, staged: string, now: number): void {
+  const { db } = store;
+  db.prepare("ATTACH DATABASE ? AS staged").run(staged);
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const table of ["kv", "alarms", "alarm_runs"]) {
+        db.prepare(`DELETE FROM ${table} WHERE ns IN (?, ?, ?)`).run(ROOMS, CODES, LIST);
+      }
+      db.prepare("INSERT INTO kv (ns, name, key, value) SELECT ?, name, key, value FROM staged.kv").run(ROOMS);
+      const put = db.prepare("INSERT OR REPLACE INTO kv (ns, name, key, value) VALUES (?, ?, ?, ?)");
+      const alarm = db.prepare("INSERT INTO alarms (ns, name, at) VALUES (?, ?, ?)");
+      const metas = db.prepare("SELECT name, value FROM staged.kv WHERE key = 'meta'").all() as {
+        name: string;
+        value: Uint8Array;
+      }[];
+      for (const { name, value } of metas) {
+        if (!ROOM_ID_PATTERN.test(name)) throw new Error("a staged room has no proper id");
+        const meta: Meta = { ...(deserialize(value) as Meta), lastHostAt: now };
+        put.run(ROOMS, name, "meta", serialize(meta));
+        alarm.run(ROOMS, name, now);
+        if (meta.code === undefined) continue;
+        // As `RoomCodeLogic.claim` writes it.
+        const expiresAt = now + ROOM_IDLE_MS + ROOM_CODE_MARGIN_MS;
+        put.run(CODES, meta.code, "code", serialize({ roomId: name, expiresAt }));
+        alarm.run(CODES, meta.code, expiresAt);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      // SQLite has already rolled some back itself: a full disk, say.
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    db.exec("DETACH DATABASE staged");
+  }
+}
+
+/** The bytes each room takes up in the store. */
+export function roomSizes(store: SqliteStore): Map<string, number> {
+  const rows = store.db
+    .prepare("SELECT name, SUM(length(CAST(key AS BLOB)) + length(value)) AS size FROM kv WHERE ns = ? GROUP BY name")
+    .all(ROOMS) as { name: string; size: number }[];
+  return new Map(rows.map(({ name, size }) => [name, Number(size)]));
+}

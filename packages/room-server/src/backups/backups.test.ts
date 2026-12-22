@@ -1,0 +1,334 @@
+/** Backups and restores against a running room server with its rooms in a file, players connected (#1454). */
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
+import { WebSocket } from "ws";
+import { StagedRooms } from "../room-snapshot.js";
+import { createRoomServer, type RoomServer } from "../server.js";
+import { ACCESS, dataFolder, ENTERED, PROTOCOLS } from "../test-access.js";
+import { Backups, type BackupProblem, BackupRefused, RETRY_MS, STAGED_MS } from "./backups.js";
+
+const ORIGIN = "https://marvel.champions-digital-game.com";
+const BUILD = { appVersion: "1.10.0", contentVersion: "c1" };
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+/** Noon by this machine's clock, whatever its time zone. */
+const NOON = new Date(2027, 0, 15, 12).getTime();
+
+let clock: number;
+let dir: string;
+let server: RoomServer;
+let backups: Backups;
+let base: string;
+
+beforeEach(async () => {
+  clock = NOON;
+  const folder = dataFolder();
+  dir = folder.dir;
+  server = createRoomServer({
+    access: ACCESS,
+    database: join(dir, "rooms.sqlite"),
+    deps: { now: () => clock },
+    log: () => {},
+  });
+  backups = backupsIn(dir);
+  base = `http://127.0.0.1:${await server.listen(0, "127.0.0.1")}`;
+  onTestFinished(async () => {
+    await backups.close();
+    await server.close();
+    folder.remove();
+  });
+});
+
+const backupsIn = (dataDir: string, serverId = "server-1") =>
+  new Backups({ dataDir, serverId, storage: server.storage, now: () => clock, log: () => {} });
+
+const call = (path: string, init: RequestInit = {}) =>
+  fetch(`${base}${path}`, { ...init, headers: { ...ENTERED, Origin: ORIGIN } });
+
+async function createRoom(): Promise<RoomCreated> {
+  const res = await call("/room", { method: "POST", body: JSON.stringify({ lobby: true }) });
+  expect(res.status).toBe(201);
+  return (await res.json()) as RoomCreated;
+}
+
+/** The host in their room: what it says to them, and how their connection ended. */
+async function enter(room: RoomCreated) {
+  const ws = new WebSocket(`${base.replace("http", "ws")}/room/${room.roomId}/ws`, PROTOCOLS, {
+    headers: { Origin: ORIGIN },
+  });
+  const heard: { kind: string; [key: string]: unknown }[] = [];
+  ws.on("message", (data) => heard.push(JSON.parse(data.toString())));
+  const closed = new Promise<number>((done) => ws.once("close", done));
+  await new Promise((done, failed) => ws.once("open", done).once("error", failed));
+  const say = (message: object) => ws.send(JSON.stringify({ v: 1, ch: "room", ...message }));
+  say({ kind: "hello", token: room.hostToken, name: "Ana", build: BUILD, caps: ["watch", "chat", "seats"] });
+  const hears = (kind: string) =>
+    vi.waitFor(() => {
+      const found = heard.find((message) => message.kind === kind);
+      if (!found) throw new Error(`no ${kind} yet`);
+      return found;
+    });
+  await hears("welcome");
+  return { ws, closed, hears, chat: (text: string) => say({ ch: "chat", kind: "say", text }) };
+}
+
+const opens = async (room: RoomCreated) => (await call(`/room/code/${room.code}`)).status;
+const chunks = async function* (bytes: Uint8Array) {
+  yield Buffer.from(bytes);
+};
+const upload = (bytes: Uint8Array, to = backups) => to.stage(chunks(bytes));
+const refusal = async (work: () => unknown): Promise<BackupProblem | null> => {
+  try {
+    await work();
+  } catch (error) {
+    if (error instanceof BackupRefused) return error.reason;
+    throw error;
+  }
+  return null;
+};
+const bytesOf = (id: string) => readFileSync(backups.file(id)!.path);
+const kept = () => readdirSync(join(dir, "backups")).sort();
+
+describe("a backup", () => {
+  it("puts back its rooms, with their chat, name, password and code, in place of every room there is", async () => {
+    const old = await createRoom();
+    const host = await enter(old);
+    host.chat("hello table");
+    await host.hears("said");
+    await server.admin.rename(old.roomId, "Friday night");
+    await server.admin.setPassword(old.roomId, "open sesame");
+    const made = await backups.create();
+    expect(made).toMatchObject({ at: clock, size: statSync(backups.file(made.id)!.path).size });
+
+    host.chat("said since");
+    await vi.waitFor(async () => expect(await server.admin.chat(old.roomId)).toHaveLength(2));
+    const newer = await createRoom();
+    const other = await enter(newer);
+    // Long enough for every room in it to have closed for want of a host.
+    clock += 3 * DAY;
+
+    const staged = await upload(bytesOf(made.id));
+    expect(staged).toMatchObject({ at: made.at, rooms: 1 });
+    expect(await server.admin.rooms()).toHaveLength(2);
+    expect(backups.restore(staged.id, [old.roomId, newer.roomId])).toBe(made.at);
+
+    expect(await Promise.all([host.closed, other.closed])).toEqual([1012, 1012]);
+    // Its alarm is due at once: it moves on instead of closing the room.
+    await new Promise((done) => setTimeout(done, 50));
+    const rooms = await server.admin.rooms();
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0]).toMatchObject({ id: old.roomId, code: old.code, name: "Friday night", locked: true, people: [] });
+    expect((await server.admin.chat(old.roomId))?.map(({ text }) => text)).toEqual(["hello table"]);
+    expect([await opens(old), await opens(newer)]).toEqual([200, 404]);
+    // The host's own token still opens it for them.
+    const back = await enter(old);
+    expect((await back.hears("welcome")).you).toMatchObject({ role: "host" });
+    back.ws.close();
+    await back.closed;
+    // And it closes as any room does, a while after its host was last there.
+    expect(server.storage.sizes().get(old.roomId)).toBeGreaterThan(0);
+    clock += ROOM_IDLE_MS - HOUR;
+    expect(await opens(old)).toBe(200);
+  });
+
+  it("holds no network address, not even a blocked one, and leaves the blocks as they are", async () => {
+    const room = await createRoom();
+    const host = await enter(room);
+    const me = (await host.hears("welcome")).you as { id: string };
+    const { id } = await backups.create();
+    await server.admin.removePerson(room.roomId, me.id, { scope: "server", by: "mara" });
+    const staged = await upload(bytesOf(id));
+    backups.restore(staged.id, server.storage.ids());
+    expect(server.admin.blocks()).toMatchObject([{ by: "mara" }]);
+  });
+
+  it("is refused when no room is open", async () => {
+    expect(await refusal(() => backups.create())).toBe("no-rooms");
+    expect(kept()).toEqual([]);
+  });
+
+  it("is one moment of a room that goes on being written to", async () => {
+    const room = await createRoom();
+    const snapshot = server.storage.snapshot();
+    const before = [...snapshot.rows()].length;
+    const host = await enter(room);
+    host.chat("after");
+    await host.hears("said");
+    expect([...snapshot.rows()]).toHaveLength(before);
+    snapshot.close();
+    host.ws.close();
+  });
+
+  it("makes room by removing the oldest, and only then", async () => {
+    await createRoom();
+    const made = [];
+    for (let n = 0; n < 3; n += 1) {
+      made.push((await backups.create()).id);
+      clock += 1000;
+    }
+    backups.change({ keep: 2 });
+    expect(backups.view().backups).toHaveLength(3);
+    made.push((await backups.create()).id);
+    expect(backups.view().backups.map(({ id }) => id)).toEqual([made[3], made[2]]);
+    expect(kept()).toHaveLength(2);
+  });
+
+  it("is made one at a time", async () => {
+    await createRoom();
+    const first = backups.create();
+    expect(await refusal(() => backups.create())).toBe("busy");
+    await first;
+  });
+});
+
+describe("a restore that can't be done", () => {
+  it("refuses a file this server did not write, or that was changed, and leaves the rooms alone", async () => {
+    const room = await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    const changed = (at: number) => {
+      const copy = Buffer.from(good);
+      copy[at]! ^= 1;
+      return copy;
+    };
+    const line = good.indexOf("\n");
+    const headed = (change: object) =>
+      Buffer.concat([
+        Buffer.from(JSON.stringify({ ...JSON.parse(good.toString("utf8", 0, line)), ...change })),
+        good.subarray(line),
+      ]);
+    const files: [Uint8Array, BackupProblem][] = [
+      [Buffer.from(""), "not-a-backup"],
+      [Buffer.from("null\n"), "not-a-backup"],
+      [Buffer.alloc(5000, "a photo"), "not-a-backup"],
+      [headed({ format: 2 }), "newer-backup"],
+      [headed({ server: "server-2" }), "other-server"],
+      [headed({ rooms: 9 }), "damaged"],
+      [changed(line + 20), "damaged"],
+      [changed(good.length - 1), "damaged"],
+      [good.subarray(0, good.length - 40), "damaged"],
+      [good.subarray(0, line + 1), "damaged"],
+    ];
+    for (const [bytes, reason] of files) expect(await refusal(() => upload(bytes)), reason).toBe(reason);
+    expect(await opens(room)).toBe(200);
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("refuses this server's own once its key is lost", async () => {
+    await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    writeFileSync(join(dir, "backups.json"), "{");
+    const again = backupsIn(dir);
+    expect(await refusal(() => upload(good, again))).toBe("damaged");
+    await again.close();
+  });
+
+  it("changes nothing when it fails part way: every room stays, and nobody is cut off", async () => {
+    const room = await createRoom();
+    const host = await enter(room);
+    const file = join(dir, "broken");
+    const staged = new StagedRooms(file);
+    const snapshot = server.storage.snapshot();
+    // The room itself is fine; the one after it can't be read.
+    staged.add([...snapshot.rows(), { room: "zzzzzzzzzzzz", key: "meta", value: Buffer.from("nonsense") }]);
+    staged.close();
+    snapshot.close();
+    expect(() => server.storage.replace(file)).toThrow();
+    expect(server.storage.ids()).toEqual([room.roomId]);
+    host.chat("still here");
+    await host.hears("said");
+    expect(await opens(room)).toBe(200);
+    host.ws.close();
+  });
+
+  it("asks again when a room opened that the owner was not told of", async () => {
+    const room = await createRoom();
+    const staged = await upload(bytesOf((await backups.create()).id));
+    const newer = await createRoom();
+    expect(await refusal(() => backups.restore(staged.id, [room.roomId]))).toBe("rooms-changed");
+    expect(await opens(newer)).toBe(200);
+    // It is still ready for the second answer. One that closed meanwhile is no reason to ask.
+    backups.restore(staged.id, [room.roomId, newer.roomId, "gone-already"]);
+    expect(await opens(newer)).toBe(404);
+  });
+
+  it("forgets the uploaded file after a no, a while, or another one", async () => {
+    await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    const first = await upload(good);
+    const second = await upload(good);
+    expect(await refusal(() => backups.restore(first.id, server.storage.ids()))).toBe("restore-over");
+    backups.forget(second.id);
+    expect(await refusal(() => backups.restore(second.id, server.storage.ids()))).toBe("restore-over");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const third = await upload(good);
+    vi.advanceTimersByTime(STAGED_MS);
+    expect(await refusal(() => backups.restore(third.id, server.storage.ids()))).toBe("restore-over");
+    expect(kept()).toHaveLength(1);
+  });
+});
+
+describe("the daily backup", () => {
+  it("is off until turned on, and made at nine from then on, once a day", async () => {
+    await createRoom();
+    expect(backups.view()).toMatchObject({ daily: false, keep: 7 });
+    expect(await backups.daily()).toBe(false);
+    backups.change({ daily: true });
+    // Nine o'clock was before it was turned on.
+    expect(await backups.daily()).toBe(false);
+    const next = backups.view().dailyAt;
+    expect(new Date(next).getHours()).toBe(9);
+    expect(next - clock).toBeLessThanOrEqual(DAY);
+    clock = next - 1;
+    expect(await backups.daily()).toBe(false);
+    clock = next;
+    expect(await backups.daily()).toBe(true);
+    clock += HOUR;
+    expect(await backups.daily()).toBe(false);
+  });
+
+  it("is made late when the server was off at nine", async () => {
+    await createRoom();
+    backups.change({ daily: true, keep: 3 });
+    clock += 2 * DAY;
+    const restarted = backupsIn(dir);
+    expect(restarted.view()).toMatchObject({ daily: true, keep: 3 });
+    const made = vi.fn();
+    restarted.start(made);
+    await vi.waitFor(() => expect(made).toHaveBeenCalledOnce());
+    expect(restarted.view().backups).toHaveLength(1);
+    await restarted.close();
+  });
+
+  it("skips a day without rooms, so the ones there are stay", async () => {
+    backups.change({ daily: true });
+    clock += DAY;
+    expect(await backups.daily()).toBe(false);
+    expect(backups.view().failed).toBeUndefined();
+  });
+
+  it("says when it failed, and tries again later", async () => {
+    await createRoom();
+    backups.change({ daily: true });
+    clock += DAY;
+    const snapshot = vi.spyOn(server.storage, "snapshot").mockImplementation(() => {
+      throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    });
+    expect(await backups.daily()).toBe(false);
+    expect(backups.view().failed).toEqual({ at: clock, reason: "no-space" });
+    snapshot.mockRestore();
+    expect(await backups.daily()).toBe(false);
+    clock += RETRY_MS;
+    expect(await backups.daily()).toBe(true);
+    expect(backups.view().failed).toBeUndefined();
+  });
+});
+
+it("clears what a stopped server left half done, and never reaches outside its folder", async () => {
+  const left = join(dir, "backups", "part-0123");
+  writeFileSync(left, "half");
+  await backupsIn(dir).close();
+  expect(existsSync(left)).toBe(false);
+  for (const id of ["../settings", "..%2Fsettings", "", "20270115T120000000Z"]) expect(backups.file(id)).toBeNull();
+});
