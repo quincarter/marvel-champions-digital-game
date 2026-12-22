@@ -1,7 +1,8 @@
 /**
  * The Account page's focus: its stops (read off the page's own `data-stop` parts, in viewport pixels) in document order
  * with Back first, or only the sign-out question's Cancel and Sign out while it is up; B or Escape closes the question,
- * a rename or the email step before it leaves; the right stick and the page keys scroll the body.
+ * a rename or the email step before it leaves ("This device already has saves" has no primary stop, so A or Enter with
+ * nothing focused answers nothing, and B there is its Cancel); the right stick and the page keys scroll the body.
  */
 import { focusStopsOf } from "../../../dom/element-stops.js";
 import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";

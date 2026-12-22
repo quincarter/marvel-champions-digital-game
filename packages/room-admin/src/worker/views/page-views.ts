@@ -17,6 +17,7 @@ import {
   type RoomsView,
   type RoomView,
   type TableView,
+  type UpdateView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import {
@@ -35,25 +36,47 @@ import {
 
 const ACTIVITY_SHOWN = 6;
 
-function activityTable(entries: readonly AdminLogEntry[], format: Format, now: number): TableView {
+/** The admin log, newest first: on the overview its last few, and on the admins page more of them. */
+export function activityTable(
+  entries: readonly AdminLogEntry[],
+  format: Format,
+  now: number,
+  { caption = format.text.overview.activity, shown = ACTIVITY_SHOWN } = {},
+): TableView {
   const { activity, action, overview } = format.text;
   return {
-    caption: overview.activity,
+    caption,
     empty: overview.noActivity,
     columns: [
       { key: "what", label: activity.what, narrow: "title" },
       { key: "who", label: activity.who, narrow: "line" },
       { key: "when", label: activity.when, narrow: "line" },
     ],
-    rows: entries.slice(0, ACTIVITY_SHOWN).map((entry) => ({
+    rows: entries.slice(0, shown).map((entry) => ({
       key: String(entry.id),
       cells: [
         // A newer server may log what this page has no words for.
         { text: action[entry.action]?.(entry.target ?? "") ?? entry.action },
         { text: entry.actor },
-        { text: format.moment(entry.at, now) },
+        { text: format.when(entry.at, now) },
       ],
     })),
+  };
+}
+
+/** One command to a line: the shells an owner may have don't agree on how to join two. */
+const UPDATE_COMMAND = "docker compose pull\ndocker compose up -d";
+
+function updateView({ newer, version }: AdminOverview, format: Format): UpdateView | null {
+  if (!newer) return null;
+  const t = format.text.updates;
+  return {
+    heading: t.out(newer.version),
+    detail: t.runs(version),
+    command: newer.inContainer ? UPDATE_COMMAND : "",
+    commandLabel: t.command,
+    help: newer.inContainer ? t.commandHelp : t.noCommand,
+    notes: { label: t.notes(newer.version), url: newer.url },
   };
 }
 
@@ -73,6 +96,7 @@ export function overviewView(
     page: "overview",
     title: t.title,
     subtitle: t.subtitle,
+    update: updateView(overview, format),
     tiles: [
       {
         id: "people",

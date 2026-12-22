@@ -23,6 +23,9 @@ const SETTINGS: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
 
 async function form(settings: AdminSettings, parts: readonly AdminSettingsPart[] = ["join"]) {
