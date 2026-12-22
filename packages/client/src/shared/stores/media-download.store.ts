@@ -538,19 +538,31 @@ export class MediaDownloadStore {
   }
 
   /**
-   * Deletes everything downloaded, unfinished downloads too (#1621), for a player about to delete the game. Refused (false)
-   * while a download or another removal is under way. True when it all went.
+   * Deletes everything downloaded, unfinished downloads too (#1621), for a player about to delete the game. "refused" (a
+   * download or another removal is under way) means nothing went; "partly", that nothing is installed any more but some
+   * files would not go.
    */
-  async removeAll(): Promise<boolean> {
+  async removeAll(): Promise<"removed" | "partly" | "refused"> {
     const bridge = this.#bridge;
-    if (!bridge?.clear) return false;
+    if (!bridge?.clear) return "refused";
     if (this.running.get() || this.#starting || this.#removal) {
       this.#removeFailed.set(true);
-      return false;
+      return "refused";
     }
     this.#queued = [];
     this.cancelWait();
-    return this.#runRemoval([{ name: "all", run: () => bridge.clear!() }]);
+    // From the shell's own answer (`clear_root`), not from what is listed after: that look can fail too.
+    let partly = false;
+    const run = async () => {
+      try {
+        await bridge.clear!();
+      } catch (error) {
+        partly = String(error).includes("partly:");
+        throw error;
+      }
+    };
+    if (await this.#runRemoval([{ name: "all", run }])) return "removed";
+    return partly ? "partly" : "refused";
   }
 
   async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {

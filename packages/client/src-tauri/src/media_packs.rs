@@ -565,7 +565,8 @@ pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<(), String> {
   result?
 }
 
-/// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files.
+/// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files. Its error
+/// then starts with `partly:`, so the page knows that nothing is installed any more; any other means nothing went.
 fn clear_root(root: &Path) -> Result<(), String> {
   let _guard = INSTALLED_LOCK.lock().unwrap();
   let gone = |result: std::io::Result<()>| match result {
@@ -573,8 +574,9 @@ fn clear_root(root: &Path) -> Result<(), String> {
     _ => Ok(()),
   };
   gone(fs::remove_file(root.join(INSTALLED_FILE)))?;
-  gone(fs::remove_dir_all(root))?;
-  fs::create_dir_all(root).map_err(|e| e.to_string())
+  gone(fs::remove_dir_all(root))
+    .and_then(|()| fs::create_dir_all(root).map_err(|e| e.to_string()))
+    .map_err(|e| format!("partly: {e}"))
 }
 
 fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
