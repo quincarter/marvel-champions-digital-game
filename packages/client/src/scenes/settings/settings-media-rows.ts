@@ -19,7 +19,12 @@ import {
   partBundled,
 } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
-import type { MediaDownloadStore, MediaRepairResult } from "../../shared/stores/media-download.store.js";
+import { openExternal } from "../../platform/platform.js";
+import type {
+  MediaDownloadStore,
+  MediaFileResult,
+  MediaRepairResult,
+} from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import {
   bytesLabel,
@@ -31,7 +36,12 @@ import {
   restartMediaSetup,
   speedLabel,
 } from "../../view/media-setup-model.js";
-import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
+import {
+  ALL_MEDIA_PAGE,
+  mediaSettingsParts,
+  roomShort,
+  type MediaSettingsPart,
+} from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
@@ -57,6 +67,15 @@ const REPAIR_NOTICE: Record<MediaRepairResult, MessageKey> = {
   done: "media.settings.repair.done",
   noRoom: "media.settings.repair.noRoom",
   failed: "media.settings.repair.failed",
+};
+
+const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
+  adding: "media.settings.file.adding",
+  done: "media.settings.file.done",
+  nothing: "media.settings.file.nothing",
+  wrongFile: "media.settings.file.wrong",
+  noRoom: "media.settings.file.noRoom",
+  failed: "media.settings.file.failed",
 };
 
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
@@ -139,6 +158,16 @@ export function mediaRow(
     };
   });
   press["media:cancel"] = () => void store.cancel();
+  // One file with every part, for a device that is offline or on a slow line (#1621).
+  press["media:file"] = () => {
+    void store
+      .addFromFile(lang, t("media.settings.file"), t("media.settings.file.type"))
+      .then((added) => {
+        for (const part of added) markPartChoice(part, true);
+      })
+      .then(() => host.redraw());
+  };
+  press["media:file:link"] = () => openExternal(ALL_MEDIA_PAGE);
   // Repair reads what is installed and downloads again what is damaged (#1621): offered once anything is installed.
   const repairOpen = parts.some((part) => part.installedPacks.length > 0);
   // The damaged packs wait for Wi-Fi: the same button now offers mobile data, the only way to them for a language not in use.
@@ -164,9 +193,11 @@ export function mediaRow(
   const stopped = failed ? noticeAfterStop(summary.failed.map((f) => f.error)) : "";
   // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
   const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
+  const fileAdded = store.fileAdded.get();
   const notice = store.removeFailed.get()
     ? t("media.settings.removeFailed")
-    : failed
+    : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
+      failed && !(store.runFromFile && fileAdded === "failed")
       ? stopped
       : metered && canDownload
         ? t("media.parts.metered")
@@ -202,6 +233,14 @@ export function mediaRow(
       : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
+    file: {
+      label: t("media.settings.file"),
+      detail: t("media.settings.file.detail"),
+      disabled: busy,
+      reason: "",
+      status: fileAdded ? t(FILE_NOTICE[fileAdded]) : "",
+      link: t("media.settings.file.get"),
+    },
     repair: repairOpen
       ? {
           label: t(

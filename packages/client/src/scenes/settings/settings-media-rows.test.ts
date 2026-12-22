@@ -27,6 +27,8 @@ function fakeStore(over: {
   shellRunning?: boolean;
   installed?: string[];
   checking?: boolean;
+  fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
+  fromFile?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
   const calls: { start: unknown[][]; cancel: number; repair: unknown[] } = { start: [], cancel: 0, repair: [] };
@@ -47,6 +49,9 @@ function fakeStore(over: {
     removing: { get: () => false },
     checking: { get: () => over.checking === true },
     repaired: { get: () => over.repaired ?? null },
+    fileAdded: { get: () => over.fileAdded ?? null },
+    runFromFile: over.fromFile === true,
+    addFromFile: async () => new Set(["cards", "music"]),
     repairNow: async () => void calls.repair.push("now"),
     repair: async (lang: unknown) => void calls.repair.push(lang),
     removeFailed: { get: () => over.removeFailed === true },
@@ -133,6 +138,19 @@ describe("the Settings media row", () => {
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
     await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("adds from a file, keeps those parts current from then on, and says a bad file is not the connection", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: [], removed: ["music"] }));
+    const { item, media } = rowOf({});
+    expect(media.file).toMatchObject({ disabled: false, status: "", link: t("media.settings.file.get") });
+    item.press!["media:file"]!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    const failed = { failed: [{ name: "music-title", error: "the file ends early" }] };
+    const bad = rowOf({ summary: failed, fileAdded: "failed", fromFile: true }).media;
+    expect(bad.file?.status).toBe(t("media.settings.file.failed"));
+    expect(bad.notice).not.toBe(t("media.splash.failed"));
   });
 
   it("offers Repair once something is installed, holds everything while it checks, and says what it found", () => {

@@ -435,6 +435,11 @@ set lacks, which the installed app downloads beside `card-art-es` instead of eve
 into a checkout. `assets:pack` packs it again whenever it packs an English or Spanish card bundle, from those bundles
 as released (fetched or just packed), and uploads it only when its files or their bytes changed.
 
+The installed app can also take all its media from one file per card language (Settings > Downloaded media > Add from a
+file). `node scripts/assets-all-media.mjs en es --out <folder>` writes those files, and the "All-media files" workflow,
+run by hand, uploads them to the content repo's `all-media` release, where the app's Get the file button leads. Run it
+again when a game release changes the media.
+
 The QA and design screenshots in `artifacts/` never ship. They are the `artifacts` archive bundle, fetched only by
 name: `pnpm assets:fetch artifacts`.
 

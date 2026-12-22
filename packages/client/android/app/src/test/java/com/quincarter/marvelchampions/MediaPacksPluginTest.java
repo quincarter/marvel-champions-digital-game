@@ -43,6 +43,39 @@ public class MediaPacksPluginTest {
     }
 
     @Test
+    public void anAllMediaFileNamesItsPacksAndWhereTheyLie() throws Exception {
+        String sha = "ab".repeat(32);
+        File file = File.createTempFile("all", ".mcmedia");
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(file))) {
+            for (String name : new String[] {"readme.txt", sha.toUpperCase() + ".zip", "short.zip"}) {
+                byte[] bytes = ("the bytes of " + name).getBytes();
+                java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+                crc.update(bytes);
+                java.util.zip.ZipEntry entry = new java.util.zip.ZipEntry(name);
+                entry.setMethod(java.util.zip.ZipEntry.STORED);
+                entry.setSize(bytes.length);
+                entry.setCrc(crc.getValue());
+                zip.putNextEntry(entry);
+                zip.write(bytes);
+            }
+        }
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r")) {
+            java.util.Map<String, AllMediaFile.Entry> packs = AllMediaFile.packs(in.getChannel());
+            assertEquals(Collections.singleton(sha), packs.keySet());
+            AllMediaFile.Entry entry = packs.get(sha);
+            byte[] bytes = new byte[(int) entry.size];
+            in.seek(entry.offset);
+            in.readFully(bytes);
+            assertEquals("the bytes of " + sha.toUpperCase() + ".zip", new String(bytes));
+        }
+        File other = File.createTempFile("other", ".bin");
+        Files.write(other.toPath(), "this is not a zip file at all".getBytes());
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(other, "r")) {
+            assertTrue(AllMediaFile.packs(in.getChannel()).isEmpty());
+        }
+    }
+
+    @Test
     public void aCheckFindsChangedAndMissingFilesAndMarksTheirPacksDue() throws Exception {
         // The digest of a.mp3 = "one", sub/b.mp3 = "two": the same in assets.test.mjs and media_packs.rs.
         String contents = "879b3357a149a17d13af57eec56f9b195f4dc5aec4279396dcb265f69151eb0c";

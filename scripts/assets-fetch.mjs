@@ -18,16 +18,13 @@
  * A bundle already installed at the manifest's checksum is skipped without reading a byte. Files waiting in incoming/
  * (a pull request's new media, scripts/assets-incoming.mjs) are then copied over the bundles they join.
  */
-import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import {
   INCOMING_DIR,
   cacheDir,
   bundleOwns,
+  cachedZip,
   contentsOf,
   installBundle,
   isCurrent,
@@ -39,25 +36,10 @@ import {
   readState,
   readUnpacked,
   readZipEntries,
-  releaseUrl,
   selectBundles,
-  sha256File,
-  unique,
   unpackInto,
   writeState,
 } from "./lib/assets.mjs";
-
-/** Passes bytes through, hashing them on the way to disk. */
-class TransformHash extends Transform {
-  constructor(hash) {
-    super();
-    this.hash = hash;
-  }
-  _transform(chunk, _encoding, callback) {
-    this.hash.update(chunk);
-    callback(null, chunk);
-  }
-}
 
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -181,45 +163,12 @@ async function unpackedBundle(bundle) {
   const dir = path.join(cache, "unpacked", bundle.sha256);
   const unpacked = await readUnpacked(dir);
   if (unpacked) return { dir, files: unpacked };
-  const zip = await cachedZip(bundle);
+  const zip = await cachedZip(manifest, bundle, cache);
   // The installed app repairs its files by this digest: a wrong one in the manifest would call every pack damaged.
   const contents = contentsOf(await readZipEntries(zip));
   if (bundle.contents !== undefined && contents !== bundle.contents)
     throw new Error(`${bundle.name}: the zip's contents are ${contents}, the manifest says ${bundle.contents}`);
   return { dir, files: await unpackInto(zip, dir) };
-}
-
-async function cachedZip(bundle) {
-  const zip = path.join(cache, "zips", `${bundle.sha256}.zip`);
-  try {
-    if ((await fs.stat(zip)).size === bundle.size && (await sha256File(zip)) === bundle.sha256) return zip;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  await fs.mkdir(path.dirname(zip), { recursive: true });
-  const url = releaseUrl(manifest.repo, bundle);
-  const part = `${zip}.part-${unique()}`;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      console.log(`[assets] ${bundle.name}: downloading ${(bundle.size / 2 ** 20).toFixed(1)} MB`);
-      // A ceiling for a stalled download; the largest bundle takes a few minutes on a slow line.
-      const response = await fetch(url, { signal: AbortSignal.timeout(30 * 60 * 1000) });
-      if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`);
-      const hash = createHash("sha256");
-      const hashing = new TransformHash(hash);
-      await pipeline(Readable.fromWeb(response.body), hashing, createWriteStream(part));
-      const sha = hash.digest("hex");
-      if (sha !== bundle.sha256) throw new Error(`${bundle.file}: sha256 ${sha}, the manifest says ${bundle.sha256}`);
-      await fs.rename(part, zip);
-      return zip;
-    } catch (error) {
-      await fs.rm(part, { force: true });
-      if (attempt >= 4) throw error;
-      const wait = 2 ** attempt * 1000;
-      console.warn(`[assets] ${bundle.name}: ${error.message}; retrying in ${wait / 1000}s`);
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
 }
 
 /** Deletes the cached zips and unpacked folders of bundles the manifest no longer names. */

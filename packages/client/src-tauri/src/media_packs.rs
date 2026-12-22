@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_http::reqwest;
 
 /// How many packs download at once.
@@ -211,11 +212,12 @@ fn prune_partials(dir: &Path, wanted: &std::collections::BTreeSet<String>, max_a
 
 const CHECKSUM_MISMATCH: &str = "checksum mismatch";
 const SIZE_MISMATCH: &str = "size mismatch";
+const NOT_IN_FILE: &str = "not in the file";
 
 /// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest out of
 /// step with the release), so trying again would only download the whole pack again.
 fn is_final(error: &str) -> bool {
-  error.starts_with(CHECKSUM_MISMATCH) || error.starts_with(SIZE_MISMATCH)
+  [CHECKSUM_MISMATCH, SIZE_MISMATCH, NOT_IN_FILE].iter().any(|start| error.starts_with(start))
 }
 
 /// A mismatch over bytes that include an earlier run's partial is tried again (the partial is gone by now, so the next try
@@ -275,12 +277,89 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
   })
 }
 
+/// The all-media file the player last chose (`media_packs_pick`). Kept here, so the page never names a path to read.
+static PICKED_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Settings > Downloaded media > Add from a file (#1621): the system's Open dialog, for an all-media file (a zip of the
+/// packs' own zips, each named `<sha256>.zip`; `scripts/assets-all-media.mjs` writes it). Answers the checksums of the
+/// packs in the chosen file, none for a file that is no such zip, or null when the player closed the dialog.
+/// `media_packs_install` with `from_file` then reads the packs from it.
+#[tauri::command]
+pub async fn media_packs_pick(
+  window: tauri::WebviewWindow,
+  title: String,
+  filter_name: String,
+) -> Result<Option<Vec<String>>, String> {
+  let mut dialog =
+    window.dialog().file().set_parent(&window).set_title(title).add_filter(filter_name, &[FILE_EXTENSION, "zip"]);
+  if let Ok(downloads) = window.path().download_dir() {
+    dialog = dialog.set_directory(downloads);
+  }
+  let Some(chosen) = dialog.blocking_pick_file() else { return Ok(None) };
+  let path = chosen.into_path().map_err(|e| e.to_string())?;
+  let packs = packs_in_file(&path);
+  *PICKED_FILE.lock().unwrap() = Some(path);
+  Ok(Some(packs))
+}
+
+/// The all-media file's extension: not `.zip`, which some browsers unpack on their own once it is downloaded.
+const FILE_EXTENSION: &str = "mcmedia";
+
+/// The checksums of the packs an all-media file holds; none when it is not one.
+fn packs_in_file(path: &Path) -> Vec<String> {
+  let Some(archive) = fs::File::open(path).ok().and_then(|file| zip::ZipArchive::new(file).ok()) else {
+    return Vec::new();
+  };
+  archive.file_names().filter_map(|n| n.strip_suffix(".zip")).filter(|n| valid_sha256(n)).map(String::from).collect()
+}
+
+/// Copies `pack`'s zip out of the all-media file `source` to `part`, where a download would have put it. `report` hears
+/// the bytes so far and answers whether to stop.
+fn copy_from_file(
+  source: &Path,
+  pack: &PackRequest,
+  part: &Path,
+  mut report: impl FnMut(u64) -> bool,
+) -> Result<(), String> {
+  let file = fs::File::open(source).map_err(|e| e.to_string())?;
+  let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+  let mut entry = archive
+    .by_name(&format!("{}.zip", pack.sha256.to_ascii_lowercase()))
+    .map_err(|_| format!("{NOT_IN_FILE}: {}", pack.name))?;
+  if entry.size() != pack.size {
+    return Err(format!("{SIZE_MISMATCH} ({} bytes, expected {})", entry.size(), pack.size));
+  }
+  let mut out = fs::File::create(part).map_err(|e| e.to_string())?;
+  let mut buf = vec![0u8; 1 << 20];
+  let mut have = 0;
+  loop {
+    if report(have) {
+      return Err(CANCELLED.into());
+    }
+    let n = entry.read(&mut buf).map_err(|e| e.to_string())?;
+    if n == 0 {
+      return Ok(());
+    }
+    out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+    have += n as u64;
+  }
+}
+
 /// Starts installing every pack not already installed at its checksum; answers at once. Progress comes as
-/// `media-packs-progress` events.
+/// `media-packs-progress` events. `from_file` reads them from the file `media_packs_pick` chose instead of the network.
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
-pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
+pub fn media_packs_install(
+  app: tauri::AppHandle,
+  packs: Vec<PackRequest>,
+  from_file: Option<bool>,
+) -> Result<(), String> {
   let root = media_root(&app)?;
+  let source = if from_file.unwrap_or(false) {
+    Some(PICKED_FILE.lock().unwrap().clone().ok_or("no file chosen")?)
+  } else {
+    None
+  };
   // Packs come only from the content repo's releases (`assets/manifest.json` `repo`): the page names them, but the
   // shell fetches nothing else, whatever it is sent.
   if let Some(bad) = packs.iter().find(|p| !from_releases(&p.url)) {
@@ -313,7 +392,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
   let queue = Arc::new(Mutex::new(std::collections::VecDeque::from(todo)));
   let left = Arc::new(Mutex::new(PARALLEL));
   for _ in 0..PARALLEL {
-    let (app, root, queue, left) = (app.clone(), root.clone(), queue.clone(), left.clone());
+    let (app, root, queue, left, source) = (app.clone(), root.clone(), queue.clone(), left.clone(), source.clone());
     tauri::async_runtime::spawn(async move {
       let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).read_timeout(STALL).build();
       loop {
@@ -330,7 +409,7 @@ pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Re
         let mut attempt = 0;
         loop {
           let result = match &client {
-            Ok(client) => install_one(&app, client, &root, &pack).await,
+            Ok(client) => install_one(&app, client, &root, &pack, source.as_deref()).await,
             Err(e) => Err(e.to_string()),
           };
           match result {
@@ -570,12 +649,29 @@ async fn install_one(
   client: &reqwest::Client,
   root: &Path,
   pack: &PackRequest,
+  source: Option<&Path>,
 ) -> Result<(), String> {
   // A bad folder fails before anything downloads.
   safe_relative(&pack.dir).ok_or("bad folder")?;
   let partial_dir = root.join(".partial");
   fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
   let part = partial_dir.join(format!("{}.zip", pack.sha256));
+
+  if let Some(source) = source {
+    let (app, source, pack, part) = (app.clone(), source.to_path_buf(), pack.clone(), part.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+      let mut last: Option<Instant> = None;
+      copy_from_file(&source, &pack, &part, |have| {
+        if last.is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {
+          last = Some(Instant::now());
+          emit(&app, &pack, "download", have, None);
+        }
+        CANCEL.load(Ordering::SeqCst)
+      })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+  }
 
   // Whatever an earlier run left: hash it first, then ask only for the rest.
   let part_for_hash = part.clone();
@@ -605,7 +701,7 @@ async fn install_one(
 
   // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a power
   // cut mid-write), which a fresh download mends, not a bad release file.
-  let mut from_partial = have > 0;
+  let mut from_partial = have > 0 && source.is_none();
   if have < pack.size {
     let mut request = client.get(&pack.url);
     if have > 0 {
@@ -994,6 +1090,37 @@ mod tests {
     assert!(CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
     drop(claim);
     assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn an_all_media_file_names_its_packs_and_gives_them_out() {
+    let dir = temp_dir("file");
+    let inner = dir.join("inner.zip");
+    write_zip(&inner, &[("a.mp3", b"one")]);
+    let bytes = fs::read(&inner).unwrap();
+    let sha256 = hex(&Sha256::digest(&bytes));
+    let all = dir.join("all.mcmedia");
+    write_zip(&all, &[(&format!("{sha256}.zip"), &bytes), ("readme.txt", b"hi"), ("short.zip", b"no")]);
+    assert_eq!(packs_in_file(&all), vec![sha256.clone()]);
+    fs::write(dir.join("other.bin"), b"not a zip").unwrap();
+    assert!(packs_in_file(&dir.join("other.bin")).is_empty());
+
+    let mut pack = PackRequest {
+      name: "music-core".into(),
+      url: String::new(),
+      size: bytes.len() as u64,
+      sha256,
+      dir: "music".into(),
+    };
+    let part = dir.join("part.zip");
+    copy_from_file(&all, &pack, &part, |_| false).unwrap();
+    assert_eq!(fs::read(&part).unwrap(), bytes);
+    assert_eq!(copy_from_file(&all, &pack, &part, |_| true).unwrap_err(), CANCELLED);
+    pack.size += 1;
+    assert!(is_final(&copy_from_file(&all, &pack, &part, |_| false).unwrap_err()));
+    pack.sha256 = "a".repeat(64);
+    assert!(is_final(&copy_from_file(&all, &pack, &part, |_| false).unwrap_err()));
     let _ = fs::remove_dir_all(&dir);
   }
 

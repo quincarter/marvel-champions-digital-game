@@ -11,11 +11,15 @@ export interface MediaShell {
   installed: Record<string, string>;
   /** What the next check finds damaged; a repaired pack leaves this list. */
   damaged: string[];
+  /** The checksums in the file the Open dialog "chooses"; null when the player closes it. */
+  file: string[] | null;
   /** Milliseconds a check, and each step of a pack's download, take. */
   checkMs: number;
   stepMs: number;
   /** The packs each install was asked for. */
   installs: string[][];
+  /** Whether each install read the chosen file. */
+  fromFile: boolean[];
   calls: string[];
 }
 
@@ -41,9 +45,11 @@ export async function installMediaShell(page: Page, installed: readonly string[]
       const shell: MediaShell = {
         installed: Object.fromEntries(all.filter((p) => has(p.name)).map((p) => [p.name, p.sha256])),
         damaged: [],
+        file: null,
         checkMs: 50,
         stepMs: 20,
         installs: [],
+        fromFile: [],
         calls: [],
       };
       win.__mediaShell = shell;
@@ -124,10 +130,12 @@ export async function installMediaShell(page: Page, installed: readonly string[]
             for (const name of found) shell.installed[name] = "";
             return found;
           }
+          if (command === "media_packs_pick") return shell.file;
           if (command === "media_packs_install") {
             if (running) throw "already installing";
             running = true;
             shell.installs.push((args.packs as Asked[]).map((p) => p.name));
+            shell.fromFile.push(args.fromFile === true);
             void install(args.packs as Asked[]);
             return null;
           }
