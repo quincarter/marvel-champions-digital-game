@@ -176,9 +176,17 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #cardsIn(): boolean {
     const store = this.store;
     if (!store) return true;
-    if (missingCardPacks(store.packs, this.lang, store.installedNames.get()).length === 0) return true;
-    // Only a run for this language counts: the store may still hold an earlier run (another language's, its finish not in yet).
-    return store.runLanguage === this.lang && store.parts.get().some((p) => p.part === "cards" && p.state === "done");
+    const missing = missingCardPacks(store.packs, this.lang, store.installedNames.get());
+    if (missing.length === 0) return true;
+    // Before the installed list catches up, a finished cards part counts only for a run of this language that carries
+    // every missing card pack: the store may still hold an earlier plan (another language's, or a fill-in that covers
+    // only part of the cards) while the page's start waits its turn.
+    const planned = new Set(store.plan.get().map((p) => p.name));
+    return (
+      store.runLanguage === this.lang &&
+      missing.every((p) => planned.has(p.name)) &&
+      store.parts.get().some((p) => p.part === "cards" && p.state === "done")
+    );
   }
 
   #shownStep: MediaSetupStep | null = null;

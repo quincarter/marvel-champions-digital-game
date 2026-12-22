@@ -89,6 +89,8 @@ export class MediaDownloadStore {
   #starting = false;
   /** A cancel that came while a start was still setting up (the shell not running yet): the start honours it. */
   #cancelPending = false;
+  /** Cancels so far: a start that a cancel came during (while it waited out a removal or its own run's end) honours it. */
+  #cancels = 0;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setTimeout> | null = null;
@@ -183,6 +185,7 @@ export class MediaDownloadStore {
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
+    const cancelsAtEntry = this.#cancels;
     // Cards that waited for Wi-Fi for another language are not wanted once a start names a new one.
     this.#queued = this.#queued.filter((q) => !q.waited || q.lang === lang);
     // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
@@ -231,7 +234,8 @@ export class MediaDownloadStore {
           this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip }, waited: true });
       }
     }
-    this.#cancelPending = false;
+    // A cancel made while this start waited above stops it as one made during its setup does.
+    this.#cancelPending = this.#cancels !== cancelsAtEntry;
     this.#starting = true;
     let planned: number;
     try {
@@ -361,6 +365,7 @@ export class MediaDownloadStore {
     // A cancelled run's end must not start what was waiting behind it; parts that were waiting for Wi-Fi before it began
     // still go, Wi-Fi only, once it ends.
     this.#queued = this.#queued.filter((q) => q.waited);
+    this.#cancels += 1;
     if (this.#starting) this.#cancelPending = true;
     await this.#bridge?.cancel();
   }

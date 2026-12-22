@@ -419,6 +419,20 @@ describe("media download store", () => {
     expect(installs).toEqual([["card-art-core"], ["music-gameplay"]]);
   });
 
+  it("honours a cancel made while a start waits for its own run's finish", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    const music = store.start("en", new Set(["music"]));
+    await store.cancel();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await music;
+    expect(installs).toEqual([["card-art-core"]]);
+  });
+
   it("does not wait for good when the shell never says its run finished", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit } = fakeBridge();
