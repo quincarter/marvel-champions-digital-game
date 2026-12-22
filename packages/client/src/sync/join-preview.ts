@@ -88,6 +88,15 @@ export function hasDeviceSaves(counts: DeviceSaveCounts): boolean {
   return counts.games + counts.campaigns + counts.decks + counts.keptProgress > 0;
 }
 
+/** The device's games, campaigns, decks and kept progress as they are now, to tell whether any changed since. */
+export function savesFingerprint(records: readonly { readonly key: string; readonly hash: string }[]): string {
+  return records
+    .filter(({ key }) => !key.startsWith("ls:") || key.startsWith(KEPT_PREFIX))
+    .map(({ key, hash }) => `${key} ${hash}`)
+    .sort()
+    .join("\n");
+}
+
 export function joinPreviewOf(
   records: readonly { readonly key: string; readonly value: unknown }[],
   space: Pick<SpaceInfo, "bytes">,
