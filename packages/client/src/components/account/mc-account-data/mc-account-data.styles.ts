@@ -24,7 +24,17 @@ export const McAccountDataStyles = css`
     --mc-button-min-height: 44px;
     --mc-button-size: 14px;
   }
-  .status {
+  .result {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 440px;
+  }
+  .result:has(.status:empty):not(:has(.mods)) {
+    display: none;
+  }
+  .status,
+  .mods {
     margin: 0;
     font-size: 15px;
     line-height: 1.4;

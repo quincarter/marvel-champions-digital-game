@@ -5,6 +5,7 @@
 import { pickSaveFile } from "../../save-data/file-transfer.js";
 import type { AddChoice } from "../../save-data/add-save-data.js";
 import { saveFileSummaryOf, type SaveFile } from "../../save-data/save-file.js";
+import { parseSavedPacks, type SavedPack } from "../../save-data/saved-packs.js";
 import { notifySaveDataChanged } from "../../sync/save-data-changed.js";
 import { t } from "../../i18n/translate.js";
 import type { AccountImportState } from "../../shared/stores/account-data.state.js";
@@ -20,8 +21,26 @@ const errorNamed = (error: unknown, name: string): boolean =>
 
 const detailOf = (error: unknown): string => (error instanceof Error && error.message ? error.message : String(error));
 
+/** The file's mods this device lacks; none when the installed list can't be read. */
+async function missingModsOf(file: SaveFile): Promise<readonly SavedPack[]> {
+  const listed = parseSavedPacks(file.packs) ?? [];
+  if (listed.length === 0) return [];
+  try {
+    const [{ installedIn }, { sharedPackStore }] = await Promise.all([
+      import("../save-data/missing-mods.js"),
+      import("../../packs/active-packs.js"),
+    ]);
+    const installed = await installedIn(sharedPackStore());
+    return installed ? listed.filter((pack) => !installed.has(pack.id)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export class AccountDataFlow {
   readonly #store: AccountStore;
+  /** One more for each add begun or left: a left one writes nothing when its turn comes. */
+  #attempt = 0;
 
   constructor(store: AccountStore) {
     this.#store = store;
@@ -35,9 +54,14 @@ export class AccountDataFlow {
     this.#store.changed();
   }
 
-  /** Adding can't be left or cancelled: some of it may be written already. */
+  /** Once writing, adding can't be left or cancelled: some of it may be written already. */
   get adding(): boolean {
-    return this.#data.busy === "add";
+    return this.#data.writing;
+  }
+
+  /** Focus moves with the step: each one draws other controls. */
+  #land(focus: readonly string[], reveal = false): void {
+    this.#data.landing = { focus, reveal };
   }
 
   /** Back or Escape: the checklist, then the preview, closes. False when neither is up. */
@@ -45,9 +69,19 @@ export class AccountDataFlow {
     const importing = this.#data.importing;
     if (!importing) return false;
     if (this.adding) return true;
+    // Still waiting for sync to let go: nothing was written, and nothing will be.
+    if (this.#data.busy === "add") {
+      this.#attempt++;
+      this.#data.busy = null;
+    }
     this.#data.status = null;
-    if (importing.step === "pick") importing.step = "preview";
-    else this.#data.importing = null;
+    if (importing.step === "pick") {
+      importing.step = "preview";
+      this.#land(["import-all"]);
+    } else {
+      this.#data.importing = null;
+      this.#land(["data-import"]);
+    }
     this.#changed();
     return true;
   }
@@ -57,6 +91,7 @@ export class AccountDataFlow {
     const data = this.#data;
     if (data.busy) return;
     data.busy = "export";
+    data.missingMods = [];
     const held = data.held;
     data.held = null;
     data.status = { tone: "info", text: t(held ? "account.existing.backingUp" : "account.data.syncing") };
@@ -97,12 +132,15 @@ export class AccountDataFlow {
     if (data.busy) return;
     data.busy = "pick";
     data.status = null;
+    data.missingMods = [];
     const picking = pickSaveFile();
     this.#changed();
     try {
       const picked = await picking;
-      if (picked?.ok) data.importing = await this.#read(picked.file);
-      else if (picked) data.status = badFileStatusOf(picked.error);
+      if (picked?.ok) {
+        data.importing = await this.#read(picked.file);
+        this.#land(["import-all"]);
+      } else if (picked) data.status = badFileStatusOf(picked.error);
     } catch (error) {
       data.status = { tone: "error", text: t("account.data.readFailed", { detail: detailOf(error) }) };
     }
@@ -143,13 +181,17 @@ export class AccountDataFlow {
     switch (choice) {
       case "all":
         return void this.#add(async () => (await import("../../save-data/add-save-data.js")).ADD_ALL);
-      case "games":
+      case "games": {
         importing.step = "pick";
         this.#data.status = null;
+        const first = importing.games.find((game) => !game.here);
+        this.#land([...(first ? [`pick:${first.id}`] : []), "pick-add"]);
         return this.#changed();
+      }
       case "cancel":
         this.#data.importing = null;
         this.#data.status = null;
+        this.#land(["data-import"]);
         return this.#changed();
     }
   }
@@ -182,6 +224,8 @@ export class AccountDataFlow {
     const data = this.#data;
     const importing = data.importing;
     if (!importing || data.busy) return;
+    const attempt = ++this.#attempt;
+    const left = (): boolean => attempt !== this.#attempt;
     data.busy = "add";
     data.status = { tone: "info", text: t("account.data.adding") };
     this.#changed();
@@ -191,22 +235,26 @@ export class AccountDataFlow {
         import("../../sync/sync-wiring.js"),
         choiceOf(),
       ]);
-      let started = false;
       try {
-        const outcome = await syncService().whileSyncPaused(() => {
-          started = true;
+        const outcome = await syncService().whileSyncPaused(async () => {
+          if (left()) return null;
+          data.writing = true;
           return addSaveData(importing.file, choice);
         });
+        if (!outcome) return;
+        data.missingMods = await missingModsOf(importing.file);
         data.importing = null;
         data.status = { tone: "ok", text: addedLine(outcome) };
+        this.#land(["data-import"], true);
       } finally {
         // Also after a failure half way: what did go in is read again and pushed.
-        if (started) {
+        if (!left() && data.writing) {
           rereadSavedData();
           notifySaveDataChanged("game");
         }
       }
     } catch (error) {
+      if (left()) return;
       const { SyncLockRefused } = await import("../../sync/sync-service.js");
       const text =
         error instanceof SyncLockRefused
@@ -216,6 +264,7 @@ export class AccountDataFlow {
             : t("account.data.addFailed", { detail: detailOf(error) });
       data.status = { tone: "error", text };
     }
+    data.writing = false;
     data.busy = null;
     this.#changed();
   }

@@ -7,4 +7,5 @@ line. Slotted into `mc-account-devices` under "Your profile".
 | -------- | ------------------ | -------------------------------- |
 | `model`  | `AccountDataModel` | `shared/account-models.types.ts` |
 
-Events: `mc-account` with `data-export` or `data-import`. No slots or parts. Focus stops: `data-export`, `data-import`.
+Events: `mc-account` with `data-export`, `data-import` or `data-mods`. No slots or parts. Focus stops: `data-export`,
+`data-import`, `data-mods`. `reveal()` scrolls the result (status, missing mods) into view.

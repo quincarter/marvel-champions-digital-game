@@ -5764,6 +5764,14 @@ export const en = {
   "account.data.storageFull":
     "This device is out of storage space. Free some and import the file again: what did get in is skipped.",
   "account.data.addFailed": "The file couldn't be added: {detail}",
+  "account.data.addedProgress": "Added unlocks and progress.",
+  "account.data.nothingNew": "There was nothing new to add.",
+  "account.data.copiesSkipped_one":
+    "{count} online campaign copy was left out: this device holds as many as it can. Delete one from Online copies on the Saga shelf.",
+  "account.data.copiesSkipped_other":
+    "{count} online campaign copies were left out: this device holds as many as it can. Delete some from Online copies on the Saga shelf.",
+  "account.data.mods": "The file also lists mods this device doesn't have: {names}.",
+  "account.data.modsButton": "Get missing mods",
   "account.delete.title": "Delete your account?",
   "account.delete.body":
     "This deletes your account, its devices and its synced saves in the cloud. The saves on this device stay on it. This cannot be undone.",

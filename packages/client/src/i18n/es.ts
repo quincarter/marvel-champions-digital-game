@@ -5864,6 +5864,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.data.storageFull":
     "No queda espacio en este dispositivo. Libera espacio e importa el archivo otra vez: lo que ya entró se omite.",
   "account.data.addFailed": "No se ha podido añadir el archivo: {detail}",
+  "account.data.addedProgress": "Se han añadido desbloqueos y progreso.",
+  "account.data.nothingNew": "No había nada nuevo que añadir.",
+  "account.data.copiesSkipped_one":
+    "Se ha dejado fuera {count} copia de campaña en línea: este dispositivo ya tiene todas las que admite. Borra una en Copias en línea, en el estante de la saga.",
+  "account.data.copiesSkipped_other":
+    "Se han dejado fuera {count} copias de campaña en línea: este dispositivo ya tiene todas las que admite. Borra alguna en Copias en línea, en el estante de la saga.",
+  "account.data.mods": "El archivo también incluye mods que este dispositivo no tiene: {names}.",
+  "account.data.modsButton": "Conseguir los mods que faltan",
   "account.delete.title": "¿Eliminar tu cuenta?",
   "account.delete.body":
     "Se eliminan tu cuenta, sus dispositivos y sus partidas guardadas sincronizadas en la nube. Las partidas guardadas en este dispositivo se quedan en él. No se puede deshacer.",

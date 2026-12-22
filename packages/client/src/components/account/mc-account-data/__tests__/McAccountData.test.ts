@@ -12,6 +12,7 @@ const model = (over: Partial<AccountDataModel> = {}): AccountDataModel => ({
   exportLabel: "Export my data",
   importLabel: "Import a save file",
   status: null,
+  mods: null,
   ...over,
 });
 

@@ -6,14 +6,15 @@ import { McAccountDataStyles } from "./mc-account-data.styles.js";
 
 /**
  * # Account: your data
- * "Export my data" and "Import a save file" on the signed-in Account page, with a line saying what happened.
- * Presentational: disabled and silent while `model.busy`. Stops: `data-export`, `data-import`.
+ * "Export my data" and "Import a save file" on the signed-in Account page, with a line saying what happened and, after
+ * an import, the mods it lists that are not here.
+ * Presentational: disabled and silent while `model.busy`. Stops: `data-export`, `data-import`, `data-mods`.
  *
  * Needs `@mc/ui` defined (`mc-button`).
  *
  * @element mc-account-data
  * @prop model - `AccountDataModel`.
- * @fires mc-account - `data-export` and `data-import`.
+ * @fires mc-account - `data-export`, `data-import` and `data-mods`.
  */
 export class McAccountData extends LitElement {
   static override styles = [ThemeStyles, McAccountDataStyles];
@@ -49,6 +50,19 @@ export class McAccountData extends LitElement {
         ${this.#button("data-export", m.exportLabel, { type: "data-export" })}
         ${this.#button("data-import", m.importLabel, { type: "data-import" })}
       </div>
-      <p class="status" role="status" data-tone=${m.status?.tone ?? "info"}>${m.status?.text ?? nothing}</p>`;
+      <div class="result">
+        <p class="status" role="status" data-tone=${m.status?.tone ?? "info"}>${m.status?.text ?? nothing}</p>
+        ${
+          m.mods
+            ? html`<p class="mods">${m.mods.text}</p>
+                ${this.#button("data-mods", m.mods.button, { type: "data-mods" })}`
+            : nothing
+        }
+      </div>`;
+  }
+
+  /** Brings what an import said, and its button, into view (a phone's page is longer than its screen). */
+  reveal(): void {
+    this.renderRoot.querySelector(".result")?.scrollIntoView?.({ block: "nearest" });
   }
 }

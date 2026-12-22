@@ -10,6 +10,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
 import { returnToApp } from "../../platform/app-links.js";
+import { leavePendingMods } from "../../save-data/pending-mods.js";
 import { isNativeShell } from "../../platform/platform.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import { exportStatusOf } from "../../view/save-data-model.js";
@@ -77,6 +78,7 @@ export class AccountFlow {
       st.data.importing = null;
       st.data.held = null;
       st.data.status = null;
+      st.data.missingMods = [];
     }
     // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
     if (status.kind !== "signed-in" && status.kind !== "error") {
@@ -94,6 +96,13 @@ export class AccountFlow {
       inApp: accountController()?.inApp() ?? isNativeShell(),
       forApp: accountController()?.forApp() ?? false,
     });
+  }
+
+  /** Where the focus should go on the step just drawn, once. */
+  takeLanding(): AccountStore["st"]["data"]["landing"] {
+    const { landing } = this.#st.data;
+    this.#st.data.landing = null;
+    return landing;
   }
 
   /** Loads what the page needs the first time it opens; a page with no controller has nothing to load. */
@@ -192,6 +201,7 @@ export class AccountFlow {
         return this.#answerExisting(detail.choice);
       case "existing-backup":
         return void this.#backup();
+      case "data-mods":
       case "data-export":
       case "data-import":
       case "import-choice":
@@ -222,6 +232,8 @@ export class AccountFlow {
   #heardData(detail: AccountEventDetail): void {
     if (this.#busy() || accountStatus().kind !== "signed-in") return;
     switch (detail.type) {
+      case "data-mods":
+        return this.#offerMods();
       case "data-export":
         return void this.#data.export();
       case "data-import":
@@ -237,6 +249,15 @@ export class AccountFlow {
       case "pick-cancel":
         return void this.#data.stepBack();
     }
+  }
+
+  /** The reinstall step Settings > Save data shows after its own import, for the mods this file lists. */
+  #offerMods(): void {
+    const { missingMods, busy } = this.#st.data;
+    const { host } = this.#deps;
+    if (busy || missingMods.length === 0 || host.isActive(SCENES.saveData)) return;
+    leavePendingMods(missingMods);
+    host.launch(SCENES.saveData, { offerMods: true } satisfies SaveDataSceneData);
   }
 
   #heardWithController(detail: AccountEventDetail, controller: AccountController): void {

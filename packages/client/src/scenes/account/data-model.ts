@@ -14,8 +14,11 @@ import type {
   AccountSaveCounts,
 } from "../../shared/stores/account-data.state.js";
 
+/** A file's moment for the card language, or "" for one no date can hold (`Intl` would throw). */
 const whenOf = (at: number): string =>
-  new Intl.DateTimeFormat(artLanguageNow(), { dateStyle: "medium", timeStyle: "short" }).format(at);
+  at && !Number.isNaN(new Date(at).getTime())
+    ? new Intl.DateTimeFormat(artLanguageNow(), { dateStyle: "medium", timeStyle: "short" }).format(at)
+    : "";
 
 const countsLine = (counts: AccountSaveCounts): string =>
   listAnd([
@@ -26,8 +29,15 @@ const countsLine = (counts: AccountSaveCounts): string =>
 
 /** What an import did: how many went in, and how many were here already. */
 export function addedLine(outcome: AddOutcome): string {
-  const added = t("account.data.added", { what: countsLine(outcome.added) });
-  return outcome.present > 0 ? `${added} ${tPlural("account.data.present", outcome.present)}` : added;
+  const { games, campaigns, decks } = outcome.added;
+  const said = [
+    games + campaigns + decks > 0
+      ? t("account.data.added", { what: countsLine(outcome.added) })
+      : t(outcome.progress ? "account.data.addedProgress" : "account.data.nothingNew"),
+  ];
+  if (outcome.present > 0) said.push(tPlural("account.data.present", outcome.present));
+  if (outcome.copiesSkipped > 0) said.push(tPlural("account.data.copiesSkipped", outcome.copiesSkipped));
+  return said.join(" ");
 }
 
 function statusOf(data: AccountDataState): AccountDataModel["status"] {
@@ -39,17 +49,14 @@ function statusOf(data: AccountDataState): AccountDataModel["status"] {
 }
 
 function preview(importing: AccountImportState, data: AccountDataState): AccountImportModel {
-  const { exportedAt } = importing.file;
+  const saved = whenOf(importing.file.exportedAt);
   const addable = importing.games.some((game) => !game.here);
   return {
     heading: t("account.data.import.heading"),
     busy: data.busy !== null,
     file: {
       heading: t("account.data.import.file"),
-      lines: [
-        countsLine(importing.inFile),
-        ...(exportedAt ? [t("account.data.import.savedOn", { when: whenOf(exportedAt) })] : []),
-      ],
+      lines: [countsLine(importing.inFile), ...(saved ? [t("account.data.import.savedOn", { when: saved })] : [])],
     },
     here: { heading: t("account.data.import.here"), lines: [countsLine(importing.here)] },
     // Data, so a choice can be added without the element changing.
@@ -72,11 +79,9 @@ function gameRow(game: AccountFileGame, picked: ReadonlySet<string>): AccountGam
   return {
     id: game.id,
     name: game.name ?? t("account.data.game.unnamed"),
-    meta: [
-      ...(game.here ? [t("account.data.game.here")] : []),
-      result,
-      ...(game.updatedAt ? [whenOf(game.updatedAt)] : []),
-    ].join(" · "),
+    meta: [...(game.here ? [t("account.data.game.here")] : []), result, whenOf(game.updatedAt)]
+      .filter(Boolean)
+      .join(" · "),
     checked: !game.here && picked.has(game.id),
     here: game.here,
   };
@@ -116,6 +121,13 @@ export function accountDataParts(
       exportLabel: t("account.data.export"),
       importLabel: t("account.data.import"),
       status: statusOf(data),
+      mods:
+        data.missingMods.length > 0
+          ? {
+              text: t("account.data.mods", { names: listAnd(data.missingMods.map((pack) => pack.name)) }),
+              button: t("account.data.modsButton"),
+            }
+          : null,
     },
     importing: null,
     picking: null,

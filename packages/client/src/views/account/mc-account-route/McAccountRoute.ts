@@ -205,6 +205,13 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       // The question's Cancel takes the focus as it opens (the safe answer first).
       if (confirming && !this.#questionWired) this.#focus.focus("cancel");
       this.#questionWired = confirming;
+      // A step of "Your data" drew other controls: the focus goes to its first one, so a pad is never left nowhere.
+      const landing = flow.takeLanding();
+      if (landing) {
+        const key = landing.focus.find((each) => stops.order.includes(each));
+        if (key) this.#focus.focus(key);
+        if (landing.reveal) page.revealResult();
+      }
       this.#draws.drawn();
       if (__MC_TEST_HOOKS__)
         installFocusHooks(SCENES.account, {

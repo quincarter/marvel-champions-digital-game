@@ -61,6 +61,7 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   },
   "recovery-show": {},
   "data-export": {},
+  "data-mods": {},
   "data-import": {},
   "import-choice": {
     choice: oneOfAt<AccountEventDetail, "import-choice", "choice">()(["all", "cancel", "games"]),
