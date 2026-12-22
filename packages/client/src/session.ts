@@ -209,7 +209,9 @@ export function appSession(): AppSession {
     const noteChange = (before: Settings): void => {
       const now = settingsStore.current;
       const fields = Object.keys(now) as (keyof Settings)[];
-      if (fields.some((field) => now[field] !== before[field] && isSyncedSetting(field))) {
+      // By value: the lists are built again on every change, so their references always differ.
+      const moved = (field: keyof Settings): boolean => JSON.stringify(now[field]) !== JSON.stringify(before[field]);
+      if (fields.some((field) => isSyncedSetting(field) && moved(field))) {
         notifySaveDataChanged("progress");
       }
     };
