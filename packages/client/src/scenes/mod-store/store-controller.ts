@@ -7,6 +7,7 @@
  * Whether a pack can be installed is `packs/pack-state.ts`'s; which packs a tab shows and what the buttons are is
  * `view/mod-store-model.ts`'s; the install itself, in a worker, is `packs/install-pack.ts`'s.
  */
+import { forgetInstalledMod } from "../../save-data/synced-mods.js";
 import type { PackIndex } from "@mc/content";
 import { loadCatalog } from "../../packs/catalog.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
@@ -705,6 +706,7 @@ export class ModStoreController {
     this.#hooks.draw();
     try {
       await this.store.remove(tile.id);
+      forgetInstalledMod(tile.id);
       await this.#refreshInstalled();
     } catch (error) {
       this.#removeFailure = { id: tile.id, text: errorTextOf(error) };

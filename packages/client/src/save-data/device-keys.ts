@@ -42,9 +42,9 @@ const DEVICE_ROOM_SECRET_KEY = "mc-device-room-secret";
 /**
  * What sync leaves out beyond those. A file carries both (a restore on the same machine wants them): the settings record,
  * whose player settings sync one by one instead (`synced-settings.ts`; an import merges it, see `platform-settings.ts`),
- * and a running break timer of this session.
+ * which of this device's mods it has put on the synced list (`synced-mods.ts`), and a running break timer of this session.
  */
-const NOT_SYNCED_KEYS: ReadonlySet<string> = new Set(["mc-settings", "mc-break-time-start"]);
+const NOT_SYNCED_KEYS: ReadonlySet<string> = new Set(["mc-settings", "mc-installed-mods-noted", "mc-break-time-start"]);
 
 /** An entry no save file carries or sets: it holds for this machine alone. */
 export const isMachineOnlyKey = (key: string): boolean =>

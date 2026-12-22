@@ -4199,6 +4199,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.title": "Faltan mods en este dispositivo",
   "saveData.mods.body":
     "Tus datos guardados ya están aquí. El archivo incluye mods que este dispositivo no tiene: vuelve a instalarlos desde la Tienda de mods o sigue sin ellos. No se ha quitado nada de lo instalado aquí.",
+  "saveData.mods.syncedBody":
+    "Tus otros dispositivos sincronizados tienen mods que este no tiene. Instálalos desde la Tienda de mods o sigue sin ellos.",
+  "saveData.mods.install": "Instalar los mods que faltan",
   "saveData.mods.offline":
     "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
   "saveData.mods.state.missing": "En la Tienda de mods",

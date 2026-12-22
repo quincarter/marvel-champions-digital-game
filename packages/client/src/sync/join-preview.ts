@@ -7,6 +7,7 @@ import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { isSyncExcludedKey } from "../save-data/device-keys.js";
+import { SYNCED_MOD_PREFIX } from "../save-data/synced-mods.js";
 import { SETTING_ENTRY_PREFIX } from "../save-data/synced-settings.js";
 
 /** This device's synced saves by kind. A game counts once, by its meta record. */
@@ -147,6 +148,8 @@ export function keysToReplace(
       (key) =>
         isSyncedKey(key) &&
         !key.startsWith(`ls:${SETTING_ENTRY_PREFIX}`) &&
+        // Replacing removes no mod from this device, so its mods stay on the list.
+        !key.startsWith(`ls:${SYNCED_MOD_PREFIX}`) &&
         !kept.has(key) &&
         (openPrefix === null || !key.startsWith(openPrefix)),
     );

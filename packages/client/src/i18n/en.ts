@@ -4131,6 +4131,9 @@ export const en = {
   "saveData.mods.title": "Mods missing on this device",
   "saveData.mods.body":
     "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.syncedBody":
+    "Your other synced devices have mods this device doesn't. Install them from the Mod Store, or carry on without them.",
+  "saveData.mods.install": "Install missing mods",
   "saveData.mods.offline":
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",
