@@ -226,12 +226,22 @@ export class SignInMethods {
   // ---- adding ------------------------------------------------------------------------------------------------------
 
   async add(kind: SignInMethod): Promise<void> {
+    // Try again after coming back from the provider offline: that return is finished, not started over.
+    if (this.#wish()?.adding === kind && isAddMethodReturn(this.#h.currentUrl())) {
+      const resumed = this.resume();
+      if (resumed) return resumed;
+    }
     const session = this.#h.session();
     if (!session || this.#h.forApp() || this.#add.kind === "working") return;
     if (this.#h.app) {
       return this.#setAdd({ kind: "in-app", adding: kind, url: new URL("/account", this.#h.app.site).toString() });
     }
-    if (this.#add.kind !== "none") await this.#end({ kind: "none" }, { reread: false });
+    this.#stripReturn();
+    if (this.#add.kind !== "none") {
+      await this.#end({ kind: "none" }, { reread: false });
+      // The clean-up takes a while: another press or another account may have come meanwhile.
+      if (this.status().add.kind !== "none" || !this.#holds(session.token)) return;
+    }
     if (!this.#write({ adding: kind, step: "confirm", accountId: session.accountId, at: this.#h.now() })) {
       return this.#setAdd({ kind: "failed", adding: kind, reason: "general" });
     }
@@ -269,7 +279,8 @@ export class SignInMethods {
 
   /** A confirm that finished after it was given up: the session it made must not stay in this browser. */
   async #dropLate(clerk: ClerkPort): Promise<void> {
-    this.#h.leftover.mark();
+    // A newer attempt's mark stands as it is; the sign-out below clears it only once Clerk says nothing is left.
+    if (!this.#h.leftover.marked()) this.#h.leftover.mark();
     await this.#h.leftover.signOut(clerk);
   }
 
@@ -277,6 +288,8 @@ export class SignInMethods {
     const shown = this.#add;
     if (shown.kind !== "confirm-code") return;
     await this.#step(["confirm-code"], async ({ clerk, methods, adding, current }) => {
+      // Again, just before the session appears: another tab's sign-out may have cleared the mark while the code was typed.
+      if (!this.#h.leftover.mark()) return this.#fail(adding, "general");
       try {
         await clerk.emailVerify(code.trim());
       } catch (error) {
@@ -284,6 +297,8 @@ export class SignInMethods {
         if (!current() || !problem) throw error;
         return this.#setAdd({ kind: "confirm-code", adding, sentTo: shown.sentTo, ...problem });
       }
+      // And after it: a sign-out that read the earlier mark while the code was checked now leaves this one.
+      this.#h.leftover.mark();
       // Cancelled while the code was checked.
       if (!current()) return this.#dropLate(clerk);
       await this.#confirmed(clerk, methods, adding, current);
@@ -327,6 +342,8 @@ export class SignInMethods {
   }
 
   async cancel(): Promise<void> {
+    // A provider's return given up must not be picked up later, under whatever add is then under way.
+    this.#stripReturn();
     const { kind } = this.#add;
     if (kind === "none") return;
     if (kind === "added" || kind === "failed" || kind === "in-app") {
@@ -378,8 +395,7 @@ export class SignInMethods {
     const wish = this.#wish();
     // From the address as it is now: the player may have left the page while this waited.
     const strip = (): void => {
-      const now = this.#h.currentUrl();
-      if (returned && isAddMethodReturn(now)) this.#h.replaceUrl(withoutCallbackMarker(now));
+      if (returned) this.#stripReturn();
     };
     // A sign-in's own return, or an app's page with no return of ours: only the wish goes here (a session left behind
     // is ended by the mark, which the service checks before trading anything).
@@ -414,6 +430,7 @@ export class SignInMethods {
     try {
       if (wish.step === "confirm") {
         let outcome: ClerkConfirmResult | null = null;
+        if (!this.#h.leftover.mark()) return await this.#fail(wish.adding, "general");
         try {
           outcome = await methods.finishConfirm();
         } catch (error) {
@@ -558,6 +575,11 @@ export class SignInMethods {
   }
 
   // ---- internals ---------------------------------------------------------------------------------------------------
+
+  #stripReturn(): void {
+    const url = this.#h.currentUrl();
+    if (isAddMethodReturn(url)) this.#h.replaceUrl(withoutCallbackMarker(url));
+  }
 
   #returnUrl(): string {
     return withCallbackMarker(this.#h.returnUrl() ?? accountReturnUrl(this.#h.currentUrl()), "add");

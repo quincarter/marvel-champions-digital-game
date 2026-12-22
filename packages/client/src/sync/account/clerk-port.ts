@@ -28,7 +28,10 @@ export interface ClerkPort {
   emailStart(address: string): Promise<void>;
   /** Checks the typed code and makes the session active. */
   emailVerify(code: string): Promise<void>;
-  /** Ends the Clerk session (the browser's Clerk cookies); our device session is separate. */
+  /**
+   * Ends the Clerk session (the browser's Clerk cookies); our device session is separate. Resolves only when Clerk's
+   * server then says no session is left, and throws otherwise.
+   */
   signOut(): Promise<void>;
   /** What adding a sign-in method needs (`sign-in-methods.ts`); the real loader always has it. */
   readonly methods?: ClerkMethodsPort;
@@ -90,6 +93,8 @@ const errorCode = (error: unknown): string | undefined =>
 export const CLERK_LOAD_OPTIONS = {
   routerPush: () => undefined,
   routerReplace: () => undefined,
+  // Without this a failed request can resolve as null, and a sign-out that never reached Clerk would read as done.
+  experimental: { rethrowOfflineNetworkErrors: true },
 } as const;
 
 /** Loads the real SDK. Called only from `AccountService.open()`, and only with a publishable key. */
@@ -181,6 +186,20 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
     },
   };
 
+  /**
+   * How many sessions could still sign in, as the server says now (not this tab's copy, which misses another tab's
+   * sign-in, and is empty when its load failed). Throws when the server can't be asked.
+   */
+  const sessionsLeft = async (): Promise<number> => {
+    const client = clerk.client;
+    if (!client || globalThis.navigator?.onLine === false) throw new Error("Clerk can't be reached.");
+    // The client resource's own read (`GET /v1/client`); `fetch` is on the SDK's class, not on its public type.
+    await (client as unknown as { fetch(options: { fetchMaxTries: number }): Promise<unknown> }).fetch({
+      fetchMaxTries: 1,
+    });
+    return client.signedInSessions.length;
+  };
+
   return {
     methods,
     get session() {
@@ -227,7 +246,10 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
       pending = null;
     },
     async signOut() {
+      // Read first: `clerk.signOut()` does nothing for a copy with no session, and resolves when its request fails.
+      await sessionsLeft();
       await clerk.signOut();
+      if ((await sessionsLeft()) > 0) throw new Error("Clerk still holds a session.");
     },
   };
 };

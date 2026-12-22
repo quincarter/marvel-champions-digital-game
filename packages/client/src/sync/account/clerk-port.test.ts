@@ -45,6 +45,8 @@ vi.mock("@clerk/clerk-js", () => ({
     session: { getToken(): Promise<string | null> } | null = null;
     #options: LoadOptions = {};
     client = {
+      signedInSessions: [] as unknown[],
+      fetch: async () => undefined,
       signUp: { create: signUps },
       signIn: {
         firstFactorVerification: null as { status: string; error: { code: string } } | null,

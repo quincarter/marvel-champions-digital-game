@@ -32,6 +32,7 @@ export class McAccountSpace extends LitElement {
 
   protected override willUpdate(): void {
     this.full = this.model?.warning != null;
+    this.style.setProperty("--used", `${Math.round((this.model?.fraction ?? 0) * 100)}%`);
   }
 
   override render() {
@@ -39,7 +40,7 @@ export class McAccountSpace extends LitElement {
     if (!m) return nothing;
     return html`<h2>${m.heading}</h2>
       <div class="bar" part="bar" aria-hidden="true">
-        <div class="used" style="--used: ${Math.round(m.fraction * 100)}%"></div>
+        <div class="used"></div>
       </div>
       <p>${m.text}</p>
       ${m.warning ? html`<p class="warning" role="status">${m.warning}</p>` : nothing}`;

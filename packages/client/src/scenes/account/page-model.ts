@@ -198,7 +198,10 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           tone: "ink" as const,
         }
       : null;
-  const ask = status.kind === "signed-in" ? state.data.methods.removeAsk : null;
+  // Another account swapped in: what was asked and typed for the one before is not shown, even before it is dropped.
+  const { askedFor } = state.data.methods;
+  const stale = status.kind === "signed-in" && askedFor !== null && askedFor !== status.accountId;
+  const ask = status.kind === "signed-in" && !stale ? state.data.methods.removeAsk : null;
   const removing = ask
     ? {
         heading: t("account.methods.removeAsk.title", { method: ask.name }),
@@ -292,8 +295,8 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       return {
         ...base,
         ...parts,
-        methods: input.methods ? methodsModel(input.methods, state.data.methods.draft) : null,
-        space: input.online === false ? null : spaceModel(state.data.methods.space),
+        methods: input.methods ? methodsModel(input.methods, stale ? "" : state.data.methods.draft) : null,
+        space: stale || input.online === false ? null : spaceModel(state.data.methods.space),
         devices: {
           heading: t("account.devices.heading"),
           busy: state.busy,

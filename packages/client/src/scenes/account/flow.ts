@@ -245,7 +245,8 @@ export class AccountFlow {
       case "method-new-code":
       case "method-cancel":
       case "method-open-site":
-        if (this.#busy() || accountStatus().kind !== "signed-in") return;
+        // Not gated on `#busy`: these sit beside the controller's operations, and Cancel and typing must always land.
+        if (accountStatus().kind !== "signed-in") return;
         return this.#methods.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.

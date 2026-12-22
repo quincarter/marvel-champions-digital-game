@@ -25,6 +25,7 @@ function setup(over: { list?: SignInMethodsList; add?: AddMethodStatus; space?: 
     status: { kind: "signed-in", accountId: "x", devices: [] } as AccountStatus,
     list: over.list ?? ({ kind: "ready", methods: [google, linked, own] } as SignInMethodsList),
     add: over.add ?? ({ kind: "none" } as AddMethodStatus),
+    busy: false,
   };
   const calls = {
     loadMethods: vi.fn(async () => undefined),
@@ -42,7 +43,7 @@ function setup(over: { list?: SignInMethodsList; add?: AddMethodStatus; space?: 
     ...calls,
     signInMethods: () => ({ list: state.list, add: state.add }),
     status: () => state.status,
-    busy: () => false,
+    busy: () => state.busy,
     inApp: () => false,
     forApp: () => false,
     leavePage: () => undefined,
@@ -262,10 +263,83 @@ describe("adding a way to sign in", () => {
   });
 });
 
+describe("while an account action runs", () => {
+  it("still takes what is typed, sends it and cancels", () => {
+    const t = setup({ add: { kind: "confirm", adding: "email" } });
+    t.state.busy = true;
+    t.flow.heard({ type: "method-input", value: "a@b.test" });
+    t.flow.heard({ type: "method-submit" });
+    t.flow.heard({ type: "method-cancel" });
+    expect(t.calls.confirmEmail).toHaveBeenCalledWith("a@b.test");
+    expect(t.calls.cancelAddMethod).toHaveBeenCalled();
+  });
+});
+
+describe("another account signed in in place", () => {
+  it("drops the old account's space, question and typing, and reads again", async () => {
+    const t = setup({ space: { used: 1_000, max: 10_000 } });
+    t.flow.follow();
+    await vi.waitFor(() => expect(t.model().space).not.toBeNull());
+    t.flow.heard({ type: "method-remove", id: "eac_google" });
+    t.state.add = { kind: "confirm", adding: "email" };
+    t.flow.follow();
+    t.flow.heard({ type: "method-input", value: "a@b.test" });
+    t.readSpace.mockImplementation(() => new Promise(() => undefined));
+    t.state.status = { kind: "signed-in", accountId: "y", devices: [] };
+    // Before anything follows the swap, the old account's numbers and question are already gone.
+    expect(t.model().space).toBeNull();
+    expect(t.model().confirm).toBeNull();
+    expect(t.model().methods!.add!.field!.value).toBe("");
+    t.flow.follow();
+    expect(t.flow.confirming).toBe(false);
+    expect(t.calls.loadMethods).toHaveBeenCalledTimes(2);
+    expect(t.readSpace).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Cloud space offline", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is not asked for offline, and is read again on reconnecting", () => {
+    const t = setup();
+    const net = { onLine: false, language: "en" };
+    vi.stubGlobal("navigator", net);
+    t.flow.follow();
+    expect(t.readSpace).not.toHaveBeenCalled();
+    net.onLine = true;
+    t.flow.follow();
+    t.flow.follow();
+    expect(t.readSpace).toHaveBeenCalledTimes(1);
+    net.onLine = false;
+    t.flow.follow();
+    net.onLine = true;
+    t.flow.follow();
+    expect(t.readSpace).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the words of a step", () => {
+  it("starts the email field with no Or when there is nothing before it", () => {
+    const only = { kind: "ready", methods: [own] } as const;
+    const t = setup({ list: only, add: { kind: "confirm", adding: "google" } });
+    expect(t.model().methods!.add!.field!.label).toBe("Your account's email address");
+    const both = setup({ add: { kind: "confirm", adding: "discord" } });
+    expect(both.model().methods!.add!.field!.label).toMatch(/^Or /);
+  });
+
+  it("does not claim nothing was added after an offline return, and Try again asks for the same kind", () => {
+    const t = setup({ add: { kind: "failed", adding: "discord", reason: "offline" } });
+    const step = t.model().methods!.add!;
+    expect(step.error).not.toMatch(/nothing was added/);
+    expect(step.again?.kind).toBe("discord");
+    t.flow.heard({ type: "method-add", kind: step.again!.kind });
+    expect(t.calls.addMethod).toHaveBeenCalledWith("discord");
+  });
+});
+
 describe("Cloud space used", () => {
-  const shown = async (used: number, online = true) => {
+  const shown = async (used: number) => {
     const t = setup({ space: { used, max: 10_000_000 } });
-    vi.stubGlobal("navigator", { onLine: online, language: "en" });
     t.flow.follow();
     await vi.waitFor(() => expect(t.store.st.data.methods.space).not.toBeNull());
     return t.model().space;
@@ -282,7 +356,12 @@ describe("Cloud space used", () => {
   });
 
   it("draws nothing offline or when unknown", async () => {
-    expect(await shown(1000, false)).toBeNull();
+    const offline = setup({ space: { used: 1000, max: 10_000 } });
+    offline.flow.follow();
+    await vi.waitFor(() => expect(offline.store.st.data.methods.space).not.toBeNull());
+    vi.stubGlobal("navigator", { onLine: false, language: "en" });
+    expect(offline.model().space).toBeNull();
+    vi.unstubAllGlobals();
     const t = setup();
     t.flow.follow();
     await Promise.resolve();

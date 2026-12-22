@@ -43,22 +43,35 @@ export class AccountMethodsFlow {
     // An error over the signed-in page (a refused rename) is still signed in.
     if (status.kind === "error") return;
     if (status.kind !== "signed-in") {
-      st.asked = false;
-      st.space = null;
-      st.removeAsk = null;
-      st.draft = "";
-      st.step = "none";
-      this.#read++;
+      this.#forget(null);
       return;
     }
     const writing = this.#store.st.data.writing;
-    if (!st.asked) {
-      st.asked = true;
+    // Another tab can swap the account in place, with the page signed in throughout.
+    if (st.askedFor !== status.accountId) {
+      this.#forget(status.accountId);
       void accountController()?.loadMethods?.();
-      this.#space();
-    } else if (st.wrote && !writing) this.#space();
+      st.spaceDue = true;
+    } else if (st.wrote && !writing) st.spaceDue = true;
     st.wrote = writing;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) st.spaceDue = true;
+    else if (st.spaceDue) {
+      st.spaceDue = false;
+      this.#space();
+    }
     this.#followStep(signInMethodsStatus());
+  }
+
+  /** Drops what belonged to the account before, and any space read still out for it. */
+  #forget(account: string | null): void {
+    const st = this.#st;
+    st.askedFor = account;
+    st.space = null;
+    st.removeAsk = null;
+    st.draft = "";
+    st.step = "none";
+    st.removing = null;
+    this.#read++;
   }
 
   #followStep({ list, add }: SignInMethodsStatus): void {

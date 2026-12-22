@@ -3,7 +3,8 @@
  * next person to press Discord here gets `session_exists` and is signed in as that player, so it is remembered until a
  * sign-out has worked: across reloads, tabs and being offline, with no Clerk loaded.
  *
- * Under `mcsync.*`, not `mc-*`, so it is never exported or synced. It says nothing about who.
+ * Under `mcsync.*`, not `mc-*`, so it is never exported or synced. It says nothing about who: each mark is a fresh
+ * random value, so a sign-out that began before a newer mark leaves that one alone.
  */
 import type { CodeStorage } from "../sync-credentials.js";
 import type { ClerkPort } from "./clerk-port.js";
@@ -27,25 +28,30 @@ export class ClerkLeftover {
   constructor(private readonly storage: CodeStorage) {}
 
   marked(): boolean {
+    return this.#value() !== null;
+  }
+
+  #value(): string | null {
     try {
-      return this.storage.getItem(CLERK_SIGN_OUT_STORAGE_KEY) !== null;
+      return this.storage.getItem(CLERK_SIGN_OUT_STORAGE_KEY);
     } catch {
-      return false;
+      return null;
     }
   }
 
   /** Before anything that can leave a session; false when it can't be remembered, so it must not be started. */
   mark(): boolean {
     try {
-      this.storage.setItem(CLERK_SIGN_OUT_STORAGE_KEY, "1");
+      this.storage.setItem(CLERK_SIGN_OUT_STORAGE_KEY, `${Date.now()}.${Math.random()}`);
       return true;
     } catch {
       return false;
     }
   }
 
-  /** Signs Clerk out; the mark goes only when that worked. */
+  /** Signs Clerk out; the mark goes only when that worked, and only if nothing has marked again meanwhile. */
   async signOut(clerk: ClerkPort): Promise<boolean> {
+    const before = this.#value();
     const done = await withinClerkWait(
       clerk.signOut().then(
         () => true,
@@ -53,7 +59,7 @@ export class ClerkLeftover {
       ),
       false,
     );
-    if (done) {
+    if (done && this.#value() === before) {
       try {
         this.storage.removeItem(CLERK_SIGN_OUT_STORAGE_KEY);
       } catch {

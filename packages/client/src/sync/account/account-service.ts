@@ -333,18 +333,31 @@ export class AccountService implements AccountController, SignInMethodsControlle
   }
 
   loadMethods(): Promise<void> {
-    this.#followStoredSession();
+    this.#followForMethods();
     return this.#methods.load();
   }
 
   removeMethod(id: string): Promise<void> {
-    this.#followStoredSession();
+    this.#followForMethods();
     return this.#methods.remove(id);
   }
 
   addMethod(kind: SignInMethod): Promise<void> {
-    this.#followStoredSession();
+    // The press was made on the other account's page: the redrawn one asks again.
+    if (this.#followForMethods()) return Promise.resolve();
     return this.#methods.add(kind);
+  }
+
+  /**
+   * Takes up another tab's sign-in as `open` does, and reads its devices, which `open` would have: the status carries
+   * the new `accountId` and no devices until then. True when the account changed.
+   */
+  #followForMethods(): boolean {
+    const before = this.#session?.token;
+    this.#followStoredSession();
+    if (this.#session?.token === before) return false;
+    if (this.#session && this.#d.isOnline()) void this.refreshDevices();
+    return true;
   }
 
   confirmWith(provider: "google" | "discord"): Promise<void> {

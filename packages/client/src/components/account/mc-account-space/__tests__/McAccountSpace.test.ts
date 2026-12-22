@@ -18,6 +18,8 @@ describe("mc-account-space", () => {
     expect(el.shadowRoot!.textContent).toContain("2 MB of 10 MB used");
     expect(el.shadowRoot!.querySelector(".bar")!.getAttribute("aria-hidden")).toBe("true");
     expect(el.hasAttribute("full")).toBe(false);
+    expect(el.style.getPropertyValue("--used")).toBe("20%");
+    expect(el.shadowRoot!.querySelector("[style]")).toBeNull();
   });
 
   it("warns", async () => {

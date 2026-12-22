@@ -105,7 +105,13 @@ function addStep(
           provider,
           label: t("account.methods.confirm.with", { method: methodName(provider) }),
         })),
-        field: has("email") ? email("account.email.send", "account.methods.confirm.email") : null,
+        field: has("email")
+          ? email(
+              "account.email.send",
+              // "Or" only after a provider's button.
+              has("google") || has("discord") ? "account.methods.confirm.email" : "account.methods.confirm.emailOnly",
+            )
+          : null,
       };
     case "working":
       return { ...base, lines: [t("account.methods.working")] };
