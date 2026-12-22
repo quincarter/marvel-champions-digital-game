@@ -162,7 +162,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       // Linux: reloads the page if WebKit's web process hangs for good (hang_watchdog.rs).
       hang_watchdog::start(app.handle());
       // The display stays on while the game is the window in use (keep_awake.rs).
-      keep_awake::start();
+      keep_awake::start(app.handle());
       // Windows: reloads the page if WebView2's page process crashes, then a safe mode (crash_recovery.rs, #932).
       crash_recovery::start(app.handle());
       Ok(())

@@ -10,23 +10,39 @@
 //! game dies. One thread does the asking: Windows ties the state to the thread that set it, and a bus call can block.
 
 use std::collections::HashSet;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::Mutex;
+use std::time::Duration;
+
+/// How long after the start a window that has reported no focus change is asked for its focus instead.
+const SETTLE: Duration = Duration::from_secs(5);
+/// How often a hold the system didn't give is asked for again (the desktop's service may start after the game).
+const RETRY: Duration = Duration::from_secs(60);
 
 /// The game's windows that have focus: the game's own and the chat pop-out's.
 #[derive(Default)]
-struct Focus(HashSet<String>);
+struct Focus {
+  windows: HashSet<String>,
+  /// Whether any window has reported a focus change yet.
+  heard: bool,
+}
 
 impl Focus {
+  /// The main window counts as focused until it says otherwise.
+  fn at_start() -> Self {
+    Focus { windows: HashSet::from(["main".to_owned()]), heard: false }
+  }
+
   /// Records a window's focus; answers whether any window has it. Kept by window because moving between two of them
   /// may report the new one's focus before the old one's loss.
   fn set(&mut self, label: &str, focused: bool) -> bool {
+    self.heard = true;
     if focused {
-      self.0.insert(label.to_owned());
+      self.windows.insert(label.to_owned());
     } else {
-      self.0.remove(label);
+      self.windows.remove(label);
     }
-    !self.0.is_empty()
+    !self.windows.is_empty()
   }
 }
 
@@ -45,17 +61,23 @@ pub fn on_focus(label: &str, focused: bool) {
   }
 }
 
-/// Starts holding. The main window counts as focused until it says otherwise: it opens in front, and Steam's Game Mode
-/// may never report focus at all.
-pub fn start() {
+/// Starts holding: the game opens in front. One that opened behind another window reports no focus change, so the window
+/// is asked once it has settled.
+pub fn start(app: &tauri::AppHandle) {
   let (wanted, asked) = channel::<bool>();
   let spawned = std::thread::Builder::new().name("keep-awake".into()).spawn(move || {
     let mut held: Option<system::Hold> = None;
-    while let Ok(want) = asked.recv() {
-      match (want, held.is_some()) {
-        (true, false) => held = Some(system::Hold::new()),
-        (false, true) => held = None,
-        _ => {}
+    loop {
+      // Only a hold with a part missing has anything to do before the next change of focus.
+      let next = match &held {
+        Some(hold) if !hold.complete() => asked.recv_timeout(RETRY),
+        _ => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
+      };
+      match next {
+        Ok(false) => held = None,
+        Ok(true) if held.is_some() => {}
+        Ok(true) | Err(RecvTimeoutError::Timeout) => held.get_or_insert_with(Default::default).ask(),
+        Err(RecvTimeoutError::Disconnected) => return,
       }
     }
   });
@@ -63,44 +85,72 @@ pub fn start() {
     eprintln!("keep awake: could not start: {error}");
     return;
   }
-  *KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Keeper { focus: Focus::default(), wanted });
-  on_focus("main", true);
+  let _ = wanted.send(true);
+  *KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Keeper { focus: Focus::at_start(), wanted });
+  ask_window_once_settled(app.clone());
+}
+
+fn ask_window_once_settled(app: tauri::AppHandle) {
+  // Steam's Game Mode shows one game at a time and may never report focus at all: it is always in front there.
+  if std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some() {
+    return;
+  }
+  let _ = std::thread::Builder::new().name("keep-awake-settle".into()).spawn(move || {
+    std::thread::sleep(SETTLE);
+    let in_front = tauri::Manager::get_webview_window(&app, "main").and_then(|window| window.is_focused().ok());
+    let heard =
+      KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_ref().is_some_and(|keeper| keeper.focus.heard);
+    if in_front == Some(false) && !heard {
+      on_focus("main", false);
+    }
+  });
 }
 
 #[cfg(target_os = "linux")]
 mod system {
-  use zbus::blocking::Connection;
+  use std::time::Duration;
+  use zbus::blocking::{connection::Builder, Connection};
   use zbus::zvariant::OwnedFd;
 
   const WHO: &str = "Marvel Champions";
   const WHY: &str = "Playing a game";
+  /// A stuck service must not hold up the other one, nor the next change of focus: zbus waits forever by default.
+  const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 
-  /// Both are asked for, and either may be missing: the desktop's service keeps the display on and unlocked (KDE,
-  /// GNOME), logind's keeps the computer from idling to sleep. Each lasts as long as its connection or descriptor.
+  /// Both are asked for, and either may be missing: logind's keeps the computer from idling to sleep, the desktop's
+  /// service keeps the display on and unlocked (KDE, GNOME). Each lasts as long as its descriptor or connection.
+  #[derive(Default)]
   pub struct Hold {
-    _display: Option<Connection>,
-    _idle: Option<OwnedFd>,
+    idle: Option<OwnedFd>,
+    display: Option<Connection>,
+    warned: bool,
   }
 
   impl Hold {
-    pub fn new() -> Self {
-      let warn = |what: &str, error: zbus::Error| eprintln!("keep awake: no {what} hold: {error}");
-      Hold {
-        _display: display().map_err(|error| warn("display", error)).ok(),
-        _idle: idle().map_err(|error| warn("idle", error)).ok(),
+    pub fn complete(&self) -> bool {
+      self.idle.is_some() && self.display.is_some()
+    }
+
+    /// Asks for what is missing.
+    pub fn ask(&mut self) {
+      let quiet = std::mem::replace(&mut self.warned, true);
+      let warn = |what: &str, error: zbus::Error| {
+        if !quiet {
+          eprintln!("keep awake: no {what} hold: {error}");
+        }
+      };
+      if self.idle.is_none() {
+        self.idle = idle().map_err(|error| warn("idle", error)).ok();
+      }
+      if self.display.is_none() {
+        self.display = display().map_err(|error| warn("display", error)).ok();
       }
     }
   }
 
-  fn display() -> zbus::Result<Connection> {
-    let bus = Connection::session()?;
-    let name = "org.freedesktop.ScreenSaver";
-    bus.call_method(Some(name), "/org/freedesktop/ScreenSaver", Some(name), "Inhibit", &(WHO, WHY))?;
-    Ok(bus)
-  }
-
   fn idle() -> zbus::Result<OwnedFd> {
-    let reply = Connection::system()?.call_method(
+    let bus = Builder::system()?.method_timeout(ANSWER_WITHIN).build()?;
+    let reply = bus.call_method(
       Some("org.freedesktop.login1"),
       "/org/freedesktop/login1",
       Some("org.freedesktop.login1.Manager"),
@@ -108,6 +158,13 @@ mod system {
       &("idle", WHO, WHY, "block"),
     )?;
     reply.body().deserialize()
+  }
+
+  fn display() -> zbus::Result<Connection> {
+    let bus = Builder::session()?.method_timeout(ANSWER_WITHIN).build()?;
+    let name = "org.freedesktop.ScreenSaver";
+    bus.call_method(Some(name), "/org/freedesktop/ScreenSaver", Some(name), "Inhibit", &(WHO, WHY))?;
+    Ok(bus)
   }
 }
 
@@ -118,15 +175,17 @@ mod system {
   };
 
   /// `powercfg /requests` lists it.
-  pub struct Hold;
+  #[derive(Default)]
+  pub struct Hold(bool);
 
   impl Hold {
-    pub fn new() -> Self {
+    pub fn complete(&self) -> bool {
+      self.0
+    }
+
+    pub fn ask(&mut self) {
       // SAFETY: takes flags and touches only this thread's own power state.
-      if unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) }.0 == 0 {
-        eprintln!("keep awake: Windows refused");
-      }
-      Hold
+      self.0 = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED) }.0 != 0;
     }
   }
 
@@ -143,13 +202,17 @@ mod system {
   use std::process::{Child, Command};
 
   /// macOS's own tool: `-d` the display, `-i` the computer, `-w` until this process ends.
+  #[derive(Default)]
   pub struct Hold(Option<Child>);
 
   impl Hold {
-    pub fn new() -> Self {
+    pub fn complete(&self) -> bool {
+      self.0.is_some()
+    }
+
+    pub fn ask(&mut self) {
       let game = std::process::id().to_string();
-      let child = Command::new("/usr/bin/caffeinate").args(["-d", "-i", "-w", &game]).spawn();
-      Hold(child.map_err(|error| eprintln!("keep awake: no caffeinate: {error}")).ok())
+      self.0 = Command::new("/usr/bin/caffeinate").args(["-d", "-i", "-w", &game]).spawn().ok();
     }
   }
 
@@ -165,12 +228,15 @@ mod system {
 
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 mod system {
+  #[derive(Default)]
   pub struct Hold;
 
   impl Hold {
-    pub fn new() -> Self {
-      Hold
+    pub fn complete(&self) -> bool {
+      true
     }
+
+    pub fn ask(&mut self) {}
   }
 }
 
@@ -180,16 +246,16 @@ mod tests {
 
   #[test]
   fn held_while_the_game_window_has_focus() {
-    let mut focus = Focus::default();
-    assert!(focus.set("main", true));
+    let mut focus = Focus::at_start();
+    assert!(!focus.heard);
     assert!(!focus.set("main", false));
+    assert!(focus.heard);
     assert!(focus.set("main", true));
   }
 
   #[test]
   fn moving_to_the_chat_pop_out_keeps_it_in_either_order() {
-    let mut focus = Focus::default();
-    focus.set("main", true);
+    let mut focus = Focus::at_start();
     assert!(focus.set("chat-popout-1", true));
     assert!(focus.set("main", false));
     // Closing the pop-out counts as losing it.
@@ -198,8 +264,7 @@ mod tests {
 
   #[test]
   fn a_loss_reported_twice_is_one_loss() {
-    let mut focus = Focus::default();
-    focus.set("main", true);
+    let mut focus = Focus::at_start();
     assert!(!focus.set("main", false));
     assert!(!focus.set("main", false));
   }
@@ -211,7 +276,10 @@ mod tests {
     use windows::Win32::System::Power::{
       SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED,
     };
-    let hold = super::system::Hold::new();
+    let mut hold = super::system::Hold::default();
+    assert!(!hold.complete());
+    hold.ask();
+    assert!(hold.complete());
     let set = ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED;
     assert_eq!(unsafe { SetThreadExecutionState(set) }, set);
     drop(hold);
