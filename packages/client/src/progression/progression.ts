@@ -21,6 +21,7 @@ import { parsePackAchievements } from "@mc/content";
 import { IdbPackStore, type InstalledPack } from "../packs/pack-store.js";
 import { loadedPacks, onLoadedPacksChange } from "../packs/pack-registry.js";
 import { noteInstalledMods } from "../save-data/synced-mods.js";
+import { modRemovalCount } from "../packs/mod-removals.js";
 import { noteModInstalls, readModInstalls } from "./mod-installs.js";
 import { baselineUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { readDeckFeats } from "./deck-feats.js";
@@ -196,8 +197,10 @@ export async function refreshUnlocks(): Promise<boolean> {
   const retained = readRetainedRaw();
   // Mods (docs/custom-content-packs.md section 11.12): every installed pack is noted once, for good, so removing a mod
   // never takes its install achievements back. The achievements of the packs loaded now come from the loaded runtimes.
+  const removalsAtRead = modRemovalCount();
   const installedPacks = await modInstalls().catch((): InstalledPack[] => []);
-  noteInstalledMods(installedPacks);
+  // A mod removed while this read ran stays off the synced list; the next read notes anything new.
+  if (modRemovalCount() === removalsAtRead) noteInstalledMods(installedPacks);
   noteModInstalls(installedPacks.map((pack) => ({ id: pack.id, kind: pack.manifest.kind })));
   const inputs: ProgressInputs = {
     howToPlay: howToPlayProgressOf(guidePrefs()),
