@@ -170,6 +170,20 @@ describe("a backup", () => {
     snapshot.close();
   });
 
+  it("is without the key that opens a locked room, but with its password's hash", async () => {
+    const room = await createRoom();
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    const at = "ns = 'GAME_ROOM' AND name = ? AND key = 'meta'";
+    const { value } = db.prepare(`SELECT value FROM kv WHERE ${at}`).get(room.roomId) as { value: Uint8Array };
+    const meta = { ...(deserialize(value) as object), password: { salt: "aa", hash: "bb", iterations: 1 } };
+    db.prepare(`UPDATE kv SET value = ? WHERE ${at}`).run(serialize({ ...meta, ticketKey: "secret" }), room.roomId);
+    db.close();
+    const snapshot = server.storage.snapshot();
+    const row = [...snapshot.rows()].find(({ key }) => key === "meta")!;
+    expect(deserialize(row.value)).toEqual(meta);
+    snapshot.close();
+  });
+
   it("is refused when no room is open", async () => {
     expect(await refusal(() => backups.create())).toBe("no-rooms");
     expect(kept()).toEqual([]);

@@ -14,8 +14,17 @@ import { awayFrom, peopleIn, roomName, seatOf } from "./room-rows.js";
 export type Asked =
   | Question
   | { readonly kind: "secret"; readonly name: string; readonly password: string; readonly added: boolean }
-  /** `rooms`: every room there was when it was asked, which is what a yes is about. */
-  | { readonly kind: "restore"; readonly restore: AdminRestore; readonly rooms: readonly AdminStoredRoom[] };
+  /**
+   * `rooms`: every room there was when it was asked, which is what a yes is about. Asked again (`again` times), it starts
+   * with the `opened` ones that were not in the list before.
+   */
+  | {
+      readonly kind: "restore";
+      readonly restore: AdminRestore;
+      readonly rooms: readonly AdminStoredRoom[];
+      readonly again?: number;
+      readonly opened?: number;
+    };
 
 /** Null when the room, the person or the admin isn't there any more. */
 export function dialogView(
@@ -25,7 +34,7 @@ export function dialogView(
   users: readonly AdminUser[] = [],
   now = 0,
 ): DialogView | null {
-  if (question.kind === "restore") return restoreDialog(question.restore, question.rooms, format, now);
+  if (question.kind === "restore") return restoreDialog(question, format, now);
   if (question.kind !== "close" && question.kind !== "remove") return adminDialog(question, users, format);
   const { dialog: t, people } = format.text;
   const room = rooms.find(({ id }) => id === question.room);

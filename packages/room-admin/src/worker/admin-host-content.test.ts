@@ -1,7 +1,7 @@
 /** The content page's backups, run in the host against a stand-in for the admin port (#1454). */
 import type { AdminBackups, AdminMe, AdminStorage } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, type ContentView, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
-import { AdminHost } from "./admin-host.js";
+import { AdminHost, REREAD_MS } from "./admin-host.js";
 
 const NOW = new Date(2027, 0, 15, 12).getTime();
 const OWNER: AdminMe = {
@@ -41,6 +41,7 @@ const json = (body: unknown, status = 200) =>
 
 function setUp(me: AdminMe = OWNER) {
   const state = {
+    now: NOW,
     me,
     storage: { rooms: [room("r1", "ABCDEF", "Friday"), room("r2", "GHJKLM")], backups: BACKUPS } as AdminStorage,
     asked: [] as string[],
@@ -66,7 +67,7 @@ function setUp(me: AdminMe = OWNER) {
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const host = new AdminHost({
     fetch,
-    now: () => NOW,
+    now: () => state.now,
     post: ({ patch }) => (shown = { ...shown, ...structuredClone(patch) }),
   });
   onTestFinished(() => host.dispose());
@@ -169,8 +170,12 @@ it("restores only after a yes to exactly the rooms it names", async () => {
   expect(shown().form.error).toContain("Another room has opened");
   expect(shown().dialog!.body).toContain("NPQRST");
   delete state.answers["POST /api/restore/abc"];
+  // The second click of a double click is no yes to the new list.
   await yes();
-  expect(state.sent).toEqual([{ rooms: ["r1", "r2"] }, { rooms: ["r1", "r2", "r3"] }]);
+  expect(state.sent).toHaveLength(1);
+  state.now += REREAD_MS;
+  await yes();
+  expect(state.sent).toEqual([{ rooms: ["r1", "r2"] }, { rooms: ["r3", "r1", "r2"] }]);
   expect(shown().dialog).toBeNull();
   expect(shown().stored).toEqual({ done: "The rooms are back as they were (Today, 9:00 AM).", error: "" });
   expect(state.asked).not.toContain("DELETE /api/restore/abc");
@@ -288,11 +293,11 @@ it("never takes the place of another question, nor a yes meant for that one", as
   await pick();
   expect(shown().dialog).toMatchObject({ key: about, title: "Change your password" });
   await run({ type: "ask", question: null });
-  expect(shown().dialog).toMatchObject({ key: "restore abc", title: "Replace every room?" });
+  expect(shown().dialog).toMatchObject({ key: "restore abc 0", title: "Replace every room?" });
   await run({ type: "confirm", block: null, about });
   expect(state.asked).not.toContain("POST /api/restore/abc");
   expect(state.asked).not.toContain("DELETE /api/restore/abc");
-  await run({ type: "confirm", block: null, about: "restore abc" });
+  await run({ type: "confirm", block: null, about: "restore abc 0" });
   expect(state.asked).toContain("POST /api/restore/abc");
 });
 
@@ -304,4 +309,23 @@ it("lets go of a backup that was still waiting for its question when the page is
   await run({ type: "route", route: { page: "rooms" } });
   expect(shown().dialog).toBeNull();
   expect(state.asked).toContain("DELETE /api/restore/abc");
+});
+
+it("names a room that has just opened, however many there are", async () => {
+  const { start, run, pick, shown, state } = setUp();
+  const rooms = Array.from({ length: 12 }, (_, n) => room(`r${n}`, `ROOM${n}`));
+  state.storage = { ...state.storage, rooms };
+  await start();
+  await pick();
+  const about = shown().dialog!.key!;
+  expect(shown().dialog!.body).toContain("2 more");
+  state.answers["POST /api/restore/abc"] = () => json({ reason: "rooms-changed" }, 409);
+  state.storage = { ...state.storage, rooms: [...rooms, room("r99", "NPQRST")] };
+  await run({ type: "confirm", block: null, about });
+  expect(shown().dialog!.body).toContain("NPQRST");
+  expect(shown().dialog!.body).toContain("3 more");
+  // A yes to the list from before stays one to that list.
+  state.now += REREAD_MS;
+  await run({ type: "confirm", block: null, about });
+  expect(state.sent).toHaveLength(1);
 });

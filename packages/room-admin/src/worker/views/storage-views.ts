@@ -1,7 +1,8 @@
 /** The content page's stored rooms and backups, and the question before a restore. Pure. */
-import type { AdminBackups, AdminRestore, AdminStorage, AdminStoredRoom } from "../../api/admin-api.types.js";
+import type { AdminBackups, AdminStorage, AdminStoredRoom } from "../../api/admin-api.types.js";
 import type { BackupsView, ContentView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
+import type { Asked } from "./dialog-view.js";
 import { roomCell, roomName } from "./room-rows.js";
 
 /** The question names this many of the rooms that go; the rest are counted. */
@@ -101,15 +102,16 @@ export const contentView = (storage: AdminStorage, format: Format, now: number):
   storage: storageView(storage, format, now),
 });
 
-/** What a restore puts back, and by name what it erases: `rooms`. */
+/** What a restore puts back, and by name what it erases: `rooms`, of which every one just opened is named. */
 export function restoreDialog(
-  { at, rooms: held }: AdminRestore,
-  rooms: readonly AdminStoredRoom[],
+  { restore: { at, rooms: held }, rooms, opened = 0 }: Extract<Asked, { kind: "restore" }>,
   format: Format,
   now: number,
 ): DialogView {
   const t = format.text.content.restore;
-  const names = rooms.slice(0, ROOMS_NAMED).map((room) => (room.unreadable ? t.unreadable : roomName(room, format)));
+  const names = rooms
+    .slice(0, Math.max(ROOMS_NAMED, opened))
+    .map((room) => (room.unreadable ? t.unreadable : roomName(room, format)));
   const more = rooms.length - names.length;
   return {
     title: t.title,

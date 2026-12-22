@@ -38,6 +38,18 @@ function withoutAddresses(value: Uint8Array): Uint8Array | null {
   }
 }
 
+/** A room's `meta` without the key that signs its door tickets, which opens a locked room; the room makes a new one. */
+function withoutTicketKey(value: Uint8Array): Uint8Array {
+  const { ticketKey: _key, ...meta } = deserialize(value) as { readonly ticketKey?: string };
+  return serialize(meta);
+}
+
+/** A row as a backup holds it; null when nothing of it is left. */
+function kept(key: string, value: Uint8Array): Uint8Array | null {
+  if (key === KEPT_OUT) return withoutAddresses(value);
+  return key === "meta" ? withoutTicketKey(value) : value;
+}
+
 /** One stored row of a room. */
 export interface RoomRow {
   readonly room: string;
@@ -85,7 +97,7 @@ export function openSnapshot(file: string): RoomSnapshot {
       *rows() {
         for (const { name } of open) {
           for (const row of rowsOf.iterate(ROOMS, name)) {
-            const value = row.key === KEPT_OUT ? withoutAddresses(row.value as Uint8Array) : (row.value as Uint8Array);
+            const value = kept(row.key as string, row.value as Uint8Array);
             if (value) yield { room: name, key: row.key as string, value };
           }
         }

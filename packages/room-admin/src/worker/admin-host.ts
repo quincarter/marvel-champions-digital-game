@@ -62,6 +62,8 @@ import { contentView } from "./views/storage-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
 
 export const POLL_MS = 5_000;
+/** A question asked again with more rooms takes no yes for so long: the second click of a double click is not one. */
+export const REREAD_MS = 1_000;
 /** The longest wait between tries while the server isn't answering. */
 export const SLOWEST_POLL_MS = 60_000;
 /** The server's own limits (`@mc/room-server`'s `passwords.ts`), checked here first to save a round trip. */
@@ -84,7 +86,7 @@ const ADMIN_QUESTIONS: ReadonlySet<Asked["kind"]> = new Set([
 function keyOf(question: Asked): string {
   switch (question.kind) {
     case "restore":
-      return `restore ${question.restore.id}`;
+      return `restore ${question.restore.id} ${question.again ?? 0}`;
     case "close":
       return `close ${question.room}`;
     case "remove":
@@ -156,6 +158,9 @@ export class AdminHost {
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
   #question: Asked | null = null;
+  /** Until when a question that was just asked again takes no yes. */
+  #rereadUntil = 0;
+  readonly #now: () => number;
   /** A backup that was read while another question was open: it is asked about once that one is answered. */
   #heldRestore: Extract<Asked, { kind: "restore" }> | null = null;
   /** Never kept for the next visit: the players' password is in them. */
@@ -183,6 +188,7 @@ export class AdminHost {
   constructor({ fetch, post, keeper, now = Date.now, drawing }: AdminHostDeps) {
     this.#keeper = keeper;
     this.#drawing = drawing ?? browserDrawing();
+    this.#now = now;
     this.#api = new AdminApi(fetch, now);
     this.#post = post;
   }
@@ -229,6 +235,7 @@ export class AdminHost {
         return;
       case "confirm":
         if (command.about !== undefined && command.about !== this.#shown.dialog?.key) return;
+        if (this.#now() < this.#rereadUntil) return;
         return this.#confirm(command.block, command.values ?? {});
       case "change-user":
         return this.#queue(`user ${command.name} ${JSON.stringify(command.change)}`, () =>
@@ -1078,7 +1085,13 @@ export class AdminHost {
           const storage = await this.#api.storage();
           if (this.#question === question) {
             this.#storage = storage;
-            this.#ask({ ...question, rooms: storage.rooms });
+            // The new ones first, so that a long list doesn't end before them.
+            const known = new Set(rooms.map(({ id }) => id));
+            const opened = storage.rooms.filter(({ id }) => !known.has(id));
+            const others = storage.rooms.filter(({ id }) => known.has(id));
+            const again = (question.again ?? 0) + 1;
+            this.#rereadUntil = this.#now() + REREAD_MS;
+            this.#ask({ ...question, rooms: [...opened, ...others], opened: opened.length, again });
           }
         }
         throw error;
