@@ -228,26 +228,28 @@ The server's name, the players' password and who can join are under **Settings**
 now list and **Behind a proxy** are under **Network**. A change there works at once. Players see the name when they add
 your server, up to 40 characters of it.
 
-Everything else is an environment variable, and the name, the password, who can join and Behind a proxy can be one too.
+Everything else is an environment variable, and the name, the password, who can join, Behind a proxy and update notices
+can be one too.
 In Compose they go under `environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to
 apply a change. What you set this way wins over the panel's, which then shows it as locked.
 
-| Variable                       | Default                   | Meaning                                                                        |
-| ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
-| `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                       |
-| `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).        |
-| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` or `account` (see [Who can join](#who-can-join)).               |
-| `OFFICIAL_SERVICE_URL`         | the official service      | Who confirms accounts and recovery codes. Set it only if you host that too.    |
-| `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.        |
-| `PORT`                         | `8787`                    | The port inside the container.                                                 |
-| `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
-| `TRUST_PROXY`                  | set in the panel          | `true` behind your own reverse proxy (see above), `false` when there is none.  |
-| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                         |
-| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                               |
-| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                              |
-| `SEND_BUFFER_BYTES`            | 256 MiB                   | Memory for messages waiting to go out to slow connections, all rooms together. |
-| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create in 24 hours.                              |
-| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up in an hour.                         |
+| Variable                       | Default                   | Meaning                                                                          |
+| ------------------------------ | ------------------------- | -------------------------------------------------------------------------------- |
+| `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                         |
+| `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).          |
+| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` or `account` (see [Who can join](#who-can-join)).                 |
+| `OFFICIAL_SERVICE_URL`         | the official service      | Who confirms accounts and recovery codes. Set it only if you host that too.      |
+| `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.          |
+| `PORT`                         | `8787`                    | The port inside the container.                                                   |
+| `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.       |
+| `TRUST_PROXY`                  | set in the panel          | `true` behind your own reverse proxy (see above), `false` when there is none.    |
+| `CHECK_FOR_UPDATES`            | set in the panel          | `false` to never look for a new version (see [Update notices](#update-notices)). |
+| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                           |
+| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                                 |
+| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                                |
+| `SEND_BUFFER_BYTES`            | 256 MiB                   | Memory for messages waiting to go out to slow connections, all rooms together.   |
+| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create in 24 hours.                                |
+| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up in an hour.                           |
 
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
@@ -442,7 +444,31 @@ addresses only.
 Keep the copy private, since it holds the password. A server that starts without `access.json` makes a new key, and a new
 password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.
 
-To update, `docker compose pull && docker compose up -d`. Rooms open at the time are kept.
+To update, run these two in the folder with your `docker-compose.yml`. Rooms open at the time are kept.
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+If the file names a version (`:1.7.0`) instead of `latest`, change it there first.
+
+If you started it with `docker run`, pull the image, remove the container (`docker rm -f mc-room-server`) and run the same
+`docker run` line again. The volume keeps your rooms and settings.
+
+### Update notices
+
+The admin panel's Overview tells owners when a new version is out, with the commands above and a link to what is new. The
+panel never installs anything itself. The version your server runs is under **Settings**.
+
+To know, the server asks GitHub for the game's latest release when it starts and every 12 hours after that, or sooner
+when GitHub could not be reached. It sends nothing about your server or its players, though GitHub sees the address the
+question comes from, as any website does. It asks only while the admin panel is on (`ADMIN_PORT`), and never when it runs
+straight from the source code or is a pre-release such as `1.9.0-dev`. A server you build yourself counts as the release
+its `package.json` names. A server with no internet runs as usual and shows no notice.
+
+To stop it, turn off **Tell me when a new version is out** under **Settings**, or set `CHECK_FOR_UPDATES: "false"`, which
+wins over the panel. Moderators don't see the notice.
 
 ## What the server's owner can see
 
