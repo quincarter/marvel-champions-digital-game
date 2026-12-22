@@ -41,21 +41,24 @@ public class MediaDownloadService extends Service {
     /** The running service, touched only on the main thread. */
     private static MediaDownloadService instance;
     private static volatile int percent = 0;
-    private static volatile boolean music = false;
+    /** The notification title of the pack downloading now: card pictures, music or art. */
+    private static volatile int title = R.string.media_download_cards;
     private static long lastUpdate = 0;
 
     /** Starts the service for an install that has packs to fetch. Called from the page's thread, while it is in view. */
     static void start(Context context) {
         percent = 0;
-        music = false;
+        title = R.string.media_download_cards;
         Context app = context.getApplicationContext();
         ContextCompat.startForegroundService(app, new Intent(app, MediaDownloadService.class));
     }
 
-    /** The install's progress: the share of its bytes that arrived, and whether the pack downloading now is music. */
-    static void progress(Context context, int share, boolean isMusic) {
+    /** The install's progress: the share of its bytes that arrived, and the folder of the pack downloading now. */
+    static void progress(Context context, int share, String dir) {
         percent = Math.max(0, Math.min(100, share));
-        music = isMusic;
+        title = dir.startsWith("music")
+                ? R.string.media_download_music
+                : dir.startsWith("art") ? R.string.media_download_art : R.string.media_download_cards;
         main.post(() -> {
             long now = System.currentTimeMillis();
             if (instance == null || now - lastUpdate < UPDATE_MS) return;
@@ -142,7 +145,7 @@ public class MediaDownloadService extends Service {
         int share = percent;
         return new NotificationCompat.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(getString(music ? R.string.media_download_music : R.string.media_download_cards))
+                .setContentTitle(getString(title))
                 .setContentText(share + "%")
                 .setProgress(100, share, false)
                 .setOngoing(true)

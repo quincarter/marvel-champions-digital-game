@@ -559,7 +559,7 @@ public class MediaPacksPlugin extends Plugin {
         for (long n : received.values()) sum += n;
         long total = totalBytes;
         int share = total > 0 ? (int) Math.min(100, sum * 100 / total) : 0;
-        MediaDownloadService.progress(getContext(), share, pack.optString("dir").startsWith("music"));
+        MediaDownloadService.progress(getContext(), share, pack.optString("dir"));
     }
 
     private static String hex(byte[] bytes) {
