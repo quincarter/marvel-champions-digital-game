@@ -39,6 +39,8 @@ const ENTRIES: Readonly<Record<string, "synced" | "device" | "fields">> = {
   "mc-villain-phase-open:": "synced",
   // Where the player's online seat is, so another device can take it (#886).
   "mc-online-seat": "synced",
+  // Which hero the player had in each online campaign (#1481).
+  "mc-campaign-seats": "synced",
   // How lists were left, and notices closed.
   "mc-deck-builder-view": "synced",
   "mc-deck-list-last": "synced",
