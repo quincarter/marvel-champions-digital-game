@@ -290,7 +290,7 @@ Owners find both under **Content** in the panel, and a change works at once.
 
 - **Welcome message**: up to 280 characters, as one line. Everyone who joins a room sees it in the room's chat, marked as
   the server's own words, and only they see it at that moment. Joining again after a lost connection doesn't repeat it.
-  While a host has the chat turned off, it isn't shown. It needs version 1.11 of the game or later; older versions leave it
+  While a host has the chat turned off, it isn't shown. It needs version 1.10 of the game or later; older versions leave it
   out. Save an empty message to take it away.
 - **Mods in rooms**: **Any mod**, **Only mods I choose**, or **No mods**. This is what a host can turn on under **Allowed
   mods** in the lobby. A mod that isn't allowed is locked there, with the reason, and a host with an older version of the game
