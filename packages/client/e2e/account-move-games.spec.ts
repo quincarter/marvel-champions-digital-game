@@ -1,9 +1,10 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { openApp, quietGuide, startGame } from "./wave6-helpers-b.js";
-import { SYNC, deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
-import { ANDROID_USER_AGENT, PAGE, installApp, signIn, stop } from "./account-data-helpers.js";
+import { deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
+import { ANDROID_USER_AGENT, PAGE, enterSignInCode, installApp, signIn, stop } from "./account-data-helpers.js";
+import { FIRST, SECOND, twoAccounts } from "./account-move-helpers.js";
 import { shotAtSizes } from "./shot-sizes.js";
 
 /**
@@ -14,47 +15,6 @@ import { shotAtSizes } from "./shot-sizes.js";
 test.use({ userAgent: ANDROID_USER_AGENT });
 
 const SHOTS = process.env.SHOT_DIR ?? "";
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-};
-
-const account = (accountId: string, spaceId: string, keyByte: number, email: string) => ({
-  email,
-  accountId,
-  spaceId,
-  sessionToken: `mca.${accountId}.${"b".repeat(16)}.${"s".repeat(43)}`,
-  dataKey: Buffer.alloc(32, keyByte).toString("base64"),
-});
-const FIRST = account("a".repeat(32), "c".repeat(32), 7, "ann@example.test");
-const SECOND = account("e".repeat(32), "d".repeat(32), 9, "bo@example.test");
-
-/**
- * Answers `/auth` as whichever account signs in next (`now.account`). Added after `installApp`, so these routes win
- * over its single account.
- */
-async function twoAccounts(context: BrowserContext): Promise<{ account: typeof FIRST }> {
-  const now = { account: FIRST };
-  const devices = [{ id: "b".repeat(16), name: "App on Android", platform: "android", createdAt: 1, lastSeen: 1 }];
-  await context.route(`${SYNC}/auth/**`, async (route) => {
-    const request = route.request();
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
-    const path = new URL(request.url()).pathname;
-    const { email, ...session } = now.account;
-    const listed = { devices, currentDeviceId: devices[0]!.id };
-    if (request.method() === "POST" && path === "/auth/session") {
-      return route.fulfill({ status: 201, headers: CORS, json: { ...session, ...listed } });
-    }
-    if (path === "/auth/methods") {
-      const methods = [{ id: "idn_own", kind: "email", label: email, removable: false }];
-      return route.fulfill({ status: 200, headers: CORS, json: { methods } });
-    }
-    return route.fulfill({ status: 200, headers: CORS, json: listed });
-  });
-  return now;
-}
-
 /** The page's focus is on `key`; an arrow then shows the ring a mouse click hides (the first one only shows it). */
 async function expectFocus(page: Page, key: string): Promise<void> {
   const read = () =>
@@ -113,18 +73,37 @@ test("saves move from one account to another and leave the first only when asked
   await waitForScene(page, "Account", 30_000);
   await expect(panel).toContainText("Waiting to go to another account", { timeout: 30_000 });
 
+  // This device's saves leave it for the second account's: asked once, and Cancel leaves the move waiting.
   now.account = SECOND;
-  await signIn(page, context);
+  const question = page.locator(`${PAGE} mc-account-existing-saves`);
+  const expectQuestion = async (): Promise<void> => {
+    await enterSignInCode(page, context);
+    await expect(question).toContainText("Replace this device's saves?", { timeout: 60_000 });
+    await expect(question).toContainText("1 game");
+    await expect(question).toContainText("1 deck");
+    await expect(question).toContainText("as of its last sync");
+    await expect(stop(page, "existing-merge")).toHaveCount(0);
+  };
+  await expectQuestion();
+  await shotAtSizes(page, SHOTS, "account-move-confirm");
+  await stop(page, "existing-cancel").click();
+  await expect(panel).toContainText("Waiting to go to another account", { timeout: 30_000 });
+  expect(await gameIds(page)).toContain(game);
+  await expectQuestion();
+  await stop(page, "existing-replace").click();
   await expect(panel).toContainText(`Add 2 items to ${SECOND.email}?`, { timeout: 60_000 });
   await stop(page, "move:deliver").click();
   await expect(panel).toContainText("Arrived: 1 game and 1 deck.", { timeout: 60_000 });
   await shotAtSizes(page, SHOTS, "account-move-delivered");
 
   await signOut(page);
+  // The way back asks too: what is here now is the second account's.
   now.account = FIRST;
-  await signIn(page, context);
+  await expectQuestion();
+  await stop(page, "existing-replace").click();
   await stop(page, "move:remove").click();
   await expect(page.locator(PAGE)).toContainText("Remove 1 moved game?");
+  await expect(page.locator(PAGE)).toContainText("They were in the other account on");
   await expectFocus(page, "cancel");
   await shotAtSizes(page, SHOTS, "account-move-remove");
   await stop(page, "ok").click();

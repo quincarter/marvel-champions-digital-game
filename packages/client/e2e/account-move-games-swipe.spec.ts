@@ -3,7 +3,8 @@ import { installPageHelpers, settle, trackPageErrors } from "./helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { openApp, quietGuide } from "./wave6-helpers-b.js";
 import { fakeSyncServer, putDeck } from "./sync-ui-helpers.js";
-import { ANDROID_USER_AGENT, PAGE, installApp, signIn, stop } from "./account-data-helpers.js";
+import { ANDROID_USER_AGENT, PAGE, enterSignInCode, installApp, signIn, stop } from "./account-data-helpers.js";
+import { SECOND, twoAccounts } from "./account-move-helpers.js";
 
 /**
  * Issue #227 on "Move to another account" (#1159): its rows and buttons sit on the Account page's scrolling body, so a
@@ -45,6 +46,7 @@ test("a swipe that lifts over a row or a button of the move presses nothing", as
   await openApp(page);
   for (let i = 0; i < DECKS; i++) await putDeck(page, `deck-${i}`, `Deck ${i}`);
   await installApp(context);
+  const now = await twoAccounts(context);
   await installPageHelpers(page);
   await quietGuide(page);
   await page.goto("/account");
@@ -64,5 +66,21 @@ test("a swipe that lifts over a row or a button of the move presses nothing", as
   // A tap still ticks.
   await stop(page, "move-item:deck:deck-5").tap();
   await expect(pick).toContainText("Chosen: 1 deck.");
+
+  // The question before this device's saves are replaced: no swipe answers it.
+  await stop(page, "move:next").tap();
+  await stop(page, "move:start").tap();
+  await expect(stop(page, "app-browser")).toBeVisible({ timeout: 60_000 });
+  now.account = SECOND;
+  await enterSignInCode(page, context);
+  const question = page.locator(`${PAGE} mc-account-existing-saves`);
+  await expect(question).toContainText("Replace this device's saves?", { timeout: 60_000 });
+  await expect(question).toContainText(`${DECKS} decks`);
+  for (const key of ["existing-replace", "existing-cancel", "existing-backup"]) {
+    await swipeOnto(page, key);
+    await expect(question).toContainText("Replace this device's saves?");
+  }
+  await stop(page, "existing-cancel").tap();
+  await expect(page.locator(`${PAGE} mc-account-move-panel`)).toContainText("Waiting to go to another account");
   expect(errors).toEqual([]);
 });

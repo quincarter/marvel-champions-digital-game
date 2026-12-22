@@ -5918,6 +5918,8 @@ export const en = {
   "account.move.unproven_other":
     "{count} items couldn't be confirmed in the other account, so they stay in the first one.",
   "account.move.add.again": "Try the rest again",
+  "account.move.removeAsk.confirmed":
+    "They were in the other account on {date}. If that account has been deleted since, keep both.",
   "account.move.removeAsk.mission":
     "An unfinished campaign mission is among them: its campaign stays here and will deal it again.",
   "account.existing.accountNoSize": "The account already holds saves.",

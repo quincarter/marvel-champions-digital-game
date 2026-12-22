@@ -6034,6 +6034,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.unproven_other":
     "{count} elementos no se pudieron confirmar en la otra cuenta, así que se quedan en la primera.",
   "account.move.add.again": "Reintentar el resto",
+  "account.move.removeAsk.confirmed":
+    "Estaban en la otra cuenta el {date}. Si esa cuenta se ha borrado desde entonces, conserva ambas.",
   "account.move.removeAsk.mission":
     "Entre ellas hay una misión de campaña sin terminar: su campaña se queda aquí y la volverá a repartir.",
   "account.existing.accountNoSize": "La cuenta ya tiene partidas guardadas.",

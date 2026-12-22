@@ -815,6 +815,47 @@ describe("move to another account", () => {
     });
   });
 
+  describe("a deleted account while a move is pending", () => {
+    test.each(["waiting", "delivered"] as const)(
+      "own first account, %s: an empty one signed in to next is still asked",
+      async (at) => {
+        const w = at === "waiting" ? await mixed() : await backAtA();
+        if (at === "waiting") await w.move.start(SELECTION);
+        await w.deleteAccount("a");
+        expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBe(sessionOf("a").spaceId);
+        w.servers.c.records.clear();
+        expect(await w.signIn("c", "cancel")).toMatchObject({ asked: true });
+        expect(w.shown.move).toBe(false);
+        expect(w.servers.c.liveCount()).toBe(0);
+      },
+    );
+
+    test("the other account, deleted: signing in to the first asks as usual", async () => {
+      const w = await atB();
+      await w.move.deliver();
+      await w.deleteAccount("b");
+      expect(await w.signIn("a", "cancel")).toMatchObject({ asked: true });
+      expect(w.shown.move).toBe(false);
+    });
+  });
+
+  test("the date they were confirmed is kept from the first read-back, and dropped with the delivery", async () => {
+    const w = await atB();
+    expect(await w.move.state()).not.toHaveProperty("confirmedAt");
+    await w.move.deliver();
+    const parcel = (await w.parcels.parcel()) as Exclude<Parcel, { phase: "finished" }>;
+    expect(await w.move.state()).toMatchObject({ confirmedAt: expect.any(Number) });
+    await w.parcels.putParcel({
+      ...parcel,
+      confirmedAt: 5,
+      items: parcel.items.map((i) => ({ ...i, delivery: "waiting" })),
+    });
+    await w.move.deliver();
+    expect(await w.move.state()).toMatchObject({ confirmedAt: 5 });
+    await w.deleteAccount("b");
+    expect(await w.move.state()).not.toHaveProperty("confirmedAt");
+  });
+
   test("start fails when which account was last synced cannot be kept", async () => {
     const w = await mixed();
     w.storage.removeItem(LAST_SPACE_STORAGE_KEY);

@@ -107,7 +107,7 @@ export interface AccountSyncLink {
   /** Before the player's account deletion is asked for; false when a move couldn't be told, and nothing is deleted. */
   accountDeleting?(spaceId: string): Promise<boolean>;
   /** The player's account of `spaceId` is deleted. */
-  accountDeleted?(spaceId: string): void;
+  accountDeleted?(spaceId: string): Promise<void>;
 }
 
 export interface AccountServiceDeps {

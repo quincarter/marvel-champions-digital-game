@@ -191,6 +191,11 @@ export class McAccountPage extends LitElement {
                 .buttons=${m.confirm.buttons}
                 @mc-activate=${(event: CustomEvent<{ key: string }>) => {
                   event.stopPropagation();
+                  // "Export a backup first" on the move's removal question: the question stays up.
+                  if (event.detail.key === "backup") {
+                    this.dispatchEvent(accountEvent({ type: "move", action: "backup" }));
+                    return;
+                  }
                   this.dispatchEvent(
                     accountEvent({ type: "confirm", answer: event.detail.key === "ok" ? "ok" : "cancel" }),
                   );

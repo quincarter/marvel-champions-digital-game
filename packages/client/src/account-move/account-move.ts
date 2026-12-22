@@ -166,6 +166,7 @@ export class AccountMoveService implements AccountMoveController {
       madeAt: parcel.madeAt,
       here,
       bound: parcel.target !== null,
+      ...(parcel.confirmedAt === undefined ? {} : { confirmedAt: parcel.confirmedAt }),
       items: parcel.items.map(({ kind, id, broughtBy, delivery, records }) => ({
         kind,
         id,
@@ -348,7 +349,8 @@ export class AccountMoveService implements AccountMoveController {
       // One item that is never proven must not hold the proven rest: it stays in A, and can be tried again meanwhile.
       const some = proven.some((item) => item.delivery === "delivered");
       const phase = waiting && !some ? "waiting" : "delivered";
-      await this.#d.parcels.putParcel({ ...bound, items: proven, phase });
+      const confirmed = some ? { confirmedAt: bound.confirmedAt ?? (this.#d.now ?? Date.now)() } : {};
+      await this.#d.parcels.putParcel({ ...bound, ...confirmed, items: proven, phase });
       return waiting ? fail("not-proven") : { ok: true, conflicts: conflictsOf(proven) };
     });
   }

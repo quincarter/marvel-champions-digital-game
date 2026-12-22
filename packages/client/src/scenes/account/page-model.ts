@@ -33,7 +33,7 @@ import { accountDataParts } from "./data-model.js";
 import { methodsModel } from "./methods-model.js";
 import {
   movedGameCount,
-  movedMissionAmong,
+  removeAskBody,
   moveEntryModel,
   movePanelModel,
   movePickModel,
@@ -253,12 +253,10 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
   const removeMoved = moveSt.confirmRemove
     ? {
         heading: tPlural("account.move.removeAsk.title", movedGameCount(moveSt.state)),
-        body: [
-          t("account.move.removeAsk.body"),
-          ...(movedMissionAmong(moveSt.state) ? [t("account.move.removeAsk.mission")] : []),
-        ].join(" "),
+        body: removeAskBody(moveSt),
         buttons: [
           { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+          { key: "backup", label: t("account.data.replace.backup"), kind: "secondary" as const },
           { key: "ok", label: t("account.move.remove"), kind: "primary" as const },
         ],
       }

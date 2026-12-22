@@ -51,13 +51,18 @@ export async function installApp(context: BrowserContext): Promise<void> {
 }
 
 export async function signIn(page: Page, context: BrowserContext): Promise<void> {
+  await enterSignInCode(page, context);
+  await expect(stop(page, "data-export")).toBeVisible({ timeout: 30_000 });
+}
+
+/** The sign-in up to its code, for a sign-in that stops at a question. */
+export async function enterSignInCode(page: Page, context: BrowserContext): Promise<void> {
   const opened = context.waitForEvent("page");
   await stop(page, "app-browser").click();
   await (await opened).close();
   await stop(page, "app-code-field").click();
   await page.keyboard.type(CODE);
   await page.keyboard.press("Enter");
-  await expect(stop(page, "data-export")).toBeVisible({ timeout: 30_000 });
 }
 
 export async function pickFile(page: Page, text: string): Promise<void> {

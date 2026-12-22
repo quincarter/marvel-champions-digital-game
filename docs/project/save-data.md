@@ -147,10 +147,14 @@ For two people whose saves were mixed in one account. On the signed-in Account p
 1. Choose games (with Past games' device, platform and date filters), campaigns and decks. They are copied into a
    device-only parcel after a finished sync, and the device signs out. Sync, export, import and replace leave the parcel
    alone.
-2. Sign in to the other account. This device's saves are replaced by that account's.
+2. Sign in to the other account. After one confirmation, this device's saves are replaced by that account's. That
+   happens only if every one of them is confirmed to be in the account you signed out of, which needs a sign-out made
+   online. Otherwise nothing changes: sign back in to that account, let it sync and sign out again, or cancel the move.
 3. Confirm the add. The parcel is added there, and counts as delivered only once the cloud copy is read back. A save the
    other account already holds differently is left as it is.
-4. Back on the first account, **Remove the moved games** (never by itself, and on every device), or keep both.
+4. Back on the first account, **Remove the moved games** (never by itself, and on every device), or keep both. The
+   question says when they were last seen in the other account and offers a backup: if that account has been deleted
+   since, keep both.
 
 Campaigns and decks are copied: they stay in the first account. So does progress (unlocks, champion points and
 achievements). A device that still plays a removed game can bring it back. Cancel drops the parcel and changes no save.

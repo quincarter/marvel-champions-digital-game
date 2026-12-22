@@ -415,3 +415,28 @@ describe("after a delivery", () => {
     expect(here.model().move!.buttons.map((b) => b.action)).toEqual(["remove", "keep"]);
   });
 });
+
+describe("the removal question", () => {
+  const at = Date.UTC(2026, 0, 6, 12);
+
+  it("says when they were in the other account and offers a backup that leaves it up", async () => {
+    const state = parcel("delivered", "source", items(["game", "delivered"])) as Exclude<
+      MoveState,
+      { phase: "none" | "finished" }
+    >;
+    const t = setup({ ...state, confirmedAt: at });
+    await t.read();
+    t.press({ type: "move", action: "remove" });
+    const confirm = t.model().confirm!;
+    expect(confirm.body).toMatch(/in the other account on .*2026.*keep both/);
+    expect(confirm.buttons.map((b) => b.key)).toEqual(["cancel", "backup", "ok"]);
+    t.press({ type: "move", action: "backup" });
+    // Pressed while the backup is being written: the question waits for it.
+    t.press({ type: "confirm", answer: "ok" });
+    expect(t.service.removeMoved).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(t.store.st.data.move.busy).toBeNull());
+    expect(t.model().confirm!.body.length).toBeGreaterThan(confirm.body.length);
+    t.press({ type: "confirm", answer: "ok" });
+    await vi.waitFor(() => expect(t.service.removeMoved).toHaveBeenCalled());
+  });
+});

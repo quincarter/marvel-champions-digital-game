@@ -334,6 +334,17 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   };
 }
 
+/** "Remove the moved games?": what happens, when they were last seen in the other account, and how the backup went. */
+export function removeAskBody(move: AccountMoveState): string {
+  const at = move.state?.phase === "delivered" ? move.state.confirmedAt : undefined;
+  return [
+    t("account.move.removeAsk.body"),
+    ...(at === undefined ? [] : [t("account.move.removeAsk.confirmed", { date: dayOfMoment(at) })]),
+    ...(movedMissionAmong(move.state) ? [t("account.move.removeAsk.mission")] : []),
+    ...(move.status && move.status.tone !== "none" ? [move.status.text] : []),
+  ].join(" ");
+}
+
 /** Whether an unfinished campaign mission is among the games "Remove the moved games" would take. */
 export const movedMissionAmong = (state: MoveState | null): boolean =>
   state?.phase === "delivered" &&

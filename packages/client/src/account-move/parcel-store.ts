@@ -38,6 +38,10 @@ export type Parcel =
       readonly items: readonly ParcelItem[];
       /** A's announced achievements (`mc-achievements-seen`), so B is not greeted with all of them at once. */
       readonly achievementsSeen: readonly string[];
+      /** When B was read back and first showed the delivered items. */
+      readonly confirmedAt?: number;
+      /** Spaces of accounts the player deleted here while this parcel was pending: nothing can be asked of them. */
+      readonly gone?: readonly string[];
     }
   | { readonly phase: "finished"; readonly report: RemovalReport };
 

@@ -38,6 +38,11 @@ export interface MoveGuard {
    * again. Throws when that can't be written, and the deletion must not go ahead.
    */
   deleting(space: string): Promise<void>;
+  /**
+   * The account of `space` is deleted. True while a parcel is pending: the device still remembers that account, so an
+   * empty one signed in to next is asked about rather than filled.
+   */
+  deleted(space: string): Promise<boolean>;
 }
 
 export function moveGuard(parcels: ParcelStore, state: SyncStateStore): MoveGuard {
@@ -49,6 +54,8 @@ export function moveGuard(parcels: ParcelStore, state: SyncStateStore): MoveGuar
       const toSource = space === source;
       const fromSource = last === source && (parcel.target === null || parcel.target.spaceId === space);
       if (!toSource && !fromSource) return null;
+      // Nothing can be proven of a deleted account, nor can the player sign back in to it: the ordinary question.
+      if (parcel.gone?.includes(last)) return null;
       if (device.linkedByCode || device.openGameId !== null) return "refuse";
       const note = await parcels.note();
       const proven = new Map(note?.spaceId === last ? note.hashes : []);
@@ -73,7 +80,14 @@ export function moveGuard(parcels: ParcelStore, state: SyncStateStore): MoveGuar
       const parcel = await parcels.parcel();
       if (!parcel || parcel.phase === "finished" || parcel.target?.spaceId !== space) return;
       const items = parcel.items.map((item) => ({ ...item, delivery: "waiting" as const }));
-      await parcels.putParcel({ ...parcel, phase: "waiting", target: null, items });
+      const { confirmedAt: _confirmedAt, ...rest } = parcel;
+      await parcels.putParcel({ ...rest, phase: "waiting", target: null, items });
+    },
+    async deleted(space) {
+      const parcel = await parcels.parcel();
+      if (!parcel || parcel.phase === "finished") return false;
+      await parcels.putParcel({ ...parcel, gone: [...(parcel.gone ?? []), space] });
+      return true;
     },
   };
 }

@@ -119,6 +119,8 @@ export class AccountMoveFlow {
 
   /** The answer to "Remove the moved games?". */
   answerRemove(ok: boolean): void {
+    // The backup is still being written: the question waits for it.
+    if (ok && this.#st.busy) return;
     this.#st.confirmRemove = false;
     this.#store.changed();
     if (ok) void this.#act("remove", (service) => service.removeMoved());
@@ -181,6 +183,8 @@ export class AccountMoveFlow {
         return void this.#act("deliver", (service) => service.deliver());
       case "remove":
         st.confirmRemove = true;
+        // An earlier step's words are not this question's.
+        st.status = null;
         return changed();
       case "keep":
         return void this.#act("keep", (service) => service.keepBoth());

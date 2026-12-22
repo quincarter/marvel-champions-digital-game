@@ -1539,9 +1539,22 @@ export class SyncService {
     }
   }
 
-  /** The player deleted the account of `spaceId`: a new account afterwards is not asked about as a switch. */
-  accountDeleted(spaceId: string): void {
-    forgetSpace(this.#d.storage, spaceId);
+  /**
+   * The player deleted the account of `spaceId`: a new account afterwards is not asked about as a switch, unless a move
+   * is pending (`MoveGuard.deleted`).
+   */
+  async accountDeleted(spaceId: string): Promise<void> {
+    let pending = true;
+    try {
+      pending = await this.#exclusiveLink(
+        async () => (await this.#d.move?.deleted(spaceId)) ?? false,
+        true,
+        () => true,
+      );
+    } catch {
+      // Unknown: asking once too often is the safe side.
+    }
+    if (!pending) forgetSpace(this.#d.storage, spaceId);
   }
 
   async #dropLeftNote(): Promise<void> {

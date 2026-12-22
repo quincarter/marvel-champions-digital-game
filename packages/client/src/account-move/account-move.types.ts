@@ -107,6 +107,8 @@ export type MoveState =
       readonly here: MoveHere;
       /** A first `deliver` has bound the parcel to one account. */
       readonly bound: boolean;
+      /** When the other account was read back and showed them. */
+      readonly confirmedAt?: number;
       readonly items: readonly ParcelItemState[];
     }
   | { readonly phase: "finished"; readonly report: RemovalReport };
