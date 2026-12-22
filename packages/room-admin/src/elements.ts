@@ -21,6 +21,7 @@ import "./components/mc-admin-settings-form/mc-admin-settings-form.js";
 import "./components/mc-admin-shell/mc-admin-shell.js";
 import "./components/mc-admin-steps/mc-admin-steps.js";
 import "./components/mc-admin-switch/mc-admin-switch.js";
+import "./components/mc-admin-update/mc-admin-update.js";
 import "./views/mc-admin-admins-view/mc-admin-admins-view.js";
 import "./views/mc-admin-choose-password-view/mc-admin-choose-password-view.js";
 import "./views/mc-admin-network-view/mc-admin-network-view.js";

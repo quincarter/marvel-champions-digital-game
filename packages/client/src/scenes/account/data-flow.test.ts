@@ -387,6 +387,20 @@ describe("Your data: replace", () => {
     expect(t.model().replacing?.status?.text).toMatch(/changed since you were asked/);
   });
 
+  it("says nothing on the screen returned to when left while counting again", async () => {
+    const t = await asked();
+    io.replaceSaveData.mockResolvedValue({ ok: false, reason: "saves-changed" });
+    let finish = (_: unknown) => {};
+    io.replaceWouldDelete.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    t.flow.heard({ type: "replace-confirm" });
+    await vi.waitFor(() => expect(io.replaceWouldDelete).toHaveBeenCalledTimes(2));
+    t.flow.cancel();
+    finish({ ok: true, games: 4, campaigns: 0, decks: 0, shown: "second" });
+    await idle(t);
+    await Promise.resolve();
+    expect(t.model().importing?.status ?? null).toBeNull();
+  });
+
   it("says when the account has not had it all yet", async () => {
     io.replaceSaveData.mockResolvedValue({ ...done, uploaded: false });
     const t = await asked();

@@ -36,6 +36,7 @@
  * (the open game, a conflict not yet decided), so the next run pulls it again.
  */
 import { MAX_BATCH_BYTES, MAX_BATCH_OPS, MAX_RECORD_BYTES, type SyncOp } from "@mc/sync-worker/sync-protocol";
+import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { SAVED_DATABASES } from "../save-data/databases.js";
 import { isSyncExcludedKey } from "../save-data/device-keys.js";
 import { batch, changes, createSpace, type SyncFailure, type SyncResult } from "./sync-api.js";
@@ -178,6 +179,7 @@ const partOf = (key: string): "meta" | "baseline" | "log" | null => {
   const part = GAME_KEY.exec(key)?.[2];
   return part === undefined ? null : part === "meta" ? "meta" : part === "baseline" ? "baseline" : "log";
 };
+const KEPT_KEY_PREFIX = `ls:${RETAINED_PROGRESS_PREFIX}`;
 const logNumber = (key: string): number => Number(/:log:(\d+)$/.exec(key)?.[1] ?? 0);
 
 interface Pulled {
@@ -1333,29 +1335,51 @@ class Run {
 
   async #push(items: readonly PushItem[]): Promise<{ conflicts: number } | { failure: SyncRunFailure }> {
     const partRank = { log: 0, baseline: 1, meta: 2 } as const;
-    // Deletions go first, in batches of their own, so a nearly full space has room for what follows. A game deleted
-    // whole goes meta first: a device that sees the meta gone drops the game, whatever else has arrived.
-    const removed = new Set(items.filter((i) => !i.record && partOf(i.key) === "meta").map((i) => gameIdOf(i.key)!));
-    for (const item of items) {
-      const id = gameIdOf(item.key);
-      if (id !== null && item.record) removed.delete(id);
-    }
-    const frees = (item: PushItem): boolean => {
-      const id = gameIdOf(item.key);
-      return !item.record && (id === null || removed.has(id));
-    };
-    // Within a game written: log chunks, then the baseline, then the meta, so a device that sees the meta finds the rest.
-    const ordered = [...items].sort((a, b) => {
-      if (frees(a) !== frees(b)) return frees(a) ? -1 : 1;
+    // Within a game: log chunks, then the baseline, then the meta, so a device that sees the meta finds the rest.
+    // Games after everything else, so what a removed game earned (`mc-retained-progress:<id>`) goes before its deletion.
+    const byGame = (a: PushItem, b: PushItem): number => {
       const ga = gameIdOf(a.key) ?? "";
       const gb = gameIdOf(b.key) ?? "";
       if (ga !== gb) return ga < gb ? -1 : 1;
       const pa = partOf(a.key);
       const pb = partOf(b.key);
-      if (pa && pb && pa !== pb) return (partRank[pa] - partRank[pb]) * (frees(a) ? -1 : 1);
+      if (pa && pb && pa !== pb) return partRank[pa] - partRank[pb];
       if (pa === "log" && pb === "log") return logNumber(a.key) - logNumber(b.key);
       return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-    });
+    };
+    // Once the space has refused a batch, what frees room goes first. A game with deletions and nothing written is being
+    // removed, or is what is left of one.
+    const removed = new Set(items.flatMap((i) => (i.record ? [] : (gameIdOf(i.key) ?? []))));
+    for (const item of items) {
+      const id = gameIdOf(item.key);
+      if (id !== null && item.record) removed.delete(id);
+    }
+    const keptOf = (item: PushItem): string | null => {
+      const id = item.record && item.key.startsWith(KEPT_KEY_PREFIX) ? item.key.slice(KEPT_KEY_PREFIX.length) : null;
+      return id !== null && removed.has(id) ? id : null;
+    };
+    /** The game an item stands or falls with, or null. */
+    const ownerOf = (item: PushItem): string | null => gameIdOf(item.key) ?? keptOf(item);
+    const frees = (item: PushItem): boolean => {
+      if (item.record) return keptOf(item) !== null;
+      const id = gameIdOf(item.key);
+      return id === null || removed.has(id);
+    };
+    // A removed game: its kept progress, then meta first, so a device that sees the meta gone drops the game whatever
+    // else has arrived.
+    const removalRank = (item: PushItem): number => {
+      const part = partOf(item.key);
+      return part === null ? 0 : 3 - partRank[part];
+    };
+    const freeingFirst = (a: PushItem, b: PushItem): number => {
+      if (frees(a) !== frees(b)) return frees(a) ? -1 : 1;
+      if (!frees(a)) return byGame(a, b);
+      const ga = ownerOf(a) ?? "";
+      const gb = ownerOf(b) ?? "";
+      if (ga !== gb) return ga < gb ? -1 : 1;
+      return removalRank(a) - removalRank(b) || byGame(a, b);
+    };
+    const ordered = [...items].sort(byGame);
 
     const sealed: { item: PushItem; op: SyncOp; bytes: number }[] = [];
     for (const item of ordered) {
@@ -1380,24 +1404,33 @@ class Run {
 
     let conflicts = 0;
     let at = 0;
+    let queue = sealed;
+    let freeing = false;
     /** A batch the space had no room for. The others still go: what frees room lets the next run send the rest. */
     let full: SyncRunFailure | null = null;
     const held = new Set<string>();
-    while (at < sealed.length) {
+    while (at < queue.length) {
+      const start = at;
       const group: typeof sealed = [];
       let bytes = 0;
-      while (at < sealed.length && group.length < MAX_BATCH_OPS) {
-        const next = sealed[at]!;
-        // The rest of a game whose batch was refused stays back: its meta must not go without its log.
-        if (held.has(gameIdOf(next.item.key) ?? "")) {
+      while (at < queue.length && group.length < MAX_BATCH_OPS) {
+        const next = queue[at]!;
+        // The rest of a game whose batch was refused stays back: its meta must not go without its log, nor its
+        // deletion without its kept progress.
+        if (held.has(ownerOf(next.item) ?? "")) {
           at++;
           continue;
         }
         if (group.length > 0 && bytes + next.bytes > MAX_BATCH_BYTES) break;
-        if (group.length > 0 && frees(next.item) !== frees(group[0]!.item)) break;
+        if (freeing && group.length > 0 && frees(next.item) !== frees(group[0]!.item)) break;
         group.push(next);
         bytes += next.bytes;
         at++;
+      }
+      // Kept progress travels with its game's deletion: alone it only grows a full space.
+      if (freeing && group.length > 1 && at < queue.length && keptOf(group.at(-1)!.item) !== null) {
+        group.pop();
+        at--;
       }
       if (group.length === 0) continue;
       const sent = await this.#api.batch(
@@ -1406,9 +1439,16 @@ class Run {
       );
       if (!sent.ok) {
         if (sent.failure.kind !== "space-full") return { failure: sent.failure };
+        const unsent = queue.slice(start);
+        if (!freeing && unsent.some(({ item }) => frees(item))) {
+          freeing = true;
+          queue = unsent.sort((a, b) => freeingFirst(a.item, b.item));
+          at = 0;
+          continue;
+        }
         full = sent.failure;
         for (const { item } of group) {
-          const id = gameIdOf(item.key);
+          const id = ownerOf(item);
           if (id !== null) held.add(id);
         }
         continue;
