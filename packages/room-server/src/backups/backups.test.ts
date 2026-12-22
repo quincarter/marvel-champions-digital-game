@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { deserialize, serialize } from "node:v8";
-import { ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
+import { ROOM_END_GRACE_MS, ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
 import { WebSocket } from "ws";
 import { StagedRooms } from "../room-snapshot.js";
 import { createRoomServer, type RoomServer } from "../server.js";
@@ -199,6 +199,9 @@ describe("a backup", () => {
       clock += DAY;
       backups.restore((await upload(good)).id, [room.roomId]);
       expect(metaOf()).toMatchObject(Object.fromEntries(Object.keys(over).map((k) => [k, k === "ended" || clock])));
+      const wakes = db.prepare("SELECT at FROM alarms WHERE ns = ? AND name = ?");
+      expect(wakes.get("GAME_ROOM", room.roomId)).toEqual({ at: clock + ROOM_END_GRACE_MS });
+      expect((wakes.get("ROOM_CODE", room.code!) as { at: number }).at).toBeGreaterThan(clock + ROOM_IDLE_MS);
       db.close();
       expect(await opens(room)).toBe(200);
     },

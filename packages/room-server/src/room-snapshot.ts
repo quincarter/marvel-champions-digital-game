@@ -6,7 +6,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { deserialize, serialize } from "node:v8";
-import { ROOM_CODE_MARGIN_MS, ROOM_ID_PATTERN, ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
+import { ROOM_CODE_MARGIN_MS, ROOM_END_GRACE_MS, ROOM_ID_PATTERN, ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
 import type { SqliteStore } from "./sqlite-store.js";
 
 /** The kinds of object a restore replaces. */
@@ -189,7 +189,10 @@ export function replaceRooms(store: SqliteStore, staged: string, now: number): v
           ...(was.roomEndedAt === undefined ? {} : { roomEndedAt: now }),
         };
         put.run(ROOMS, name, "meta", serialize(meta));
-        alarm.run(ROOMS, name, now);
+        // One between two games is woken only to close: sooner, it would cut its code's time down to the few minutes left,
+        // and a next game doesn't give that back.
+        const over = was.ended || was.roomEndedAt !== undefined;
+        alarm.run(ROOMS, name, over ? now + ROOM_END_GRACE_MS : now);
         if (meta.code === undefined) continue;
         // As `RoomCodeLogic.claim` writes it.
         const expiresAt = now + ROOM_IDLE_MS + ROOM_CODE_MARGIN_MS;
