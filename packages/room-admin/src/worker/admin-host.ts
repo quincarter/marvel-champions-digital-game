@@ -82,7 +82,7 @@ const ADMIN_QUESTIONS: ReadonlySet<Asked["kind"]> = new Set([
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: "liveList" | "proxy" | "roomRules" | "welcome" | "modRule" | "chosenMods" | null;
+  readonly field?: "liveList" | "proxy" | "checkUpdates" | "roomRules" | "welcome" | "modRule" | "chosenMods" | null;
 }
 
 export interface AdminHostDeps {
@@ -96,10 +96,12 @@ export interface AdminHostDeps {
 }
 
 /** The one switch a change is about, when it is only that. */
-function switched(change: AdminSettingsChange): "liveList" | "proxy" | "modRule" | "roomRules" | undefined {
+function switched(
+  change: AdminSettingsChange,
+): "liveList" | "proxy" | "checkUpdates" | "modRule" | "roomRules" | undefined {
   const keys = Object.keys(change);
   if (keys.length !== 1) return undefined;
-  return keys[0] === "liveList" || keys[0] === "proxy" || keys[0] === "modRule"
+  return keys[0] === "liveList" || keys[0] === "proxy" || keys[0] === "checkUpdates" || keys[0] === "modRule"
     ? keys[0]
     : keys[0] === "roomsNeedPassword"
       ? "roomRules"
@@ -477,7 +479,7 @@ export class AdminHost {
       },
     });
     // These are an owner's alone, so they leave the page now and not with the next answer, which may never come.
-    if (user.role !== "owner" && (this.#log || this.#settings || this.#users)) {
+    if (user.role !== "owner" && (this.#log || this.#settings || this.#users || this.#overview?.newer)) {
       this.#users = null;
       // Nor may they wait in storage for a page that never writes over them.
       void this.#keeper?.clear();
@@ -485,6 +487,10 @@ export class AdminHost {
       if (kind && ADMIN_QUESTIONS.has(kind)) this.#ask(null);
       this.#log = null;
       this.#settings = null;
+      if (this.#overview) {
+        const { newer: _owners, ...overview } = this.#overview;
+        this.#overview = overview;
+      }
       this.#cancelTest();
       this.#draw();
     }

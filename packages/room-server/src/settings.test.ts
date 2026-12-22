@@ -29,6 +29,7 @@ describe("the server's settings", () => {
       locked: {},
       liveList: true,
       proxy: false,
+      checkUpdates: true,
       roomsNeedPassword: false,
       welcome: "",
       modRule: "any",
@@ -201,6 +202,21 @@ describe("the server's settings", () => {
     folder.remove();
     folder = dataFolder();
     expect(open({ TRUST_PROXY: "yes" }).proxy, "off unless the panel says so").toBe(false);
+  });
+
+  it("let CHECK_FOR_UPDATES decide whether to look for a newer version, over what the panel kept", () => {
+    expect(open().checkUpdates, "on until somebody says otherwise").toBe(true);
+    expect(open().change({ checkUpdates: false })).toEqual(["checkUpdates"]);
+    expect(open({ CHECK_FOR_UPDATES: " " }).view()).toMatchObject({ checkUpdates: false, locked: {} });
+    const on = open({ CHECK_FOR_UPDATES: "True" });
+    expect(on.view()).toMatchObject({ checkUpdates: true, locked: { checkUpdates: "CHECK_FOR_UPDATES" } });
+    expect(() => on.change({ checkUpdates: false })).toThrow("locked");
+    expect(on.change({ checkUpdates: true, name: "Attic" }), "saying it again is no change").toEqual(["name"]);
+    expect(open().checkUpdates, "the panel's own counts again").toBe(false);
+    open().change({ checkUpdates: true });
+    // Whatever else it says was meant to keep the server from asking.
+    for (const set of ["true", "on", "1", "Yes"]) expect(open({ CHECK_FOR_UPDATES: set }).checkUpdates).toBe(true);
+    for (const set of ["false", "off", "0", "no"]) expect(open({ CHECK_FOR_UPDATES: set }).checkUpdates).toBe(false);
   });
 
   it("show the allowed websites only when ALLOWED_ORIGINS names them, and the port the server listens on", () => {

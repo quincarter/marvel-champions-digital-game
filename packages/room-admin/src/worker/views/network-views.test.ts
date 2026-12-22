@@ -27,6 +27,9 @@ const settings: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
 const en = formatOf("en", textOf("en"));
 const view = (over: Partial<AdminSettings> = {}, format = en) =>
