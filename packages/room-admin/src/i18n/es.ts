@@ -425,7 +425,7 @@ export const es: Text = {
     backedUp: "La copia de las salas está hecha.",
     problem: {
       "no-rooms": "No hay ninguna sala abierta, así que no hay nada que copiar.",
-      "no-space": "El disco del servidor está casi lleno. Haz sitio y prueba otra vez.",
+      "no-space": "El disco del servidor está casi lleno. Haz sitio o guarda menos copias, y prueba otra vez.",
       failed: "El registro del servidor dice más.",
       busy: "Ya se está haciendo o leyendo una copia. Prueba otra vez en un momento.",
       "not-a-backup": "Ese archivo no es una copia de un servidor de salas.",

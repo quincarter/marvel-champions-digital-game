@@ -823,7 +823,11 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       req.setTimeout(UPLOAD_IDLE_MS, () => req.destroy());
       // From then on the wait is for the server, which is reading the file.
       req.once("end", () => req.setTimeout(0));
-      const staged = await backups.stage(req);
+      const staged = await backups.stage(req.iterator({ destroyOnReturn: false })).catch(async (error: unknown) => {
+        // An answer while the file is still on its way would be lost with the connection: a full disk has to be said.
+        if (error instanceof BackupRefused) for await (const _ of req);
+        throw error;
+      });
       try {
         return asOwner(call, actor, () => ({ body: staged satisfies AdminRestore }));
       } catch (error) {
@@ -974,7 +978,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   };
 
   const http = createServer({ requestTimeout: UPLOAD_MS }, (req, res) => {
-    if (req.url !== "/api/restore") {
+    if (req.method !== "PUT" || req.url !== "/api/restore") {
       const late = setTimeout(() => void (req.complete || req.destroy()), REQUEST_MS);
       late.unref();
       req.once("close", () => clearTimeout(late));

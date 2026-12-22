@@ -113,7 +113,7 @@ it("says a room with people in it is used now, when the next backup is, and that
   expect(view().rooms.rows[0]!.cells[1]!.text).toBe("Now");
   expect(view().backups!.daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
   expect(view().backups!.failed).toBe(
-    "The daily backup failed (Today, 9:00 AM). The server's disk is almost full. Make room on it and try again.",
+    "The daily backup failed (Today, 9:00 AM). The server's disk is almost full. Make room on it, or keep fewer backups, and try again.",
   );
 });
 
@@ -278,4 +278,30 @@ it("keeps the question up while a restore is on its way, as it can't be called b
     dialog: null,
     stored: { done: "The rooms are back as they were (Today, 9:00 AM)." },
   });
+});
+
+it("never takes the place of another question, nor a yes meant for that one", async () => {
+  const { start, run, pick, shown, state } = setUp();
+  await start();
+  await run({ type: "ask", question: { kind: "own-password" } });
+  const about = shown().dialog!.key!;
+  await pick();
+  expect(shown().dialog).toMatchObject({ key: about, title: "Change your password" });
+  await run({ type: "ask", question: null });
+  expect(shown().dialog).toMatchObject({ key: "restore abc", title: "Replace every room?" });
+  await run({ type: "confirm", block: null, about });
+  expect(state.asked).not.toContain("POST /api/restore/abc");
+  expect(state.asked).not.toContain("DELETE /api/restore/abc");
+  await run({ type: "confirm", block: null, about: "restore abc" });
+  expect(state.asked).toContain("POST /api/restore/abc");
+});
+
+it("lets go of a backup that was still waiting for its question when the page is left", async () => {
+  const { start, run, pick, shown, state } = setUp();
+  await start();
+  await run({ type: "ask", question: { kind: "own-password" } });
+  await pick();
+  await run({ type: "route", route: { page: "rooms" } });
+  expect(shown().dialog).toBeNull();
+  expect(state.asked).toContain("DELETE /api/restore/abc");
 });

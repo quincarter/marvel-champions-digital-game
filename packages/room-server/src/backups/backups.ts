@@ -218,14 +218,14 @@ export class Backups {
         if (snapshot.rooms === 0) throw new BackupRefused("no-rooms");
         const at = this.#now();
         const about = { server: this.#options.serverId, at, version: SERVER_VERSION };
+        // More than are kept now, after the number was lowered: they may be what fills the disk.
+        this.#prune(this.#kept.keep);
         const key = Buffer.from(this.#kept.key, "hex");
         await writeBackup(part, snapshot, about, key, this.#guard(), this.#stop.signal);
         const id = idOf(at);
         renameSync(part, this.#fileOf(id));
         this.#failed = null;
-        // Never the new one, which isn't the newest by name when the clock was once ahead.
-        const others = this.#list().filter((one) => one.id !== id);
-        for (const old of others.slice(this.#kept.keep - 1)) this.#remove(this.#fileOf(old.id));
+        this.#prune(this.#kept.keep - 1, id);
         return { id, at, size: statSync(this.#fileOf(id)).size };
       } finally {
         snapshot.close();
@@ -239,7 +239,9 @@ export class Backups {
     const { daily, since } = this.#kept;
     const now = this.#now();
     const due = slot(now, 0);
-    if (!daily || this.#work || due <= since || this.#done === due) return false;
+    // Turned on while the clock was ahead: it must not wait for that day to come.
+    const turnedOn = since > now ? 0 : since;
+    if (!daily || this.#work || due <= turnedOn || this.#done === due) return false;
     if (this.#failed && this.#failed.at >= due && now - this.#failed.at < RETRY_MS) return false;
     try {
       // One from a time the clock was ahead says nothing about today.
@@ -345,6 +347,15 @@ export class Backups {
     } finally {
       this.#work = null;
     }
+  }
+
+  /** Removes the oldest past `keep`, `made` not counted. */
+  #prune(keep: number, made?: string): void {
+    const now = this.#now();
+    const others = this.#list().filter(({ id }) => id !== made);
+    // Those dated in the future are from a clock that was wrong, and would never make way for newer ones.
+    const byAge = [...others.filter(({ at }) => at <= now), ...others.filter(({ at }) => at > now)];
+    for (const { id } of byAge.slice(keep)) this.#remove(this.#fileOf(id));
   }
 
   #needs(bytes: number): void {

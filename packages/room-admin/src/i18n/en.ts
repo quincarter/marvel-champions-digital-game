@@ -413,7 +413,7 @@ export const en = {
     backedUp: "The rooms are backed up.",
     problem: {
       "no-rooms": "No room is open, so there is nothing to back up.",
-      "no-space": "The server's disk is almost full. Make room on it and try again.",
+      "no-space": "The server's disk is almost full. Make room on it, or keep fewer backups, and try again.",
       failed: "The server's log says more.",
       busy: "A backup is being made or read already. Try again in a moment.",
       "not-a-backup": "That file is not a backup of a room server.",

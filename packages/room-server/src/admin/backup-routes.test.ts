@@ -11,11 +11,17 @@ import { AdminStore } from "./store.js";
 
 const FILE = { "Content-Type": "application/octet-stream" };
 
-async function setUp() {
+async function setUp(free?: () => number) {
   const { dir, settings, remove } = newSettings();
   const store = new AdminStore(":memory:");
   const rooms = createRoomServer({ access: ACCESS, database: join(dir, "rooms.sqlite"), log: () => {} });
-  const backups = new Backups({ dataDir: dir, serverId: settings.id, storage: rooms.storage, log: () => {} });
+  const backups = new Backups({
+    dataDir: dir,
+    serverId: settings.id,
+    storage: rooms.storage,
+    log: () => {},
+    ...(free ? { free } : {}),
+  });
   const admin = createAdminServer({ store, rooms, settings, backups, log: () => {} });
   const base = `http://127.0.0.1:${await admin.listen(0)}`;
   const players = `http://127.0.0.1:${await rooms.listen(0, "127.0.0.1")}`;
@@ -144,6 +150,15 @@ it("lists a room whose data is damaged, as a restore has to name it", async () =
   expect(rooms[0]).toMatchObject({ id: room.roomId });
   expect(rooms[0]).not.toHaveProperty("unreadable");
   expect(rooms[1]).toMatchObject({ id: "zzzzzzzzzzzz", unreadable: true, size: 5 });
+});
+
+it("says that the disk is full, not that the file was lost, however large the file", async () => {
+  const { as } = await setUp(() => 0);
+  const owner = as("ana", "owner");
+  expect(await reason(await owner("PUT", "/api/restore", Buffer.alloc(40 * 1024 * 1024), FILE))).toEqual([
+    507,
+    "no-space",
+  ]);
 });
 
 it("still lists the rooms on a server that can't keep backups", async () => {

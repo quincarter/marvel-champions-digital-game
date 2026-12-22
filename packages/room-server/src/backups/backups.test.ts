@@ -62,7 +62,7 @@ async function createRoom(): Promise<RoomCreated> {
 }
 
 /** The host in their room: what it says to them, and how their connection ended. */
-async function enter(room: RoomCreated) {
+async function enter(room: RoomCreated, guest = false) {
   const ws = new WebSocket(`${base.replace("http", "ws")}/room/${room.roomId}/ws`, PROTOCOLS, {
     headers: { Origin: ORIGIN },
   });
@@ -71,7 +71,13 @@ async function enter(room: RoomCreated) {
   const closed = new Promise<number>((done) => ws.once("close", done));
   await new Promise((done, failed) => ws.once("open", done).once("error", failed));
   const say = (message: object) => ws.send(JSON.stringify({ v: 1, ch: "room", ...message }));
-  say({ kind: "hello", token: room.hostToken, name: "Ana", build: BUILD, caps: ["watch", "chat", "seats"] });
+  say({
+    kind: "hello",
+    ...(guest ? {} : { token: room.hostToken }),
+    name: guest ? "Bea" : "Ana",
+    build: BUILD,
+    caps: ["watch", "chat", "seats"],
+  });
   const hears = (kind: string) =>
     vi.waitFor(() => {
       const found = heard.find((message) => message.kind === kind);
@@ -218,10 +224,19 @@ describe("a backup", () => {
     backups.change({ keep: 1, daily: true });
     const made = await backups.create();
     expect(backups.view().backups.map(({ id }) => id)).toEqual([made.id]);
+    // And the wrong dates never take the place of a real one.
     clock += 365 * DAY;
-    await backups.create();
+    backups.change({ keep: 3 });
+    for (let n = 0; n < 3; n += 1) {
+      await backups.create();
+      clock += 1000;
+    }
     clock -= 364 * DAY;
     expect(await backups.daily()).toBe(true);
+    const today = clock;
+    clock += 1000;
+    await backups.create();
+    expect(backups.view().backups.map(({ at }) => at)).toEqual(expect.arrayContaining([today, clock]));
   });
 
   it("starts a new folder when somebody cleared it away", async () => {
@@ -314,6 +329,20 @@ describe("a restore that can't be done", () => {
     await small.close();
   });
 
+  it("makes space with what is past a lowered number before it gives up on a full disk", async () => {
+    await createRoom();
+    const small = backupsIn(dir, "server-1", () => (kept().filter((name) => name.endsWith("s")).length > 2 ? 0 : 1e12));
+    for (let n = 0; n < 3; n += 1) {
+      await small.create();
+      clock += 1000;
+    }
+    expect(await refusal(() => small.create())).toBe("no-space");
+    small.change({ keep: 2 });
+    await small.create();
+    expect(small.view().backups).toHaveLength(2);
+    await small.close();
+  });
+
   it("keeps the key when only a setting can't be used, and the damaged file either way", async () => {
     const room = await createRoom();
     const good = bytesOf((await backups.create()).id);
@@ -330,10 +359,12 @@ describe("a restore that can't be done", () => {
     const room = await createRoom();
     const staged = await upload(bytesOf((await backups.create()).id));
     const newer = await createRoom();
-    const host = await enter(newer);
-    const me = (await host.hears("welcome")).you as { id: string };
+    await enter(newer);
+    const guest = await enter(newer, true);
+    const me = (await guest.hears("welcome")).you as { id: string };
     const db = new DatabaseSync(join(dir, "rooms.sqlite"));
     await server.admin.removePerson(newer.roomId, me.id, { scope: "room", by: "mara" });
+    expect(server.admin.blocks()).toHaveLength(1);
     db.exec("CREATE TRIGGER full BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT, 'disk full'); END");
     db.close();
     backups.restore(staged.id, [room.roomId, newer.roomId]);
@@ -404,6 +435,14 @@ describe("the daily backup", () => {
     expect(await backups.daily()).toBe(true);
     clock += HOUR;
     expect(await backups.daily()).toBe(false);
+  });
+
+  it("is made even when it was turned on while the clock was ahead", async () => {
+    await createRoom();
+    clock += 365 * DAY;
+    backups.change({ daily: true });
+    clock -= 364 * DAY;
+    expect(await backups.daily()).toBe(true);
   });
 
   it("is made late when the server was off at nine", async () => {

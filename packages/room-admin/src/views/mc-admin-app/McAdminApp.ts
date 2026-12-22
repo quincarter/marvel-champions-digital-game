@@ -55,10 +55,20 @@ export class McAdminApp extends SignalWatcher(LitElement) {
 
   #signOut = (): void => send({ type: "sign-out" });
 
+  #about(): { readonly about?: string } {
+    const key = adminStore.dialog.get()?.key;
+    return key === undefined ? {} : { about: key };
+  }
+
   #answer = ({ detail }: CustomEvent<AdminAnswerDetail>): void =>
     send(
       detail.yes
-        ? { type: "confirm", block: detail.block, ...(detail.values ? { values: detail.values } : {}) }
+        ? {
+            type: "confirm",
+            block: detail.block,
+            ...this.#about(),
+            ...(detail.values ? { values: detail.values } : {}),
+          }
         : { type: "ask", question: null },
     );
 

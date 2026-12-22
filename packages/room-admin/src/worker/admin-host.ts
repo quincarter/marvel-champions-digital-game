@@ -80,6 +80,23 @@ const ADMIN_QUESTIONS: ReadonlySet<Asked["kind"]> = new Set([
   "restore",
 ]);
 
+/** Names a question; never by a one-time password, which only the dialog shows. */
+function keyOf(question: Asked): string {
+  switch (question.kind) {
+    case "restore":
+      return `restore ${question.restore.id}`;
+    case "close":
+      return `close ${question.room}`;
+    case "remove":
+      return `remove ${question.room} ${question.person}`;
+    case "add-user":
+    case "own-password":
+      return question.kind;
+    default:
+      return `${question.kind} ${question.name}`;
+  }
+}
+
 /** How a form is sent: what to say once it was taken, and which switch it came from. */
 interface SendHow {
   readonly done?: string;
@@ -139,6 +156,8 @@ export class AdminHost {
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
   #question: Asked | null = null;
+  /** A backup that was read while another question was open: it is asked about once that one is answered. */
+  #heldRestore: Extract<Asked, { kind: "restore" }> | null = null;
   /** Never kept for the next visit: the players' password is in them. */
   #settings: AdminSettings | null = null;
   /** What the server stores, once the content page has asked. */
@@ -209,6 +228,7 @@ export class AdminHost {
         this.#ask(command.question);
         return;
       case "confirm":
+        if (command.about !== undefined && command.about !== this.#shown.dialog?.key) return;
         return this.#confirm(command.block, command.values ?? {});
       case "change-user":
         return this.#queue(`user ${command.name} ${JSON.stringify(command.change)}`, () =>
@@ -762,14 +782,17 @@ export class AdminHost {
     this.#question = dialog && question;
     // Not restored after all: the server need not keep it ready. It would let it go by itself in a while.
     if (before?.kind === "restore" && !(question?.kind === "restore" && question.restore.id === before.restore.id)) {
-      void this.#api.dropRestore(before.restore.id).catch(() => {});
+      this.#dropRestore(before.restore.id);
     }
     this.#show({ dialog });
+    if (!question) this.#askHeld();
   }
 
   /** Null when what it is about has gone. */
   #dialogOf(question: Asked | null): DialogView | null {
-    return question && dialogView(question, this.#rooms ?? [], this.#format, this.#users ?? [], this.#api.serverNow());
+    const view =
+      question && dialogView(question, this.#rooms ?? [], this.#format, this.#users ?? [], this.#api.serverNow());
+    return view && { ...view, key: keyOf(question) };
   }
 
   async #confirm(block: RoomBlockScope | null, values: Readonly<Record<string, string>>): Promise<void> {
@@ -962,7 +985,22 @@ export class AdminHost {
     await this.#refresh();
   }
 
+  #askHeld(): void {
+    const held = this.#heldRestore;
+    if (!held || this.#question) return;
+    this.#heldRestore = null;
+    this.#clearForm();
+    // The rooms there are now, not when the file had been read.
+    this.#ask({ ...held, rooms: this.#storage?.rooms ?? held.rooms });
+  }
+
+  #dropRestore(id: string): void {
+    void this.#api.dropRestore(id).catch(() => {});
+  }
+
   #stopStoring(): void {
+    if (this.#heldRestore) this.#dropRestore(this.#heldRestore.restore.id);
+    this.#heldRestore = null;
     this.#storing?.abort();
     this.#storing = null;
     this.#show({ storing: null, stored: null });
@@ -1016,8 +1054,8 @@ export class AdminHost {
     return this.#store("read", async (signal) => {
       const restore = await this.#api.readRestore(file, signal);
       if (!signal.aborted) {
-        this.#clearForm();
-        this.#ask({ kind: "restore", restore, rooms: this.#storage?.rooms ?? [] });
+        this.#heldRestore = { kind: "restore", restore, rooms: this.#storage?.rooms ?? [] };
+        this.#askHeld();
       }
       return "";
     });

@@ -55,6 +55,8 @@ export type AdminCommand =
   /** Yes to the dialog. `block`: what to keep the person it removes out of. `values`: what its form holds. */
   | {
       readonly type: "confirm";
+      /** The dialog's `key`: a yes to a question that has given way to another is not a yes to that one. */
+      readonly about?: string;
       readonly block: RoomBlockScope | null;
       readonly values?: Readonly<Record<string, string>>;
     }
@@ -187,6 +189,8 @@ export interface ChatLineView {
 
 /** A question to answer before something that can't be undone. */
 export interface DialogView {
+  /** Which question it is, for the yes to say. */
+  readonly key?: string;
   readonly title: string;
   readonly body: string;
   readonly button: string;
