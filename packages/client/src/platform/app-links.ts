@@ -193,8 +193,13 @@ export const RELOAD_UNSAFE_SCENES: readonly string[] = [
   "SyncDataOverlay",
 ];
 
-/** Whether none of `activeKeys` is a screen that a reload would lose work on. */
-export function reloadIsSafe(activeKeys: readonly string[]): boolean {
+/**
+ * Whether starting the page again to open `fragment` loses nothing: none of `activeKeys` is a screen with unsaved work,
+ * and the device isn't `inRoom`, whose game the link would take the player out of. A sign-in's code runs out, so it
+ * doesn't wait for the room: Boot goes back to the room with it.
+ */
+export function reloadIsSafe(activeKeys: readonly string[], inRoom = false, fragment = ""): boolean {
+  if (inRoom && !fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
   return !activeKeys.some((key) => RELOAD_UNSAFE_SCENES.includes(key));
 }
 
@@ -318,7 +323,7 @@ export async function startAppLinks(
   history: AppLinkHistory = globalThis.history,
   maxWaitMs = 600,
   memory: LaunchLinkMemory = sessionMemory,
-  canReload: () => boolean = () => true,
+  canReload: (fragment: string) => boolean = () => true,
 ): Promise<void> {
   if (!source) return;
   let started = false;
@@ -328,12 +333,12 @@ export async function startAppLinks(
   // (`canReload`: not the deck builder or a setup half filled in); until then the link waits on the address.
   let latest = "";
   const reloadWhenSafe = (): void => {
-    if (canReload()) return location.reload();
+    if (canReload(latest)) return location.reload();
     if (waiting !== null) return;
     waiting = setInterval(() => {
       // The player opened Account meanwhile, which read the code off the address itself.
       const taken = appCodeTaken(latest);
-      if (!taken && !canReload()) return;
+      if (!taken && !canReload(latest)) return;
       if (waiting !== null) clearInterval(waiting);
       waiting = null;
       if (!taken) location.reload();

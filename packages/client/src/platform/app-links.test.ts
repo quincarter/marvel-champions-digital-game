@@ -357,6 +357,13 @@ describe("reloadIsSafe (#862)", () => {
     expect(reloadIsSafe(["DeckCheck", "MusicButton"])).toBe(false);
     expect(reloadIsSafe(["Title", "SettingsOverlay", "SaveDataOverlay"])).toBe(false);
   });
+
+  it("keeps a player in an online room until they leave it, except for a sign-in code", () => {
+    expect(reloadIsSafe(["Board"], true, "#openfile=17")).toBe(false);
+    expect(reloadIsSafe(["Board"], true, "#replay=xqfaQSjheyfI")).toBe(false);
+    expect(reloadIsSafe(["Board"], true, "#account=ABCD2345")).toBe(true);
+    expect(reloadIsSafe(["Board"], false, "#openfile=17")).toBe(true);
+  });
 });
 
 describe("hasAppPlugin (#862)", () => {

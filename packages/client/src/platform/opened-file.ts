@@ -3,7 +3,8 @@
  * or tapped in Android's or iOS's Files. Each shell registers the file type and hands the game what was opened:
  *  - desktop: `src-tauri/src/opened_file.rs` keeps the file's path and answers its bytes once;
  *  - Android: the `OpenedFile` plugin (`android/.../OpenedFilePlugin.java`) keeps the `content://` address and does the same;
- *  - iOS: the App plugin reports a `file://` address, a copy iOS made in the app's own Inbox, which the webview can fetch.
+ *  - iOS: `App.swift` copies the file into the app's own temporary folder and the App plugin reports the copy's `file://`
+ *    address, which the webview can fetch.
  *
  * The file travels as a link does (`platform/app-links.ts`): its token goes on the address as `#openfile=<token>`, the
  * page starts again if the game was already running, and Boot opens it. The bytes stay with the shell until then, so
@@ -92,7 +93,7 @@ export async function androidOpenedFiles(): Promise<OpenedFiles> {
 /** Whether a link the iOS app reports is a file it was handed. Its address is its token. */
 export const isFileAddress = (link: string): boolean => link.startsWith("file://");
 
-/** Reads a file iOS copied into the app's Inbox, through the address the webview serves the app's own files at. */
+/** Reads the copy the iOS app made of the file (`App.swift`), through the address the webview serves the app's own files at. */
 async function takeFileAddress(address: string, maxBytes: number): Promise<Uint8Array> {
   const { Capacitor } = await import("@capacitor/core");
   const response = await fetch(Capacitor.convertFileSrc(address));

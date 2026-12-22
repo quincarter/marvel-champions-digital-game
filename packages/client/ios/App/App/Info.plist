@@ -49,9 +49,9 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- iOS copies an opened replay into the app's Inbox, where the webview can read it. -->
+	<!-- A tap in Files opens the game instead of a preview; App.swift copies the replay to where the webview can read it. -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

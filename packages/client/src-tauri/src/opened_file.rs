@@ -35,6 +35,9 @@ pub fn in_arguments(args: &[String], cwd: &Path) -> Option<PathBuf> {
 fn replay_path(arg: &str, cwd: &Path) -> Option<PathBuf> {
   let path = if arg.starts_with("file:") {
     Url::parse(arg).ok()?.to_file_path().ok()?
+  } else if arg.contains("://") {
+    // A link, whatever it ends in: a web page must not get to name a file here.
+    return None;
   } else {
     cwd.join(arg)
   };
@@ -130,7 +133,7 @@ mod tests {
 
   #[test]
   fn leaves_other_arguments_alone() {
-    let other = args(&["game.mcreplay", "--flag", "marvelchampions://replay/abc", "notes.txt", ""]);
+    let other = args(&["game.mcreplay", "--flag", "marvelchampions://x/../a.mcreplay", "notes.txt", ""]);
     assert_eq!(in_arguments(&other, Path::new("")), None);
   }
 
