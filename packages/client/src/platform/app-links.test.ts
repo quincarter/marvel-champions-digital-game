@@ -269,14 +269,52 @@ describe("startAppLinks (#862)", () => {
   });
 
   it("keeps a link that replaced a waiting replay file, after the reload", async () => {
-    const f = fakes(["mc-opened-file:17", "marvelchampions://replay/xqfaQSjheyfI"]);
-    f.location.hash = "#account=ABCD2345";
-    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
-    expect(f.location.hash).toBe("#account=ABCD2345");
+    const f = fakes([]);
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory, () => false);
+    f.send("mc-opened-file:17");
+    f.send("marvelchampions://account/ABCD2345");
+    // The reload: the shell still holds the file, and answers it first.
+    const after = fakes(["mc-opened-file:17", "marvelchampions://account/ABCD2345"]);
+    after.location.hash = f.location.hash;
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("#account=ABCD2345");
     // And the file it replaced doesn't open later.
-    f.location.hash = "";
+    after.location.hash = "";
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("");
+  });
+
+  it("opens the file or link that came while the page was starting again for an earlier one", async () => {
+    for (const [newer, hash] of [
+      ["mc-opened-file:18", "#openfile=18"],
+      ["marvelchampions://replay/newernewerXX", "#replay=newernewerXX"],
+    ] as const) {
+      const f = fakes([]);
+      await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+      f.send("mc-opened-file:17");
+      const after = fakes([newer]);
+      after.location.hash = f.location.hash;
+      await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+      expect(after.location.hash).toBe(hash);
+      expect(after.location.reload).not.toHaveBeenCalled();
+    }
+  });
+
+  it("doesn't start over for the file being read when the shell answers after the game started", async () => {
+    const f = fakes([]);
     await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
-    expect(f.location.hash).toBe("");
+    f.send("mc-opened-file:17");
+    let answer: (links: string[]) => void = () => undefined;
+    const slow = fakes([]);
+    const source: AppLinkSource = { ...slow.source, launchLinks: () => new Promise((resolve) => (answer = resolve)) };
+    slow.location.hash = f.location.hash;
+    await startAppLinks(Promise.resolve(source), slow.location, slow.history, 10, f.memory);
+    // Boot has read the file's token off the address by now.
+    slow.location.hash = "";
+    answer(["mc-opened-file:17"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(slow.location.hash).toBe("");
+    expect(slow.location.reload).not.toHaveBeenCalled();
   });
 
   it("keeps a newer link over the launch link", async () => {

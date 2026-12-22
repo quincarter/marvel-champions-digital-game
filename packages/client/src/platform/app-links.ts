@@ -30,8 +30,6 @@ import {
 export const APP_LINK_SCHEME = "marvelchampions";
 
 const FRAGMENT = /^#(replay|watch|join|receive|link|account)=[^#\s]+$/;
-/** Any of those, or an opened file, waiting on the address for the game to read it. */
-const LINK_ON_ADDRESS = /^#(replay|watch|join|receive|link|account|openfile)=/;
 const GAME_HOST = new URL(GAME_URL).host;
 
 /**
@@ -267,7 +265,7 @@ export interface AppLinkLocation {
   reload(): void;
 }
 
-/** Where the launch links already opened are kept for this run of the app (session storage). */
+/** Where the links the shell has handed over are kept for this run of the app (session storage). */
 export interface LaunchLinkMemory {
   has(link: string): boolean;
   add(links: readonly string[]): void;
@@ -352,16 +350,17 @@ export async function startAppLinks(
     const shell = await source;
     shell.listen((link) => {
       const fragment = gameFragmentOf(link);
-      if (fragment) open(fragment);
+      if (!fragment) return;
+      memory.add([link]);
+      open(fragment);
     });
     const links = (await shell.launchLinks()).filter((link) => gameFragmentOf(link) !== null);
-    const launch = links[0];
-    if (!launch || memory.has(launch)) return;
-    // Opened, or passed over for a newer link or an opened file: either way not again after a reload. All of them: the
-    // shell answers the link it was started with again once the file that came before it has been read.
+    // One the page has not heard of yet: the app started with it, or it came while the page was starting again, and is
+    // newer than what is on the address. The others have had their turn, or gave way to a newer one.
+    const launch = links.find((link) => !memory.has(link));
+    // Opened, or passed over for a newer link or an opened file: either way not again after a reload.
     memory.add(links);
-    // A link that arrived while the game ran is still on the address after the reload, and is the newest of them.
-    if (placed || LINK_ON_ADDRESS.test(location.hash)) return;
+    if (!launch || placed) return;
     // Late (a slow shell answered after the game started): it still opens, as a later link does.
     open(gameFragmentOf(launch)!);
   })().catch(() => undefined);
