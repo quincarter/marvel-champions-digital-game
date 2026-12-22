@@ -157,6 +157,7 @@ const finder = new HomeFinder({
   id: finderId,
   port: bound,
   name: () => settings.name,
+  addresses: () => homeAddresses(networkInterfaces(), bound).map((url) => new URL(url).hostname),
   log: (line) => console.log(line),
 });
 await finder.set(canBeFound && settings.findable);
@@ -182,7 +183,7 @@ const startAdmin = async (): Promise<void> => {
     inContainer,
     canBeFound,
     findPortTaken: () => finder.portTaken,
-    settingsChanged: () => void finder.set(canBeFound && settings.findable),
+    settingsChanged: () => finder.set(canBeFound && settings.findable),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });

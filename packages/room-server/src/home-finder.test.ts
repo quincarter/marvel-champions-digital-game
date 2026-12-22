@@ -20,6 +20,7 @@ function finder(over: Partial<ConstructorParameters<typeof HomeFinder>[0]> = {})
     id: "basement-server",
     port: 8787,
     name: () => "Basement",
+    addresses: () => ["192.168.1.6"],
     discoveryPort: 0,
     host: "127.0.0.1",
     log: (line) => void lines.push(line),
@@ -51,7 +52,7 @@ describe("Find on home network", () => {
     await made.set(true);
     const port = made.port!;
     const first = parseHomeServerAnnouncement((await ask(port))!)!;
-    expect(first).toMatchObject({ port: 8787, name: "Basement" });
+    expect(first).toMatchObject({ port: 8787, name: "Basement", addresses: ["192.168.1.6"] });
     name = "Attic";
     expect(parseHomeServerAnnouncement((await ask(port))!)).toEqual({ ...first, name: "Attic" });
     await made.set(false);
@@ -98,7 +99,7 @@ describe("Find on home network", () => {
 });
 
 describe("a home server's announcement", () => {
-  const good = { id: "12345678-abcd", port: 8787, version: "1.11.0", name: "Basement" };
+  const good = { id: "12345678-abcd", port: 8787, version: "1.11.0", name: "Basement", addresses: ["192.168.1.6"] };
 
   it("reads back what a server says, and is no LAN game to a game from before it", () => {
     const text = homeServerAnnouncement(good);

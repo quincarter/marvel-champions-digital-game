@@ -91,7 +91,8 @@ function setup() {
 
 describe("watchLanRooms", () => {
   it("lists a self-hosted server by its name, apart from the LAN games, and opens nothing to it", async () => {
-    const home = (name: string) => homeServerAnnouncement({ id: BEN, port: 8787, version: "1.11.0", name });
+    const home = (name: string) =>
+      homeServerAnnouncement({ id: BEN, port: 8787, version: "1.11.0", name, addresses: [] });
     const lan = setup();
     await lan.settle();
     const answers = [
@@ -114,7 +115,7 @@ describe("watchLanRooms", () => {
   it("takes no self-hosted server from outside the home network, and only two from one computer", async () => {
     const at = (address: string, id: string, port: number) => ({
       address,
-      text: homeServerAnnouncement({ id, port, version: "1", name: id }),
+      text: homeServerAnnouncement({ id, port, version: "1", name: id, addresses: [] }),
     });
     const lan = setup();
     await lan.settle();
@@ -126,6 +127,20 @@ describe("watchLanRooms", () => {
     ]);
     await lan.round(...[1, 2, 3].map((n) => at("192.168.1.6", `home-server-${n}`, 8780 + n)));
     expect(lan.homes.at(-1)!.map(({ name }) => name)).toEqual(["home-server-1", "home-server-2", "web-server-1"]);
+  });
+
+  it("takes the address the others at home can use, whichever answer comes first", async () => {
+    const text = homeServerAnnouncement({
+      id: BEN,
+      port: 8787,
+      version: "1.11.0",
+      name: "Basement",
+      addresses: ["192.168.1.6"],
+    });
+    const lan = setup();
+    await lan.settle();
+    await lan.round(...["127.0.0.1", "172.28.80.1", "192.168.1.6"].map((address) => ({ address, text })));
+    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
   });
 
   it("lists every server's rooms with where they are, newest first", async () => {

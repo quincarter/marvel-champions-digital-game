@@ -16,6 +16,8 @@ export interface HomeFinderOptions {
   /** Where players connect. */
   readonly port: number;
   readonly name: () => string;
+  /** The addresses players at home can use, now. */
+  readonly addresses: () => readonly string[];
   readonly discoveryPort?: number;
   readonly host?: string;
   readonly retryMs?: number;
@@ -61,9 +63,18 @@ export class HomeFinder {
       return;
     }
     if (this.#socket) return;
-    const { port, name, discoveryPort = LAN_DISCOVERY_PORT, host = "0.0.0.0", retryMs = RETRY_MS, log } = this.#options;
+    const {
+      id,
+      port,
+      name,
+      addresses,
+      discoveryPort = LAN_DISCOVERY_PORT,
+      host = "0.0.0.0",
+      retryMs = RETRY_MS,
+      log,
+    } = this.#options;
     const say = (): string =>
-      homeServerAnnouncement({ id: this.#options.id, port, version: SERVER_VERSION, name: name() });
+      homeServerAnnouncement({ id, port, version: SERVER_VERSION, name: name(), addresses: addresses() });
     this.#socket = await answerProbes(say, discoveryPort, host).catch((error: unknown) => {
       if (!this.#portTaken) log(`Games on this network can't find the server by themselves: ${String(error)}`);
       return null;

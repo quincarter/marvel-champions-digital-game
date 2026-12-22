@@ -34,7 +34,12 @@ export interface LanAnnouncement {
 export interface HomeServerAnnouncement extends LanAnnouncement {
   /** What its owner called it. */
   readonly name: string;
+  /** Its addresses on the home network, of those it may answer from: a virtual machine's leads nowhere else. */
+  readonly addresses: readonly string[];
 }
+
+/** As many as fit in an answer beside the longest name. */
+const HOME_ADDRESSES_MAX = 4;
 
 const TAG = "mc-lan";
 const HOME_TAG = "mc-home";
@@ -53,8 +58,18 @@ const cleanServerName = (name: string): string =>
     .slice(0, MAX_SERVER_NAME_LENGTH)
     .join("");
 
-export const homeServerAnnouncement = ({ name, ...server }: Omit<HomeServerAnnouncement, "protocol">): string =>
-  JSON.stringify({ kind: HOME_TAG, ...server, name: cleanServerName(name), protocol: ROOM_PROTOCOL_VERSION });
+export const homeServerAnnouncement = ({
+  name,
+  addresses,
+  ...server
+}: Omit<HomeServerAnnouncement, "protocol">): string =>
+  JSON.stringify({
+    kind: HOME_TAG,
+    ...server,
+    name: cleanServerName(name),
+    addresses: addresses.slice(0, HOME_ADDRESSES_MAX),
+    protocol: ROOM_PROTOCOL_VERSION,
+  });
 
 /** A LAN game's answer to the probe, or null for anything else that arrived: any machine on the network can send to the asker. */
 export const parseLanAnnouncement = (text: string): LanAnnouncement | null => parsed(text, TAG);
@@ -63,9 +78,11 @@ export const parseLanAnnouncement = (text: string): LanAnnouncement | null => pa
 export function parseHomeServerAnnouncement(text: string): HomeServerAnnouncement | null {
   const server = parsed(text, HOME_TAG);
   if (!server) return null;
-  const { name } = JSON.parse(text) as { readonly name?: unknown };
+  const { name, addresses } = JSON.parse(text) as { readonly name?: unknown; readonly addresses?: unknown };
   const cleaned = typeof name === "string" ? cleanServerName(name) : "";
-  return cleaned === "" ? null : { ...server, name: cleaned };
+  if (cleaned === "") return null;
+  const own = Array.isArray(addresses) ? addresses.filter((address) => typeof address === "string") : [];
+  return { ...server, name: cleaned, addresses: own };
 }
 
 function parsed(text: string, tag: string): LanAnnouncement | null {

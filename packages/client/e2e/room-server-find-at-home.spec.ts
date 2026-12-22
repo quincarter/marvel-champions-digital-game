@@ -20,7 +20,7 @@ test("a room server on the network is listed in Play online, and Use takes its p
   const page = await player(browser, baseURL!, "Ava");
   const errors = trackPageErrors(page);
   const port = Number(new URL(server.address).port);
-  const text = homeServerAnnouncement({ id: "e2e-home-server", port, version: "e2e", name: "Basement" });
+  const text = homeServerAnnouncement({ id: "e2e-home-server", port, version: "e2e", name: "Basement", addresses: [] });
   await desktopShell(page, () => [{ address: "127.0.0.1", text }]);
   try {
     await page.goto("/online");

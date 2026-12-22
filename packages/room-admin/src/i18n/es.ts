@@ -41,7 +41,8 @@ export const es: Text = {
     lostHelp:
       "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
     inWindows: "Con la descarga para Windows",
-    inUnix: "Con la descarga para macOS o Linux",
+    inMac: "Con la descarga para macOS",
+    inLinux: "Con la descarga para Linux",
     downloadHelp: "En una terminal, en la carpeta desde la que inicias el servidor.",
     inDocker: "Con Docker Compose",
     inNode: "Con Node",

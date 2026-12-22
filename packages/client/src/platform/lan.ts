@@ -203,6 +203,11 @@ export function watchLanRooms(
   };
   const hearHomes = (answers: readonly LanAnswer[]): void => {
     const servers = serversIn(answers, parseHomeServerAnnouncement);
+    // The address is kept, and goes into links: one the others at home can use comes first.
+    for (const { urls, said } of servers.values()) {
+      const own = (url: string): number => (said.addresses.includes(new URL(url).hostname) ? 0 : 1);
+      urls.sort((a, b) => own(a) - own(b));
+    }
     let changed = false;
     const added = (id: string, url: string, { name }: { readonly name: string }): void => {
       homes.set(id, { url, name, misses: 0 });

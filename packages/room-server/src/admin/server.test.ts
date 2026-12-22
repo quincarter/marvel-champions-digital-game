@@ -295,6 +295,7 @@ describe("Live now and Behind a proxy", () => {
 describe("Find on home network", () => {
   it("is an owner's to turn off and on, tells the server at once, and is logged when it is what was changed", async () => {
     const heard: boolean[] = [];
+    let taken = false;
     const first = base;
     const home = createAdminServer({
       store,
@@ -303,8 +304,12 @@ describe("Find on home network", () => {
       now: () => clock,
       log: () => {},
       canBeFound: true,
-      findPortTaken: () => true,
-      settingsChanged: () => void heard.push(settings.findable),
+      findPortTaken: () => taken,
+      settingsChanged: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+        heard.push(settings.findable);
+        taken = settings.findable;
+      },
     });
     const browser = await owner();
     expect((await browser.call("GET", "/api/settings")).body).toMatchObject({ findable: false, canBeFound: false });

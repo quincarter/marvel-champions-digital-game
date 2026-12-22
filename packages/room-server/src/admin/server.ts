@@ -114,8 +114,8 @@ export interface AdminServerOptions {
   readonly canBeFound?: boolean;
   /** Another program has the port the games ask on. */
   readonly findPortTaken?: () => boolean;
-  /** Told whenever settings may have changed, for what the room server itself doesn't do. */
-  readonly settingsChanged?: () => void;
+  /** Told whenever settings may have changed, for what the room server itself doesn't do; the answer waits for it. */
+  readonly settingsChanged?: () => void | Promise<void>;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -593,7 +593,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     findPortTaken: options.findPortTaken?.() ?? false,
   });
 
-  const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {
+  const changeSettings = async ({ body }: Call, actor: AdminUser): Promise<Answer> => {
     const done = (action: AdminAction, target?: string) => store.log(actor.name, action, now(), target);
     try {
       const changed = settings.change(settingsIn(body));
@@ -630,7 +630,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
-      options.settingsChanged?.();
+      await options.settingsChanged?.();
     }
     return { body: settingsView() };
   };
