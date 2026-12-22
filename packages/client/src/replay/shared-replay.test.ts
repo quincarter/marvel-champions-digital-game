@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ReplayOpenError } from "./replay-core.js";
 import type { ReplayHost } from "./replay-host.js";
-import { loadSharedReplay, replayLinkFailureKey, type SharedReplayDeps } from "./shared-replay.js";
+import { loadOpenedReplay, loadSharedReplay, replayLinkFailureKey, type SharedReplayDeps } from "./shared-replay.js";
 
 const host = { dispose: vi.fn() } as unknown as ReplayHost;
 const bytes = new Uint8Array([1, 2, 3]);
@@ -93,5 +93,36 @@ describe("loadSharedReplay (issue #858)", () => {
     expect(replayLinkFailureKey("not-found")).toBe("replay.link.gone");
     expect(replayLinkFailureKey("unavailable")).toBe("replay.link.offline");
     expect(replayLinkFailureKey("full")).toBe("replay.link.offline");
+  });
+});
+
+describe("loadOpenedReplay", () => {
+  it("opens the file the app was handed, once the mod packs are in", async () => {
+    const order: string[] = [];
+    const open = vi.fn(async () => (order.push("open"), host));
+    const result = await loadOpenedReplay(
+      "7",
+      {
+        ...deps({ open, packsPending: () => true, packsLoaded: async () => void order.push("packs") }),
+        take: async (token) => (order.push(`take ${token}`), bytes),
+      },
+      () => order.push("mods"),
+    );
+    expect(result).toEqual({ ok: true, host });
+    expect(open).toHaveBeenCalledWith(bytes);
+    expect(order).toEqual(["take 7", "mods", "packs", "open"]);
+  });
+
+  it("says why a file wouldn't open: unreadable, or not a replay", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const take = async (): Promise<Uint8Array> => bytes;
+    await expect(
+      loadOpenedReplay("7", { ...deps(), take: async () => Promise.reject(new Error("gone")) }),
+    ).resolves.toEqual({ ok: false, message: "replay.error.unreadable" });
+    const open = async (): Promise<ReplayHost> => Promise.reject(new ReplayOpenError("notReplay"));
+    await expect(loadOpenedReplay("7", { ...deps({ open }), take })).resolves.toEqual({
+      ok: false,
+      message: "replay.error.notReplay",
+    });
   });
 });

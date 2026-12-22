@@ -321,14 +321,17 @@ const loose = (text: string): string =>
 /**
  * A card that starts the game outside the deck (BluefireF5ran, 2026-11-19; #890 item 19), shown in the deck list's own
  * Setup group like the identity is: a Permanent card (Wolverine's Claws, the form upgrades), a card with the Setup
- * keyword (begins the game in play), or a card the identity's own Setup sets aside or puts into play by name
- * (Valkyrie's Death-Glow, Rogue's Touched). Display only: what counts toward deck size is `isPermanentCard`'s call.
+ * keyword (begins the game in play), or one of the identity's own cards that its Setup sets aside or puts into play by
+ * name (Valkyrie's Death-Glow, Rogue's Touched). Only an identity-specific card is read by name: an aspect or basic card
+ * may share a word with that text (the basic Energy and Spectrum's "energy form upgrades", #1617). Display only: what
+ * counts toward deck size is `isPermanentCard`'s call.
  * RRG v1.8 Appendix I (p. 50) + "Permanent" (p. 32): only the identity and permanent cards are left out of deck size;
  * Death-Glow and Touched count (FFG rulings, RRG 1.0-1.4 expansion questions part 6; June 2023 Q3).
  */
 export function isSetupCard(card: AnyCard, identity: AnyCard | undefined): boolean {
   if (!("keywords" in card) || !PLAYER_CARD_TYPES.has(card.type)) return false;
   if (card.keywords.some((k) => k.name === "permanent" || k.name === "setup")) return true;
+  if (!("aspect" in card) || !(card.aspect as string).startsWith("hero:")) return false;
   // Whole words only, so a short name never matches inside a longer word.
   const name = ` ${words(card.name)} `;
   return identitySetupLines(identity).some((line) => ` ${words(line)} `.includes(name));

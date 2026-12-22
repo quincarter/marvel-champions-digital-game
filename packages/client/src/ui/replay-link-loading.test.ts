@@ -40,7 +40,7 @@ function screen(openInApp: (() => void) | null) {
     tweens: { killTweensOf: vi.fn() },
     add: { text: () => drawn, graphics: () => drawn },
   } as unknown as Phaser.Scene;
-  const loading = new SharedReplayLoading(scene, toMenu, openInApp, true);
+  const loading = new SharedReplayLoading(scene, toMenu, openInApp, "live");
   return { loading, toMenu, press: () => stops.get("replay-link-action")!.activate() };
 }
 
