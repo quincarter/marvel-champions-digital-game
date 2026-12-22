@@ -53,7 +53,10 @@ import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import { announceHandBack, createHandBack, ownGenOf, type HandBackPlan } from "../view/campaign-handback.js";
 import type { RoomState } from "../live/room-state.js";
 import { loadedPacks } from "../packs/pack-registry.js";
+import { onSyncApplied } from "../sync/sync-events.js";
+import { rememberCampaignSeat, syncedCampaignSeat } from "./campaign-seat-memory.js";
 import { campaignSeatsHeldHere } from "./campaign-seat-mine.js";
+import { askSyncForSeat } from "./seat-sync.js";
 import { appSession, campaignService } from "../session.js";
 import { readHostSettings } from "../view/host-settings-memory.js";
 import { cardDisplayName } from "../view/hero-names.js";
@@ -132,7 +135,7 @@ let latest: CampaignRecord | null = null;
 /**
  * Keeps this device's copy of the bound run and says which copy it holds (`live/campaign-resume-wiring.ts`): a seat holder
  * stores the room's copy once the room is quiet and again on leaving, the host and every seat holder send `campaign-have`,
- * and a device asks for the seat its copy remembers.
+ * and a device asks for the hero its player last held, on this device or (with sync on) on any of theirs.
  */
 const resumeWiring = createResumeWiring({
   store: (record, mark) => campaignService().storeCopy(record, mark),
@@ -147,6 +150,9 @@ const resumeWiring = createResumeWiring({
   },
   sendHave: sendCampaignHave,
   requestSeat,
+  syncedSeat: syncedCampaignSeat,
+  rememberSeat: (runId, seatNumber) => rememberCampaignSeat(runId, seatNumber),
+  freshSeats: () => askSyncForSeat(),
   now: () => Date.now(),
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
@@ -585,6 +591,7 @@ function subscribe(): void {
     resync.observe();
     resumeWiring.observe(state);
   });
+  onSyncApplied(() => resumeWiring.syncApplied());
   // A guest that rejoins already seated has no state change to wait for: observe the state it joined with.
   resumeWiring.observe(roomState());
   resync.observe();

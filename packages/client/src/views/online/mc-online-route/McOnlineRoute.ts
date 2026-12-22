@@ -22,7 +22,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import { whenOnlineVisit, type OnlineVisit } from "../../../scenes/online.js";
 import { OnlineFlow } from "../../../scenes/online/online-flow.js";
 import { showClosedNotice } from "../../../scenes/online/online-closed-notice.js";
-import { askSyncForSeat } from "../../../scenes/online/online-seat-sync.js";
+import { askSyncForSeat } from "../../../platform/seat-sync.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
 import { buildOnlineModel } from "../../../scenes/online/online-page-model.js";
 import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
