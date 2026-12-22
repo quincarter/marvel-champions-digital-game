@@ -5913,6 +5913,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Primero confirma que eres tú con una forma que ya usas, para que nadie que tenga este dispositivo pueda añadir la suya.",
   "account.methods.confirm.with": "Confirmar con {method}",
   "account.methods.confirm.email": "O el correo de tu cuenta",
+  "account.methods.confirm.emailOnly": "El correo de tu cuenta",
   "account.methods.working": "Un momento…",
   "account.methods.verify": "Confirmar el código",
   "account.methods.wrongCode": "Ese código no ha funcionado. Revísalo y vuelve a intentarlo.",
@@ -5931,7 +5932,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.methods.fail.declined": "Has dicho que no en la página de inicio de sesión, así que no se ha añadido nada.",
   "account.methods.fail.reconfirm": "El servicio quiere que confirmes otra vez. Empieza de nuevo.",
   "account.methods.fail.expired": "Han pasado más de diez minutos. Empieza de nuevo.",
-  "account.methods.fail.offline": "No tienes conexión, así que no se ha añadido nada.",
+  "account.methods.fail.offline":
+    "No tienes conexión, así que no se ha podido terminar. Conéctate y vuelve a intentarlo.",
   "account.methods.fail.rateLimited": "Demasiados intentos. Espera un poco y vuelve a intentarlo.",
   "account.methods.fail.general": "No se ha podido añadir. Vuelve a intentarlo.",
   "account.space.heading": "Espacio usado en la nube",

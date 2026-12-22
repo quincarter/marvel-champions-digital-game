@@ -16,10 +16,12 @@ export class AccountMethodsState {
   removing: string | null = null;
   /** "Remove {method}?" is up. */
   removeAsk: { readonly id: string; readonly name: string } | null = null;
-  /** The list and the space were asked for since the page last became signed in. */
-  asked = false;
+  /** The account the list, the space, the question and the draft belong to; null while not signed in. */
+  askedFor: string | null = null;
   /** Null when signed out, offline or unknown: then nothing is drawn. */
   space: AccountSpaceBytes | null = null;
   /** An add or a replace was writing at the last look, so the space is read again when it ends. */
   wrote = false;
+  /** The space is to be read at the next look that finds the device online. */
+  spaceDue = false;
 }

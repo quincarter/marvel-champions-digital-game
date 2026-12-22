@@ -160,6 +160,9 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     visit.add(onLanguageChange(changed));
+    // The cloud space line hides offline and is read again on reconnecting.
+    visit.listen(window, "online", changed);
+    visit.listen(window, "offline", changed);
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     visit.listen(this, "mc-account", (event) => flow.heard((event as CustomEvent<AccountEventDetail>).detail));
     // A stop's native focus (a screen reader, Tab) moves the page's focus there too.

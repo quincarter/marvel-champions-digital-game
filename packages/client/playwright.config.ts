@@ -121,6 +121,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "account-import-swipe.spec.ts",
+        "account-sign-in-methods-swipe.spec.ts",
         "app-sign-in.spec.ts",
         "attack-targets-loading.spec.ts",
         "killer-instinct-boost-card.spec.ts",

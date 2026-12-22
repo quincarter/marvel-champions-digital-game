@@ -637,6 +637,20 @@ async function nextPersonSignsIn(w: World) {
 }
 
 describe("a Clerk session left from adding a method", () => {
+  it("is never traded when a confirm was abandoned at the provider and no mark is left", async () => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("discord");
+    await p.service.confirmWith("google");
+    // Clerk made the session at the provider, the tab was closed there, and another tab had cleared the mark.
+    w.clerk.browser.user = "user_a";
+    w.storage.removeItem(CLERK_SIGN_OUT_STORAGE_KEY);
+    const next = await nextPersonSignsIn(w);
+    expect(w.requests).not.toContain("POST /auth/session");
+    expect(w.clerk.browser.user).toBeNull();
+    expect(next.goTo).toHaveBeenCalledWith("https://provider/discord");
+  });
+
   it("is marked before a confirm starts, and unmarked only by a sign-out that worked", async () => {
     const w = world();
     const p = page(w);
@@ -877,5 +891,124 @@ describe("review fixes", () => {
     expect(list(p)).toEqual({ kind: "ready", methods: METHODS.slice(1), problem: "unreachable" });
     expect(timeout.mock.calls[0]).toEqual([45_000]);
     timeout.mockRestore();
+  });
+});
+
+describe("the mark across two tabs", () => {
+  it("is there when tab A's confirm makes a session, though tab B cleared it while the code was typed", async () => {
+    const w = world();
+    const other: World = { ...w, tab: memory() };
+    const first = page(w);
+    await first.service.addMethod("email");
+    await first.service.confirmEmail("b@example.test");
+    await page(other).service.open();
+    await vi.waitFor(() => expect(marked(w)).toBe(false));
+    vi.mocked(w.clerk.port.emailVerify).mockImplementationOnce(async () => {
+      expect(marked(w)).toBe(true);
+      w.clerk.browser.user = "user_a";
+    });
+    await first.service.confirmCode("1");
+    expect(add(first).kind).toBe("new-email");
+    expect(marked(w)).toBe(true);
+  });
+
+  it("is kept when tab B's sign-out ends after tab A marked again", async () => {
+    const w = world();
+    const other: World = { ...w, tab: memory() };
+    const first = page(w);
+    await first.service.addMethod("email");
+    await first.service.confirmEmail("b@example.test");
+    let ended = (): void => undefined;
+    vi.mocked(w.clerk.port.signOut).mockImplementationOnce(() => new Promise<void>((resolve) => (ended = resolve)));
+    await page(other).service.open();
+    await vi.waitFor(() => expect(w.clerk.port.signOut).toHaveBeenCalledTimes(2));
+    await first.service.confirmCode("1");
+    ended();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(w.clerk.browser.user).toBe("user_a");
+    expect(marked(w)).toBe(true);
+  });
+
+  it("is set before a provider's return is finished", async () => {
+    const w = world();
+    const first = page(w);
+    await first.service.addMethod("google");
+    await first.service.confirmWith("google");
+    w.storage.map.delete(CLERK_SIGN_OUT_STORAGE_KEY);
+    w.clerk.methods.finishConfirm.mockImplementationOnce(async () => {
+      expect(marked(w)).toBe(true);
+      w.clerk.browser.user = "user_a";
+      return { status: null, error: null };
+    });
+    w.state.url = BACK;
+    await page(w).service.open();
+    expect(w.clerk.methods.finishConfirm).toHaveBeenCalled();
+    expect(w.clerk.methods.addExternal).toHaveBeenCalled();
+  });
+});
+
+describe("a provider's return kept or given up", () => {
+  async function offlineReturn() {
+    const w = world();
+    await confirmByProvider(w, "google");
+    w.state.url = `${BACK}&__clerk_status=complete`;
+    w.state.online = false;
+    const third = page(w);
+    await third.service.open();
+    expect(add(third)).toMatchObject({ kind: "failed", reason: "offline" });
+    w.state.online = true;
+    return { w, third };
+  }
+
+  it("is finished by adding the same kind again", async () => {
+    const { w, third } = await offlineReturn();
+    await third.service.addMethod("google");
+    expect(add(third)).toEqual({ kind: "added", adding: "google" });
+    expect(w.state.url).toBe(PAGE);
+  });
+
+  it.each(["add another kind", "cancel", "leave"])("leaves no marker behind on %s", async (how) => {
+    const { w, third } = await offlineReturn();
+    if (how === "leave") third.service.leavePage();
+    else if (how === "cancel") await third.service.cancelAddMethod();
+    else await third.service.addMethod("discord");
+    expect(w.state.url).toBe(PAGE);
+    expect(w.clerk.methods.externalResult).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when the account changed while the old attempt was cleaned up", async () => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("email");
+    await p.service.confirmEmail("b@example.test");
+    let ended = (): void => undefined;
+    vi.mocked(w.clerk.port.signOut).mockImplementationOnce(() => new Promise<void>((resolve) => (ended = resolve)));
+    const again = p.service.addMethod("google");
+    await vi.waitFor(() => expect(w.clerk.port.signOut).toHaveBeenCalledTimes(2));
+    await p.service.signOut(true);
+    ended();
+    await again;
+    expect(add(p)).toEqual({ kind: "none" });
+    expect(wish(w)).toBeUndefined();
+  });
+});
+
+describe("another tab signed in to another account", () => {
+  const OTHER = "d".repeat(32);
+  const swap = (w: World) => void w.storage.map.set(ACCOUNT_SESSION_STORAGE_KEY, SESSION.replaceAll(ACCOUNT_ID, OTHER));
+
+  it.each([
+    ["loadMethods", (p: Page) => p.service.loadMethods()],
+    ["removeMethod", (p: Page) => p.service.removeMethod("eac_google1")],
+    ["addMethod", (p: Page) => p.service.addMethod("google")],
+  ])("is followed by %s, with its devices read", async (_name, call) => {
+    const w = world();
+    const p = page(w);
+    await p.service.loadMethods();
+    swap(w);
+    await call(p);
+    expect(p.service.status()).toMatchObject({ kind: "signed-in", accountId: OTHER });
+    await vi.waitFor(() => expect(w.requests).toContain("GET /auth/devices"));
+    expect(add(p)).toEqual({ kind: "none" });
   });
 });
