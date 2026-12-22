@@ -115,6 +115,7 @@ interface FoundGames extends Found {
 }
 
 interface FoundHome extends Found {
+  url: string;
   name: string;
 }
 
@@ -127,9 +128,11 @@ function serversIn<Said extends LanAnnouncement>(
   for (const { address, text } of answers) {
     const said = parse(text);
     if (!said || said.protocol !== ROOM_PROTOCOL_VERSION) continue;
+    const at = `http://${address}:${said.port}`;
+    // An IPv6 address is no URL as it comes.
+    if (!URL.canParse(at) || !onOwnNetwork(at)) continue;
     // As an address is saved: without port 80, which goes without saying.
-    const url = new URL(`http://${address}:${said.port}`).origin;
-    if (!onOwnNetwork(url)) continue;
+    const url = new URL(at).origin;
     const known = servers.get(said.id);
     if (!known) servers.set(said.id, { urls: [url], said });
     else if (known.urls[0]!.startsWith("http://127.")) known.urls.unshift(url);
@@ -204,11 +207,15 @@ export function watchLanRooms(
   const hearHomes = (answers: readonly LanAnswer[]): void => {
     const servers = serversIn(answers, parseHomeServerAnnouncement);
     // The address is kept, and goes into links: one the others at home can use comes first.
-    for (const { urls, said } of servers.values()) {
-      const own = (url: string): number => (said.addresses.includes(new URL(url).hostname) ? 0 : 1);
-      urls.sort((a, b) => own(a) - own(b));
-    }
     let changed = false;
+    for (const [id, { urls, said }] of servers) {
+      const own = (url: string): boolean => said.addresses.includes(new URL(url).hostname);
+      urls.sort((a, b) => Number(own(b)) - Number(own(a)));
+      const home = homes.get(id);
+      if (!home || own(home.url) || !own(urls[0]!)) continue;
+      home.url = urls[0]!;
+      changed = true;
+    }
     const added = (id: string, url: string, { name }: { readonly name: string }): void => {
       homes.set(id, { url, name, misses: 0 });
       changed = true;

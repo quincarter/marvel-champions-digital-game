@@ -10,7 +10,7 @@
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -134,6 +134,7 @@ try {
 
   const data = join(home, ...DATA);
   check("keeps its data in the user's own folder", existsSync(join(data, "admin.sqlite")), data);
+  if (!windows) check("keeps it from the computer's other users", (statSync(data).mode & 0o077) === 0);
   check(
     "keeps nothing in its own",
     !readdirSync(folder).includes("data") && !readdirSync(dir).includes("data"),

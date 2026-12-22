@@ -333,7 +333,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return user;
   };
   /** Makes an owner's change, with what allowed it checked again in the same transaction. */
-  const asOwner = (call: Call, actor: AdminUser, change: () => Answer): Answer =>
+  const asOwner = <T>(call: Call, actor: AdminUser, change: () => T): T =>
     store.atomically(() => {
       if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
       return change();
@@ -593,7 +593,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     findPortTaken: options.findPortTaken?.() ?? false,
   });
 
-  const changeSettings = async ({ body }: Call, actor: AdminUser): Promise<Answer> => {
+  const changeSettings = ({ body }: Call, actor: AdminUser): void => {
     const done = (action: AdminAction, target?: string) => store.log(actor.name, action, now(), target);
     try {
       const changed = settings.change(settingsIn(body));
@@ -630,6 +630,14 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
+    }
+  };
+
+  const saveSettings = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    try {
+      asOwner(call, actor, () => changeSettings(call, actor));
+    } finally {
+      // Outside the transaction, which can't wait.
       await options.settingsChanged?.();
     }
     return { body: settingsView() };
@@ -755,7 +763,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
     if (at === "GET /api/settings") return { body: settingsView() };
-    if (at === "PATCH /api/settings") return asOwner(call, user, () => changeSettings(call, user));
+    if (at === "PATCH /api/settings") return saveSettings(call, user);
     if (at === "POST /api/network/test") return testNetwork(call, user);
     if (at === "GET /api/log") {
       const before = Number(url.searchParams.get("before"));

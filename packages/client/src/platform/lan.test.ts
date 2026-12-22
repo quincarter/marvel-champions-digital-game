@@ -143,6 +143,22 @@ describe("watchLanRooms", () => {
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
   });
 
+  it("changes to that address when it answers only later, and passes over one that is no URL", async () => {
+    const text = homeServerAnnouncement({
+      id: BEN,
+      port: 8787,
+      version: "1.11.0",
+      name: "Basement",
+      addresses: ["192.168.1.6"],
+    });
+    const lan = setup();
+    await lan.settle();
+    await lan.round({ address: "fe80:0:0:0:1:2:3:4%wlan0", text }, { address: "127.0.0.1", text });
+    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://127.0.0.1:8787" }]);
+    await lan.round({ address: "127.0.0.1", text }, { address: "192.168.1.6", text });
+    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
+  });
+
   it("lists every server's rooms with where they are, newest first", async () => {
     const lan = setup();
     await lan.settle();
