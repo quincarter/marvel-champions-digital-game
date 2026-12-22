@@ -37,7 +37,7 @@ beforeEach(() => {
 
 it("never reaches for sync on a device with no sync identity", async () => {
   sync.identity = false;
-  expect(await ask()).toBe("ready");
+  expect(await ask()).toBe("off");
   expect(sync.loaded).not.toHaveBeenCalled();
 });
 

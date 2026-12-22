@@ -53,7 +53,7 @@ import { staleResultOf } from "../live/campaign-between-host.js";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import { announceHandBack, createHandBack, ownGenOf, type HandBackPlan } from "../view/campaign-handback.js";
 import type { RoomState } from "../live/room-state.js";
-import { loadedPacks } from "../packs/pack-registry.js";
+import { loadedPacks, onLoadedPacksChange } from "../packs/pack-registry.js";
 import { onSyncApplied } from "../sync/sync-events.js";
 import { rememberCampaignSeat, syncedCampaignSeat } from "./campaign-seat-memory.js";
 import { campaignSeatsHeldHere } from "./campaign-seat-mine.js";
@@ -154,7 +154,7 @@ const resumeWiring = createResumeWiring({
   missesMods: (settings) => missingMods(settings?.mods ?? [], loadedPacks()).length > 0,
   syncedSeat: syncedCampaignSeat,
   rememberSeat: (runId, seatNumber) => rememberCampaignSeat(runId, seatNumber),
-  freshSeats: () => askSyncForSeat(Date.now, () => resumeWiring.syncApplied()),
+  freshSeats: () => askSyncForSeat(Date.now, () => resumeWiring.caughtUp()),
   now: () => Date.now(),
   after: (ms, run) => {
     const timer = setTimeout(run, ms);
@@ -594,6 +594,8 @@ function subscribe(): void {
     resumeWiring.observe(state);
   });
   onSyncApplied(() => resumeWiring.syncApplied());
+  // A hero may be waiting for the room's mods, which load after a join link opens and can be installed from the lobby.
+  onLoadedPacksChange(() => resumeWiring.observe(roomState()));
   // A guest that rejoins already seated has no state change to wait for: observe the state it joined with.
   resumeWiring.observe(roomState());
   resync.observe();

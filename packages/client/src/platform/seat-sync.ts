@@ -12,14 +12,14 @@ import { hasSyncIdentity } from "./seat-identity.js";
 export const SEAT_LOOK_FRESH_MS = 30_000;
 
 /**
- * `ready` once this device is up to date (or has no sync identity), `failed` when the sync did not go through, `late` when sync
+ * `off` without a sync identity, `ready` once this device is up to date, `failed` when the sync did not go through, `late` when sync
  * is not up yet or took longer than the few seconds the sync service gives it. After the last two, what it brings may still
  * come: `onCaughtUp` is called once a sync has finished, also when it brought nothing. Never rejects.
  *
  * With `onCaughtUp` it always looks: a hero is asked for by the answer, and the player may have changed devices just now.
  */
 export async function askSyncForSeat(now: () => number = Date.now, onCaughtUp?: () => void): Promise<SeatLook> {
-  if (!hasSyncIdentity()) return "ready";
+  if (!hasSyncIdentity()) return "off";
   try {
     const { syncService } = await import("../sync/sync-wiring.js");
     const service = syncService();

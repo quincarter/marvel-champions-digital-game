@@ -87,7 +87,7 @@ function rig(
       seatsRemembered.push(`${runId}:${seatNumber}`);
       return (synced.seat = { run: runId, seat: seatNumber, at: Date.now() });
     },
-    freshSeats: async () => synced.fresh ?? "ready",
+    freshSeats: async () => (synced.off ? "off" : (synced.fresh ?? "ready")),
     now: () => Date.now(),
     after: (ms, run) => {
       const t = setTimeout(run, ms);
@@ -792,7 +792,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
       wiring.observe(room({ mySeats: ["h1"] }));
       expect(seatsRemembered).toEqual([]);
       synced.seat = brought;
-      wiring.syncApplied();
+      wiring.caughtUp();
       wiring.observe(room({ mySeats: ["h1"] }));
       expect(seatsRemembered).toEqual(kept);
       // Another hero taken by hand is the player's choice.
@@ -833,6 +833,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     expect(switched.seatsRemembered).toEqual(["run:1"]);
     // Nothing known of this run: the hero they sit in is the one they play.
     const unknown = withSync({ seat: null });
+    unknown.wiring.observe(room({ settings: other }));
     unknown.wiring.observe(room({ mySeats: ["h2"], settings: other }));
     unknown.wiring.observe(room({ mySeats: ["h2"] }));
     await flush();
@@ -840,6 +841,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     // Sync is failing: what the player's other devices know of this run is still to come.
     const later: Synced = { seat: null, fresh: Promise.resolve("failed") };
     const behind = withSync(later);
+    behind.wiring.observe(room({ settings: other }));
     behind.wiring.observe(room({ mySeats: ["h2"], settings: other }));
     behind.wiring.observe(room({ mySeats: ["h2"] }));
     await flush();
@@ -889,11 +891,13 @@ describe("the hero a player last held on another of their devices (#1481)", () =
 
   test("covering a second hero leaves the player's own remembered", async () => {
     const { wiring, seatsRemembered } = withSync({ seat: null });
+    wiring.observe(room({ role: "host" }));
     wiring.observe(room({ role: "host", mySeats: ["h2"] }));
     wiring.observe(room({ role: "host", mySeats: ["h1", "h2"] }));
     expect(seatsRemembered).toEqual(["run:2"]);
     const back = withSync({ seat: seat(2) });
     back.wiring.observe(room({ role: "host", mySeats: ["h1", "h2"] }));
+    await flush();
     expect(back.seatsRemembered).toEqual(["run:2"]);
   });
 
@@ -909,6 +913,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
   test("a remembered hero that a sync wrote over or took away is said again, a later one is left alone", async () => {
     const synced: Synced = { seat: null };
     const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room());
     wiring.observe(room({ mySeats: ["h2"] }));
     expect(seatsRemembered).toEqual(["run:2"]);
     synced.seat = seat(1);
@@ -956,9 +961,74 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     expect(watcher.seatsAsked).toEqual([]);
   });
 
+  test("a reload does not make a guessed hero the player's own; one that sync names or knows nothing against is", async () => {
+    for (const [known, fresh, kept] of [
+      [null, "failed", []],
+      [seat(1), "ready", []],
+      [seat(2), "ready", ["run:2"]],
+      [null, "ready", ["run:2"]],
+    ] as const) {
+      const { wiring, seatsRemembered } = withSync({ seat: known, fresh: Promise.resolve(fresh) });
+      wiring.observe(room({ mySeats: ["h2"] }));
+      await flush();
+      wiring.observe(room({ mySeats: ["h2"] }));
+      expect(seatsRemembered).toEqual(kept);
+    }
+  });
+
+  test("a hero this device picked while sync was off is not written when sync is turned on", async () => {
+    const synced: Synced = { seat: null, off: true };
+    const { wiring, seatsAsked, seatsRemembered } = withSync(synced, {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h1"]);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    synced.off = false;
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h1"] }));
+    synced.seat = seat(2);
+    wiring.syncApplied();
+    expect(seatsRemembered).toEqual([]);
+  });
+
+  test("the synced hero is asked for when this device's own copy cannot be read", async () => {
+    const { wiring, seatsAsked } = rig(() => Promise.reject(new Error("idb")), undefined, undefined, {}, undefined, {
+      seat: seat(2),
+    });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a request lost with the connection is sent again, one the room answered is not", async () => {
+    const lost = withSync({ seat: seat(2) });
+    lost.wiring.observe(room());
+    await flush();
+    lost.wiring.observe(room());
+    await flush();
+    expect(lost.seatsAsked).toEqual(["h2"]);
+    lost.wiring.observe(room({ connection: "reconnecting" }));
+    lost.wiring.observe(room());
+    await flush();
+    expect(lost.seatsAsked).toEqual(["h2", "h2"]);
+    const answered = withSync({ seat: seat(2) });
+    answered.wiring.observe(room());
+    await flush();
+    answered.wiring.observe(room({ mySeats: ["h2"] }));
+    answered.wiring.observe(room());
+    answered.wiring.observe(room({ connection: "reconnecting" }));
+    answered.wiring.observe(room());
+    await flush();
+    expect(answered.seatsAsked).toEqual(["h2"]);
+  });
+
   test("a hero held before the player turned sync on is remembered once it is on", async () => {
     const synced: Synced = { seat: null, off: true };
     const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room());
     wiring.observe(room({ mySeats: ["h2"] }));
     expect(seatsRemembered).toEqual([]);
     synced.off = false;
@@ -971,6 +1041,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
   test("a held hero is remembered once, for the host and a guest alike, and again when it changes", async () => {
     for (const role of ["guest", "host"] as const) {
       const { wiring, seatsRemembered } = withSync({ seat: null });
+      wiring.observe(room({ role }));
       wiring.observe(room({ role, mySeats: ["h2"] }));
       wiring.observe(room({ role, mySeats: ["h2"] }));
       wiring.observe(room({ role, mySeats: ["h1"] }));

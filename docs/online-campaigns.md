@@ -592,6 +592,7 @@ be given their hero by the host. A player who syncs (an account or a recovery co
 - **Without sync** nothing is written or read, and the device's own copy decides, as in phase 3.
 
 A player who held several heroes on one device is given the first of them back and takes the others by hand, as in phase 3.
-A second hero covered for someone, or a seat the room keeps when its host switches it to another run, does not replace
-the remembered one. Giving a hero up does not forget it: the player's next device asks for it while it is free. Two
-people who share one synced device share its value too: each run remembers the hero held there last.
+A second hero covered for someone does not replace the remembered one, nor does a hero this device picked by itself, or
+held from the start (after a reload, or when the host switches the room to another run), where sync names another. Giving
+a hero up does not forget it: the player's next device asks for it while it is free. Two people who share one synced
+device share its value too: each run remembers the hero held there last.
