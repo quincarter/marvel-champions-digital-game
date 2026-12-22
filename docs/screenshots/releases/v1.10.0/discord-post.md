@@ -22,7 +22,7 @@ Couch mode makes the menus bigger again, not only the table, and no longer start
 
 ## And more
 
-Titanium Exoskeleton and four other cards name each of their costs instead of showing two identical buttons, and Energy is back with the basic cards in Spectrum's and Psylocke's decks.
+Titanium Exoskeleton and four other cards name each of their costs instead of showing two identical buttons, and Energy is back with the basic cards in Spectrum's and Psylocke's decks. Self-hosted room servers get a page to manage their admins.
 
 The iPhone and iPad app hasn't been tried on a real device with the new first launch yet. If you use it, let me know!
 
@@ -41,13 +41,13 @@ Thank you @ZanVanSer, @GarethMagi and @bluefireF5ran!
 
 La app de Android pasó de 1,3 GB a 78 MB en las pruebas, y los demás sistemas también se reducen. Ahora hay un solo instalador por sistema, para español e inglés. La primera vez que lo abras, elige tu idioma y qué descargar: las cartas, y la música y el arte si los quieres. Pulsa Jugar ya y empieza mientras llega el resto. Opciones ▸ Más ▸ Contenido descargado añade o quita partes después.
 
-¿Actualizas desde v1.9.0? Tus partidas guardadas siguen como estaban, y las cartas, la música y el arte se descargan otra vez solo ahora, cerca de 1,4 GB. Después, las actualizaciones son solo el juego.
+¿Actualizas desde v1.9.0? Tus partidas guardadas siguen como estaban, y las cartas, la música y el arte se descargan otra vez solo ahora (unos 1,4 GB). Después, solo se actualiza el juego.
 
 Si tu dispositivo está en inglés, la primera página sale en inglés: elige Español ahí.
 
 ## Toca una repetición y mírala
 
-Abre un archivo .mcreplay desde tus archivos y la repetición empieza en el juego, estuviera abierto o no. Lo he visto funcionar en Windows, así que cuéntame cómo va en tu sistema.
+Abre un archivo .mcreplay desde tus archivos y la repetición empieza en el juego, estuviera abierto o no. Lo he visto funcionar en Windows; cuéntame cómo va en tu sistema.
 
 ## Tus partidas guardadas son tuyas
 
@@ -59,7 +59,7 @@ El Modo sofá vuelve a agrandar los menús, no solo la mesa, y ya no empieza con
 
 ## Y más
 
-Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke.
+Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke. Los servidores de salas propios permiten gestionar sus administradores.
 
 La app de iPhone y iPad aún no se ha probado en un dispositivo real con el nuevo primer inicio. Si la usas, ¡cuéntame!
 

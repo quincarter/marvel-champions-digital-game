@@ -91,6 +91,7 @@
   "The music player offers to download the music if you left it out, and shows its progress.": "El reproductor de música ofrece descargar la música si la dejaste fuera, y muestra su progreso.",
   "The README, the download docs and the landing page show one download button per system, in both languages.": "El README, la guía de descargas y la página de inicio muestran un botón de descarga por sistema, en los dos idiomas.",
   "Older versions still find this update: the release also carries copies of each installer under the old -EN- and -ES- names. You don't need those files.": "Las versiones anteriores siguen encontrando esta actualización: la versión también incluye copias de cada instalador con los nombres antiguos, -EN- y -ES-. No necesitas esos archivos.",
+  "If you run your own room server, its admin panel has an <b>Admins page</b>: owners add admins, give one-time passwords, change roles, and turn admins off or remove them.": "Si tienes tu propio servidor de salas, su panel de administración tiene una <b>página de administradores</b>: los propietarios añaden administradores, dan contraseñas de un solo uso, cambian roles y los desactivan o quitan.",
   "The game's own tests now run against all 33 community packs in the Mod Store registry (#1552).": "Las pruebas del juego ya se ejecutan con los 33 paquetes de la comunidad del registro de la Tienda de mods (#1552).",
   "This report, in English and Spanish.": "Este informe, en inglés y en español.",
   "Thank you!": "¡Gracias!",

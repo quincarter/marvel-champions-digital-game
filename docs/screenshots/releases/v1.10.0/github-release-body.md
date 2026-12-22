@@ -1,26 +1,28 @@
 ## Pym Particles
 
-The installers got small: the Android app went from 1.3 GB to 78 MB on a test build, and there is one installer per system for English and Spanish. The app downloads the card pictures, music and art once, on first launch, in the language you pick, and updates no longer carry them (#1486). Replay files open straight into the game with a tap or a double-click (#1619). Couch mode makes the menus bigger again and no longer starts on a black screen, the apps keep the screen on while you play, and a Linux game that froze while the PC slept restarts itself. Titanium Exoskeleton names what each choice costs (#1608), and Energy is back with the basic cards in Spectrum's and Psylocke's decks (#1617). Thanks to @ZanVanSer (#1617, and testing the first-launch download on a Mac), @bluefireF5ran (#1552), and @GarethMagi (#1608) on Discord.
+The installers got small: the Android app went from 1.3 GB to 78 MB on a test build, and there is one installer per system for English and Spanish. The app downloads the card pictures, music and art once, on first launch, in the language you pick, and updates no longer carry them (#1486). Replay files open straight into the game with a tap or a double-click (#1619). Signing in to a sync account on a device that already has saves asks before it mixes them (#1159). Couch mode makes the menus bigger again and no longer starts on a black screen, the apps keep the screen on while you play, and a Linux game that froze while the PC slept restarts itself. Titanium Exoskeleton names what each choice costs (#1608), and Energy is back with the basic cards in Spectrum's and Psylocke's decks (#1617). Self-hosted room servers get an Admins page (#1454). Thanks to @ZanVanSer (#1617, and testing the first-launch download on a Mac), @bluefireF5ran (#1552), and @GarethMagi (#1608) on Discord.
 
-**[Read the full v1.10.0 report on the site ↗](https://champions-digital-game.com/releases/v1.10.0/)**: the smaller installers and the first launch, replay files that open in the game, Couch mode and the apps on the TV, your reports, and who helped.
+**[Read the full v1.10.0 report on the site ↗](https://champions-digital-game.com/releases/v1.10.0/)**: the smaller installers and the first launch, replay files that open in the game, sign-in that asks about your saves, Couch mode and the apps on the TV, your reports, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.10.0/index.es.html)**
 
-![The numbers: the Android app at 78 MB, 37 changes and one installer per system](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-01-the-numbers.jpg)
+![The numbers: the Android app at 78 MB, 41 changes and one installer per system](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-01-the-numbers.jpg)
 
-![Small to download: picking what to download on first launch, the progress bar over the Title, sizes before and after, and what updating from v1.9.0 means](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-02-small-to-download.jpg)
+![Small to download: picking what to download on first launch, the progress bar over the Title, sizes before and after, and what updating from v1.9.0 means](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-02-small-to-download.jpg)
 
-![Tap a replay, watch it: a replay file opens on its versus screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-03-tap-a-replay-watch-it.jpg)
+![Tap a replay, watch it: a replay file opens on its versus screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-03-tap-a-replay-watch-it.jpg)
 
-![Back on the couch: six screens in Couch mode, and a card preview at 200%](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-04-back-on-the-couch.jpg)
+![Your saves stay yours: signing in asks whether to use the account's saves, add this device's or cancel](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-04-your-saves-stay-yours.jpg)
 
-![You asked, we fixed: Titanium Exoskeleton's named costs, and Energy among Spectrum's basic cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-05-you-asked-we-fixed.jpg)
+![Back on the couch: six screens in Couch mode, and a card preview at 200%](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-05-back-on-the-couch.jpg)
 
-![Also in v1.10.0: music in the player, one download button per system, old update names and the community pack tests](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-06-also-in-v1-10-0.jpg)
+![You asked, we fixed: Titanium Exoskeleton's named costs, and Energy among Spectrum's basic cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-06-you-asked-we-fixed.jpg)
 
-![Thank you to @ZanVanSer, @GarethMagi and @bluefireF5ran](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-07-thank-you.jpg)
+![Also in v1.10.0: music in the player, one download button per system, old update names, the room server's Admins page and the community pack tests](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-07-also-in-v1-10-0.jpg)
 
-![Code shipped since v1.9.0: 14 pull requests, 461 files, 21,506 lines added and 1,046 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6e41725185f1d5c167f8fd8266771385de0148fc/docs/screenshots/releases/v1.10.0/v1-10-0-release-08-code-shipped.jpg)
+![Thank you to @ZanVanSer, @GarethMagi and @bluefireF5ran](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-08-thank-you.jpg)
+
+![Code shipped since v1.9.0: 16 pull requests, 461 files, 21,506 lines added and 1,046 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-09-code-shipped.jpg)
 
 ---
 
@@ -34,6 +36,7 @@ The installers got small: the Android app went from 1.3 GB to 78 MB on a test bu
 - The first-launch art download screens work with a controller: button glyphs, Start to continue and B to go back a step (#1486).
 - The Windows, macOS, Linux (desktop mode), Android and iOS apps keep the screen on while the game is in front, instead of letting the device go to sleep mid-game
 - Replay files (.mcreplay) open in the game from outside it: tap one in the Files app on Android, iPhone or iPad, or double-click it on Windows, macOS or Linux, and the replay starts, whether or not the game was already open (#1619)
+- Room server admin panel: an Admins page where owners add admins, give one-time passwords, turn admins off, change roles and remove them, and see what each role can do and the admin log.
 - The v1.10.0 release report has its own page on the site, at /releases/v1.10.0/
 
 ### Changed
@@ -68,8 +71,11 @@ The installers got small: the Android app went from 1.3 GB to 78 MB on a test bu
 - A removal that worked is no longer reported as failed when the device check after it fails (#1486).
 - Removing the English cards during a Wi-Fi wait keeps the Spanish fill-in in the download, and a Play now player's leftover music catches up on Wi-Fi only (#1486).
 - Deck lists: the basic Energy card is listed with the basic cards in Spectrum's and Psylocke's decks, no longer under Setup beside Spectrum's energy forms (#1617, reported by @ZanVanSer)
+- Signing in to an account on a device that already has saves now asks first: use the account's saves, add this device's saves to the account, or cancel. Before, the two were mixed together without asking (#1159)
 - Android: Open a replay file (Past games) can pick .mcreplay files, which the file picker used to gray out (#1619)
 - The first-launch screen that explains the downloads gives a more accurate size for updates from now on, about 120 MB instead of 40 MB (#1486).
+- Signing in to an account now syncs right away. The first sync used to wait until something changed or the game was opened again (#1159)
+- Signing back in after a sign-out that was cut short (the game closed midway) no longer deletes from the account what was removed on the device while signed out (#1159)
 
 ### Docs
 
