@@ -138,6 +138,8 @@ test("Remove and keep out refuses the guest, even under a new name, until the ho
     await guest.addInitScript(() => {
       const stored = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
       localStorage.setItem("mc-settings", JSON.stringify({ ...stored, onlineName: "Zed" }));
+      // The setting's own row is what counts (`save-data/synced-settings.ts`), and the first join wrote it.
+      localStorage.setItem("mc-setting:onlineName", JSON.stringify("Zed"));
     });
     await joinRefused(guest, code);
     await expect(person(host, "Zed")).toHaveCount(0);

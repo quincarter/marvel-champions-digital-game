@@ -49,9 +49,10 @@ const notFound = (route: Route) => json(route, 404, { reason: "not-found", error
 /**
  * An in-memory stand-in for the sync Worker: the device-sync routes (`@mc/sync-worker/sync-protocol`) with one space per
  * id, a bearer token per space, a version counter and base-version conflicts, plus the transfer route that a device
- * link's QR code uploads to. Two browser contexts installing the same server see one cloud.
+ * link's QR code uploads to. Two browser contexts installing the same server see one cloud. `url`: the sync address of a spec
+ * whose pages have a room server of their own (`live-room-helpers.ts`), which keeps everything but the sync routes.
  */
-export function fakeSyncServer(options: { promptAnswered?: boolean } = {}): FakeSyncServer {
+export function fakeSyncServer(options: { promptAnswered?: boolean; url?: string } = {}): FakeSyncServer {
   const spaces = new Map<string, Space>();
   const requests: string[] = [];
   const server: FakeSyncServer = {
@@ -75,7 +76,7 @@ export function fakeSyncServer(options: { promptAnswered?: boolean } = {}): Fake
             if (localStorage.getItem("mcsync.prompted") === null) localStorage.setItem("mcsync.prompted", "1");
           } catch {}
         });
-      await target.route(`${SYNC}/**`, async (route) => {
+      await target.route(options.url ? `${options.url}/sync/**` : `${SYNC}/**`, async (route) => {
         const request = route.request();
         if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
         const url = new URL(request.url());

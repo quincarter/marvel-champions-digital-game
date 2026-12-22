@@ -38,6 +38,8 @@ export interface ModsStep {
   readonly progress: { readonly done: number; readonly total: number } | null;
   /** The catalog the list was sorted by, which a run plans from; null when it could not be read. */
   readonly index: PackIndex | null;
+  /** The list is the one synced devices share (`save-data/synced-mods.ts`), not one an import left. */
+  readonly synced?: boolean;
 }
 
 /** The catalog's mods a run would install now: never tried, or failed last time. */
@@ -88,11 +90,15 @@ export function modsInputOf(step: ModsStep): SaveDataModsInput {
     body:
       step.running && progress && progress.total > 0
         ? t("saveData.mods.progress", { done: Math.min(progress.done + 1, progress.total), total: progress.total })
-        : t("saveData.mods.body"),
+        : t(step.synced ? "saveData.mods.syncedBody" : "saveData.mods.body"),
     note: notes.length > 0 ? notes.join(" ") : null,
     rows,
     reinstallLabel:
-      left === 0 ? null : step.outcomes.size > 0 ? t("saveData.mods.retry") : t("saveData.mods.reinstall"),
+      left === 0
+        ? null
+        : step.outcomes.size > 0
+          ? t("saveData.mods.retry")
+          : t(step.synced ? "saveData.mods.install" : "saveData.mods.reinstall"),
     doneLabel: t("saveData.mods.done"),
     busy: step.running,
   };

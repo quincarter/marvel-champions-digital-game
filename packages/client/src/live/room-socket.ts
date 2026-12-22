@@ -166,7 +166,7 @@ const KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
     "proposal-accepted",
     "request-answer",
   ]),
-  chat: new Set(["said", "backlog"]),
+  chat: new Set(["said", "backlog", "server-welcome"]),
 };
 
 /** A server message this build understands, or null (bad JSON, another version, an unknown channel or kind). */

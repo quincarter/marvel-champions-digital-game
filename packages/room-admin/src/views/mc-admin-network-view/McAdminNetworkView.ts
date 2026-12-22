@@ -32,7 +32,7 @@ export class McAdminNetworkView extends LitElement {
     send({ type: "save-settings", change: { [detail.key]: detail.value } });
 
   override render() {
-    const { title, subtitle, settings, test, firstWay, ways, liveList, proxy, facts } = this.view;
+    const { title, subtitle, settings, test, firstWay, ways, liveList, findable, proxy, facts } = this.view;
     const t = text.network;
     return html`<mc-admin-page .heading=${title} .subtitle=${subtitle}>
       <div class="columns">
@@ -55,6 +55,12 @@ export class McAdminNetworkView extends LitElement {
         <div class="stack">
           <mc-admin-panel .heading=${t.find.heading}>
             <mc-admin-switch .view=${liveList} .state=${this.state} @mc-admin-toggle=${this.#toggle}></mc-admin-switch>
+            <mc-admin-switch
+              class="rule"
+              .view=${findable}
+              .state=${this.state}
+              @mc-admin-toggle=${this.#toggle}
+            ></mc-admin-switch>
           </mc-admin-panel>
           <mc-admin-panel .heading=${t.connections.heading}>
             <mc-admin-switch .view=${proxy} .state=${this.state} @mc-admin-toggle=${this.#toggle}></mc-admin-switch>

@@ -6,9 +6,9 @@ import type { RoomChatLine } from "../live/room-state.js";
 
 let readAt = 0;
 
-/** Lines from other people newer than the last one read. */
+/** Lines from other people (not the server's welcome) newer than the last one read. */
 export const unreadChatCount = (chat: readonly RoomChatLine[], since: number = readAt): number =>
-  chat.filter((line) => !line.mine && line.at > since).length;
+  chat.filter((line) => !line.mine && !line.server && line.at > since).length;
 
 /** The chat sheet showed these lines: everything so far is read. */
 export function markChatRead(chat: readonly RoomChatLine[]): void {

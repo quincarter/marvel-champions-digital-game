@@ -7,8 +7,13 @@
  * Whether a pack can be installed is `packs/pack-state.ts`'s; which packs a tab shows and what the buttons are is
  * `view/mod-store-model.ts`'s; the install itself, in a worker, is `packs/install-pack.ts`'s.
  */
+import { reinstallPlanOf } from "../../save-data/mod-reinstall.js";
+import { forgetInstalledMod, modsOnOtherDevices } from "../../save-data/synced-mods.js";
+import { loadAccountSession } from "../../sync/account/account-session.js";
+import { loadSyncCode } from "../../sync/sync-credentials.js";
 import type { PackIndex } from "@mc/content";
 import { loadCatalog } from "../../packs/catalog.js";
+import { noteModRemoval } from "../../packs/mod-removals.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
@@ -113,6 +118,15 @@ export interface ModStoreStart {
   readonly packId?: string | undefined;
 }
 
+/** Whether this device is linked for sync, by what is stored: the sync code itself is not loaded for this. */
+function syncLinked(): boolean {
+  try {
+    return loadSyncCode(localStorage) !== null || loadAccountSession(localStorage) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export class ModStoreController {
   tab: ModStoreTab = "all";
   /** A phone's search box, sort and chips are showing (`toggleFinders`). */
@@ -176,6 +190,8 @@ export class ModStoreController {
    * puts an older list back over a newer one.
    */
   readonly #installedReads = new LatestRead();
+  /** A read of the installed packs has succeeded: until then `installed` being empty says nothing. */
+  #installedKnown = false;
   #hooks: ModStoreHooks = NO_PAGE;
   /** A bulk run's downloads ahead (issue #1363): the next packs download while one installs. */
   #prefetch: ZipPrefetch | null = null;
@@ -295,6 +311,7 @@ export class ModStoreController {
   #keep(ticket: number, installed: readonly InstalledPack[] | null): boolean {
     if (installed === null || !this.#installedReads.keep(ticket)) return false;
     this.installed = new Map(installed.map((pack) => [pack.id, pack]));
+    this.#installedKnown = true;
     return true;
   }
 
@@ -316,6 +333,24 @@ export class ModStoreController {
     if (!this.#catalogUrl && installed) notePackUpdates(this.index ?? undefined, installed, this.offline);
     // The retry lands on its own, after the install has redrawn from the old list: draw the new one.
     if (!retry) this.#hooks.drawSoon();
+  }
+
+  /** Reads the installed packs again after something else (the Save data overlay) may have installed some. */
+  async rereadInstalled(): Promise<void> {
+    await this.#refreshInstalled();
+    this.#hooks.drawSoon();
+  }
+
+  /**
+   * How many mods of the player's other synced devices this one lacks and can get from the store; 0 while that cannot
+   * be said or acted on.
+   */
+  syncedMissing(): number {
+    if (!this.index || !this.#installedKnown || this.busy() || !syncLinked()) return 0;
+    const missing = modsOnOtherDevices(new Set(this.installed.keys()));
+    if (missing.length === 0) return 0;
+    const context = this.context();
+    return reinstallPlanOf(missing, this.index, this.installed, canInstallIn(context), context.broken).available.length;
   }
 
   // ---- Browsing ------------------------------------------------------------------------------------------------
@@ -705,6 +740,8 @@ export class ModStoreController {
     this.#hooks.draw();
     try {
       await this.store.remove(tile.id);
+      noteModRemoval();
+      forgetInstalledMod(tile.id);
       await this.#refreshInstalled();
     } catch (error) {
       this.#removeFailure = { id: tile.id, text: errorTextOf(error) };

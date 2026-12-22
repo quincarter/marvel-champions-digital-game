@@ -27,6 +27,11 @@ export const McChatLinesStyles = css`
     border: 2px solid var(--mc-line-ink);
     font-weight: 700;
   }
+  .line[data-server] {
+    border-color: var(--mc-line-ink);
+    background: var(--mc-fill-caution);
+    color: var(--mc-text-ink-on-hue);
+  }
   .status {
     position: absolute;
     left: 50%;

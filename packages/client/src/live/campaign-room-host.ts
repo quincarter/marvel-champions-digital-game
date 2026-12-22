@@ -9,6 +9,7 @@ import { isCloudRunCopy, type CampaignRecord } from "../engine/campaign-storage.
 import type { Words } from "../view/room-lobby-model.js";
 import type { RoomAdmission } from "./campaign-admission.js";
 import {
+  campaignModsRefused,
   campaignRoomMods,
   campaignSeatsOf,
   campaignStartBlock,
@@ -37,7 +38,7 @@ export type HostCampaignResult =
   | { readonly ok: true }
   /** A newer pick took over while this one loaded: nothing was changed and nothing should be shown. */
   | { readonly ok: false; readonly reason: "superseded" }
-  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" | "cloud-run" };
+  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "server-mods" | "lobby" | "cloud-run" };
 
 /** What a lobby change for a run carries (`LobbySettingsPatch` and the seat list), each part only when it differs. */
 export interface CampaignLobbyChange {
@@ -62,7 +63,7 @@ export interface CampaignLobbyNames {
  */
 export function campaignLobbyChange(
   record: CampaignRecord,
-  room: Pick<CampaignRoomView, "campaign" | "mods" | "seats">,
+  room: Pick<CampaignRoomView, "campaign" | "mods" | "modsAllowed" | "seats">,
   names: CampaignLobbyNames,
 ): CampaignLobbyChange | null {
   const summary = lobbyCampaignOf(record, {
@@ -71,7 +72,10 @@ export function campaignLobbyChange(
     choiceLabel: names.choiceLabel,
     ...(names.toRecord ? { toRecord: names.toRecord } : {}),
   });
-  const mods = campaignRoomMods(record);
+  // The room turns the whole change down over a mod its server doesn't allow, and the rest of it is still to be shown.
+  // The issue doesn't start with one (`campaignStartBlock`).
+  const refused = campaignModsRefused(record, room);
+  const mods = campaignRoomMods(record).filter(({ id }) => !refused.includes(id));
   const seats = campaignSeatsOf(record, names.heroName);
   const sameSeats =
     room.seats.length === seats.length &&
@@ -147,6 +151,8 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   if (isCloudRunCopy(record)) return { ok: false, reason: "cloud-run" };
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
+  // The server's owner does not let rooms use one of them (#1454): the room would turn the run down.
+  if (campaignModsRefused(record, room).length > 0) return { ok: false, reason: "server-mods" };
   const change = campaignLobbyChange(record, room, deps);
   // The lobby already shows this run as it is.
   if (!change) return { ok: true };
@@ -364,6 +370,8 @@ export function campaignStartWords(result: Exclude<CampaignIssueStart, { ok: tru
       return { key: "briefing.room.noIssue" };
     case "seats-changed":
       return { key: "briefing.room.seatsChanged" };
+    case "server-mods":
+      return { key: "room.campaign.fail.server-mods" };
     case "unfilled":
       return { key: "briefing.room.unfilled" };
     case "lobby-changed":
@@ -403,7 +411,8 @@ export function createLobbyReconciler(deps: {
         attempted = null;
         return;
       }
-      const key = `${room.roomId}:${room.rev}`;
+      // The mods rule can change without a new revision, and with it which mods are sent.
+      const key = `${room.roomId}:${room.rev}:${JSON.stringify(change.settings?.mods)}`;
       if (attempted === key) return;
       attempted = key;
       deps.setLobby({ ...change, ifRev: room.rev, keep: false });

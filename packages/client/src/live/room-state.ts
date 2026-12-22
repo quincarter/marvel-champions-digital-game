@@ -5,6 +5,7 @@
  *
  * The UI words everything itself: `connection`, `problem` and `refusal` are codes, never sentences.
  */
+import type { AllowedMods } from "@mc/sync-worker/room-content-protocol";
 import type { ReachableCard, SharedPodState } from "@mc/engine";
 import type {
   ChatLine,
@@ -302,6 +303,8 @@ export interface RoomChatLine extends ChatLine {
   readonly seq: number;
   /** What `RoomState.chatLive` was once it arrived; absent for history (the backlog). An admin can take any line out. */
   readonly live?: number;
+  /** The server's own words, not a person's: its owner's welcome message (#1454). `from` is then "". */
+  readonly server?: true;
 }
 
 /** The last thing the room turned down, for the UI to word. `seq` rises with each, so the same reason twice still shows. */
@@ -576,6 +579,8 @@ export interface RoomState {
   /** The server asks for a password in every room (#1454), as the host's create or the lobby (`passwordRequired`) found out: the lobby does not offer to remove it. */
   readonly roomPasswordRequired?: true;
   readonly problem: RoomProblem | null;
+  /** The connection dropped and the room has not said the lobby again yet: `seats` and `settings` are from before the drop. */
+  readonly lobbyStale?: true;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */
   readonly code: string | null;
@@ -668,6 +673,8 @@ export interface RoomState {
   readonly adminReadsChat: boolean;
   /** This server does not list rooms in Live now (the `no-live-list` capability, a self-hosted server, #1454): the host's listing switch is off. */
   readonly liveListOff: boolean;
+  /** The only mods this server's owner lets rooms use (#1454), by id; null: any, as on the official server and a LAN. */
+  readonly modsAllowed: AllowedMods;
   /** Listing the room in Live now needs the host's account pass (the `list-pass` capability, #1598). */
   readonly listPass: boolean;
   /** The server has room passwords (the `room-password` capability, #1454, a self-hosted server): the host's lobby offers a name and a password. */
@@ -722,6 +729,7 @@ export const NO_ROOM: RoomState = {
   succession: false,
   adminReadsChat: false,
   liveListOff: false,
+  modsAllowed: null,
   listPass: false,
   roomPasswords: false,
   hostSlots: {},

@@ -25,6 +25,9 @@ A second instance, given a second model, is the "LAN games" list. A row with `ur
 `lan:<code>:<action>:<url>`, event `{ type: "lan", target, url }`. A model with `look` shows its line and the chip
 `lan-look` (`{ type: "lan-look" }`) in place of the rows.
 
+A row with an `action` says that instead: a self-hosted room server found on the network (#1454), stop
+`lan-server:<url>`, event `{ type: "lan-server", url }`.
+
 ## Search, filters and row menu (#1598)
 
 A model with `filters` draws, between the switch and the rows: an `mc-search-bar` (stop `live-search`, each input says

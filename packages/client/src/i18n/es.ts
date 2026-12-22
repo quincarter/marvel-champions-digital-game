@@ -1012,6 +1012,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.credits.intro": "Quienes crean los paquetes de la tienda. Elige un nombre para ver lo que ha hecho.",
   "modStore.back.store": "◂ TIENDA",
   "modStore.back.title": "◂ TÍTULO",
+  "modStore.synced.offer_one": "Tus otros dispositivos sincronizados tienen {count} mod que este no tiene.",
+  "modStore.synced.offer_other": "Tus otros dispositivos sincronizados tienen {count} mods que este no tiene.",
+  "modStore.synced.install_one": "Instalarlo",
+  "modStore.synced.install_other": "Instalarlos",
   "modStore.installedCount": "{count} instalados",
   "modStore.offline": "SIN CONEXIÓN  ·  No hay conexión. Se muestra la última copia de la tienda.",
   "modStore.loading": "Cargando la tienda...",
@@ -1201,6 +1205,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.lanEmpty": "No se han encontrado partidas LAN.",
   "online.lanEmptyBody":
     "Las salas creadas en tu red aparecen aquí. El anfitrión usa la aplicación de escritorio y quizá tenga que permitirla en su cortafuegos.",
+  "online.homeServer": "Servidor de salas en tu red · Pide su contraseña",
+  "online.homeServerUse": "Usar",
   "online.lanLook": "Buscar partidas LAN",
   "online.lanLookBody": "El teléfono te preguntará si el juego puede usar tu red local.",
   "online.lanSupport": "Partidas LAN: qué funciona dónde",
@@ -1268,6 +1274,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerElsewhere": "Probar otro servidor",
   "online.roomServerJoinLink":
     "Esta sala está en el servidor de otra persona. Únete solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta sala.",
+  "online.roomServerUseBody":
+    "Este servidor de salas está en tu red. Tus salas lo usarán hasta que lo cambies en Jugar en línea. Todos los jugadores de una sala deben usar el mismo servidor.",
   "online.roomServerWatchLink":
     "Esta partida en directo está en el servidor de otra persona. Mírala solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta partida.",
   "online.roomServerJoinAsk":
@@ -1443,6 +1451,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.start.resumeBlocked":
     "Empezar está bloqueado: la copia de un jugador es más reciente que la tuya o es distinta. Mira Reanudar más arriba.",
   "room.start.resumeWaiting": "Empezar espera la copia de cada jugador. Mira Reanudar más arriba.",
+  "room.start.modServer": "Esta mesa usa un mod que quien gestiona el servidor no permite: {name}.",
   "room.start.modNotAllowed": "Esta mesa usa un paquete que la sala no permite: {name}.",
   "room.start.guestWait": "Esperando a que el anfitrión empiece.",
   "room.state.connecting": "Conectando…",
@@ -1502,6 +1511,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Demasiados intentos con la contraseña de esta sala. Espera un minuto e inténtalo de nuevo.",
   "room.lock.title": "Esta sala tiene contraseña",
   "room.lock.body": "Esta sala pide una contraseña. Escríbela para entrar.",
+  "room.refusal.serverMods": "Quien gestiona el servidor no permite ese mod en las salas.",
   "room.refusal.passwordRequired": "Este servidor pide una contraseña en todas las salas.",
   "room.problem.cancelled": "La sala no se abrió.",
   "room.create.title": "Elige una contraseña para esta sala",
@@ -1556,6 +1566,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.rule.sameName.detail": "Un héroe y un aliado con el mismo nombre no pueden estar en juego a la vez.",
   "room.mods.title": "Mods permitidos",
   "room.mods.none": "No hay mods instalados en este dispositivo.",
+  "room.mods.serverNone": "Quien gestiona el servidor no permite mods en las salas.",
+  "room.mods.serverSome":
+    "Quien gestiona el servidor eligió qué mods pueden usar las salas. Los demás están desactivados aquí.",
   "room.mods.noneAllowed": "No se permite ningún mod.",
   "room.mods.have": "instalado",
   "room.mods.missing": "Falta en esta versión. Consíguelo en la Tienda de mods.",
@@ -1601,6 +1614,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "popout.closeWindow": "Cerrar ventana",
   "room.chat.empty": "Aún no hay mensajes.",
   "room.chat.off": "El chat está desactivado en esta sala.",
+  "room.chat.server": "Servidor",
   "room.chat.adminReads": "Quien gestiona el servidor puede leer este chat.",
   "room.activity.scenario": "El anfitrión está eligiendo un escenario",
   "room.activity.table": "El anfitrión está preparando la mesa",
@@ -2452,6 +2466,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.campaign.pick.working": "Abriendo la campaña en la sala…",
   "room.campaign.fail.not-host": "Solo el anfitrión puede elegir una campaña.",
   "room.campaign.fail.no-run": "No se encontró esa campaña en este dispositivo.",
+  "room.campaign.fail.server-mods":
+    "Esta campaña necesita un mod que quien gestiona el servidor no permite en las salas.",
   "room.campaign.fail.mods": "Esta campaña necesita un paquete que no está instalado en este dispositivo.",
   "room.campaign.fail.cloud-run":
     "Tu propia campaña está en otro de tus dispositivos. Continúala allí o reemplaza esta copia desde una mesa.",
@@ -4205,6 +4221,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.title": "Faltan mods en este dispositivo",
   "saveData.mods.body":
     "Tus datos guardados ya están aquí. El archivo incluye mods que este dispositivo no tiene: vuelve a instalarlos desde la Tienda de mods o sigue sin ellos. No se ha quitado nada de lo instalado aquí.",
+  "saveData.mods.syncedBody":
+    "Tus otros dispositivos sincronizados tienen mods que este no tiene. Instálalos desde la Tienda de mods o sigue sin ellos.",
+  "saveData.mods.install": "Instalar los mods que faltan",
   "saveData.mods.offline":
     "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
   "saveData.mods.state.missing": "En la Tienda de mods",

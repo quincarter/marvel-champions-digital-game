@@ -22,7 +22,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import { whenOnlineVisit, type OnlineVisit } from "../../../scenes/online.js";
 import { OnlineFlow } from "../../../scenes/online/online-flow.js";
 import { showClosedNotice } from "../../../scenes/online/online-closed-notice.js";
-import { askSyncForSeat } from "../../../scenes/online/online-seat-sync.js";
+import { askSyncForSeat } from "../../../platform/seat-sync.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
 import { buildOnlineModel } from "../../../scenes/online/online-page-model.js";
 import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
@@ -216,11 +216,18 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
         store.lanAsk = false;
         store.changed();
       }
-      const source = watchLanRooms((rooms) => {
-        if (!alive() || lanPoll !== source || JSON.stringify(rooms) === JSON.stringify(store.lan)) return;
-        store.lan = rooms;
-        store.changed();
-      });
+      const source = watchLanRooms(
+        (rooms) => {
+          if (!alive() || lanPoll !== source || JSON.stringify(rooms) === JSON.stringify(store.lan)) return;
+          store.lan = rooms;
+          store.changed();
+        },
+        (servers) => {
+          if (!alive() || lanPoll !== source) return;
+          store.homeServers = servers;
+          store.changed();
+        },
+      );
       lanPoll = source;
     };
     void lookForLan(false);
@@ -276,6 +283,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
       pings: store.pings,
       locked: store.locked,
       lan: store.lan,
+      homeServers: store.homeServers,
       lanAsk: store.lanAsk,
       filters: store.liveFilters,
       filtersOpen: store.liveFiltersOpen,

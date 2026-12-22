@@ -163,8 +163,12 @@ export class RoomModel {
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
   #lobby: LobbyState | null = null;
+  /** `#lobby` is from before a drop (`RoomState.lobbyStale`). */
+  #lobbyStale = false;
   #chat: RoomChatLine[] = [];
   #chatLive = 0;
+  /** What the server's owner welcomes everyone with (#1454): kept beside the chat, whose history is the room's. */
+  #serverWelcome: RoomChatLine | null = null;
   /** The next line's `seq`: only rises, whatever is evicted or replaced. */
   #chatSeq = 0;
   #hostActivity: RoomHostActivity | null = null;
@@ -458,6 +462,7 @@ export class RoomModel {
     // The room resends a running check to a rejoining socket; an old one must not tick on past the connection.
     this.#readyCheck = null;
     if (this.#connection === "ended") return;
+    this.#lobbyStale = this.#lobby !== null;
     this.#connection = this.#welcomed ? "reconnecting" : "connecting";
   }
 
@@ -505,6 +510,16 @@ export class RoomModel {
           const { seq = this.#chatSeq++, live } = held.get(`${line.from}|${line.at}|${line.text}`)?.shift() ?? {};
           return { ...line, mine: line.from === this.meId, seq, ...(live === undefined ? {} : { live }) };
         });
+        return true;
+      }
+      if (message.kind === "server-welcome") {
+        // Sent again at every reconnect: the same words are already there.
+        if (this.#serverWelcome?.text === message.text) return false;
+        const { text, at } = message;
+        // It counts as arriving now, so a lobby whose chat is closed or behind a tab shows there is something to read.
+        this.#chatLive += 1;
+        const seq = this.#chatSeq++;
+        this.#serverWelcome = { from: "", text, at, server: true, mine: false, seq, live: this.#chatLive };
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;
@@ -742,6 +757,7 @@ export class RoomModel {
         return true;
       }
       case "lobby":
+        this.#lobbyStale = false;
         this.#lobby = {
           code: message.code,
           rev: message.rev,
@@ -753,6 +769,7 @@ export class RoomModel {
           ...(message.name ? { name: message.name } : {}),
           ...(message.locked ? { locked: true as const } : {}),
           ...(message.passwordRequired ? { passwordRequired: true as const } : {}),
+          ...(message.modsAllowed ? { modsAllowed: message.modsAllowed } : {}),
         };
         this.#code = message.code;
         // The room drops the copy with the campaign, so a lobby without one holds no copy.
@@ -794,6 +811,14 @@ export class RoomModel {
       default:
         return false;
     }
+  }
+
+  /** The chat with the server's welcome where it came in: after the history, before what was said since. */
+  #chatShown(): RoomChatLine[] {
+    const welcome = this.#serverWelcome;
+    if (!welcome) return this.#chat;
+    const after = this.#chat.findIndex((line) => line.at > welcome.at);
+    return after < 0 ? [...this.#chat, welcome] : [...this.#chat.slice(0, after), welcome, ...this.#chat.slice(after)];
   }
 
   #deckProblemOf(seat: string, mine: boolean): RoomDeckProblem | null {
@@ -865,6 +890,7 @@ export class RoomModel {
       ...NO_ROOM,
       role: this.#role,
       connection: this.#connection,
+      ...(this.#lobbyStale ? { lobbyStale: true as const } : {}),
       locked: this.#locked,
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
       ...(this.#busy ? { roomBusy: true as const } : {}),
@@ -886,7 +912,7 @@ export class RoomModel {
       tableId: this.#view,
       gid: this.#table?.gid ?? null,
       mySeats,
-      chat: this.#chat,
+      chat: this.#chatShown(),
       chatLive: this.#chatLive,
       hostActivity: this.#hostActivity,
       villainCursor: this.#villainCursor,
@@ -916,6 +942,7 @@ export class RoomModel {
       succession: this.#succession,
       adminReadsChat: this.#adminReadsChat,
       liveListOff: this.#liveListOff,
+      modsAllowed: lobby?.modsAllowed ?? null,
       listPass: this.#listPass,
       roomPasswords: this.#roomPasswords,
       hostSlots: Object.fromEntries(this.#hostSlots),
