@@ -67,6 +67,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Tries for one pack, those that brought something in included.
     static let mostTries = 20
     static let offline = "no connection"
+    /// A download begun in an earlier try had the wrong checksum: it was dropped, and the next try starts over.
+    static let damaged = "damaged partial download"
     static let timedOut = "the connection timed out"
     /// How long after the app comes up the page has to ask for what an earlier launch left transferring.
     static let leftoverTime: TimeInterval = 60
@@ -865,7 +867,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         attempt = 0
                     }
                     // Less than before when a damaged download was dropped: what comes in from here on counts again, once.
-                    if got < best {
+                    if message.hasPrefix(MediaPacksPlugin.damaged) {
                         dropped += 1
                     }
                     best = got
@@ -959,7 +961,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             dropPartial(partialDir, sha)
             let mismatch = "\(MediaPacksPlugin.checksumMismatch) (\(got))"
             // Only a mismatch over one whole fresh download is final; over a resumed partial, the next try starts over.
-            throw MediaError(fromPartial ? "damaged partial download, starting over (\(mismatch))" : mismatch)
+            throw MediaError(fromPartial ? "\(MediaPacksPlugin.damaged), starting over (\(mismatch))" : mismatch)
         }
 
         emit(pack, "unpack", have, nil)
@@ -1124,6 +1126,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let began = Date()
         var said = Date.distantPast
         var offlineSince: Date?
+        // Back from having no connection, the transfers get their full time to go on.
+        var onlineSince = began
         for (index, chunk) in chunks.enumerated() {
             var landed = false
             while !landed {
@@ -1154,14 +1158,20 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 if let stop = stop { throw MediaError(stop) }
                 // A background session waits for a connection for days without a word: the page hears of it here, after
                 // long enough that a short loss of signal goes unnoticed.
-                offlineSince = isOffline() ? (offlineSince ?? now) : nil
+                if isOffline() {
+                    offlineSince = offlineSince ?? now
+                } else if offlineSince != nil {
+                    offlineSince = nil
+                    onlineSince = now
+                }
                 if let front = front {
                     let news = max(transfers.lastNews(), began, front)
                     let gaveUp = hasGivenUp()
+                    let online = gaveUp ? MediaPacksPlugin.secondStall : MediaPacksPlugin.stall
                     if let since = offlineSince {
                         let limit = gaveUp ? MediaPacksPlugin.shortStall : MediaPacksPlugin.stall
                         if now.timeIntervalSince(max(news, since)) > limit { throw MediaError(MediaPacksPlugin.offline) }
-                    } else if now.timeIntervalSince(news) > (gaveUp ? MediaPacksPlugin.secondStall : MediaPacksPlugin.stall) {
+                    } else if now.timeIntervalSince(max(news, onlineSince)) > online {
                         // Connected, yet nothing comes: these may be dead connections. Asked for anew at once, not at the
                         // next try, as the app may leave the front before that.
                         transfers.cancel(pack: sha)
