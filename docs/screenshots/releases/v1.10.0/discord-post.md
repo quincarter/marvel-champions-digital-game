@@ -18,7 +18,7 @@ Signing in to a sync account on a device that already has saves now asks first: 
 
 ## Your server, your rules
 
-Your own room server runs without Docker now, on Windows, macOS or Linux. It shows up by itself on your home network, and you choose its welcome message and which mods rooms can use.
+Your own room server runs without Docker now, on Windows, macOS or Linux. It shows up by itself on your home network, and you choose its welcome message, which mods rooms can use, and when to back the rooms up.
 
 ## Back on the couch
 
@@ -59,7 +59,7 @@ Al iniciar sesión en una cuenta con partidas ya guardadas en el dispositivo, el
 
 ## Tu servidor, tus reglas
 
-Tu propio servidor de salas ya funciona sin Docker, en Windows, macOS o Linux. Aparece solo en tu red doméstica, y tú eliges su mensaje de bienvenida y qué mods pueden usar las salas.
+Tu propio servidor de salas ya funciona sin Docker, en Windows, macOS o Linux. Aparece solo en tu red doméstica, y tú eliges su mensaje de bienvenida, qué mods pueden usar las salas y cuándo hacer copias.
 
 ## De vuelta al sofá
 
