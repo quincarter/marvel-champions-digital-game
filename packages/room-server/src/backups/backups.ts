@@ -221,14 +221,13 @@ export class Backups {
   create(): Promise<AdminBackup> {
     return this.#alone(async () => {
       this.#ensureDir();
-      const snapshot = this.#options.storage.snapshot();
+      const snapshot = await this.#options.storage.snapshot();
       const part = this.#part();
       try {
-        this.#leftOut = snapshot.damaged;
         if (snapshot.damaged.length > 0) {
           this.#log(`Left out of the backup, as their data is damaged: ${snapshot.damaged.join(", ")}`);
         }
-        if (snapshot.rooms === 0) throw new BackupRefused("no-rooms");
+        if (snapshot.rooms === 0) throw new BackupRefused(snapshot.damaged.length > 0 ? "all-damaged" : "no-rooms");
         const at = this.#now();
         const about = { server: this.#options.serverId, at, version: SERVER_VERSION };
         // More than are kept now, after the number was lowered: they may be what fills the disk.
@@ -238,6 +237,7 @@ export class Backups {
         const id = idOf(at);
         renameSync(part, this.#fileOf(id));
         this.#failed = null;
+        this.#leftOut = snapshot.damaged;
         this.#prune(this.#kept.keep - 1, id);
         return { id, at, size: statSync(this.#fileOf(id)).size };
       } finally {
@@ -267,8 +267,8 @@ export class Backups {
       if (this.#stop.signal.aborted) return false;
       if (error instanceof BackupRefused && error.reason === "no-rooms") this.#done = due;
       else {
-        const full = error instanceof BackupRefused && error.reason === "no-space";
-        this.#failed = { at: now, reason: full ? "no-space" : "failed" };
+        const said = error instanceof BackupRefused ? error.reason : null;
+        this.#failed = { at: now, reason: said === "no-space" || said === "all-damaged" ? said : "failed" };
         this.#log(`The daily backup failed: ${String(error)}`);
       }
       return false;

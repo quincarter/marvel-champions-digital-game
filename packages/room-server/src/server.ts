@@ -297,7 +297,7 @@ export interface RoomStorage {
   /** The bytes each open room takes up, by its id. */
   sizes(): ReadonlyMap<string, number>;
   /** Every open room as it is now. Not for a server that keeps its rooms in memory. */
-  snapshot(): RoomSnapshot;
+  snapshot(): Promise<RoomSnapshot>;
   /** Every room there is, by its id. */
   ids(): readonly string[];
   /**
@@ -1080,7 +1080,7 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
 
   const storage: RoomStorage = {
     sizes: () => roomSizes(store),
-    snapshot: () => {
+    snapshot: async () => {
       if (options.database === ":memory:") throw new Error("rooms kept in memory have no backups");
       return openSnapshot(options.database);
     },

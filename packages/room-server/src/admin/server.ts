@@ -121,6 +121,7 @@ const SIZES_FRESH_MS = 10_000;
 /** The answer to each thing a backup or a restore can be refused for. */
 const BACKUP_REFUSED: Record<BackupProblem, number> = {
   "no-rooms": 409,
+  "all-damaged": 409,
   "no-space": 507,
   failed: 500,
   busy: 409,

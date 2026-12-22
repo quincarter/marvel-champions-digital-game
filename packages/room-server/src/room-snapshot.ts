@@ -4,6 +4,7 @@
  * which hold players' network addresses, are left out.
  */
 import { DatabaseSync } from "node:sqlite";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { deserialize, serialize } from "node:v8";
 import { ROOM_CODE_MARGIN_MS, ROOM_ID_PATTERN, ROOM_IDLE_MS } from "@mc/sync-worker/room-protocol";
 import type { SqliteStore } from "./sqlite-store.js";
@@ -17,6 +18,7 @@ const LIST = "ROOM_DIRECTORY";
 interface Meta {
   readonly code?: string;
   readonly ended?: boolean;
+  readonly endedAt?: number;
   readonly roomEndedAt?: number;
   readonly lastHostAt?: number;
 }
@@ -68,37 +70,43 @@ export interface RoomSnapshot {
   close(): void;
 }
 
+/** How much of the rooms is looked through before players get a turn. */
+const CHECK_BYTES = 1024 * 1024;
+
 /** The rooms in `file` as they are now, through a connection of its own, so players' rooms are never kept waiting. */
-export function openSnapshot(file: string): RoomSnapshot {
+export async function openSnapshot(file: string): Promise<RoomSnapshot> {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     // From its first read on, a transaction sees the file as it was then.
     db.exec("BEGIN");
-    const metas = db.prepare("SELECT name, value FROM kv WHERE ns = ? AND key = 'meta'").all(ROOMS) as {
-      name: string;
-      value: Uint8Array;
-    }[];
-    // A room whose game is over closes within minutes: there is nothing in it to come back to.
+    const names = db.prepare("SELECT name FROM kv WHERE ns = ? AND key = 'meta'").all(ROOMS) as { name: string }[];
+    // Those whose game is over too: the next scenario of a campaign, or a rematch, is played in the same room.
+    const open: string[] = [];
     const damaged: string[] = [];
     const rowsOf = db.prepare("SELECT key, value FROM kv WHERE ns = ? AND name = ?");
-    const open = metas.filter(({ name, value }) => {
+    let looked = 0;
+    for (const { name } of names) {
       try {
-        const meta = deserialize(value) as Meta;
-        if (meta.ended || meta.roomEndedAt !== undefined) return false;
         // Any row of it: a room that can't be opened never closes, and would fill the daily backups all by itself.
-        for (const row of rowsOf.iterate(ROOMS, name)) deserialize(row.value as Uint8Array);
-        return true;
+        for (const row of rowsOf.iterate(ROOMS, name)) {
+          const value = row.value as Uint8Array;
+          deserialize(value);
+          looked += value.length;
+          if (looked < CHECK_BYTES) continue;
+          looked = 0;
+          await nextTurn();
+        }
+        open.push(name);
       } catch {
         // One room that can't be read must not keep the others from being backed up.
         damaged.push(name);
-        return false;
       }
-    });
+    }
     return {
       rooms: open.length,
       damaged,
       *rows() {
-        for (const { name } of open) {
+        for (const name of open) {
           for (const row of rowsOf.iterate(ROOMS, name)) {
             const value = kept(row.key as string, row.value as Uint8Array);
             if (value) yield { room: name, key: row.key as string, value };
@@ -172,7 +180,14 @@ export function replaceRooms(store: SqliteStore, staged: string, now: number): v
       }[];
       for (const { name, value } of metas) {
         if (!ROOM_ID_PATTERN.test(name)) throw new Error("a staged room has no proper id");
-        const meta: Meta = { ...(deserialize(value) as Meta), lastHostAt: now };
+        const was = deserialize(value) as Meta;
+        const meta: Meta = {
+          ...was,
+          lastHostAt: now,
+          // The time a room stays open after its game starts anew too, for whoever was between two games.
+          ...(was.endedAt === undefined ? {} : { endedAt: now }),
+          ...(was.roomEndedAt === undefined ? {} : { roomEndedAt: now }),
+        };
         put.run(ROOMS, name, "meta", serialize(meta));
         alarm.run(ROOMS, name, now);
         if (meta.code === undefined) continue;

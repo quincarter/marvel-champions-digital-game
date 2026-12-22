@@ -260,8 +260,8 @@ export interface AdminBackup {
   readonly size: number;
 }
 
-/** Why no backup was made. `no-rooms`: none is open. `no-space`: the server's disk is full. */
-export type AdminBackupProblem = "no-rooms" | "no-space" | "failed";
+/** Why no backup was made. `no-rooms`: none is open. `all-damaged`: none of those open can be read. `no-space`: the server's disk is full. */
+export type AdminBackupProblem = "no-rooms" | "all-damaged" | "no-space" | "failed";
 
 export interface AdminBackups {
   /** One is made every day, when a room is open. */

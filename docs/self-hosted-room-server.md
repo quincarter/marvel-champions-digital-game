@@ -449,7 +449,8 @@ and backs them up while people play.
 
 A backup holds the rooms with their games and chat. A room's own password is in it as a hash only, so a locked room is
 still locked afterwards. It does not hold the panel's admins, the server's password, its settings, or who is blocked.
-Rooms whose game is over, and rooms whose data is damaged, are left out; the page names the damaged ones. Chat stays in a backup after its room has closed, so treat the files as private.
+Rooms whose data is damaged are left out, and the page names them. No network address is in it, so after a restore
+someone a host kept out is known only by their device and seat, and could come back from a new device on the same network. Chat stays in a backup after its room has closed, so treat the files as private.
 
 Each backup is signed with a key in `backups.json`, and a server restores only its own: one that was changed, or that
 comes from another server, is refused. To move to another machine, copy the whole data folder, as below. If a

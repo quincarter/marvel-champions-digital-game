@@ -164,7 +164,7 @@ describe("a backup", () => {
     const put = db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, 'blocked', ?)");
     put.run(room.roomId, serialize([{ ip: "aa", device: "bb" }, { ip: "cc" }]));
     db.close();
-    const snapshot = server.storage.snapshot();
+    const snapshot = await server.storage.snapshot();
     const row = [...snapshot.rows()].find(({ key }) => key === "blocked")!;
     expect(deserialize(row.value)).toEqual([{ device: "bb" }]);
     snapshot.close();
@@ -178,9 +178,48 @@ describe("a backup", () => {
     const meta = { ...(deserialize(value) as object), password: { salt: "aa", hash: "bb", iterations: 1 } };
     db.prepare(`UPDATE kv SET value = ? WHERE ${at}`).run(serialize({ ...meta, ticketKey: "secret" }), room.roomId);
     db.close();
-    const snapshot = server.storage.snapshot();
+    const snapshot = await server.storage.snapshot();
     const row = [...snapshot.rows()].find(({ key }) => key === "meta")!;
     expect(deserialize(row.value)).toEqual(meta);
+    snapshot.close();
+  });
+
+  it.each([{ ended: true, endedAt: NOON }, { roomEndedAt: NOON }])(
+    "has a room between two games, which a restore gives its time again (%o)",
+    async (over) => {
+      const room = await createRoom();
+      const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+      const at = "ns = 'GAME_ROOM' AND name = ? AND key = 'meta'";
+      const metaOf = () => {
+        const { value } = db.prepare(`SELECT value FROM kv WHERE ${at}`).get(room.roomId) as { value: Uint8Array };
+        return deserialize(value) as Record<string, unknown>;
+      };
+      db.prepare(`UPDATE kv SET value = ? WHERE ${at}`).run(serialize({ ...metaOf(), ...over }), room.roomId);
+      const good = bytesOf((await backups.create()).id);
+      clock += DAY;
+      backups.restore((await upload(good)).id, [room.roomId]);
+      expect(metaOf()).toMatchObject(Object.fromEntries(Object.keys(over).map((k) => [k, k === "ended" || clock])));
+      db.close();
+      expect(await opens(room)).toBe(200);
+    },
+  );
+
+  it("lets players have their turn while large rooms are looked through", async () => {
+    const room = await createRoom();
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    const put = db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, ?, ?)");
+    for (let n = 0; n < 8; n += 1) put.run(room.roomId, `t1:c:${n}`, serialize("x".repeat(1024 * 1024)));
+    db.close();
+    let turns = 0;
+    let next: ReturnType<typeof setImmediate>;
+    const turn = (): void => {
+      turns += 1;
+      next = setImmediate(turn);
+    };
+    turn();
+    const snapshot = await server.storage.snapshot();
+    clearImmediate(next!);
+    expect(turns).toBeGreaterThanOrEqual(7);
     snapshot.close();
   });
 
@@ -191,7 +230,7 @@ describe("a backup", () => {
 
   it("is one moment of a room that goes on being written to", async () => {
     const room = await createRoom();
-    const snapshot = server.storage.snapshot();
+    const snapshot = await server.storage.snapshot();
     const before = [...snapshot.rows()].length;
     const host = await enter(room);
     host.chat("after");
@@ -223,11 +262,16 @@ describe("a backup", () => {
       Buffer.from("x"),
     );
     db.close();
-    expect(await refusal(() => backups.create())).toBe("no-rooms");
+    expect(await refusal(() => backups.create())).toBe("all-damaged");
+    expect(backups.view().leftOut).toBeUndefined();
+    backups.change({ daily: true });
+    clock += DAY;
+    expect(await backups.daily()).toBe(false);
+    expect(backups.view().failed).toEqual({ at: clock, reason: "all-damaged" });
     const good = await createRoom();
     await backups.create();
     expect(backups.view().leftOut).toEqual([room.roomId]);
-    const snapshot = server.storage.snapshot();
+    const snapshot = await server.storage.snapshot();
     expect(snapshot.damaged).toEqual([room.roomId]);
     expect(new Set([...snapshot.rows()].map((row) => row.room))).toEqual(new Set([good.roomId]));
     snapshot.close();
@@ -423,7 +467,7 @@ describe("a restore that can't be done", () => {
     const host = await enter(room);
     const file = join(dir, "broken");
     const staged = new StagedRooms(file);
-    const snapshot = server.storage.snapshot();
+    const snapshot = await server.storage.snapshot();
     // The room itself is fine; the one after it can't be read.
     staged.add([...snapshot.rows(), { room: "zzzzzzzzzzzz", key: "meta", value: Buffer.from("nonsense") }]);
     staged.close();
