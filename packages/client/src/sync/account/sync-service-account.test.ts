@@ -156,13 +156,19 @@ function make(
     revoked?: boolean;
     signOutAccount?: (token: string) => Promise<void>;
     checkAccountSession?: () => Promise<void>;
+    /** The cloud, saves and sync state of an earlier `make`: the app opened again. */
+    server?: FakeServer;
+    local?: FakeLocal;
+    state?: FakeState;
+    /** Credentials that really seal records, where a test syncs some. */
+    keys?: SyncCredentials;
   } = {},
 ) {
   const storage = new MapStorage();
   if (options.code) saveSyncCode(storage, CODE);
   // A stored account session sits beside an account link, as the account service leaves it.
   if (options.account) storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson());
-  const server = new FakeServer();
+  const server = options.server ?? new FakeServer();
   const gone = async () => ({ ok: false as const, failure: { kind: "not-found" as const } });
   const info = { cursor: 0, bytes: 0, maxBytes: 1, records: 0, createdAt: 1, epoch: 1 };
   const service = new SyncService({
@@ -175,11 +181,13 @@ function make(
     ...(options.signOutAccount ? { signOutAccount: options.signOutAccount } : {}),
     ...(options.checkAccountSession ? { checkAccountSession: options.checkAccountSession } : {}),
     storage,
-    local: new FakeLocal(),
-    state: new FakeState(),
+    local: options.local ?? new FakeLocal(),
+    state: options.state ?? new FakeState(),
     engineApi: options.revoked ? { ...server.api, createSpace: gone, changes: gone, batch: gone } : server.api,
     onSaveDataChanged: () => () => {},
-    ...(options.account ? { accountCredentials: async () => creds() } : {}),
+    ...(options.account
+      ? { accountCredentials: async () => (loadAccountSession(storage) ? (options.keys ?? creds()) : null) }
+      : {}),
   });
   return { service, storage, server };
 }
@@ -192,6 +200,59 @@ describe("SyncService account link", () => {
     expect(service.isOn()).toBe(true);
     expect(service.hasRecoveryLink()).toBe(false);
     expect(service.recoveryCode()).toBeNull();
+  });
+
+  test("a sign-in's first sync runs at once, though its stored session was taken up before the link", async () => {
+    const { service, storage } = make({ account: true });
+    storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    await service.start();
+    expect(service.status.get().state).toBe("off");
+    // The account service stores the session, then links it: the link change finds it stored and engages it itself.
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN));
+    expect(await service.linkAccount(creds(), null)).toBe("linked");
+    await vi.waitFor(() => expect(service.status.get().state).toBe("synced"));
+  });
+
+  /** Signed in and synced with one deck, then the app closed mid sign-out: the session is gone, the state is not. */
+  async function halfSignedOut() {
+    const keys = await accountCredentials(JSON.parse(sessionJson()));
+    const local = new FakeLocal();
+    const state = new FakeState();
+    local.values.set("db:mc-decks:decks:mine", { id: "mine", updatedAt: 1 });
+    const first = make({ account: true, local, state, keys });
+    await first.service.start();
+    await vi.waitFor(() => expect(first.service.status.get().state).toBe("synced"));
+    expect(first.server.records.size).toBeGreaterThan(0);
+    expect(state.map.size).toBeGreaterThan(0);
+    first.storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    return { local, state, server: first.server, keys };
+  }
+  const live = (server: FakeServer) => [...server.records.values()].filter((record) => !record.deleted).length;
+
+  test("signing in again after a sign-out the app never finished deletes nothing from the account", async () => {
+    const { local, state, server, keys } = await halfSignedOut();
+    const before = live(server);
+    // The state survives the next start too, whose own clear fails.
+    const again = make({ account: true, local, state, server, keys });
+    again.storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    const clear = vi.spyOn(state, "clear").mockRejectedValueOnce(new Error("blocked"));
+    await again.service.start();
+    clear.mockRestore();
+    expect(state.map.size).toBeGreaterThan(0);
+    local.values.delete("db:mc-decks:decks:mine");
+    again.storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN));
+    expect(await again.service.linkAccount(keys, null)).toBe("linked");
+    await vi.waitFor(() => expect(again.service.status.get().state).toBe("synced"));
+    expect(live(server)).toBe(before);
+    expect(local.values.has("db:mc-decks:decks:mine")).toBe(true);
+  });
+
+  test("a start with no link clears the sync state an unfinished sign-out left", async () => {
+    const { local, state, server, keys } = await halfSignedOut();
+    const { service, storage } = make({ account: true, local, state, server, keys });
+    storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    await service.start();
+    expect(state.map.size).toBe(0);
   });
 
   test("linking an account replaces a recovery-code link; unlinking turns sync off", async () => {
@@ -637,15 +698,17 @@ describe("SyncService account link", () => {
       expect(t.servers[WIRE_CODE]!.liveCount()).toBe(2);
     });
 
-    test("B joins another code while A's player is answering: the account is not linked over it", async () => {
+    test("B joins another code as A's sign-in links: the account is not linked over it", async () => {
       const t = await twoTabs("code");
-      let cancelDuringLink = false;
-      // A's account service over A's sync, cancelling (when asked) while the link is out.
+      // A's account service over A's sync: B joins, and A's player cancels, while the link is out.
       const sync: AccountSyncLink = {
         hasRecoveryLink: () => t.a.hasRecoveryLink(),
         recoveryCode: () => t.a.recoveryCode(),
-        linkAccount: (c, expected) => {
-          if (cancelDuringLink) account.cancelSignIn();
+        accountJoinPreview: (c) => t.a.accountJoinPreview(c),
+        replaceWithAccount: (...args) => t.a.replaceWithAccount(...args),
+        linkAccount: async (c, expected) => {
+          expect((await t.b.join(WIRE_CODE)).ok).toBe(true);
+          account.cancelSignIn();
           return t.a.linkAccount(c, expected);
         },
         unlinkAccount: (token, restore) => t.a.unlinkAccount(token, restore),
@@ -653,8 +716,6 @@ describe("SyncService account link", () => {
       const { account, revoked } = accountOver(t.storage, sync);
       await signIn(account, false);
       expect(account.status().kind).toBe("recovery-link");
-      expect((await t.b.join(WIRE_CODE)).ok).toBe(true);
-      cancelDuringLink = true;
       await account.resolveRecoveryLink(true);
       expect(loadSyncCode(t.storage)).toBe(WIRE_CODE);
       expect(loadAccountSession(t.storage)).toBeNull();

@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const returned = vi.hoisted(() => vi.fn());
+const backup = vi.hoisted(() => ({ exportSaveData: vi.fn(), deliverSaveFile: vi.fn() }));
+vi.mock("../../save-data/save-data.js", () => ({ exportSaveData: backup.exportSaveData }));
+vi.mock("../../save-data/file-transfer.js", () => ({ deliverSaveFile: backup.deliverSaveFile }));
 vi.mock("../../platform/app-links.js", () => ({ returnToApp: returned }));
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
@@ -36,6 +39,7 @@ function fake(initial: AccountStatus, inApp = false) {
     emailStart: log("emailStart"),
     emailVerify: log("emailVerify"),
     resolveRecoveryLink: log("resolveRecoveryLink"),
+    resolveExistingSaves: log("resolveExistingSaves"),
     cancelSignIn: () => void calls.push("cancelSignIn"),
     inApp: () => inApp,
     signInInBrowser: log("signInInBrowser"),
@@ -458,5 +462,108 @@ describe("AccountFlow", () => {
     expect(t.leave).not.toHaveBeenCalled();
     t.flow.cancel();
     expect(t.leave).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AccountFlow: this device already has saves", () => {
+  const preview = {
+    device: {
+      games: 1,
+      finishedGames: 0,
+      gamesInProgress: 1,
+      campaigns: 0,
+      decks: 2,
+      keptProgress: 0,
+      other: 0,
+    },
+    spaceBytes: 2048,
+  };
+  const asked: AccountStatus = { kind: "existing-saves", preview };
+
+  it("draws both sides, the choices, and no profile links", () => {
+    const t = setup(asked);
+    const model = t.flow.build(size, glyphs);
+    expect(model.signIn).toBeNull();
+    expect(model.profile).toBeNull();
+    expect(model.existing).toMatchObject({
+      heading: "This device already has saves",
+      busy: false,
+      device: "This device: 1 game (1 in progress), 2 decks.",
+      account: "The account already holds saves (about 2 KB).",
+      status: null,
+    });
+    expect(model.existing!.replace.detail).not.toMatch(/removed games/);
+    t.status.set({ kind: "existing-saves", preview: { ...preview, device: { ...preview.device, keptProgress: 3 } } });
+    expect(t.flow.build(size, glyphs).existing!.replace.detail).toMatch(/kept from removed games/);
+  });
+
+  it.each(["replace", "merge", "cancel"] as const)("answers %s once", async (choice) => {
+    const t = setup(asked);
+    let done = () => {};
+    t.controller.resolveExistingSaves = (answer) => {
+      t.calls.push(`resolveExistingSaves:${answer}`);
+      return new Promise<void>((resolve) => (done = resolve));
+    };
+    t.flow.heard({ type: "existing-saves", choice });
+    expect(t.flow.build(size, glyphs).existing?.busy).toBe(true);
+    // No second answer, no backup and no cancel while the first is out.
+    t.flow.heard({ type: "existing-saves", choice: "merge" });
+    t.flow.heard({ type: "existing-backup" });
+    t.flow.cancel();
+    t.flow.back();
+    expect(t.calls).toEqual([`resolveExistingSaves:${choice}`]);
+    expect(t.leave).not.toHaveBeenCalled();
+    done();
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+  });
+
+  it.each(["cancel", "back"] as const)("%s answers Cancel and stays on the page", (way) => {
+    const t = setup(asked);
+    t.flow[way]();
+    expect(t.calls).toEqual(["resolveExistingSaves:cancel"]);
+    expect(t.leave).not.toHaveBeenCalled();
+  });
+
+  it("saves one backup at a time, keeps the question up, and says how it went", async () => {
+    const t = setup(asked);
+    let done = () => {};
+    backup.exportSaveData.mockReset().mockResolvedValue({ packs: [] });
+    backup.deliverSaveFile.mockReset().mockReturnValue(new Promise<void>((resolve) => (done = resolve)));
+    t.flow.heard({ type: "existing-backup" });
+    t.flow.heard({ type: "existing-backup" });
+    t.flow.heard({ type: "existing-saves", choice: "replace" });
+    t.flow.cancel();
+    expect(t.flow.build(size, glyphs).existing).toMatchObject({ busy: true, status: { tone: "info" } });
+    await vi.waitFor(() => expect(backup.deliverSaveFile).toHaveBeenCalled());
+    done();
+    await vi.waitFor(() => expect(t.store.st.backingUp).toBe(false));
+    expect(backup.exportSaveData).toHaveBeenCalledTimes(1);
+    expect(t.calls).toEqual([]);
+    expect(t.flow.build(size, glyphs).existing).toMatchObject({
+      busy: false,
+      status: { tone: "ok", text: "Exported." },
+    });
+    // Leaving the question drops what the backup said.
+    t.status.set({ kind: "signed-out" });
+    t.flow.build(size, glyphs);
+    expect(t.store.st.backupStatus).toBeNull();
+  });
+
+  it("says when the backup failed", async () => {
+    const t = setup(asked);
+    backup.exportSaveData.mockReset().mockRejectedValue(new Error("no room"));
+    t.flow.heard({ type: "existing-backup" });
+    await vi.waitFor(() => expect(t.store.st.backingUp).toBe(false));
+    expect(t.flow.build(size, glyphs).existing?.status).toEqual({
+      tone: "error",
+      text: "Problem: Couldn't export: no room",
+    });
+  });
+
+  it.each(["existing-not-replaced", "existing-needs-update"] as const)("words %s", (code) => {
+    const t = setup({ kind: "error", message: "raw", code });
+    const notice = t.flow.build(size, glyphs).notice!;
+    expect(notice.text).toMatch(/account's saves/);
+    expect(notice.detail).toBeUndefined();
   });
 });
