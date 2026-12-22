@@ -856,6 +856,9 @@ describe("createLobbyReconciler", () => {
     r.reconciler.reconcile();
     expect(r.setLobby).toHaveBeenCalledTimes(2);
     expect(r.setLobby.mock.calls[1]![0].settings).not.toHaveProperty("mods");
+    r.setRoom({ modsAllowed: ["unrelated"] });
+    r.reconciler.reconcile();
+    expect(r.setLobby, "the same change is not sent twice").toHaveBeenCalledTimes(2);
   });
 
   test("sends once per lobby revision, again when the room moves or the socket comes back", () => {

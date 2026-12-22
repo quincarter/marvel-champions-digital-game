@@ -411,8 +411,8 @@ export function createLobbyReconciler(deps: {
         attempted = null;
         return;
       }
-      // The mods rule can change without a new revision, and with it what is worth sending.
-      const key = `${room.roomId}:${room.rev}:${room.modsAllowed?.join() ?? "any"}`;
+      // The mods rule can change without a new revision, and with it which mods are sent.
+      const key = `${room.roomId}:${room.rev}:${JSON.stringify(change.settings?.mods)}`;
       if (attempted === key) return;
       attempted = key;
       deps.setLobby({ ...change, ifRev: room.rev, keep: false });
