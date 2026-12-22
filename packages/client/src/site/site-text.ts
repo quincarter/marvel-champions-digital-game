@@ -25,6 +25,9 @@ const sharedEn = {
     "There's no iPhone or iPad app yet. The game plays in Safari, and you can add it to your Home Screen from the Share menu.",
   "dl.otherNote": "We couldn't tell your device. Pick an installer below, or play in your browser.",
   "dl.cardLanguage": "Cards in {language}",
+  "dl.everyLanguage": "English and Spanish",
+  "dl.firstLaunch":
+    "One download for English and Spanish. The first time the game starts, you pick a language and it downloads the card pictures, music and art (about 1.4 GB, once). After that it plays fully offline, and updates are small.",
   "dl.steamNote": "Adds the game to your Steam library and keeps it updated.",
   "dl.steam": "Steam script",
   "dl.steamTitle": "Play it from Steam",
@@ -103,6 +106,9 @@ const sharedEs: Catalog<SharedKey> = {
     "Todavía no hay app para iPhone ni iPad. El juego funciona en Safari, y puedes añadirlo a tu pantalla de inicio desde el menú Compartir.",
   "dl.otherNote": "No pudimos detectar tu dispositivo. Elige un instalador abajo o juega en el navegador.",
   "dl.cardLanguage": "Cartas en {language}",
+  "dl.everyLanguage": "Inglés y español",
+  "dl.firstLaunch":
+    "Una sola descarga para inglés y español. La primera vez que abres el juego eliges el idioma y descarga las imágenes de las cartas, la música y las ilustraciones (unos 1,4 GB, una sola vez). Después se juega sin conexión y las actualizaciones son pequeñas.",
   "dl.steamNote": "Añade el juego a tu biblioteca de Steam y lo mantiene actualizado.",
   "dl.steam": "Script de Steam",
   "dl.steamTitle": "Juega desde Steam",

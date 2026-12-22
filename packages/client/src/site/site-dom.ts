@@ -138,7 +138,7 @@ function fileLink(download: Download, t: Translate): HTMLAnchorElement {
           ? t("dl.steamNote" satisfies SharedKey)
           : name
             ? t("dl.cardLanguage" satisfies SharedKey, { language: name })
-            : download.fileName,
+            : t("dl.everyLanguage" satisfies SharedKey),
     ),
   );
 }
@@ -261,6 +261,10 @@ export function renderDownloads(container: HTMLElement, state: DownloadPanelStat
       t("dl.version", { version: versionOf(release), date: formatDate(release.published_at, language) }),
     ),
   );
+  // One installer for every language, which downloads its media on first launch (#1486); not for a release up to
+  // v1.9.0, whose installers each carried one language with everything inside.
+  if (primary && primary.language === null)
+    notes.push(element("p", { class: "dl-note" }, t("dl.firstLaunch" satisfies SharedKey)));
 
   const groups = element("div", { class: "dl-groups" });
   const order = [...DEVICE_ORDER].sort((a, b) => Number(b === device) - Number(a === device));
