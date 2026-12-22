@@ -22,6 +22,7 @@ function storeOf(over: {
     available: true,
     packs: PACKS,
     installedNames: value(new Set(over.installed ?? ["card-art-core"])),
+    presentNames: value(new Set(over.installed ?? ["card-art-core"])),
     running: value(over.running ?? false),
     removing: value(false),
     plan: value(over.running ? [PACKS[1]] : []),

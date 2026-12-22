@@ -369,6 +369,25 @@ describe("media download store", () => {
     expect(installs.at(-1)).toEqual(["music-gameplay"]);
   });
 
+  it("keeps the cards that waited for Wi-Fi when the music run started meanwhile is cancelled", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, options, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), metered: true });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.start("en", new Set(["music"]), { wifiOnly: false });
+    await store.cancel();
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "cancelled" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: true });
+  });
+
   it("carries the waiting cards into a Wi-Fi only start", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();

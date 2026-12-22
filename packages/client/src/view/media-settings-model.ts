@@ -13,10 +13,10 @@ export interface MediaSettingsPart {
   readonly language?: CardLanguage;
   /** Every pack of the part. */
   readonly packs: readonly string[];
-  /** The packs of it that are installed now. */
+  /** The packs of it that are on disk now, at any version (the game still uses an older one's files): Remove takes these. */
   readonly installedPacks: readonly string[];
   readonly bytes: number;
-  /** Bytes of the packs not installed yet. */
+  /** Bytes of the packs not installed at the current version yet. */
   readonly missingBytes: number;
   readonly state: "installed" | "partial" | "missing";
   /** A download in progress has this part in its plan. */
@@ -27,13 +27,16 @@ export interface MediaSettingsPart {
 
 /**
  * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the music.
- * `downloading` holds the pack names of the download under way (empty when none).
+ * `downloading` holds the pack names of the download under way (empty when none). `installed` is the packs at the current
+ * version (what needs no download); `present` is the packs on disk at any version (what can be removed), `installed` when
+ * not given.
  */
 export function mediaSettingsParts(
   packs: readonly MediaPackRequest[],
   lang: CardLanguage,
   installed: ReadonlySet<string>,
   downloading: ReadonlySet<string> = new Set(),
+  present: ReadonlySet<string> = installed,
 ): MediaSettingsPart[] {
   const sizes = partSizes(packs, lang);
   // An English fill-in the installed English set already carries is not part of anything to show or download.
@@ -42,7 +45,8 @@ export function mediaSettingsParts(
   for (const part of ["cards", "keepEnglish", "music"] as const) {
     const group = sizes[part].packs.filter((p) => !covered.has(p.name));
     if (group.length === 0) continue;
-    const installedPacks = group.filter((p) => installed.has(p.name)).map((p) => p.name);
+    const installedPacks = group.filter((p) => present.has(p.name)).map((p) => p.name);
+    const current = group.filter((p) => installed.has(p.name)).length;
     const missingBytes = group.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);
     out.push({
       part,
@@ -50,7 +54,8 @@ export function mediaSettingsParts(
       installedPacks,
       bytes: group.reduce((sum, p) => sum + p.size, 0),
       missingBytes,
-      state: installedPacks.length === group.length ? "installed" : installedPacks.length === 0 ? "missing" : "partial",
+      // An older version on disk is not "missing": it plays, and only an update is due.
+      state: current === group.length ? "installed" : installedPacks.length === 0 ? "missing" : "partial",
       downloading: group.some((p) => downloading.has(p.name)),
       inUse: part === "cards",
     });
@@ -61,7 +66,7 @@ export function mediaSettingsParts(
   for (const other of CARD_LANGUAGES) {
     if (other === lang) continue;
     const packsOf = partSizes(packs, other).cards.packs.filter((p) => !listed.has(p.name));
-    const installedPacks = packsOf.filter((p) => installed.has(p.name)).map((p) => p.name);
+    const installedPacks = packsOf.filter((p) => present.has(p.name)).map((p) => p.name);
     if (installedPacks.length === 0) continue;
     for (const name of installedPacks) listed.add(name);
     out.push({
@@ -69,7 +74,7 @@ export function mediaSettingsParts(
       language: other,
       packs: installedPacks,
       installedPacks,
-      bytes: packsOf.filter((p) => installed.has(p.name)).reduce((sum, p) => sum + p.size, 0),
+      bytes: packsOf.filter((p) => present.has(p.name)).reduce((sum, p) => sum + p.size, 0),
       missingBytes: 0,
       state: "installed",
       downloading: packsOf.some((p) => downloading.has(p.name)),
