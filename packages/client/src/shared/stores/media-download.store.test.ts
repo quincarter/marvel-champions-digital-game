@@ -234,6 +234,33 @@ describe("media download store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("drops the whole part removed while waiting, not only its packs already in, and takes it back when asked again", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards", "music"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    // Only the music pack already in is removed; the one still waiting goes with it.
+    await store.remove(["music-title"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    // A later wait: the player asks for the music again, Wi-Fi only, and it is planned once more.
+    metered = true;
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    metered = false;
+    await store.start("en", new Set(["music"]), { wifiOnly: true });
+    expect(installs.at(-1)).toContain("music-gameplay");
+  });
+
   it("keeps a part removed while waiting out of a second resume", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();

@@ -290,7 +290,9 @@
         right: auto;
         bottom: auto;
         width: var(--mc-fit-width);
-        height: var(--mc-fit-height);
+        /* The download strip's room comes off the page's height too (in the box's own px, before the scale), so its foot
+           stays on screen and its screen queries see the smaller space. */
+        height: calc(var(--mc-fit-height) - var(--mc-media-strip-reserve, 0px) / var(--mc-fit-scale, 1));
         transform: translate(var(--mc-fit-x), var(--mc-fit-y)) scale(var(--mc-fit-scale));
         transform-origin: 0 0;
       }

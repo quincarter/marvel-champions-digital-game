@@ -210,6 +210,8 @@ export class MediaDownloadStore {
     // they just turned off must not come back from it) rather than joining it.
     if (options.replace && this.waitingForWifi.get()) this.#stopWifiWatch();
     else if (this.waitingForWifi.get() && this.#lang.get() === lang) {
+      // Asked for again by the player (not the resume, which passes `skip`): a part removed earlier in this wait is wanted once more.
+      if (!options.skip) for (const p of planFor(this.#packs, lang, parts)) this.#dropped.delete(p.name);
       const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
       if (options.wifiOnly === true) {
         // A Wi-Fi only start carries the waiting parts with it, not over them.
@@ -373,7 +375,15 @@ export class MediaDownloadStore {
   async remove(names: readonly string[]): Promise<void> {
     if (!this.#bridge) return;
     // A removed pack is not resumed when Wi-Fi returns.
-    if (this.waitingForWifi.get()) for (const name of names) this.#dropped.add(name);
+    if (this.waitingForWifi.get()) {
+      // The whole part goes, not only its packs already in: the waiting rest of it must not come back with the Wi-Fi.
+      const lang = this.#lang.get();
+      for (const part of this.#parts) {
+        const packs = planFor(this.#packs, lang, new Set([part]));
+        if (packs.some((p) => names.includes(p.name))) for (const p of packs) this.#dropped.add(p.name);
+      }
+      for (const name of names) this.#dropped.add(name);
+    }
     const bridge = this.#bridge;
     while (this.#removal) await this.#removal;
     const done = (async () => {
