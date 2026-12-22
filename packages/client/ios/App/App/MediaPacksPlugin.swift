@@ -735,9 +735,15 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             } else {
                 let reader = try FileHandle(forReadingFrom: part)
                 defer { try? reader.close() }
-                while let chunk = try reader.read(upToCount: 1 << 16), !chunk.isEmpty {
-                    hasher.update(data: chunk)
-                    have += chunk.count
+                var more = true
+                while more {
+                    // A pool per chunk, as in `isSound`: a pack is hundreds of megabytes.
+                    more = try autoreleasepool { () -> Bool in
+                        guard let chunk = try reader.read(upToCount: 1 << 16), !chunk.isEmpty else { return false }
+                        hasher.update(data: chunk)
+                        have += chunk.count
+                        return true
+                    }
                 }
             }
         }
@@ -1217,11 +1223,15 @@ enum StoreZip {
         var left = entry.size
         while left > 0 {
             try report(entry.size - left)
-            guard let chunk = try handle.read(upToCount: min(left, 1 << 16)), !chunk.isEmpty else {
-                throw MediaError("\(entry.name) ends early")
+            let want = min(left, 1 << 16)
+            let copied = try autoreleasepool { () -> Int in
+                guard let chunk = try handle.read(upToCount: want), !chunk.isEmpty else {
+                    throw MediaError("\(entry.name) ends early")
+                }
+                try writer.write(contentsOf: chunk)
+                return chunk.count
             }
-            try writer.write(contentsOf: chunk)
-            left -= chunk.count
+            left -= copied
         }
         // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
         try writer.synchronize()

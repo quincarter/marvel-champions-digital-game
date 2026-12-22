@@ -6032,6 +6032,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.file.adding": "Añadiendo el archivo…",
   "media.settings.file.done": "Añadido. Todo lo nuevo de ese archivo está instalado.",
   "media.settings.file.nothing": "Todo lo de ese archivo ya está instalado.",
+  "media.settings.file.busy":
+    "Mientras tanto empezó otra descarga. Deja que termine o cancélala y vuelve a añadir el archivo.",
   "media.settings.file.wrong":
     "Ese archivo no tiene nada para esta versión del juego. Consigue el archivo más reciente o actualiza el juego.",
   "media.settings.file.noRoom": "No hay espacio libre suficiente para añadir ese archivo.",

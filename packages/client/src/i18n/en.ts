@@ -5929,6 +5929,8 @@ export const en = {
   "media.settings.file.adding": "Adding the file…",
   "media.settings.file.done": "Added. Everything new in that file is installed.",
   "media.settings.file.nothing": "Everything in that file is already installed.",
+  "media.settings.file.busy":
+    "Another download started meanwhile. Let it finish or cancel it, then add the file again.",
   "media.settings.file.wrong":
     "That file has nothing for this version of the game. Get the newest file, or update the game.",
   "media.settings.file.noRoom": "There isn't enough free space to add that file.",

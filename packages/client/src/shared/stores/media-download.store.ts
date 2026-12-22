@@ -84,10 +84,10 @@ export type MediaRepairResult = "ok" | "repairing" | "done" | "noRoom" | "failed
 
 /**
  * How the last "Add from a file" went: `adding` its packs are being installed, `done` they are in, `nothing` they were in
- * already, `wrongFile` the file holds no pack of this version of the game, `noRoom` they do not fit, `failed` some could
+ * already, `busy` another download began while the player chose, `wrongFile` the file holds no pack of this version of the game, `noRoom` they do not fit, `failed` some could
  * not be read.
  */
-export type MediaFileResult = "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
+export type MediaFileResult = "adding" | "done" | "nothing" | "busy" | "wrongFile" | "noRoom" | "failed";
 
 interface StartOptions {
   readonly wifiOnly?: boolean;
@@ -136,6 +136,8 @@ export class MediaDownloadStore {
   #picking = false;
   /** The run under way (or the last one) reads its packs from the player's file. */
   #fromFile = false;
+  /** Called once the file's packs are all in. */
+  #onFileDone: () => void = () => {};
   /** A removal, or a repair's check, holds the shell: a start or another removal waits for it. */
   #removal: Promise<unknown> | null = null;
   /**
@@ -251,6 +253,11 @@ export class MediaDownloadStore {
     }
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
+    // The player's file is read in a run of its own: it never follows a download, nor waits behind one unseen.
+    if (options.fromFile && (this.running.get() || this.#starting)) {
+      this.#file.set("busy");
+      return "queued";
+    }
     if (this.running.get()) {
       // Following the run is right only when it carries what is asked for (a Download of the cards pressed while the
       // music downloads from Settings is not covered): else it starts when the run ends.
@@ -356,8 +363,9 @@ export class MediaDownloadStore {
     return this.#fromFile;
   }
 
+  /** Held to Wi-Fi, or never on the network at all: what carries such a run on must not take it to mobile data. */
   get runWifiOnly(): boolean {
-    return this.#wifiOnly;
+    return this.#wifiOnly || this.#fromFile;
   }
 
   async #begin(
@@ -613,33 +621,34 @@ export class MediaDownloadStore {
 
   /**
    * Installs the packs of an all-media file the player chooses (#1621), with no network: those of this version of the
-   * game that are not in yet, whichever parts and card language they are for. Answers the parts it is adding, which the
-   * player now wants kept; none when the dialog was closed or there was nothing to add (`fileAdded` says why).
+   * game that are not in yet and that `takes` accepts, whichever parts and card language they are for. `fileAdded` says
+   * how it goes; `onDone` hears the parts it added once all of it is in, also after a Retry.
    */
-  async addFromFile(lang: CardLanguage, title: string, filterName: string): Promise<ReadonlySet<MediaPart>> {
-    const none: ReadonlySet<MediaPart> = new Set();
+  async addFromFile(
+    lang: CardLanguage,
+    dialog: { readonly title: string; readonly filterName: string },
+    takes: (pack: MediaPackRequest) => boolean,
+    onDone: (parts: ReadonlySet<MediaPart>) => void,
+  ): Promise<void> {
     const bridge = this.#bridge;
     const busy = (): boolean => this.running.get() || this.#starting || this.#removal !== null;
-    if (!bridge || this.#picking || busy()) return none;
-    const ends = (result: MediaFileResult): ReadonlySet<MediaPart> => {
-      this.#file.set(result);
-      return none;
-    };
+    if (!bridge || this.#picking || busy()) return;
+    const ends = (result: MediaFileResult): void => this.#file.set(result);
     this.#picking = true;
     let picked: readonly string[] | null;
     try {
-      picked = await bridge.pick(title, filterName);
+      picked = await bridge.pick(dialog.title, dialog.filterName);
     } catch (error) {
       this.#error.set(String(error));
       return ends("failed");
     } finally {
       this.#picking = false;
     }
-    if (picked === null) return none;
+    if (picked === null) return;
     this.#repaired.set(null);
     await this.refresh();
     const inFile = new Set(picked.map((sha) => sha.toLowerCase()));
-    const known = this.#packs.filter((p) => inFile.has(p.sha256.toLowerCase()));
+    const known = this.#packs.filter((p) => inFile.has(p.sha256.toLowerCase()) && takes(p));
     if (known.length === 0) return ends("wrongFile");
     const installed = this.installedNames.get();
     const needless = new Set([
@@ -658,8 +667,8 @@ export class MediaDownloadStore {
     )
       return ends("noRoom");
     const parts = new Set(adding.map((p) => partOf(p, lang)).filter((part) => part !== null));
+    this.#onFileDone = () => onDone(parts);
     await this.start(lang, parts, { only: new Set(adding.map((p) => p.name)), fromFile: true });
-    return parts;
   }
 
   /** The run that read the player's file is over: says how it went (a cancel says nothing of its own). */
@@ -667,6 +676,7 @@ export class MediaDownloadStore {
     if (!this.#fromFile || this.#file.get() !== "adding") return;
     const failed = this.summary.get().failed.filter((f) => f.error !== CANCELLED);
     this.#file.set(failed.length > 0 ? "failed" : this.cancelled.get() ? null : "done");
+    if (this.#file.get() === "done") this.#onFileDone();
   }
 
   /** Forgets a repair whose download will not come: Settings must not go on saying it is under way. */

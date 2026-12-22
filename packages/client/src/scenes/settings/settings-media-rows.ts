@@ -73,6 +73,7 @@ const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
   adding: "media.settings.file.adding",
   done: "media.settings.file.done",
   nothing: "media.settings.file.nothing",
+  busy: "media.settings.file.busy",
   wrongFile: "media.settings.file.wrong",
   noRoom: "media.settings.file.noRoom",
   failed: "media.settings.file.failed",
@@ -161,10 +162,19 @@ export function mediaRow(
   // One file with every part, for a device that is offline or on a slow line (#1621).
   press["media:file"] = () => {
     void store
-      .addFromFile(lang, t("media.settings.file"), t("media.settings.file.type"))
-      .then((added) => {
-        for (const part of added) markPartChoice(part, true);
-      })
+      .addFromFile(
+        lang,
+        { title: t("media.settings.file"), filterName: t("media.settings.file.type") },
+        // What the build carries has no row here to remove it with, and needs no second copy.
+        (pack) =>
+          !(pack.dir.startsWith("music/")
+            ? musicBundled()
+            : pack.dir.startsWith("art/")
+              ? artBundled()
+              : mediaBundled()),
+        // Only once it is in: a cancelled or failed file must not have the next launch download the parts instead.
+        (added) => added.forEach((part) => markPartChoice(part, true)),
+      )
       .then(() => host.redraw());
   };
   press["media:file:link"] = () => openExternal(ALL_MEDIA_PAGE);
