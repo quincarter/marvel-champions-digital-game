@@ -91,3 +91,13 @@ test("a file that isn't a replay says so, and Main menu goes to the title menu",
   await clickText(page, "MAIN MENU");
   await waitForScene(page, "Title");
 });
+
+test("a replay file opened while watching a live game takes over from it", async ({ page }) => {
+  await openApp(page);
+  await offer(page, Buffer.from("a shopping list"));
+  await installShell(page);
+  // Watching keeps the live game on the address, for a reload to go back to.
+  await page.goto("/?watching=xqfaQSjheyfI");
+  await waitForText(page, "isn't a replay", { timeoutMs: 30000 });
+  expect(page.url()).not.toContain("watching");
+});

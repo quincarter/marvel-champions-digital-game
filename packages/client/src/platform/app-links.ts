@@ -30,6 +30,8 @@ import {
 export const APP_LINK_SCHEME = "marvelchampions";
 
 const FRAGMENT = /^#(replay|watch|join|receive|link|account)=[^#\s]+$/;
+/** Any of those, or an opened file, waiting on the address for the game to read it. */
+const LINK_ON_ADDRESS = /^#(replay|watch|join|receive|link|account|openfile)=/;
 const GAME_HOST = new URL(GAME_URL).host;
 
 /**
@@ -358,7 +360,8 @@ export async function startAppLinks(
     // Opened, or passed over for a newer link or an opened file: either way not again after a reload. All of them: the
     // shell answers the link it was started with again once the file that came before it has been read.
     memory.add(links);
-    if (placed) return;
+    // A link that arrived while the game ran is still on the address after the reload, and is the newest of them.
+    if (placed || LINK_ON_ADDRESS.test(location.hash)) return;
     // Late (a slow shell answered after the game started): it still opens, as a later link does.
     open(gameFragmentOf(launch)!);
   })().catch(() => undefined);

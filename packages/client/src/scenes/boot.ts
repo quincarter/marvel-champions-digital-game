@@ -21,7 +21,7 @@ import type { SeatsData } from "./seats.js";
 import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
 import { takeReplayLink } from "../replay/replay-link.js";
-import { takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
+import { clearWatchAddress, takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
 import { holdJoinLink, joinAppLinkOf, releaseJoinLink, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
 import { clearGameAddress, gameLinkOf } from "../platform/game-address.js";
@@ -65,10 +65,12 @@ export class BootScene extends Phaser.Scene {
     // Opened from a shared replay's link (issues #693, #858): read (and cleared) once, here rather than on Title, so the
     // link shows its own loading screen and goes straight to the board instead of passing through the title menu.
     const replayLink = takeReplayLink();
-    // A live game's watch link (#876) opens the same way, on a replay that follows the game.
-    const watchLink = replayLink ? null : takeWatchLink();
     // A replay file opened from outside the installed game (`platform/opened-file.ts`), on the same loading screen.
-    const openedFile = replayLink || watchLink ? null : takeOpenedFileLink();
+    // Before the watch link: opened while watching a live game, it takes over from the game still named on the address.
+    const openedFile = replayLink ? null : takeOpenedFileLink();
+    if (openedFile) clearWatchAddress();
+    // A live game's watch link (#876) opens the same way, on a replay that follows the game.
+    const watchLink = replayLink || openedFile ? null : takeWatchLink();
     const sharedLink = replayLink ?? watchLink ?? openedFile;
     // A room's join link (#880): read once, here, and opened on the Play online screen, which does the joining. Only the
     // address is read now; nothing connects until that screen runs.

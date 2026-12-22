@@ -268,6 +268,17 @@ describe("startAppLinks (#862)", () => {
     expect(after.location.hash).toBe("");
   });
 
+  it("keeps a link that replaced a waiting replay file, after the reload", async () => {
+    const f = fakes(["mc-opened-file:17", "marvelchampions://replay/xqfaQSjheyfI"]);
+    f.location.hash = "#account=ABCD2345";
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+    expect(f.location.hash).toBe("#account=ABCD2345");
+    // And the file it replaced doesn't open later.
+    f.location.hash = "";
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+    expect(f.location.hash).toBe("");
+  });
+
   it("keeps a newer link over the launch link", async () => {
     const f = fakes([]);
     let answer: (links: string[]) => void = () => undefined;

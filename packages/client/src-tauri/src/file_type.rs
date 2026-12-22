@@ -30,22 +30,29 @@ mod imp {
     .filter(|program| !program.is_empty())
   }
 
-  /// Whether replays already open with a game that is still there.
-  fn works() -> bool {
-    let command = CLASSES_ROOT
-      .open(EXTENSION)
+  /// Whether to leave the type alone: it opens with an installed game that is still there, or with this one already.
+  /// Another copy that registered itself gives way to the one played now, as it does for links.
+  fn settled(command: &str) -> bool {
+    let Ok(id) = CLASSES_ROOT.open(EXTENSION).and_then(|key| key.get_string("")) else {
+      return false;
+    };
+    let now = CLASSES_ROOT
+      .open(format!("{id}\\shell\\open\\command"))
       .and_then(|key| key.get_string(""))
-      .and_then(|id| CLASSES_ROOT.open(format!("{id}\\shell\\open\\command")))
-      .and_then(|key| key.get_string(""));
-    command.is_ok_and(|command| program_of(&command).is_some_and(|program| Path::new(program).exists()))
+      .unwrap_or_default();
+    if id == PROG_ID {
+      return now == command;
+    }
+    program_of(&now).is_some_and(|program| Path::new(program).exists())
   }
 
   pub fn register() -> Result<(), Box<dyn std::error::Error>> {
-    if works() {
-      return Ok(());
-    }
     let exe = tauri::utils::platform::current_exe()?.display().to_string();
     let exe = exe.strip_prefix(r"\\?\").unwrap_or(&exe);
+    let command = format!("\"{exe}\" \"%1\"");
+    if settled(&command) {
+      return Ok(());
+    }
     let id = format!("Software\\Classes\\{PROG_ID}");
     CURRENT_USER.create(&id)?.set_string("", "Marvel Champions Replay")?;
     CURRENT_USER
@@ -53,7 +60,7 @@ mod imp {
       .set_string("", format!("\"{exe}\",0"))?;
     CURRENT_USER
       .create(format!("{id}\\shell\\open\\command"))?
-      .set_string("", format!("\"{exe}\" \"%1\""))?;
+      .set_string("", &command)?;
     CURRENT_USER
       .create(format!("Software\\Classes\\{EXTENSION}"))?
       .set_string("", PROG_ID)?;
@@ -68,7 +75,7 @@ mod imp {
 
 #[cfg(target_os = "linux")]
 mod imp {
-  use super::{desktop_entry, program_of_entry};
+  use super::{desktop_entry, knows_type, program_of_entry};
   use std::ffi::{OsStr, OsString};
   use std::io;
   use std::path::{Path, PathBuf};
@@ -104,19 +111,30 @@ mod imp {
       || exe.to_string_lossy().contains("/appimage_extracted_");
     let entry = desktop_entry(&game.to_string_lossy(), unpacked);
 
-    // A type that opens with a game still there is left alone, unless this game's own launcher is out of date.
-    if let Some(now) = system.default_entry() {
-      let this_game = program_of_entry(&now).is_some_and(|program| Path::new(&program) == game);
-      if now == entry || (system.works(&now) && !this_game) {
+    let mime = system.data_home.join("mime");
+    let package = mime.join("packages/com.quincarter.marvelchampions.xml");
+    // Left alone: a type that opens with an installed game still there, or with this one already. Another copy that
+    // registered itself gives way to the one played now, as it does for links.
+    if let Some((name, now)) = system.default_entry() {
+      let ours_is_done = || {
+        now == entry
+          && std::fs::read_to_string(&package).is_ok_and(|text| text == MIME_XML)
+          && std::fs::read_to_string(mime.join("globs2")).is_ok_and(|globs| knows_type(&globs))
+      };
+      let settled = if name == DESKTOP_FILE {
+        ours_is_done()
+      } else {
+        system.works(&now)
+      };
+      if settled {
         return Ok(());
       }
     }
 
-    let mime = system.data_home.join("mime");
-    write(&mime.join("packages/com.quincarter.marvelchampions.xml"), MIME_XML)?;
+    write(&package, MIME_XML)?;
     write(&ours, &entry)?;
-    // Each on its own: a system without one of them can still do with the others. Until the type opens with a game,
-    // the next launch tries again.
+    // Each on its own: a system without one of them can still do with the others. Until the type is known and opens
+    // with a game, the next launch tries again.
     system.run("update-mime-database", &[mime.as_os_str()]);
     system.run("update-desktop-database", &[system.data_home.join("applications").as_os_str()]);
     system.run("xdg-mime", &["default".as_ref(), DESKTOP_FILE.as_ref(), MIME_TYPE.as_ref()]);
@@ -151,8 +169,8 @@ mod imp {
       })
     }
 
-    /// The launcher replays open with now.
-    fn default_entry(&self) -> Option<String> {
+    /// The launcher replays open with now: its file name and its text.
+    fn default_entry(&self) -> Option<(String, String)> {
       let output = self
         .command("xdg-mime")
         .args(["query", "default", MIME_TYPE])
@@ -166,6 +184,7 @@ mod imp {
       std::iter::once(self.data_home.clone())
         .chain(std::env::split_paths(&self.data_dirs))
         .find_map(|dir| std::fs::read_to_string(dir.join("applications").join(name)).ok())
+        .map(|entry| (name.to_string(), entry))
     }
 
     /// Whether the program a launcher starts is there.
@@ -214,6 +233,12 @@ mod imp {
   }
 }
 
+/// Whether the system's list of file names (`globs2`) has the replay's: `update-mime-database` ran and took it in.
+#[cfg(any(target_os = "linux", test))]
+fn knows_type(globs: &str) -> bool {
+  globs.lines().any(|line| line.ends_with(":application/x-mcreplay:*.mcreplay"))
+}
+
 /// What makes an AppImage unpack itself, where it can't be mounted.
 #[cfg(any(target_os = "linux", test))]
 const UNPACK: &str = "env APPIMAGE_EXTRACT_AND_RUN=1 ";
@@ -236,8 +261,10 @@ fn desktop_entry(game: &str, unpacked: bool) -> String {
     }
   }
   let unpack = if unpacked { UNPACK } else { "" };
+  // `%u`, a `file:` address, and not the path of `%f`: a path that isn't UTF-8 stops the deep-link plugin, which reads the
+  // arguments as text, and the game with it.
   format!(
-    "[Desktop Entry]\nType=Application\nName=Marvel Champions\nExec={unpack}\"{exec}\" %f\nIcon=marvel-champions\n\
+    "[Desktop Entry]\nType=Application\nName=Marvel Champions\nExec={unpack}\"{exec}\" %u\nIcon=marvel-champions\n\
      MimeType=application/x-mcreplay;\nNoDisplay=true\nTerminal=false\n"
   )
 }
@@ -267,7 +294,7 @@ mod tests {
   #[test]
   fn quotes_the_games_path_in_the_launcher() {
     let entry = super::desktop_entry("/home/deck/My Games/100% $new.AppImage", false);
-    assert!(entry.contains("\nExec=\"/home/deck/My Games/100%% \\\\$new.AppImage\" %f\n"), "{entry}");
+    assert!(entry.contains("\nExec=\"/home/deck/My Games/100%% \\\\$new.AppImage\" %u\n"), "{entry}");
     assert!(entry.contains("\nMimeType=application/x-mcreplay;\n"), "{entry}");
   }
 
@@ -275,9 +302,15 @@ mod tests {
   fn unpacks_an_appimage_that_cannot_be_mounted() {
     let entry = super::desktop_entry("/games/mc.AppImage", true);
     assert!(
-      entry.contains("\nExec=env APPIMAGE_EXTRACT_AND_RUN=1 \"/games/mc.AppImage\" %f\n"),
+      entry.contains("\nExec=env APPIMAGE_EXTRACT_AND_RUN=1 \"/games/mc.AppImage\" %u\n"),
       "{entry}"
     );
+  }
+
+  #[test]
+  fn finds_the_type_in_the_systems_list() {
+    assert!(super::knows_type("# comment\n50:text/plain:*.txt\n50:application/x-mcreplay:*.mcreplay\n"));
+    assert!(!super::knows_type("50:text/plain:*.txt\n"));
   }
 
   #[test]
