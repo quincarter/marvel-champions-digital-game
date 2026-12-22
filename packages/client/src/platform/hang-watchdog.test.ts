@@ -12,7 +12,6 @@ function harness(answer: () => Promise<unknown>) {
       return answer() as Promise<T>;
     },
     isHidden: () => hidden,
-    isStarting: () => false,
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
     onVisibilityChange: (fn) => {
@@ -39,12 +38,12 @@ describe("startHeartbeat", () => {
   it("beats at once, then once a second, with the page's visibility", async () => {
     const h = harness(() => Promise.resolve(true));
     startHeartbeat(h.deps);
-    expect(h.calls).toEqual([{ command: "hang_watchdog_beat", args: { hidden: false, starting: false } }]);
+    expect(h.calls).toEqual([{ command: "hang_watchdog_beat", args: { hidden: false } }]);
     await vi.advanceTimersByTimeAsync(BEAT_INTERVAL_MS * 3);
     expect(h.calls).toHaveLength(4);
     h.setHidden(true);
     await vi.advanceTimersByTimeAsync(BEAT_INTERVAL_MS);
-    expect(h.calls.at(-1)?.args).toEqual({ hidden: true, starting: false });
+    expect(h.calls.at(-1)?.args).toEqual({ hidden: true });
   });
 
   it("beats straight away when visibility changes", async () => {
@@ -53,7 +52,7 @@ describe("startHeartbeat", () => {
     h.setHidden(true);
     h.fireVisibility();
     expect(h.calls).toHaveLength(2);
-    expect(h.calls[1]?.args).toEqual({ hidden: true, starting: false });
+    expect(h.calls[1]?.args).toEqual({ hidden: true });
   });
 
   it("stops for good when the shell says the watchdog is off", async () => {
@@ -102,9 +101,8 @@ describe("startHangWatchdogHeartbeat", () => {
     vi.doUnmock("./linux-desktop.js");
   });
 
-  async function startAndSettle(pageStarted = true): Promise<void> {
-    const { startHangWatchdogHeartbeat: start, hangWatchdogPageStarted } = await import("./hang-watchdog.js");
-    if (pageStarted) hangWatchdogPageStarted();
+  async function startAndSettle(): Promise<void> {
+    const { startHangWatchdogHeartbeat: start } = await import("./hang-watchdog.js");
     start();
     start();
     // Lets the dynamic import of the Tauri API, and the first beat, settle.
@@ -117,16 +115,10 @@ describe("startHangWatchdogHeartbeat", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("asks for the longer limit until the page has started", async () => {
-    linux = true;
-    await startAndSettle(false);
-    expect(invoke).toHaveBeenCalledWith("hang_watchdog_beat", { hidden: false, starting: true });
-  });
-
   it("beats once in the Linux desktop app, however often it is started", async () => {
     linux = true;
     await startAndSettle();
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("hang_watchdog_beat", { hidden: false, starting: false });
+    expect(invoke).toHaveBeenCalledWith("hang_watchdog_beat", { hidden: false });
   });
 });

@@ -21,8 +21,6 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 export interface HeartbeatDeps {
   readonly invoke: Invoke;
   readonly isHidden: () => boolean;
-  /** Still starting: it can keep its thread busy for long, so the shell waits longer. */
-  readonly isStarting: () => boolean;
   readonly setInterval: (fn: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
   /** Subscribes to visibility changes; returns the unsubscribe. */
@@ -34,7 +32,7 @@ export function startHeartbeat(deps: HeartbeatDeps): () => void {
   let stopped = false;
   const beat = (): void => {
     if (stopped) return;
-    deps.invoke<boolean>("hang_watchdog_beat", { hidden: deps.isHidden(), starting: deps.isStarting() }).then(
+    deps.invoke<boolean>("hang_watchdog_beat", { hidden: deps.isHidden() }).then(
       (on) => {
         if (on !== true) stop();
       },
@@ -54,13 +52,6 @@ export function startHeartbeat(deps: HeartbeatDeps): () => void {
 }
 
 let started = false;
-/** Whether the page has finished starting. */
-let pageStarted = false;
-
-/** The page has started: from here a stall counts by the limit for a page in use. */
-export function hangWatchdogPageStarted(): void {
-  pageStarted = true;
-}
 
 /** Starts the heartbeat in the Linux desktop app; a no-op everywhere else. */
 export function startHangWatchdogHeartbeat(): void {
@@ -71,7 +62,6 @@ export function startHangWatchdogHeartbeat(): void {
       startHeartbeat({
         invoke: invoke as Invoke,
         isHidden: () => document.visibilityState === "hidden",
-        isStarting: () => !pageStarted,
         setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
         clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
         onVisibilityChange: (fn) => {

@@ -64,7 +64,7 @@ import "./router/mc-app.js";
 import { onFirstScreen } from "./first-screen.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
-import { hangWatchdogPageStarted, startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
+import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
 import { installStartupWatchdog, probeWebgl } from "./ui/startup-watchdog.js";
 import { dismissBootLoaderOnFirstScreen } from "./ui/boot-loader.js";
@@ -112,9 +112,6 @@ import { WorkerEngineHost } from "./engine/worker-host.js";
 // Before any store, setting or worker is opened: save data is never replaced under a running session, so a restore this
 // page was reloaded for runs here, and this page waits here while another tab has one (`save-data/session-start.ts`). At
 // once otherwise.
-// On Linux the desktop app reloads the page if WebKit's web process hangs; this is the page's heartbeat for it
-// (`platform/hang-watchdog.ts`). Before anything that can take long or fail, so silence only ever means a hang.
-startHangWatchdogHeartbeat();
 await startSession();
 // The moves still on their way to the saved game, before this page reloads for an import.
 sessionGate.beforeLeaving(async () => {
@@ -467,8 +464,9 @@ startNativeGamepad(game);
 // Android's back gesture, a browser's Back and a mouse's back button step back a screen, as Escape does
 // (`platform/back-gesture.ts`).
 installBackGesture(game, undefined, undefined, routing.address);
-// Started: the hang watchdog judges the page by its shorter limit from here (`platform/hang-watchdog.ts`).
-hangWatchdogPageStarted();
+// On Linux the desktop app reloads the page if WebKit's web process hangs; this is the page's heartbeat for it
+// (`platform/hang-watchdog.ts`).
+startHangWatchdogHeartbeat();
 // Which input is in use, for the key and button glyphs (`view/input-mode.ts`).
 installInputDeviceTracking();
 // Trims the game box to the visible area where a toolbar overlays the page (`platform/visible-area.ts`).
