@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
-import { ADD_ALL, addSaveData, gamesToAdd } from "./add-save-data.js";
+import { ADD_ALL, addSaveData, gamesToAdd, savesHere } from "./add-save-data.js";
 import { SAVED_DATABASES } from "./databases.js";
 import { committed, exportSaveData, open, type KeyValueStorage } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
@@ -149,4 +149,9 @@ test("gamesToAdd lists the file's games newest first and marks the ones here", a
     ["new", false],
     ["old", true],
   ]);
+});
+
+test("savesHere counts this device's games, campaigns and decks", async () => {
+  const here = await device({ ...both(game("a", 1), game("b", 2)), decks: [{ id: "d1" }] });
+  expect(await savesHere(here.indexedDB)).toEqual({ games: 2, campaigns: 0, decks: 1 });
 });

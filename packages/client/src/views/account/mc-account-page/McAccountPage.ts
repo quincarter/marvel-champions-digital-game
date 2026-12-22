@@ -1,7 +1,11 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../../../components/account/mc-account-data/mc-account-data.js";
 import "../../../components/account/mc-account-devices/mc-account-devices.js";
 import "../../../components/account/mc-account-existing-saves/mc-account-existing-saves.js";
+import "../../../components/account/mc-account-game-pick/mc-account-game-pick.js";
+import type { McAccountGamePick } from "../../../components/account/mc-account-game-pick/McAccountGamePick.js";
+import "../../../components/account/mc-account-import/mc-account-import.js";
 import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
 import { accountEvent } from "../../../components/account/shared/account-events.types.js";
@@ -47,8 +51,10 @@ export class McAccountPage extends LitElement {
     this.phone = this.model?.phone ?? false;
   }
 
-  /** The body's scrolling box. */
+  /** The box that scrolls: the body, or the games checklist's own list. */
   get scroller(): HTMLElement | null {
+    const pick = this.renderRoot.querySelector<McAccountGamePick>("mc-account-game-pick");
+    if (pick) return pick.scroller;
     return this.renderRoot.querySelector<HTMLElement>(".body");
   }
 
@@ -60,6 +66,7 @@ export class McAccountPage extends LitElement {
     const profile = m.profile
       ? html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`
       : nothing;
+    const data = m.data ? html`<mc-account-data .model=${m.data}></mc-account-data>` : nothing;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}
@@ -68,8 +75,10 @@ export class McAccountPage extends LitElement {
         ?compact=${m.phone}
         @mc-press=${() => this.dispatchEvent(accountEvent({ type: "back" }))}
       ></mc-top-bar>
-      <div class="body">
-        <p class="optional">${m.optional}</p>
+      <div class="body" ?data-fill=${m.picking !== null}>
+        ${m.importing || m.picking ? nothing : html`<p class="optional">${m.optional}</p>`}
+        ${m.importing ? html`<mc-account-import .model=${m.importing}></mc-account-import>` : nothing}
+        ${m.picking ? html`<mc-account-game-pick .model=${m.picking}></mc-account-game-pick>` : nothing}
         ${
           notice
             ? html`<div class="notice" data-tone=${notice.tone} role=${notice.tone === "error" ? "alert" : "status"}>
@@ -130,7 +139,11 @@ export class McAccountPage extends LitElement {
         }
         ${m.signIn ? html`<mc-account-sign-in .model=${m.signIn}></mc-account-sign-in>` : nothing}
         ${m.existing ? html`<mc-account-existing-saves .model=${m.existing}></mc-account-existing-saves>` : nothing}
-        ${m.devices ? html`<mc-account-devices .model=${m.devices}>${profile}</mc-account-devices>` : html`${profile}`}
+        ${
+          m.devices
+            ? html`<mc-account-devices .model=${m.devices}>${profile}${data}</mc-account-devices>`
+            : html`${profile}`
+        }
       </div>
       ${
         m.confirm

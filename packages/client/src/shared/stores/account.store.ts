@@ -11,6 +11,7 @@
 import type { AccountController, AccountStatus } from "./account.store.types.js";
 import { loadAccountSession } from "../../sync/account/account-session.js";
 import type { SaveDataStatus } from "../../view/save-data-model.js";
+import { AccountDataState } from "./account-data.state.js";
 import { RevisionStore } from "./revision-store.js";
 import { state } from "./signals.js";
 
@@ -81,6 +82,8 @@ export class AccountState {
   /** "Save a backup file first" is running, and what it said when it finished. */
   backingUp = false;
   backupStatus: SaveDataStatus | null = null;
+  /** "Your data": export, and the import under way. */
+  readonly data = new AccountDataState();
 }
 
 export class AccountStore extends RevisionStore<AccountState> {

@@ -24,6 +24,7 @@ import {
   recoveryCodeText,
 } from "../../view/sync-model.js";
 import { campaignFrameOf } from "../../view/campaign-frame.js";
+import { accountDataParts } from "./data-model.js";
 
 export interface AccountPageInput {
   readonly status: AccountStatus;
@@ -198,6 +199,9 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     signIn: null,
     devices: null,
     existing: null,
+    data: null,
+    importing: null,
+    picking: null,
     // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
     // Nor under "This device already has saves": leaving to play in the middle of a sign-in is confusing.
     profile:
@@ -256,9 +260,13 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       };
     case "existing-saves":
       return { ...base, existing: existingSaves(status.preview, state) };
-    case "signed-in":
+    case "signed-in": {
+      const parts = accountDataParts(state.data, state.busy);
+      // A picked save file takes the page until it is added or cancelled.
+      if (!parts.data) return { ...base, ...parts, profile: null, confirm: null };
       return {
         ...base,
+        ...parts,
         devices: {
           heading: t("account.devices.heading"),
           busy: state.busy,
@@ -271,6 +279,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           deleteAccount: t("account.devices.delete"),
         },
       };
+    }
     default: {
       const notice =
         status.kind === "signed-out" && status.deleted

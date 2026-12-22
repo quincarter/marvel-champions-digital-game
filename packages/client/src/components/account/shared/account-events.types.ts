@@ -2,6 +2,7 @@
  * Everything the Account page's elements say to the screen: one `mc-account` event (bubbles and composed) whose `detail`
  * is one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the screen is not taking input.
  */
+import type { ImportChoiceKey } from "./account-models.types.js";
 import type { AccountProfileTarget } from "../mc-account-profile-links/mc-account-profile-links.types.js";
 
 export const ACCOUNT_EVENT = "mc-account";
@@ -56,7 +57,21 @@ export type AccountEventDetail =
   /** A "Your profile" button: the Account page is the profile hub, and this opens the screen it names. */
   | { readonly type: "profile-link"; readonly target: AccountProfileTarget }
   /** "Show the code first": the recovery code appears in the notice before the player decides. */
-  | { readonly type: "recovery-show" };
+  | { readonly type: "recovery-show" }
+  /** "Export my data". */
+  | { readonly type: "data-export" }
+  /** "Import a save file": the file picker opens. */
+  | { readonly type: "data-import" }
+  /** What to do with the picked file. */
+  | { readonly type: "import-choice"; readonly choice: ImportChoiceKey }
+  /** A game ticked or unticked in the checklist. */
+  | { readonly type: "pick-toggle"; readonly id: string }
+  /** Select all, or none. */
+  | { readonly type: "pick-all"; readonly all: boolean }
+  /** Add the ticked games. */
+  | { readonly type: "pick-add" }
+  /** Leave the checklist for the preview. */
+  | { readonly type: "pick-cancel" };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

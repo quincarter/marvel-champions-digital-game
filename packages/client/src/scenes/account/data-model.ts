@@ -1,0 +1,123 @@
+/** The words of "Your data" (issue #1159): the section, the file's preview and the games checklist. Pure. */
+import type {
+  AccountDataModel,
+  AccountGamePickModel,
+  AccountImportModel,
+} from "../../components/account/shared/account-models.types.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { listAnd, t, tPlural } from "../../i18n/translate.js";
+import type { AddOutcome } from "../../save-data/add-save-data.js";
+import type {
+  AccountDataState,
+  AccountFileGame,
+  AccountImportState,
+  AccountSaveCounts,
+} from "../../shared/stores/account-data.state.js";
+
+const whenOf = (at: number): string =>
+  new Intl.DateTimeFormat(artLanguageNow(), { dateStyle: "medium", timeStyle: "short" }).format(at);
+
+const countsLine = (counts: AccountSaveCounts): string =>
+  listAnd([
+    tPlural("sync.joinExisting.games", counts.games),
+    tPlural("sync.joinExisting.campaigns", counts.campaigns),
+    tPlural("sync.joinExisting.decks", counts.decks),
+  ]);
+
+/** What an import did: how many went in, and how many were here already. */
+export function addedLine(outcome: AddOutcome): string {
+  const added = t("account.data.added", { what: countsLine(outcome.added) });
+  return outcome.present > 0 ? `${added} ${tPlural("account.data.present", outcome.present)}` : added;
+}
+
+function statusOf(data: AccountDataState): AccountDataModel["status"] {
+  const said = data.status;
+  if (!said || said.tone === "none") return null;
+  return said.tone === "error"
+    ? { tone: "error", text: t("saveData.problem", { text: said.text }) }
+    : { tone: said.tone, text: said.text };
+}
+
+function preview(importing: AccountImportState, data: AccountDataState): AccountImportModel {
+  const { exportedAt } = importing.file;
+  const addable = importing.games.some((game) => !game.here);
+  return {
+    heading: t("account.data.import.heading"),
+    busy: data.busy !== null,
+    file: {
+      heading: t("account.data.import.file"),
+      lines: [
+        countsLine(importing.inFile),
+        ...(exportedAt ? [t("account.data.import.savedOn", { when: whenOf(exportedAt) })] : []),
+      ],
+    },
+    here: { heading: t("account.data.import.here"), lines: [countsLine(importing.here)] },
+    // Data, so a choice can be added without the element changing.
+    choices: [
+      { key: "all", label: t("account.data.all"), detail: t("account.data.allDetail"), primary: true },
+      {
+        key: "games",
+        label: t("account.data.games"),
+        detail: t(addable ? "account.data.gamesDetail" : "account.data.gamesNone"),
+        disabled: !addable,
+      },
+      { key: "cancel", label: t("account.cancel"), detail: t("account.data.cancelDetail") },
+    ],
+    status: statusOf(data),
+  };
+}
+
+function gameRow(game: AccountFileGame, picked: ReadonlySet<string>): AccountGamePickModel["rows"][number] {
+  const result = game.result ? t(`pastGames.result.${game.result}`) : t("account.data.game.inProgress");
+  return {
+    id: game.id,
+    name: game.name ?? t("account.data.game.unnamed"),
+    meta: [
+      ...(game.here ? [t("account.data.game.here")] : []),
+      result,
+      ...(game.updatedAt ? [whenOf(game.updatedAt)] : []),
+    ].join(" · "),
+    checked: !game.here && picked.has(game.id),
+    here: game.here,
+  };
+}
+
+function gamePick(importing: AccountImportState, data: AccountDataState): AccountGamePickModel {
+  const count = importing.picked.size;
+  return {
+    heading: t("account.data.pick.heading"),
+    note: t("account.data.pick.note"),
+    busy: data.busy !== null,
+    rows: importing.games.map((game) => gameRow(game, importing.picked)),
+    all: t("account.data.pick.all"),
+    none: t("account.data.pick.none"),
+    add: { label: tPlural("account.data.pick.add", count), disabled: count === 0 },
+    cancel: t("account.cancel"),
+    status: statusOf(data),
+  };
+}
+
+/** The signed-in page's data parts: one of the section, the preview or the checklist. */
+export function accountDataParts(
+  data: AccountDataState,
+  busy: boolean,
+): {
+  readonly data: AccountDataModel | null;
+  readonly importing: AccountImportModel | null;
+  readonly picking: AccountGamePickModel | null;
+} {
+  const importing = data.importing;
+  if (importing?.step === "pick") return { data: null, importing: null, picking: gamePick(importing, data) };
+  if (importing) return { data: null, importing: preview(importing, data), picking: null };
+  return {
+    data: {
+      heading: t("account.data.heading"),
+      busy: busy || data.busy !== null,
+      exportLabel: t("account.data.export"),
+      importLabel: t("account.data.import"),
+      status: statusOf(data),
+    },
+    importing: null,
+    picking: null,
+  };
+}

@@ -56,6 +56,25 @@ export async function gamesToAdd(
   }
 }
 
+/** How many games, campaigns and decks are on this device: what the file's counts are shown beside. */
+export async function savesHere(
+  factory: IDBFactory = browserSaveDataDeps().indexedDB,
+): Promise<{ games: number; campaigns: number; decks: number }> {
+  const countOf = async (database: string, name: string): Promise<number> => {
+    const db = await open(factory, specOf(database));
+    try {
+      return await settle(db.transaction(name, "readonly").objectStore(name).count());
+    } finally {
+      db.close();
+    }
+  };
+  return {
+    games: await countOf("mc-saves", "games"),
+    campaigns: await countOf("mc-campaigns", "campaigns"),
+    decks: await countOf("mc-decks", "decks"),
+  };
+}
+
 async function addGames(
   factory: IDBFactory,
   file: SaveFile,

@@ -97,6 +97,18 @@ syncing by recovery code ([`account-service.ts`](../../packages/client/src/sync/
 "Save a backup file first" is the same export as Settings > Save data. With games, campaigns or decks on only one side
 there is nothing to choose between, and nothing is asked: settings and unlocks merge as they always do.
 
+### Exporting and importing with an account
+
+The signed-in Account page has a "Your data" section.
+
+- **Export my data** syncs first when a link is on, then writes the same file as Save data > Export. If the sync fails,
+  the export still happens and says that the file holds what is on this device.
+- **Import a save file** shows what the file holds beside what is on this device, then offers **Add everything** or
+  **Choose games**. Both only add ([`add-save-data.ts`](../../packages/client/src/save-data/add-save-data.ts)): a save
+  already here is never replaced or removed, and sync is paused while the file goes in and pushes it afterwards.
+  Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing. Replacing
+  the account's saves with a file is not offered here.
+
 ### Signing in from the installed apps (#1482)
 
 The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign

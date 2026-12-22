@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const io = vi.hoisted(() => ({
+  pickSaveFile: vi.fn(),
+  deliverSaveFile: vi.fn(),
+  exportSaveData: vi.fn(),
+  addSaveData: vi.fn(),
+  gamesToAdd: vi.fn(),
+  savesHere: vi.fn(),
+  reread: vi.fn(),
+  isOn: vi.fn(),
+  syncNow: vi.fn(),
+  whileSyncPaused: vi.fn(),
+}));
+vi.mock("../../save-data/file-transfer.js", () => ({
+  pickSaveFile: io.pickSaveFile,
+  deliverSaveFile: io.deliverSaveFile,
+}));
+vi.mock("../../save-data/save-data.js", () => ({ exportSaveData: io.exportSaveData }));
+vi.mock("../../save-data/add-save-data.js", () => ({
+  ADD_ALL: { games: null, rest: true },
+  addSaveData: io.addSaveData,
+  gamesToAdd: io.gamesToAdd,
+  savesHere: io.savesHere,
+}));
+vi.mock("../../sync/sync-wiring.js", () => ({
+  describeGameMeta: () => "Rhino · Spider-Man",
+  rereadSavedData: io.reread,
+  syncService: () => ({ isOn: io.isOn, syncNow: io.syncNow, whileSyncPaused: io.whileSyncPaused }),
+}));
+
+import type { ControlGlyphs } from "../../dom/control-glyphs.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
+import type { AccountController } from "../../shared/stores/account.store.types.js";
+import { SyncLockRefused } from "../../sync/sync-service.js";
+import { onSaveDataChanged } from "../../sync/save-data-changed.js";
+import { AccountFlow } from "./flow.js";
+
+const glyphs = { glyph: () => undefined } as unknown as ControlGlyphs;
+const size = { width: 1024, height: 768 };
+const file = {
+  exportedAt: 1_700_000_000_000,
+  appVersion: "1",
+  localStorage: {},
+  databases: { "mc-saves": { stores: { games: [{}, {}] } } },
+};
+const outcome = { added: { games: 1, campaigns: 0, decks: 0 }, present: 1 };
+
+function setup() {
+  setAccountController({
+    status: () => ({ kind: "signed-in", accountId: "x", devices: [] }),
+    busy: () => false,
+    inApp: () => false,
+    forApp: () => false,
+    leavePage: () => undefined,
+  } as unknown as AccountController);
+  const leave = vi.fn();
+  const store = new AccountStore();
+  const flow = new AccountFlow({ host: { leave } as unknown as ScreenHost, store });
+  return { flow, store, leave, data: store.st.data, model: () => flow.build(size, glyphs) };
+}
+
+const idle = (t: ReturnType<typeof setup>) => vi.waitFor(() => expect(t.data.busy).toBeNull());
+
+async function withFile() {
+  const t = setup();
+  t.flow.heard({ type: "data-import" });
+  await idle(t);
+  return t;
+}
+
+let pushed: string[] = [];
+let unlisten = () => {};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  pushed = [];
+  unlisten = onSaveDataChanged((reason) => pushed.push(reason));
+  io.pickSaveFile.mockResolvedValue({ ok: true, file });
+  io.gamesToAdd.mockResolvedValue([
+    { game: { id: "new", status: "won", updatedAt: 2_000 }, here: false },
+    { game: { id: "old", status: "active", updatedAt: 1_000 }, here: true },
+  ]);
+  io.savesHere.mockResolvedValue({ games: 1, campaigns: 0, decks: 0 });
+  io.addSaveData.mockResolvedValue(outcome);
+  io.exportSaveData.mockResolvedValue({ packs: [] });
+  io.deliverSaveFile.mockResolvedValue(undefined);
+  io.isOn.mockReturnValue(true);
+  io.syncNow.mockResolvedValue({ ok: true });
+  io.whileSyncPaused.mockImplementation((work: () => Promise<unknown>) => work());
+});
+
+afterEach(() => {
+  unlisten();
+  setAccountController(null);
+});
+
+describe("Your data: export", () => {
+  it("syncs first, then writes the file once however often it is pressed", async () => {
+    const t = setup();
+    t.flow.heard({ type: "data-export" });
+    t.flow.heard({ type: "data-export" });
+    await idle(t);
+    expect(io.syncNow).toHaveBeenCalledTimes(1);
+    expect(io.deliverSaveFile).toHaveBeenCalledTimes(1);
+    expect(t.model().data?.status).toEqual({ tone: "ok", text: "Exported." });
+  });
+
+  it("goes on when the sync fails, and says the file holds this device's saves", async () => {
+    io.syncNow.mockRejectedValue(new Error("offline"));
+    const t = setup();
+    t.flow.heard({ type: "data-export" });
+    await idle(t);
+    expect(io.deliverSaveFile).toHaveBeenCalledTimes(1);
+    expect(t.model().data?.status?.text).toMatch(/what is on this device/);
+  });
+
+  it("does not sync with no link", async () => {
+    io.isOn.mockReturnValue(false);
+    const t = setup();
+    t.flow.heard({ type: "data-export" });
+    await idle(t);
+    expect(io.syncNow).not.toHaveBeenCalled();
+    expect(t.model().data?.status?.text).toBe("Exported.");
+  });
+
+  it("keeps a file the share sheet refused for the next press", async () => {
+    io.deliverSaveFile.mockRejectedValueOnce(new DOMException("stale", "NotAllowedError"));
+    const t = setup();
+    t.flow.heard({ type: "data-export" });
+    await idle(t);
+    expect(t.model().data?.status?.text).toMatch(/again/);
+    t.flow.heard({ type: "data-export" });
+    await idle(t);
+    expect(io.exportSaveData).toHaveBeenCalledTimes(1);
+    expect(io.syncNow).toHaveBeenCalledTimes(1);
+    expect(t.model().data?.status?.text).toBe("Exported.");
+  });
+});
+
+describe("Your data: import", () => {
+  it("opens one picker for a double press, and previews the file beside this device", async () => {
+    const t = setup();
+    t.flow.heard({ type: "data-import" });
+    t.flow.heard({ type: "data-import" });
+    await idle(t);
+    expect(io.pickSaveFile).toHaveBeenCalledTimes(1);
+    const model = t.model();
+    expect(model.importing?.file.lines[0]).toBe("2 games, 0 campaigns and 0 decks");
+    expect(model.importing?.here.lines[0]).toBe("1 game, 0 campaigns and 0 decks");
+    expect(model.devices).toBeNull();
+    expect(model.profile).toBeNull();
+  });
+
+  it("shows a bad file's problem and no preview", async () => {
+    io.pickSaveFile.mockResolvedValue({ ok: false, error: "Not a save file." });
+    const t = await withFile();
+    expect(t.model().importing).toBeNull();
+    expect(t.model().data?.status).toEqual({ tone: "error", text: "Problem: Not a save file." });
+  });
+
+  it("does nothing for a closed picker", async () => {
+    io.pickSaveFile.mockResolvedValue(null);
+    const t = await withFile();
+    expect(t.model().data?.status).toBeNull();
+  });
+
+  it("writes nothing on Cancel", async () => {
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "cancel" });
+    expect(t.model().data).not.toBeNull();
+    expect(io.addSaveData).not.toHaveBeenCalled();
+    expect(io.whileSyncPaused).not.toHaveBeenCalled();
+    expect(pushed).toEqual([]);
+  });
+
+  it("adds everything once with sync paused, reads the saves again and pushes", async () => {
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(io.whileSyncPaused).toHaveBeenCalledTimes(1);
+    expect(io.addSaveData).toHaveBeenCalledExactlyOnceWith(file, { games: null, rest: true });
+    expect(io.reread).toHaveBeenCalledTimes(1);
+    expect(pushed).toEqual(["game"]);
+    expect(t.model().data?.status?.text).toBe("Added 1 game, 0 campaigns and 0 decks. 1 was already here.");
+  });
+
+  it("adds only the ticked games", async () => {
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "games" });
+    expect(t.model().picking?.rows.map((row) => [row.id, row.checked, row.here])).toEqual([
+      ["new", true, false],
+      ["old", false, true],
+    ]);
+    t.flow.heard({ type: "pick-toggle", id: "old" });
+    t.flow.heard({ type: "pick-all", all: false });
+    expect(t.model().picking?.add).toEqual({ label: "Add 0 games", disabled: true });
+    t.flow.heard({ type: "pick-add" });
+    expect(io.addSaveData).not.toHaveBeenCalled();
+    t.flow.heard({ type: "pick-toggle", id: "new" });
+    t.flow.heard({ type: "pick-add" });
+    await idle(t);
+    expect(io.addSaveData).toHaveBeenCalledExactlyOnceWith(file, { games: new Set(["new"]), rest: false });
+  });
+
+  it("steps back from the checklist, then the preview, then leaves", async () => {
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "games" });
+    t.flow.cancel();
+    expect(t.model().importing).not.toBeNull();
+    t.flow.back();
+    expect(t.model().data).not.toBeNull();
+    expect(t.leave).not.toHaveBeenCalled();
+    t.flow.cancel();
+    expect(t.leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("can't be left while adding", async () => {
+    let done = (_: typeof outcome) => {};
+    io.addSaveData.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await vi.waitFor(() => expect(io.addSaveData).toHaveBeenCalled());
+    t.flow.cancel();
+    expect(t.model().importing?.busy).toBe(true);
+    expect(t.leave).not.toHaveBeenCalled();
+    done(outcome);
+    await idle(t);
+  });
+
+  it("says when sync could not be paused, and keeps the preview to try again", async () => {
+    io.whileSyncPaused.mockRejectedValue(new SyncLockRefused());
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(io.addSaveData).not.toHaveBeenCalled();
+    expect(io.reread).not.toHaveBeenCalled();
+    expect(t.model().importing?.status?.text).toMatch(/nothing was added/);
+  });
+
+  it("says storage is full, and still reads again what did go in", async () => {
+    io.addSaveData.mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(t.model().importing?.status?.text).toMatch(/out of storage space/);
+    expect(io.reread).toHaveBeenCalledTimes(1);
+    expect(pushed).toEqual(["game"]);
+  });
+});
