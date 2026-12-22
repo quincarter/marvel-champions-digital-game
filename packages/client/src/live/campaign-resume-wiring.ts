@@ -200,6 +200,8 @@ interface Session {
   remembered: CampaignSeat | null;
   /** This device does not know what the player's other devices wrote: no look has succeeded yet. */
   unsure: boolean;
+  /** The last look found this device on no sync identity. */
+  syncOff: boolean;
   /** The hero asked for, until the room shows it: a request the connection swallowed is sent again. `dropped` since then. */
   sent: { readonly seat: number; dropped: boolean } | null;
   /**
@@ -321,8 +323,11 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     current.lookedUp = true;
     const ask = (): void => askForRememberedSeat(current);
     deps.freshSeats().then((look) => {
-      if (session !== current || current.seatSettled) return;
-      current.unsure = look !== "ready";
+      if (session !== current) return;
+      // Before the seat is looked at: `syncApplied` may have asked already, not knowing the look would succeed.
+      if (look === "ready") return wiring.caughtUp();
+      current.syncOff = look === "off";
+      if (current.seatSettled) return;
       if (look !== "late") return ask();
       // This device's own copy may name an older hero than the one on its way: `syncApplied` decides, or this timer.
       current.cancelLate?.();
@@ -370,7 +375,9 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
   /** A hero held from the start is the player's own once a look at sync has nothing against it. */
   async function confirmHeld(current: Session): Promise<void> {
     const look = await deps.freshSeats().catch(() => "failed" as const);
-    if (look === "ready" && session === current) wiring.caughtUp();
+    if (session !== current) return;
+    current.syncOff = look === "off";
+    if (look === "ready") wiring.caughtUp();
   }
 
   /** A request that was lost with the connection is owed again; one the room shows, or answered by a seat, is done. */
@@ -486,6 +493,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       cancelLate: null,
       remembered: null,
       unsure: true,
+      syncOff: false,
       sent: null,
       unconfirmed: new Map(),
       seatNumber: null,
@@ -588,6 +596,11 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       if (synced !== null) current.unconfirmed.delete(synced.seat);
       // The sync that just ran may have written over a seat taken meanwhile, or the player moved to other synced saves. A later
       // entry is another device's and stands.
+      if (current.syncOff) {
+        // Sync was turned on since the look, which nothing follows up: ask it now what it has against the heroes held.
+        current.syncOff = false;
+        void confirmHeld(current);
+      }
       const kept = current.remembered;
       if (kept !== null && (synced === null || synced.at < kept.at)) current.remembered = null;
       // Sync may also have been turned on with the seat already held.
