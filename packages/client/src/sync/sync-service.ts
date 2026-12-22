@@ -504,8 +504,11 @@ export class SyncService {
         }
         // A marker naming a code other than the stored one drops the session (`reconcileAccountTransition`).
         if (reconcileAccountTransition(storage) !== null) return "superseded";
-        // `#catchUp` may have taken the stored session up already.
-        if (this.#linkKey() === linkKeyOf(creds)) return "linked";
+        // `#catchUp` may have taken the stored session up already, without syncing: its first sync is still to run.
+        if (this.#linkKey() === linkKeyOf(creds)) {
+          this.#rerunAfterLink = true;
+          return "linked";
+        }
         await this.#quiesce();
         clearSyncCode(storage);
         this.#code = null;

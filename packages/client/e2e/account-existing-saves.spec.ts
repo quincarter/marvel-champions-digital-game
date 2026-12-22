@@ -73,7 +73,10 @@ async function seedAccount(page: Page): Promise<void> {
 /** The app's shell and the `/auth` routes an app sign-in uses, added once the device has its saves. */
 async function installApp(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
-    (window as unknown as { Capacitor: object }).Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
+    const shell = window as unknown as { Capacitor: object; androidBridge: object };
+    // `@capacitor/core` replaces the global once a chunk loads it, and tells an Android app by this bridge.
+    shell.androidBridge = { postMessage: () => {} };
+    shell.Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
   });
   const headers = {
     "Access-Control-Allow-Origin": "*",

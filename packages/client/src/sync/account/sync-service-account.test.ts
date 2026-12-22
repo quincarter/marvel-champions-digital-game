@@ -179,7 +179,7 @@ function make(
     state: new FakeState(),
     engineApi: options.revoked ? { ...server.api, createSpace: gone, changes: gone, batch: gone } : server.api,
     onSaveDataChanged: () => () => {},
-    ...(options.account ? { accountCredentials: async () => creds() } : {}),
+    ...(options.account ? { accountCredentials: async () => (loadAccountSession(storage) ? creds() : null) } : {}),
   });
   return { service, storage, server };
 }
@@ -192,6 +192,17 @@ describe("SyncService account link", () => {
     expect(service.isOn()).toBe(true);
     expect(service.hasRecoveryLink()).toBe(false);
     expect(service.recoveryCode()).toBeNull();
+  });
+
+  test("a sign-in's first sync runs at once, though its stored session was taken up before the link", async () => {
+    const { service, storage } = make({ account: true });
+    storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+    await service.start();
+    expect(service.status.get().state).toBe("off");
+    // The account service stores the session, then links it: the link change finds it stored and engages it itself.
+    storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, sessionJson(TOKEN));
+    expect(await service.linkAccount(creds(), null)).toBe("linked");
+    await vi.waitFor(() => expect(service.status.get().state).toBe("synced"));
   });
 
   test("linking an account replaces a recovery-code link; unlinking turns sync off", async () => {
