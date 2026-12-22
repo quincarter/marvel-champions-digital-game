@@ -5907,6 +5907,7 @@ export const en = {
   "media.settings.partial": "Partly downloaded · {size} to go",
   "media.settings.downloading": "Downloading…",
   "media.settings.remove": "Remove",
+  "media.settings.removeFailed": "Some of it could not be removed. Try again in a moment.",
   "media.settings.cancel": "Cancel",
   "media.settings.inUse": "These are your card language's pictures, so they stay while you use it.",
   "media.settings.noRoom": "Not enough free space for this.",

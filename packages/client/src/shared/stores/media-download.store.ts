@@ -97,6 +97,7 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
+  readonly #removeFailed = state(false);
   #removal: Promise<boolean> | null = null;
   /**
    * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
@@ -146,6 +147,8 @@ export class MediaDownloadStore {
   /** A download is under way (started here and not finished). */
   /** Packs are being removed: the shells report `running` for it too, but it is no download, so Settings holds its buttons. */
   readonly removing = computed(() => this.#removing.get());
+  /** The last removal left some of its packs on disk (the shell refused or a file would not go): Settings says so. */
+  readonly removeFailed = computed(() => this.#removeFailed.get());
   readonly running = computed(() => this.#plan.get().length > 0 && !this.summary.get().finished);
 
   /** Names of the packs installed at the manifest's version. */
@@ -413,6 +416,7 @@ export class MediaDownloadStore {
         }
       }
       if (failed.length > 0) this.#error.set(failed.join("; "));
+      this.#removeFailed.set(failed.length > 0);
       await refreshNativeMedia();
       await this.refresh();
       return failed.length === 0;

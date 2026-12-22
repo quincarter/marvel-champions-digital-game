@@ -4,6 +4,7 @@ import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
 import { mediaRow, refetchCardsAfterRemoval } from "./settings-media-rows.js";
+import { t } from "../../i18n/translate.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
 const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
@@ -22,6 +23,8 @@ function fakeStore(over: {
   running?: boolean;
   metered?: boolean;
   removeFails?: boolean;
+  removeFailed?: boolean;
+  shellRunning?: boolean;
   installed?: string[];
 }) {
   const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
@@ -29,10 +32,18 @@ function fakeStore(over: {
   const store = {
     available: true,
     packs: PACKS,
-    mediaState: { get: () => ({ freeBytes: 50e9, metered: over.metered === true, installed: [] }) },
+    mediaState: {
+      get: () => ({
+        freeBytes: 50e9,
+        metered: over.metered === true,
+        running: over.shellRunning === true,
+        installed: [],
+      }),
+    },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
     removing: { get: () => false },
+    removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
     presentNames: { get: () => installed },
@@ -115,6 +126,15 @@ describe("the Settings media row", () => {
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
     await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("says when a removal left some files, and holds Download and Remove while the shell runs a download of its own", () => {
+    expect(rowOf({ installed: ["music-title"], removeFailed: true }).media.notice).toBe(
+      t("media.settings.removeFailed"),
+    );
+    const { media } = rowOf({ installed: ["music-title"], shellRunning: true });
+    const music = media.parts.find((p) => p.id === "music")!;
+    expect(music.remove?.disabled).toBe(true);
   });
 
   it("asks on mobile data: a Wait for Wi-Fi choice beside Download that starts Wi-Fi only", () => {

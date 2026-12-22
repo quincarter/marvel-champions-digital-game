@@ -54,8 +54,10 @@ export function mediaRow(
   const state = store.mediaState.get();
   const free = state?.freeBytes ?? 0;
   const running = store.running.get();
-  // A removal holds the shell like a download does: no Download or Remove meanwhile.
-  const busy = running || store.removing.get();
+  // A removal holds the shell like a download does: no Download or Remove meanwhile. So does a download the shell runs that
+  // this store did not start (Android's service carrying on after the page reloaded).
+  const shellBusy = state?.running === true;
+  const busy = running || store.removing.get() || shellBusy;
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer) and its music.
@@ -135,13 +137,15 @@ export function mediaRow(
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
-  const notice = failed
-    ? noticeAfterStop(summary.failed.map((f) => f.error))
-    : metered && canDownload
-      ? t("media.parts.metered")
-      : cardsMissing && !running
-        ? t("media.settings.cardsMissing")
-        : "";
+  const notice = store.removeFailed.get()
+    ? t("media.settings.removeFailed")
+    : failed
+      ? noticeAfterStop(summary.failed.map((f) => f.error))
+      : metered && canDownload
+        ? t("media.parts.metered")
+        : cardsMissing && !running
+          ? t("media.settings.cardsMissing")
+          : "";
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
@@ -169,7 +173,7 @@ export function mediaRow(
           label: t("media.settings.restart"),
           detail: t("media.settings.restartDetail"),
           disabled: busy,
-          reason: busy ? t(running ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
+          reason: busy ? t(running || shellBusy ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
         }
       : null,
   };

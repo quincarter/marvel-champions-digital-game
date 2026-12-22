@@ -6010,6 +6010,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.partial": "Descarga incompleta · faltan {size}",
   "media.settings.downloading": "Descargando…",
   "media.settings.remove": "Quitar",
+  "media.settings.removeFailed": "No se ha podido quitar todo. Vuelve a intentarlo dentro de un momento.",
   "media.settings.cancel": "Cancelar",
   "media.settings.inUse": "Son las imágenes del idioma de tus cartas, así que se quedan mientras lo uses.",
   "media.settings.noRoom": "No hay espacio libre suficiente para esto.",
