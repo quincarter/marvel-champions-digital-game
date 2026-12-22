@@ -430,7 +430,7 @@ export const en = {
     rooms: {
       heading: "Stored rooms",
       none: "No rooms are stored.",
-      failed: "The server can't read what it stores right now. Its log may say why.",
+      failed: "What this server stores can't be shown right now. Its log may say why.",
       lastUsed: "Last used",
       now: "Now",
       size: "Size",

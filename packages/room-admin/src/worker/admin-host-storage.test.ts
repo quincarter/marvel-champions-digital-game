@@ -363,7 +363,7 @@ it("keeps the welcome message and mods up when only what is stored can't be read
   state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
   await start();
   expect(page()).toMatchObject({ players: { rule: "any" }, storage: null });
-  expect(page().storageError).toContain("can't read what it stores");
+  expect(page().storageError).toContain("can't be shown");
   expect(shown().offline).toBe(false);
   delete state.answers["GET /api/storage"];
   await refresh();
@@ -396,4 +396,27 @@ it("tells two backups of the same earlier day apart, in the list and before a re
   expect(rows[0]!.cells[2]!.actions![0]!.name).toContain("12 January, 2:00 PM");
   await pick();
   expect(shown().dialog!.body).toContain("12 January, 2:00 PM");
+});
+
+it("blames nothing on the storage while the whole server is away", async () => {
+  const { start, run, shown, state } = setUp();
+  await start();
+  const away = () => Promise.reject(new TypeError("fetch failed"));
+  state.answers["GET /api/settings"] = away;
+  state.answers["GET /api/storage"] = away;
+  await run({ type: "visible", visible: true });
+  expect(shown().offline).toBe(true);
+  await run({ type: "find-mods", query: "x" });
+  expect((shown().view as ContentView).storageError).toBe("");
+});
+
+it("asks less often while only the storage fails", async () => {
+  const { start, state } = setUp();
+  const asked = () => state.asked.filter((at) => at === "GET /api/storage").length;
+  await start();
+  await vi.advanceTimersByTimeAsync(300_000);
+  const well = asked();
+  state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(asked() - well).toBeLessThan(well / 3);
 });

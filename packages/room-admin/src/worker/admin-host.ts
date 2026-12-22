@@ -376,7 +376,8 @@ export class AdminHost {
         await this.#load(user, signal);
       }
       if (signal.aborted) return;
-      this.#failures = 0;
+      // A server that can't read what it stores is asked less and less often too.
+      this.#failures = this.#route.page === "content" && this.#storageFailed ? this.#failures + 1 : 0;
       this.#show({ offline: false });
       this.#draw();
     } catch (error) {
@@ -407,7 +408,16 @@ export class AdminHost {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
     }
     if (page === "content") {
-      if (role === "owner") await Promise.all([this.#loadContent(signal), this.#loadStorage(signal)]);
+      if (role !== "owner") return;
+      const [content, storage] = await Promise.allSettled([this.#loadContent(signal), this.#loadStorage(signal)]);
+      // The server is away, or this is no longer an owner: that goes for the whole page.
+      if (content.status === "rejected") throw content.reason;
+      if (storage.status === "rejected") {
+        const { reason } = storage;
+        if (signal.aborted || (reason instanceof Refusal && reason.status < 500)) throw reason;
+        // The welcome message and the mods don't need it: the page says so in its place.
+        this.#storageFailed = true;
+      }
       return;
     }
     const [rooms, overview, log, lines, blocks, settings] = await Promise.all([
@@ -433,17 +443,8 @@ export class AdminHost {
     this.#keep({ name, role });
   }
 
-  /** The welcome message and the mods don't need this: when it fails by itself, the page says so in its place. */
   async #loadStorage(signal: AbortSignal): Promise<void> {
-    let storage: AdminStorage;
-    try {
-      storage = await this.#api.storage(signal);
-    } catch (error) {
-      // Signed out, or no longer an owner: that goes for the whole page.
-      if (signal.aborted || (error instanceof Refusal && error.status < 500)) throw error;
-      this.#storageFailed = true;
-      return;
-    }
+    const storage = await this.#api.storage(signal);
     if (signal.aborted) return;
     this.#storage = storage;
     this.#storageFailed = false;

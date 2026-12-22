@@ -442,7 +442,7 @@ export const es: Text = {
     rooms: {
       heading: "Salas guardadas",
       none: "No hay ninguna sala guardada.",
-      failed: "El servidor no puede leer lo que guarda ahora mismo. Puede que su registro diga por qué.",
+      failed: "Ahora mismo no se puede mostrar lo que guarda este servidor. Puede que su registro diga por qué.",
       lastUsed: "Último uso",
       now: "Ahora",
       size: "Tamaño",
