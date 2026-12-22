@@ -52,7 +52,8 @@ export interface AccountExistingSavesModel {
   readonly device: string;
   readonly account: string;
   readonly replace: AccountExistingChoiceModel;
-  readonly merge: AccountExistingChoiceModel;
+  /** Null while a move to another account is under way: only its parcel may be added to this account. */
+  readonly merge: AccountExistingChoiceModel | null;
   readonly cancel: AccountExistingChoiceModel;
   /** "Save a backup file first". */
   readonly backup: string;

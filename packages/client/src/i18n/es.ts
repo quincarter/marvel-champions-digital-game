@@ -6028,6 +6028,24 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.fail.notDelivered": "Todavía no han llegado a la otra cuenta, así que no se ha quitado nada.",
   "account.move.fail.notProven":
     "Se han enviado, pero la copia en la nube aún no los muestra todos. Vuelve a intentarlo.",
+  "account.move.kept.notProven": "no se pudo confirmar en la otra cuenta.",
+  "account.move.unproven_one":
+    "{count} elemento no se pudo confirmar en la otra cuenta, así que se queda en la primera.",
+  "account.move.unproven_other":
+    "{count} elementos no se pudieron confirmar en la otra cuenta, así que se quedan en la primera.",
+  "account.move.add.again": "Reintentar el resto",
+  "account.move.removeAsk.mission":
+    "Entre ellas hay una misión de campaña sin terminar: su campaña se queda aquí y la volverá a repartir.",
+  "account.existing.accountNoSize": "La cuenta ya tiene partidas guardadas.",
+  "account.existing.moveHeading": "¿Sustituir lo guardado en este dispositivo?",
+  "account.existing.moveAccount":
+    "Están en la cuenta cuya sesión cerraste, tal como quedó en su última sincronización.",
+  "account.existing.moveReplace": "Sustituir e iniciar sesión",
+  "account.existing.moveReplaceDetail":
+    "Estas partidas, campañas y mazos salen de este dispositivo y los de esta cuenta ocupan su lugar.",
+  "account.existing.moveCancelDetail": "No has iniciado sesión. No cambia nada y el traslado queda pendiente.",
+  "account.fail.moveUnproven":
+    "No se ha cambiado nada. No está confirmado que todo lo guardado aquí esté en la última cuenta que usaste, o hay una partida abierta, o este dispositivo se sincroniza con un código de recuperación. Vuelve a iniciar sesión en esa cuenta (añade lo de este dispositivo si se te pregunta), deja que sincronice, cierra sesión y vuelve a intentarlo. O cancela antes el traslado.",
   "account.space.heading": "Espacio usado en la nube",
   "account.space.used": "{used} de {max} usados",
   "account.space.near":

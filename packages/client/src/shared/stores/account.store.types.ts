@@ -69,6 +69,11 @@ export type AccountErrorCode =
   | "existing-changed"
   /** The same, because a newer version of the game wrote some of the account's saves: updating fixes it. */
   | "existing-needs-update"
+  /**
+   * A move to another account is under way and this device's saves are not all proven to be in the account used last
+   * (or a game is open, or a recovery code is in use): the sign-in was not kept, and nothing changed.
+   */
+  | "move-unproven"
   /** A replace that failed could not put all of this device's saves back yet: the game's next start does. */
   | "saves-not-restored";
 
@@ -110,7 +115,13 @@ export type AccountStatus =
    * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device. `accountEmpty`: the
    * account is known to hold no saves (`AccountJoinQuestion.accountEmpty`); never guess that from `preview.spaceBytes`.
    */
-  | { readonly kind: "existing-saves"; readonly preview: JoinPreview; readonly accountEmpty?: true }
+  | {
+      readonly kind: "existing-saves";
+      readonly preview: JoinPreview;
+      readonly accountEmpty?: true;
+      /** A move to another account is under way: replacing is the only way in ("merge" is ignored). */
+      readonly move?: true;
+    }
   | { readonly kind: "error"; readonly message: string; readonly code?: AccountErrorCode };
 
 /**

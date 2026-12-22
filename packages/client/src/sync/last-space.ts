@@ -23,3 +23,12 @@ export function rememberSpace(storage: CodeStorage, spaceId: string): void {
     // Storage refused it: the next sign-in asks no more than it did before this was recorded.
   }
 }
+
+/** Drops the record if it names `spaceId`: the player deleted that account, so the next one is nobody's "other". */
+export function forgetSpace(storage: CodeStorage, spaceId: string): void {
+  try {
+    if (storage.getItem(LAST_SPACE_STORAGE_KEY) === spaceId) storage.removeItem(LAST_SPACE_STORAGE_KEY);
+  } catch {
+    // As above.
+  }
+}

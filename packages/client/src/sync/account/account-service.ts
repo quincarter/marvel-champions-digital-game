@@ -45,6 +45,7 @@ import type {
   ServiceResult,
   SyncServiceFailure,
 } from "../sync-service.js";
+import { hasDeviceSaves } from "../join-preview.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure, AccountResult } from "./account-api.js";
 import {
@@ -99,8 +100,14 @@ export interface AccountSyncLink {
    * sign-in replaced, linked again unless another link was stored since.
    */
   unlinkAccount(token?: string, restoreCode?: string | null): Promise<void>;
-  /** The account just signed out of was deleted: nothing of this device's is proven to be in it any more. */
-  forgetLeftAccount?(): Promise<void>;
+  /** The player's sign-out, its session just accepted by the server, before the unlink (`SyncService`). */
+  noteLeftAccount?(): Promise<void>;
+  /** A session ended any other way: what was noted about an account left is dropped. */
+  dropLeftAccountNote?(): Promise<void>;
+  /** Before the player's account deletion is asked for; false when a move couldn't be told, and nothing is deleted. */
+  accountDeleting?(spaceId: string): Promise<boolean>;
+  /** The player's account of `spaceId` is deleted. */
+  accountDeleted?(spaceId: string): void;
 }
 
 export interface AccountServiceDeps {
@@ -700,6 +707,7 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const asked = this.#askedSaves;
     if (!asked || this.#answering || this.busy()) return;
     if (choice === "cancel") return this.cancelSignIn();
+    if (choice === "merge" && asked.question.mustReplace) return;
     this.#askedSaves = null;
     this.#answering = true;
     try {
@@ -738,6 +746,7 @@ export class AccountService implements AccountController, SignInMethodsControlle
     proof.drop();
     await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
     if (kind === "storage") return this.#set(this.#storageBlocked());
+    if (kind === "move-unproven") return this.#set(moveUnproven());
     if (kind === "saves-changed") {
       return this.#set(failed("existing-changed", "This device's saves changed meanwhile; nothing was replaced."));
     }
@@ -762,7 +771,16 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const own = this.#session?.token;
     const ending = token ?? own;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
-    if (ending) await within(api.deleteSession(this.#api(), ending), SIGN_OUT_WAIT_MS);
+    let accepted = false;
+    if (ending) {
+      const told = api.deleteSession(this.#api(), ending).then((done) => void (accepted = done.ok));
+      await within(told, SIGN_OUT_WAIT_MS);
+    }
+    // Only the player's own press proves anything; sync's sign-out has forgotten the state already.
+    if (token === undefined && own !== undefined) {
+      if (accepted) await this.#d.sync.noteLeftAccount?.();
+      else await this.#d.sync.dropLeftAccountNote?.();
+    }
     // `#leave` ends only `own`: a session this tab took up meanwhile (another tab's sign-in) is not this sign-out's.
     if (token === undefined || token === own) await this.#leave(own);
     if (!keepLocal) {
@@ -810,19 +828,26 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const token = this.#session?.token;
     if (!token) return this.#set(this.#signedOutStatus());
     if (!this.#d.isOnline()) return this.#set(failed("delete-offline", "Deleting the account needs a connection."));
+    const spaceId = this.#session!.spaceId;
+    // Told first: once the account is gone, a move must not take its delivery there for done.
+    if (this.#d.sync.accountDeleting && !(await this.#d.sync.accountDeleting(spaceId))) {
+      return this.#set(failed("sync-busy", "Your saves are busy, so the account was not deleted."));
+    }
+    if (!this.#holds(token)) return;
     const done = await api.deleteAccount(this.#api(), token);
     // Answered for a session this service no longer holds (another tab's sign-in taken up): dropped.
     if (!this.#holds(token)) return;
     if (done.ok) {
       await this.#leave(token, { kind: "signed-out", deleted: true });
-      return this.#d.sync.forgetLeftAccount?.();
+      return this.#d.sync.accountDeleted?.(spaceId);
     }
     const { failure } = done;
     // Finishing a delete that the hourly retry or another device's sign-in already finished: the account is gone.
     if (failure.kind === "unauthorized") {
       const finished = this.#status.kind === "deleting";
+      // What was noted about an account left was dropped before the deletion was asked for.
       await this.#leave(token, finished ? { kind: "signed-out", deleted: true } : undefined);
-      return finished ? this.#d.sync.forgetLeftAccount?.() : undefined;
+      return finished ? this.#d.sync.accountDeleted?.(spaceId) : undefined;
     }
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     if (failure.kind === "delete-unavailable") {
@@ -1164,8 +1189,9 @@ export class AccountService implements AccountController, SignInMethodsControlle
       void api.deleteSession(this.#api(), stored.token);
       return this.#set(this.#previewFailure(looked.failure));
     }
-    // A move to another account is under way (issue #1159): the account's saves stand in for this device's, unasked.
-    if (looked.question?.mustReplace) {
+    // A move to another account is under way (issue #1159): with nothing here to lose, the account's saves stand in
+    // for this device's unasked; else it is asked once, with no "add" (only the parcel may reach this account).
+    if (looked.question?.mustReplace && !hasDeviceSaves(looked.question.preview.device)) {
       this.#answering = true;
       try {
         await this.#replaceSaves({ ...signIn, question: looked.question });
@@ -1178,13 +1204,19 @@ export class AccountService implements AccountController, SignInMethodsControlle
       this.#askedSaves = { ...signIn, question: looked.question };
       // Traded already: a restart with the question up must not wait for a code that is spent.
       proof.drop();
-      const { preview, accountEmpty } = looked.question;
-      return this.#set({ kind: "existing-saves", preview, ...(accountEmpty ? { accountEmpty } : {}) });
+      const { preview, accountEmpty, mustReplace } = looked.question;
+      return this.#set({
+        kind: "existing-saves",
+        preview,
+        ...(accountEmpty ? { accountEmpty } : {}),
+        ...(mustReplace ? { move: true as const } : {}),
+      });
     }
     await this.#keep(signIn, attempt);
   }
 
   #previewFailure(failure: SyncServiceFailure): AccountStatus {
+    if (failure.kind === "move-unproven") return moveUnproven();
     if (failure.kind === "error") return { kind: "error", message: failure.message };
     if (failure.kind === "recovery-pending") return savesNotRestored();
     if (failure.kind === "no-locks") return noTabLocks();
@@ -1360,7 +1392,10 @@ export class AccountService implements AccountController, SignInMethodsControlle
    */
   async #sessionFailure(token: string, failure: AccountFailure): Promise<void> {
     if (!this.#holds(token)) return;
-    if (failure.kind === "unauthorized") return this.#leave(token);
+    if (failure.kind === "unauthorized") {
+      await this.#d.sync.dropLeftAccountNote?.();
+      return this.#leave(token);
+    }
     // The deletion started and did not finish: the session stands (this is no sign-out), the page offers to finish it.
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     // Offline with a stored session: the last known state stands, nothing to show.
@@ -1397,6 +1432,9 @@ export class AccountService implements AccountController, SignInMethodsControlle
 
 const leftoverStands = (): AccountStatus =>
   failed("sign-in-incomplete", "An earlier sign-in couldn't be ended. Check the connection and try again.");
+
+const moveUnproven = (): AccountStatus =>
+  failed("move-unproven", "Nothing changed: not every save here is confirmed to be in the account used last.");
 
 const noTabLocks = (): AccountStatus =>
   failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account.");

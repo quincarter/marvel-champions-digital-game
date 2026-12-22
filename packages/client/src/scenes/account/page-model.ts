@@ -31,7 +31,14 @@ import {
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 import { accountDataParts } from "./data-model.js";
 import { methodsModel } from "./methods-model.js";
-import { movedGameCount, moveEntryModel, movePanelModel, movePickModel, moveReviewModel } from "./move-model.js";
+import {
+  movedGameCount,
+  movedMissionAmong,
+  moveEntryModel,
+  movePanelModel,
+  movePickModel,
+  moveReviewModel,
+} from "./move-model.js";
 import { spaceModel } from "./space-model.js";
 
 export interface AccountPageInput {
@@ -83,6 +90,7 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sync-changed": "account.fail.syncChanged",
   "existing-not-replaced": "account.fail.existingNotReplaced",
   "existing-changed": "account.fail.existingChanged",
+  "move-unproven": "account.fail.moveUnproven",
   "existing-needs-update": "account.fail.existingNeedsUpdate",
   "saves-not-restored": "account.fail.savesNotRestored",
 };
@@ -153,7 +161,26 @@ function existingStatus(state: AccountState): AccountExistingSavesModel["status"
 }
 
 /** "This device already has saves": both sides, what each choice does, and the backup. */
-function existingSaves(preview: JoinPreview, empty: boolean, state: AccountState): AccountExistingSavesModel {
+/** `move`: a move to another account is under way (issue #1159): a yes or no to replacing, with no "add". */
+function existingSaves(
+  preview: JoinPreview,
+  empty: boolean,
+  move: boolean,
+  state: AccountState,
+): AccountExistingSavesModel {
+  if (move) {
+    return {
+      heading: t("account.existing.moveHeading"),
+      busy: state.busy || state.backingUp,
+      device: joinExistingDeviceLine(preview),
+      account: t("account.existing.moveAccount"),
+      replace: { label: t("account.existing.moveReplace"), detail: t("account.existing.moveReplaceDetail") },
+      merge: null,
+      cancel: { label: t("account.cancel"), detail: t("account.existing.moveCancelDetail") },
+      backup: joinExistingBackupLabel(),
+      status: existingStatus(state),
+    };
+  }
   // `empty`: the account is known to hold no saves, so using "its saves" leaves this device with none.
   return {
     heading: joinExistingTitle(),
@@ -161,7 +188,9 @@ function existingSaves(preview: JoinPreview, empty: boolean, state: AccountState
     device: joinExistingDeviceLine(preview),
     account: empty
       ? t("account.existing.accountEmpty")
-      : t("account.existing.account", { size: formatBytes(preview.spaceBytes) }),
+      : preview.spaceBytes > 0
+        ? t("account.existing.account", { size: formatBytes(preview.spaceBytes) })
+        : t("account.existing.accountNoSize"),
     replace: {
       label: t("account.existing.replace"),
       // Replace also removes the progress kept from removed games, so it says so when there is some.
@@ -224,7 +253,10 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
   const removeMoved = moveSt.confirmRemove
     ? {
         heading: tPlural("account.move.removeAsk.title", movedGameCount(moveSt.state)),
-        body: t("account.move.removeAsk.body"),
+        body: [
+          t("account.move.removeAsk.body"),
+          ...(movedMissionAmong(moveSt.state) ? [t("account.move.removeAsk.mission")] : []),
+        ].join(" "),
         buttons: [
           { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
           { key: "ok", label: t("account.move.remove"), kind: "primary" as const },
@@ -317,7 +349,10 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         },
       };
     case "existing-saves":
-      return { ...base, existing: existingSaves(status.preview, status.accountEmpty === true, state) };
+      return {
+        ...base,
+        existing: existingSaves(status.preview, status.accountEmpty === true, status.move === true, state),
+      };
     case "signed-in": {
       const parts = accountDataParts(state.data, state.busy);
       // A picked save file takes the page until it is added or cancelled.

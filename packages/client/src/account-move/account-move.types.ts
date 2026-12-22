@@ -4,8 +4,9 @@
  *
  * The player, signed in to account A (the "source"), picks games, campaigns and decks (`start`). They are copied into a
  * device-only "parcel" that sync, export, import and "replace" all leave alone. The player signs out and signs in to
- * account B (the "target"), where this device's saves are replaced by B's, and `deliver` adds the parcel to B and reads
- * B back to prove it arrived. Back on A, `removeMoved` removes the moved games, never by itself.
+ * account B (the "target"), where this device's saves are replaced by B's (after one confirmation), and `deliver` adds
+ * the parcel to B and reads B back to prove it arrived. That replace happens only when every save here is proven to be
+ * in A by a sign-out A accepted; otherwise the sign-in changes nothing and uploads nothing. Back on A, `removeMoved` removes the moved games, never by itself.
  *
  * **Campaigns and decks are copied: they stay in A.** Only games are ever removed from A. A campaign brings its own
  * games (and those are removed from A like any moved game, except one whose result the campaign's log does not hold
@@ -57,7 +58,7 @@ export interface MovableDeck {
 export type MovableItem = MovableGame | MovableCampaign | MovableDeck;
 
 /**
- * `waiting`: not yet proven in B. `delivered`: read back from B. `conflict`: B already holds a different save under
+ * `waiting`: not yet proven in B (`deliver` can be run again, also once others are proven). `delivered`: read back from B. `conflict`: B already holds a different save under
  * this id, which is left as it is, so this one stays in A.
  */
 export type ItemDelivery = "waiting" | "delivered" | "conflict";
@@ -68,14 +69,16 @@ export interface ParcelItemState {
   /** For a game that came with a picked campaign: that campaign's id. */
   readonly broughtBy: string | null;
   readonly delivery: ItemDelivery;
+  /** A campaign mission still being played: removed from A, its campaign there deals it again. */
+  readonly unfinishedMission?: true;
 }
 
 /**
  * Why a moved game stayed in A. `changed`: changed on A since the parcel was made. `not-delivered`: B already held
- * something else under its id. `unfolded-campaign`: its result is not in its campaign's log yet, and A keeps the
+ * something else under its id. `not-proven`: reading B back never showed it. `unfolded-campaign`: its result is not in its campaign's log yet, and A keeps the
  * campaign. `game-open`: it is being played.
  */
-export type KeptReason = "changed" | "not-delivered" | "unfolded-campaign" | "game-open";
+export type KeptReason = "changed" | "not-delivered" | "not-proven" | "unfolded-campaign" | "game-open";
 
 export interface RemovalReport {
   /** Games no longer in A (removed now, or already gone). */
@@ -93,7 +96,7 @@ export type MoveHere = "source" | "target" | "other" | "signed-out";
  * The parcel as it is now, read from the device, so it is the same after a restart.
  *  - `none`: no parcel.
  *  - `waiting`: made, not yet all proven in B. Sign out, sign in to B, `deliver`.
- *  - `delivered`: in B. Back on A, `removeMoved` or `keepBoth`.
+ *  - `delivered`: in B (at least one item; an item still `waiting` could not be confirmed and stays in A). Back on A, `removeMoved` or `keepBoth`.
  *  - `finished`: the removal ran; `report` says what happened until `cancel` dismisses it.
  */
 export type MoveState =

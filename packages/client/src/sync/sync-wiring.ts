@@ -13,7 +13,7 @@ import { appSession } from "../session.js";
 import { setBeforeResume } from "../store/resume-hook.js";
 import { t } from "../i18n/translate.js";
 import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
-import { moveGuard, notingWhatIsLeft } from "../account-move/move-guard.js";
+import { moveGuard } from "../account-move/move-guard.js";
 import { IdbParcelStore, type ParcelStore } from "../account-move/parcel-store.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js";
@@ -83,7 +83,7 @@ export function syncService(): SyncService {
   service = new SyncService({
     storage: localStorage,
     local: syncLocalSaveData(),
-    state: notingWhatIsLeft(state, syncParcelStore(), localStorage),
+    state,
     move: moveGuard(syncParcelStore(), state),
     replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,

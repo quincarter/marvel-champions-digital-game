@@ -20,6 +20,7 @@ import { ACHIEVEMENTS_SEEN_KEY, achievementsSeen, rememberAchievementsSeen } fro
 import { rememberUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { retainProgressOf, type RetainResult } from "../progression/retained-progress.js";
 import { countDeviceSaves, hasDeviceSaves } from "../sync/join-preview.js";
+import { lastSpaceOf, rememberSpace } from "../sync/last-space.js";
 import type { CodeStorage } from "../sync/sync-credentials.js";
 import type { SyncRunResult } from "../sync/sync-engine.js";
 import type { HeldLink, SyncService } from "../sync/sync-service.js";
@@ -123,6 +124,16 @@ function gamesOfCampaign(row: CampaignRecord, metas: ReadonlyMap<string, SaveMet
   return [...ids].filter((id) => metas.has(id));
 }
 
+const FINISHED = new Set(["won", "lost", "tie", "abandoned"]);
+
+/** A campaign mission still being played: removed from A, the run that stays there deals it again. */
+function isUnfinishedMission(records: readonly ParcelRecord[]): boolean {
+  const meta = records.find((record) => record.key.endsWith(":meta"))?.value as
+    | { campaignId?: unknown; status?: unknown }
+    | undefined;
+  return typeof meta?.campaignId === "string" && !(typeof meta.status === "string" && FINISHED.has(meta.status));
+}
+
 const movable = (meta: SaveMeta, openId: string | null): boolean =>
   meta.id !== openId && !isLessonSave(meta) && !writtenByNewerApp(meta, CLIENT_VERSION);
 
@@ -155,7 +166,13 @@ export class AccountMoveService implements AccountMoveController {
       madeAt: parcel.madeAt,
       here,
       bound: parcel.target !== null,
-      items: parcel.items.map(({ kind, id, broughtBy, delivery }) => ({ kind, id, broughtBy, delivery })),
+      items: parcel.items.map(({ kind, id, broughtBy, delivery, records }) => ({
+        kind,
+        id,
+        broughtBy,
+        delivery,
+        ...(kind === "game" && isUnfinishedMission(records) ? { unfinishedMission: true as const } : {}),
+      })),
     };
   }
 
@@ -205,6 +222,9 @@ export class AccountMoveService implements AccountMoveController {
       const run = await held.sync();
       const failed = runFailure(run);
       if (failed) return fail(failed);
+      // Without this record the sign-in to B would be taken for a first one, and these saves uploaded to it.
+      rememberSpace(this.#d.storage, account.spaceId);
+      if (lastSpaceOf(this.#d.storage) !== account.spaceId) return fail("storage");
       const saves = savesOf(await this.#d.local.snapshot());
       const entries = await held.entries();
       const open = this.#d.local.openGameId();
@@ -255,7 +275,6 @@ export class AccountMoveService implements AccountMoveController {
       if (unsynced) return fail(run && run.ok && unfinishedRun(run) ? "sync-incomplete" : "not-synced");
 
       const seen = achievementsSeen(this.#d.storage);
-      await this.#d.parcels.putNote(null);
       await this.#d.parcels.putParcel({
         phase: "waiting",
         madeAt: (this.#d.now ?? Date.now)(),
@@ -279,7 +298,9 @@ export class AccountMoveService implements AccountMoveController {
       }
       if (parcel.target && parcel.target.spaceId !== account.spaceId) return fail("wrong-account");
       const conflictsOf = (items: readonly ParcelItem[]) => items.filter((i) => i.delivery === "conflict").length;
-      if (parcel.phase === "delivered") return { ok: true, conflicts: conflictsOf(parcel.items) };
+      if (parcel.phase === "delivered" && !parcel.items.some((item) => item.delivery === "waiting")) {
+        return { ok: true, conflicts: conflictsOf(parcel.items) };
+      }
       // Bound before anything is added: a crash from here on can only be finished into this account.
       const bound = { ...parcel, target: account };
       await this.#d.parcels.putParcel(bound);
@@ -324,7 +345,10 @@ export class AccountMoveService implements AccountMoveController {
         return all ? { ...item, delivery: "delivered" } : item;
       });
       const waiting = proven.some((item) => item.delivery === "waiting");
-      await this.#d.parcels.putParcel({ ...bound, items: proven, phase: waiting ? "waiting" : "delivered" });
+      // One item that is never proven must not hold the proven rest: it stays in A, and can be tried again meanwhile.
+      const some = proven.some((item) => item.delivery === "delivered");
+      const phase = waiting && !some ? "waiting" : "delivered";
+      await this.#d.parcels.putParcel({ ...bound, items: proven, phase });
       return waiting ? fail("not-proven") : { ok: true, conflicts: conflictsOf(proven) };
     });
   }
@@ -359,7 +383,7 @@ export class AccountMoveService implements AccountMoveController {
         const now = saves.games.get(item.id);
         const meta = saves.metas.get(item.id);
         if (item.delivery !== "delivered") {
-          kept.push({ id: item.id, reason: "not-delivered" });
+          kept.push({ id: item.id, reason: item.delivery === "conflict" ? "not-delivered" : "not-proven" });
           continue;
         }
         if (!now) {

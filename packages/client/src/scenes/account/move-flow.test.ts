@@ -359,3 +359,59 @@ describe("the sign-in question for an empty account", () => {
     }
   });
 });
+
+describe("replacing this device's saves during a move", () => {
+  const status = {
+    kind: "existing-saves" as const,
+    move: true as const,
+    preview: {
+      device: { games: 3, finishedGames: 2, gamesInProgress: 1, campaigns: 1, decks: 2, keptProgress: 0, other: 0 },
+      spaceBytes: 0,
+    },
+  };
+
+  it("is a yes or no that counts what leaves, with no way to add", () => {
+    const asked = setup({ phase: "none" }, status).model().existing!;
+    expect(asked.merge).toBeNull();
+    expect(asked.device).toMatch(/3 games.*1 campaign.*2 decks/);
+    expect(asked.account).toMatch(/as of its last sync/);
+    expect(asked.backup).not.toBe("");
+    expect(asked.cancel.detail).toMatch(/move waits/);
+  });
+
+  it("drops the size from an account whose size is not known", () => {
+    const { move: _move, ...ordinary } = status;
+    const asked = setup({ phase: "none" }, ordinary).model().existing!;
+    expect(asked.account).toBe("The account already holds saves.");
+    expect(asked.merge).not.toBeNull();
+  });
+});
+
+describe("after a delivery", () => {
+  const delivered = (...spec: Parameters<typeof items>): MoveState => parcel("delivered", "source", items(...spec));
+
+  it("warns that an unfinished mission will be dealt again, only when one is among them", async () => {
+    const plain = setup(delivered(["game", "delivered"]));
+    await plain.read();
+    plain.press({ type: "move", action: "remove" });
+    expect(plain.model().confirm!.body).not.toMatch(/deal it again/);
+    const state = delivered(["game", "delivered"]) as Exclude<MoveState, { phase: "none" | "finished" }>;
+    const mission = setup({ ...state, items: [{ ...state.items[0]!, unfinishedMission: true }] });
+    await mission.read();
+    mission.press({ type: "move", action: "remove" });
+    expect(mission.model().confirm!.body).toMatch(/deal it again/);
+  });
+
+  it("says which items were not confirmed, apart from conflicts, and offers them again in the other account", async () => {
+    const list = items(["game", "delivered"], ["game", "waiting"]);
+    const there = setup(parcel("delivered", "target", list));
+    await there.read();
+    const panel = there.model().move!;
+    expect(panel.lines.join(" ")).toMatch(/1 item couldn't be confirmed/);
+    expect(panel.lines.join(" ")).not.toMatch(/different save/);
+    expect(panel.buttons.map((b) => b.action)).toContain("deliver");
+    const here = setup(parcel("delivered", "source", list));
+    await here.read();
+    expect(here.model().move!.buttons.map((b) => b.action)).toEqual(["remove", "keep"]);
+  });
+});

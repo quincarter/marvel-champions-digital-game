@@ -5913,6 +5913,22 @@ export const en = {
   "account.move.fail.wrongAccount": "This isn't the right account for this move. Sign in to the right one.",
   "account.move.fail.notDelivered": "They haven't arrived in the other account yet, so nothing was removed.",
   "account.move.fail.notProven": "They were sent, but the cloud copy doesn't show all of them yet. Try again.",
+  "account.move.kept.notProven": "it couldn't be confirmed in the other account.",
+  "account.move.unproven_one": "{count} item couldn't be confirmed in the other account, so it stays in the first one.",
+  "account.move.unproven_other":
+    "{count} items couldn't be confirmed in the other account, so they stay in the first one.",
+  "account.move.add.again": "Try the rest again",
+  "account.move.removeAsk.mission":
+    "An unfinished campaign mission is among them: its campaign stays here and will deal it again.",
+  "account.existing.accountNoSize": "The account already holds saves.",
+  "account.existing.moveHeading": "Replace this device's saves?",
+  "account.existing.moveAccount": "They are in the account you signed out of, as of its last sync.",
+  "account.existing.moveReplace": "Replace and sign in",
+  "account.existing.moveReplaceDetail":
+    "These games, campaigns and decks leave this device, and this account's saves take their place.",
+  "account.existing.moveCancelDetail": "You aren't signed in. Nothing changes, and the move waits.",
+  "account.fail.moveUnproven":
+    "Nothing was changed. Not every save here is confirmed to be in the account you used last, or a game is open, or this device syncs by recovery code. Sign back in to that account (add this device's saves if asked), let it sync, sign out, then try again. Or cancel the move first.",
   "account.space.heading": "Cloud space used",
   "account.space.used": "{used} of {max} used",
   "account.space.near": "Your cloud space is nearly full. Remove old games under Past games to make room.",

@@ -6,16 +6,20 @@ import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test, vi } from "vitest";
 import { exportSaveData, importSaveData } from "../save-data/save-data.js";
 import { SAVED_DATABASES } from "../save-data/databases.js";
+import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { retainedGameOf } from "../progression/retained-progress.js";
 import { AccountService } from "../sync/account/account-service.js";
 import { accountCredentials, loadAccountSession } from "../sync/account/account-session.js";
 import type { ClerkPort } from "../sync/account/clerk-port.js";
+import { LAST_SPACE_STORAGE_KEY } from "../sync/last-space.js";
+import { newRecoveryCode, saveSyncCode } from "../sync/sync-credentials.js";
+import { SyncEngine } from "../sync/sync-engine.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync/sync-fakes.js";
 import { recordKeyOf, sealRecord } from "../sync/sync-records.js";
 import { MemoryReplaceStaging } from "../sync/sync-replace-staging.js";
 import { SyncService, type LinkLocks } from "../sync/sync-service.js";
 import { AccountMoveService } from "./account-move.js";
-import { moveGuard, notingWhatIsLeft } from "./move-guard.js";
+import { moveGuard } from "./move-guard.js";
 import { IdbParcelStore, MemoryParcelStore, MOVE_DB, type Parcel } from "./parcel-store.js";
 
 type Who = "a" | "b" | "c";
@@ -70,6 +74,8 @@ class DeviceStorage extends MapStorage {
 
 const NOT_ANSWERED = "unanswered";
 
+const OK_RUN = { ok: true, pulled: 0, pushed: 0, applied: 0, waiting: 0, conflicts: 0, skipped: 0 } as const;
+
 async function world() {
   const local = new FakeLocal();
   const storage = new DeviceStorage(local);
@@ -78,7 +84,8 @@ async function world() {
   const staging = new MemoryReplaceStaging();
   const servers = { a: new FakeServer(), b: new FakeServer(), c: new FakeServer() };
   const of = (c: { spaceId: string }) => servers[{ "1": "a", "2": "b", "3": "c" }[c.spaceId[0]!] as Who];
-  const faults = { retain: false };
+  /** `signOut`: how the Worker answers the session DELETE. `dead`: every session is refused. */
+  const faults = { retain: false, signOut: 204, dead: false, deleting: false };
 
   const retain = (metas: readonly Parameters<typeof retainedGameOf>[0][]) => {
     if (faults.retain) return "failed" as const;
@@ -114,7 +121,7 @@ async function world() {
       },
       storage,
       local,
-      state: notingWhatIsLeft(state, parcels, storage),
+      state,
       move: moveGuard(parcels, state),
       replaceStaging: staging,
       locks: oneTabLocks(),
@@ -159,7 +166,13 @@ async function world() {
             { status: 201 },
           );
         }
-        return new Response(null, { status: 204 });
+        if (faults.dead) return Response.json({ error: "unauthorized" }, { status: 401 });
+        if (String(input).endsWith("/auth/account")) {
+          if (faults.deleting) return Response.json({ reason: "deleting" }, { status: 409 });
+          return Response.json({ deleted: true });
+        }
+        if (String(input).endsWith("/auth/session") && faults.signOut === 0) throw new TypeError("offline");
+        return new Response(null, { status: String(input).endsWith("/auth/session") ? faults.signOut : 204 });
       }) as typeof globalThis.fetch,
       publishableKey: "pk_test",
       loadClerk: async () => port,
@@ -177,23 +190,38 @@ async function world() {
 
   /** Signs in as a player does, answering the question about this device's saves with `choice`. */
   /** What the last question said about the account. */
-  const shown: { accountEmpty?: boolean } = {};
+  const shown: { accountEmpty?: boolean; move?: boolean; code?: string } = {};
 
-  const signIn = async (who: Who, choice: "merge" | "replace" | typeof NOT_ANSWERED = NOT_ANSWERED) => {
+  const signIn = async (who: Who, choice: "merge" | "replace" | "cancel" | typeof NOT_ANSWERED = NOT_ANSWERED) => {
     const service = accountFor(who);
     await service.open();
     await service.emailStart("me@example.com");
     await service.emailVerify("123456");
     const status = service.status();
-    const asked = status.kind === "existing-saves";
+    shown.move = status.kind === "existing-saves" && status.move === true;
+    // The move's own question is a plain yes or no, answered yes unless the test says otherwise.
+    const asked = status.kind === "existing-saves" && !shown.move;
     if (status.kind === "existing-saves") shown.accountEmpty = status.accountEmpty === true;
-    if (asked && choice !== NOT_ANSWERED) await service.resolveExistingSaves(choice);
+    const answer = choice === NOT_ANSWERED && shown.move ? "replace" : choice;
+    if (status.kind === "existing-saves" && answer !== NOT_ANSWERED) await service.resolveExistingSaves(answer);
+    const after = service.status();
+    if (after.kind === "error" && after.code) shown.code = after.code;
+    else delete shown.code;
     await sync();
     return { asked, status: service.status().kind };
   };
 
   const signOut = async () => {
     await accountFor("a").signOut(true);
+  };
+
+  /** The signed-in player deletes their account from this device. */
+  const deleteAccount = async (who: Who) => {
+    const service = accountFor(who);
+    await service.open();
+    await service.deleteAccount();
+    servers[who].records.clear();
+    servers[who].exists = false;
   };
 
   const meta = (id: string) => local.values.get(`game:${id}:meta`) as Record<string, unknown> | undefined;
@@ -222,8 +250,11 @@ async function world() {
     parcels,
     servers,
     faults,
+    staging,
     signIn,
     shown,
+    accountFor,
+    deleteAccount,
     signOut,
     sync,
     game,
@@ -383,7 +414,10 @@ describe("move to another account", () => {
       return { ok: true, changes: { ...got.changes, records: got.changes.records.filter((r) => r.key !== hidden) } };
     };
     expect(await w.move.deliver()).toEqual({ ok: false, reason: "not-proven" });
-    expect(await w.move.state()).toMatchObject({ phase: "waiting" });
+    expect(await w.move.state()).toMatchObject({
+      phase: "delivered",
+      items: [{ id: "done", delivery: "waiting" }, { delivery: "delivered" }, { delivery: "delivered" }],
+    });
     api.changes = changes;
     expect(await w.move.deliver()).toEqual({ ok: true, conflicts: 0 });
   });
@@ -406,17 +440,6 @@ describe("move to another account", () => {
     const { data } = await sealRecord(creds, "game:done:meta", meta, 9_999_999);
     w.servers.a.records.set(key, { version: ++w.servers.a.cursor, deleted: false, data });
     expect(await w.move.removeMoved()).toMatchObject({ report: { kept: [{ id: "done", reason: "changed" }] } });
-  });
-
-  test("a change made on A after the parcel and never synced is not lost by signing in to B", async () => {
-    const w = await mixed();
-    await w.move.start(SELECTION);
-    w.servers.a.down = true;
-    await w.game("stays", { count: 100 });
-    await w.signOut();
-    await w.signIn("b");
-    expect(games(w)).toEqual(["stays"]);
-    expect(w.local.gameCommands("stays")).toHaveLength(100);
   });
 
   test("campaign: its game comes with it, the campaign stays in A, an unfolded result is not removed", async () => {
@@ -575,5 +598,565 @@ describe("move to another account", () => {
     const deps = { indexedDB: factory, localStorage: null };
     await importSaveData(await exportSaveData(deps), deps);
     expect(await new IdbParcelStore(factory).parcel()).toEqual(parcel);
+  });
+
+  const camp = (w: World, game: number, updatedAt: number) =>
+    w.local.values.set("db:mc-campaigns:campaigns:run", {
+      id: "run",
+      campaignId: "trors",
+      name: `Issue ${game}`,
+      status: "active",
+      createdAt: 1,
+      updatedAt,
+      history: [],
+      attempt: null,
+    });
+
+  /** Signs in to `who` expecting the move to refuse: not signed in, nothing changed here or there. */
+  const refused = async (w: World, who: "a" | "b") => {
+    const before = new Map(w.local.values);
+    const cloud = w.servers[who].cursor;
+    expect((await w.signIn(who)).status).toBe("error");
+    expect(w.shown.code).toBe("move-unproven");
+    expect(w.local.values).toEqual(before);
+    expect(w.servers[who].cursor).toBe(cloud);
+    expect(loadAccountSession(w.storage)).toBeNull();
+  };
+
+  describe("replacing this device's saves needs proof of every one", () => {
+    test("asked once, with no way to add; merging is ignored and cancelling changes nothing", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      const before = new Map(w.local.values);
+      expect((await w.signIn("b", "merge")).status).toBe("existing-saves");
+      expect(w.shown.move).toBe(true);
+      expect((await w.signIn("b", "cancel")).status).toBe("signed-out");
+      expect(w.local.values).toEqual(before);
+      expect(w.servers.b.liveCount()).toBe(0);
+      expect(await w.move.state()).toMatchObject({ phase: "waiting", bound: false });
+      expect((await w.signIn("b")).status).toBe("signed-in");
+      expect(games(w)).toEqual([]);
+    });
+
+    test("a device with nothing to lose is not asked", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      for (const key of [...w.local.values.keys()]) if (!key.startsWith("ls:")) w.local.values.delete(key);
+      expect((await w.signIn("b")).status).toBe("signed-in");
+      expect(w.shown.move).toBe(false);
+    });
+
+    test.each([
+      ["a game changed and never synced", (w: World) => w.game("stays", { count: 100 })],
+      ["a game made after the sign-out", (w: World) => w.game("roommate")],
+      ["an unlock pick made after it", async (w: World) => void w.local.values.set("ls:mc-unlocks", "{}")],
+      ["a game open", async (w: World) => void (w.local.open = "stays")],
+    ])("refused with %s", async (_name, change) => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      await change(w);
+      await refused(w, "b");
+      // The way out: cancel, and the ordinary question is asked, even of an account that holds nothing.
+      expect(await w.move.cancel()).toEqual({ ok: true });
+      w.local.open = null;
+      expect(await w.signIn("b")).toEqual({ asked: true, status: "existing-saves" });
+      expect(w.shown.move).toBe(false);
+      expect(w.servers.b.liveCount()).toBe(0);
+    });
+
+    test("refused under a recovery code, and its saves never reach B", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      saveSyncCode(w.storage, newRecoveryCode());
+      await w.restart();
+      const service = w.accountFor("b");
+      await service.open();
+      await service.emailStart("me@example.com");
+      await service.emailVerify("123456");
+      await service.resolveRecoveryLink(true);
+      expect(service.status()).toMatchObject({ kind: "error", code: "move-unproven" });
+      expect(w.servers.b.liveCount()).toBe(0);
+    });
+
+    test.each([
+      ["offline", 0],
+      ["refused", 401],
+    ])("a sign-out that was %s proves nothing; signing back in to A and out again does", async (_name, answer) => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      w.faults.signOut = answer;
+      await w.signOut();
+      w.faults.signOut = 204;
+      await refused(w, "b");
+      await w.signIn("a", "merge");
+      await w.signOut();
+      expect((await w.signIn("b")).status).toBe("signed-in");
+    });
+
+    test.each(["found by the account", "found by sync"])(
+      "a session that ended without a sign-out (%s) proves nothing",
+      async (how) => {
+        const w = await mixed();
+        await w.move.start(SELECTION);
+        // A note left by an earlier sign-out must not outlive it.
+        await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [] });
+        if (how === "found by sync") {
+          const gone = async () => ({ ok: false as const, failure: { kind: "not-found" as const } });
+          Object.assign(w.servers.a.api, { createSpace: gone, changes: gone, batch: gone });
+          await w.sync();
+          await w.sync();
+          expect(await w.parcels.note()).toBeNull();
+          return;
+        }
+        w.faults.dead = true;
+        const service = w.accountFor("a");
+        await service.open();
+        expect(service.status().kind).toBe("signed-out");
+        expect(await w.parcels.note()).toBeNull();
+        w.faults.dead = false;
+        await refused(w, "b");
+      },
+    );
+
+    test("signing in again drops the note of the last sign-out", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      expect(await w.parcels.note()).not.toBeNull();
+      await w.signIn("a", "merge");
+      expect(await w.parcels.note()).toBeNull();
+    });
+
+    test("the way back: a campaign changed on B and not synced never overwrites A's copy", async () => {
+      const w = await world();
+      camp(w, 1, 10);
+      await w.signIn("a");
+      expect(await w.move.start({ games: [], campaigns: ["run"], decks: [] })).toEqual({ ok: true });
+      await w.signOut();
+      await w.signIn("b");
+      expect((await w.move.deliver()).ok).toBe(true);
+      w.servers.b.down = true;
+      camp(w, 2, 20);
+      await w.signOut();
+      w.servers.b.down = false;
+      await refused(w, "a");
+      await w.signIn("b", "merge");
+      await w.signOut();
+      expect((await w.signIn("a")).status).toBe("signed-in");
+      expect(w.shown.move).toBe(true);
+      expect(w.local.values.get("db:mc-campaigns:campaigns:run")).toMatchObject({ name: "Issue 1" });
+    });
+
+    test("a save made between the check and the delete stops the replace", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      const made = w.servers.b.api.createSpace;
+      (w.servers.b.api as { createSpace: typeof made }).createSpace = async (creds) => {
+        await w.game("late");
+        return made(creds);
+      };
+      await w.signIn("b");
+      expect(w.shown.code).toBe("move-unproven");
+      expect(games(w)).toEqual(["done", "late", "open", "stays"]);
+      expect(w.servers.b.liveCount()).toBe(0);
+    });
+
+    test("an account that is neither end of the move is asked as usual", async () => {
+      const w = await atB();
+      await w.move.deliver();
+      await w.signOut();
+      expect((await w.signIn("c")).asked).toBe(true);
+      expect(w.shown.move).toBe(false);
+    });
+  });
+
+  describe("deleting an account", () => {
+    test("deleting B puts the parcel back to waiting, so nothing is removed from A without a new proof", async () => {
+      const w = await atB();
+      await w.move.deliver();
+      await w.deleteAccount("b");
+      expect(await w.move.state()).toMatchObject({ phase: "waiting", bound: false });
+      await w.signIn("a", "replace");
+      expect(await w.move.removeMoved()).toEqual({ ok: false, reason: "not-delivered" });
+      expect(await w.holds("a", "game:done:meta")).toBe(true);
+    });
+
+    test("nothing is deleted when the move cannot be told", async () => {
+      const w = await atB();
+      await w.move.deliver();
+      vi.spyOn(w.parcels, "putParcel").mockRejectedValueOnce(new Error("disk"));
+      const service = w.accountFor("b");
+      await service.open();
+      await service.deleteAccount();
+      expect(service.status()).toMatchObject({ kind: "error" });
+      expect(loadAccountSession(w.storage)).not.toBeNull();
+    });
+
+    test("after deleting their own account, a new one is uploaded to without a question", async () => {
+      const w = await mixed();
+      await w.deleteAccount("a");
+      expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBeNull();
+      expect(await w.signIn("b")).toEqual({ asked: false, status: "signed-in" });
+      expect(await w.holds("b", "game:done:meta")).toBe(true);
+    });
+
+    test("deleting the first account mid-move leaves nothing proven in it", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [] });
+      await w.deleteAccount("a");
+      expect(await w.parcels.note()).toBeNull();
+      expect(await w.move.state()).toMatchObject({ phase: "waiting" });
+    });
+  });
+
+  test("start fails when which account was last synced cannot be kept", async () => {
+    const w = await mixed();
+    w.storage.removeItem(LAST_SPACE_STORAGE_KEY);
+    const set = w.storage.setItem.bind(w.storage);
+    vi.spyOn(w.storage, "setItem").mockImplementation((key, value) => {
+      if (key === LAST_SPACE_STORAGE_KEY) throw new Error("blocked");
+      set(key, value);
+    });
+    // Sync's own run would record it too.
+    expect(await w.move.start(SELECTION)).toEqual({ ok: false, reason: "storage" });
+    expect(await w.move.state()).toEqual({ phase: "none" });
+  });
+
+  test("one item never proven does not hold the rest: it stays in A and is reported", async () => {
+    const w = await atB();
+    const hidden = await recordKeyOf(await accountCredentials(sessionOf("b")), "game:open:log:0");
+    const changes = w.servers.b.api.changes;
+    const api = w.servers.b.api as { changes: typeof changes };
+    api.changes = async (creds, since) => {
+      const got = await changes(creds, since);
+      if (!got.ok) return got;
+      return { ok: true, changes: { ...got.changes, records: got.changes.records.filter((r) => r.key !== hidden) } };
+    };
+    expect(await w.move.deliver()).toEqual({ ok: false, reason: "not-proven" });
+    expect(await w.move.state()).toMatchObject({ phase: "delivered" });
+    expect(await w.move.deliver()).toEqual({ ok: false, reason: "not-proven" });
+    await w.signOut();
+    await w.signIn("a");
+    expect(await w.move.removeMoved()).toMatchObject({
+      report: { removed: ["done"], kept: [{ id: "open", reason: "not-proven" }] },
+    });
+    expect(games(w)).toEqual(["open", "stays"]);
+  });
+
+  test("an unfinished campaign mission among the moved games is marked", async () => {
+    const w = await world();
+    await w.game("mission", { finished: false, campaignId: "trors" });
+    await w.game("won", { campaignId: "trors" });
+    await w.signIn("a");
+    await w.move.start({ games: ["mission", "won"], campaigns: [], decks: [] });
+    const state = await w.move.state();
+    const marked = state.phase === "waiting" ? state.items.filter((i) => i.unfinishedMission).map((i) => i.id) : [];
+    expect(marked).toEqual(["mission"]);
+  });
+
+  describe("removal checks", () => {
+    test("needs a parcel, a delivery, and the first account signed in", async () => {
+      expect(await (await mixed()).move.removeMoved()).toEqual({ ok: false, reason: "no-parcel" });
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      expect(await w.move.removeMoved()).toEqual({ ok: false, reason: "not-delivered" });
+      const back = await backAtA();
+      await back.signOut();
+      expect(await back.move.removeMoved()).toEqual({ ok: false, reason: "not-signed-in" });
+      expect(games(back)).toEqual(["done", "open", "stays"]);
+    });
+
+    test("run again after it finished, it answers the same report", async () => {
+      const w = await backAtA();
+      const first = await w.move.removeMoved();
+      expect(await w.move.removeMoved()).toEqual(first);
+    });
+
+    test("removes nothing while the first account can't be reached or isn't all synced", async () => {
+      const w = await backAtA();
+      w.servers.a.down = true;
+      expect(await w.move.removeMoved()).toEqual({ ok: false, reason: "offline" });
+      w.servers.a.down = false;
+      const run = vi.spyOn(SyncEngine.prototype, "sync");
+      run.mockResolvedValueOnce({ ...OK_RUN, waiting: 1 });
+      expect(await w.move.removeMoved()).toEqual({ ok: false, reason: "sync-incomplete" });
+      run.mockRestore();
+      expect(games(w)).toEqual(["done", "open", "stays"]);
+    });
+
+    test("a game already gone counts as removed; one that lost a record or is open stays", async () => {
+      const gone = await backAtA();
+      for (const key of [...gone.local.values.keys()]) {
+        if (key.startsWith("game:done:")) gone.local.values.delete(key);
+      }
+      gone.local.values.delete("game:open:log:1");
+      // Offline for the pull would stop the removal: the deletes go up and nothing of them comes back.
+      expect(await gone.move.removeMoved()).toMatchObject({
+        report: { removed: ["done"], kept: [{ id: "open", reason: "changed" }] },
+      });
+      const open = await backAtA();
+      open.local.open = "done";
+      expect(await open.move.removeMoved()).toMatchObject({
+        report: { removed: ["open"], kept: [{ id: "done", reason: "game-open" }] },
+      });
+    });
+
+    test("a game that changed as it was being deleted is reported kept", async () => {
+      const w = await backAtA();
+      vi.spyOn(w.local, "deleteUnchanged").mockResolvedValueOnce(["game:done:meta"]);
+      expect(await w.move.removeMoved()).toMatchObject({
+        report: { removed: ["open"], kept: [{ id: "done", reason: "changed" }] },
+      });
+    });
+  });
+
+  describe("delivery checks", () => {
+    test("needs a parcel and an account", async () => {
+      expect(await (await mixed()).move.deliver()).toEqual({ ok: false, reason: "no-parcel" });
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      expect(await w.move.deliver()).toEqual({ ok: false, reason: "not-signed-in" });
+    });
+
+    test("the first account under another space is still the first account", async () => {
+      const w = await atB();
+      const parcel = (await w.parcels.parcel()) as Exclude<Parcel, { phase: "finished" }>;
+      await w.parcels.putParcel({ ...parcel, source: { ...parcel.source, accountId: sessionOf("b").accountId } });
+      expect(await w.move.deliver()).toEqual({ ok: false, reason: "source-account" });
+    });
+
+    test("a read-back over several pages, with a record deleted on a later one, is not proof of it", async () => {
+      const w = await atB();
+      w.servers.b.pageSize = 3;
+      expect(await w.move.deliver()).toEqual({ ok: true, conflicts: 0 });
+      const later = await atB();
+      later.servers.b.pageSize = 3;
+      const hidden = await recordKeyOf(await accountCredentials(sessionOf("b")), "game:open:log:0");
+      const changes = later.servers.b.api.changes;
+      (later.servers.b.api as { changes: typeof changes }).changes = async (creds, since) => {
+        const got = await changes(creds, since);
+        if (!got.ok || got.changes.more) return got;
+        const gone = { key: hidden, version: got.changes.cursor, deleted: true };
+        return { ok: true, changes: { ...got.changes, records: [...got.changes.records, gone] } };
+      };
+      expect(await later.move.deliver()).toEqual({ ok: false, reason: "not-proven" });
+    });
+  });
+
+  const hide = async (w: World, ...keys: string[]) => {
+    const creds = await accountCredentials(sessionOf("b"));
+    const hidden = new Set(await Promise.all(keys.map((key) => recordKeyOf(creds, key))));
+    const api = w.servers.b.api as { changes: typeof w.servers.b.api.changes };
+    const changes = api.changes;
+    api.changes = async (c, since) => {
+      const got = await changes(c, since);
+      if (!got.ok) return got;
+      return { ok: true, changes: { ...got.changes, records: got.changes.records.filter((r) => !hidden.has(r.key)) } };
+    };
+  };
+
+  describe("start checks", () => {
+    test("open games, lessons and a newer build's games are not offered, taken or brought by a campaign", async () => {
+      const w = await mixed();
+      await w.game("lesson");
+      w.local.values.set("game:lesson:meta", { ...w.meta("lesson"), guided: { kind: "aspect" } });
+      await w.game("newer");
+      w.local.values.set("game:newer:meta", { ...w.meta("newer"), lastPlayedOn: { appVersion: "999.0.0" } });
+      w.local.open = "stays";
+      const offered = (await w.move.movableItems()).flatMap((item) => (item.kind === "game" ? [item.id] : []));
+      expect(offered.sort()).toEqual(["done", "open"]);
+      for (const id of ["lesson", "newer", "stays"]) {
+        expect(await w.move.start({ games: [id], campaigns: [], decks: [] })).toEqual({ ok: false, reason: "gone" });
+      }
+    });
+
+    test.each([
+      ["campaign", { games: ["done"], campaigns: ["nope"], decks: [] }],
+      ["deck", { games: ["done"], campaigns: [], decks: ["nope"] }],
+    ])("a picked %s that is gone stops it", async (_name, selection) => {
+      const w = await mixed();
+      expect(await w.move.start(selection)).toEqual({ ok: false, reason: "gone" });
+      expect(await w.move.state()).toEqual({ phase: "none" });
+    });
+
+    test("something the account's copy doesn't hold as it is here is not set aside", async () => {
+      const w = await mixed();
+      const entries = await w.state.entries();
+      entries.delete("game:done:log:1");
+      vi.spyOn(w.state, "entries").mockResolvedValue(entries);
+      vi.spyOn(SyncEngine.prototype, "sync").mockResolvedValue(OK_RUN);
+      expect(await w.move.start(SELECTION)).toEqual({ ok: false, reason: "not-synced" });
+      expect(await w.move.state()).toEqual({ phase: "none" });
+      vi.restoreAllMocks();
+    });
+  });
+
+  describe("more delivery checks", () => {
+    test("the first account's space is refused under another account id too", async () => {
+      const w = await atB();
+      const parcel = (await w.parcels.parcel()) as Exclude<Parcel, { phase: "finished" }>;
+      await w.parcels.putParcel({ ...parcel, source: { ...parcel.source, spaceId: sessionOf("b").spaceId } });
+      expect(await w.move.deliver()).toEqual({ ok: false, reason: "source-account" });
+    });
+
+    test("nothing is added when B's own saves can't be pulled first", async () => {
+      const w = await atB();
+      w.servers.b.down = true;
+      expect(await w.move.deliver()).toEqual({ ok: false, reason: "offline" });
+      expect(games(w)).toEqual([]);
+    });
+
+    test("nothing proven at all leaves it waiting", async () => {
+      const w = await atB();
+      await hide(w, "game:done:meta", "game:open:meta", "db:mc-decks:decks:deck");
+      expect(await w.move.deliver()).toEqual({ ok: false, reason: "not-proven" });
+      expect(await w.move.state()).toMatchObject({ phase: "waiting" });
+    });
+
+    test("trying the rest again leaves a proven item to B's owner", async () => {
+      const w = await atB();
+      await hide(w, "game:open:log:0");
+      await w.move.deliver();
+      await w.game("done", { count: 85 });
+      await w.move.deliver();
+      expect(await w.move.state()).toMatchObject({ items: [{ id: "done", delivery: "delivered" }, {}, {}] });
+    });
+  });
+
+  describe("more proof checks", () => {
+    const away = async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      return w;
+    };
+
+    test("a finished move, and a move bound elsewhere, ask the ordinary question", async () => {
+      const done = await backAtA();
+      await done.move.removeMoved();
+      await done.signOut();
+      expect(await done.signIn("b", "cancel")).toMatchObject({ asked: true });
+      const bound = await backAtA();
+      await bound.signOut();
+      await bound.signIn("c", "cancel");
+      expect(bound.shown.move).toBe(false);
+    });
+
+    test("a note of another account proves nothing", async () => {
+      const w = await away();
+      const note = (await w.parcels.note())!;
+      await w.parcels.putNote({ ...note, spaceId: sessionOf("c").spaceId });
+      await refused(w, "b");
+    });
+
+    test("where the online seat is does not stop the replace", async () => {
+      const w = await away();
+      w.local.values.set(`ls:${SEAT_BEACON_KEY}`, "seat");
+      expect((await w.signIn("b")).status).toBe("signed-in");
+    });
+
+    test("an unlock pick made while the question is up stops the replace", async () => {
+      const w = await away();
+      const service = w.accountFor("b");
+      await service.open();
+      await service.emailStart("me@example.com");
+      await service.emailVerify("123456");
+      w.local.values.set("ls:mc-unlocks", "{}");
+      await service.resolveExistingSaves("replace");
+      expect(service.status()).toMatchObject({ kind: "error", code: "move-unproven" });
+      expect(w.local.values.get("ls:mc-unlocks")).toBe("{}");
+      expect(games(w)).toEqual(["done", "open", "stays"]);
+    });
+
+    test("the note is dropped once the replace is done, and by an offline sign-out", async () => {
+      const w = await atB();
+      expect(await w.parcels.note()).toBeNull();
+      await w.parcels.putNote({ spaceId: sessionOf("b").spaceId, hashes: [] });
+      w.faults.signOut = 0;
+      await w.signOut();
+      expect(await w.parcels.note()).toBeNull();
+    });
+
+    test("a note holds only what is live and agreed in the account, and only for a move under way", async () => {
+      const state = new FakeState();
+      const parcels = new MemoryParcelStore();
+      const guard = moveGuard(parcels, state);
+      const space = sessionOf("a").spaceId;
+      const entry = (key: string, extra: object = {}) =>
+        ({ key, recordKey: key, version: 1, hash: "h", stamp: 0, deleted: false, ...extra }) as const;
+      await state.setMeta({ cursor: 1, lastSyncedAt: null, spaceId: space, epoch: 1 });
+      await state.putEntries([
+        entry("a"),
+        entry("gone", { deleted: true }),
+        entry("apart", { kept: true }),
+        entry("against", { against: "x" }),
+      ]);
+      await parcels.putNote({ spaceId: space, hashes: [["old", "h"]] });
+      await guard.left(space);
+      expect(await parcels.note()).toBeNull();
+      const account = { accountId: "a", spaceId: space };
+      await parcels.putParcel({
+        phase: "waiting",
+        madeAt: 1,
+        source: account,
+        target: null,
+        items: [],
+        achievementsSeen: [],
+      });
+      await guard.left(sessionOf("b").spaceId);
+      expect(await parcels.note()).toBeNull();
+      await guard.left(space);
+      expect((await parcels.note())!.hashes).toEqual([["a", "h"]]);
+    });
+  });
+
+  describe("which account was last synced", () => {
+    test("a run that fails records nothing", async () => {
+      const w = await mixed();
+      w.storage.removeItem(LAST_SPACE_STORAGE_KEY);
+      w.servers.a.down = true;
+      await w.sync();
+      await w.sync();
+      expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBeNull();
+    });
+
+    test("a replace that pulled and was undone leaves it naming the old account", async () => {
+      const w = await mixed();
+      await w.signOut();
+      const creds = await accountCredentials(sessionOf("b"));
+      await w.servers.b.foreignWrite(creds, "db:mc-decks:decks:theirs", { id: "theirs" }, 1000);
+      const apply = w.local.apply.bind(w.local);
+      vi.spyOn(w.local, "apply").mockImplementation(async (write, deleted) => {
+        if (write.some((row) => row.key === "db:mc-decks:decks:theirs")) throw new Error("full");
+        return apply(write, deleted);
+      });
+      await w.signIn("b", "replace");
+      expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBe(sessionOf("a").spaceId);
+      // The pull going through but the replace never committing is no sync with B either.
+      vi.restoreAllMocks();
+      vi.spyOn(w.staging, "commit").mockRejectedValue(new Error("full"));
+      vi.spyOn(w.staging, "clear").mockRejectedValueOnce(new Error("full"));
+      await w.signIn("b", "replace");
+      expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBe(sessionOf("a").spaceId);
+    });
+
+    test("finishing a deletion that had started forgets it", async () => {
+      const w = await mixed();
+      const service = w.accountFor("a");
+      await service.open();
+      w.faults.deleting = true;
+      await service.deleteAccount();
+      expect(service.status().kind).toBe("deleting");
+      w.faults.dead = true;
+      await service.deleteAccount();
+      expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBeNull();
+    });
   });
 });

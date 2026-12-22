@@ -47,6 +47,7 @@ const FAILURES: Readonly<Record<MoveFailure, MessageKey>> = {
 const KEPT: Readonly<Record<KeptReason, MessageKey>> = {
   changed: "account.move.kept.changed",
   "not-delivered": "account.move.kept.notDelivered",
+  "not-proven": "account.move.kept.notProven",
   "unfolded-campaign": "account.move.kept.campaign",
   "game-open": "account.move.kept.open",
 };
@@ -306,12 +307,14 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
     };
   }
   const arrived = state.items.filter((item) => item.delivery === "delivered");
-  const conflicts = state.items.length - arrived.length;
+  const conflicts = state.items.filter((item) => item.delivery === "conflict").length;
+  const unproven = state.items.filter((item) => item.delivery === "waiting").length;
   // Only games are ever removed from the first account.
   const games = arrived.filter((item) => item.kind === "game").length;
   const lines = [
     ...(arrived.length ? [t("account.move.arrived", { what: countsOf(arrived) })] : []),
     ...(conflicts ? [tPlural("account.move.conflicts", conflicts)] : []),
+    ...(unproven ? [tPlural("account.move.unproven", unproven)] : []),
     t(state.here === "source" ? "account.move.delivered.here" : "account.move.delivered.elsewhere"),
   ];
   const buttons: AccountMovePanelModel["buttons"][number][] = [
@@ -320,6 +323,9 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   if (state.here === "source" && games) {
     buttons.unshift({ action: "remove", label: t("account.move.remove"), primary: true, disabled: off });
   }
+  if (state.here === "target" && unproven) {
+    buttons.unshift({ action: "deliver", label: t("account.move.add.again"), primary: true, disabled: off });
+  }
   return {
     heading: t("account.move.heading"),
     lines,
@@ -327,6 +333,11 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
     status: move.busy === "remove" ? { tone: "info", text: t("account.move.removing") } : statusOf(move),
   };
 }
+
+/** Whether an unfinished campaign mission is among the games "Remove the moved games" would take. */
+export const movedMissionAmong = (state: MoveState | null): boolean =>
+  state?.phase === "delivered" &&
+  state.items.some((item) => item.delivery === "delivered" && item.unfinishedMission === true);
 
 /** The games "Remove the moved games" would take. */
 export const movedGameCount = (state: MoveState | null): number =>

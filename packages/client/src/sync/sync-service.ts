@@ -74,13 +74,13 @@ import {
   savesFingerprint,
   type JoinPreview,
 } from "./join-preview.js";
-import type { MoveGuard } from "../account-move/move-guard.js";
+import type { MoveDevice, MoveGuard } from "../account-move/move-guard.js";
 import { modsNotedHere } from "../save-data/synced-mods.js";
 import { dropSettingsOf } from "../save-data/synced-settings.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
-import { lastSpaceOf, rememberSpace } from "./last-space.js";
+import { forgetSpace, lastSpaceOf, rememberSpace } from "./last-space.js";
 import { openRecord } from "./sync-records.js";
 import {
   clearSyncCode,
@@ -284,6 +284,11 @@ export type SyncServiceFailure =
   | { readonly kind: "recovery-pending" }
   /** The player chose not to join when asked what to do with this device's saves (`JoinOptions.onExisting`). */
   | { readonly kind: "cancelled" }
+  /**
+   * A move to another account is under way (issue #1159) and this device holds saves not proven to be in the account
+   * last used, has a game open or syncs by recovery code: nothing is replaced and nothing is uploaded.
+   */
+  | { readonly kind: "move-unproven" }
   /**
    * The player answered the join question, but the link changed while they were choosing (another join, a setup, an
    * unlink, the cloud copy deleted): the answer was about a device and a space no longer at stake, so nothing changed.
@@ -581,6 +586,8 @@ export class SyncService {
         await this.#clearState();
         this.#account = creds;
         this.#install(creds);
+        // Linked again: what was noted at the last sign-out is out of date.
+        await this.#dropLeftNote();
         for (const listener of [...this.#changeListeners]) listener();
         // The first sync runs once this change ends: a run asked for while it holds the lock is skipped.
         this.#rerunAfterLink = true;
@@ -621,11 +628,12 @@ export class SyncService {
     const switched = last !== null && last !== creds.spaceId;
     let move: Awaited<ReturnType<MoveGuard["replacing"]>> = null;
     try {
-      if (switched) move = (await this.#d.move?.replacing(last, creds.spaceId, local.records)) ?? null;
+      if (switched) move = await this.#moveVerdict(last, creds.spaceId, local.records);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { ok: false, failure: { kind: "error", message } };
     }
+    if (move === "refuse") return { ok: false, failure: { kind: "move-unproven" } };
     if (!move && !hasDeviceSaves(countDeviceSaves(local.records))) return { ok: true, question: null };
     // One dropped request is asked again: the caller's sign-in code is spent, so a failure costs a whole new sign-in.
     const found = await twice(() => this.#api.spaceInfo(creds));
@@ -646,6 +654,21 @@ export class SyncService {
       ...(move ? { mustReplace: true as const } : {}),
     };
     return { ok: true, question: { preview, space, saves, ...flags } };
+  }
+
+  async #moveVerdict(
+    last: string,
+    space: string,
+    records: MoveDevice["records"],
+  ): Promise<Awaited<ReturnType<MoveGuard["replacing"]>>> {
+    const move = this.#d.move;
+    if (!move) return null;
+    return move.replacing(last, space, {
+      records,
+      openGameId: this.#d.local.openGameId(),
+      ownMods: modsNotedHere(this.#d.storage),
+      linkedByCode: loadSyncCode(this.#d.storage) !== null,
+    });
   }
 
   /** Whether a space holds a game, campaign, deck or kept progress; a record that can't be opened counts as one. */
@@ -691,7 +714,7 @@ export class SyncService {
         if (stored !== (expectedCode === null ? null : `code:${expectedCode}`)) {
           return { ok: false, failure: { kind: "link-changed" } };
         }
-        let spare: ReadonlySet<string> = new Set();
+        let proven: ((records: MoveDevice["records"]) => Promise<boolean>) | undefined;
         try {
           const records = await this.#d.local.snapshot();
           if (savesFingerprint(records) !== asked.saves) {
@@ -699,7 +722,12 @@ export class SyncService {
           }
           const last = lastSpaceOf(this.#d.storage);
           if (last !== null && last !== creds.spaceId) {
-            spare = (await this.#d.move?.replacing(last, creds.spaceId, records))?.spare ?? spare;
+            const verdict = await this.#moveVerdict(last, creds.spaceId, records);
+            if (verdict === "refuse") return { ok: false, failure: { kind: "move-unproven" } };
+            // Asked again of the snapshot the delete works from: a save made meanwhile is not proven.
+            if (verdict === "replace") {
+              proven = async (now) => (await this.#moveVerdict(last, creds.spaceId, now)) !== "refuse";
+            }
           }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
@@ -723,8 +751,11 @@ export class SyncService {
           }
         }
         const link = (): boolean => this.#linkSession(session, creds);
-        const replaced = await this.#replace(creds, linkKeyOf(creds), previous, kept, space, link, spare);
-        if (replaced.ok) rememberSpace(this.#d.storage, creds.spaceId);
+        const replaced = await this.#replace(creds, linkKeyOf(creds), previous, kept, space, link, proven);
+        if (replaced.ok) {
+          rememberSpace(this.#d.storage, creds.spaceId);
+          await this.#dropLeftNote();
+        }
         // Undone only in part: the rest waits in the staging for the next start, so "kept as it was" would be untrue.
         return !replaced.ok && this.#recoveryPending ? RECOVERY_PENDING : replaced;
       },
@@ -988,7 +1019,7 @@ export class SyncService {
     next: string,
     previous: string | null,
     kept: KeptSyncState | null,
-    spare: ReadonlySet<string> = new Set(),
+    proven?: (records: MoveDevice["records"]) => Promise<boolean>,
   ): Promise<StageResult> {
     // This join's own id: the staging is its alone (`sync-replace-staging.ts`), and a write over another join's
     // staging is refused rather than overwriting it.
@@ -1001,9 +1032,8 @@ export class SyncService {
       }
       const records = await this.#d.local.snapshot();
       const open = this.#d.local.openGameId();
-      const keys = new Set(
-        keysToReplace(records, open, modsNotedHere(this.#d.storage)).filter((key) => !spare.has(key)),
-      );
+      if (proven && !(await proven(records))) return { ok: false, failure: { kind: "move-unproven" } };
+      const keys = new Set(keysToReplace(records, open, modsNotedHere(this.#d.storage)));
       const openPrefix = open === null ? null : `game:${open}:`;
       // Kept but still the first sync's to overwrite or delete (the open game's campaign runs, its seats' decks):
       // staged
@@ -1052,14 +1082,14 @@ export class SyncService {
     kept: KeptSyncState | null,
     space: SpaceInfo,
     link: () => boolean = () => this.#link(creds),
-    spare: ReadonlySet<string> = new Set(),
+    proven?: (records: MoveDevice["records"]) => Promise<boolean>,
   ): Promise<ServiceResult> {
     const release = this.#scheduler.pauseRuns();
     let prepared: { readonly staged: StageResult; readonly deleted: SyncServiceFailure | null };
     try {
       prepared = await this.#exclusiveLocal(async () => {
         await this.#scheduler.idle();
-        const staged = await this.#stage("replace", next, previous, kept, spare);
+        const staged = await this.#stage("replace", next, previous, kept, proven);
         if (!staged.ok) return { staged, deleted: null };
         if (previous !== null) await this.#forget();
         return { staged, deleted: await this.#deleteLocalSaves(staged.records) };
@@ -1467,12 +1497,58 @@ export class SyncService {
     }
   }
 
-  /** The account this device signed out of was deleted (`MoveGuard.forget`). */
-  async forgetLeftAccount(): Promise<void> {
+  /**
+   * The player is signing out and the server has accepted the session being ended: notes what is proven to be in the
+   * account, for a move under way (`MoveGuard.left`). Called before the unlink, which forgets the sync state.
+   */
+  async noteLeftAccount(): Promise<void> {
+    this.#answerQuestionsLater();
+    try {
+      await this.#exclusiveLink(async () => {
+        const space = this.#account?.spaceId;
+        if (space === undefined || this.#recoveryPending) return;
+        // A run under way could still drop the note, or change what it reads.
+        await this.#quiesce();
+        await this.#d.move?.left(space);
+      });
+    } catch {
+      // No note: a later sign-in refuses rather than deletes.
+      await this.dropLeftAccountNote();
+    }
+  }
+
+  /** A session ended other than by an accepted sign-out: nothing is proven to be in its account. */
+  async dropLeftAccountNote(): Promise<void> {
+    await this.#dropLeftNote();
+  }
+
+  /** The player is about to delete the account of `spaceId` (`MoveGuard.deleting`); false when that can't be noted. */
+  async accountDeleting(spaceId: string): Promise<boolean> {
+    this.#answerQuestionsLater();
+    try {
+      return await this.#exclusiveLink(
+        async () => {
+          await this.#d.move?.deleting(spaceId);
+          return true;
+        },
+        true,
+        () => false,
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /** The player deleted the account of `spaceId`: a new account afterwards is not asked about as a switch. */
+  accountDeleted(spaceId: string): void {
+    forgetSpace(this.#d.storage, spaceId);
+  }
+
+  async #dropLeftNote(): Promise<void> {
     try {
       await this.#d.move?.forget();
     } catch {
-      // A leftover note only spares less.
+      // Storage refused it: the note names one space and each record's value, so it proves no changed save.
     }
   }
 
@@ -2057,7 +2133,11 @@ export class SyncService {
     this.#inner = {
       link,
       run: () => {
-        const run = engine.sync().then((result) => {
+        const run = engine.sync().then(async (result) => {
+          // A revoked session or a deleted account: nothing noted about an account left is to be trusted.
+          if (!result.ok && result.failure.kind === "not-found" && creds.recoveryCode === "") {
+            await this.#dropLeftNote();
+          }
           // Not a replace's pull, which may still be undone: its commit records it.
           if (result.ok && creds.recoveryCode === "" && this.#replaceSpace === null) {
             rememberSpace(this.#d.storage, creds.spaceId);
