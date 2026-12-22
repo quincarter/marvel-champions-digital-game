@@ -1,0 +1,82 @@
+## Pym Particles
+
+The installers got small: the Android app went from 1.3 GB to 78 MB on a test build, and there is one installer per system for English and Spanish. The app downloads the card pictures, music and art once, on first launch, in the language you pick, and updates no longer carry them (#1486). Replay files open straight into the game with a tap or a double-click (#1619). Couch mode makes the menus bigger again and no longer starts on a black screen, the apps keep the screen on while you play, and a Linux game that froze while the PC slept restarts itself. Titanium Exoskeleton names what each choice costs (#1608), and Energy is back with the basic cards in Spectrum's and Psylocke's decks (#1617). Thanks to @ZanVanSer (#1617, and testing the first-launch download on a Mac), @bluefireF5ran (#1552), and @GarethMagi (#1608) on Discord.
+
+**[Read the full v1.10.0 report on the site ↗](https://champions-digital-game.com/releases/v1.10.0/)**: the smaller installers and the first launch, replay files that open in the game, Couch mode and the apps on the TV, your reports, and who helped.
+
+**[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.10.0/index.es.html)**
+
+![The numbers: the Android app at 78 MB, 37 changes and one installer per system](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-01-the-numbers.jpg)
+
+![Small to download: picking what to download on first launch, the progress bar over the Title, sizes before and after, and what updating from v1.9.0 means](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-02-small-to-download.jpg)
+
+![Tap a replay, watch it: a replay file opens on its versus screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-03-tap-a-replay-watch-it.jpg)
+
+![Back on the couch: six screens in Couch mode, and a card preview at 200%](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-04-back-on-the-couch.jpg)
+
+![You asked, we fixed: Titanium Exoskeleton's named costs, and Energy among Spectrum's basic cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-05-you-asked-we-fixed.jpg)
+
+![Also in v1.10.0: music in the player, one download button per system, old update names and the community pack tests](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-06-also-in-v1-10-0.jpg)
+
+![Thank you to @ZanVanSer, @GarethMagi and @bluefireF5ran](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-07-thank-you.jpg)
+
+![Code shipped since v1.9.0: 14 pull requests, 461 files, 21,506 lines added and 1,046 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-08-code-shipped.jpg)
+
+---
+
+## [v1.10.0] - 2026-12-22
+
+### Added
+
+- The iOS app can download its card pictures and music after install, like the Android and desktop apps (#1486).
+- The installed app's music player offers to download the music when it was left out, and shows the download's progress (#1486).
+- Settings > Downloaded media can run the first-launch flow again, to pick the language and what to download once more (installed apps, #1486).
+- The first-launch art download screens work with a controller: button glyphs, Start to continue and B to go back a step (#1486).
+- The Windows, macOS, Linux (desktop mode), Android and iOS apps keep the screen on while the game is in front, instead of letting the device go to sleep mid-game
+- Replay files (.mcreplay) open in the game from outside it: tap one in the Files app on Android, iPhone or iPad, or double-click it on Windows, macOS or Linux, and the replay starts, whether or not the game was already open (#1619)
+- The v1.10.0 release report has its own page on the site, at /releases/v1.10.0/
+
+### Changed
+
+- Groundwork for smaller installers (#1486): the desktop and Android apps gain a downloader for card pictures and music packs, used by the first-launch screens that follow.
+- The desktop and Android apps get their first-launch download screens (language, what to download, progress), a download strip and a Settings section for downloaded media; they turn on once the installers ship without media (#1486).
+- A pull request's macOS preview builds for Apple silicon only, goes up as a downloadable pre-release, and ships without media under the Media downloads label.
+- The community packs are pinned at the mods registry's main, and the pack tests build packs that import the published SDK name or require other packs (#1552)
+- One installer per system for English and Spanish, without the card pictures, music or art: the app downloads them on first launch, so installers and updates are much smaller. Releases also attach -EN- and -ES- copies so older versions still find their update (#1486)
+- The installed apps now download hero, scenario and comic art after install instead of carrying it in the installer (#1486)
+
+### Fixed
+
+- A build that ships without card pictures still carries the card backs and stand-ins, so deck piles and the loading screen show real backs from the first launch.
+- The installed app no longer swaps its first-launch screen for "The game could not draw on this device" after 20 seconds (#1486).
+- Titanium Exoskeleton's pay choice names each branch (Remove confused, Remove stunned) instead of two Pay this cost buttons, Haywire, Air Static, Paparazzi and Delusion of Collusion name every branch of their either/or costs, in English and Spanish, and on a phone the choices wrap under the question so no label is cut short (#1608).
+- Couch mode, or a resolution other than Native in Borderless (and in Fullscreen on macOS and Linux), no longer starts the game on a black screen; the black bars had covered the menus since v1.3.0
+- First-launch setup no longer counts as finished when its Download waits behind another one still starting, and a download that cannot start shows its failure with Try again (#1486).
+- Removing a part in Settings no longer starts a card download you never asked for, and the setup screen's total no longer counts English fill-in cards that won't download (#1486).
+- Couch mode enlarges the menus again, not only the table, at every size setting
+- A Cancel pressed while a media download is still starting now sticks, and on iOS an unknown free space no longer blocks every download (#1486).
+- Linux app: a page that froze while the PC or screen was asleep restarts within seconds of coming back, even if you switch windows while you wait
+- The first-launch download screen is offered again on Title if leaving Title cancelled its opening (#1486).
+- Settings lists a downloaded part from an older release as on your device and lets you remove it, and cancelling a download no longer drops cards that were waiting for Wi-Fi (#1486).
+- Downloaded media fixes: removing a multi-pack part on iOS removes all of it, the setup screen's choice of parts replaces a plan waiting for Wi-Fi, and the splash shows each size with its own unit (#1486).
+- Removing a part while a download waits for Wi-Fi removes all of it, asking for it again brings it back, and in couch mode the download strip no longer pushes a page's bottom off screen (#1486).
+- A removal that fails on one pack still removes the rest and is not recorded as the player's choice, and builds that carry their media no longer write the setup record early (#1486).
+- Cards that waited for Wi-Fi behind another download are forgotten once you remove them or change the card language (#1486).
+- Removing the English cards while your own language's cards wait for Wi-Fi keeps those cards in the download (#1486).
+- Settings says when a removal could not take everything, and holds Download and Remove while a download from before a reload still runs (#1486).
+- A Cancel pressed just as one download hands over to the next is no longer lost, and the setup screen no longer ends early on an older download that held only some of your cards (#1486).
+- A removal that worked is no longer reported as failed when the device check after it fails (#1486).
+- Removing the English cards during a Wi-Fi wait keeps the Spanish fill-in in the download, and a Play now player's leftover music catches up on Wi-Fi only (#1486).
+- Deck lists: the basic Energy card is listed with the basic cards in Spectrum's and Psylocke's decks, no longer under Setup beside Spectrum's energy forms (#1617, reported by @ZanVanSer)
+- Android: Open a replay file (Past games) can pick .mcreplay files, which the file picker used to gray out (#1619)
+- The first-launch screen that explains the downloads gives a more accurate size for updates from now on, about 120 MB instead of 40 MB (#1486).
+
+### Docs
+
+- README, download docs and the landing page show one bilingual download button per system (#1486)
+
+### Special thanks
+
+- @bluefireF5ran reported #1552.
+- @GarethMagi reported #1608 on Discord.
+- @ZanVanSer reported #1617 and tested the first-launch download on a Mac.
