@@ -85,7 +85,8 @@ export class ScenarioIntroScene extends Phaser.Scene {
   #hints: GlyphHints | null = null;
 
   create(): void {
-    if (!this.#intro || this.#steps.length === 0) {
+    // No picture to read it over (its art not downloaded yet, #1486) leaves as no intro does, however the scene was reached.
+    if (!this.#intro || this.#steps.length === 0 || !introPictureFor(this.#intro)) {
       this.#leave();
       return;
     }
