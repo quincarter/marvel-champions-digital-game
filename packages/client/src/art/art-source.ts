@@ -487,17 +487,21 @@ export interface NativeCardArt {
   /** Ends in `/`. */
   readonly base: string;
   readonly files: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
+  /** How often a file was replaced this session, by its path from the base; one never replaced is not listed. */
+  readonly revisions?: ReadonlyMap<string, number>;
 }
 
 let nativeCardArt: NativeCardArt | null = null;
 
 /**
  * The texture key part of a downloaded picture: `dl:<served language>:<path>`. It names the language of the file
- * served, so a card drawn from its English download until its Spanish one lands gets a new key then.
+ * served, so a card drawn from its English download until its Spanish one lands gets a new key then, and the revision
+ * of a file replaced this session (`dl:en.1:…`), so a repaired picture is not drawn from the texture of the damaged one.
  */
 function downloadedKey(url: string, clean: string): string {
   const served = /\/assets\/card-art-locales\/([a-z]{2})\//.exec(url)?.[1] ?? BASE_CARD_LANGUAGE;
-  return `dl:${served}:${clean}`;
+  const revision = /\?r=(\d+)$/.exec(url)?.[1];
+  return `dl:${served}${revision === undefined ? "" : `.${revision}`}:${clean}`;
 }
 
 export function setNativeCardArt(art: NativeCardArt | null): void {
@@ -519,7 +523,9 @@ export function nativeCardArtUrl(
   const at = (l: CardLanguage): string | null => {
     if (!art.files.get(l)?.has(clean)) return null;
     const folder = l === BASE_CARD_LANGUAGE ? "assets/card-art/" : `assets/card-art-locales/${l}/`;
-    return `${art.base}${folder}${clean.split("/").map(encodeURIComponent).join("/")}`;
+    const revision = art.revisions?.get(`${folder}${clean}`);
+    const url = `${art.base}${folder}${clean.split("/").map(encodeURIComponent).join("/")}`;
+    return revision === undefined ? url : `${url}?r=${revision}`;
   };
   if (lang === BASE_CARD_LANGUAGE) return at(lang);
   // Once the language's own pictures are downloaded, a card they lack takes its downloaded English scan: an installer
@@ -552,7 +558,7 @@ function faceSource(refPath: string): ArtSource {
  * picture's `art:dl:<lang>:<path>`, and either one under a face language (`art:<lang>:…`).
  */
 export function artKeyPath(key: string): string {
-  return /^art:(?:(?!dl:)[a-z]{2}:)?(?:dl:[a-z]{2}:)?(.*)$/.exec(key)?.[1] ?? key;
+  return /^art:(?:(?!dl:)[a-z]{2}:)?(?:dl:[a-z]{2}(?:\.\d+)?:)?(.*)$/.exec(key)?.[1] ?? key;
 }
 
 const CARD_BACK_PATHS: Readonly<Record<CardBack, string>> = {

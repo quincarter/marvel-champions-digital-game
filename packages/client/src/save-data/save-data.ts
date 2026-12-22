@@ -29,7 +29,7 @@ import { currentPlayPlatform, type PlayPlatform } from "../platform/play-platfor
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
-import { isDeviceLocalKey, isMachineOnlyKey } from "./device-keys.js";
+import { isClearedByImport, isDeviceLocalKey, isMachineOnlyKey } from "./device-keys.js";
 import { mergeSettingsForPlatform } from "./platform-settings.js";
 import { SAVE_FILE_FORMAT, SAVE_FILE_VERSION, type SavedDatabase, type SaveFile } from "./save-file.js";
 import { readSavedPacks } from "./saved-packs.js";
@@ -205,7 +205,8 @@ async function writeDatabase(
 
 export function savedKeys(storage: KeyValueStorage): string[] {
   const keys: string[] = [];
-  for (let i = 0; i < storage.length; i++) {
+  const { length } = storage;
+  for (let i = 0; i < length; i++) {
     const key = storage.key(i);
     if (key?.startsWith(SAVED_LOCAL_STORAGE_PREFIX)) keys.push(key);
   }
@@ -218,7 +219,7 @@ export async function exportSaveData(deps: SaveDataDeps = browserSaveDataDeps())
   const localStorage: Record<string, string> = {};
   if (deps.localStorage) {
     for (const key of savedKeys(deps.localStorage).sort()) {
-      if (isMachineOnlyKey(key)) continue;
+      if (isMachineOnlyKey(key) || isClearedByImport(key)) continue;
       const value = deps.localStorage.getItem(key);
       if (value !== null) localStorage[key] = value;
     }
@@ -272,7 +273,7 @@ export async function importSaveData(
     // storage) is followed by another try, which merges this device's own rows again.
     for (const key of savedKeys(storage)) if (key !== SETTINGS_KEY && !keepsOwn(key)) storage.removeItem(key);
     for (const [key, value] of Object.entries(file.localStorage)) {
-      if (keepsOwn(key)) continue;
+      if (keepsOwn(key) || isClearedByImport(key)) continue;
       if (key !== SETTINGS_KEY) storage.setItem(key, value);
     }
     // The settings record goes last, also when the file has none: this device's own rows are kept either way.

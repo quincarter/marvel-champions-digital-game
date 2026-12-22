@@ -28,6 +28,7 @@ import { MOD_STORE_TABS, actionsOf, type ModStoreTab } from "../../view/mod-stor
 import type { GalleryCard } from "../../view/pack-gallery-model.js";
 import { SCENES } from "../keys.js";
 import type { InspectData } from "../inspect.js";
+import type { SaveDataSceneData } from "../save-data.js";
 import type { ModStoreSceneData } from "../mod-store.js";
 import { openReportIssue } from "../report-button.js";
 import { applyModSetting } from "../extras/mod-setting.js";
@@ -70,6 +71,8 @@ const noticeDue = (): boolean => showNoticeOnOpen(modNoticeSeen());
 export class ModStoreFlow {
   readonly #deps: ModStoreFlowDeps;
   #soonQueued = false;
+  /** The Save data overlay is up to install the other devices' mods. */
+  #installingSynced = false;
 
   constructor(deps: ModStoreFlowDeps) {
     this.#deps = deps;
@@ -188,6 +191,11 @@ export class ModStoreFlow {
         return this.#bulk(detail.action);
       case "toggle-select":
         return ctl.toggleSelect(detail.id);
+      case "synced-mods":
+        if (this.#deps.host.isActive(SCENES.saveData)) return;
+        this.#installingSynced = true;
+        this.#deps.host.launch(SCENES.saveData, { syncedMods: true } satisfies SaveDataSceneData);
+        return;
       case "retry":
         return ctl.retry();
       case "open-pack":
@@ -260,6 +268,13 @@ export class ModStoreFlow {
     } else if (action === "select-all") ctl.selectAllShown();
     else if (action === "select-none") ctl.selectNone();
     else if (action === "show-failed-installs") ctl.showFailedInstalls();
+  }
+
+  /** An overlay over the page closed: after the mods' one, what is installed is read again. */
+  pageLive(): void {
+    if (!this.#installingSynced) return;
+    this.#installingSynced = false;
+    void this.#st.ctl.rereadInstalled();
   }
 
   /** The search box's text changed: the grid narrows to it. */

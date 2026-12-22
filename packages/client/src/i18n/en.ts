@@ -36,6 +36,12 @@ export const en = {
   "update.ask.notNow": "Not now",
   "update.working.heading": "Downloading version {version}",
   "update.working.body": "You can close this and keep playing while it downloads.",
+  "update.media.heading": "Downloading changed media",
+  "update.media.body":
+    "Version {version} is downloaded. It has {size} MB of new pictures and music, which download first so it starts with everything in. You can close this and keep playing.",
+  "update.media.keepPlaying": "Keep playing",
+  "update.media.restart": "Restart without waiting",
+  "update.media.quit": "Quit without waiting",
   "update.ready.heading": "The game has been updated",
   "update.ready.body": "Restart to apply version {version}. The game closes, installs it and starts again.",
   "update.ready.restart": "Restart now",
@@ -992,6 +998,10 @@ export const en = {
   "modStore.credits.intro": "The people who make the store's packs. Pick a name to see what they made.",
   "modStore.back.store": "◂ STORE",
   "modStore.back.title": "◂ TITLE",
+  "modStore.synced.offer_one": "Your other synced devices have {count} mod this one doesn't.",
+  "modStore.synced.offer_other": "Your other synced devices have {count} mods this one doesn't.",
+  "modStore.synced.install_one": "Install it",
+  "modStore.synced.install_other": "Install them",
   "modStore.installedCount": "{count} installed",
   "modStore.offline": "OFFLINE  ·  You are offline. Showing the last copy of the store.",
   "modStore.loading": "Loading the store...",
@@ -4131,6 +4141,9 @@ export const en = {
   "saveData.mods.title": "Mods missing on this device",
   "saveData.mods.body":
     "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.syncedBody":
+    "Your other synced devices have mods this device doesn't. Install them from the Mod Store, or carry on without them.",
+  "saveData.mods.install": "Install missing mods",
   "saveData.mods.offline":
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",
@@ -5906,6 +5919,8 @@ export const en = {
   "media.splash.failedPart": "Did not finish",
   "media.splash.play": "Play now",
   "media.splash.playNote": "The download keeps going while you play. Its progress stays at the top.",
+  "media.splash.playNoteStays":
+    "The download keeps going while you play, and if you close the game. Its progress stays at the top.",
   "media.splash.failed": "Some parts did not download. Check your connection and try again.",
   "media.splash.waitingWifi": "Waiting for Wi-Fi. The download starts when you connect.",
   "media.splash.retry": "Try again",
@@ -5940,6 +5955,40 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.file": "Add from a file",
+  "media.settings.file.type": "Marvel Champions media",
+  "media.settings.file.get": "Get the file",
+  "media.settings.file.detail":
+    "One file has all the cards, art and music. Download it on any device, bring it here, and add it without a connection.",
+  "media.settings.file.adding": "Adding the file…",
+  "media.settings.file.done": "Added. Everything new in that file is installed.",
+  "media.settings.file.nothing": "Everything in that file is already installed.",
+  "media.settings.file.busy":
+    "Another download started meanwhile. Let it finish or cancel it, then add the file again.",
+  "media.settings.file.wrong":
+    "That file has nothing for this version of the game. Get the newest file, or update the game.",
+  "media.settings.file.noRoom": "There isn't enough free space to add that file.",
+  "media.settings.file.failed":
+    "Some of that file could not be read. Check that it finished downloading, then try again.",
+  "media.settings.repair": "Repair",
+  "media.settings.repair.checking": "Checking…",
+  "media.settings.repair.detail":
+    "Pictures or music missing or broken? This checks every downloaded file and downloads the damaged ones again.",
+  "media.settings.repair.wait": "Wait for the check to finish.",
+  "media.settings.repair.ok": "Every downloaded file is fine. Nothing to repair.",
+  "media.settings.repair.found": "Some files were damaged, missing or out of date. Downloading them again.",
+  "media.settings.repair.done": "Repaired. Those files were downloaded again.",
+  "media.settings.repair.noRoom":
+    "Some files are damaged, missing or out of date, but there is not enough free space to download them again.",
+  "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
+  "media.settings.stays": "You can close the game: the download carries on without it.",
+  "media.settings.clear": "Remove all",
+  "media.settings.clear.detail":
+    "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
+  "media.settings.clear.ask":
+    "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.yes": "Yes, remove all",
+  "media.settings.clear.no": "Keep them",
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":
     "Choose your language and what to download, as on first launch. Nothing you have is removed.",

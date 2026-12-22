@@ -76,7 +76,9 @@ export function parseMusicCatalog(files: Readonly<Record<string, string>>): Musi
     const parts = underMusic.split("/");
     const file = parts[parts.length - 1] ?? "";
     const stem = file.slice(0, file.lastIndexOf("."));
-    const track: Track = { key: `music:${underMusic}`, url: files[fullPath]! };
+    const url = files[fullPath]!;
+    // A track replaced this session (a repair) has a new URL: a new key too, or the damaged one's cached sound plays on.
+    const track: Track = { key: `music:${underMusic}${/\?r=\d+$/.exec(url)?.[0] ?? ""}`, url };
 
     if (parts[0] === "title" && parts.length === 2) {
       title.push(track);

@@ -8,6 +8,8 @@ import { CAMPAIGN_SEATS_KEY } from "../live/campaign-seat-memory.js";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { isSyncExcludedKey } from "../save-data/device-keys.js";
+import { SYNCED_MOD_PREFIX } from "../save-data/synced-mods.js";
+import { SETTING_ENTRY_PREFIX } from "../save-data/synced-settings.js";
 
 /** This device's synced saves by kind. A game counts once, by its meta record. */
 export interface DeviceSaveCounts {
@@ -108,9 +110,10 @@ export function joinPreviewOf(
 const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "%2F").replace(/^#/, "%23");
 
 /**
- * The records a join's "replace" deletes from this device (issue #1159): every synced record except the game open on
- * it, and what that game's meta names: its campaign and each seat's saved deck (`SessionConfig.players[].deckId`), so
- * the game still finishes into its campaign and its seats keep their decks.
+ * The records a join's "replace" deletes from this device (issue #1159): every synced record except the player's
+ * settings (the space's win where it has them, and the rest are no history to replace), the mods
+ * installed here (`ownMods`: replacing removes none), the game open on it, and what that game's meta names: its campaign and each seat's saved deck
+ * (`SessionConfig.players[].deckId`), so the game still finishes into its campaign and its seats keep their decks.
  *
  * `SaveMeta.campaignId` is the campaign box's id ("trors"), not the run's: a run is keyed by its own id
  * (`campaign-<time>-<rand>`) and carries the box id in its value (`CampaignRecord.campaignId`). The meta can't tell
@@ -119,6 +122,7 @@ const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "
 export function keysToReplace(
   records: readonly { readonly key: string; readonly value: unknown }[],
   openGameId: string | null,
+  ownMods: ReadonlySet<string> = new Set(),
 ): string[] {
   const kept = new Set<string>();
   if (openGameId !== null) {
@@ -141,7 +145,16 @@ export function keysToReplace(
     }
   }
   const openPrefix = openGameId === null ? null : `game:${openGameId}:`;
+  const modPrefix = `ls:${SYNCED_MOD_PREFIX}`;
+  const isOwnMod = (key: string): boolean => key.startsWith(modPrefix) && ownMods.has(key.slice(modPrefix.length));
   return records
     .map((record) => record.key)
-    .filter((key) => isSyncedKey(key) && !kept.has(key) && (openPrefix === null || !key.startsWith(openPrefix)));
+    .filter(
+      (key) =>
+        isSyncedKey(key) &&
+        !key.startsWith(`ls:${SETTING_ENTRY_PREFIX}`) &&
+        !isOwnMod(key) &&
+        !kept.has(key) &&
+        (openPrefix === null || !key.startsWith(openPrefix)),
+    );
 }

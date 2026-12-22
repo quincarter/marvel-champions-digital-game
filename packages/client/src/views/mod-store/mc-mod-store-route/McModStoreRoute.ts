@@ -19,6 +19,7 @@ import { onPreviewArrived } from "../../../packs/preview-client.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
+import { onSyncApplied } from "../../../sync/sync-events.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { modStoreVisits, type ModStoreSceneData } from "../../../scenes/mod-store.js";
@@ -186,7 +187,12 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
     visit.add(onArtChange(soon));
     visit.add(onPreviewArrived(soon));
     visit.add(onPreviewArtArrived(soon));
-    visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
+    visit.listen(window, PAGE_LIVE_EVENT, () => {
+      flow.pageLive();
+      this.requestUpdate();
+    });
+    // A sync may bring in another device's list of mods, or link or unlink this one.
+    visit.add(onSyncApplied(soon));
     visit.listen(this, "mc-mod-store", (event) => flow.heard((event as CustomEvent<ModStoreEventDetail>).detail));
     visit.listen(this, "mc-search", (event) => flow.search((event as CustomEvent<{ value: string }>).detail.value));
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.

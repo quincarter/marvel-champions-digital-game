@@ -93,7 +93,7 @@ try {
       continue;
     }
     const zip = path.join(work, `${bundle.name}.zip`);
-    const { size, sha256 } = await writeZip(base, files, zip);
+    const { size, sha256, contents } = await writeZip(base, files, zip);
     const mb = `${(size / 2 ** 20).toFixed(1)} MB`;
     if (size > MAX_BUNDLE_BYTES) {
       console.error(`[assets] ${bundle.name}: ${mb} passes GitHub's 2 GiB asset limit; split the bundle`);
@@ -111,7 +111,7 @@ try {
     upload(tag, zip, bundle, files.length);
 
     const entry = raw.bundles.find((b) => b.name === bundle.name);
-    Object.assign(entry, { tag, file: `${bundle.name}.zip`, size, sha256, files: files.length });
+    Object.assign(entry, { tag, file: `${bundle.name}.zip`, size, sha256, contents, files: files.length });
     await fs.writeFile(manifestFile, `${JSON.stringify(raw, null, 2)}\n`);
     changed++;
     // A derived bundle is never installed in a checkout: no cached zip, no install record.

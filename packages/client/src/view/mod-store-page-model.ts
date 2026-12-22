@@ -6,7 +6,7 @@
  * scene passes in.
  */
 import type { FilterChip } from "@mc/ui";
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { FAN_CONTENT_DISCORD_URL, FAN_PACKS_DRIVE_URL } from "../site/site-urls.js";
 import {
   MOD_STORE_TABS,
@@ -164,6 +164,8 @@ export interface BrowseInput {
   /** The tab's packs before the search, tags and creator narrow them. */
   readonly tabTiles: readonly ModStoreTile[];
   readonly updateBar: UpdateAllBar | null;
+  /** How many mods the player's other synced devices have that this one lacks (issue #1159); 0 offers nothing. */
+  readonly syncedMissing?: number;
   /** Select mode is on, with these picks; null otherwise. */
   readonly select?: SelectInput | null;
   /** Packs the last Update all could not update: their tiles say so. */
@@ -192,6 +194,11 @@ export function moreLinksOf(
   return links.length > 0 ? { caption: t("modStore.more.caption"), links } : null;
 }
 
+const syncedOfferOf = (count: number): NonNullable<BrowseModel["synced"]> | null =>
+  count > 0
+    ? { text: tPlural("modStore.synced.offer", count), actionLabel: tPlural("modStore.synced.install", count) }
+    : null;
+
 /** The browse view's model. A phone keeps its finders behind the magnifier unless a search, tag or creator narrows the list. */
 export function browseModelOf(input: BrowseInput): BrowseModel {
   const { tab, status, phone, filter, tabTiles } = input;
@@ -205,6 +212,7 @@ export function browseModelOf(input: BrowseInput): BrowseModel {
     toggle: { shown: finding, open, label: t("modStore.finders") },
     offline: input.offline && status === "ready" ? t("modStore.offline") : null,
     updateBar: status === "ready" && tab !== "credits" ? input.updateBar : null,
+    synced: status === "ready" && tab !== "credits" ? syncedOfferOf(input.syncedMissing ?? 0) : null,
     more: moreLinksOf(input.driveUrl, input.discordUrl),
   };
   const message = (text: string, retryLabel = ""): BrowseModel => ({

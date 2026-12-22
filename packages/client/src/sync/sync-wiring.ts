@@ -22,6 +22,7 @@ import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
+import { serverBrandingChanged } from "../platform/room.js";
 import { storedAccountCredentials } from "./account/account-session.js";
 import { IdbReplaceStaging } from "./sync-replace-staging.js";
 import { SyncLockRefused, SyncService } from "./sync-service.js";
@@ -118,6 +119,9 @@ export function startDeviceSync(onTable: () => boolean): void {
     reloadGuidePrefsFromStorage();
     dropUnlockCaches();
     void refreshUnlocks().catch(() => false);
+    const branding = appSession().settings.serverBranding;
+    appSession().settingsSynced();
+    if (branding && !appSession().settings.serverBranding) serverBrandingChanged(false);
     emitSyncApplied();
   });
   // Leaving the table: questions put off while playing are asked now (a sync raises them again), and so are the

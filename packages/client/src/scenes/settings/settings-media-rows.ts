@@ -19,11 +19,17 @@ import {
   partBundled,
 } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
-import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import { openExternal } from "../../platform/platform.js";
+import type {
+  MediaDownloadStore,
+  MediaFileResult,
+  MediaRepairResult,
+} from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import {
   bytesLabel,
   endMediaRestart,
+  forgetMediaChoices,
   markPartChoice,
   minutesLeft,
   missingCardPacks,
@@ -31,7 +37,12 @@ import {
   restartMediaSetup,
   speedLabel,
 } from "../../view/media-setup-model.js";
-import { mediaSettingsParts, roomShort, type MediaSettingsPart } from "../../view/media-settings-model.js";
+import {
+  ALL_MEDIA_PAGE,
+  mediaSettingsParts,
+  roomShort,
+  type MediaSettingsPart,
+} from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
@@ -51,6 +62,29 @@ const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   music: () => "media.parts.music.sub",
 };
 
+const REPAIR_NOTICE: Record<MediaRepairResult, MessageKey> = {
+  ok: "media.settings.repair.ok",
+  repairing: "media.settings.repair.found",
+  done: "media.settings.repair.done",
+  noRoom: "media.settings.repair.noRoom",
+  failed: "media.settings.repair.failed",
+};
+
+const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
+  adding: "media.settings.file.adding",
+  done: "media.settings.file.done",
+  nothing: "media.settings.file.nothing",
+  busy: "media.settings.file.busy",
+  wrongFile: "media.settings.file.wrong",
+  noRoom: "media.settings.file.noRoom",
+  failed: "media.settings.file.failed",
+};
+
+/** The visits to Settings where "Remove all" was pressed and its question waits for an answer, and when it was asked. */
+const clearAsked = new WeakMap<object, number>();
+/** The same button answers yes, so a double press must not: nobody reads the question faster than this. */
+const CLEAR_READ_MS = 700;
+
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
 export function mediaRow(
   host: SettingsHost,
@@ -65,7 +99,8 @@ export function mediaRow(
   // A removal holds the shell like a download does: no Download or Remove meanwhile. So does a download the shell runs that
   // this store did not start (Android's service carrying on after the page reloaded).
   const shellBusy = state?.running === true;
-  const busy = running || store.removing.get() || shellBusy;
+  const checking = store.checking.get();
+  const busy = running || store.removing.get() || checking || shellBusy;
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
@@ -130,13 +165,64 @@ export function mediaRow(
     };
   });
   press["media:cancel"] = () => void store.cancel();
+  // One file with every part, for a device that is offline or on a slow line (#1621).
+  press["media:file"] = () => {
+    void store
+      .addFromFile(
+        lang,
+        { title: t("media.settings.file"), filterName: t("media.settings.file.type") },
+        // What the build carries has no row here to remove it with, and needs no second copy.
+        (pack) =>
+          !(pack.dir.startsWith("music/")
+            ? musicBundled()
+            : pack.dir.startsWith("art/")
+              ? artBundled()
+              : mediaBundled()),
+        // Only once it is in: a cancelled or failed file must not have the next launch download the parts instead.
+        (added) => added.forEach((part) => markPartChoice(part, true)),
+      )
+      .then(() => host.redraw());
+  };
+  press["media:file:link"] = () => openExternal(ALL_MEDIA_PAGE);
+  // Repair reads what is installed and downloads again what is damaged (#1621): offered once anything is installed.
+  const repairOpen = parts.some((part) => part.installedPacks.length > 0);
+  // The damaged packs wait for Wi-Fi: the same button now offers mobile data, the only way to them for a language not in use.
+  const repairWaits = metered && !busy && store.repaired.get() === "repairing";
+  if (repairOpen) press["media:repair"] = () => void (repairWaits ? store.repairNow() : store.repair(lang));
   // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
   // download would queue behind it).
   const restartOpen = host.doors.canOpenMediaSetup();
   if (restartOpen) {
     press["media:restart"] = () => {
-      if (store.running.get() || store.removing.get()) return;
+      if (store.running.get() || store.removing.get() || store.checking.get()) return;
       void host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
+    };
+  }
+
+  // Everything at once, for a player about to delete a game that has no uninstaller to do it (#1621): asked first.
+  const clearOpen = store.canRemoveAll && (store.presentNames.get().size > 0 || state?.files === true);
+  const asking = clearOpen && !busy && clearAsked.has(host.doors);
+  if (clearOpen) {
+    press["media:clear"] = () => {
+      const asked = clearAsked.get(host.doors);
+      if (asked === undefined) clearAsked.set(host.doors, performance.now());
+      else if (performance.now() - asked < CLEAR_READ_MS) return;
+      else {
+        clearAsked.delete(host.doors);
+        // Recorded first: a game closed as it deletes must not download it all again at the next launch.
+        const putBack = forgetMediaChoices();
+        void store.removeAll().then((result) => {
+          // Not after "partly": nothing is installed any more then, and the old choices would have the next launch
+          // download it all again.
+          if (result === "refused") putBack();
+          host.redraw();
+        });
+      }
+      host.redraw();
+    };
+    press["media:clear:link"] = () => {
+      clearAsked.delete(host.doors);
+      host.redraw();
     };
   }
 
@@ -146,15 +232,28 @@ export function mediaRow(
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
+  const repaired = store.repaired.get();
+  const stopped = failed ? noticeAfterStop(summary.failed.map((f) => f.error)) : "";
+  // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
+  const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
+  const fileAdded = store.fileAdded.get();
   const notice = store.removeFailed.get()
     ? t("media.settings.removeFailed")
-    : failed
-      ? noticeAfterStop(summary.failed.map((f) => f.error))
+    : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
+      failed && !(store.runFromFile && fileAdded === "failed")
+      ? stopped
       : metered && canDownload
         ? t("media.parts.metered")
         : cardsMissing && !running
           ? t("media.settings.cardsMissing")
           : "";
+  const busyReason = t(
+    checking
+      ? "media.settings.repair.wait"
+      : store.removing.get()
+        ? "media.settings.restartRemoving"
+        : "media.settings.restartBusy",
+  );
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
@@ -171,18 +270,51 @@ export function mediaRow(
           ]
             .filter(Boolean)
             .join(" · "),
+          note: store.outlivesGame ? t("media.settings.stays") : "",
           label: t("media.strip.label"),
           cancelLabel: t("media.settings.cancel"),
         }
       : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
+    file: {
+      label: t("media.settings.file"),
+      detail: t("media.settings.file.detail"),
+      disabled: busy,
+      reason: "",
+      status: fileAdded ? t(FILE_NOTICE[fileAdded]) : "",
+      link: t("media.settings.file.get"),
+    },
+    repair: repairOpen
+      ? {
+          label: t(
+            checking
+              ? "media.settings.repair.checking"
+              : repairWaits
+                ? "media.splash.mobileNow"
+                : "media.settings.repair",
+          ),
+          detail: t("media.settings.repair.detail"),
+          disabled: busy,
+          reason: busy && !checking && !repairStatus ? busyReason : "",
+          status: repairStatus,
+        }
+      : null,
     restart: restartOpen
       ? {
           label: t("media.settings.restart"),
           detail: t("media.settings.restartDetail"),
           disabled: busy,
-          reason: busy ? t(running || shellBusy ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
+          reason: busy ? busyReason : "",
+        }
+      : null,
+    clear: clearOpen
+      ? {
+          label: t(asking ? "media.settings.clear.yes" : "media.settings.clear"),
+          detail: t(asking ? "media.settings.clear.ask" : "media.settings.clear.detail"),
+          disabled: busy,
+          reason: busy ? busyReason : "",
+          ...(asking ? { link: t("media.settings.clear.no") } : {}),
         }
       : null,
   };
