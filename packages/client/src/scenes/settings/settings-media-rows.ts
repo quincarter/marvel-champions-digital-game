@@ -222,11 +222,14 @@ function removeAction(part: MediaSettingsPart, running: boolean): SettingsMediaA
  * Only what the removal took: card packs already missing before it (a player who chose Not now) stay missing.
  */
 export async function refetchCardsAfterRemoval(
-  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start">,
+  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start" | "plan">,
   lang: CardLanguage,
   missingBefore: ReadonlySet<string>,
 ): Promise<void> {
   const missing = missingCardPacks(store.packs, lang, store.installedNames.get());
   if (!missing.some((p) => !missingBefore.has(p.name))) return;
-  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true, skip: missingBefore });
+  // Packs already in a plan (cards waiting for Wi-Fi) are not skipped: this start joins that plan, and must keep them.
+  const planned = new Set(store.plan.get().map((p) => p.name));
+  const skip = new Set([...missingBefore].filter((name) => !planned.has(name)));
+  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true, skip });
 }

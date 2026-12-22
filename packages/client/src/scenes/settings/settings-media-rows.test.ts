@@ -201,17 +201,34 @@ describe("the Settings media row", () => {
     ];
     const start = vi.fn(async () => {});
     const storeWith = (installed: string[]) =>
-      ({ packs, installedNames: { get: () => new Set(installed) }, start }) as never;
+      ({ packs, installedNames: { get: () => new Set(installed) }, plan: { get: () => [] }, start }) as never;
     await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es", new Set());
     expect(start).not.toHaveBeenCalled();
     await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es", new Set());
     expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true, skip: new Set() });
   });
 
+  it("keeps the cards waiting for Wi-Fi out of the refetch's skip, so they stay in the plan it joins", async () => {
+    const packs = [
+      pack("card-art-es", "assets/card-art-locales/es/cards"),
+      pack("card-art-es-fill", "assets/card-art"),
+      pack("card-art-core", "assets/card-art/bundles/cards"),
+    ];
+    const start = vi.fn(async () => {});
+    const store = {
+      packs,
+      installedNames: { get: () => new Set<string>() },
+      plan: { get: () => [{ name: "card-art-es" }] },
+      start,
+    } as never;
+    await refetchCardsAfterRemoval(store, "es", new Set(["card-art-es"]));
+    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true, skip: new Set() });
+  });
+
   it("fetches no cards after removing something else when the cards were never downloaded (Not now)", async () => {
     const packs = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
     const start = vi.fn(async () => {});
-    const store = { packs, installedNames: { get: () => new Set<string>() }, start } as never;
+    const store = { packs, installedNames: { get: () => new Set<string>() }, plan: { get: () => [] }, start } as never;
     await refetchCardsAfterRemoval(store, "en", new Set(["card-art-core"]));
     expect(start).not.toHaveBeenCalled();
   });
