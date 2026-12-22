@@ -21,6 +21,23 @@ interface Meta {
   readonly lastHostAt?: number;
 }
 
+/** The people a room's host kept out (`GameRoomLogic`'s `BLOCKED_KEY`), and the one field of theirs a backup is without. */
+const KEPT_OUT = "blocked";
+
+/**
+ * A room's row as a backup holds it: without the hash of the address of anyone its host kept out. The salt is in the same
+ * room, and there are few enough addresses to try them all. Their other keys still keep them out. Null: no row is left.
+ */
+function withoutAddresses(value: Uint8Array): Uint8Array | null {
+  try {
+    const people = (deserialize(value) as { readonly ip?: string }[]).map(({ ip: _ip, ...keys }) => keys);
+    const known = people.filter((keys) => Object.keys(keys).length > 0);
+    return known.length > 0 ? serialize(known) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One stored row of a room. */
 export interface RoomRow {
   readonly room: string;
@@ -68,7 +85,8 @@ export function openSnapshot(file: string): RoomSnapshot {
       *rows() {
         for (const { name } of open) {
           for (const row of rowsOf.iterate(ROOMS, name)) {
-            yield { room: name, key: row.key as string, value: row.value as Uint8Array };
+            const value = row.key === KEPT_OUT ? withoutAddresses(row.value as Uint8Array) : (row.value as Uint8Array);
+            if (value) yield { room: name, key: row.key as string, value };
           }
         }
       },
@@ -110,10 +128,19 @@ export class StagedRooms {
 /**
  * Puts the staged rooms in place of every room there is, in one transaction: all of it happens or, when anything throws,
  * none. Each room starts its idle time anew, or one from yesterday's backup would close at once, and is woken
- * (its alarm is due) to settle whatever else was waiting. Nothing else runs in this process until it returns.
+ * (its alarm is due) to settle whatever else was waiting. Nothing else runs in this process until it returns. It never
+ * throws once the rooms are replaced.
  */
 export function replaceRooms(store: SqliteStore, staged: string, now: number): void {
   const { db } = store;
+  const detach = (): void => {
+    try {
+      db.exec("DETACH DATABASE staged");
+    } catch {
+      // Not attached, or let go of by the next restore.
+    }
+  };
+  detach();
   db.prepare("ATTACH DATABASE ? AS staged").run(staged);
   try {
     db.exec("BEGIN IMMEDIATE");
@@ -146,7 +173,7 @@ export function replaceRooms(store: SqliteStore, staged: string, now: number): v
       throw error;
     }
   } finally {
-    db.exec("DETACH DATABASE staged");
+    detach();
   }
 }
 

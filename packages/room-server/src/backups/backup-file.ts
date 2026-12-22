@@ -76,12 +76,16 @@ export async function closed(file: WriteStream): Promise<void> {
   if (!file.closed) await new Promise<void>((done) => file.once("close", () => done()));
 }
 
+/** Called with every piece before it is written; it throws once there is no room for it. */
+export type DiskGuard = (bytes: number) => void;
+
 /** Writes a backup to `file`, down to the disk. */
 export async function writeBackup(
   file: string,
   snapshot: RoomSnapshot,
   about: Pick<BackupHeader, "server" | "at" | "version">,
   key: Buffer,
+  guard: DiskGuard,
   signal: AbortSignal,
 ): Promise<void> {
   const header: BackupHeader = { kind: KIND, format: FORMAT, ...about, rooms: snapshot.rooms };
@@ -96,6 +100,7 @@ export async function writeBackup(
       yield line;
       for await (const chunk of packed) {
         mac.update(chunk);
+        guard(chunk.length);
         yield chunk;
       }
       yield mac.digest();
@@ -127,6 +132,7 @@ export async function readBackup(
   server: string,
   key: Buffer,
   into: StagedRooms,
+  guard: DiskGuard,
   signal: AbortSignal,
 ): Promise<BackupHeader> {
   const handle = await open(file);
@@ -164,6 +170,7 @@ export async function readBackup(
     async (unpacked: AsyncIterable<Buffer>) => {
       let left: Buffer = Buffer.alloc(0);
       for await (const chunk of unpacked) {
+        guard(chunk.length);
         left = Buffer.concat([left, chunk]);
         const rows: RoomRow[] = [];
         let at = 0;

@@ -113,7 +113,7 @@ it("says a room with people in it is used now, when the next backup is, and that
   expect(view().rooms.rows[0]!.cells[1]!.text).toBe("Now");
   expect(view().backups!.daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
   expect(view().backups!.failed).toBe(
-    "The daily backup failed (Today, 9:00 AM). The server's disk is full. Make room on it and try again.",
+    "The daily backup failed (Today, 9:00 AM). The server's disk is almost full. Make room on it and try again.",
   );
 });
 
@@ -259,4 +259,23 @@ it("shows the rooms when the server can't make backups", async () => {
   await start();
   expect(view().rooms.rows).toHaveLength(2);
   expect(view().backups).toBeNull();
+});
+
+it("keeps the question up while a restore is on its way, as it can't be called back", async () => {
+  const { start, run, pick, yes, shown, state } = setUp();
+  await start();
+  await pick();
+  let answer = (_: Response): void => {};
+  state.answers["POST /api/restore/abc"] = () => new Promise((done) => (answer = done));
+  const said = yes();
+  await vi.waitFor(() => expect(state.asked).toContain("POST /api/restore/abc"));
+  await run({ type: "ask", question: null });
+  expect(shown().dialog).not.toBeNull();
+  expect(state.asked).not.toContain("DELETE /api/restore/abc");
+  answer(json(null, 204));
+  await said;
+  expect(shown()).toMatchObject({
+    dialog: null,
+    stored: { done: "The rooms are back as they were (Today, 9:00 AM)." },
+  });
 });

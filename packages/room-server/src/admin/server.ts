@@ -843,7 +843,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       look = null;
       sizes = null;
       removedLines.clear();
-      store.log(actor.name, "restore-backup", now(), String(madeAt));
+      try {
+        store.log(actor.name, "restore-backup", now(), String(madeAt));
+      } catch (error) {
+        // The rooms are replaced: an answer that says otherwise would be worse than a gap in the log.
+        log(`the restore by ${actor.name} is not in the admin log: ${String(error)}`);
+      }
       return { status: 204 };
     });
   };

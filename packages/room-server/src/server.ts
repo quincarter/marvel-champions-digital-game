@@ -1088,8 +1088,16 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     replace: (staged) => {
       replaceRooms(store, staged, now());
       // All in one go with the above: no message, alarm or call comes between the old rooms and the new.
-      for (const ns of [rooms, codes, directory]) ns.startOver();
-      blocks.prune(roomExists);
+      // The rooms are replaced by now, so whatever goes wrong here must not say that they weren't.
+      const settle = (what: string, work: () => void): void => {
+        try {
+          work();
+        } catch (error) {
+          onError(error, what);
+        }
+      };
+      for (const ns of [rooms, codes, directory]) settle(`restart of ${ns.kind}`, () => ns.startOver());
+      settle("prune of the blocks", () => blocks.prune(roomExists));
     },
   };
 

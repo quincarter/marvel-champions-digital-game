@@ -7,8 +7,7 @@
  * a backup can't be restored, so a server moves to another machine with its whole data folder.
  */
 import { randomBytes } from "node:crypto";
-import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { statfs } from "node:fs/promises";
+import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
@@ -21,7 +20,7 @@ import { readKept, writeKept } from "../kept-file.js";
 import { StagedRooms } from "../room-snapshot.js";
 import type { RoomServer } from "../server.js";
 import { SERVER_VERSION } from "../version.js";
-import { BackupUnreadable, type BadBackup, closed, readBackup, writeBackup } from "./backup-file.js";
+import { BackupUnreadable, type BadBackup, closed, type DiskGuard, readBackup, writeBackup } from "./backup-file.js";
 
 /** The hour of the daily backup, by the server's own clock. */
 export const DAILY_HOUR = 9;
@@ -31,8 +30,8 @@ export const STAGED_MS = 15 * 60_000;
 /** A daily backup that failed is tried again after this long. */
 export const RETRY_MS = 60 * 60_000;
 const TICK_MS = 60_000;
-/** An upload stops before it leaves the rooms on the same disk less than this. It is looked at once every so much. */
-export const DISK_LEFT_BYTES = 256 * 1024 * 1024;
+/** Nothing here may leave the rooms on the same disk less than this. It is looked at first, and once every so much. */
+export const DISK_LEFT_BYTES = 64 * 1024 * 1024;
 const DISK_LOOK_BYTES = 16 * 1024 * 1024;
 
 const FILE = ".mcrooms";
@@ -82,22 +81,18 @@ export interface BackupsOptions {
   readonly storage: RoomServer["storage"];
   readonly now?: () => number;
   /** The bytes free on the disk of a folder. */
-  readonly free?: (dir: string) => Promise<number>;
+  readonly free?: (dir: string) => number;
   readonly log?: (line: string) => void;
 }
 
 export const isKeep = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= KEEP.min && (value as number) <= KEEP.max;
 
+const isKey = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
 const isKept = (value: unknown): value is Kept => {
   const { key, daily, keep, since } = (value ?? {}) as Partial<Kept>;
-  return (
-    typeof key === "string" &&
-    /^[0-9a-f]{64}$/.test(key) &&
-    typeof daily === "boolean" &&
-    isKeep(keep) &&
-    typeof since === "number"
-  );
+  return isKey(key) && typeof daily === "boolean" && isKeep(keep) && typeof since === "number";
 };
 
 /** The last time the clock showed `DAILY_HOUR`, or the next one with `days` 1. */
@@ -117,8 +112,8 @@ const isFull = (error: unknown): boolean => {
   return code === "ENOSPC" || code === "EDQUOT" || errcode === 13;
 };
 
-const freeOn = async (dir: string): Promise<number> => {
-  const { bavail, bsize } = await statfs(dir);
+const freeOn = (dir: string): number => {
+  const { bavail, bsize } = statfsSync(dir);
   return bavail * bsize;
 };
 
@@ -149,10 +144,23 @@ export class Backups {
     const kept = readKept(this.#settings);
     if (isKept(kept)) this.#kept = kept;
     else {
+      // Whatever can be used stays, above all the key: without it no backup made before can be restored.
+      const { key, daily, keep, since } = (kept ?? {}) as Partial<Kept>;
       if (kept !== undefined) {
-        this.#log("backups.json is damaged. Backups start over with a new key: those made before can't be restored.");
+        const aside = `${this.#settings}.damaged-${idOf(this.#now())}`;
+        renameSync(this.#settings, aside);
+        this.#log(
+          isKey(key)
+            ? `backups.json had settings that can't be used, which start over. What it held is in ${aside}.`
+            : `backups.json is damaged. Backups start over with a new key: those made before can't be restored without the key in ${aside}.`,
+        );
       }
-      this.#kept = { key: randomBytes(32).toString("hex"), daily: false, keep: KEEP.default, since: 0 };
+      this.#kept = {
+        key: isKey(key) ? key : randomBytes(32).toString("hex"),
+        daily: daily === true,
+        keep: isKeep(keep) ? keep : KEEP.default,
+        since: typeof since === "number" ? since : this.#now(),
+      };
       writeKept(this.#settings, this.#kept);
     }
   }
@@ -210,7 +218,8 @@ export class Backups {
         if (snapshot.rooms === 0) throw new BackupRefused("no-rooms");
         const at = this.#now();
         const about = { server: this.#options.serverId, at, version: SERVER_VERSION };
-        await writeBackup(part, snapshot, about, Buffer.from(this.#kept.key, "hex"), this.#stop.signal);
+        const key = Buffer.from(this.#kept.key, "hex");
+        await writeBackup(part, snapshot, about, key, this.#guard(), this.#stop.signal);
         const id = idOf(at);
         renameSync(part, this.#fileOf(id));
         this.#failed = null;
@@ -262,8 +271,7 @@ export class Backups {
     return this.#alone(async () => {
       this.#drop();
       this.#ensureDir();
-      const free = this.#options.free ?? freeOn;
-      const dir = this.#dir;
+      const guard = this.#guard();
       const [upload, file] = [this.#part(), this.#part()];
       const received = createWriteStream(upload, { mode: 0o600 });
       let ready = false;
@@ -272,13 +280,8 @@ export class Backups {
         await pipeline(
           body,
           async function* (chunks: AsyncIterable<Buffer>) {
-            let unseen = 0;
             for await (const chunk of chunks) {
-              unseen += chunk.length;
-              if (unseen >= DISK_LOOK_BYTES) {
-                unseen = 0;
-                if ((await free(dir)) < DISK_LEFT_BYTES) throw new BackupRefused("no-space");
-              }
+              guard(chunk.length);
               yield chunk;
             }
           },
@@ -287,7 +290,7 @@ export class Backups {
         ).finally(() => closed(received));
         rooms = new StagedRooms(file);
         const key = Buffer.from(this.#kept.key, "hex");
-        const header = await readBackup(upload, this.#options.serverId, key, rooms, this.#stop.signal);
+        const header = await readBackup(upload, this.#options.serverId, key, rooms, guard, this.#stop.signal);
         const id = randomBytes(16).toString("hex");
         const timer = setTimeout(() => {
           if (this.#staged?.id === id) this.#drop();
@@ -313,6 +316,8 @@ export class Backups {
     if (staged?.id !== id) throw new BackupRefused("restore-over");
     const known = new Set(shown);
     if (this.#options.storage.ids().some((room) => !known.has(room))) throw new BackupRefused("rooms-changed");
+    // Once in the database's log and once in the database.
+    this.#needs(2 * (statSync(staged.file, { throwIfNoEntry: false })?.size ?? 0));
     try {
       this.#options.storage.replace(staged.file);
     } catch (error) {
@@ -340,6 +345,20 @@ export class Backups {
     } finally {
       this.#work = null;
     }
+  }
+
+  #needs(bytes: number): void {
+    if ((this.#options.free ?? freeOn)(this.#dir) < DISK_LEFT_BYTES + bytes) throw new BackupRefused("no-space");
+  }
+
+  #guard(): DiskGuard {
+    let unseen = DISK_LOOK_BYTES;
+    return (bytes) => {
+      unseen += bytes;
+      if (unseen < DISK_LOOK_BYTES) return;
+      unseen = 0;
+      this.#needs(0);
+    };
   }
 
   /** Also after someone cleared it away by hand while the server ran. */

@@ -203,6 +203,8 @@ export class AdminHost {
         this.#draw();
         return;
       case "ask":
+        // A restore on its way can't be called back, so its question stays until the server has answered.
+        if (this.#question?.kind === "restore" && this.#shown.form.busy) return;
         this.#clearForm();
         this.#ask(command.question);
         return;
@@ -1043,8 +1045,9 @@ export class AdminHost {
         }
         throw error;
       }
-      if (this.#question !== question) return;
-      this.#question = null;
+      if (this.#question === question) this.#question = null;
+      // Said even when the page was left and is open again by now: every room was replaced.
+      if (this.#route.page !== "content") return;
       const when = this.#format.when(restore.at, this.#api.serverNow());
       this.#show({ dialog: null, stored: { done: this.#format.text.content.restore.done(when), error: "" } });
     });

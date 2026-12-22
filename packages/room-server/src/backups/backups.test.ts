@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { deserialize, serialize } from "node:v8";
 import { ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
 import { WebSocket } from "ws";
 import { StagedRooms } from "../room-snapshot.js";
@@ -41,7 +42,7 @@ beforeEach(async () => {
   });
 });
 
-const backupsIn = (dataDir: string, serverId = "server-1", free?: () => Promise<number>) =>
+const backupsIn = (dataDir: string, serverId = "server-1", free?: () => number) =>
   new Backups({
     dataDir,
     serverId,
@@ -149,6 +150,18 @@ describe("a backup", () => {
     const staged = await upload(bytesOf(id));
     backups.restore(staged.id, server.storage.ids());
     expect(server.admin.blocks()).toMatchObject([{ by: "mara" }]);
+  });
+
+  it("is without the address of someone a host kept out, who stays out by their other keys", async () => {
+    const room = await createRoom();
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    const put = db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, 'blocked', ?)");
+    put.run(room.roomId, serialize([{ ip: "aa", device: "bb" }, { ip: "cc" }]));
+    db.close();
+    const snapshot = server.storage.snapshot();
+    const row = [...snapshot.rows()].find(({ key }) => key === "blocked")!;
+    expect(deserialize(row.value)).toEqual([{ device: "bb" }]);
+    snapshot.close();
   });
 
   it("is refused when no room is open", async () => {
@@ -280,11 +293,52 @@ describe("a restore that can't be done", () => {
     await again.close();
   });
 
-  it("stops an upload that would fill the disk", async () => {
-    const small = backupsIn(dir, "server-1", async () => DISK_LEFT_BYTES - 1);
-    expect(await refusal(() => upload(Buffer.alloc(17 * 1024 * 1024), small))).toBe("no-space");
-    expect(kept()).toEqual([]);
+  it("never fills the disk the rooms are on", async () => {
+    let left = DISK_LEFT_BYTES;
+    const small = backupsIn(dir, "server-1", () => left);
+    const room = await createRoom();
+    const good = bytesOf((await small.create()).id);
+    const staged = await upload(good, small);
+    // Room for the file, but not to put its rooms in place.
+    expect(await refusal(() => small.restore(staged.id, [room.roomId]))).toBe("no-space");
+    const large = async function* () {
+      yield Buffer.alloc(1024);
+      left -= 1;
+      yield Buffer.alloc(17 * 1024 * 1024);
+    };
+    expect(await refusal(() => small.stage(large()))).toBe("no-space");
+    expect(await refusal(() => small.create())).toBe("no-space");
+    expect(await refusal(() => upload(good, small))).toBe("no-space");
+    expect(kept()).toHaveLength(1);
+    expect(await opens(room)).toBe(200);
     await small.close();
+  });
+
+  it("keeps the key when only a setting can't be used, and the damaged file either way", async () => {
+    const room = await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    const file = join(dir, "backups.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), keep: 60, daily: true }));
+    const again = backupsIn(dir);
+    expect(again.view()).toMatchObject({ keep: 7, daily: true });
+    again.restore((await upload(good, again)).id, [room.roomId]);
+    expect(readdirSync(dir).filter((name) => name.startsWith("backups.json.damaged-"))).toHaveLength(1);
+    await again.close();
+  });
+
+  it("is not called off by what goes wrong once the rooms are replaced", async () => {
+    const room = await createRoom();
+    const staged = await upload(bytesOf((await backups.create()).id));
+    const newer = await createRoom();
+    const host = await enter(newer);
+    const me = (await host.hears("welcome")).you as { id: string };
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    await server.admin.removePerson(newer.roomId, me.id, { scope: "room", by: "mara" });
+    db.exec("CREATE TRIGGER full BEFORE DELETE ON blocks BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    db.close();
+    backups.restore(staged.id, [room.roomId, newer.roomId]);
+    expect(server.storage.ids()).toEqual([room.roomId]);
+    expect(await opens(room)).toBe(200);
   });
 
   it("changes nothing when it fails part way: every room stays, and nobody is cut off", async () => {

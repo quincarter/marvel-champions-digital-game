@@ -451,7 +451,8 @@ Rooms whose game is over, and rooms whose data is damaged, are left out. Chat st
 Each backup is signed with a key in `backups.json`, and a server restores only its own: one that was changed, or that
 comes from another server, is refused. To move to another machine, copy the whole data folder, as below. If a
 reverse proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
-`client_max_body_size`). An upload is given an hour, and is refused when it would fill the server's disk.
+`client_max_body_size`). An upload is given an hour. Backups
+and restores stop before they fill the server's disk.
 
 ### Copy everything
 
