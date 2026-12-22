@@ -57,7 +57,12 @@ export class AccountMoveFlow {
       st.confirmRemove = false;
       st.state = null;
     }
-    void this.#refresh();
+    void this.#refresh().then(() => {
+      // The page changed account under a move: its panel is drawn anew, so the focus goes back to it.
+      if (!swapped || st.readFor !== key || !st.state || st.state.phase === "none") return;
+      this.#land("closed");
+      this.#store.changed();
+    });
   }
 
   async #refresh(): Promise<void> {

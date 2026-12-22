@@ -168,7 +168,7 @@ describe("choosing what moves", () => {
     t.press({ type: "move-toggle", key: "game:g1" });
     t.press({ type: "move", action: "next" });
     const review = t.model().moveReview!;
-    expect(review.lines.join(" ")).toMatch(/1 game.*only copied.*replaced/s);
+    expect(review.lines.join(" ")).toMatch(/1 game.*only copied.*You'll be signed out here.*replaced/s);
     expect(review.buttons.map((b) => b.action)).toEqual(["backup", "start", "back"]);
     expect(t.flow.takeLanding()?.focus[0]).toBe("move:back");
     t.flow.cancel();
@@ -212,7 +212,7 @@ describe("a move under way", () => {
     ["other", undefined, /isn't the account/],
   ] as const)("waits (%s) with Cancel only", async (here, status, words) => {
     const p = await panel(parcel("waiting", here), status);
-    expect(p.model.lines[0]).toBe("Waiting to go to another account: 2 games and 1 deck. Sign in to it.");
+    expect(p.model.lines[0]).toBe("Waiting to go to another account: 2 games and 1 deck.");
     expect(p.model.lines.join(" ")).toMatch(words);
     expect(p.actions()).toEqual(["cancel"]);
     await p.t.act("cancel");
@@ -303,6 +303,16 @@ describe("a move under way", () => {
     expect(t.model().movePick).toBeNull();
   });
 
+  it("lands on the panel again when the page changes account under a move", async () => {
+    const t = setup(parcel("waiting", "source"));
+    await t.read();
+    expect(t.flow.takeLanding()).toBeNull();
+    t.state.status = { kind: "signed-out" };
+    t.state.move = parcel("waiting", "signed-out");
+    t.flow.follow();
+    await vi.waitFor(() => expect(t.store.st.data.landing?.focus).toContain("move:cancel"));
+  });
+
   it("words every failure differently", () => {
     const all: MoveFailure[] = [
       "not-signed-in",
@@ -328,8 +338,9 @@ describe("a move under way", () => {
 });
 
 describe("the sign-in question for an empty account", () => {
-  const preview = (spaceBytes: number) => ({
+  const asked = (spaceBytes: number, accountEmpty?: true) => ({
     kind: "existing-saves" as const,
+    ...(accountEmpty ? { accountEmpty } : {}),
     preview: {
       device: { games: 1, finishedGames: 1, gamesInProgress: 0, campaigns: 0, decks: 0, keptProgress: 0, other: 0 },
       spaceBytes,
@@ -337,10 +348,14 @@ describe("the sign-in question for an empty account", () => {
   });
 
   it("says using the account's saves leaves this device with none", () => {
-    const empty = setup({ phase: "none" }, preview(0)).model().existing!;
+    const empty = setup({ phase: "none" }, asked(5000, true)).model().existing!;
     expect(empty.account).toMatch(/no saves yet/);
     expect(empty.replace.detail).toMatch(/left with none/);
-    const full = setup({ phase: "none" }, preview(5000)).model().existing!;
-    expect(full.replace.detail).not.toMatch(/left with none/);
+    // The size is no proof: it can read 0 for an account that does hold saves.
+    for (const spaceBytes of [0, 5000]) {
+      const full = setup({ phase: "none" }, asked(spaceBytes)).model().existing!;
+      expect(full.account).not.toMatch(/no saves yet/);
+      expect(full.replace.detail).not.toMatch(/left with none/);
+    }
   });
 });

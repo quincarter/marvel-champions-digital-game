@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { installPageHelpers, settle, trackPageErrors } from "./helpers.js";
+import { installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { openApp, quietGuide, startGame } from "./wave6-helpers-b.js";
 import { SYNC, deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
@@ -55,6 +55,18 @@ async function twoAccounts(context: BrowserContext): Promise<{ account: typeof F
   return now;
 }
 
+/** The page's focus is on `key`; an arrow then shows the ring a mouse click hides (the first one only shows it). */
+async function expectFocus(page: Page, key: string): Promise<void> {
+  const read = () =>
+    page.evaluate(() =>
+      (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null; ringShown: boolean }> })
+        .__mcFocusState.Account!(),
+    );
+  await waitFor(async () => (await read()).focus === key, `focus on ${key}`);
+  if (!(await read()).ringShown) await page.keyboard.press("ArrowDown");
+  expect(await read()).toEqual({ focus: key, ringShown: true });
+}
+
 async function signOut(page: Page): Promise<void> {
   await stop(page, "sign-out-this").click();
   await stop(page, "ok").click();
@@ -90,6 +102,7 @@ test("saves move from one account to another and leave the first only when asked
   // Review, then set aside and sign out.
   await stop(page, "move:next").click();
   await expect(panel).toContainText("Check the move");
+  await expectFocus(page, "move:back");
   await shotAtSizes(page, SHOTS, "account-move-review");
   await stop(page, "move:start").click();
   await expect(panel).toContainText("Waiting to go to another account", { timeout: 60_000 });
@@ -112,6 +125,7 @@ test("saves move from one account to another and leave the first only when asked
   await signIn(page, context);
   await stop(page, "move:remove").click();
   await expect(page.locator(PAGE)).toContainText("Remove 1 moved game?");
+  await expectFocus(page, "cancel");
   await shotAtSizes(page, SHOTS, "account-move-remove");
   await stop(page, "ok").click();
   await expect(panel).toContainText("Removed 1 game from this account.", { timeout: 60_000 });

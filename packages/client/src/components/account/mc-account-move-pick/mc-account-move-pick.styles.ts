@@ -58,6 +58,7 @@ export const McAccountMovePickStyles = css`
   }
   input {
     min-height: 44px;
+    color-scheme: var(--mc-color-scheme, light);
     padding: 0 8px;
     font-family: var(--mc-font-body);
     font-size: 16px;
@@ -65,6 +66,9 @@ export const McAccountMovePickStyles = css`
     background: var(--mc-fill-parchment);
     border: 2px solid var(--mc-line-ink);
     border-radius: var(--mc-radius);
+  }
+  .chips mc-filter-chip {
+    height: 44px;
   }
   mc-button {
     --mc-button-min-height: 44px;

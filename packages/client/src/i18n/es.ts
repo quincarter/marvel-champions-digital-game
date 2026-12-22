@@ -5944,7 +5944,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.open": "Mover a otra cuenta",
   "account.move.cancel": "Cancelar el traslado",
   "account.move.cancelNote": "Cancelar no cambia ningún guardado.",
-  "account.move.waiting": "Esperando para ir a otra cuenta: {what}. Inicia sesión en ella.",
+  "account.move.waiting": "Esperando para ir a otra cuenta: {what}.",
   "account.move.waiting.signIn": "Inicia sesión en la cuenta a la que van.",
   "account.move.waiting.source": "Esta es la cuenta de la que salen. Cierra sesión e inicia sesión en la otra.",
   "account.move.waiting.other": "Esta no es la cuenta a la que va este traslado. Cierra sesión e inicia sesión en esa.",
@@ -5963,7 +5963,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Vuelve a iniciar sesión en la primera cuenta para quitarlos de allí, o quédate con los dos.",
   "account.move.delivered.here":
     "Ya están en la otra cuenta. Quita de esta las partidas movidas, o quédate con las dos copias.",
-  "account.move.remove": "Quitar las partidas movidas",
+  "account.move.remove": "Quitar partidas",
   "account.move.removing": "Quitando…",
   "account.move.keep": "Conservar en las dos",
   "account.move.removeAsk.title_one": "¿Quitar {count} partida movida?",
@@ -6001,7 +6001,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.review.kept":
     "Las partidas se pueden quitar de esta cuenta después. Las campañas y los mazos solo se copian, y el progreso se queda aquí.",
   "account.move.review.next":
-    "Se cierra tu sesión. Inicia sesión en la otra cuenta: los guardados de este dispositivo se sustituyen por los de esa cuenta, y después se le añaden estos.",
+    "Se cerrará tu sesión aquí. Después inicia sesión en la otra cuenta: los guardados de este dispositivo se sustituyen por los de esa cuenta, y después se le añaden estos.",
   "account.move.review.start": "Apartar y cerrar sesión",
   "account.move.review.working": "Sincronizando y apartando…",
   "account.move.fail.notSignedIn": "Primero inicia sesión en una cuenta. Un código de recuperación no es una cuenta.",

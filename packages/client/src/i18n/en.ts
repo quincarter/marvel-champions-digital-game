@@ -5838,7 +5838,7 @@ export const en = {
   "account.move.open": "Move to another account",
   "account.move.cancel": "Cancel the move",
   "account.move.cancelNote": "Cancelling changes no save anywhere.",
-  "account.move.waiting": "Waiting to go to another account: {what}. Sign in to it.",
+  "account.move.waiting": "Waiting to go to another account: {what}.",
   "account.move.waiting.signIn": "Sign in to the account they are going to.",
   "account.move.waiting.source": "This is the account they came from. Sign out, then sign in to the other one.",
   "account.move.waiting.other": "This isn't the account this move is going to. Sign out, then sign in to that one.",
@@ -5855,7 +5855,7 @@ export const en = {
     "{count} items were already there as different saves. They were left as they are, and yours stay in the first account.",
   "account.move.delivered.elsewhere": "Sign back in to the first account to remove them there, or keep both.",
   "account.move.delivered.here": "They are in the other account. Remove the moved games from this one, or keep both.",
-  "account.move.remove": "Remove the moved games",
+  "account.move.remove": "Remove games",
   "account.move.removing": "Removing…",
   "account.move.keep": "Keep both",
   "account.move.removeAsk.title_one": "Remove {count} moved game?",
@@ -5891,7 +5891,7 @@ export const en = {
   "account.move.review.kept":
     "Games can be removed from this account afterwards. Campaigns and decks are only copied, and progress stays here.",
   "account.move.review.next":
-    "You are signed out. Sign in to the other account: this device's saves are replaced by that account's, and then these are added to it.",
+    "You'll be signed out here. Then sign in to the other account: this device's saves are replaced by that account's, and then these are added to it.",
   "account.move.review.start": "Set aside and sign out",
   "account.move.review.working": "Syncing, then setting them aside…",
   "account.move.fail.notSignedIn": "Sign in to an account first. A recovery code isn't an account.",
