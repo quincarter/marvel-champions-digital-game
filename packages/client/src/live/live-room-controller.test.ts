@@ -167,6 +167,44 @@ describe("live room controller", () => {
     expect(onStartRefused).toHaveBeenCalledWith(gidOfGame("g1", 1));
   });
 
+  it("opens the room at once for a game whose first command came before this worker had loaded", async () => {
+    const { controller, createRoom, statuses } = setup([], new MemoryRoomStore());
+    controller.onGameMessage({ ...gameMessage("g1", [cmd(1), cmd(2)]), played: true });
+    await settle();
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    FakeSocket.all[0]!.welcome("host");
+    expect(FakeSocket.all[0]!.sent.find((m) => m.kind === "commands")).toMatchObject({
+      from: 0,
+      commands: [{ n: 1 }, { n: 2 }],
+    });
+    expect(statuses.at(-1)?.watchUrl).toContain("#watch=room");
+    // The next command goes to that room.
+    controller.onGameMessage(command("g1", 3));
+    await settle();
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.all[0]!.sent.at(-1)).toMatchObject({ kind: "commands", from: 2, commands: [{ n: 3 }] });
+  });
+
+  it("opens nothing for a saved game that is only looked at, and leaves its room's record for when it is played", async () => {
+    const store = new MemoryRoomStore();
+    await store.save({ gameKey: "g1", roomId: "oldroom00001", hostToken: "k".repeat(32), createdAt: 1_000 });
+    const { controller, createRoom } = setup([], store);
+    controller.onGameMessage(gameMessage("g1", [cmd(1), cmd(2)]));
+    await settle();
+    controller.onGameMessage(gameMessage("g2"));
+    await settle();
+    expect(createRoom).not.toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(0);
+    expect((await store.load("g1"))?.roomId).toBe("oldroom00001");
+  });
+
+  it("makes no plain room for a lobby room's game that was played before its room is back", async () => {
+    const { controller, createRoom } = setup([], new MemoryRoomStore());
+    controller.onGameMessage({ ...gameMessage("g1", [cmd(1)]), room: "room00000001", played: true });
+    await settle();
+    expect(createRoom).not.toHaveBeenCalled();
+  });
+
   it("applies a rewind before the room exists to the held game", async () => {
     const { controller } = setup();
     controller.onGameMessage(gameMessage("g1", [cmd(1), cmd(2), cmd(3)]));

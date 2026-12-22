@@ -601,6 +601,8 @@ export class EngineSessionCore {
   #createdAt = 0;
   /** The live room's key for this game when no save id exists: the scenario, the seed and when it began. */
   #liveNonce = "";
+  /** A command was applied since `start` or `resume`: a game only opened to look at is not one being played. */
+  #playedSinceOpened = false;
 
   constructor(options: CoreOptions = {}) {
     this.#storage = options.storage ?? null;
@@ -667,6 +669,7 @@ export class EngineSessionCore {
     const startedAt = this.#now();
     this.#activeAt = startedAt;
     this.#createdAt = startedAt;
+    this.#playedSinceOpened = false;
     this.#liveNonce = `${config.scenarioId}:${config.seed}:${startedAt}`;
 
     if (this.#storage) {
@@ -828,6 +831,7 @@ export class EngineSessionCore {
     this.#adjusted = stored.meta.adjusted === true || stored.commands.some((command) => command.type === "adjust");
     this.#activeAt = this.#now();
     this.#createdAt = stored.meta.createdAt;
+    this.#playedSinceOpened = false;
     // No events: a resumed game arrives at its position; it doesn't re-animate getting there.
     return {
       cardPool: initialState.cardPool,
@@ -922,6 +926,7 @@ export class EngineSessionCore {
     if (!result.ok) return { ok: false, error: result.error };
     this.#session = result.session;
     this.#version += 1;
+    this.#playedSinceOpened = true;
     if (command.type === "adjust") this.#adjusted = true;
     this.#record = recordEvents(this.#record, result.events, result.session.state, depsOf(this.#config));
     this.#persist(command, this.#version - 1, result.session.state, this.#played());
@@ -1314,8 +1319,16 @@ export class EngineSessionCore {
     return this.#gameId ?? this.#liveNonce;
   }
 
-  /** The game as the live room's header and log (`live/`): null with no game or when it is not `watchable`. */
-  liveGame(): { readonly gameKey: string; readonly game: LiveGame; readonly room?: string } | null {
+  /**
+   * The game as the live room's header and log (`live/`): null with no game or when it is not `watchable`. `played`
+   * tells a live-room worker that loads late that it missed the command it opens the room on.
+   */
+  liveGame(): {
+    readonly gameKey: string;
+    readonly game: LiveGame;
+    readonly room?: string;
+    readonly played?: true;
+  } | null {
     const session = this.#session;
     const config = this.#config;
     const gameKey = this.liveGameKey();
@@ -1323,6 +1336,7 @@ export class EngineSessionCore {
     return {
       gameKey,
       ...(config.room ? { room: config.room } : {}),
+      ...(this.#playedSinceOpened ? { played: true as const } : {}),
       game: liveGameOf({
         writer: {
           appVersion: this.#writer.appVersion,

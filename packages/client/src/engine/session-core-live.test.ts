@@ -106,6 +106,24 @@ describe("EngineSessionCore live stream", () => {
     expect(second.liveGame()?.game.commands).toHaveLength(1);
   });
 
+  test("says the game was played only once a command is applied since it was started or resumed", async () => {
+    const storage = new MemoryGameStorage();
+    const first = new EngineSessionCore({ storage });
+    const started = await first.start(CONFIG);
+    expect(first.liveGame()).not.toHaveProperty("played");
+    first.dispatch(anyLegalCommand(first.legalActions(started.snapshot.legal!.playerId)));
+    expect(first.liveGame()).toHaveProperty("played", true);
+    await first.flushed();
+    const meta = (await storage.latestActive()) as SaveMeta;
+    const resumed = await first.resume(meta.id);
+    expect(first.liveGame()?.game.commands).toHaveLength(1);
+    expect(first.liveGame(), "only opened, not played").not.toHaveProperty("played");
+    first.dispatch(anyLegalCommand(first.legalActions(resumed.snapshot.legal!.playerId)));
+    expect(first.liveGame()).toHaveProperty("played", true);
+    await first.start(CONFIG);
+    expect(first.liveGame(), "a new game").not.toHaveProperty("played");
+  });
+
   test("without storage two games of one scenario and seed still get different keys", async () => {
     let t = 1000;
     const core = new EngineSessionCore({ now: () => t });
