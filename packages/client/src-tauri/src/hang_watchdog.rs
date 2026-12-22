@@ -7,12 +7,12 @@
 //!
 //! The page sends `hang_watchdog_beat` about once a second from a main-thread timer (`src/platform/hang-watchdog.ts`),
 //! saying whether it is hidden. A background thread here checks once a second. It calls the page hung only when that
-//! is clear and the window is in use: the window focused for `STALL_VISIBLE` in all without a beat (the longer
-//! `STALL_HIDDEN` when the page said it was hidden while focused, since WebKit may slow a hidden page's timers), focus
-//! held for at least `FOCUS_GRACE` this time (a healthy page catches up within moments of focus coming back), and the
-//! window visible and not minimized. Focused time adds up across switches of window: a player facing a frozen game
-//! switches away and back, and each switch once started the wait over (the owner, 2026-12-22). It
-//! never acts before the page's first beat, so a slow first load is never mistaken for a hang. Then it
+//! is clear and the window is in use: the window focused for `STALL_VISIBLE` in all without a beat, focus held for at
+//! least `FOCUS_GRACE` this time (a healthy page catches up within moments of focus coming back), and the window visible
+//! and not minimized. A page that last said it was hidden must also have been silent for `STALL_HIDDEN`, since WebKit may
+//! slow a hidden page's timers. Focused time adds up across switches of window: a player facing a frozen game switches
+//! away and back, and each switch once started the wait over (the owner, 2026-12-22). It never acts before the page's
+//! first beat, so a slow first load is never mistaken for a hang. Then it
 //! kills the web process and loads the page again, at most once per `MIN_RECOVERY_GAP`, and waits for the new page's
 //! first beat before judging again, so it cannot loop. Every move in the game is already in IndexedDB
 //! (`engine/game-storage.ts`), so the reloaded page opens on Title with the game under "Continue".
@@ -25,9 +25,9 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Focused time without a beat from a page that last said it was visible, or that focus has come back to since.
+/// Focused time without a beat before a page counts as hung.
 pub const STALL_VISIBLE: Duration = Duration::from_secs(10);
-/// The same from a page that said it was hidden while the window had focus.
+/// Time without a beat, focused or not, that a page that last said it was hidden gets as well.
 pub const STALL_HIDDEN: Duration = Duration::from_secs(30);
 /// How long the window must have held focus this time (or the watchdog been running) before a stall counts.
 pub const FOCUS_GRACE: Duration = Duration::from_secs(3);
@@ -69,8 +69,8 @@ impl Watch {
     if self.focused != Some(focused) {
       // Nobody had reported focus, and now it comes: the window didn't have it until here.
       let first_gain = self.focused.is_none() && focused;
-      // A page that said it was hidden in the turn now ending may be slow by right: its silence doesn't carry over to
-      // the shorter limit it is judged by once focus comes back.
+      // A page that said it was hidden in the turn now ending may be slow by right: its silence doesn't count
+      // once focus comes back.
       let was_hidden = self.last_beat.is_some_and(|(at, hidden)| hidden && at >= self.focus_since);
       if first_gain || was_hidden {
         self.silent_before = Duration::ZERO;
@@ -131,8 +131,10 @@ impl Watch {
       return None;
     }
     let stall = self.focused_silence(now);
-    let limit = if hidden && at >= self.focus_since { STALL_HIDDEN } else { STALL_VISIBLE };
-    (stall >= limit).then_some(stall)
+    if hidden && now.saturating_duration_since(at) < STALL_HIDDEN {
+      return None;
+    }
+    (stall >= STALL_VISIBLE).then_some(stall)
   }
 }
 
@@ -357,7 +359,12 @@ mod tests {
     // The screen goes off with the window focused, and the lock screen takes focus and gives it back.
     watch.beat(t0 + secs(2), true);
     watch.focus(t0 + secs(17), false);
-    let back = t0 + secs(20);
+    let mut soon = watch.clone();
+    soon.focus(t0 + secs(18), true);
+    // Still hidden, its timers still slow: it keeps the whole of the longer limit.
+    assert_eq!(soon.stalled(t0 + secs(2) + STALL_HIDDEN - Duration::from_millis(1)), None);
+    assert!(soon.stalled(t0 + secs(2) + STALL_HIDDEN).is_some());
+    let back = t0 + secs(60);
     watch.focus(back, true);
     assert_eq!(watch.stalled(back + STALL_VISIBLE - Duration::from_millis(1)), None);
     assert!(watch.stalled(back + STALL_VISIBLE).is_some());
