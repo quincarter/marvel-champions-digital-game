@@ -5,6 +5,8 @@
  */
 import type {
   AccountError,
+  AccountMethod,
+  AccountMethodList,
   AccountSession,
   AppGrantIssued,
   DeviceInfo,
@@ -167,4 +169,102 @@ export function signOutOthers(deps: AccountApiDeps, token: string) {
   return call(deps, "/auth/devices?others=1", { method: "DELETE" }, token, 200, (b) =>
     isDeviceList(b) ? b : null,
   ).then(listOf);
+}
+
+/**
+ * The sign-in method routes' failures. Kept apart from `AccountFailure`: there a 404 or a 5xx is only "unavailable",
+ * and here a server without the routes (hide the section) differs from one that failed (try again).
+ */
+export type MethodsFailure =
+  | "unauthorized"
+  | "deleting"
+  /** An older server (404) or one without the Clerk key, or accounts off (503): there are no methods to manage. */
+  | "absent"
+  /** The method is already gone (404 on removal). */
+  | "gone"
+  | "linked-email"
+  | "last-method"
+  | "method-refused"
+  | "other-account"
+  | "rate-limited"
+  | "unreachable";
+
+export type MethodsResult<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly failure: MethodsFailure };
+
+async function methodsFailureOf(response: Response): Promise<MethodsFailure> {
+  let reason: unknown = null;
+  try {
+    const parsed: unknown = await response.json();
+    if (isObject(parsed)) reason = parsed.reason;
+  } catch {
+    // No JSON body.
+  }
+  if (response.status === 401) return "unauthorized";
+  if (response.status === 429) return "rate-limited";
+  if (response.status === 404 || response.status === 503) return "absent";
+  if (reason === "deleting") return "deleting";
+  if (reason === "linked-email" || reason === "last-method") return reason;
+  if (reason === "method-refused" || reason === "other-account") return reason;
+  return "unreachable";
+}
+
+async function methodsCall(
+  deps: AccountApiDeps,
+  path: string,
+  init: RequestInit,
+  token: string,
+): Promise<Response | null> {
+  if (!deps.baseUrl) return null;
+  try {
+    return await deps.fetch(`${deps.baseUrl}${path}`, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+}
+
+const isMethod = (value: unknown): value is AccountMethod =>
+  isObject(value) &&
+  typeof value.id === "string" &&
+  typeof value.label === "string" &&
+  typeof value.removable === "boolean" &&
+  ["google", "discord", "email", "other"].includes(value.kind as string);
+
+async function methodList(response: Response | null): Promise<MethodsResult<{ readonly list: AccountMethodList }>> {
+  if (!response) return { ok: false, failure: "unreachable" };
+  if (response.status !== 200) return { ok: false, failure: await methodsFailureOf(response) };
+  try {
+    const body: unknown = await response.json();
+    if (isObject(body) && Array.isArray(body.methods) && body.methods.every(isMethod)) {
+      return { ok: true, list: body as unknown as AccountMethodList };
+    }
+  } catch {
+    // Not JSON.
+  }
+  return { ok: false, failure: "unreachable" };
+}
+
+export async function listMethods(deps: AccountApiDeps, token: string) {
+  return methodList(await methodsCall(deps, "/auth/methods", { method: "GET" }, token));
+}
+
+export async function removeMethod(deps: AccountApiDeps, token: string, id: string) {
+  const response = await methodsCall(deps, `/auth/methods/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+  const got = await methodList(response);
+  // The route answers 404 for a method that is not (or no longer) on the account.
+  return !got.ok && response?.status === 404 ? ({ ok: false, failure: "gone" } as const) : got;
+}
+
+/** Whether this Clerk sign-in is the signed-in account's own. */
+export async function checkMethodSignIn(
+  deps: AccountApiDeps,
+  token: string,
+  clerkToken: string,
+): Promise<MethodsResult<object>> {
+  const response = await methodsCall(deps, "/auth/methods/check", { method: "POST", ...json({ clerkToken }) }, token);
+  if (!response) return { ok: false, failure: "unreachable" };
+  return response.status === 204 ? { ok: true } : { ok: false, failure: await methodsFailureOf(response) };
 }

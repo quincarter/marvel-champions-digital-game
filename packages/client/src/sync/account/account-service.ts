@@ -32,6 +32,9 @@ import type {
   AccountDevice,
   AccountErrorCode,
   AccountStatus,
+  SignInMethod,
+  SignInMethodsController,
+  SignInMethodsStatus,
 } from "../../shared/stores/account.store.types.js";
 import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
 import type {
@@ -59,6 +62,7 @@ import {
   appCodeOfHash,
   appSignInUrl,
   CALLBACK_MARKER,
+  isAddMethodReturn,
   isClerkCallbackUrl,
   withCallbackMarker,
   withoutAppChallenge,
@@ -66,6 +70,7 @@ import {
   withoutCallbackMarker,
 } from "./callback-url.js";
 import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
+import { SignInMethods } from "./sign-in-methods.js";
 
 /** What the service needs of device sync (`SyncService` implements it). */
 export interface AccountSyncLink {
@@ -121,6 +126,10 @@ export interface AccountServiceDeps {
   readonly app?: AppSignInDeps;
   /** Clears this device's saves when a sign-out says not to keep them (`signOut(false)`). */
   readonly clearLocalData?: () => Promise<void>;
+  /** This tab's storage (`sessionStorage`), for an add-a-method wish across a provider's redirect. */
+  readonly tabStorage?: CodeStorage;
+  /** The clock for that wish's ten minutes; defaults to `Date.now`. */
+  readonly now?: () => number;
 }
 
 /** What an installed app's sign-in needs of its shell. */
@@ -229,8 +238,18 @@ type Listener = () => void;
 const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean =>
   (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists" && !!clerk.session;
 
-export class AccountService implements AccountController {
+const memoryStorage = (): CodeStorage => {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  };
+};
+
+export class AccountService implements AccountController, SignInMethodsController {
   readonly #d: AccountServiceDeps;
+  readonly #methods: SignInMethods;
   #status: AccountStatus;
   #session: StoredAccountSession | null;
   #currentDeviceId: string | null = null;
@@ -285,6 +304,70 @@ export class AccountService implements AccountController {
     this.#session = loadAccountSession(deps.storage);
     this.#forApp = deps.app ? null : appChallengeOfUrl(deps.currentUrl());
     this.#status = this.#restingStatus();
+    this.#methods = new SignInMethods({
+      session: () => this.#session,
+      api: () => this.#api(),
+      forApp: () => this.#forApp !== null,
+      isOnline: () => deps.isOnline(),
+      clerk: () => this.#loadClerk().catch(() => null),
+      loadedClerk: () => this.#clerk,
+      sessionFailure: (token, kind) => this.#sessionFailure(token, { kind }),
+      changed: () => this.#changed(),
+      currentUrl: () => deps.currentUrl(),
+      replaceUrl: (url) => deps.replaceUrl(url),
+      returnUrl: () => deps.returnUrl?.(),
+      goTo: (url) => deps.goTo(url),
+      app: deps.app,
+      tabStorage: deps.tabStorage ?? memoryStorage(),
+      now: () => (deps.now ?? Date.now)(),
+    });
+  }
+
+  signInMethods(): SignInMethodsStatus {
+    return this.#methods.status();
+  }
+
+  loadMethods(): Promise<void> {
+    this.#followStoredSession();
+    return this.#methods.load();
+  }
+
+  removeMethod(id: string): Promise<void> {
+    this.#followStoredSession();
+    return this.#methods.remove(id);
+  }
+
+  addMethod(kind: SignInMethod): Promise<void> {
+    this.#followStoredSession();
+    return this.#methods.add(kind);
+  }
+
+  confirmWith(provider: "google" | "discord"): Promise<void> {
+    return this.#methods.confirmWith(provider);
+  }
+
+  confirmEmail(address: string): Promise<void> {
+    return this.#methods.confirmEmail(address);
+  }
+
+  confirmCode(code: string): Promise<void> {
+    return this.#methods.confirmCode(code);
+  }
+
+  newEmail(address: string): Promise<void> {
+    return this.#methods.newEmail(address);
+  }
+
+  newEmailCode(code: string): Promise<void> {
+    return this.#methods.newEmailCode(code);
+  }
+
+  cancelAddMethod(): Promise<void> {
+    return this.#methods.cancel();
+  }
+
+  openAccountSite(): Promise<void> {
+    return this.#methods.openSite();
   }
 
   status(): AccountStatus {
@@ -324,6 +407,13 @@ export class AccountService implements AccountController {
 
   open(): Promise<void> {
     this.#followStoredSession();
+    // An add-a-method return is picked up first; `#open` leaves its address alone.
+    const adding = this.#methods.resume();
+    const opening = this.#openOnce();
+    return adding ? Promise.all([adding, opening]).then(() => undefined) : opening;
+  }
+
+  #openOnce(): Promise<void> {
     if (this.#opening) return this.#opening;
     // Finishing a sign-in (a provider's return, the website's code) is one Cancel can let go of; a refresh is not.
     const opening = this.#solo(this.#session && this.#forApp === null ? "other" : "signin", () => this.#open()).finally(
@@ -484,6 +574,7 @@ export class AccountService implements AccountController {
   }
 
   leavePage(): void {
+    void this.#methods.cancel();
     if (this.#forApp === null) {
       if (!this.#providerLoading) return;
       this.#endAttempt();
@@ -719,7 +810,9 @@ export class AccountService implements AccountController {
     // to this page.
     if (appCodeOfHash(new URL(this.#d.currentUrl()).hash) !== null)
       this.#d.replaceUrl(withoutAppCode(this.#d.currentUrl()));
-    const callback = isClerkCallbackUrl(this.#d.currentUrl());
+    // A return from adding a sign-in method is never a sign-in, signed in or not (`SignInMethods.resume`).
+    const url = this.#d.currentUrl();
+    const callback = isClerkCallbackUrl(url) && !isAddMethodReturn(url);
     if (this.#session && this.#forApp === null) {
       // Signed in on an earlier start: no Clerk, and a leftover return marker has nothing left to finish.
       if (callback) this.#stripCallback();
@@ -828,11 +921,24 @@ export class AccountService implements AccountController {
     this.#session = stored;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
+    this.#methods.reset();
     this.#set(this.#restingStatus());
   }
 
   #stripCallback(): void {
     this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
+  }
+
+  /** The SDK, loaded once; null in a build with no key. Throws when it can't be fetched, and a later call retries. */
+  async #loadClerk(): Promise<ClerkPort | null> {
+    if (this.#clerk || !this.#d.publishableKey) return this.#clerk;
+    try {
+      this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
+      return (this.#clerk = await this.#clerkLoading);
+    } catch (error) {
+      this.#clerkLoading = null;
+      throw error;
+    }
   }
 
   /** The loaded SDK, or null with the status set (`unavailable` without a key, `offline`, or `error`). */
@@ -847,13 +953,11 @@ export class AccountService implements AccountController {
       return null;
     }
     try {
-      this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
-      this.#clerk = await this.#clerkLoading;
+      await this.#loadClerk();
       if (this.#status.kind === "offline") this.#set(this.#signedOutStatus());
       return this.#clerk;
     } catch {
       // The SDK is fetched on demand: a failed load (no network after all) is the same as offline.
-      this.#clerkLoading = null;
       this.#set({ kind: "offline" });
       return null;
     }
@@ -1183,6 +1287,7 @@ export class AccountService implements AccountController {
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
+    this.#methods.reset();
     const attempt = this.#attempt;
     if (token !== undefined) await this.#linked(() => this.#d.sync.unlinkAccount(token));
     // A session taken up or a sign-in started during the unlink is the page's now: leave its state alone.

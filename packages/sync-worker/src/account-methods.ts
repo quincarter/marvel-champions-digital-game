@@ -9,6 +9,10 @@
  * to an email linked to a Google or Discord account when that account is removed, so such an email is not removable
  * and does not count as another way in for the account it is linked to. Passkeys, passwords and phone numbers are not
  * read, so they never make a removal allowed.
+ *
+ * A removal Clerk may or may not have carried out (a timeout, a dropped connection, a 5xx) can still land later, so
+ * the Account object remembers the method for a few minutes (and after a removal that did happen, in case a read is
+ * stale): a remembered method is not another way in. Removing it again stays allowed.
  */
 
 import { isMethodId, type AccountMethod, type AccountMethodKind } from "./account-protocol.js";
@@ -21,6 +25,8 @@ interface Method {
   readonly kind: AccountMethodKind;
   readonly label: string;
   readonly verified: boolean;
+  /** A second id Clerk's delete may take instead of `id` (an external account's plain `id`). */
+  readonly otherId?: string;
   /** Email only: the ids of the external accounts on the user that it is linked to. */
   readonly linkedTo: readonly string[];
 }
@@ -51,15 +57,23 @@ function parseUser(userId: string, body: Record<string, unknown>): ClerkUser {
     const id = isMethodId(item.external_account_id) ? item.external_account_id : item.id;
     if (!isMethodId(id)) return [];
     const provider = textOf(item.provider);
+    const otherId = isMethodId(item.id) && item.id !== id ? item.id : undefined;
     const method: Method = {
       id,
+      ...(otherId ? { otherId } : {}),
       kind: providerKind(provider),
       label: textOf(item.email_address) || textOf(item.username),
       verified: isVerified(item),
       linkedTo: [],
     };
-    // `linked_to` may name either id.
-    return [{ method, names: [id, textOf(item.id)], provider: provider.replace(/^oauth_/, "") }];
+    // `linked_to` may name any of the three ids.
+    return [
+      {
+        method,
+        names: [id, textOf(item.id), textOf(item.identification_id)].filter(Boolean),
+        provider: provider.replace(/^oauth_/, ""),
+      },
+    ];
   });
   const everyExternal = externals.map((external) => external.method.id);
 
@@ -91,12 +105,21 @@ function parseUser(userId: string, body: Record<string, unknown>): ClerkUser {
   return { userId, methods: [...externals.map((external) => external.method), ...emails] };
 }
 
-function removable(user: ClerkUser, method: Method): boolean {
-  if (method.linkedTo.length > 0) return false;
-  return user.methods.some((other) => other !== method && other.verified && !other.linkedTo.includes(method.id));
+/** `pending`: methods that may be gone at any moment; neither they nor an email linked to one is a way in. */
+function hasAnotherWayIn(user: ClerkUser, method: Method, pending: ReadonlySet<string>): boolean {
+  return user.methods.some(
+    (other) =>
+      other !== method &&
+      other.verified &&
+      !pending.has(other.id) &&
+      !other.linkedTo.some((id) => id === method.id || pending.has(id)),
+  );
 }
 
-const listed = (users: readonly ClerkUser[]): AccountMethod[] =>
+const removable = (user: ClerkUser, method: Method, pending: ReadonlySet<string>): boolean =>
+  method.linkedTo.length === 0 && hasAnotherWayIn(user, method, pending);
+
+const listed = (users: readonly ClerkUser[], pending: ReadonlySet<string>): AccountMethod[] =>
   users.flatMap((user) =>
     user.methods
       .filter((method) => method.verified)
@@ -104,7 +127,7 @@ const listed = (users: readonly ClerkUser[]): AccountMethod[] =>
         id: method.id,
         kind: method.kind,
         label: method.label,
-        removable: removable(user, method),
+        removable: removable(user, method, pending),
       })),
   );
 
@@ -153,14 +176,27 @@ export async function listMethods(
   fetchFn: typeof fetch,
   secret: string,
   identities: readonly string[],
+  pending: ReadonlySet<string>,
 ): Promise<AccountMethod[] | null> {
   const users = await readUsers(fetchFn, secret, identities);
-  return users ? listed(users) : null;
+  return users ? listed(users, pending) : null;
 }
 
 export type RemoveMethodResult =
   | { readonly ok: true; readonly methods: AccountMethod[] }
-  | { readonly ok: false; readonly reason: "not-found" | "last-method" | "method-refused" | "upstream" };
+  | {
+      readonly ok: false;
+      readonly reason: "not-found" | "linked-email" | "last-method" | "method-refused" | "upstream";
+    };
+
+/** The Account object's memory of removals that may still be landing at Clerk. */
+export interface PendingRemovals {
+  readonly ids: ReadonlySet<string>;
+  /** Called before the delete is sent, so it survives a restart part-way. */
+  remember(id: string): Promise<void>;
+  /** Clerk certainly did not remove it. */
+  forget(id: string): Promise<void>;
+}
 
 /**
  * Removes one method, judged on what Clerk says now. The caller runs one of these at a time per account (see the
@@ -171,37 +207,56 @@ export async function removeMethod(
   secret: string,
   identities: readonly string[],
   methodId: string,
+  pending: PendingRemovals,
 ): Promise<RemoveMethodResult> {
   const users = await readUsers(fetchFn, secret, identities);
   if (!users) return { ok: false, reason: "upstream" };
   const user = users.find((u) => u.methods.some((m) => m.id === methodId && m.verified));
   const method = user?.methods.find((m) => m.id === methodId && m.verified);
   if (!user || !method) return { ok: false, reason: "not-found" };
-  if (!removable(user, method)) return { ok: false, reason: "last-method" };
+  if (method.linkedTo.length > 0) return { ok: false, reason: "linked-email" };
+  if (!hasAnotherWayIn(user, method, pending.ids)) return { ok: false, reason: "last-method" };
 
-  const path =
-    method.kind === "email"
-      ? `/email_addresses/${encodeURIComponent(method.id)}`
-      : `/users/${encodeURIComponent(user.userId)}/external_accounts/${encodeURIComponent(method.id)}`;
-  let status: number;
-  try {
-    const answer = await clerkFetch(fetchFn, secret, "DELETE", path);
-    status = answer.status;
-    await answer.body?.cancel();
-  } catch {
-    return { ok: false, reason: "upstream" };
-  }
-  // 404: already gone.
-  if (!(status >= 200 && status < 300) && status !== 404) {
-    // 401 and 429 are about our key and our rate, not about this method.
-    const refused = status >= 400 && status < 500 && status !== 401 && status !== 429;
-    return { ok: false, reason: refused ? "method-refused" : "upstream" };
-  }
-
-  // The removal is done: if the fresh read fails, answer with what we had, less the removed one.
-  const fresh = await readUsers(fetchFn, secret, identities);
-  return {
-    ok: true,
-    methods: listed(fresh ?? users.map((u) => ({ ...u, methods: u.methods.filter((m) => m.id !== methodId) }))),
+  // An earlier try of this one may still be landing: then a refusal now says nothing about that one.
+  const already = pending.ids.has(methodId);
+  await pending.remember(methodId);
+  const notRemoved = async (reason: "method-refused" | "upstream"): Promise<RemoveMethodResult> => {
+    if (!already) await pending.forget(methodId);
+    return { ok: false, reason };
   };
+
+  const paths =
+    method.kind === "email"
+      ? [`/email_addresses/${encodeURIComponent(method.id)}`]
+      : [method.id, ...(method.otherId ? [method.otherId] : [])].map(
+          (id) => `/users/${encodeURIComponent(user.userId)}/external_accounts/${encodeURIComponent(id)}`,
+        );
+  let status = 404;
+  for (const path of paths) {
+    try {
+      const answer = await clerkFetch(fetchFn, secret, "DELETE", path);
+      status = answer.status;
+      await answer.body?.cancel();
+    } catch {
+      return { ok: false, reason: "upstream" };
+    }
+    if (status !== 404) break;
+  }
+  const done = status >= 200 && status < 300;
+  if (!done && status !== 404) {
+    // A 5xx may have removed it all the same.
+    if (status < 400 || status >= 500) return { ok: false, reason: "upstream" };
+    // 401 and 429 are about our key and our rate, not about this method.
+    return await notRemoved(status === 401 || status === 429 ? "upstream" : "method-refused");
+  }
+
+  const fresh = await readUsers(fetchFn, secret, identities);
+  if (!done) {
+    // 404 alone proves nothing (a wrong id looks the same): only a read without the method does.
+    if (!fresh) return { ok: false, reason: "upstream" };
+    if (fresh.some((u) => u.methods.some((m) => m.id === methodId))) return await notRemoved("method-refused");
+  }
+  // Removed. A read that fails or is behind must not bring it back.
+  const after = (fresh ?? users).map((u) => ({ ...u, methods: u.methods.filter((m) => m.id !== methodId) }));
+  return { ok: true, methods: listed(after, new Set([...pending.ids, methodId])) };
 }

@@ -66,6 +66,7 @@ const MESSAGES: Record<AccountErrorReason, string> = {
   deleted: "This account was deleted. Sign in again to start a new one.",
   "delete-unavailable": "Deleting accounts is not available right now.",
   "last-method": "This is your only sure way to sign in. Add another one first.",
+  "linked-email": "This email comes with a linked Google or Discord account, so it can't be removed on its own.",
   "method-refused": "The sign-in service would not remove that way of signing in.",
   "other-account": "That sign-in belongs to a different account.",
   "methods-unavailable": "Managing ways to sign in is not available right now.",
@@ -85,6 +86,7 @@ const STATUS: Record<AccountErrorReason, number> = {
   deleted: 410,
   "delete-unavailable": 503,
   "last-method": 409,
+  "linked-email": 409,
   "method-refused": 409,
   "other-account": 409,
   "methods-unavailable": 503,
@@ -249,6 +251,7 @@ const REMOVAL_REFUSALS = [
   "unauthorized",
   "deleting",
   "not-found",
+  "linked-email",
   "last-method",
   "method-refused",
   "upstream",
@@ -308,10 +311,10 @@ async function signInMethods(
   if (found.status === 401) return fail("unauthorized", cors);
   if (found.status === 409) return fail("deleting", cors);
   if (!found.ok) return fail("server", cors);
-  const { identities } = (await found.json()) as { identities: string[] };
+  const { identities, pending } = (await found.json()) as { identities: string[]; pending: string[] };
 
   if (action === "list") {
-    const methods = await listMethods(deps.fetch, secret, identities);
+    const methods = await listMethods(deps.fetch, secret, identities, new Set(pending));
     return methods ? answerWith({ methods }) : fail("upstream", cors, undefined, METHODS_UPSTREAM);
   }
 

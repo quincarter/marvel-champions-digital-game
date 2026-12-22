@@ -7,6 +7,7 @@ import {
   type AccountMethodList,
   type AccountSession,
 } from "./account-protocol.js";
+import { Account } from "./durable-objects.js";
 import { handleRequest, type HandlerDeps } from "./handler.js";
 import { makeEnv, type TestEnv } from "./test-support.js";
 
@@ -16,6 +17,7 @@ interface FakeExternal {
   id: string;
   external_account_id?: string;
   provider: string;
+  identification_id?: string;
   email_address?: string;
   username?: string;
   verification: { status: string } | null;
@@ -61,8 +63,18 @@ const googleEmail = email("idn_gmail", "a@gmail.test", { linked_to: [{ type: "oa
 /** Clerk's Backend API over a map of users. `deleteStatus` and `getStatus` force an answer. */
 function clerkFake(users: Record<string, FakeUser>) {
   const calls: { method: string; path: string; auth: string | null }[] = [];
-  const force: { deleteStatus?: number; getStatus?: number; body?: string; getThrows?: boolean; afterDelete?: number } =
-    {};
+  const force: {
+    deleteStatus?: number;
+    getStatus?: number;
+    body?: string;
+    getThrows?: boolean;
+    afterDelete?: number;
+    /** The next delete's answer is lost (or a 5xx), and it lands only when `land()` is called. */
+    lost?: "throw" | number;
+    /** External account ids Clerk's delete does not know. */
+    unknownIds?: string[];
+  } = {};
+  const later: (() => void)[] = [];
   let deletes = 0;
   const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -78,21 +90,35 @@ function clerkFake(users: Record<string, FakeUser>) {
       return user ? Response.json(user) : new Response(null, { status: 404 });
     }
     if (force.deleteStatus) return new Response("{}", { status: force.deleteStatus });
+    if (force.lost !== undefined) {
+      const lost = force.lost;
+      delete force.lost;
+      later.push(() => apply(url.pathname));
+      if (lost === "throw") throw new Error("timed out");
+      return new Response(null, { status: lost });
+    }
+    if (force.unknownIds?.some((id) => url.pathname.endsWith(`/${id}`))) return new Response(null, { status: 404 });
     deletes += 1;
-    const external = /^\/v1\/users\/([^/]+)\/external_accounts\/([^/]+)$/.exec(url.pathname);
+    apply(url.pathname);
+    return Response.json({ deleted: true });
+  }) as typeof fetch;
+  function apply(pathname: string): void {
+    const external = /^\/v1\/users\/([^/]+)\/external_accounts\/([^/]+)$/.exec(pathname);
     if (external) {
       const user = users[external[1]!]!;
-      user.external_accounts = user.external_accounts.filter((a) => (a.external_account_id ?? a.id) !== external[2]);
+      user.external_accounts = user.external_accounts.filter(
+        (a) => a.external_account_id !== external[2] && a.id !== external[2],
+      );
     }
-    const address = /^\/v1\/email_addresses\/([^/]+)$/.exec(url.pathname)?.[1];
+    const address = /^\/v1\/email_addresses\/([^/]+)$/.exec(pathname)?.[1];
     if (address) {
       for (const user of Object.values(users))
         user.email_addresses = user.email_addresses.filter((e) => e.id !== address);
     }
-    return Response.json({ deleted: true });
-  }) as typeof fetch;
+  }
   const deleted = () => calls.filter((c) => c.method === "DELETE").map((c) => c.path);
-  return { calls, force, fake, users, deleted };
+  const land = () => later.splice(0).forEach((run) => run());
+  return { calls, force, fake, users, deleted, land };
 }
 
 function setup(users: Record<string, FakeUser>, overrides: Parameters<typeof makeEnv>[0] = {}) {
@@ -107,8 +133,9 @@ function setup(users: Record<string, FakeUser>, overrides: Parameters<typeof mak
     CLERK_SECRET_KEY: SK,
     ...overrides,
   });
+  const clock = { now: 1_000_000 };
   const deps: HandlerDeps = {
-    now: () => 1_000_000,
+    now: () => clock.now,
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     fetch: clerk.fake,
     verifyClerkToken: async (token): Promise<ClerkTokenResult> => {
@@ -117,7 +144,7 @@ function setup(users: Record<string, FakeUser>, overrides: Parameters<typeof mak
     },
   };
   const call = (request: Request, e: TestEnv = env) => handleRequest(request, e, deps);
-  return { clerk, env, call };
+  return { clerk, env, call, clock };
 }
 type Call = ReturnType<typeof setup>["call"];
 
@@ -302,11 +329,32 @@ describe("DELETE /auth/methods/<id>", () => {
   it.each([
     ["the only method", user([google()]), "eac_google1"],
     ["Google when its email is all that is left", user([google()], [googleEmail]), "eac_google1"],
-    ["a linked email", user([google(), discord()], [googleEmail]), "idn_gmail"],
   ])("answers last-method for %s", async (_label, clerkUser, id) => {
     const { call, clerk } = setup({ user_a: clerkUser });
     const s = await session(call);
     expect(await reasonOf(await remove(call, s.sessionToken, id))).toEqual([409, "last-method"]);
+    expect(clerk.deleted()).toEqual([]);
+  });
+
+  it.each([
+    ["beside another way in", user([google(), discord()], [googleEmail])],
+    ["with only its own account", user([google()], [googleEmail])],
+    [
+      "linked by identification_id",
+      user(
+        [google({ identification_id: "idn_ident" }), discord()],
+        [email("idn_gmail", "a@t", { linked_to: [{ type: "?", id: "idn_ident" }] })],
+      ),
+    ],
+  ])("answers linked-email for a linked email %s", async (_label, clerkUser) => {
+    const { call, clerk } = setup({ user_a: clerkUser });
+    const s = await session(call);
+    const res = await remove(call, s.sessionToken, "idn_gmail");
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      reason: "linked-email",
+      error: "This email comes with a linked Google or Discord account, so it can't be removed on its own.",
+    });
     expect(clerk.deleted()).toEqual([]);
   });
 
@@ -357,11 +405,105 @@ describe("DELETE /auth/methods/<id>", () => {
     expect(await reasonOf(await remove(call, s.sessionToken, "eac_google1"))).toEqual([502, "upstream"]);
   });
 
-  it("counts a 404 from Clerk as done", async () => {
+  it("counts a 404 as done only when the method is then gone", async () => {
     const { call, clerk } = setup({ user_a: user([google(), discord()]) });
     const s = await session(call);
     clerk.force.deleteStatus = 404;
+    // Still listed: not removed.
+    expect(await reasonOf(await remove(call, s.sessionToken, "eac_google1"))).toEqual([409, "method-refused"]);
+    // Nothing remembered: Discord can go, Google being still there.
+    delete clerk.force.deleteStatus;
+    expect((await remove(call, s.sessionToken, "eac_discord1")).status).toBe(200);
+  });
+
+  it("counts a 404 as done when it really is gone", async () => {
+    const { call, clerk } = setup({ user_a: user([google(), discord()]) });
+    const s = await session(call);
+    clerk.force.deleteStatus = 404;
+    const gone = () => void (clerk.users.user_a!.external_accounts = [discord()]);
+    const fetchNow = clerk.fake;
+    vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answer = await fetchNow(input, init);
+      if (init?.method === "DELETE") gone();
+      return answer;
+    }) as typeof fetch);
     expect((await remove(call, s.sessionToken, "eac_google1")).status).toBe(200);
+  });
+
+  it("answers 502 to a 404 it cannot check", async () => {
+    const { call, clerk } = setup({ user_a: user([google({ external_account_id: undefined as never }), discord()]) });
+    const s = await session(call);
+    clerk.force.unknownIds = ["idn_google1"];
+    const fetchNow = clerk.fake;
+    let deleted = false;
+    vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (deleted) return new Response(null, { status: 500 });
+      deleted = init?.method === "DELETE";
+      return fetchNow(input, init);
+    }) as typeof fetch);
+    expect(await reasonOf(await remove(call, s.sessionToken, "idn_google1"))).toEqual([502, "upstream"]);
+  });
+
+  it("tries the other id once when the first is unknown", async () => {
+    const { call, clerk } = setup({ user_a: user([google(), discord()]) });
+    const s = await session(call);
+    clerk.force.unknownIds = ["eac_google1"];
+    expect((await remove(call, s.sessionToken, "eac_google1")).status).toBe(200);
+    expect(clerk.deleted()).toEqual([
+      "/v1/users/user_a/external_accounts/eac_google1",
+      "/v1/users/user_a/external_accounts/idn_google1",
+    ]);
+  });
+
+  it.each([["throw" as const], [500], [503]])(
+    "does not count a method whose removal may still land (%s), across a restart",
+    async (lost) => {
+      const { call, env, clerk } = setup({ user_a: user([google(), discord()]) });
+      const s = await session(call);
+      clerk.force.lost = lost;
+      expect(await reasonOf(await remove(call, s.sessionToken, "eac_google1"))).toEqual([502, "upstream"]);
+      // A restarted object has only what was stored.
+      const instance = env.ACCOUNT.instances.get(s.accountId)!;
+      instance.object = new Account({ storage: instance.storage }, env);
+      expect(removableIds(await list(call, s.sessionToken))).toEqual(["eac_google1"]);
+      expect(await reasonOf(await remove(call, s.sessionToken, "eac_discord1"))).toEqual([409, "last-method"]);
+      clerk.land();
+      expect((await list(call, s.sessionToken)).map((m) => m.id)).toEqual(["eac_discord1"]);
+    },
+  );
+
+  it("allows the same removal again, and keeps remembering it through a refusal of the retry", async () => {
+    const { call, clerk } = setup({ user_a: user([google(), discord()]) });
+    const s = await session(call);
+    clerk.force.lost = "throw";
+    await remove(call, s.sessionToken, "eac_google1");
+    clerk.force.deleteStatus = 403;
+    expect((await remove(call, s.sessionToken, "eac_google1")).status).toBe(409);
+    delete clerk.force.deleteStatus;
+    expect(await reasonOf(await remove(call, s.sessionToken, "eac_discord1"))).toEqual([409, "last-method"]);
+    expect((await remove(call, s.sessionToken, "eac_google1")).status).toBe(200);
+  });
+
+  it("remembers a removal that happened, in case a later read is behind, and forgets it after a while", async () => {
+    const world = setup({ user_a: user([google(), discord()]) });
+    const { call, clerk } = world;
+    const s = await session(call);
+    expect((await remove(call, s.sessionToken, "eac_google1")).status).toBe(200);
+    clerk.users.user_a!.external_accounts = [google(), discord()];
+    expect(await reasonOf(await remove(call, s.sessionToken, "eac_discord1"))).toEqual([409, "last-method"]);
+    world.clock.now += 6 * 60 * 1000;
+    expect((await remove(call, s.sessionToken, "eac_discord1")).status).toBe(200);
+  });
+
+  it("does not remember a removal Clerk refused", async () => {
+    const { call, clerk } = setup({ user_a: user([google(), discord()]) });
+    const s = await session(call);
+    for (const status of [403, 429]) {
+      clerk.force.deleteStatus = status;
+      await remove(call, s.sessionToken, "eac_google1");
+    }
+    delete clerk.force.deleteStatus;
+    expect((await remove(call, s.sessionToken, "eac_discord1")).status).toBe(200);
   });
 
   it("answers the old list less the removed one when the second read fails", async () => {

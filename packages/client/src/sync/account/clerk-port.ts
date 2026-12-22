@@ -30,6 +30,36 @@ export interface ClerkPort {
   emailVerify(code: string): Promise<void>;
   /** Ends the Clerk session (the browser's Clerk cookies); our device session is separate. */
   signOut(): Promise<void>;
+  /** What adding a sign-in method needs (`sign-in-methods.ts`); the real loader always has it. */
+  readonly methods?: ClerkMethodsPort;
+}
+
+/** A new email address waiting for its code. */
+export interface ClerkNewEmail {
+  verify(code: string): Promise<void>;
+  /** Takes the address back off the user (the player cancelled); one verified meanwhile is left alone. */
+  remove(): Promise<void>;
+}
+
+/** What became of an added provider account, read after the player comes back from the provider. */
+export type ClerkExternalResult = { readonly added: true } | { readonly added: false; readonly code: string | null };
+
+/**
+ * Confirming the player with a way they already have, and adding one. Errors thrown are Clerk's (`errors[0].code`).
+ * Nothing here removes a method the user has verified: removal is the Worker's alone (`DELETE /auth/methods/<id>`),
+ * which knows what would be left. What is destroyed here is only an unfinished attempt, checked afresh first.
+ */
+export interface ClerkMethodsPort {
+  /** The Clerk user of the active session, or null. */
+  readonly userId: string | null;
+  /** Sends the sign-in code to an existing account's address. Never signs up: an unknown address throws. */
+  emailConfirmStart(address: string): Promise<void>;
+  /** Completes a provider sign-in's return without letting an unknown provider account become a sign-up. */
+  finishConfirm(): Promise<void>;
+  /** Starts adding a provider account to the active user; answers its id and the provider's address. */
+  addExternal(strategy: OAuthStrategy, returnUrl: string): Promise<{ readonly id: string; readonly url: string }>;
+  externalResult(id: string): Promise<ClerkExternalResult>;
+  addEmail(address: string): Promise<ClerkNewEmail>;
 }
 
 export type ClerkLoader = (publishableKey: string) => Promise<ClerkPort>;
@@ -65,7 +95,76 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
     await clerk.setActive({ session: attempt.createdSessionId });
   };
 
+  const user = () => {
+    if (!clerk.user) throw new Error("Not signed in.");
+    return clerk.user;
+  };
+  const clerkError = (code: string) => Object.assign(new Error(code), { errors: [{ code }] });
+
+  const methods: ClerkMethodsPort = {
+    get userId() {
+      return clerk.user?.id ?? null;
+    },
+    async emailConfirmStart(address) {
+      const client = clerk.client;
+      if (!client) throw new Error("Sign-in is not ready.");
+      await client.signIn.create({ strategy: "email_code", identifier: address });
+      pending = "sign-in";
+    },
+    async finishConfirm() {
+      await clerk.handleRedirectCallback({ transferable: false }, async () => undefined);
+    },
+    async addExternal(strategy, returnUrl) {
+      const me = user();
+      const provider = strategy.replace(/^oauth_/, "");
+      // An attempt left unfinished would refuse the next one as already there.
+      await me.reload();
+      for (const left of me.externalAccounts) {
+        if (left.provider === provider && left.verification?.status !== "verified") {
+          await left.destroy().catch(() => undefined);
+        }
+      }
+      const account = await me.createExternalAccount({ strategy, redirectUrl: clerk.buildUrlWithAuth(returnUrl) });
+      const address = account.verification?.externalVerificationRedirectURL;
+      if (!address) throw new Error("Adding did not start.");
+      return { id: account.id, url: address.href };
+    },
+    async externalResult(id) {
+      await user().reload();
+      const account = user().externalAccounts.find((candidate) => candidate.id === id);
+      if (account?.verification?.status === "verified") return { added: true };
+      const code = account?.verification?.error?.code ?? null;
+      await account?.destroy().catch(() => undefined);
+      return { added: false, code };
+    },
+    async addEmail(address) {
+      const me = user();
+      const existing = me.emailAddresses.find((e) => e.emailAddress.toLowerCase() === address.toLowerCase());
+      if (existing?.verification.status === "verified") throw clerkError("form_identifier_exists");
+      const email = existing ?? (await me.createEmailAddress({ email: address }));
+      const remove = async () => {
+        // Read again first: a verified address is a way in, and not this code's to remove.
+        const fresh = await email.reload();
+        if (fresh.verification.status !== "verified") await fresh.destroy();
+      };
+      try {
+        await email.prepareVerification({ strategy: "email_code" });
+      } catch (error) {
+        await remove().catch(() => undefined);
+        throw error;
+      }
+      return {
+        async verify(code) {
+          const result = await email.attemptVerification({ code });
+          if (result.verification.status !== "verified") throw clerkError("form_code_incorrect");
+        },
+        remove,
+      };
+    },
+  };
+
   return {
+    methods,
     get session() {
       return clerk.session;
     },

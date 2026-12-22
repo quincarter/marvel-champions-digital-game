@@ -814,7 +814,8 @@ export class Account {
     if (pathname === "/identities" && request.method === "GET") {
       const identities = await this.account.identities(accountId, token, now);
       if (identities === "deleting") return deleting();
-      return identities ? Response.json({ identities }) : unauthorized();
+      if (!identities) return unauthorized();
+      return Response.json({ identities, pending: await this.account.pendingRemovals(now) });
     }
     const method = /^\/methods\/([^/]+)$/.exec(pathname)?.[1];
     if (method !== undefined && request.method === "DELETE") {
@@ -863,7 +864,11 @@ export class Account {
       if (!identities) return refuse("unauthorized");
       const secret = this.env ? clerkSecretOf(this.env) : "";
       if (!secret) return refuse("methods-unavailable");
-      const result = await removeMethod((input, init) => fetch(input, init), secret, identities, methodId);
+      const result = await removeMethod((input, init) => fetch(input, init), secret, identities, methodId, {
+        ids: new Set(await this.account.pendingRemovals(now)),
+        remember: (id) => this.account.rememberRemoval(id, now),
+        forget: (id) => this.account.forgetRemoval(id),
+      });
       return result.ok ? Response.json({ methods: result.methods }) : refuse(result.reason);
     });
     this.removals = run.catch(() => undefined);

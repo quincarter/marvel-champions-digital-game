@@ -5,6 +5,7 @@
  *   `meta`   accountId, the account's sync space id, linked sign-in identities (`clerk:<user id>`), the key version
  *            `kv`, and the data key and the space's bearer token (random) sealed under the Worker secret
  *            (see account-crypto.ts)
+ *   `removals` sign-in method ids whose removal may still be landing at Clerk, each with when to forget it
  *   `d:<id>` one device session: the SHA-256 of its token (never the token), platform, name, createdAt, lastSeen
  *            `deleting` is set when the owner asks to delete the account (see `beginDelete`): from then on only the
  *            delete route authenticates, and `finishDelete` clears the whole object
@@ -53,6 +54,9 @@ export interface DeletePlan {
   readonly spaceToken: string;
   readonly identities: string[];
 }
+
+/** How long a sign-in method's removal is remembered as possibly still landing at Clerk. */
+export const REMOVAL_MEMORY_MS = 5 * 60 * 1000;
 
 /** `lastSeen` is rewritten at most this often, so a busy sync writes no row for it. */
 export const LAST_SEEN_GRANULARITY_MS = 60 * 60 * 1000;
@@ -294,6 +298,31 @@ export class AccountLogic {
     const auth = await this.authenticate(accountId, token, now);
     if (!auth || auth === "deleting") return auth;
     return auth.meta.identities;
+  }
+
+  /** Sign-in methods whose removal was sent within `REMOVAL_MEMORY_MS` and not refused (`account-methods.ts`). */
+  async pendingRemovals(now: number): Promise<string[]> {
+    const rows = (await this.storage.get<Record<string, number>>("removals")) ?? {};
+    return Object.keys(rows).filter((id) => rows[id]! > now);
+  }
+
+  /** Writes nothing for an account deleted or being deleted meanwhile. */
+  async rememberRemoval(methodId: string, now: number): Promise<void> {
+    const [tombstone, meta, rows] = await Promise.all([
+      this.storage.get("deleted"),
+      this.storage.get<AccountMeta>("meta"),
+      this.storage.get<Record<string, number>>("removals"),
+    ]);
+    if (tombstone || !meta || meta.deleting) return;
+    const live = Object.entries(rows ?? {}).filter(([, expires]) => expires > now);
+    await this.storage.put("removals", { ...Object.fromEntries(live), [methodId]: now + REMOVAL_MEMORY_MS });
+  }
+
+  async forgetRemoval(methodId: string): Promise<void> {
+    const rows = await this.storage.get<Record<string, number>>("removals");
+    if (!rows || !(methodId in rows)) return;
+    const { [methodId]: _gone, ...rest } = rows;
+    await this.storage.put("removals", rest);
   }
 
   async list(accountId: string, token: string, now: number): Promise<DeviceList | null | "deleting"> {

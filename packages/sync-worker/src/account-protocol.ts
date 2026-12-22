@@ -18,7 +18,7 @@
  *   DELETE /auth/account       delete the whole account -> AccountDeleted (200); retry after a 502, 500 or 409
  *   GET    /auth/methods       -> AccountMethodList (200): the verified sign-in methods
  *   DELETE /auth/methods/:id   remove a sign-in method -> AccountMethodList (200). 404 not on this account, 409
- *                              `last-method` or `method-refused`
+ *                              `linked-email`, `last-method` or `method-refused`
  *   POST   /auth/methods/check { clerkToken } -> 204 when that Clerk sign-in is this account's, else 409
  *                              `other-account`. Creates nothing; counts as a sign-in for the per-IP allowance
  * The two other `/auth/methods` routes need CLERK_SECRET_KEY (503 `methods-unavailable`); 502 `upstream` when Clerk fails.
@@ -146,7 +146,10 @@ export interface AccountMethod {
   readonly kind: AccountMethodKind;
   /** The email address, else the provider's username, else "". */
   readonly label: string;
-  /** False when removing it would leave no other way in that is sure to work (409 `last-method`). */
+  /**
+   * False when removing it would leave no other way in that is sure to work (409 `last-method`), or it is an email
+   * that comes with a linked Google or Discord account (409 `linked-email`).
+   */
   readonly removable: boolean;
 }
 
@@ -192,6 +195,8 @@ export type AccountErrorReason =
   | "delete-unavailable"
   /** 409: removing this method would leave the account without a sure way in. */
   | "last-method"
+  /** 409: an email a linked Google or Discord account brought, not removable on its own. */
+  | "linked-email"
   /** 409: Clerk would not remove this method. */
   | "method-refused"
   /** 409: the checked Clerk sign-in belongs to another account, or to none. */
