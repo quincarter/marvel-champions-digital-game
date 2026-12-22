@@ -32,7 +32,9 @@ import { backfillProgress, runStatsBackfill } from "./progression/stats-backfill
 import { refreshUnlocks } from "./progression/progression.js";
 import { startBackfillToastWatch } from "./scenes/backfill-toast-watch.js";
 import { SCENES } from "./scenes/keys.js";
-import { reloadIsSafe, startAppLinks } from "./platform/app-links.js";
+import { reloadCheck, startAppLinks } from "./platform/app-links.js";
+import { gameLinkOf } from "./platform/game-address.js";
+import { hadRoom, roomLinkOf } from "./platform/room-address.js";
 import { setStartupPacksLoad } from "./packs/startup-packs.js";
 import { installSceneLoader, startIdlePreload } from "./scenes/scene-loader.js";
 import { startPadToastWatch } from "./scenes/pad-toast-watch.js";
@@ -177,8 +179,12 @@ const nativeMedia =
         .catch((error: unknown) => console.warn("native media", error));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
-await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
-  reloadIsSafe(game.scene.getScenes(true).map((scene) => scene.sys.settings.key)),
+await startAppLinks(undefined, undefined, undefined, undefined, undefined, (fragment) =>
+  reloadCheck(
+    fragment,
+    game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+    { inRoom: roomLinkOf() !== null, hadRoom: hadRoom(), ownGame: gameLinkOf() !== null },
+  ),
 );
 
 // What the installed app downloaded is applied before the first screen draws (#1486): a player who chose Spanish sees

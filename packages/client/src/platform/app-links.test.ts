@@ -9,6 +9,7 @@ import {
   hasAppPlugin,
   noteAppCodeTaken,
   offersDesktopApp,
+  reloadCheck,
   reloadIsSafe,
   returnToApp,
   startAppLinks,
@@ -50,7 +51,9 @@ describe("the shells take the links (#1482)", () => {
   });
 
   it("leaves the website's Account page to the browser on Android: only the front page is the app's", () => {
-    const claims = read("android/app/src/main/AndroidManifest.xml").match(/<data [^>]*android:host=[^>]*>/g);
+    const claims = read("android/app/src/main/AndroidManifest.xml").match(
+      /<data [^>]*"https"[^>]*android:host=[^>]*>/g,
+    );
     expect(claims).toEqual([
       '<data android:scheme="https" android:host="marvel.champions-digital-game.com" android:path="/" />',
     ]);
@@ -139,8 +142,11 @@ function fakes(launch: string[]) {
       location.hash = url.slice(url.indexOf("#"));
     }),
   };
-  let stored: string | null = null;
-  const memory: LaunchLinkMemory = { get: () => stored, set: (link) => (stored = link) };
+  const opened = new Set<string>();
+  const memory: LaunchLinkMemory = {
+    has: (link) => opened.has(link),
+    add: (links) => links.forEach((link) => opened.add(link)),
+  };
   return { source, location, history, memory, send: (link: string) => onLink(link) };
 }
 
@@ -239,6 +245,79 @@ describe("startAppLinks (#862)", () => {
     expect(after.location.hash).toBe("#replay=newernewerXX");
   });
 
+  it("doesn't bring back the launch link once a replay file opened after it has been read", async () => {
+    const link = "marvelchampions://replay/xqfaQSjheyfI";
+    const file = "mc-opened-file:17";
+    const { memory } = fakes([]);
+    const start = async (links: string[]) => {
+      const run = fakes(links);
+      await startAppLinks(Promise.resolve(run.source), run.location, run.history, 50, memory);
+      return run.location.hash;
+    };
+    expect(await start([link])).toBe("#replay=xqfaQSjheyfI");
+    expect(await start([file, link])).toBe("#openfile=17");
+    expect(await start([link])).toBe("");
+  });
+
+  it("passes over the launch link for good when a replay file came before it", async () => {
+    const link = "marvelchampions://replay/xqfaQSjheyfI";
+    const f = fakes(["mc-opened-file:17", link]);
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+    expect(f.location.hash).toBe("#openfile=17");
+    const after = fakes([link]);
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("");
+  });
+
+  it("keeps a link that replaced a waiting replay file, after the reload", async () => {
+    const f = fakes([]);
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory, () => false);
+    f.send("mc-opened-file:17");
+    f.send("marvelchampions://account/ABCD2345");
+    // The reload: the shell still holds the file, and answers it first.
+    const after = fakes(["mc-opened-file:17", "marvelchampions://account/ABCD2345"]);
+    after.location.hash = f.location.hash;
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("#account=ABCD2345");
+    // And the file it replaced doesn't open later.
+    after.location.hash = "";
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("");
+  });
+
+  it("opens the file or link that came while the page was starting again for an earlier one", async () => {
+    for (const [newer, hash] of [
+      ["mc-opened-file:18", "#openfile=18"],
+      ["marvelchampions://replay/newernewerXX", "#replay=newernewerXX"],
+    ] as const) {
+      const f = fakes([]);
+      await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+      f.send("mc-opened-file:17");
+      const after = fakes([newer]);
+      after.location.hash = f.location.hash;
+      await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+      expect(after.location.hash).toBe(hash);
+      expect(after.location.reload).not.toHaveBeenCalled();
+    }
+  });
+
+  it("doesn't start over for the file being read when the shell answers after the game started", async () => {
+    const f = fakes([]);
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+    f.send("mc-opened-file:17");
+    let answer: (links: string[]) => void = () => undefined;
+    const slow = fakes([]);
+    const source: AppLinkSource = { ...slow.source, launchLinks: () => new Promise((resolve) => (answer = resolve)) };
+    slow.location.hash = f.location.hash;
+    await startAppLinks(Promise.resolve(source), slow.location, slow.history, 10, f.memory);
+    // Boot has read the file's token off the address by now.
+    slow.location.hash = "";
+    answer(["mc-opened-file:17"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(slow.location.hash).toBe("");
+    expect(slow.location.reload).not.toHaveBeenCalled();
+  });
+
   it("keeps a newer link over the launch link", async () => {
     const f = fakes([]);
     let answer: (links: string[]) => void = () => undefined;
@@ -278,6 +357,26 @@ describe("reloadIsSafe (#862)", () => {
     // Opened from the deck builder or Take your seats, Deck check is the only screen up, holding their work.
     expect(reloadIsSafe(["DeckCheck", "MusicButton"])).toBe(false);
     expect(reloadIsSafe(["Title", "SettingsOverlay", "SaveDataOverlay"])).toBe(false);
+  });
+
+  it("keeps an opened file waiting until the player leaves the online room they are in", () => {
+    const place = { inRoom: false, hadRoom: false, ownGame: false };
+    const file = "#openfile=17";
+    // A game on this device alone is saved as it goes.
+    expect(reloadCheck(file, ["Board"], place)).toBe(true);
+    const inRoom = { ...place, inRoom: true, hadRoom: true };
+    expect(reloadCheck(file, ["Board"], inRoom)).toBe(false);
+    expect(reloadCheck("#replay=xqfaQSjheyfI", ["Board"], inRoom)).toBe(true);
+    // The room closed under the game, which is still up.
+    const closed = { ...place, hadRoom: true };
+    expect(reloadCheck(file, ["Board"], closed)).toBe(false);
+    expect(reloadCheck(file, ["ScenarioIntro"], closed)).toBe(false);
+    expect(reloadCheck(file, ["Online"], closed)).toBe(false);
+    expect(reloadCheck(file, ["Title"], closed)).toBe(true);
+    // Later on the same page: a replay, or a game of one's own.
+    expect(reloadCheck(file, ["Board", "ReplayTransportOverlay"], closed)).toBe(true);
+    expect(reloadCheck(file, ["Board"], { ...closed, ownGame: true })).toBe(true);
+    expect(reloadCheck(file, ["DeckBuilder"], place)).toBe(false);
   });
 });
 

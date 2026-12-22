@@ -293,6 +293,33 @@ describe("deckListGroupsOf: cards that start the game outside the deck (Bluefire
     expect(cap).toBeDefined();
     expect(isSetupCard(shield, cap)).toBe(false);
   });
+
+  test("Spectrum's basic Energy is listed with the basic cards, not beside her energy forms (#1617)", () => {
+    const deck = precon("21001a");
+    for (const sort of DECK_LIST_SORTS) {
+      const setup = deckListGroupsOf(deck, POOL_CARDS, sort)[0]!;
+      expect(setup.key, sort).toBe(SETUP_GROUP_KEY);
+      expect(
+        setup.entries.map((e) => e.name),
+        sort,
+      ).toEqual(["Gamma", "Photon", "Pulsar"]);
+    }
+    const basic = deckListGroupsOf(deck, POOL_CARDS).find((g) => g.key === "basic")!;
+    expect(basic.entries.map((e) => e.name)).toContain("Energy");
+  });
+
+  test("no identity's Setup text claims an aspect or basic card that only shares a word with it (#1617)", () => {
+    const claimed = POOL_CARDS.filter((c) => c.type === "hero_identity").flatMap((identity) =>
+      POOL_CARDS.filter(
+        (card) =>
+          "aspect" in card &&
+          !(card.aspect as string).startsWith("hero:") &&
+          !card.keywords.some((k) => k.name === "permanent" || k.name === "setup") &&
+          isSetupCard(card, identity),
+      ).map((card) => `${identity.name}: ${card.name}`),
+    );
+    expect(claimed).toEqual([]);
+  });
 });
 
 describe("the pool id index (Decks idle cost, #1078)", () => {

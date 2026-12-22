@@ -2,6 +2,7 @@ mod app_volume;
 mod crash_recovery;
 mod discord_presence;
 mod display_mode;
+mod file_type;
 mod gamepad_bridge;
 mod hang_watchdog;
 mod keep_awake;
@@ -10,6 +11,7 @@ mod media_packs;
 mod native_audio;
 #[cfg(any(target_os = "linux", test))]
 mod native_audio_engine;
+mod opened_file;
 mod save_file;
 mod self_update;
 mod steam_add;
@@ -66,13 +68,18 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       "com.quincarter.marvelchampions"
     ));
   }
+  opened_file::on_launch();
   let builder = tauri::Builder::default();
   // First, so a second launch exits before any other plugin starts (#862): it hands its `marvelchampions://` link
   // to the running game, whose deep-link plugin passes it to the page (src/platform/app-links.ts), and the running
   // game's window comes to the front. Not in a dev build: `tauri dev` would hand itself to an installed game that is
   // open and never show its own window.
   #[cfg(not(debug_assertions))]
-  let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+  let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    // A replay file opened while the game runs (opened_file.rs); links are the deep-link plugin's.
+    if let Some(path) = opened_file::in_arguments(&args, std::path::Path::new(&cwd)) {
+      opened_file::open(app, path);
+    }
     if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
       let _ = window.unminimize();
       let _ = window.set_focus();
@@ -109,6 +116,8 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       save_file::save_text_file,
       save_file::save_bytes_file,
       save_file::open_file,
+      opened_file::opened_file_pending,
+      opened_file::opened_file_take,
       steam_install::steam_install_info,
       steam_install::steam_update_start,
       steam_install::steam_update_status,
@@ -169,6 +178,10 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         use tauri_plugin_deep_link::DeepLinkExt;
         let _ = app.deep_link().register_all();
       }
+      // `.mcreplay` files, for those same installs and with the same exception (file_type.rs).
+      if !cfg!(debug_assertions) {
+        file_type::register();
+      }
       // Linux: reloads the page if WebKit's web process hangs for good (hang_watchdog.rs).
       hang_watchdog::start(app.handle());
       // The display stays on while the game is the window in use (keep_awake.rs).
@@ -179,7 +192,11 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
     })
     .build(context)
     .expect("error while building tauri application")
-    .run(|_, event| {
+    .run(|_app, event| {
+      #[cfg(target_os = "macos")]
+      if let tauri::RunEvent::Opened { urls } = &event {
+        opened_file::on_opened(_app, urls);
+      }
       // The user's own display mode back on the way out (Windows would also restore it once the process ends).
       if let tauri::RunEvent::Exit = event {
         display_mode::restore(false);
