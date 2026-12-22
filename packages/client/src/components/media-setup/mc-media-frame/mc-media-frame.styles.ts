@@ -41,7 +41,7 @@ export const McMediaFrameStyles = css`
     flex: none;
   }
   /* A tablet or a desktop: the steps sit in a boxed panel, as the mockups draw them. */
-  @media (min-width: 640px) and (min-height: 560px) {
+  @container mc-screen (min-width: 640px) and (min-height: 560px) {
     .panel {
       flex: 0 1 auto;
       width: min(var(--mc-media-panel, 620px), calc(100% - 48px));

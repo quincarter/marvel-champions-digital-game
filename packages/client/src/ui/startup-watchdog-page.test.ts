@@ -98,6 +98,32 @@ describe("a Lit page as the first screen (the installed app's first launch, #148
     expect(panel()).toBeNull();
   });
 
+  test("a page restored before Boot ends proves nothing: a Boot that hangs under it is still reported", async () => {
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    installStartupWatchdog()(sleepingGame(true));
+    expect(boot().stage).not.toBe("screen");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(panel()?.textContent).toContain("nothing was drawn");
+  });
+
+  test("a page up while Boot ran counts once Boot is done", async () => {
+    document.querySelector("mc-app")?.setAttribute("data-canvas", "hidden");
+    let booting = true;
+    const game = sleepingGame();
+    const steps: (() => void)[] = [];
+    (game.scene as unknown as { isActive: (key: string) => boolean }).isActive = (key) => booting && key === "Boot";
+    (game.events as unknown as { on: (name: string, fn: () => void) => void }).on = (name, fn) => {
+      if (name === "poststep") steps.push(fn);
+    };
+    installStartupWatchdog()(game);
+    expect(boot().stage).not.toBe("screen");
+    booting = false;
+    for (const step of [...steps]) step();
+    expect(boot().stage).toBe("screen");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(panel()).toBeNull();
+  });
+
   test("a canvas that never draws with no page still shows the failure", async () => {
     installStartupWatchdog()(sleepingGame());
     await vi.advanceTimersByTimeAsync(20_000);

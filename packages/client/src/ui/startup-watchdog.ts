@@ -223,9 +223,10 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   window.addEventListener("error", (event) => onError(event.error ?? event.message, "window error"));
   window.addEventListener("unhandledrejection", (event) => onError(event.reason, "unhandled rejection"));
 
-  // A routed Lit page over the hidden canvas is a screen for `index.html`'s watchdog, and Phaser's loop sleeps under it:
-  // the first-frame wait pauses there and starts over, in full, once the canvas shows again. Errors still count as a
-  // failed start while Boot runs; once it is done, the page is the first screen and an error on it is not one.
+  // A routed Lit page over the hidden canvas, once Boot is done, is a screen for `index.html`'s watchdog, and Phaser's loop
+  // sleeps under it: the first-frame wait pauses there and starts over, in full, once the canvas shows again. Until Boot is
+  // done (the game not made yet, or Boot still loading under a page a reload restored) a page proves nothing: the wait runs
+  // on and a hang is still reported. An error on the page once Boot is done is not a failed start.
   const armFirstFrame = (): number =>
     window.setTimeout(() => {
       if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
@@ -234,17 +235,19 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   let paused = false;
   let booted: Phaser.Game | null = null;
   const onCanvas = (): void => {
-    const hidden = canvasHidden();
-    if (hidden) reach("screen");
-    if (hidden && booted && !booted.scene.isActive(SCENES.boot)) started = true;
+    const page = canvasHidden() && booted !== null && !booted.scene.isActive(SCENES.boot);
+    if (page) {
+      reach("screen");
+      started = true;
+    }
     if (rendered) {
       if (bootRecord()?.stage === "screen") canvasWatch.disconnect();
       return;
     }
-    if (hidden && !paused) {
+    if (page && !paused) {
       paused = true;
       window.clearTimeout(firstFrame);
-    } else if (!hidden && paused) {
+    } else if (!page && paused) {
       paused = false;
       firstFrame = armFirstFrame();
     }
@@ -256,8 +259,14 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   return (game) => {
     reach("game");
     booted = game;
-    // A page already up keeps the stage at its end.
+    // A page already up counts once Boot is done: now, or at the first step after it.
     onCanvas();
+    const afterBoot = (): void => {
+      if (game.scene.isActive(SCENES.boot)) return;
+      game.events.off("poststep", afterBoot);
+      onCanvas();
+    };
+    game.events.on("poststep", afterBoot);
     game.events.once("postrender", () => {
       // A page shown first already moved the stage to its end.
       if (bootRecord()?.stage !== "screen") reach("frame");

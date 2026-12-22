@@ -168,7 +168,7 @@ export const McMediaSplashStyles = css`
   .actions .small {
     text-align: center;
   }
-  @media (max-height: 500px) {
+  @container mc-screen (max-height: 500px) {
     h1 {
       font-size: 32px;
     }

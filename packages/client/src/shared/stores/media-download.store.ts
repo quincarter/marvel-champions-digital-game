@@ -176,7 +176,7 @@ export class MediaDownloadStore {
   async start(
     lang: CardLanguage,
     parts: ReadonlySet<MediaPart>,
-    options: { wifiOnly?: boolean; skip?: ReadonlySet<string> } = {},
+    options: { wifiOnly?: boolean; skip?: ReadonlySet<string>; replace?: boolean } = {},
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
@@ -206,7 +206,10 @@ export class MediaDownloadStore {
       this.#queued.push({ lang, parts, options });
       return "queued";
     }
-    if (this.waitingForWifi.get() && this.#lang.get() === lang) {
+    // The first-launch flow's Download is the player's whole choice of parts: it replaces a plan waiting for Wi-Fi (a part
+    // they just turned off must not come back from it) rather than joining it.
+    if (options.replace && this.waitingForWifi.get()) this.#stopWifiWatch();
+    else if (this.waitingForWifi.get() && this.#lang.get() === lang) {
       const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
       if (options.wifiOnly === true) {
         // A Wi-Fi only start carries the waiting parts with it, not over them.

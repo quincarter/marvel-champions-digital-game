@@ -207,6 +207,29 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual(["done"]);
   });
 
+  it.each([
+    ["en", "500 MB / 1.2 GB", "1.1 / 1.2 GB"],
+    ["es", "500 MB / 1,2 GB", "1,1 / 1,2 GB"],
+  ] as const)("writes a part's size so far with its own unit while the two differ (%s)", async (lang, mixed, same) => {
+    const big = ["card-art-core", "card-art-es"].map((name, i) => ({ ...PACKS[i]!, size: 1.2e9 }));
+    const { page, emit } = setup({}, big);
+    page.lang = lang;
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    const name = lang === "en" ? "card-art-core" : "card-art-es";
+    const size = () => inside(page, ".part .size").textContent;
+    emit({ name, phase: "download", received: 500e6, total: 1.2e9 });
+    await settle(page);
+    expect(size()).toBe(mixed);
+    emit({ name, phase: "download", received: 1.1e9, total: 1.2e9 });
+    await settle(page);
+    expect(size()).toBe(same);
+  });
+
   it("does not end as done while the run under way (music from Settings) lacks the cards, and ends once they are in", async () => {
     const { page, exits, emit, store, installs, finish } = setup();
     document.body.append(page);

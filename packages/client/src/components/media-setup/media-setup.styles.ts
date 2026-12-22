@@ -99,7 +99,7 @@ export const MediaStepStyles = css`
     flex: 1;
     padding-left: var(--mc-label-shift, 0px);
   }
-  @media (max-height: 500px) {
+  @container mc-screen (max-height: 500px) {
     .content {
       padding: 14px 20px 8px;
     }

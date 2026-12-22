@@ -210,11 +210,13 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let name = call.getString("name") ?? ""
         // Off the plugin queue: thousands of files to delete would hold every other plugin's calls.
         DispatchQueue.global(qos: .utility).async {
-            defer { self.setRunning(false) }
+            // Running is cleared before the answer, so the page's next removal (a part of several packs) is not refused.
             do {
                 try self.removePack(name)
+                self.setRunning(false)
                 call.resolve()
             } catch {
+                self.setRunning(false)
                 call.reject(MediaPacksPlugin.message(error))
             }
         }
