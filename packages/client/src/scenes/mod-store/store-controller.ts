@@ -13,6 +13,7 @@ import { loadAccountSession } from "../../sync/account/account-session.js";
 import { loadSyncCode } from "../../sync/sync-credentials.js";
 import type { PackIndex } from "@mc/content";
 import { loadCatalog } from "../../packs/catalog.js";
+import { noteModRemoval } from "../../packs/mod-removals.js";
 import { notePackUpdates } from "../../packs/pack-updates.js";
 import { refreshUnlocks } from "../../progression/progression.js";
 import { installPack, type InstallProgress } from "../../packs/install-pack.js";
@@ -340,7 +341,10 @@ export class ModStoreController {
     this.#hooks.drawSoon();
   }
 
-  /** How many mods of the player's other synced devices this one lacks and can get from the store; 0 while that cannot be said or acted on. */
+  /**
+   * How many mods of the player's other synced devices this one lacks and can get from the store; 0 while that cannot
+   * be said or acted on.
+   */
   syncedMissing(): number {
     if (!this.index || !this.#installedKnown || this.busy() || !syncLinked()) return 0;
     const missing = modsOnOtherDevices(new Set(this.installed.keys()));
@@ -736,6 +740,7 @@ export class ModStoreController {
     this.#hooks.draw();
     try {
       await this.store.remove(tile.id);
+      noteModRemoval();
       forgetInstalledMod(tile.id);
       await this.#refreshInstalled();
     } catch (error) {

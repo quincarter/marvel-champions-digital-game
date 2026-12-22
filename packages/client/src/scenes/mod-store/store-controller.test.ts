@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackIndexEntry } from "@mc/content";
 import { ScrollMemory } from "../../dom/scroll-memory.js";
+import { modRemovalCount } from "../../packs/mod-removals.js";
 import { SYNCED_MOD_PREFIX } from "../../save-data/synced-mods.js";
 import { newRecoveryCode, SYNC_CODE_STORAGE_KEY } from "../../sync/sync-credentials.js";
 import { ModStoreController } from "./store-controller.js";
@@ -423,6 +424,42 @@ describe("ModStoreController: a removal that fails", () => {
     expect(ctl.removeErrorFor("a")).not.toBeNull();
     ctl.begin({ packId: "a" });
     expect(ctl.removeErrorFor("a")).toBeNull();
+  });
+});
+
+describe("ModStoreController: removing a mod and the synced mods list", () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    stored.set(SYNCED_MOD_PREFIX + "a", JSON.stringify({ id: "a", version: "1.0.0", name: "a", kind: "hero" }));
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const confirm = { id: "confirm-remove", label: "Remove", kind: "primary", enabled: true } as const;
+  const remove = async (): Promise<void> => {
+    const ctl = new ModStoreController();
+    ctl.act({ id: "a" } as never, confirm);
+    await vi.waitFor(() => expect(ctl.busy()).toBe(false));
+  };
+
+  it("takes a removed mod off the list and counts the removal", async () => {
+    const before = modRemovalCount();
+    await remove();
+    expect(stored.has(SYNCED_MOD_PREFIX + "a")).toBe(false);
+    expect(modRemovalCount()).toBe(before + 1);
+  });
+
+  it("keeps it listed when the removal fails", async () => {
+    const before = modRemovalCount();
+    mocks.remove.mockRejectedValueOnce(new Error("the disk said no"));
+    await remove();
+    expect(stored.has(SYNCED_MOD_PREFIX + "a")).toBe(true);
+    expect(modRemovalCount()).toBe(before);
   });
 });
 

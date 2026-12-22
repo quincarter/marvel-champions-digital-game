@@ -43,7 +43,7 @@ import { setThemeSlot } from "../ui/theme-slot.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { formFactorFor } from "../view/layout.js";
-import { cheatUnlockWarningOf, guideRowInfoOf } from "../view/settings-rows.js";
+import { cheatUnlockWarningOf, guideRowInfoOf, withChangesOf } from "../view/settings-rows.js";
 import { SettingsSearchClient } from "../view/settings-search-client.js";
 import type { SettingsSearchEntry, SettingsSearchResult } from "../view/settings-search.js";
 import type { SettingsItemId, SettingsTabId } from "../view/settings-sections.js";
@@ -411,9 +411,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     if (!warning) return apply(next);
     askToConfirm(this, warning.title, warning.sentence, warning.confirmLabel, () => {
       if (this.#motion.leaving) return;
-      // Only what this press changes: sync may have changed other settings while the question was up.
-      const changed = Object.entries(next).filter(([field, value]) => before[field as keyof Settings] !== value);
-      apply({ ...appSession().settings, ...Object.fromEntries(changed) });
+      apply(withChangesOf(appSession().settings, before, next));
     });
   }
 
