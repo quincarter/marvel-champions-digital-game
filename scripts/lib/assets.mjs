@@ -33,10 +33,12 @@
 // the same files always give the same bytes and the same sha256.
 
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 
 export const MANIFEST_PATH = "assets/manifest.json";
@@ -96,6 +98,8 @@ export function parseManifest(json) {
       if (typeof b.tag !== "string" || !b.tag) fail(`${at}: a packed bundle needs its release tag`);
       if (typeof b.file !== "string" || !/^[\w.-]+\.zip$/.test(b.file)) fail(`${at}: file must be a .zip name`);
       if (!Number.isInteger(b.size) || b.size <= 0 || b.size > MAX_BUNDLE_BYTES) fail(`${at}: bad size ${b.size}`);
+      if (b.contents !== undefined && (typeof b.contents !== "string" || !SHA256.test(b.contents)))
+        fail(`${at}: contents must be 64 hex digits`);
     }
     return {
       ...b,
@@ -204,6 +208,29 @@ export function releaseUrl(repo, bundle) {
   return `https://github.com/${repo}/releases/download/${encodeURIComponent(bundle.tag)}/${encodeURIComponent(bundle.file)}`;
 }
 
+/**
+ * The bundles in `lang`'s all-media file (scripts/assets-all-media.mjs): what the installed app downloads for a player who
+ * takes every part, as `partOf` in packages/client/src/view/media-download-model.ts sorts them. The language's cards with
+ * the English promos (and, for another language, the English scans it lacks), the art and the music. Not the music's
+ * download copy nor the title pictures, which the app never downloads.
+ */
+export function allMediaBundles(manifest, lang) {
+  const cards = lang === "en" ? "card-art" : `card-art-${lang}`;
+  const bundles = manifest.bundles.filter(
+    (b) =>
+      b.sha256 &&
+      b.dir !== "music/soundtrack" &&
+      b.dir !== "art/title" &&
+      (["art", "music", cards].includes(b.group) || b.name === "card-art-promos"),
+  );
+  if (!bundles.some((b) => b.group === cards)) throw new Error(`no card pictures for "${lang}"`);
+  return bundles;
+}
+
+export function allMediaName(lang) {
+  return `marvel-champions-media-${lang}.mcmedia`;
+}
+
 export function tagFor(name, sha256) {
   return `${name}-${sha256.slice(0, 12)}`;
 }
@@ -271,7 +298,7 @@ const UTF8_FLAG = 0x0800;
 
 /**
  * Writes `files` (paths relative to `baseDir`) into a STORE zip at `out`, in sorted order with a fixed timestamp.
- * Returns the zip's size and sha256.
+ * Returns the zip's size, its sha256 and its files' `contents` digest.
  */
 export async function writeZip(baseDir, files, out) {
   const names = [...files].sort(compareNames);
@@ -285,12 +312,14 @@ export async function writeZip(baseDir, files, out) {
     offset += buffer.length;
   };
   const central = [];
+  const contents = createContents();
   try {
     for (const name of names) {
       if (!isSafeRelative(name)) throw new Error(`unsafe path in bundle: ${name}`);
       const data = await fs.readFile(path.join(baseDir, name));
       const nameBytes = Buffer.from(name, "utf8");
       const crc = zlib.crc32(data);
+      contents.add(name, data.length, crc);
       const local = Buffer.alloc(30);
       local.writeUInt32LE(0x04034b50, 0);
       local.writeUInt16LE(20, 4);
@@ -336,7 +365,27 @@ export async function writeZip(baseDir, files, out) {
   } finally {
     await handle.close();
   }
-  return { size: offset, sha256: hash.digest("hex"), files: names.length };
+  return { size: offset, sha256: hash.digest("hex"), contents: contents.digest(), files: names.length };
+}
+
+/**
+ * What a bundle's unpacked files add up to, so the installed app can check them on disk without the zip (Settings >
+ * Downloaded media > Repair, issue #1621): a SHA-256 over `<name>\n<size>\n<crc32, 8 hex>\n` for each file, in the zip's
+ * order. The app's three shells compute the same (media_packs.rs, MediaPacksPlugin.java, MediaPacksPlugin.swift).
+ */
+function createContents() {
+  const hash = createHash("sha256");
+  return {
+    add: (name, size, crc) => void hash.update(`${name}\n${size}\n${crc.toString(16).padStart(8, "0")}\n`, "utf8"),
+    digest: () => hash.digest("hex"),
+  };
+}
+
+/** The `contents` digest of a zip's entries (`readZipEntries`), in the order they come. */
+export function contentsOf(entries) {
+  const contents = createContents();
+  for (const { name, size, crc } of entries) contents.add(name, size, crc);
+  return contents.digest();
 }
 
 /** The entries of a zip written by `writeZip`: name, data offset, size and crc. */
@@ -505,6 +554,52 @@ export async function installBundle({
     }
   }
   return { record, counts };
+}
+
+/** Passes bytes through, hashing them on the way to disk. */
+class TransformHash extends Transform {
+  constructor(hash) {
+    super();
+    this.hash = hash;
+  }
+  _transform(chunk, _encoding, callback) {
+    this.hash.update(chunk);
+    callback(null, chunk);
+  }
+}
+
+/** The bundle's zip in the shared cache, downloaded and checked first if it isn't there yet. */
+export async function cachedZip(manifest, bundle, cache = cacheDir()) {
+  const zip = path.join(cache, "zips", `${bundle.sha256}.zip`);
+  try {
+    if ((await fs.stat(zip)).size === bundle.size && (await sha256File(zip)) === bundle.sha256) return zip;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  await fs.mkdir(path.dirname(zip), { recursive: true });
+  const url = releaseUrl(manifest.repo, bundle);
+  const part = `${zip}.part-${unique()}`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      console.log(`[assets] ${bundle.name}: downloading ${(bundle.size / 2 ** 20).toFixed(1)} MB`);
+      // A ceiling for a stalled download; the largest bundle takes a few minutes on a slow line.
+      const response = await fetch(url, { signal: AbortSignal.timeout(30 * 60 * 1000) });
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`);
+      const hash = createHash("sha256");
+      const hashing = new TransformHash(hash);
+      await pipeline(Readable.fromWeb(response.body), hashing, createWriteStream(part));
+      const sha = hash.digest("hex");
+      if (sha !== bundle.sha256) throw new Error(`${bundle.file}: sha256 ${sha}, the manifest says ${bundle.sha256}`);
+      await fs.rename(part, zip);
+      return zip;
+    } catch (error) {
+      await fs.rm(part, { force: true });
+      if (attempt >= 4) throw error;
+      const wait = 2 ** attempt * 1000;
+      console.warn(`[assets] ${bundle.name}: ${error.message}; retrying in ${wait / 1000}s`);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /** A suffix no other process or call is using. */

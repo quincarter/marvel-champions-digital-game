@@ -164,6 +164,14 @@ pub fn native_audio_set_paused(app: tauri::AppHandle, id: u32, paused: bool) {
   let _ = (app, id, paused);
 }
 
+/// The window closed but the game stays for a download (background.rs): nothing plays on.
+pub fn on_window_gone(app: &tauri::AppHandle) {
+  #[cfg(target_os = "linux")]
+  engine(app).stop_all();
+  #[cfg(not(target_os = "linux"))]
+  let _ = app;
+}
+
 #[tauri::command]
 pub fn native_audio_stop(app: tauri::AppHandle, id: u32) {
   #[cfg(target_os = "linux")]

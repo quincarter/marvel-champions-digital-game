@@ -7,6 +7,9 @@ import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { coveredFills, packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
 
+/** Where the all-media files are published (`.github/workflows/all-media.yml`), for the player to download by hand. */
+export const ALL_MEDIA_PAGE = "https://github.com/quincarter/marvel-champions-content/releases/tag/all-media";
+
 export interface MediaSettingsPart {
   readonly part: MediaPart | "otherCards";
   /** For `otherCards`: the card language whose pictures these are (installed, but not the language in use). */

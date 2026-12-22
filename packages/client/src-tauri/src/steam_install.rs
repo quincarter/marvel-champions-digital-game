@@ -90,6 +90,12 @@ pub(crate) fn state_dir(app: &AppHandle) -> Result<PathBuf, String> {
   Ok(app.path().home_dir().map_err(|e| e.to_string())?.join(STATE_FOLDER))
 }
 
+/// `state_dir` before there is an app.
+pub(crate) fn state_folder() -> Option<PathBuf> {
+  let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+  Some(Path::new(&home).join(STATE_FOLDER))
+}
+
 /// The AppImage the player launched, which `current_exe` isn't: that is a path
 /// inside the AppImage's own mount.
 pub(crate) fn running_game() -> Option<String> {
@@ -245,6 +251,12 @@ pub(crate) fn spawn_update(dir: &Path, job: &'static str, command: impl FnOnce()
     .map_err(|e| e.to_string())?;
   *update = Some((child, job));
   Ok(())
+}
+
+/// An updater or script started from this game is at work, and may be waiting for the game to close.
+pub(crate) fn updater_running() -> bool {
+  let mut update = UPDATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+  update.as_mut().is_some_and(|(child, _)| matches!(child.try_wait(), Ok(None)))
 }
 
 /// What the panel says when another job is running.
