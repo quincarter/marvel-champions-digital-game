@@ -3,6 +3,7 @@
  * the hover service (the card popover in the DOM). Pages find the focus service through an event the shell answers
  * (`FocusStopsController`), so they name no global. One teardown stops both.
  */
+import { layoutScale } from "../dom/scroll-geometry.js";
 import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import { deepActiveElement } from "../dom/element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
@@ -39,6 +40,7 @@ export function installPageServices(
     cardOf: hoverCardOf,
     scale: () => appSession().settings.cardHoverScale,
     viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
+    pageScale: () => layoutScale(outlet).x,
     // No card popover while the caret is in a text field (typing a search), nor under a modal overlay.
     allowed: () => allowed() && !isTextEntry(deepActiveElement()),
   });
@@ -66,6 +68,7 @@ export function installPageServices(
         shows: (card) => hoverKindShown(card, appSession().settings),
         scale: () => appSession().settings.cardHoverScale,
         viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
+        pageScale: () => layoutScale(overlays.layer).x,
         allowed: () => overlays.allowed() && !isTextEntry(deepActiveElement()),
         popoverClass: "mc-overlay-hover-popover",
         // The canvas popover these panels had showed their pictures at any size (the Rules card list's are ~256px).

@@ -62,7 +62,7 @@ export const McPauseLogStyles = [
       border-top: 1px solid color-mix(in srgb, var(--mc-line-ink) 25%, transparent);
     }
     /* A short screen: the pane scrolls as a whole, so the box keeps a readable height of its own. */
-    @media (max-height: 520px) {
+    @container mc-screen (max-height: 520px) {
       :host {
         flex: none;
       }

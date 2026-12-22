@@ -2,6 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { trophyRoomEvent } from "../../../components/trophy-room/shared/trophy-room-events.types.js";
+import { watchScreen, type ScreenSize, type ScreenWatch } from "../../../dom/screen-watch.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import type { McTrophyList } from "../../../components/trophy-room/mc-trophy-list/McTrophyList.js";
 import "../../../components/trophy-room/mc-trophy-filters/mc-trophy-filters.js";
@@ -12,7 +13,7 @@ import { McTrophyRoomPageStyles } from "./mc-trophy-room-page.styles.js";
 import type { TrophyRoomPageModel } from "./mc-trophy-room-page.types.js";
 
 /** Below this height the filters take the body (a phone held sideways). */
-export const SHORT_SCREEN = "(max-height: 480px)";
+export const isShortScreen = ({ height }: ScreenSize): boolean => height <= 480;
 
 /**
  * # Trophy Room (page)
@@ -52,16 +53,19 @@ export class McTrophyRoomPage extends LitElement {
 
   // A short screen (a phone held sideways) with the filters open has no room for the list under them: the page's body
   // scrolls as one, the rank header and the filters going up with the achievements, and the list does not scroll itself.
-  readonly #short = typeof matchMedia === "function" ? matchMedia(SHORT_SCREEN) : null;
+  #short: ScreenWatch | null = null;
   readonly #reflow = (): void => this.requestUpdate();
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.#short?.addEventListener("change", this.#reflow);
+    this.#short = watchScreen(this, isShortScreen, this.#reflow);
+    // Moved to another screen: what was drawn for the last one may no longer hold.
+    if (this.hasUpdated) this.requestUpdate();
   }
 
   override disconnectedCallback(): void {
-    this.#short?.removeEventListener("change", this.#reflow);
+    this.#short?.stop();
+    this.#short = null;
     super.disconnectedCallback();
   }
 

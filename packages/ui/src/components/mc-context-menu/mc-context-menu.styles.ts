@@ -35,7 +35,7 @@ export const McContextMenuStyles = css`
     pointer-events: auto;
     box-sizing: border-box;
     min-width: 140px;
-    max-width: min(280px, calc(100vw - 8px));
+    max-width: min(280px, calc(100vw / var(--menu-scale, 1) - 8px));
     padding: 4px;
     display: flex;
     flex-direction: column;
@@ -69,7 +69,12 @@ export const McContextMenuStyles = css`
     cursor: pointer;
     touch-action: manipulation;
   }
-  @media (pointer: coarse), (max-width: 900px) {
+  @media (pointer: coarse) {
+    .item {
+      min-height: 44px;
+    }
+  }
+  @container mc-screen (max-width: 900px) {
     .item {
       min-height: 44px;
     }

@@ -25,7 +25,7 @@ export const McPickerControlsStyles = css`
   .makers mc-chip {
     min-height: 44px;
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     .toggle {
       flex-basis: 58px;
     }

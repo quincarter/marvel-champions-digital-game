@@ -88,7 +88,7 @@ export const McPauseHeaderStyles = [
       font-size: 26px;
     }
     /* A short screen (a phone held sideways): the title and status come closer. */
-    @media (max-height: 480px) {
+    @container mc-screen (max-height: 480px) {
       .title {
         font-size: 22px;
       }

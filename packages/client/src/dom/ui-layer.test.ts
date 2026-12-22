@@ -1,7 +1,21 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
+import type Phaser from "phaser";
 import { surface } from "../tokens.js";
 import { schemeColor } from "../view/color-scheme.js";
-import { layerVariables } from "./ui-layer.js";
+import { layerVariables, uiLayer } from "./ui-layer.js";
+
+describe("uiLayer", () => {
+  it("is the mc-screen size container for the components mounted in it", () => {
+    const set = vi.spyOn(CSSStyleDeclaration.prototype, "setProperty");
+    const domContainer = document.body.appendChild(document.createElement("div"));
+    const layer = uiLayer({ domContainer } as unknown as Phaser.Game);
+    expect(layer.parentElement).toBe(domContainer);
+    expect(set).toHaveBeenCalledWith("container", "mc-screen / size");
+    set.mockRestore();
+    domContainer.remove();
+  });
+});
 
 describe("layerVariables", () => {
   it("gives each token per channel, mapped through the color scheme", () => {

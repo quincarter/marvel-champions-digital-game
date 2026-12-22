@@ -335,7 +335,7 @@ export const ReadyToastStyles = css`
     line-height: 12px;
   }
   /* A narrow bar (a phone upright, beside Chat): the heading on its own line, the time and the detail under it. */
-  @media (max-width: 480px) {
+  @container mc-screen (max-width: 480px) {
     .compact .ready-text {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
@@ -354,7 +354,7 @@ export const ReadyToastStyles = css`
     }
   }
   /* A short window (a phone held sideways): the bar is one line tall, so heading, time and detail share it. */
-  @media (max-height: 460px) {
+  @container mc-screen (max-height: 460px) {
     .compact .ready-text {
       flex-direction: row;
       align-items: center;

@@ -180,7 +180,7 @@ test("Decks on a phone: RB and LB step Decks, Cards and Stats", async ({ page })
     (await stopKeys(page, "Decks")).some((k) => k.startsWith(prefix));
   expect(await has("deck:")).toBe(true);
   await press(page, RB, async () => await has("pool-card:"));
-  expect(await has("pool-card:")).toBe(true);
+  await expect.poll(() => has("pool-card:"), { timeout: 30_000 }).toBe(true);
   await press(page, RB, async () => await has("stats-"));
   expect(await has("stats-")).toBe(true);
   await press(page, LB, async () => await has("pool-card:"));
@@ -283,6 +283,10 @@ test("Decks: Y on a pool card opens the inspect view", async ({ page }) => {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "decks", "Decks");
+  // The pool is searched in a worker after the page is up: walk once there are cards to walk to.
+  await expect
+    .poll(async () => (await stopKeys(page, "Decks")).some((key) => key.startsWith("pool-card:")), { timeout: 30_000 })
+    .toBe(true);
   await walkTo(page, "Decks", "deck:");
   await walkTo(page, "Decks", "pool-card:", "ArrowRight");
   await press(page, Y, async () => (await activeScenes(page)).includes("InspectOverlay"));

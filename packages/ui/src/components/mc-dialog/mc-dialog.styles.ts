@@ -12,7 +12,7 @@ export const McDialogStyles = css`
     box-sizing: border-box;
     padding: var(--dialog-inset, 24px);
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     :host {
       padding: var(--dialog-inset, 8px);
     }
@@ -55,7 +55,7 @@ export const McDialogStyles = css`
     background: color-mix(in srgb, var(--mc-fill-ink) 50%, transparent);
     border: 1px solid var(--mc-fill-paper);
   }
-  @media (max-width: 1279px) {
+  @container mc-screen (max-width: 1279px) {
     .grab {
       display: block;
     }
