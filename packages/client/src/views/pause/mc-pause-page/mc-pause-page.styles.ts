@@ -151,7 +151,7 @@ export const McPausePageStyles = [
     }
 
     /* A short screen (a phone held sideways): tighter, the ink column scrolls, the pane scrolls as a whole. */
-    @media (max-height: 520px) {
+    @container mc-screen (max-height: 520px) {
       :host {
         --margin: 8px;
       }

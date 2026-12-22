@@ -7,6 +7,9 @@
  * All positions are in the same space (the page's viewport pixels): `headingTop` and `tierBottom` of the tier, `portTop` and
  * `portHeight` of the scrollport. Returns the scroll change to apply (positive scrolls down).
  */
+/** The air left above a heading scrolled to the top, px. */
+export const TIER_AIR = 12;
+
 export function tierScrollDelta(input: {
   readonly headingTop: number;
   readonly tierBottom: number;
@@ -14,7 +17,7 @@ export function tierScrollDelta(input: {
   readonly portHeight: number;
   readonly air?: number;
 }): number {
-  const air = input.air ?? 12;
+  const air = input.air ?? TIER_AIR;
   const toHeading = input.headingTop - input.portTop - air;
   const portBottom = input.portTop + input.portHeight;
   // Scrolling by `toHeading` moves the tier's bottom to `tierBottom - toHeading`: it must still end above the scrollport's bottom.

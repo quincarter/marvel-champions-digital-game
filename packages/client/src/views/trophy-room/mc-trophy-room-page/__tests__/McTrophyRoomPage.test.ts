@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-trophy-room-page.js";
+import { fakeScreen } from "../../../../dom/screen-watch.test-support.js";
 import type { McTrophyRoomPage } from "../McTrophyRoomPage.js";
 import type { TrophyRoomPageModel } from "../mc-trophy-room-page.types.js";
 
@@ -42,10 +43,10 @@ const model = (over: Partial<TrophyRoomPageModel> = {}): TrophyRoomPageModel => 
   ...over,
 });
 
-async function mount(m: TrophyRoomPageModel): Promise<McTrophyRoomPage> {
+async function mount(m: TrophyRoomPageModel, parent: HTMLElement = document.body): Promise<McTrophyRoomPage> {
   const el = document.createElement("mc-trophy-room-page");
   el.model = m;
-  document.body.append(el);
+  parent.append(el);
   await el.updateComplete;
   return el;
 }
@@ -56,18 +57,11 @@ const openFilters = (): TrophyRoomPageModel => {
 };
 
 describe("mc-trophy-room-page on a short screen", () => {
-  const short = (matches: boolean): void => {
-    vi.stubGlobal("matchMedia", () => ({
-      matches,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-  };
+  const short = (matches: boolean) => (matches ? fakeScreen(860, 360) : fakeScreen(1280, 720));
   afterEach(() => vi.unstubAllGlobals());
 
   it("with the filters open the body scrolls, the list flows, and the body is the active scroller", async () => {
-    short(true);
-    const el = await mount(openFilters());
+    const el = await mount(openFilters(), short(true).host);
     expect(el.hasAttribute("flowing")).toBe(true);
     expect(el.shadowRoot!.querySelector("mc-trophy-list")!.hasAttribute("flow")).toBe(true);
     expect(el.activeScroller).toBe(el.shadowRoot!.querySelector(".body"));
@@ -75,16 +69,25 @@ describe("mc-trophy-room-page on a short screen", () => {
   });
 
   it("with the filters shut, or on a tall screen, the list scrolls itself and stays the active scroller", async () => {
-    short(true);
-    const shut = await mount(model());
+    const shut = await mount(model(), short(true).host);
     expect(shut.hasAttribute("flowing")).toBe(false);
     expect(shut.activeScroller).toBe(shut.listScroller);
     document.body.replaceChildren();
-    short(false);
-    const tall = await mount(openFilters());
+    const tall = await mount(openFilters(), short(false).host);
     expect(tall.hasAttribute("flowing")).toBe(false);
     expect(tall.shadowRoot!.querySelector("mc-trophy-list")!.hasAttribute("flow")).toBe(false);
     expect(tall.activeScroller).toBe(tall.listScroller);
+  });
+
+  it("reflows when the screen it is drawn in changes size, and lets go of it when removed", async () => {
+    const screen = fakeScreen(1280, 720);
+    const el = await mount(openFilters(), screen.host);
+    expect(el.hasAttribute("flowing")).toBe(false);
+    screen.resize(860, 360);
+    await el.updateComplete;
+    expect(el.hasAttribute("flowing")).toBe(true);
+    el.remove();
+    expect(screen.watchers()).toBe(0);
   });
 });
 

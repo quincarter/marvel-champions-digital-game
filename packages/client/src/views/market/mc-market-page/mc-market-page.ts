@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { ModalController } from "../../../dom/modal-controller.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
@@ -17,7 +18,7 @@ import type { McMarketBar } from "../../../components/market/mc-market-bar/McMar
 import type { McMarketSheet } from "../../../components/market/mc-market-sheet/McMarketSheet.js";
 import type { McMarketStall } from "../../../components/market/mc-market-stall/McMarketStall.js";
 import type { MarketEvent } from "../../../components/market/market.types.js";
-import { tierScrollDelta } from "./tier-scroll.js";
+import { TIER_AIR, tierScrollDelta } from "./tier-scroll.js";
 import { McMarketPageStyles } from "./mc-market-page.styles.js";
 import type { MarketPageModel } from "./mc-market-page.types.js";
 
@@ -103,12 +104,16 @@ export class McMarketPage extends LitElement {
     this.#programmatic = true;
     const port = shelf.getBoundingClientRect();
     const headingTop = heading.getBoundingClientRect().top;
-    shelf.scrollTop += tierScrollDelta({
-      headingTop,
-      tierBottom: stall.tierBottom(price) ?? headingTop,
-      portTop: port.top,
-      portHeight: port.height,
-    });
+    // Everything measured is in screen pixels; the air is a layout size, and so is the scroll.
+    const scale = layoutScale(shelf).y;
+    shelf.scrollTop +=
+      tierScrollDelta({
+        headingTop,
+        tierBottom: stall.tierBottom(price) ?? headingTop,
+        portTop: port.top,
+        portHeight: port.height,
+        air: TIER_AIR * scale,
+      }) / scale;
     this.activePrice = price;
     setTimeout(() => (this.#programmatic = false), 80);
     return heading.dataset.first || null;
@@ -153,7 +158,7 @@ export class McMarketPage extends LitElement {
     const stall = this.#stall;
     const shelf = this.scroller;
     if (!stall || !shelf) return;
-    const line = shelf.getBoundingClientRect().top + 40;
+    const line = shelf.getBoundingClientRect().top + 40 * layoutScale(shelf).y;
     const base = stall.getBoundingClientRect().top;
     let active: number | null = null;
     for (const tier of stall.tierOffsets()) {
