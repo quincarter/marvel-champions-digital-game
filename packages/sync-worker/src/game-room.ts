@@ -165,6 +165,7 @@ import {
   type TableInfo,
   type TeamId,
 } from "./room-protocol.js";
+import { type AllowedMods, modAllowed } from "./room-content-protocol.js";
 import type { RoomAdminView, RoomPersonRemoved } from "./room-admin-view.js";
 
 /** A connection as the logic sees it; the Durable Object adapts a real WebSocket to this. */
@@ -286,6 +287,10 @@ export interface GameRoomLimits {
    * `roomPasswords`. The wrapper may make it a getter, so an open room follows the rule as it stands now.
    */
   readonly roomsNeedPassword?: boolean;
+  /** What the server's owner welcomes everyone who joins a lobby with (#1454). Absent or "": nothing. May be a getter. */
+  readonly welcome?: string;
+  /** The mods the server's owner lets rooms use (#1454). Absent or null: any. May be a getter, as the password rule. */
+  readonly allowedMods?: AllowedMods;
   /**
    * The official server asks an account to list a room (#1598): the room says so with the `list-pass` capability, and a
    * `lobby-set` turning `settings.listed` on must carry a `listPass` this accepts, answering the pass's `player` (the
@@ -3121,6 +3126,7 @@ export class GameRoomLogic {
       ...(this.limits.roomPasswords && this.limits.roomsNeedPassword && this.meta?.code !== undefined
         ? { passwordRequired: true as const }
         : {}),
+      ...(this.limits.allowedMods ? { modsAllowed: [...this.limits.allowedMods] } : {}),
       ...(tables ? { tables, pods: [...(lobby.pods ?? [])] } : {}),
       // Only flags: a team's scenario itself is never part of the lobby.
       ...(competitive
@@ -5740,6 +5746,11 @@ export class GameRoomLogic {
     if (lobby.settings.chat && (this.backlog.length > 0 || this.limits.adminReadsChat)) {
       this.sendSocket(socket, { v: 1, ch: "chat", kind: "backlog", lines: [...this.backlog] });
     }
+    // Whether or not chat is on: the host may turn it on later, and the game shows the line only while it is.
+    const { welcome } = this.limits;
+    if (welcome) {
+      this.sendSocket(socket, { v: 1, ch: "chat", kind: "server-welcome", text: welcome, at: this.clock() });
+    }
     if (this.activity) this.sendSocket(socket, { v: 1, ch: "room", kind: "host-activity", ...this.activity });
     // A joiner (or a guest that reconnected) is told where the host's villain phase screen is.
     if (you.role !== "host") {
@@ -6506,6 +6517,12 @@ export class GameRoomLogic {
           heroes: [...heroes],
         },
       };
+    }
+    // Only what the change adds: a mod the room had before the owner changed the rule stays until the host turns it off.
+    const allowed = this.limits.allowedMods ?? null;
+    if (patch?.mods?.some(({ id }) => !modAllowed(allowed, id) && !settings.mods.some((had) => had.id === id))) {
+      this.refuse(socket, "server-mods");
+      return null;
     }
     const wasEpic = settings.mode === "epic";
     const epic = next.mode === "epic";

@@ -9,12 +9,14 @@ import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { navPageOf, PATHS, type NavPage, type Route } from "../../shared/route.js";
 import { adminStore, goTo, send, startAdmin, text } from "../../store/admin.store.js";
 
+const IN_MORE: readonly NavPage[] = ["content", "admins"];
+
 const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({
   key,
   label: text.nav[key],
   href: PATHS[key],
-  // A phone's foot has no room for a seventh: the admins are under More there.
-  inMore: key === "admins",
+  // A phone's foot has no room for more than six: these are under More there.
+  inMore: IN_MORE.includes(key),
 }));
 
 /**
@@ -85,9 +87,9 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     return view?.page === route.page ? view : null;
   }
 
-  /** The network, the admins and the settings are an owner's: to anyone else there are no such pages. */
+  /** The network, the content, the admins and the settings are an owner's: to anyone else there are no such pages. */
   #mayOpen(page: Route["page"]): boolean {
-    const owners = page === "settings" || page === "network" || page === "admins";
+    const owners = page === "settings" || page === "network" || page === "content" || page === "admins";
     return !owners || (adminStore.user.get()?.owner ?? false);
   }
 
@@ -103,11 +105,9 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     if (route.page === "more") {
       return html`<mc-admin-page .heading=${text.account.title} .subtitle=${text.account.subtitle}>
         <mc-admin-panel><mc-admin-account password .user=${adminStore.user.get()}></mc-admin-account></mc-admin-panel>
-        ${
-          this.#mayOpen("admins")
-            ? html`<mc-admin-panel><a href=${PATHS.admins}>${text.nav.admins}</a></mc-admin-panel>`
-            : nothing
-        }
+        ${IN_MORE.filter((key) => this.#mayOpen(key)).map(
+          (key) => html`<mc-admin-panel><a href=${PATHS[key]}>${text.nav[key]}</a></mc-admin-panel>`,
+        )}
       </mc-admin-page>`;
     }
     const view = this.#viewFor(route);
@@ -134,6 +134,8 @@ export class McAdminApp extends SignalWatcher(LitElement) {
         ></mc-admin-admins-view>`;
       case "network":
         return html`<mc-admin-network-view .view=${view} .state=${adminStore.form.get()}></mc-admin-network-view>`;
+      case "content":
+        return html`<mc-admin-content-view .view=${view} .state=${adminStore.form.get()}></mc-admin-content-view>`;
       case "settings":
         return html`<mc-admin-settings-view
           .view=${view}

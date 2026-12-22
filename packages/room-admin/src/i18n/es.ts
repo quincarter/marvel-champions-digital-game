@@ -16,6 +16,7 @@ export const es: Text = {
     people: "Personas",
     rooms: "Salas",
     network: "Red",
+    content: "Contenido",
     admins: "Administradores",
     settings: "Ajustes",
     more: "Más",
@@ -359,6 +360,8 @@ export const es: Text = {
     tooLong: "Usa 128 caracteres como máximo.",
     same: "Esa es la contraseña que te dieron. Elige otra.",
     nameLong: "Usa 40 caracteres como máximo.",
+    welcomeLong: "Usa 280 caracteres como máximo.",
+    tooManyMods: "Puedes elegir hasta 100 mods. Quita uno antes.",
     limitRange: (min, max) => `Usa un número entero de ${min} a ${max}.`,
     reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
     address:
@@ -382,6 +385,43 @@ export const es: Text = {
     nameTaken: "Ya hay un administrador con ese nombre.",
     wrongCurrent: "Esa no es tu contraseña actual.",
     sameCurrent: "Esa es tu contraseña actual. Elige otra.",
+  },
+  content: {
+    title: "Contenido",
+    subtitle: "Lo que guarda este servidor y lo que ven los jugadores al entrar.",
+    welcome: {
+      heading: "Mensaje de bienvenida",
+      label: "Se muestra cuando alguien entra en una sala",
+      help: "Hasta 280 caracteres. Los jugadores lo ven una vez, en el chat de la sala.",
+      save: "Guardar mensaje",
+      saved: "Mensaje guardado.",
+      removed: "Mensaje quitado.",
+    },
+    mods: {
+      heading: "Mods en las salas",
+      label: "¿Qué mods puede permitir un anfitrión?",
+      options: {
+        any: { label: "Cualquier mod", detail: "Los anfitriones eligen libremente." },
+        chosen: { label: "Solo los mods que yo elija", detail: "Los anfitriones eligen de tu lista." },
+        none: { label: "Ningún mod", detail: "Todas las salas juegan con el contenido propio del juego." },
+      },
+      note: "Esto limita lo que puede elegir un anfitrión. Los mods se siguen descargando de la tienda de mods, no de este servidor. Las salas ya abiertas conservan los mods que tienen.",
+      chosen: "Tu lista",
+      empty: "Todavía no hay nada, así que los anfitriones no pueden permitir ningún mod.",
+      by: (creator) => `De ${creator}`,
+      byId: "No está en la tienda de mods. Añadido por su ID.",
+      remove: "Quitar",
+      removeName: (name) => `Quitar ${name}`,
+      find: "Busca un mod por nombre o ID",
+      clear: "Borrar la búsqueda",
+      add: "Añadir",
+      addName: (name) => `Añadir ${name}`,
+      loading: "Leyendo la tienda de mods...",
+      away: "El servidor no puede leer la tienda de mods ahora mismo. Escribe el ID exacto de un mod para añadirlo.",
+      none: "No hay ningún mod así. Puedes escribir el ID exacto de un mod para añadirlo.",
+      all: "Todos los mods de la tienda están en tu lista.",
+      more: (n) => `${count(n, "mod más", "mods más")}. Busca para encontrar el que quieres.`,
+    },
   },
   admins: {
     title: "Administradores",
@@ -534,6 +574,14 @@ export const es: Text = {
         ? `Cambió las reglas de las salas nuevas: ${said.join(", ")}`
         : "Cambió las reglas de las salas nuevas";
     },
+    "change-welcome": () => "Cambió el mensaje de bienvenida",
+    "remove-welcome": () => "Quitó el mensaje de bienvenida",
+    "change-room-mods": (target) =>
+      target === "none"
+        ? "No permitió ningún mod en las salas"
+        : target === "chosen"
+          ? "Cambió los mods permitidos en las salas"
+          : "Permitió cualquier mod en las salas",
     "set-logo": () => "Cambió el logotipo",
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",

@@ -6,18 +6,20 @@ export type Route =
   | { readonly page: "rooms" }
   | { readonly page: "room"; readonly id: string }
   | { readonly page: "network" }
+  | { readonly page: "content" }
   | { readonly page: "admins" }
   | { readonly page: "settings" }
   | { readonly page: "more" }
   | { readonly page: "missing" };
 
-export type NavPage = "overview" | "people" | "rooms" | "network" | "admins" | "settings" | "more";
+export type NavPage = "overview" | "people" | "rooms" | "network" | "content" | "admins" | "settings" | "more";
 
 export const PATHS: Record<NavPage, string> = {
   overview: "/",
   people: "/people",
   rooms: "/rooms",
   network: "/network",
+  content: "/content",
   admins: "/admins",
   settings: "/settings",
   more: "/more",

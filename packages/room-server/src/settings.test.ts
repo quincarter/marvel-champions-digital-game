@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AdminSettingsChange } from "@mc/room-admin/api";
+import { MAX_CHOSEN_MODS, MAX_WELCOME_LENGTH } from "@mc/sync-worker/room-content-protocol";
 import { ServerSettings } from "./settings.js";
 import { dataFolder } from "./test-access.js";
 
@@ -29,6 +30,9 @@ describe("the server's settings", () => {
       liveList: true,
       proxy: false,
       roomsNeedPassword: false,
+      welcome: "",
+      modRule: "any",
+      chosenMods: [],
       roomLimits: {
         maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
         roomsPerIpPerDay: { value: 20, default: 20, min: 1, max: 10_000 },
@@ -54,6 +58,36 @@ describe("the server's settings", () => {
     }
     expect(set.view().reach, "nothing of a refused change is kept").toBeNull();
     expect(open().view()).toMatchObject({ name: "Basement", password: "friday night" });
+  });
+
+  it("keep a welcome message, tidied, and which mods rooms may use, after a restart", () => {
+    const settings = open();
+    expect([settings.welcome, settings.roomMods]).toEqual(["", null]);
+    expect(settings.change({ welcome: "  Hi!\u202e\n\n\n\nHave fun  " })).toEqual(["welcome"]);
+    expect(open().welcome).toBe("Hi! Have fun");
+    expect(settings.change({ modRule: "chosen", chosenMods: ["pack-a", "pack-b", "pack-a"] })).toEqual([
+      "modRule",
+      "chosenMods",
+    ]);
+    expect(open().roomMods).toEqual(["pack-a", "pack-b"]);
+    // The list waits for the rule to come back.
+    settings.change({ modRule: "none" });
+    expect(open().roomMods).toEqual([]);
+    settings.change({ modRule: "any" });
+    expect(open().roomMods).toBeNull();
+    settings.change({ modRule: "chosen" });
+    expect(open().roomMods).toEqual(["pack-a", "pack-b"]);
+    expect(settings.change({ chosenMods: ["pack-a", "pack-b"], welcome: settings.welcome }), "nothing new").toEqual([]);
+  });
+
+  it("refuse a welcome over 280 characters, counted as a person would, and mods that are not ids or are too many", () => {
+    const settings = open();
+    expect(settings.change({ welcome: "\u{1F600}".repeat(MAX_WELCOME_LENGTH) })).toEqual(["welcome"]);
+    expect(() => settings.change({ welcome: "x".repeat(MAX_WELCOME_LENGTH + 1) })).toThrow("welcome-long");
+    expect(() => settings.change({ modRule: "chosen", chosenMods: ["../up"] })).toThrow("bad-mod");
+    const many = Array.from({ length: MAX_CHOSEN_MODS + 1 }, (_, i) => `pack-${i}`);
+    expect(() => settings.change({ modRule: "chosen", chosenMods: many })).toThrow("too-many-mods");
+    expect(settings.roomMods, "nothing of a refused change is kept").toBeNull();
   });
 
   it("keep who can join, and the id the server made for itself, after a restart", () => {

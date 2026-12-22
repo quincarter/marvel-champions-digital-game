@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { join as pathOf } from "node:path";
 import type {
+  AdminModRule,
   AdminReach,
   AdminRoomLimit,
   AdminRoomLimitSetting,
@@ -18,6 +19,13 @@ import type {
 } from "@mc/room-admin/api";
 import { isWhoCanJoin, SERVER_ID_PATTERN, WHO_CAN_JOIN, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { DEFAULT_MAX_ROOM_PARTICIPANTS, DEFAULT_ROOMS_PER_IP_PER_DAY } from "@mc/sync-worker/room-protocol";
+import {
+  type AllowedMods,
+  cleanWelcome,
+  isModId,
+  MAX_CHOSEN_MODS,
+  MAX_WELCOME_LENGTH,
+} from "@mc/sync-worker/room-content-protocol";
 import { MAX_SERVER_NAME_LENGTH, normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import { choosePassword, type ServerPassword, serverPassword, serverPasswordProblem } from "./access.js";
 import { hostReach } from "./host-reach.js";
@@ -73,6 +81,12 @@ interface Kept {
   readonly liveList?: boolean;
   /** Every new lobby room needs a password its host chooses (#1454); off unless an owner turned it on. */
   readonly roomsNeedPassword?: boolean;
+  /** The welcome message in every lobby's chat (#1454); absent or "" for none. */
+  readonly welcome?: string;
+  /** Which mods rooms may use (#1454); any unless an owner chose. */
+  readonly modRule?: AdminModRule;
+  /** The mods an owner chose. Kept while the rule is another one, so going back finds them. */
+  readonly chosenMods?: readonly string[];
   /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
   readonly proxy?: boolean;
   /** The numbers for rooms an owner saved (#1454), each within its `ROOM_LIMITS` range. */
@@ -84,14 +98,20 @@ interface Kept {
 const inRange = (key: AdminRoomLimit, value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= ROOM_LIMITS[key].min && (value as number) <= ROOM_LIMITS[key].max;
 
+export const isModRule = (value: unknown): value is AdminModRule =>
+  value === "any" || value === "chosen" || value === "none";
+
+/** The mods in a list an owner chose: legal ids, each once, in the order they were added. */
+const modsIn = (value: unknown): string[] =>
+  Array.isArray(value) ? [...new Set(value.filter(isModId))].slice(0, MAX_CHOSEN_MODS) : [];
+
 export const isReach = (value: unknown): value is AdminReach => value === "internet" || value === "home";
 
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
   const limits = (value ?? {}) as { readonly [K in AdminRoomLimit]?: unknown };
-  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy } = (value ?? {}) as {
-    readonly [K in keyof Kept]: unknown;
-  };
+  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, welcome, modRule, chosenMods, proxy } =
+    (value ?? {}) as { readonly [K in keyof Kept]: unknown };
   return {
     ...(typeof name === "string" ? { name } : {}),
     ...(isReach(reach) ? { reach } : {}),
@@ -101,6 +121,11 @@ function keptFrom(value: unknown): Kept {
     ...(setUp === true ? { setUp } : {}),
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
+    ...(typeof welcome === "string"
+      ? { welcome: [...cleanWelcome(welcome)].slice(0, MAX_WELCOME_LENGTH).join("") }
+      : {}),
+    ...(isModRule(modRule) ? { modRule } : {}),
+    ...(chosenMods === undefined ? {} : { chosenMods: modsIn(chosenMods) }),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
     ...Object.fromEntries(LIMIT_KEYS.flatMap((key) => (inRange(key, limits[key]) ? [[key, limits[key]]] : []))),
   };
@@ -226,6 +251,17 @@ export class ServerSettings {
     return this.#kept.roomsNeedPassword ?? false;
   }
 
+  /** Shown to everyone who joins a lobby; "" for nothing. */
+  get welcome(): string {
+    return this.#kept.welcome ?? "";
+  }
+
+  /** The mods rooms may use, as the rooms read it: null for any. */
+  get roomMods(): AllowedMods {
+    const { modRule = "any", chosenMods = [] } = this.#kept;
+    return modRule === "any" ? null : modRule === "none" ? [] : chosenMods;
+  }
+
   /** What a number for rooms is: its variable's, else the owner's, else the default. */
   limit(key: AdminRoomLimit): number {
     return this.#setLimits[key] ?? this.#kept[key] ?? ROOM_LIMITS[key].default;
@@ -270,6 +306,9 @@ export class ServerSettings {
       liveList: this.liveList,
       proxy: this.proxy,
       roomsNeedPassword: this.roomsNeedPassword,
+      welcome: this.welcome,
+      modRule: this.#kept.modRule ?? "any",
+      chosenMods: this.#kept.chosenMods ?? [],
       roomLimits: Object.fromEntries(
         LIMIT_KEYS.map((key): [AdminRoomLimit, AdminRoomLimitSetting] => {
           const { default: standard, min, max } = ROOM_LIMITS[key];
@@ -283,7 +322,7 @@ export class ServerSettings {
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, join, setUp, liveList, roomsNeedPassword, proxy } = change;
+    const { password, join, setUp, liveList, roomsNeedPassword, modRule, chosenMods, proxy } = change;
     const before = this.view();
     const lockedOut = (["name", "password", "join"] as const).some(
       (key) => change[key] !== undefined && before.locked[key],
@@ -314,6 +353,10 @@ export class ServerSettings {
         throw new SettingRefused(ROOM_LIMITS[key].problem);
       }
     }
+    const welcome = change.welcome === undefined ? undefined : cleanWelcome(change.welcome);
+    if (welcome && [...welcome].length > MAX_WELCOME_LENGTH) throw new SettingRefused("welcome-long");
+    if (chosenMods && !chosenMods.every(isModId)) throw new SettingRefused("bad-mod");
+    if (chosenMods && new Set(chosenMods).size > MAX_CHOSEN_MODS) throw new SettingRefused("too-many-mods");
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
     // What is kept already may stay: the panel sends it along with any other change.
@@ -331,6 +374,9 @@ export class ServerSettings {
         // Kept even while `TRUST_PROXY` locks it: it counts again once that is taken out.
         ...(liveList !== undefined ? { liveList } : {}),
         ...(roomsNeedPassword !== undefined ? { roomsNeedPassword } : {}),
+        ...(welcome !== undefined ? { welcome } : {}),
+        ...(modRule !== undefined ? { modRule } : {}),
+        ...(chosenMods !== undefined ? { chosenMods } : {}),
         // What a variable sets is not kept over what was kept: that counts again once the variable is taken out.
         ...Object.fromEntries(
           LIMIT_KEYS.flatMap((key) => (change[key] === undefined || before.locked[key] ? [] : [[key, change[key]]])),
@@ -342,9 +388,21 @@ export class ServerSettings {
 
     const after = this.view();
     const changed = (
-      ["name", "reach", "address", "password", "join", "liveList", "roomsNeedPassword", "proxy"] as const
+      [
+        "name",
+        "reach",
+        "address",
+        "password",
+        "join",
+        "liveList",
+        "roomsNeedPassword",
+        "welcome",
+        "modRule",
+        "proxy",
+      ] as const
     ).filter((key) => after[key] !== before[key]);
+    const mods = after.chosenMods.join() === before.chosenMods.join() ? [] : (["chosenMods"] as const);
     const limits = LIMIT_KEYS.filter((key) => after.roomLimits[key].value !== before.roomLimits[key].value);
-    return [...changed, ...limits];
+    return [...changed, ...mods, ...limits];
   }
 }

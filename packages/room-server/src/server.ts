@@ -40,6 +40,7 @@ import {
   tokenInSubprotocols,
 } from "@mc/sync-worker/room-access-protocol";
 import { roomPictureAt, type RoomBranding } from "@mc/sync-worker/room-branding";
+import type { AllowedMods } from "@mc/sync-worker/room-content-protocol";
 import { MAX_SERVER_PASS_LENGTH, meetsWhoCanJoin, type WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { AdminBlock, AdminRoom } from "@mc/room-admin/api";
 import type { RoomPersonRemoved } from "@mc/sync-worker/room-admin-view";
@@ -223,6 +224,10 @@ export interface RoomServerOptions {
   readonly liveList?: boolean;
   /** True: a lobby room opens only with a password its host chooses (a self-hosted server's rule, #1454). Off by default. */
   readonly roomsNeedPassword?: boolean;
+  /** Shown once to everyone who joins a lobby, in its chat (#1454). Nothing by default. */
+  readonly welcome?: string;
+  /** The mods rooms may use, by id (#1454); null or left out: any. */
+  readonly allowedMods?: AllowedMods;
   readonly maxRoomParticipants?: number;
   readonly maxRoomMessageBytes?: number;
   readonly maxRoomLogBytes?: number;
@@ -311,6 +316,10 @@ export interface RoomServer {
     readonly liveList?: boolean;
     /** The rule for new rooms: they need a password. Rooms already open keep theirs; left out: as it is. */
     readonly roomsNeedPassword?: boolean;
+    /** The welcome message, "" for none; whoever joins from now on gets it. Left out: as it is. */
+    readonly welcome?: string;
+    /** The mods hosts may turn on from now on, null for any; a room keeps the ones it has. Left out: as it is. */
+    readonly allowedMods?: AllowedMods;
     /**
      * The numbers for rooms; left out: as they are. The rates apply to the next call; the number of people applies to
      * rooms made after this (an open room keeps what it started with), which includes every room after a restart.
@@ -372,6 +381,9 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     LIVE_LIST: options.access !== null && options.liveList === false ? "false" : "true",
     // The rule for new rooms; it is the owner's, so a LAN game never has it.
     ROOMS_NEED_PASSWORD: options.access !== null && options.roomsNeedPassword === true ? "true" : "false",
+    // Both are the owner's too, set in the panel.
+    ...(options.access !== null && options.welcome ? { WELCOME_MESSAGE: options.welcome } : {}),
+    ...(options.access !== null && options.allowedMods ? { ROOM_MODS: options.allowedMods.join(",") } : {}),
     ROOMS_ENABLED: options.roomsEnabled === false ? "false" : "true",
     ALLOWED_ORIGINS: allowedOrigins,
     ...(options.maxRoomParticipants ? { MAX_ROOM_PARTICIPANTS: String(options.maxRoomParticipants) } : {}),
@@ -996,6 +1008,9 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       // without one stays open: only a room opened afterwards is asked for one.
       env.ROOMS_NEED_PASSWORD = change.roomsNeedPassword ? "true" : "false";
     }
+    if (change.welcome !== undefined) env.WELCOME_MESSAGE = change.welcome;
+    if (change.allowedMods === null) delete env.ROOM_MODS;
+    else if (change.allowedMods) env.ROOM_MODS = change.allowedMods.join(",");
     if (change.roomsPerIpPerDay) roomRates.roomsPerDay = change.roomsPerIpPerDay;
     if (change.roomLookupsPerIpPerHour) roomRates.lookupsPerHour = change.roomLookupsPerIpPerHour;
     // A room object reads this when it is made, so an open one keeps its own and the next one made gets the new number.

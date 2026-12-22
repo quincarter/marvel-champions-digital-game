@@ -43,6 +43,7 @@ const view = (over: Partial<CampaignRoomView> = {}): CampaignRoomView => ({
   boundRunId: null,
   campaign: null,
   mods: [],
+  modsAllowed: null,
   ...over,
 });
 
@@ -119,6 +120,20 @@ describe("hostCampaignRunWith", () => {
     });
     expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "mods" });
     expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a mod the server does not let rooms use is refused before the lobby changes, unless the room has it (#1454)", async () => {
+    const mod = { id: "hr", version: "1.0.0" };
+    const run = { load: async () => record({ houseRulePacks: [mod] }), installed: () => [mod] };
+    const refused = deps(run, () => view({ modsAllowed: ["other"] }));
+    expect(await hostCampaignRunWith(refused.made, "run-1")).toEqual({ ok: false, reason: "server-mods" });
+    expect(refused.setLobby).not.toHaveBeenCalled();
+    for (const room of [view({ modsAllowed: ["hr"] }), view({ modsAllowed: [], mods: [mod] })]) {
+      const { made, setLobby } = deps(run, () => room);
+      // The made-up room never shows the change, so what counts is that it was asked for.
+      await hostCampaignRunWith(made, "run-1");
+      expect(setLobby).toHaveBeenCalled();
+    }
   });
 
   test("a bound run whose summary differs only in the result to record does not wait for the room (issue #1568)", async () => {

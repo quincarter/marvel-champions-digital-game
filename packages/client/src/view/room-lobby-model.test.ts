@@ -353,6 +353,12 @@ describe("startBlock", () => {
     expect(startBlock(host, { ...ready, packsUsed: [{ id: "p", version: "1" }] })?.key).toBe(
       "room.start.modNotAllowed",
     );
+    // Where the server's owner ruled the pack out, turning it on is not the way out (#1454).
+    const p = [{ id: "p", version: "1" }];
+    expect(startBlock({ ...host, modsAllowed: ["q"] }, { ...ready, packsUsed: p })?.key).toBe("room.start.modServer");
+    expect(startBlock({ ...host, modsAllowed: ["p"] }, { ...ready, packsUsed: p })?.key).toBe(
+      "room.start.modNotAllowed",
+    );
     expect(startBlock(room({ seats: [held] }), ready)?.key).toBe("room.start.hostOnly");
   });
 });

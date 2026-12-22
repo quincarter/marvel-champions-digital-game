@@ -17,6 +17,7 @@
     "./server-pass-protocol": "./src/server-pass-protocol.ts",
     "./room-server-address": "./src/room-server-address.ts",
     "./room-branding": "./src/room-branding.ts",
+    "./room-content-protocol": "./src/room-content-protocol.ts",
     "./room-admin-view": "./src/room-admin-view.ts",
     "./lan-protocol": "./src/lan-protocol.ts",
     "./room-directory-protocol": "./src/room-directory-protocol.ts",

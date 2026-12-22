@@ -3,6 +3,7 @@
  * lobby, starting the composed issue, and sending the run to the room after a write. `platform/campaign-room.ts` wires
  * these to the real room, storage and engine; the tests wire them to fakes. No DOM, no imports of `platform/`.
  */
+import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
 import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
 import { isCloudRunCopy, type CampaignRecord } from "../engine/campaign-storage.js";
@@ -31,13 +32,15 @@ export interface CampaignRoomView extends CampaignStartRoom {
   /** The campaign summary and the allowed mods the room's settings show now. */
   readonly campaign: LobbyCampaignSummary | null;
   readonly mods: readonly { readonly id: string; readonly version: string }[];
+  /** The only mods the server lets rooms use; null for any. */
+  readonly modsAllowed: AllowedMods;
 }
 
 export type HostCampaignResult =
   | { readonly ok: true }
   /** A newer pick took over while this one loaded: nothing was changed and nothing should be shown. */
   | { readonly ok: false; readonly reason: "superseded" }
-  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "lobby" | "cloud-run" };
+  | { readonly ok: false; readonly reason: "not-host" | "no-run" | "mods" | "server-mods" | "lobby" | "cloud-run" };
 
 /** What a lobby change for a run carries (`LobbySettingsPatch` and the seat list), each part only when it differs. */
 export interface CampaignLobbyChange {
@@ -147,6 +150,11 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   if (isCloudRunCopy(record)) return { ok: false, reason: "cloud-run" };
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
+  // The server's owner does not let rooms use one of them (#1454): the room would turn the run down.
+  const had = (id: string): boolean => room.mods.some((mod) => mod.id === id);
+  if (campaignRoomMods(record).some(({ id }) => !modAllowed(room.modsAllowed, id) && !had(id))) {
+    return { ok: false, reason: "server-mods" };
+  }
   const change = campaignLobbyChange(record, room, deps);
   // The lobby already shows this run as it is.
   if (!change) return { ok: true };

@@ -16,6 +16,9 @@ const SETTINGS: AdminSettings = {
   inContainer: true,
   liveList: true,
   roomsNeedPassword: false,
+  welcome: "",
+  modRule: "any",
+  chosenMods: [],
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
     roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },

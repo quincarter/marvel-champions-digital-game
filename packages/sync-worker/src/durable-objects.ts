@@ -552,6 +552,13 @@ export class GameRoom {
         get roomsNeedPassword() {
           return env?.ROOMS_NEED_PASSWORD === "true";
         },
+        // Read at each use: a self-hosted server's owner can change both while rooms are open (#1454).
+        get welcome() {
+          return env?.WELCOME_MESSAGE ?? "";
+        },
+        get allowedMods() {
+          return env?.ROOM_MODS === undefined ? null : env.ROOM_MODS.split(",").filter((id) => id !== "");
+        },
         // Read at each use: a self-hosted server's owner can turn the list on or off while rooms are open (#1454).
         get liveList() {
           return env?.LIVE_LIST !== "false";

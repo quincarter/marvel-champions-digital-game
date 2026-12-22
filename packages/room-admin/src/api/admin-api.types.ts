@@ -67,6 +67,12 @@ export interface AdminSettings {
   readonly proxy: boolean;
   /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
   readonly roomsNeedPassword: boolean;
+  /** Said once in the lobby chat to everyone who joins a room (#1454); "" for nothing. */
+  readonly welcome: string;
+  /** Which mods a host may turn on (#1454). A room keeps the ones it already has. */
+  readonly modRule: AdminModRule;
+  /** The ids of the mods an owner chose, for `chosen`; kept while another rule applies. */
+  readonly chosenMods: readonly string[];
   /** The numbers in the rules for new rooms (#1454). A locked one (see `locked`) is the environment's and can't be saved. */
   readonly roomLimits: Readonly<Record<AdminRoomLimit, AdminRoomLimitSetting>>;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
@@ -77,6 +83,16 @@ export interface AdminSettings {
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
   readonly inContainer: boolean;
+}
+
+/** Which mods rooms may use: any, only the ones an owner chose, or none. */
+export type AdminModRule = "any" | "chosen" | "none";
+
+/** A mod in the mod store, as the panel lists it. */
+export interface AdminStoreMod {
+  readonly id: string;
+  readonly name: string;
+  readonly creator: string;
 }
 
 /** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */
@@ -99,6 +115,10 @@ export interface AdminSettingsChange {
   readonly liveList?: boolean;
   readonly proxy?: boolean;
   readonly roomsNeedPassword?: boolean;
+  readonly welcome?: string;
+  readonly modRule?: AdminModRule;
+  /** The whole list, in place of the one there was. */
+  readonly chosenMods?: readonly string[];
   /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
   readonly maxRoomParticipants?: number;
   readonly roomsPerIpPerDay?: number;
@@ -127,7 +147,10 @@ export type AdminSettingsProblem =
   | "password-long"
   | "participants-range"
   | "rooms-per-day-range"
-  | "lookups-per-hour-range";
+  | "lookups-per-hour-range"
+  | "welcome-long"
+  | "bad-mod"
+  | "too-many-mods";
 
 /**
  * One thing the address test looked at. `ok`: it works. `check`: it works, but something should change. `failed`: players
@@ -191,7 +214,10 @@ export type AdminAction =
   | "rename-room"
   | "set-room-password"
   | "remove-room-password"
-  | "change-room-rules";
+  | "change-room-rules"
+  | "change-welcome"
+  | "remove-welcome"
+  | "change-room-mods";
 
 export interface AdminLogEntry {
   readonly id: number;

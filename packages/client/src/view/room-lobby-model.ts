@@ -3,6 +3,7 @@
  * `RoomState`. Nothing here decides a rule: whether a seat may be taken, or the game started, is the room's call; this
  * only words what the room reports and turns the buttons off, with the reason, where the room would refuse anyway.
  */
+import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
 import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
 import { accountsOffered } from "../sync/account/accounts-offered.js";
@@ -120,6 +121,7 @@ const REFUSAL_KEYS: Readonly<Record<RefusalReason, MessageKey>> = {
   "name-required": "room.refusal.nameRequired",
   "room-password": "room.refusal.roomPassword",
   "password-required": "room.refusal.passwordRequired",
+  "server-mods": "room.refusal.serverMods",
   full: "room.refusal.full",
   "not-allowed": "room.refusal.notAllowed",
   "no-such-seat": "room.refusal.noSuchSeat",
@@ -601,7 +603,11 @@ export function startBlock(state: RoomState, ctx: StartContext): Words | null {
   // Allowed means this pack at this version: guests install the version the host allowed, not another.
   const allowed = state.settings?.mods ?? [];
   const outside = ctx.packsUsed.find((p) => !allowed.some((m) => m.id === p.id && m.version === p.version));
-  if (outside) return { key: "room.start.modNotAllowed", params: { name: outside.id } };
+  if (outside) {
+    // Turning it on in the lobby's settings would not help where the server's owner has ruled it out.
+    const server = !modAllowed(state.modsAllowed, outside.id);
+    return { key: server ? "room.start.modServer" : "room.start.modNotAllowed", params: { name: outside.id } };
+  }
   return null;
 }
 
@@ -703,18 +709,22 @@ export interface ModRow {
   readonly version: string;
   readonly name: string;
   readonly allowed: boolean;
+  /** The server's owner does not let rooms use it (#1454), and the room does not have it from before. */
+  readonly locked: boolean;
 }
 
 /** The host's installed packs with whether the room allows each. */
 export function hostModRows(
   settings: LobbySettings | null,
   installed: readonly (LobbyMod & { readonly name: string })[],
+  server: AllowedMods = null,
 ): readonly ModRow[] {
   return installed.map((pack) => ({
     id: pack.id,
     version: pack.version,
     name: pack.name,
     allowed: settings?.mods.some((m) => m.id === pack.id && m.version === pack.version) === true,
+    locked: !modAllowed(server, pack.id) && settings?.mods.some((m) => m.id === pack.id) !== true,
   }));
 }
 

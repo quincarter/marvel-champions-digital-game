@@ -30,7 +30,7 @@ export interface RefusedDeck {
 }
 
 /** Why Continue online landed on the lobby with no run bound (`hostCampaignRun`'s refusals, or its load failing). */
-export type BindFailure = "not-host" | "no-run" | "mods" | "lobby" | "cloud-run" | "error";
+export type BindFailure = "not-host" | "no-run" | "mods" | "server-mods" | "lobby" | "cloud-run" | "error";
 
 export class LobbyState {
   room: RoomState = roomState();

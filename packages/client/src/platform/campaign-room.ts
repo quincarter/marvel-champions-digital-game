@@ -110,6 +110,7 @@ const viewOf = (state: RoomState): CampaignRoomView => ({
   rev: state.rev,
   campaign: state.settings?.campaign ?? null,
   mods: state.settings?.mods ?? [],
+  modsAllowed: state.modsAllowed,
   // A room that ended or never came up binds nothing: the Aftermath goes on to the opener, the Briefing starts offline.
   boundRunId: boundCampaignRunOf(state),
 });
