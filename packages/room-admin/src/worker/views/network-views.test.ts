@@ -15,6 +15,9 @@ const settings: AdminSettings = {
   homeAddresses: [],
   inContainer: true,
   liveList: true,
+  findable: false,
+  canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
   welcome: "",
   modRule: "any",
@@ -197,6 +200,28 @@ describe("the address test", () => {
 });
 
 describe("the switches", () => {
+  it("let a server be found at home only where it can be, and say why not", () => {
+    const home = { reach: "home", inContainer: false, canBeFound: true, findable: true } as const;
+    expect(view(home).findable).toMatchObject({
+      on: true,
+      locked: "",
+      detail: expect.stringContaining("under LAN games"),
+    });
+    expect(view({ ...home, findable: false }).findable).toMatchObject({ on: false, locked: "" });
+    expect(view(home).findable.note).toBe("");
+    expect(view({ ...home, findPortTaken: true }).findable.note).toContain("47624");
+    const refused = (over: Partial<AdminSettings>) => view({ ...home, ...over }).findable;
+    expect(refused({ inContainer: true, canBeFound: false })).toMatchObject({
+      on: false,
+      locked: expect.stringContaining("without Docker"),
+    });
+    expect(refused({ canBeFound: false })).toMatchObject({ on: false, locked: expect.stringContaining("HOST") });
+    expect(refused({ reach: "internet", findable: false })).toMatchObject({
+      on: false,
+      locked: expect.stringContaining("home network"),
+    });
+  });
+
   it("say what each state means, and lock the proxy with the variable that holds it", () => {
     expect(view().liveList).toMatchObject({ on: true, detail: expect.stringContaining("Hosts can list"), locked: "" });
     expect(view({ liveList: false }).liveList).toMatchObject({

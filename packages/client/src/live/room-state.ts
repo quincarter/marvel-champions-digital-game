@@ -579,6 +579,8 @@ export interface RoomState {
   /** The server asks for a password in every room (#1454), as the host's create or the lobby (`passwordRequired`) found out: the lobby does not offer to remove it. */
   readonly roomPasswordRequired?: true;
   readonly problem: RoomProblem | null;
+  /** The connection dropped and the room has not said the lobby again yet: `seats` and `settings` are from before the drop. */
+  readonly lobbyStale?: true;
   readonly roomId: string | null;
   /** The 6-character code to share, once the room is known (a guest who joined by a bare id has none until `lobby`). */
   readonly code: string | null;

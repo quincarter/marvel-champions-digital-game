@@ -28,6 +28,8 @@ export type ModStoreEventDetail =
   | { readonly type: "bulk"; readonly action: BulkActionId }
   /** A tile tapped in Select mode: it joins or leaves the picks (a pack that cannot be installed says nothing). */
   | { readonly type: "toggle-select"; readonly id: string }
+  /** "Install them" on the offer of the mods the player's other devices have (issue #1159). */
+  | { readonly type: "synced-mods" }
   /** Try again, after the store could not be reached. */
   | { readonly type: "retry" }
   /** A pack tile or a linked pack's tile: its page opens. `from` is a link tile's focus key (`link:<group>:<id>`), for Back. */

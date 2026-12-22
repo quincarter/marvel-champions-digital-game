@@ -17,6 +17,9 @@ const SETTINGS: AdminSettings = {
   homeAddresses: [],
   inContainer: true,
   liveList: true,
+  findable: false,
+  canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
   welcome: "",
   modRule: "any",
@@ -106,11 +109,15 @@ describe("mc-admin-network-view", () => {
 
   it("saves a switch on its own, with only that setting", async () => {
     const { element } = await page();
-    const [live, proxy] = [...element.renderRoot.querySelectorAll("mc-admin-switch")];
+    const [live, findable, proxy] = [...element.renderRoot.querySelectorAll("mc-admin-switch")];
     live!.dispatchEvent(
       new CustomEvent("mc-admin-toggle", { detail: { key: "liveList", value: false }, bubbles: true, composed: true }),
     );
     expect(sent.at(-1)).toEqual({ type: "save-settings", change: { liveList: false } });
+    findable!.dispatchEvent(
+      new CustomEvent("mc-admin-toggle", { detail: { key: "findable", value: true }, bubbles: true, composed: true }),
+    );
+    expect(sent.at(-1)).toEqual({ type: "save-settings", change: { findable: true } });
     proxy!.dispatchEvent(
       new CustomEvent("mc-admin-toggle", { detail: { key: "proxy", value: true }, bubbles: true, composed: true }),
     );
@@ -119,7 +126,7 @@ describe("mc-admin-network-view", () => {
 
   it("shows a proxy that the server's environment holds as locked, with the plain warning", async () => {
     const { element } = await page({ proxy: true, locked: { proxy: "TRUST_PROXY" } });
-    const proxy = element.renderRoot.querySelectorAll("mc-admin-switch")[1]!;
+    const proxy = element.renderRoot.querySelectorAll("mc-admin-switch")[2]!;
     expect(proxy.view).toMatchObject({ on: true, locked: expect.stringContaining("TRUST_PROXY") });
     expect(proxy.view.detail).toContain("only way in");
   });

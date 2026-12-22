@@ -76,6 +76,7 @@ function setup(data: Record<string, string> = {}, padded = false, realCtl?: ModS
     selectNone: vi.fn(),
     showFailedInstalls: vi.fn(),
     refuseLink: vi.fn(),
+    rereadInstalled: vi.fn(async () => undefined),
     pressLink: vi.fn(() => 1),
   };
   const st = {
@@ -495,5 +496,18 @@ describe("ModStoreFlow", () => {
     s.inspectUp(false);
     s.flow.inspectHeld("unknown-card", undefined);
     expect(s.launch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the other devices' mods offer", () => {
+  it("opens Save data on the synced mods, then reads what is installed once the page is live again", () => {
+    const { flow, ctl, launch } = setup();
+    flow.pageLive();
+    expect(ctl.rereadInstalled).not.toHaveBeenCalled();
+    flow.heard({ type: "synced-mods" });
+    expect(launch).toHaveBeenCalledWith(SCENES.saveData, { syncedMods: true });
+    flow.pageLive();
+    flow.pageLive();
+    expect(ctl.rereadInstalled).toHaveBeenCalledTimes(1);
   });
 });

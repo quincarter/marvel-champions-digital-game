@@ -43,6 +43,7 @@ import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { deliverSaveFile, pickSaveFile } from "../save-data/file-transfer.js";
 import { exportSaveData } from "../save-data/save-data.js";
+import { listedMods } from "../save-data/synced-mods.js";
 import { clearPendingMods, pendingMods, takeRestoreFailure } from "../save-data/pending-mods.js";
 import { canReloadPage, requestRestore, RestoreRefused } from "../save-data/restore-request.js";
 import { openGamePages } from "../save-data/open-tabs.js";
@@ -96,6 +97,8 @@ export interface SaveDataSceneData {
   readonly row?: string;
   /** Opened by Title only to offer the mods an import left: with none missing after all, it closes again. */
   readonly offerMods?: boolean;
+  /** Opened to install the mods the player's other synced devices have and this one lacks; with none, it closes again. */
+  readonly syncedMods?: boolean;
 }
 
 export class SaveDataOverlay extends Phaser.Scene {
@@ -115,6 +118,8 @@ export class SaveDataOverlay extends Phaser.Scene {
   #primary: (() => void) | null = null;
   /** The missing-mods step is being made: nothing is written, so Back leaves. */
   #offering = false;
+  /** The mods step lists what other synced devices have, so an import's own list is left alone. */
+  #syncedMods = false;
   /** One more each time the overlay opens: a step made for an earlier opening is not shown on this one. */
   #visit = 0;
   /** The caret is in the code field: the route stands aside. */
@@ -134,7 +139,8 @@ export class SaveDataOverlay extends Phaser.Scene {
     this.sys.settings.data = {};
     this.#motion = new OverlayMotion();
     // What an import left for the app after it, shown once; a link's own step goes first and leaves it for the next visit.
-    const mods = data.receive || data.syncLink ? null : pendingMods();
+    this.#syncedMods = data.syncedMods === true;
+    const mods = data.receive || data.syncLink ? null : this.#syncedMods ? listedMods() : pendingMods();
     this.#step = data.receive
       ? { kind: "receive", phase: "typing", input: codeTextOf(data.receive) }
       : { kind: mods === null ? "menu" : "busy" };
@@ -208,7 +214,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     // Asked now, so that what answers is fetched and ready by the time an import needs it: without it there is none.
     void openGamePages();
     if (data.syncLink) this.#openSync(data.syncLink);
-    if (mods !== null) void this.#offerMods(mods, data.offerMods === true);
+    if (mods !== null) void this.#offerMods(mods, data.offerMods === true || this.#syncedMods);
   }
 
   #heard(detail: SaveDataEventDetail): void {
@@ -285,7 +291,7 @@ export class SaveDataOverlay extends Phaser.Scene {
   }
 
   #close(): void {
-    if (this.#step.kind === "mods") clearPendingMods();
+    if (this.#step.kind === "mods") this.#dropPending();
     this.#motion.exit(this, () => this.scene.stop());
   }
 
@@ -453,10 +459,14 @@ export class SaveDataOverlay extends Phaser.Scene {
     const step = await missingModsStepOf(left).catch(() => null);
     if (visit !== this.#visit || !this.sys.isActive() || this.#motion.leaving) return;
     this.#offering = false;
-    if (!step) clearPendingMods();
+    if (!step) this.#dropPending();
     if (!step && only && this.#status === NO_STATUS) return this.#close();
     // A failed import's reason, where an earlier one's list was still to be shown.
-    this.#set(step ?? { kind: "menu" }, this.#status);
+    this.#set(step ? { ...step, synced: this.#syncedMods } : { kind: "menu" }, this.#status);
+  }
+
+  #dropPending(): void {
+    if (!this.#syncedMods) clearPendingMods();
   }
 
   /**
@@ -471,7 +481,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       const now = this.#step;
       if (this.sys.isActive() && now.kind === "mods") this.#set({ ...now, progress: { done, total } }, NO_STATUS);
     }).catch(() => step);
-    if (allModsBack(next)) clearPendingMods();
+    if (allModsBack(next)) this.#dropPending();
     if (this.sys.isActive()) this.#set(next, NO_STATUS);
   }
 

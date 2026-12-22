@@ -58,9 +58,12 @@ saves alone: see [Uninstalling](downloads.md#uninstalling).
   server and keeps your devices in step. The records are gzipped and sealed with AES-256-GCM under a key derived
   from your recovery code, and their names are HMACs, so the server cannot read them
   ([`sync-records.ts`](../../packages/client/src/sync/sync-records.ts)). Sync carries games, decks, campaigns and the
-  `mc-*` keys, except the ones that describe a device rather than the player: `mc-settings`, `mc-break-time-start`,
-  `mc-update-dismissed` and `mc-seats-recommended-collapsed`
-  ([`sync-local.ts`](../../packages/client/src/sync/sync-local.ts)). Installed packs are not synced: install them again
+  `mc-*` keys, except the ones that describe a device rather than the player
+  ([`device-keys.ts`](../../packages/client/src/save-data/device-keys.ts); every key's verdict is in
+  [`stored-keys.test.ts`](../../packages/client/src/save-data/stored-keys.test.ts)). Settings sync one by one: what you
+  prefer follows you, and what suits one device (sound, screen, controller, room server) stays on it
+  ([`synced-settings.ts`](../../packages/client/src/save-data/synced-settings.ts)). When devices that already synced get
+  this, the first one to sync sets each setting that they have set differently. Installed packs are not synced: install them again
   from the Mod Store.
 
 Without an export or sync, the only copy is the one on the device.

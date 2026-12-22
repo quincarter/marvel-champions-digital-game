@@ -998,6 +998,10 @@ export const en = {
   "modStore.credits.intro": "The people who make the store's packs. Pick a name to see what they made.",
   "modStore.back.store": "◂ STORE",
   "modStore.back.title": "◂ TITLE",
+  "modStore.synced.offer_one": "Your other synced devices have {count} mod this one doesn't.",
+  "modStore.synced.offer_other": "Your other synced devices have {count} mods this one doesn't.",
+  "modStore.synced.install_one": "Install it",
+  "modStore.synced.install_other": "Install them",
   "modStore.installedCount": "{count} installed",
   "modStore.offline": "OFFLINE  ·  You are offline. Showing the last copy of the store.",
   "modStore.loading": "Loading the store...",
@@ -1183,6 +1187,8 @@ export const en = {
   "online.lanEmpty": "No LAN games found.",
   "online.lanEmptyBody":
     "Rooms hosted on your network appear here. The host uses the desktop app and may have to let it through their firewall.",
+  "online.homeServer": "Room server on your network · Needs its password",
+  "online.homeServerUse": "Use",
   "online.lanLook": "Look for LAN games",
   "online.lanLookBody": "Your phone will ask whether the game may use your local network.",
   "online.lanSupport": "LAN games: what works where",
@@ -1248,6 +1254,8 @@ export const en = {
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
     "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this room only.",
+  "online.roomServerUseBody":
+    "This room server is on your network. Your rooms then use it until you change it on Play online. Everyone in a room must use the same server.",
   "online.roomServerWatchLink":
     "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this game only.",
   "online.roomServerJoinAsk":
@@ -4143,6 +4151,9 @@ export const en = {
   "saveData.mods.title": "Mods missing on this device",
   "saveData.mods.body":
     "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.syncedBody":
+    "Your other synced devices have mods this device doesn't. Install them from the Mod Store, or carry on without them.",
+  "saveData.mods.install": "Install missing mods",
   "saveData.mods.offline":
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",

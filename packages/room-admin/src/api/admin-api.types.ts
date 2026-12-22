@@ -66,6 +66,8 @@ export interface AdminSettings {
   readonly liveList: boolean;
   /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
   readonly proxy: boolean;
+  /** Games on the same network find the server by themselves; never while `reach` is not "home". */
+  readonly findable: boolean;
   /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
   readonly roomsNeedPassword: boolean;
   /** Said once in the lobby chat to everyone who joins a room (#1454); "" for nothing. */
@@ -89,6 +91,10 @@ export interface AdminSettings {
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
   readonly inContainer: boolean;
+  /** The server hears the games on its network: not in a container, nor when it is bound to one address. */
+  readonly canBeFound: boolean;
+  /** `findable` is on, but another program has the port the games ask on; the server keeps trying for it. */
+  readonly findPortTaken: boolean;
 }
 
 /** Which mods rooms may use: any, only the ones an owner chose, or none. */
@@ -127,6 +133,7 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly findable?: boolean;
   readonly checkUpdates?: boolean;
   readonly roomsNeedPassword?: boolean;
   readonly welcome?: string;
@@ -214,6 +221,7 @@ export type AdminAction =
   | "change-join-password"
   | "change-who-can-join"
   | "change-live-list"
+  | "change-findable"
   | "change-proxy"
   | "change-update-check"
   | "set-logo"
@@ -258,8 +266,8 @@ export interface AdminOverview {
   readonly people: number;
   /** Every open connection: people in rooms, plus those with the Live now list open. */
   readonly sockets: number;
-  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image. */
-  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean };
+  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image; `fromDownload`: with a new download. */
+  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean; readonly fromDownload?: boolean };
 }
 
 /** Someone in a room, with the address they came from. */

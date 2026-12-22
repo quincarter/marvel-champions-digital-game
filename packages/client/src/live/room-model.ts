@@ -163,6 +163,8 @@ export class RoomModel {
   #me: { id: string; name: string } | null = null;
   #participants: readonly Participant[] = [];
   #lobby: LobbyState | null = null;
+  /** `#lobby` is from before a drop (`RoomState.lobbyStale`). */
+  #lobbyStale = false;
   #chat: RoomChatLine[] = [];
   #chatLive = 0;
   /** What the server's owner welcomes everyone with (#1454): kept beside the chat, whose history is the room's. */
@@ -460,6 +462,7 @@ export class RoomModel {
     // The room resends a running check to a rejoining socket; an old one must not tick on past the connection.
     this.#readyCheck = null;
     if (this.#connection === "ended") return;
+    this.#lobbyStale = this.#lobby !== null;
     this.#connection = this.#welcomed ? "reconnecting" : "connecting";
   }
 
@@ -754,6 +757,7 @@ export class RoomModel {
         return true;
       }
       case "lobby":
+        this.#lobbyStale = false;
         this.#lobby = {
           code: message.code,
           rev: message.rev,
@@ -886,6 +890,7 @@ export class RoomModel {
       ...NO_ROOM,
       role: this.#role,
       connection: this.#connection,
+      ...(this.#lobbyStale ? { lobbyStale: true as const } : {}),
       locked: this.#locked,
       ...(this.#passwordAsk ? { roomPasswordAsk: this.#passwordAsk } : {}),
       ...(this.#busy ? { roomBusy: true as const } : {}),
