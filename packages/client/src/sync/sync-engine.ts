@@ -1333,14 +1333,26 @@ class Run {
 
   async #push(items: readonly PushItem[]): Promise<{ conflicts: number } | { failure: SyncRunFailure }> {
     const partRank = { log: 0, baseline: 1, meta: 2 } as const;
-    // Within a game: log chunks, then the baseline, then the meta, so a device that sees the meta finds the rest.
+    // Deletions go first, in batches of their own, so a nearly full space has room for what follows. A game deleted
+    // whole goes meta first: a device that sees the meta gone drops the game, whatever else has arrived.
+    const removed = new Set(items.filter((i) => !i.record && partOf(i.key) === "meta").map((i) => gameIdOf(i.key)!));
+    for (const item of items) {
+      const id = gameIdOf(item.key);
+      if (id !== null && item.record) removed.delete(id);
+    }
+    const frees = (item: PushItem): boolean => {
+      const id = gameIdOf(item.key);
+      return !item.record && (id === null || removed.has(id));
+    };
+    // Within a game written: log chunks, then the baseline, then the meta, so a device that sees the meta finds the rest.
     const ordered = [...items].sort((a, b) => {
+      if (frees(a) !== frees(b)) return frees(a) ? -1 : 1;
       const ga = gameIdOf(a.key) ?? "";
       const gb = gameIdOf(b.key) ?? "";
       if (ga !== gb) return ga < gb ? -1 : 1;
       const pa = partOf(a.key);
       const pb = partOf(b.key);
-      if (pa && pb && pa !== pb) return partRank[pa] - partRank[pb];
+      if (pa && pb && pa !== pb) return (partRank[pa] - partRank[pb]) * (frees(a) ? -1 : 1);
       if (pa === "log" && pb === "log") return logNumber(a.key) - logNumber(b.key);
       return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     });
@@ -1368,21 +1380,39 @@ class Run {
 
     let conflicts = 0;
     let at = 0;
+    /** A batch the space had no room for. The others still go: what frees room lets the next run send the rest. */
+    let full: SyncRunFailure | null = null;
+    const held = new Set<string>();
     while (at < sealed.length) {
       const group: typeof sealed = [];
       let bytes = 0;
       while (at < sealed.length && group.length < MAX_BATCH_OPS) {
         const next = sealed[at]!;
+        // The rest of a game whose batch was refused stays back: its meta must not go without its log.
+        if (held.has(gameIdOf(next.item.key) ?? "")) {
+          at++;
+          continue;
+        }
         if (group.length > 0 && bytes + next.bytes > MAX_BATCH_BYTES) break;
+        if (group.length > 0 && frees(next.item) !== frees(group[0]!.item)) break;
         group.push(next);
         bytes += next.bytes;
         at++;
       }
+      if (group.length === 0) continue;
       const sent = await this.#api.batch(
         this.#creds,
         group.map((g) => g.op),
       );
-      if (!sent.ok) return { failure: sent.failure };
+      if (!sent.ok) {
+        if (sent.failure.kind !== "space-full") return { failure: sent.failure };
+        full = sent.failure;
+        for (const { item } of group) {
+          const id = gameIdOf(item.key);
+          if (id !== null) held.add(id);
+        }
+        continue;
+      }
       this.#counts.batches++;
       const done: SyncedEntry[] = [];
       let accepted = 0;
@@ -1408,7 +1438,7 @@ class Run {
       if (accepted === group.length && sent.result.cursor === this.#cursor + accepted)
         this.#cursor = sent.result.cursor;
     }
-    return { conflicts };
+    return full ? { failure: full } : { conflicts };
   }
 }
 

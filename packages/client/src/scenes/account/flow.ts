@@ -27,7 +27,7 @@ import type { PlayerStatsData } from "../player-stats-state.js";
 import type { SaveDataSceneData } from "../save-data.js";
 import type { SyncDataSceneData } from "../sync-data.js";
 import { writeBackupFile } from "./backup-file.js";
-import { AccountDataFlow, type ReplaceSaveData } from "./data-flow.js";
+import { AccountDataFlow, type ReplaceSaveData, type ReplaceWouldDelete } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
 import { AccountMethodsFlow } from "./methods-flow.js";
 import { buildAccountPage } from "./page-model.js";
@@ -45,6 +45,7 @@ export interface AccountFlowDeps {
   readonly replaceSaveData?: ReplaceSaveData;
   /** "Cloud space used"; with none, no line is drawn. */
   readonly readSpace?: ReadAccountSpace;
+  readonly replaceWouldDelete?: ReplaceWouldDelete;
 }
 
 export class AccountFlow {
@@ -58,7 +59,7 @@ export class AccountFlow {
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
-    this.#data = new AccountDataFlow(deps.store, deps.replaceSaveData);
+    this.#data = new AccountDataFlow(deps.store, deps);
     this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
   }
 

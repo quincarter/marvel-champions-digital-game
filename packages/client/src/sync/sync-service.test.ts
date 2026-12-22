@@ -505,6 +505,48 @@ describe("join when both sides hold saves (issue #1159)", () => {
     expect([...b.local.values.keys()]).toEqual(["db:mc-decks:decks:b"]);
   });
 
+  /** The write of the account's saves fails, then the undo; the player plays on and the app starts again. */
+  const failedThenPlayed = async (game: string, mine: boolean) => {
+    const { b, target, own } = await linkedElsewhere();
+    const creds = make(target, { code: CODE });
+    creds.local.setDeck("a", "Deck A", 5);
+    await creds.local.setGame(game, 3, { tag: "s", updatedAt: 60 });
+    await creds.service.start();
+    await settle();
+    if (mine) await b.local.setGame(game, 90, { tag: "o", updatedAt: 50 });
+    const apply = b.local.apply.bind(b.local);
+    b.local.apply = async (write, deleted) => {
+      await apply(write, deleted);
+      if (!write.some(({ key }) => key.startsWith(`game:${game}:`))) return;
+      b.local.apply = async () => {
+        throw new Error("disk full");
+      };
+      throw new Error("disk full");
+    };
+    expect((await b.service.join(CODE, asking("replace"))).ok).toBe(false);
+    await settle();
+    expect(b.local.gameCommands(game)).toEqual(["s0", "s1", "s2"]);
+    b.local.apply = apply;
+    await b.local.setGame(game, 5, { tag: "s", updatedAt: 9000 });
+    const played = Object.fromEntries([...b.local.values].filter(([key]) => key.startsWith(`game:${game}:`)));
+    const next = restart(b, target, own);
+    await next.service.start();
+    await settle();
+    const now = Object.fromEntries([...b.local.values].filter(([key]) => key.startsWith(`game:${game}:`)));
+    return { b, played, now };
+  };
+
+  test("undoing a failed join keeps a game played since whole, with the replaced one beside it", async () => {
+    const { b, played, now } = await failedThenPlayed("g", true);
+    expect(now).toEqual(played);
+    expect(b.local.gameCommands("copy-1")).toEqual(Array.from({ length: 90 }, (_, i) => `o${i}`));
+  });
+
+  test("undoing a failed join leaves no half of a pulled game that was played since", async () => {
+    const { played, now } = await failedThenPlayed("new", false);
+    expect(now).toEqual(played);
+  });
+
   test("a replace whose delete never lands writes nothing back: the old space is relinked with its state", async () => {
     const { b, own } = await linkedElsewhere();
     const before = new Map(b.local.values);

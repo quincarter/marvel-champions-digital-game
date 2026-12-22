@@ -6,6 +6,7 @@ import {
   MAX_BATCH_BYTES,
   MAX_BATCH_OPS,
   MAX_CHANGES_PAGE,
+  RECORD_ROW_OVERHEAD_BYTES,
   type SyncOp,
   type SyncOpResult,
   type SyncRecord,
@@ -35,6 +36,8 @@ export class FakeServer {
   epoch = 1000;
   exists = false;
   pageSize = MAX_CHANGES_PAGE;
+  /** The space's byte cap, counted as the Worker counts it (`SpaceInfo.bytes`). */
+  maxBytes = Number.POSITIVE_INFINITY;
   /** Calls made, by route. */
   readonly calls = { changes: 0, batch: 0, createSpace: 0 };
   /** The op counts of each batch received. */
@@ -81,15 +84,33 @@ export class FakeServer {
       const bytes = ops.reduce((n, op) => n + Math.floor(((op.data?.length ?? 0) * 3) / 4), 0);
       if (bytes > MAX_BATCH_BYTES) return { ok: false, failure: { kind: "too-large" } };
       await this.beforeBatch?.();
-      return { ok: true, result: this.apply(ops) };
+      const bytes0 = this.bytes();
+      const records = new Map(this.records);
+      const cursor = this.cursor;
+      const result = this.apply(ops);
+      // As the Worker: refused whole only when it ends over the cap and larger than it began.
+      if (this.bytes() > this.maxBytes && this.bytes() > bytes0) {
+        this.records.clear();
+        for (const [key, record] of records) this.records.set(key, record);
+        this.cursor = cursor;
+        return { ok: false, failure: { kind: "space-full" } };
+      }
+      return { ok: true, result };
     },
   };
 
-  private info() {
+  bytes(): number {
+    return [...this.records.values()].reduce(
+      (sum, record) => sum + (record.deleted ? 0 : (record.data?.length ?? 0)) + RECORD_ROW_OVERHEAD_BYTES,
+      0,
+    );
+  }
+
+  info() {
     return {
       cursor: this.cursor,
-      bytes: 0,
-      maxBytes: 1,
+      bytes: this.bytes(),
+      maxBytes: this.maxBytes,
       records: this.records.size,
       createdAt: this.epoch,
       epoch: this.epoch,
@@ -206,10 +227,17 @@ export class FakeLocal implements ReplaceableLocalSaveData {
   async deleteUnchanged(expected: readonly { key: string; value: unknown }[]) {
     const unchanged: string[] = [];
     const changed: string[] = [];
-    for (const { key, value } of expected) {
+    const gameOf = (key: string): string | undefined => GAME.exec(key)?.[1];
+    const moved = new Set(
+      expected
+        .filter(
+          ({ key, value }) => this.values.has(key) && canonicalJson(this.values.get(key)) !== canonicalJson(value),
+        )
+        .map(({ key }) => gameOf(key) ?? key),
+    );
+    for (const { key } of expected) {
       if (!this.values.has(key)) continue;
-      if (canonicalJson(this.values.get(key)) === canonicalJson(value)) unchanged.push(key);
-      else changed.push(key);
+      (moved.has(gameOf(key) ?? key) ? changed : unchanged).push(key);
     }
     if (unchanged.length > 0) await this.apply([], unchanged);
     return changed;

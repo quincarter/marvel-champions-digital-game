@@ -5880,7 +5880,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.data.replace.busy":
     "La sincronización está ocupada, así que no se ha cambiado nada. Inténtalo de nuevo en un momento.",
   "account.data.replace.gameOpen":
-    "Hay una partida abierta, así que no se ha cambiado nada. Sal de la partida e inténtalo de nuevo.",
+    "Hay una partida abierta, aquí o en otra pestaña, así que no se ha cambiado nada. Ciérrala e inténtalo de nuevo.",
   "account.data.replace.storage":
     "No queda espacio en este dispositivo, así que no se ha cambiado nada. Libera espacio e inténtalo de nuevo.",
   "account.data.replace.empty": "El archivo no tiene partidas, campañas ni mazos, así que no se ha cambiado nada.",
@@ -5888,6 +5888,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "No se han podido sustituir tus datos, así que no se ha cambiado nada. Inténtalo de nuevo.",
   "account.data.replace.newer":
     "El archivo tiene partidas de una versión más reciente de la aplicación, así que no se ha cambiado nada. Actualiza primero la aplicación.",
+  "account.data.replace.checking": "Comprobando tu cuenta…",
+  "account.data.replace.savesChanged":
+    "Tus datos han cambiado desde que se te preguntó, así que no se ha cambiado nada. Revisa las cantidades y vuelve a pulsar.",
+  "account.data.replace.tooLarge": "El archivo no cabe en el espacio de tu cuenta, así que no se ha cambiado nada.",
+  "account.data.replace.unknownPages":
+    "Este navegador no puede saber si el juego está abierto en otra pestaña, así que no se ha cambiado nada. Prueba en una ventana normal, no privada.",
+  "account.data.replace.recoveryPending":
+    "La sustitución ha fallado y algunos datos aún no se han recuperado. Cierra el juego por completo y ábrelo de nuevo para restaurarlos.",
+  "account.data.replace.donePending":
+    "Sustituido en este dispositivo, que ahora tiene {what}. Tu cuenta y tus otros dispositivos se actualizarán en la próxima sincronización.",
   "account.methods.heading": "Formas de iniciar sesión",
   "account.methods.loading": "Leyendo tus formas de iniciar sesión…",
   "account.methods.email": "Correo electrónico",

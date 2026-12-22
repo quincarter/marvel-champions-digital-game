@@ -42,8 +42,11 @@ export function addedLine(outcome: AddOutcome): string {
 }
 
 /** What a replace did: what the account holds now. */
-export function replacedLine(outcome: AccountSaveCounts & { readonly copiesSkipped: number }): string {
-  const said = [t("account.data.replace.done", { what: countsLine(outcome) })];
+export function replacedLine(
+  outcome: AccountSaveCounts & { readonly copiesSkipped: number; readonly uploaded: boolean },
+): string {
+  const key = outcome.uploaded ? "account.data.replace.done" : "account.data.replace.donePending";
+  const said = [t(key, { what: countsLine(outcome) })];
   if (outcome.copiesSkipped > 0) said.push(tPlural("account.data.copiesSkipped", outcome.copiesSkipped));
   return said.join(" ");
 }
@@ -118,13 +121,13 @@ function replaceQuestion(importing: AccountImportState, data: AccountDataState):
   return {
     heading: t("account.data.replace.heading"),
     lines: [
-      t("account.data.replace.deletes", { what: countsLine(importing.here) }),
+      t("account.data.replace.deletes", { what: countsLine(importing.asked?.deletes ?? importing.here) }),
       t("account.data.replace.with", { what: countsLine(importing.inFile) }),
       t("account.data.replace.everywhere"),
       t("account.data.replace.kept"),
     ],
     busy: data.busy !== null,
-    replacing: data.busy === "replace",
+    replacing: data.busy === "replace" && data.writing,
     backup: t("account.data.replace.backup"),
     confirm: t("account.data.replace.confirm"),
     cancel: t("account.cancel"),

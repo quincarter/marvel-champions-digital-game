@@ -136,6 +136,8 @@ test("export, then import a file beside the account's saves", async ({ page, con
   await pickFile(page, JSON.stringify(file));
   await stop(page, "import-replace").click();
   await expect(page.locator(PAGE)).toContainText("can't be undone");
+  // Counted after a sync: what the account holds, not what the device held when the file was picked.
+  await expect(page.locator(PAGE)).toContainText("Deleted: this account's 2 games, 0 campaigns and 2 decks");
   await shotAtSizes(page, SHOTS, "account-import-replace");
   await stop(page, "replace-cancel").click();
   await expect(stop(page, "import-all")).toBeVisible();

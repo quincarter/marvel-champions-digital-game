@@ -33,6 +33,8 @@ export interface AccountImportState {
   /** Newest first. */
   readonly games: readonly AccountFileGame[];
   step: "preview" | "pick" | "replace";
+  /** What a replace would delete, counted after a sync, and the token that says the player was shown it. */
+  asked: { readonly deletes: AccountSaveCounts; readonly shown: string } | null;
   picked: ReadonlySet<string>;
 }
 
