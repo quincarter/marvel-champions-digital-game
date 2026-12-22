@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "marvel-champions"
-version = "1.7.0"
+version = "1.9.0"
 dependencies = [
  "discord-rich-presence",
  "gilrs",
@@ -2348,6 +2348,7 @@ dependencies = [
  "windows 0.101.0",
  "windows-core 0.62.2",
  "windows-sys 0.101.0",
+ "zbus",
 ]
 
 [[package]]

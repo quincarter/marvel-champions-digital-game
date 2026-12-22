@@ -4,6 +4,7 @@ mod discord_presence;
 mod display_mode;
 mod gamepad_bridge;
 mod hang_watchdog;
+mod keep_awake;
 mod lan;
 mod native_audio;
 #[cfg(any(target_os = "linux", test))]
@@ -125,11 +126,14 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       native_audio::native_audio_stop
     ])
     // Exclusive fullscreen gives the monitor back while the game is in the background (display_mode.rs).
-    .on_window_event(|_, event| {
-      if let tauri::WindowEvent::Focused(focused) = event {
+    .on_window_event(|window, event| match event {
+      tauri::WindowEvent::Focused(focused) => {
         display_mode::on_focus(*focused);
         hang_watchdog::on_focus(*focused);
+        keep_awake::on_focus(window.label(), *focused);
       }
+      tauri::WindowEvent::Destroyed => keep_awake::on_focus(window.label(), false),
+      _ => {}
     })
     // A new page load (a reload the page asks for, or the watchdog's own) waits for that page's first heartbeat.
     .on_page_load(|_, payload| {
@@ -157,6 +161,8 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       }
       // Linux: reloads the page if WebKit's web process hangs for good (hang_watchdog.rs).
       hang_watchdog::start(app.handle());
+      // The display stays on while the game is the window in use (keep_awake.rs).
+      keep_awake::start();
       // Windows: reloads the page if WebView2's page process crashes, then a safe mode (crash_recovery.rs, #932).
       crash_recovery::start(app.handle());
       Ok(())
