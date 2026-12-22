@@ -26,8 +26,9 @@ import {
   remainingBytes,
   type MediaPart,
   type PartProgress,
+  planFor,
 } from "../../../view/media-download-model.js";
-import { roomShort } from "../../../view/media-settings-model.js";
+import { partialBytes, roomShort } from "../../../view/media-settings-model.js";
 import {
   bytesLabel,
   currentLabelOf,
@@ -268,19 +269,26 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
-    // Closing the game here leaves the download running (#1621), so the next launch has to know what it is for. A rerun from
-    // Settings has the player's earlier record to go back to instead.
-    const state = store.mediaState.get();
-    if ((state?.stays || state?.resumes) && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
+    this.#noteChoice();
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
     if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")
       this.#exit("done");
   }
 
+  /**
+   * Closing the game here leaves the download running, or the next launch picks it up (#1621), so that launch has to know
+   * what it is for. A rerun from Settings has the player's earlier record to go back to instead.
+   */
+  #noteChoice(): void {
+    const state = this.store?.mediaState.get();
+    if ((state?.stays || state?.resumes) && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
+  }
+
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
   #mobileNow(): void {
     this.#wifiOnly = false;
+    this.#noteChoice();
     void this.store?.start(this.lang, this.picked, { wifiOnly: false });
   }
 
@@ -364,7 +372,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const stateNow = store?.mediaState.get() ?? null;
     const free = stateNow?.freeBytes ?? 0;
     const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
-    const blocked = known && roomShort(total, free);
+    const blocked =
+      known && roomShort(total, free, partialBytes(planFor(store?.packs ?? [], lang, this.picked), stateNow));
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}

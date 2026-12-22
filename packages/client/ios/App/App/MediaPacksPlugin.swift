@@ -59,8 +59,14 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// How long no byte may arrive, with the app in front, before a try counts as failed.
     static let stall: TimeInterval = 30
+    /// The same once a pack has used up its tries that way and nothing has arrived since: the rest must not each take minutes.
+    static let shortStall: TimeInterval = 5
+    static let offline = "no connection"
+    static let timedOut = "the connection timed out"
+    /// How long after the app comes up the page has to ask for what an earlier launch left transferring.
+    static let leftoverTime: TimeInterval = 60
 
-    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft`, `inFront` and `frontSince`.
+    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft`, `inFront`, `frontSince`, `networkRun` and `gaveUpAt`.
     private let flags = NSLock()
     private var running = false
     /// What runs is a check: it downloads nothing.
@@ -79,6 +85,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The app is on screen. A transfer asked for in the background runs only when iOS sees fit, so none is started there.
     private var inFront = true
     private var frontSince = Date()
+    /// An install from the network ran in this launch, or what an earlier launch left was stopped: no leftovers any more.
+    private var networkRun = false
+    /// When a pack last failed for good because nothing arrived.
+    private var gaveUpAt: Date?
     private let transfers = MediaTransfers.shared
 
     /// Guards installed.json and `claimed`.
@@ -104,6 +114,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             if UIApplication.shared.applicationState == .background {
                 self.setInFront(false)
             }
+            self.watchLeftovers()
             // iOS woke the app because its transfers ended: the workers go on with what arrived.
             self.transfers.onWake = { [weak self] in
                 guard let self = self, self.isRunning() else { return }
@@ -120,10 +131,46 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         // Nothing stops for mobile data in the background, so a Wi-Fi-only install looks again now.
         networkChanged()
+        watchLeftovers()
     }
 
     @objc private func enteredBackground() {
         setInFront(false)
+    }
+
+    /// Transfers an earlier launch left are the page's to take over (its catch-up, soon after launch). Should it not ask,
+    /// they are stopped, so nothing runs on, maybe on mobile data, that no screen shows; the chunks already in stay for
+    /// the next download, as long as any partial does. Never in the background: there is no page there to ask.
+    private func watchLeftovers() {
+        flags.lock()
+        let done = networkRun
+        flags.unlock()
+        if done { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + MediaPacksPlugin.leftoverTime) { [weak self] in
+            self?.stopLeftovers()
+        }
+    }
+
+    private func stopLeftovers() {
+        flags.lock()
+        // Back in front, `becameActive` starts the wait again.
+        if networkRun || !inFront {
+            flags.unlock()
+            return
+        }
+        if running {
+            // Adding from a file, a check or a removal: look again after it.
+            flags.unlock()
+            watchLeftovers()
+            return
+        }
+        networkRun = true
+        flags.unlock()
+        transfers.cancelUnclaimed()
+        if let root = try? self.root() {
+            MediaPacksPlugin.prunePartials(
+                MediaPacksPlugin.partialDir(root), wanted: [], now: Date(), maxAge: MediaPacksPlugin.stalePartial)
+        }
     }
 
     private func setInFront(_ value: Bool) {
@@ -169,6 +216,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "checking": self.isChecking(),
                     "freeBytes": free,
                     "metered": self.metered(),
+                    "partials": MediaPacksPlugin.partialBytes(MediaPacksPlugin.partialDir(root)),
                     "resumes": true
                 ])
             } catch {
@@ -182,6 +230,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         cancelRequested = true
         flags.unlock()
         transfers.cancel { _ in true }
+        // Those an earlier launch left, which this one has not taken over yet, too.
+        transfers.cancelUnclaimed()
         call.resolve()
     }
 
@@ -202,6 +252,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         cancelRequested = false
         wifiOnly = call.getBool("wifiOnly") ?? false
         source = fromFile ? picked : nil
+        gaveUpAt = nil
+        if !fromFile { networkRun = true }
         flags.unlock()
 
         let fail: (String) -> Void = { message in
@@ -471,6 +523,26 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         return path.status == .satisfied && path.isExpensive
     }
 
+    /// No network at all.
+    private func isOffline() -> Bool {
+        monitor.currentPath.status == .unsatisfied
+    }
+
+    private func isCancelled() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return cancelRequested
+    }
+
+    /// A pack failed for good because nothing arrived, and nothing has since.
+    private func hasGivenUp() -> Bool {
+        flags.lock()
+        let last = gaveUpAt
+        flags.unlock()
+        guard let at = last else { return false }
+        return transfers.lastNews() < at
+    }
+
     /// Why downloads should stop now, or nil.
     private func stopReason() -> String? {
         flags.lock()
@@ -671,6 +743,18 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The bytes each unfinished download in `dir` has on disk, by the pack's checksum.
+    static func partialBytes(_ dir: URL) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
+            let sha = String(name.prefix(64))
+            if validSha256(sha) {
+                out[sha, default: 0] += fileSize(dir.appendingPathComponent(name).path)
+            }
+        }
+        return out
+    }
+
     // MARK: - Rules
 
     /// True for a release asset of the content repo: under `releases`, as one tag and one file, with no `..`, escaped
@@ -747,23 +831,37 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         while let pack = work.next() {
             // Whatever ends a pack ends its transfers too: none may run on after the page heard "failed".
             let sha = pack.sha256.lowercased()
-            if let stop = stopReason() {
+            // Mobile data alone does not stop a pack here: all of it may be in already (`fetch` looks).
+            if isCancelled() {
                 transfers.cancel(pack: sha)
-                emit(pack, "failed", 0, stop)
+                emit(pack, "failed", 0, MediaPacksPlugin.cancelled)
                 continue
             }
-            var attempt = 0
+            let dir = MediaPacksPlugin.partialDir(root)
+            var best = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
+            var attempt = hasGivenUp() ? MediaPacksPlugin.retries : 0
             while true {
                 do {
                     try installOne(root, pack)
                     break
                 } catch {
                     let message = MediaPacksPlugin.message(error)
+                    // A try that brought something in does not count: a patchy connection gets there in the end.
+                    let got = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
+                    if got > best {
+                        best = got
+                        attempt = 0
+                    }
                     let stop = stopReason()
                     let stopped = message == MediaPacksPlugin.cancelled
                         || message == MediaPacksPlugin.meteredError
                         || stop != nil
                     if stopped || MediaPacksPlugin.isFinal(message) || attempt >= MediaPacksPlugin.retries {
+                        if message == MediaPacksPlugin.offline || message == MediaPacksPlugin.timedOut {
+                            flags.lock()
+                            gaveUpAt = Date()
+                            flags.unlock()
+                        }
                         transfers.cancel(pack: sha)
                         emit(pack, "failed", 0, stop ?? message)
                         break
@@ -963,6 +1061,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let keys = Set(wanted.map { $0.chunk.key })
         transfers.cancel { !keys.contains($0) }
+        // What failed in an earlier run is asked for again now, not only when a worker gets to it: the app may be away then.
+        for pack in todo {
+            transfers.forgetFailures(pack: pack.sha256.lowercased())
+        }
         for (chunk, url) in wanted {
             // What is not asked for here, `fetch` asks for when its turn comes.
             guard inFrontSince() != nil, stopReason() == nil else { return }
@@ -1004,7 +1106,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         for (index, chunk) in chunks.enumerated() {
             var landed = false
             while !landed {
-                if let stop = stopReason() { throw MediaError(stop) }
+                if isCancelled() { throw MediaError(MediaPacksPlugin.cancelled) }
+                let stop = stopReason()
                 let front = inFrontSince()
                 var coming = 0
                 for later in chunks[index...] {
@@ -1017,7 +1120,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     case .failed(let why):
                         throw MediaError(why)
                     case .missing:
-                        if front != nil { transfers.request(later, from: url) }
+                        if front != nil && stop == nil { transfers.request(later, from: url) }
                     }
                 }
                 let now = Date()
@@ -1026,12 +1129,16 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     emit(pack, "download", min(pack.size, max(have, chunk.start + coming)), nil)
                 }
                 if landed { break }
-                // A background session waits for a connection for days without a word: the page hears of it here.
+                // Only now, as what is in already needs no network.
+                if let stop = stop { throw MediaError(stop) }
+                // A background session waits for a connection for days without a word: the page hears of it here. The
+                // transfers are left running, so the next try goes on with them.
                 if let front = front {
+                    if isOffline() { throw MediaError(MediaPacksPlugin.offline) }
                     let quiet = now.timeIntervalSince(max(transfers.lastNews(), began, front))
-                    if quiet > MediaPacksPlugin.stall {
-                        transfers.cancel(pack: sha)
-                        throw MediaError("the connection timed out")
+                    if quiet > (hasGivenUp() ? MediaPacksPlugin.shortStall : MediaPacksPlugin.stall) {
+                        transfers.forgetEnded(pack: sha)
+                        throw MediaError(MediaPacksPlugin.timedOut)
                     }
                 }
                 transfers.wait()
@@ -1376,6 +1483,31 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         cancel { $0.hasPrefix(sha) }
     }
 
+    /// Stops every transfer no run here follows: those an earlier launch left that `adopt` has not taken over.
+    func cancelUnclaimed() {
+        session.getAllTasks { tasks in
+            self.gate.lock()
+            let left = tasks.filter { task in
+                guard let key = task.taskDescription else { return true }
+                return !self.follows(key, task)
+            }
+            self.gate.unlock()
+            for task in left {
+                task.cancel()
+            }
+        }
+    }
+
+    /// After a long silence: a transfer that ended without a word is asked for again.
+    func forgetEnded(pack sha: String) {
+        gate.lock()
+        for (key, task) in Array(live) where key.hasPrefix(sha) && task.state == .completed {
+            live[key] = nil
+            received[key] = nil
+        }
+        gate.unlock()
+    }
+
     func forgetFailures(pack sha: String) {
         gate.lock()
         for key in Array(failures.keys) where key.hasPrefix(sha) {
@@ -1410,11 +1542,15 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         guard status == 206 || (chunk.isWholeFile && status / 100 == 2) else { throw MediaError("HTTP \(status)") }
         if status == 206 {
             let range = response?.value(forHTTPHeaderField: "Content-Range") ?? ""
+            // `bytes <first>-<last>/<total>`
+            let numbers = range.split(whereSeparator: { !("0"..."9").contains($0) }).compactMap { Int($0) }
             let total = range.split(separator: "/").last.flatMap { Int($0) }
             if let total = total, total != chunk.total {
                 throw MediaError("\(MediaPacksPlugin.sizeMismatch) (\(total) bytes, expected \(chunk.total))")
             }
-            guard range == "bytes \(chunk.start)-\(chunk.end - 1)/\(chunk.total)" else {
+            // A transfer iOS took up again itself may answer for its last stretch only: a later start is right, and the
+            // file's size below and the pack's checksum tell whether it was joined right.
+            guard numbers.count == 3, numbers[0] >= chunk.start, numbers[0] < chunk.end, numbers[1] == chunk.end - 1 else {
                 throw MediaError("wrong part (\(range))")
             }
         }
@@ -1464,6 +1600,8 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         totalBytesExpectedToWrite: Int64
     ) {
         guard let chunk = MediaChunk(key: downloadTask.taskDescription) else { return }
+        // Only of an answer that is the file: an error page may be longer than a small chunk, and `land` names it.
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         gate.lock()
         news = Date()
         var tooMuch = false
@@ -1471,7 +1609,7 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
             received[chunk.key] = Int(totalBytesWritten)
             // More than was asked for: a server that ignores the range would send the whole pack for every chunk.
             let bytes = max(totalBytesWritten, totalBytesExpectedToWrite)
-            if bytes > Int64(chunk.count) {
+            if status / 100 == 2 && bytes > Int64(chunk.count) {
                 tooMuch = true
                 let what = chunk.isWholeFile ? MediaPacksPlugin.sizeMismatch : "wrong part"
                 failures[chunk.key] = "\(what) (\(bytes) bytes, expected \(chunk.count))"

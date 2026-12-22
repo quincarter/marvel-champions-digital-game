@@ -70,6 +70,11 @@ export interface MediaState {
    * the download starts. Not `stays`: swiping the app away does stop the download there.
    */
   readonly resumes?: boolean;
+  /**
+   * iOS: the bytes each unfinished download already has on disk, by the pack's checksum (lower case). `freeBytes` no longer
+   * counts that room, so a check whether a download fits takes it off what is needed.
+   */
+  readonly partials?: Readonly<Record<string, number>>;
 }
 
 export interface MediaProgress {

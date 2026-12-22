@@ -31,7 +31,7 @@ import {
   type PartProgress,
   type PackProgress,
 } from "../../view/media-download-model.js";
-import { roomShort } from "../../view/media-settings-model.js";
+import { partialBytes, roomShort } from "../../view/media-settings-model.js";
 import { computed, state } from "./signals.js";
 
 /** The media groups the parts are drawn from: every card language's pictures, the art, and the music. */
@@ -52,7 +52,8 @@ const OWN_RUN_FINISH_MS = 5000;
 function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
-  return `${s.root}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
+  const partial = Object.values(s.partials ?? {}).reduce((sum, bytes) => sum + bytes, 0);
+  return `${s.root}|${partial}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -651,7 +652,8 @@ export class MediaDownloadStore {
     this.#damaged = new Set(damaged.map((p) => p.name));
     const free = this.#state.get()?.freeBytes ?? Number.NaN;
     const bytes = damaged.reduce((sum, p) => sum + p.size, 0);
-    if (Number.isFinite(free) && roomShort(bytes, free)) return this.#repairEnds("noRoom");
+    if (Number.isFinite(free) && roomShort(bytes, free, partialBytes(damaged, this.#state.get())))
+      return this.#repairEnds("noRoom");
     const parts = new Set(damaged.map((p) => partOf(p, lang)).filter((part) => part !== null));
     this.#repaired.set("repairing");
     await this.start(lang, parts, { wifiOnly: true, only: this.#damaged });

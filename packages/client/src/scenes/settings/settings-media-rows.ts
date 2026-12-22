@@ -40,6 +40,7 @@ import {
 import {
   ALL_MEDIA_PAGE,
   mediaSettingsParts,
+  partialBytes,
   roomShort,
   type MediaSettingsPart,
 } from "../../view/media-settings-model.js";
@@ -118,7 +119,17 @@ export function mediaRow(
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     // The installer already carries its own languages' cards, the art and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
-    const download = bundled ? null : downloadAction(part, Number.isFinite(state?.freeBytes) ? free : null, busy);
+    const download = bundled
+      ? null
+      : downloadAction(
+          part,
+          Number.isFinite(state?.freeBytes) ? free : null,
+          partialBytes(
+            store.packs.filter((p) => part.packs.includes(p.name)),
+            state,
+          ),
+          busy,
+        );
     const remove = removeAction(part, busy);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
@@ -341,9 +352,14 @@ function statusOf(part: MediaSettingsPart, lang: Parameters<typeof bytesLabel>[1
 }
 
 /** Download, for a part with something missing; off while another download runs or the room is short. */
-function downloadAction(part: MediaSettingsPart, free: number | null, running: boolean): SettingsMediaAction | null {
+function downloadAction(
+  part: MediaSettingsPart,
+  free: number | null,
+  have: number,
+  running: boolean,
+): SettingsMediaAction | null {
   if (part.state === "installed") return null;
-  const noRoom = free !== null && roomShort(part.missingBytes, free);
+  const noRoom = free !== null && roomShort(part.missingBytes, free, have);
   return {
     label: t("media.parts.download", { size: bytesLabel(part.missingBytes, artLanguageNow()) }),
     disabled: running || part.downloading || noRoom,

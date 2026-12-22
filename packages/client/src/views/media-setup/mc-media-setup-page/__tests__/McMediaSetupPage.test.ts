@@ -6,7 +6,12 @@ import type {
   MediaState,
   NativeMediaBridge,
 } from "../../../../platform/native-media.js";
-import { MEDIA_SETUP_KEY, readMediaSetup, restartMediaSetup } from "../../../../view/media-setup-model.js";
+import {
+  MEDIA_SETUP_KEY,
+  markSetupFinished,
+  readMediaSetup,
+  restartMediaSetup,
+} from "../../../../view/media-setup-model.js";
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
@@ -467,6 +472,48 @@ describe("mc-media-setup-page", () => {
     inside(page, "[data-stop=next]").click();
     await settle(page);
     expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("counts what a stopped download left on disk as room it has already", async () => {
+    const blocked = async (state: Partial<MediaState>) => {
+      const { page } = setup({ freeBytes: 1.5e9, ...state });
+      document.body.append(page);
+      await settle(page);
+      inside(page, "[data-stop=next]").click();
+      await settle(page);
+      return inside(page, "[data-stop=download]").hasAttribute("disabled");
+    };
+    expect(await blocked({})).toBe(true);
+    expect(await blocked({ partials: { bb: 525e6 } })).toBe(true);
+    expect(await blocked({ partials: { aa: 450e6, dd: 400e6 } })).toBe(false);
+  });
+
+  it.each([
+    [{ resumes: true }, false, true],
+    [{}, false, false],
+    [{ resumes: true }, true, false],
+  ])("notes the switch to mobile data for the next launch (%o, a rerun: %s)", async (state, rerun, noted) => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    if (rerun) {
+      markSetupFinished(new Set(["cards"]));
+      restartMediaSetup();
+    }
+    const { page, store, emit } = setup(state);
+    await store.refresh();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(readMediaSetup()).toMatchObject({ playNow: noted, wifiOnly: noted });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    await settle(page);
+    inside(page, "[data-stop=mobile]").click();
+    await settle(page);
+    expect(readMediaSetup()).toMatchObject({ playNow: noted, wifiOnly: false });
+    localStorage.removeItem(MEDIA_SETUP_KEY);
   });
 
   it("waits for Wi-Fi with a mobile data button, which starts the download without the Wi-Fi stop", async () => {
