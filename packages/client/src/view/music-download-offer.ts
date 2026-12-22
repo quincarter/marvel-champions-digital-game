@@ -53,7 +53,7 @@ export function musicDownloadOffer(
   if (music.state === "installed" || music.installedPacks.length === music.packs.length) return null;
   const state = store.mediaState.get();
   const metered = state?.metered === true;
-  const busy = running || store.removing.get();
+  const busy = running || store.removing.get() || state?.running === true;
   const noRoom = state !== null && state.freeBytes !== null && roomShort(music.missingBytes, state.freeBytes);
   const reason = noRoom ? t("media.settings.noRoom") : busy ? t("media.settings.downloading") : undefined;
   // How the last run that carried the music ended, as Settings says it: a cancel is no failure.

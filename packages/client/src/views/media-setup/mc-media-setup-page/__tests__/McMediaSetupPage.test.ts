@@ -283,6 +283,24 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual([]);
   });
 
+  it("does not end as done on an earlier plan whose cards cover only some of the missing card packs", async () => {
+    const two: MediaPackRequest[] = [
+      ...PACKS,
+      { name: "card-art-wave2", dir: "assets/card-art/bundles/wave2", size: 300e6, url: "", sha256: "ee" },
+    ];
+    const { page, exits, emit, store } = setup({}, two);
+    // A fill-in style plan of one card pack reported done; its finish is not in yet when the player presses Download.
+    await store.start("en", new Set(["cards"]), { skip: new Set(["card-art-wave2"]) });
+    emit({ name: "card-art-core", phase: "done", received: 450e6, total: 450e6 });
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(exits).toEqual([]);
+  });
+
   it("offers Try again only once the run has finished", async () => {
     const { page, emit } = setup();
     document.body.append(page);

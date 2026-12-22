@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaDownloadStore } from "./media-download.store.js";
-import type { MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
+import type { MediaPackRequest, MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
 
 function fakeBridge() {
   let progress: (p: MediaProgress) => void = () => {};
@@ -234,6 +234,101 @@ describe("media download store", () => {
     vi.unstubAllGlobals();
   });
 
+  it("drops the whole part removed while waiting, not only its packs already in, and takes it back when asked again", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards", "music"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    // Only the music pack already in is removed; the one still waiting goes with it.
+    await store.remove(["music-title"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    // A later wait: the player asks for the music again, Wi-Fi only, and it is planned once more.
+    metered = true;
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    metered = false;
+    await store.start("en", new Set(["music"]), { wifiOnly: true });
+    expect(installs.at(-1)).toContain("music-gameplay");
+  });
+
+  it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {
+    const { bridge } = fakeBridge();
+    const removed: string[] = [];
+    bridge.remove = async (name: string) => {
+      if (name === "music-title") throw new Error("installing");
+      removed.push(name);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    expect(await store.remove(["music-title", "music-gameplay"])).toBe(false);
+    expect(removed).toEqual(["music-gameplay"]);
+    expect(await store.remove(["music-gameplay"])).toBe(true);
+  });
+
+  it("forgets the cards queued from a Wi-Fi wait once they are removed, or once a start names another language", async () => {
+    vi.useFakeTimers();
+    for (const how of ["remove", "language"] as const) {
+      const { bridge, installs, emit, finish } = fakeBridge();
+      const state = bridge.state;
+      bridge.state = async () => ({ ...(await state()), metered: true });
+      const store = new MediaDownloadStore(bridge, PACKS_TWO);
+      await store.start("en", new Set(["cards"]), { wifiOnly: true });
+      emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      await store.start("en", new Set(["music"]), { wifiOnly: false });
+      const before = installs.length;
+      if (how === "remove") await store.remove(["card-art-core"]);
+      else await store.start("es", new Set(["cards"]), { wifiOnly: false });
+      emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(installs.slice(before).some((run) => run.includes("card-art-core"))).toBe(false);
+    }
+  });
+
+  it("reports a removal that went through as done when the look at what is left fails", async () => {
+    const { bridge } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    bridge.state = async () => {
+      throw new Error("state failed");
+    };
+    expect(await store.remove(["music-title"])).toBe(true);
+    expect(store.removeFailed.get()).toBe(false);
+  });
+
+  it("takes a part removed while waiting out of the waiting parts, so a Spanish resume plans the English fill-in", async () => {
+    vi.useFakeTimers();
+    const packs: MediaPackRequest[] = [
+      { name: "card-art-es", dir: "assets/card-art-locales/es/cards", size: 30, url: "", sha256: "a" },
+      { name: "card-art-es-fill", dir: "assets/card-art", size: 10, url: "", sha256: "b" },
+      { name: "card-art-core", dir: "assets/card-art/bundles/cards", size: 30, url: "", sha256: "c" },
+    ];
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, packs);
+    await store.start("es", new Set(["cards", "keepEnglish"]), { wifiOnly: true });
+    for (const name of installs.at(-1)!) emit({ name, phase: "failed", received: 0, total: 10, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    await store.remove(["card-art-core"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toContain("card-art-es-fill");
+    expect(installs.at(-1)).not.toContain("card-art-core");
+  });
+
   it("keeps a part removed while waiting out of a second resume", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();
@@ -355,6 +450,20 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(await Promise.all([music, cards])).toEqual(["started", "queued"]);
     expect(installs).toEqual([["card-art-core"], ["music-gameplay"]]);
+  });
+
+  it("honours a cancel made while a start waits for its own run's finish", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    const music = store.start("en", new Set(["music"]));
+    await store.cancel();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await music;
+    expect(installs).toEqual([["card-art-core"]]);
   });
 
   it("does not wait for good when the shell never says its run finished", async () => {

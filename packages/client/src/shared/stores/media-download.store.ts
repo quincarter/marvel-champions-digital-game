@@ -89,6 +89,8 @@ export class MediaDownloadStore {
   #starting = false;
   /** A cancel that came while a start was still setting up (the shell not running yet): the start honours it. */
   #cancelPending = false;
+  /** Cancels so far: a start that a cancel came during (while it waited out a removal or its own run's end) honours it. */
+  #cancels = 0;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setTimeout> | null = null;
@@ -97,7 +99,8 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
-  #removal: Promise<void> | null = null;
+  readonly #removeFailed = state(false);
+  #removal: Promise<boolean> | null = null;
   /**
    * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
    * reads false) a moment before the shell clears its own running flag: a start in that gap waits for the finish rather
@@ -146,6 +149,8 @@ export class MediaDownloadStore {
   /** A download is under way (started here and not finished). */
   /** Packs are being removed: the shells report `running` for it too, but it is no download, so Settings holds its buttons. */
   readonly removing = computed(() => this.#removing.get());
+  /** The last removal left some of its packs on disk (the shell refused or a file would not go): Settings says so. */
+  readonly removeFailed = computed(() => this.#removeFailed.get());
   readonly running = computed(() => this.#plan.get().length > 0 && !this.summary.get().finished);
 
   /** Names of the packs installed at the manifest's version. */
@@ -180,6 +185,9 @@ export class MediaDownloadStore {
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
+    const cancelsAtEntry = this.#cancels;
+    // Cards that waited for Wi-Fi for another language are not wanted once a start names a new one.
+    this.#queued = this.#queued.filter((q) => !q.waited || q.lang === lang);
     // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
     while (this.#removal) await this.#removal;
     if (this.#ownRun && !this.running.get()) {
@@ -210,6 +218,8 @@ export class MediaDownloadStore {
     // they just turned off must not come back from it) rather than joining it.
     if (options.replace && this.waitingForWifi.get()) this.#stopWifiWatch();
     else if (this.waitingForWifi.get() && this.#lang.get() === lang) {
+      // Asked for again by the player (not the resume, which passes `skip`): a part removed earlier in this wait is wanted once more.
+      if (!options.skip) for (const p of planFor(this.#packs, lang, parts)) this.#dropped.delete(p.name);
       const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
       if (options.wifiOnly === true) {
         // A Wi-Fi only start carries the waiting parts with it, not over them.
@@ -224,7 +234,8 @@ export class MediaDownloadStore {
           this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip }, waited: true });
       }
     }
-    this.#cancelPending = false;
+    // A cancel made while this start waited above stops it as one made during its setup does.
+    this.#cancelPending = this.#cancels !== cancelsAtEntry;
     this.#starting = true;
     let planned: number;
     try {
@@ -354,6 +365,7 @@ export class MediaDownloadStore {
     // A cancelled run's end must not start what was waiting behind it; parts that were waiting for Wi-Fi before it began
     // still go, Wi-Fi only, once it ends.
     this.#queued = this.#queued.filter((q) => q.waited);
+    this.#cancels += 1;
     if (this.#starting) this.#cancelPending = true;
     await this.#bridge?.cancel();
   }
@@ -363,32 +375,71 @@ export class MediaDownloadStore {
    * the plan is dropped and the watch stops. A download that is running is left alone; `cancel()` it first.
    */
   cancelWait(): void {
+    this.#queued = this.#queued.filter((q) => !q.waited);
     if (!this.waitingForWifi.get()) return;
     this.#stopWifiWatch();
     this.#plan.set([]);
     this.#progress.set(new Map());
   }
 
-  /** Removes installed packs (a part the player no longer wants), then points the game at what is left. */
-  async remove(names: readonly string[]): Promise<void> {
-    if (!this.#bridge) return;
+  /**
+   * Removes installed packs (a part the player no longer wants), then points the game at what is left. Each pack goes in
+   * turn; one that fails does not stop the rest. True when every one went.
+   */
+  async remove(names: readonly string[]): Promise<boolean> {
+    if (!this.#bridge) return false;
     // A removed pack is not resumed when Wi-Fi returns.
-    if (this.waitingForWifi.get()) for (const name of names) this.#dropped.add(name);
+    if (this.waitingForWifi.get()) {
+      // The whole part goes, not only its packs already in: the waiting rest of it must not come back with the Wi-Fi.
+      const lang = this.#lang.get();
+      const gone = new Set<MediaPart>();
+      for (const part of this.#parts) {
+        const packs = planFor(this.#packs, lang, new Set([part]));
+        if (!packs.some((p) => names.includes(p.name))) continue;
+        gone.add(part);
+        for (const p of packs) this.#dropped.add(p.name);
+      }
+      for (const name of names) this.#dropped.add(name);
+      // The part leaves the waiting plan too: with the English set still among its parts, a resume would leave out the
+      // fill-in that now stands in for it.
+      this.#parts = new Set([...this.#parts].filter((part) => !gone.has(part)));
+    }
+    // A part that waited for Wi-Fi and is now queued behind another run leaves that queue too.
+    this.#queued = this.#queued.flatMap((q) => {
+      if (!q.waited) return [q];
+      const kept = new Set(
+        [...q.parts].filter(
+          (part) => !planFor(this.#packs, q.lang, new Set([part])).some((p) => names.includes(p.name)),
+        ),
+      );
+      return kept.size === 0 ? [] : [{ ...q, parts: kept }];
+    });
     const bridge = this.#bridge;
     while (this.#removal) await this.#removal;
     const done = (async () => {
       this.#removing.set(true);
+      const failed: string[] = [];
+      for (const name of names) {
+        try {
+          await bridge.remove(name);
+        } catch (error) {
+          failed.push(`${name}: ${String(error)}`);
+        }
+      }
+      if (failed.length > 0) this.#error.set(failed.join("; "));
+      this.#removeFailed.set(failed.length > 0);
+      // The packs are gone whatever the shell then says: a failed look at what is left is no failed removal.
       try {
-        for (const name of names) await bridge.remove(name);
+        await refreshNativeMedia();
+        await this.refresh();
       } catch (error) {
         this.#error.set(String(error));
       }
-      await refreshNativeMedia();
-      await this.refresh();
+      return failed.length === 0;
     })();
     this.#removal = done;
     try {
-      await done;
+      return await done;
     } finally {
       this.#removal = null;
       this.#removing.set(false);

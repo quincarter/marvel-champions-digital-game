@@ -121,6 +121,14 @@ describe("when the media flow is due", () => {
     expect(await mediaSetupDue(store as never)).toBe(false);
   });
 
+  it("writes no setup record in a build that carries its media, so a later downloading update still sees an updating player", async () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    localStorage.setItem("mc-settings", "{}");
+    expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
+    expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBeNull();
+    expect(goToScreen).not.toHaveBeenCalled();
+  });
+
   it("routes to the flow from Title, once", async () => {
     expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(true);
     expect(goToScreen).toHaveBeenCalledWith(scene, SCENES.mediaSetup);
@@ -383,9 +391,12 @@ describe("when the media flow is due", () => {
       { name: "card-art-core", sha256: "aa" },
       { name: "card-art-wave2", sha256: "aa" },
     ];
+    fake.started = [];
     resetMediaSetupForTests();
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, playNow: false });
+    // Finished now: the music left over is a quiet catch-up, Wi-Fi only, whatever Play now chose.
+    expect((fake.started.at(-1) as unknown[] | undefined)?.[2]).toEqual({ wifiOnly: true });
   });
 
   it("keeps the music a finished player chose in the flow, but not what they removed in Settings", async () => {

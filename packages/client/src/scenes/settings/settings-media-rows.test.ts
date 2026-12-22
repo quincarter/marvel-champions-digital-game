@@ -4,6 +4,7 @@ import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
 import { mediaRow, refetchCardsAfterRemoval } from "./settings-media-rows.js";
+import { t } from "../../i18n/translate.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
 const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
@@ -21,6 +22,9 @@ function fakeStore(over: {
   summary?: Partial<DownloadSummary>;
   running?: boolean;
   metered?: boolean;
+  removeFails?: boolean;
+  removeFailed?: boolean;
+  shellRunning?: boolean;
   installed?: string[];
 }) {
   const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
@@ -28,10 +32,18 @@ function fakeStore(over: {
   const store = {
     available: true,
     packs: PACKS,
-    mediaState: { get: () => ({ freeBytes: 50e9, metered: over.metered === true, installed: [] }) },
+    mediaState: {
+      get: () => ({
+        freeBytes: 50e9,
+        metered: over.metered === true,
+        running: over.shellRunning === true,
+        installed: [],
+      }),
+    },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
     removing: { get: () => false },
+    removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
     presentNames: { get: () => installed },
@@ -39,7 +51,7 @@ function fakeStore(over: {
     secondsLeft: { get: () => null },
     start: async (...args: unknown[]) => void calls.start.push(args),
     cancel: async () => void (calls.cancel += 1),
-    remove: async () => {},
+    remove: async () => over.removeFails !== true,
   };
   return { store: store as never, calls };
 }
@@ -104,12 +116,26 @@ describe("the Settings media row", () => {
     expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false }]);
   });
 
-  it("records a part downloaded or removed in Settings in the setup record", () => {
+  it("records a part downloaded or removed in Settings in the setup record", async () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], removed: ["music"] }));
     rowOf({}).item.press!["media:music:download"]!();
     expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    // A removal that fails is not recorded: the part stays kept current.
+    rowOf({ installed: ["music-title"], removeFails: true }).item.press!["media:music:remove"]!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
+    await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("says when a removal left some files, and holds Download and Remove while the shell runs a download of its own", () => {
+    expect(rowOf({ installed: ["music-title"], removeFailed: true }).media.notice).toBe(
+      t("media.settings.removeFailed"),
+    );
+    const { media } = rowOf({ installed: ["music-title"], shellRunning: true });
+    const music = media.parts.find((p) => p.id === "music")!;
+    expect(music.remove?.disabled).toBe(true);
   });
 
   it("asks on mobile data: a Wait for Wi-Fi choice beside Download that starts Wi-Fi only", () => {
@@ -196,17 +222,34 @@ describe("the Settings media row", () => {
     ];
     const start = vi.fn(async () => {});
     const storeWith = (installed: string[]) =>
-      ({ packs, installedNames: { get: () => new Set(installed) }, start }) as never;
+      ({ packs, installedNames: { get: () => new Set(installed) }, plan: { get: () => [] }, start }) as never;
     await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es", new Set());
     expect(start).not.toHaveBeenCalled();
     await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es", new Set());
     expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true, skip: new Set() });
   });
 
+  it("keeps the cards waiting for Wi-Fi out of the refetch's skip, so they stay in the plan it joins", async () => {
+    const packs = [
+      pack("card-art-es", "assets/card-art-locales/es/cards"),
+      pack("card-art-es-fill", "assets/card-art"),
+      pack("card-art-core", "assets/card-art/bundles/cards"),
+    ];
+    const start = vi.fn(async () => {});
+    const store = {
+      packs,
+      installedNames: { get: () => new Set<string>() },
+      plan: { get: () => [{ name: "card-art-es" }] },
+      start,
+    } as never;
+    await refetchCardsAfterRemoval(store, "es", new Set(["card-art-es"]));
+    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true, skip: new Set() });
+  });
+
   it("fetches no cards after removing something else when the cards were never downloaded (Not now)", async () => {
     const packs = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
     const start = vi.fn(async () => {});
-    const store = { packs, installedNames: { get: () => new Set<string>() }, start } as never;
+    const store = { packs, installedNames: { get: () => new Set<string>() }, plan: { get: () => [] }, start } as never;
     await refetchCardsAfterRemoval(store, "en", new Set(["card-art-core"]));
     expect(start).not.toHaveBeenCalled();
   });

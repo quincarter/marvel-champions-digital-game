@@ -62,8 +62,10 @@ export function mediaRow(
   const state = store.mediaState.get();
   const free = state?.freeBytes ?? 0;
   const running = store.running.get();
-  // A removal holds the shell like a download does: no Download or Remove meanwhile.
-  const busy = running || store.removing.get();
+  // A removal holds the shell like a download does: no Download or Remove meanwhile. So does a download the shell runs that
+  // this store did not start (Android's service carrying on after the page reloaded).
+  const shellBusy = state?.running === true;
+  const busy = running || store.removing.get() || shellBusy;
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
@@ -100,13 +102,17 @@ export function mediaRow(
     }
     if (remove) {
       press[`media:${id}:remove`] = () => {
-        if (part.part !== "otherCards") markPartChoice(part.part, false);
         const missingBefore = new Set(
           missingCardPacks(store.packs, lang, store.installedNames.get()).map((p) => p.name),
         );
         void store
           .remove(part.installedPacks)
-          .then(() => refetchCardsAfterRemoval(store, lang, missingBefore))
+          .then((removed) => {
+            // Only a removal that went through is the player's record: a failed one leaves the part kept current.
+            if (removed && part.part !== "otherCards") markPartChoice(part.part, false);
+            return refetchCardsAfterRemoval(store, lang, missingBefore);
+          })
+          .catch(() => {})
           .then(() => host.redraw());
       };
     }
@@ -140,13 +146,15 @@ export function mediaRow(
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
-  const notice = failed
-    ? noticeAfterStop(summary.failed.map((f) => f.error))
-    : metered && canDownload
-      ? t("media.parts.metered")
-      : cardsMissing && !running
-        ? t("media.settings.cardsMissing")
-        : "";
+  const notice = store.removeFailed.get()
+    ? t("media.settings.removeFailed")
+    : failed
+      ? noticeAfterStop(summary.failed.map((f) => f.error))
+      : metered && canDownload
+        ? t("media.parts.metered")
+        : cardsMissing && !running
+          ? t("media.settings.cardsMissing")
+          : "";
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
@@ -174,7 +182,7 @@ export function mediaRow(
           label: t("media.settings.restart"),
           detail: t("media.settings.restartDetail"),
           disabled: busy,
-          reason: busy ? t(running ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
+          reason: busy ? t(running || shellBusy ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
         }
       : null,
   };
@@ -227,11 +235,14 @@ function removeAction(part: MediaSettingsPart, running: boolean): SettingsMediaA
  * Only what the removal took: card packs already missing before it (a player who chose Not now) stay missing.
  */
 export async function refetchCardsAfterRemoval(
-  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start">,
+  store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start" | "plan">,
   lang: CardLanguage,
   missingBefore: ReadonlySet<string>,
 ): Promise<void> {
   const missing = missingCardPacks(store.packs, lang, store.installedNames.get());
   if (!missing.some((p) => !missingBefore.has(p.name))) return;
-  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true, skip: missingBefore });
+  // Packs already in a plan (cards waiting for Wi-Fi) are not skipped: this start joins that plan, and must keep them.
+  const planned = new Set(store.plan.get().map((p) => p.name));
+  const skip = new Set([...missingBefore].filter((name) => !planned.has(name)));
+  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true, skip });
 }

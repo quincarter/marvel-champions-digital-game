@@ -76,12 +76,14 @@ export async function catchUpMedia(
   if (!store.available || mediaBundled() || store.running.get()) return false;
   await store.refresh();
   const record = readMediaSetup();
-  const resuming = record.playNow && !record.finished;
+  let resuming = record.playNow && !record.finished;
   if (store.mediaState.get() === null || !(record.finished || resuming)) return false;
   const lang = artLanguageNow();
   // A Play now whose cards have come in is a finished flow from here on.
   if (resuming && missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) {
     markSetupFinished(new Set(record.parts));
+    // Finished now: what is left (the music) is a quiet catch-up, Wi-Fi only.
+    resuming = false;
   }
   const plan = catchUpPlan(
     store.packs,
@@ -244,6 +246,12 @@ export async function mountMediaSetup(
   router: Pick<AppRouter, "current" | "onChange"> = appRouter(),
 ): Promise<boolean> {
   if (shown) return false;
+  // A build that carries its media has no first launch: its record is left unwritten, so an update to one that downloads
+  // its media still sees this player as updating (and shows why it downloads).
+  if (mediaBundled()) {
+    startMediaStrip(mediaDownload());
+    return false;
+  }
   // A rerun from Settings that never ended (the app closed or reloaded in it) is a finished player's launch again. One
   // started in this launch is the open flow's own, and is left alone.
   endStaleMediaRestart();
