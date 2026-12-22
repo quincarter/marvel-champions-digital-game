@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing, unsafeCSS, type PropertyDeclarations } from "lit";
 import { decodedBakedPicture } from "../../../art/picture-bake-client.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { dotGrid, surface } from "../../../tokens.js";
 
 const hex = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
@@ -97,9 +98,11 @@ export class McTitleArt extends LitElement {
 
   async #decode(): Promise<void> {
     const src = this.src;
+    // The size it is drawn at: couch mode and a fixed resolution scale the page up from a smaller layout.
+    const scale = layoutScale(this);
     const box = {
-      width: Math.max(1, Math.round(this.clientWidth)),
-      height: Math.max(1, Math.round(this.clientHeight)),
+      width: Math.max(1, Math.round(this.clientWidth * scale.x)),
+      height: Math.max(1, Math.round(this.clientHeight * scale.y)),
     };
     const signature = `${src}@${box.width}x${box.height}`;
     if (signature === this.#decodedFor) return;

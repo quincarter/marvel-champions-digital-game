@@ -281,17 +281,21 @@
         container: mc-screen / size;
       }
       /*
-        Couch mode (`src/ui/render-resolution.ts` sets `data-couch` and `--mc-couch`): the page lays out at its area over
-        the factor and is scaled back up to fill it, as the canvas is. The area is the safe one above; the size is given
-        here, so `right` and `bottom` let go.
+        Couch mode and a fixed resolution (`src/ui/render-resolution.ts` sets `data-fit` and `--mc-fit-*`): the page lays
+        out at the game's size and is drawn over the canvas's box, so the canvas, the panels over it and the page match.
+        The box is measured from the corner above; the size is given here, so `right` and `bottom` let go.
       */
-      :root[data-couch] #mc-outlet {
+      :root[data-fit] #mc-outlet {
         right: auto;
         bottom: auto;
-        width: calc((100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / var(--mc-couch));
-        height: calc((100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / var(--mc-couch));
-        transform: scale(var(--mc-couch));
+        width: var(--mc-fit-width);
+        height: var(--mc-fit-height);
+        transform: translate(var(--mc-fit-x), var(--mc-fit-y)) scale(var(--mc-fit-scale));
         transform-origin: 0 0;
+      }
+      /* The bars beside a page, as #game's are beside the canvas. */
+      :root[data-fit] body {
+        background: #000;
       }
       #game {
         z-index: 1;

@@ -76,11 +76,12 @@ function refit(game: Phaser.Game): void {
     autoCenter: Phaser.Scale.CenterType;
   };
   const parent = scale.parent as HTMLElement | null;
-  watchParent(game, fixed === null && couch > 1 ? parent : null);
   const target = targetOf(game);
+  watchParent(game, fixed !== null || couch > 1 ? parent : null);
   const size = target?.size ?? null;
   const factor = target?.factor ?? 1;
   if (size === null) {
+    markDocument(parent, null);
     if (scale.scaleMode === Phaser.Scale.RESIZE) {
       publish(factor);
       return;
@@ -103,8 +104,10 @@ function refit(game: Phaser.Game): void {
   scale.autoCenter = Phaser.Scale.CENTER_BOTH;
   // Phaser sets the display size's aspect mode only at boot, from the configured scale mode (RESIZE leaves it free).
   scale.displaySize.setAspectMode(Phaser.Structs.Size.FIT);
+  scale.getParentBounds();
   scale.displaySize.setParent(scale.parentSize);
   if (parent !== null) parent.style.background = BARS;
+  markDocument(parent, size);
   scale.setGameSize(size.width, size.height);
   scale.refresh();
   publish(factor);
@@ -113,29 +116,34 @@ function refit(game: Phaser.Game): void {
 function publish(factor: number): void {
   if (factor === used) return;
   used = factor;
-  markDocument(factor);
   usedHandler?.();
 }
 
 /**
- * Tells the page's own styles the factor in use, for what Phaser does not scale: `index.html` lays #mc-outlet (the
- * routed Lit page) out at its area over `--mc-couch` and scales it back up. Both are absent at 1, so without couch mode
- * (a fixed resolution included) the page has no transform. With both, the pages take the couch factor alone: they are
- * drawn at the screen's own resolution, so the canvas's further stretch up to the screen is not theirs.
+ * Tells the page's own styles the box FIT draws the canvas in, for what Phaser does not scale: `index.html` lays
+ * #mc-outlet (the routed Lit page) out at the game's size and draws it over the canvas's box, so a page, the panels over
+ * it and the table are always the same size in the same place, bars included. Absent in RESIZE: no transform then.
+ * Worked out as Phaser does (centred, whole pixels) rather than read from it, as its loop may be asleep under a page.
  */
-function markDocument(factor: number): void {
+function markDocument(parent: HTMLElement | null, size: Size | null): void {
   const root = globalThis.document?.documentElement;
   if (root === undefined) return;
-  if (factor > 1) {
-    root.style.setProperty("--mc-couch", String(factor));
-    root.setAttribute("data-couch", "");
-  } else {
-    root.removeAttribute("data-couch");
-    root.style.removeProperty("--mc-couch");
+  if (size === null || parent === null || parent.clientWidth <= 0 || parent.clientHeight <= 0) {
+    root.removeAttribute("data-fit");
+    for (const name of ["x", "y", "width", "height", "scale"]) root.style.removeProperty(`--mc-fit-${name}`);
+    return;
   }
+  const scale = Math.min(parent.clientWidth / size.width, parent.clientHeight / size.height);
+  const margin = (room: number, drawn: number): number => Math.max(0, Math.floor((room - drawn * scale) / 2));
+  root.style.setProperty("--mc-fit-x", `${margin(parent.clientWidth, size.width)}px`);
+  root.style.setProperty("--mc-fit-y", `${margin(parent.clientHeight, size.height)}px`);
+  root.style.setProperty("--mc-fit-width", `${size.width}px`);
+  root.style.setProperty("--mc-fit-height", `${size.height}px`);
+  root.style.setProperty("--mc-fit-scale", String(scale));
+  root.setAttribute("data-fit", "");
 }
 
-/** While couch mode follows the window, re-fits whenever #game changes size; stops otherwise. */
+/** While the canvas is drawn FIT, follows #game's size: couch mode re-fits to it, a fixed resolution moves its box. */
 function watchParent(game: Phaser.Game, parent: HTMLElement | null): void {
   if (watching?.parent === parent) return;
   watching?.observer.disconnect();
@@ -145,8 +153,13 @@ function watchParent(game: Phaser.Game, parent: HTMLElement | null): void {
     const target = targetOf(game);
     if (target === null) return;
     const now = game.scale.gameSize;
-    // Under the cap the game's size can stay put while the factor moves (768 wide at any factor): the pages need it.
+    // Under the cap the game's size can stay put while the factor moves (768 wide at any factor).
     if (target.size.width !== now.width || target.size.height !== now.height || target.factor !== used) refit(game);
+    else {
+      // The canvas and the panels over it move now too: Phaser would see the resize only on its next step.
+      if (game.scale.getParentBounds()) game.scale.refresh();
+      markDocument(parent, target.size);
+    }
   });
   observer.observe(parent);
   watching = { parent, observer };

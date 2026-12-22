@@ -26,7 +26,6 @@ vi.mock("../session.js", () => ({
 
 afterEach(() => {
   document.body.replaceChildren();
-  document.documentElement.style.removeProperty("--mc-couch");
   vi.restoreAllMocks();
 });
 
@@ -76,11 +75,10 @@ describe.each([1, 2.5])("client geometry drawn at %s", (scale) => {
     publishChromeSlots(null);
   });
 
-  it("publishes them by the couch factor while there is no layer yet", () => {
-    const game = document.createElement("div");
-    game.id = "game";
-    document.body.append(game);
-    if (scale > 1) document.documentElement.style.setProperty("--mc-couch", String(scale));
+  it("publishes them from the page's outlet while there is no layer yet", () => {
+    const outlet = document.createElement("div");
+    outlet.id = "mc-outlet";
+    document.body.append(outlet);
     drawAt(scale, () => ({ left: 0, top: 0, width: 800, height: 600 }));
     const box = { x: 700 * scale, y: 10 * scale, width: 44 * scale, height: 44 * scale };
     publishChromeSlots({ stops: [], order: [], box: (id) => (id === "chrome:report" ? box : null) });

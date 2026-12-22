@@ -144,3 +144,61 @@ test("without couch mode a page is not scaled", async ({ page }) => {
   expect(await outlet.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
   expect((await outletSize(page)).laidOut).toEqual({ width: 1920, height: 1080 });
 });
+
+/**
+ * The desktop app's fixed resolution, put on the running game as `platform/desktop-window.ts` does (a browser has no such
+ * setting). The page once filled the window while the panels over it and its focus ring kept to the canvas's box.
+ */
+for (const [width, height, couchMode] of [
+  [1024, 768, "off"],
+  [1280, 720, "off"],
+  [2560, 1440, "250%"],
+] as const) {
+  test(`at ${width}x${height} with couch mode ${couchMode} a page is drawn over the canvas's box`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(
+      (settings) => localStorage.setItem("mc-settings", settings),
+      JSON.stringify({ version: 1, couchMode }),
+    );
+    await openApp(page, "unlock=all");
+    await settle(page);
+    await page.evaluate(
+      ([w, h]) =>
+        (window as unknown as { __mcRenderSize: (size: object) => void }).__mcRenderSize({ width: w, height: h }),
+      [width, height] as const,
+    );
+    const boxes = () =>
+      page.evaluate(() =>
+        ["#mc-outlet", "#mc-ui", "#game canvas"].map((selector) => {
+          const r = document.querySelector(selector)!.getBoundingClientRect();
+          return [r.left, r.top, r.width, r.height].map(Math.round);
+        }),
+      );
+    const matched = async (): Promise<void> => {
+      await expect
+        .poll(async () => {
+          const [outlet, panels, canvas] = await boxes();
+          const near = (box: number[]) => box.every((value, i) => Math.abs(value - outlet![i]!) <= 1);
+          return near(panels!) && near(canvas!);
+        })
+        .toBe(true);
+    };
+    await matched();
+    expect((await outletSize(page)).laidOut.width).toBe(couchMode === "off" ? width : 1024);
+    if (width === 1024) expect((await boxes())[0]).toEqual([240, 0, 1440, 1080]);
+
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await settle(page);
+    const now = await focusAndRing(page);
+    expect(now).not.toBeNull();
+    for (const gap of [now!.at.left - now!.ring.left, now!.ring.bottom - now!.at.bottom]) {
+      expect(gap).toBeGreaterThanOrEqual(-1);
+      expect(gap).toBeLessThan(20);
+    }
+
+    await page.setViewportSize({ width: 1500, height: 1000 });
+    await matched();
+    expect(errors).toEqual([]);
+  });
+}

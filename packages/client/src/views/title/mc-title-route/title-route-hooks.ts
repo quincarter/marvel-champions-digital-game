@@ -13,20 +13,11 @@ type Box = { x: number; y: number; width: number; height: number };
 
 /**
  * A box in screen pixels as game coordinates, the canvas's layout pixels: the chrome buttons are drawn from them in the
- * panel layer, which is scaled with the canvas. Before the layer exists, from `#game` and the couch factor on the root.
+ * panel layer, which is scaled with the canvas. The page's outlet is drawn over the same box (`ui/render-resolution.ts`).
  */
 function gameBox(box: Box): Box {
-  const layer = document.getElementById("mc-ui");
-  if (layer) return layoutBoxOf(box, layer);
-  const game = document.getElementById("game")?.getBoundingClientRect();
-  if (!game) return box;
-  const factor = Number(document.documentElement.style.getPropertyValue("--mc-couch")) || 1;
-  return {
-    x: (box.x - game.left) / factor,
-    y: (box.y - game.top) / factor,
-    width: box.width / factor,
-    height: box.height / factor,
-  };
+  const layer = document.getElementById("mc-ui") ?? document.getElementById("mc-outlet");
+  return layer ? layoutBoxOf(box, layer) : box;
 }
 
 /** The Report and music slots are where the page drew those buttons, in game coordinates; language and theme follow. */
