@@ -1,7 +1,8 @@
 /**
  * What an owner can set in the admin panel: the server's name, where its players are and the address they use, the
- * players' password, and what else is asked of them, whether hosts may list their rooms in Live now, and whether the server
- * sits behind a proxy that says who is connecting (`TRUST_PROXY`, which locks that one). The environment wins: what it sets is shown in the panel and can't be changed there.
+ * players' password, and what else is asked of them, whether hosts may list their rooms in Live now, whether the server
+ * sits behind a proxy that says who is connecting (`TRUST_PROXY`, which locks that one), and whether it looks for a newer
+ * release of itself (`CHECK_FOR_UPDATES`). The environment wins: what it sets is shown in the panel and can't be changed there.
  *
  * The password is in `access.json` with its key (`access.ts`), the rest in `settings.json`. Both are in the data folder
  * rather than in `admin.sqlite`, since they count without an admin port too.
@@ -75,6 +76,8 @@ interface Kept {
   readonly roomsNeedPassword?: boolean;
   /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
   readonly proxy?: boolean;
+  /** Looks for a newer release (`updates.ts`); on unless an owner turned it off. */
+  readonly checkUpdates?: boolean;
   /** The numbers for rooms an owner saved (#1454), each within its `ROOM_LIMITS` range. */
   readonly maxRoomParticipants?: number;
   readonly roomsPerIpPerDay?: number;
@@ -89,7 +92,7 @@ export const isReach = (value: unknown): value is AdminReach => value === "inter
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
   const limits = (value ?? {}) as { readonly [K in AdminRoomLimit]?: unknown };
-  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy } = (value ?? {}) as {
+  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy, checkUpdates } = (value ?? {}) as {
     readonly [K in keyof Kept]: unknown;
   };
   return {
@@ -102,6 +105,7 @@ function keptFrom(value: unknown): Kept {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...(typeof checkUpdates === "boolean" ? { checkUpdates } : {}),
     ...Object.fromEntries(LIMIT_KEYS.flatMap((key) => (inRange(key, limits[key]) ? [[key, limits[key]]] : []))),
   };
 }
@@ -121,6 +125,15 @@ function joinFrom(set: string | undefined, service: string | null): WhoCanJoin |
  */
 function proxyFrom(set: string | undefined): boolean | undefined {
   return set === "true" ? true : set === "false" ? false : undefined;
+}
+
+/**
+ * What `CHECK_FOR_UPDATES` says, or undefined when it is not set. Any way of writing "on" is on, and anything else set
+ * means to keep the server from asking.
+ */
+function checkUpdatesFrom(set: string | undefined): boolean | undefined {
+  const value = set?.trim().toLowerCase();
+  return value ? ["true", "1", "yes", "on"].includes(value) : undefined;
 }
 
 /** A change that was refused; nothing of it was kept. */
@@ -160,6 +173,7 @@ export class ServerSettings {
   readonly #setPassword: string | undefined;
   readonly #setJoin: WhoCanJoin | undefined;
   readonly #setProxy: boolean | undefined;
+  readonly #setCheckUpdates: boolean | undefined;
   readonly #setLimits: { readonly [K in AdminRoomLimit]?: number };
   readonly #origins: string | null;
   #kept: Kept;
@@ -177,6 +191,7 @@ export class ServerSettings {
       readonly SERVER_PASSWORD?: string;
       readonly WHO_CAN_JOIN?: string;
       readonly TRUST_PROXY?: string;
+      readonly CHECK_FOR_UPDATES?: string;
       readonly MAX_ROOM_PARTICIPANTS?: string;
       readonly ROOMS_PER_IP_PER_DAY?: string;
       readonly ROOM_LOOKUPS_PER_IP_PER_HOUR?: string;
@@ -192,6 +207,7 @@ export class ServerSettings {
     this.#setPassword = env.SERVER_PASSWORD?.trim() || undefined;
     this.#setJoin = joinFrom(env.WHO_CAN_JOIN, service);
     this.#setProxy = proxyFrom(env.TRUST_PROXY);
+    this.#setCheckUpdates = checkUpdatesFrom(env.CHECK_FOR_UPDATES);
     this.#setLimits = Object.fromEntries(
       LIMIT_KEYS.flatMap((key) => {
         const set = limitFrom(env[ROOM_LIMITS[key].env]);
@@ -236,6 +252,11 @@ export class ServerSettings {
     return this.#setProxy ?? this.#kept.proxy ?? false;
   }
 
+  /** The server looks for a newer release: `CHECK_FOR_UPDATES` says, else the owner. */
+  get checkUpdates(): boolean {
+    return this.#setCheckUpdates ?? this.#kept.checkUpdates ?? true;
+  }
+
   get access(): ServerPassword {
     return this.#access;
   }
@@ -250,7 +271,7 @@ export class ServerSettings {
     this.#kept = kept;
   }
 
-  view(): Omit<AdminSettings, "homeAddresses" | "inContainer"> {
+  view(): Omit<AdminSettings, "homeAddresses" | "inContainer" | "version" | "isRelease"> {
     return {
       name: this.name,
       reach: this.#kept.reach ?? null,
@@ -263,12 +284,14 @@ export class ServerSettings {
         ...(this.#setPassword ? { password: "SERVER_PASSWORD" } : {}),
         ...(this.#setJoin ? { join: "WHO_CAN_JOIN" } : {}),
         ...(this.#setProxy !== undefined ? { proxy: "TRUST_PROXY" } : {}),
+        ...(this.#setCheckUpdates !== undefined ? { checkUpdates: "CHECK_FOR_UPDATES" } : {}),
         ...Object.fromEntries(
           LIMIT_KEYS.filter((key) => this.#setLimits[key] !== undefined).map((key) => [key, ROOM_LIMITS[key].env]),
         ),
       },
       liveList: this.liveList,
       proxy: this.proxy,
+      checkUpdates: this.checkUpdates,
       roomsNeedPassword: this.roomsNeedPassword,
       roomLimits: Object.fromEntries(
         LIMIT_KEYS.map((key): [AdminRoomLimit, AdminRoomLimitSetting] => {
@@ -283,17 +306,20 @@ export class ServerSettings {
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, join, setUp, liveList, roomsNeedPassword, proxy } = change;
+    const { password, join, setUp, liveList, roomsNeedPassword, proxy, checkUpdates } = change;
     const before = this.view();
     const lockedOut = (["name", "password", "join"] as const).some(
       (key) => change[key] !== undefined && before.locked[key],
     );
-    // Saying again what `TRUST_PROXY` set is no change, so a panel that sends everything it shows is not refused.
+    // Saying again what a variable set is no change, so a panel that sends everything it shows is not refused.
     // The same goes for a number the environment sets. Anything else for it is refused, in range or not.
     const limitLocked = LIMIT_KEYS.some(
       (key) => change[key] !== undefined && before.locked[key] && change[key] !== this.limit(key),
     );
-    if (lockedOut || limitLocked || (proxy !== undefined && before.locked.proxy && proxy !== before.proxy)) {
+    const switchLocked = (["proxy", "checkUpdates"] as const).some(
+      (key) => change[key] !== undefined && before.locked[key] && change[key] !== before[key],
+    );
+    if (lockedOut || limitLocked || switchLocked) {
       throw new SettingRefused("locked");
     }
 
@@ -336,13 +362,24 @@ export class ServerSettings {
           LIMIT_KEYS.flatMap((key) => (change[key] === undefined || before.locked[key] ? [] : [[key, change[key]]])),
         ),
         ...(proxy !== undefined && !before.locked.proxy ? { proxy } : {}),
+        ...(checkUpdates !== undefined && !before.locked.checkUpdates ? { checkUpdates } : {}),
       }),
     );
     if (password !== undefined) this.#access = choosePassword(this.#accessFile, password);
 
     const after = this.view();
     const changed = (
-      ["name", "reach", "address", "password", "join", "liveList", "roomsNeedPassword", "proxy"] as const
+      [
+        "name",
+        "reach",
+        "address",
+        "password",
+        "join",
+        "liveList",
+        "roomsNeedPassword",
+        "proxy",
+        "checkUpdates",
+      ] as const
     ).filter((key) => after[key] !== before[key]);
     const limits = LIMIT_KEYS.filter((key) => after.roomLimits[key].value !== before.roomLimits[key].value);
     return [...changed, ...limits];

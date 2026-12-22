@@ -12,6 +12,8 @@ import {
   type AdminServerName,
   type AdminMe,
   type AdminRemoval,
+  type AdminRole,
+  type AdminUser,
   type AdminSettings,
   type AdminSettingsChange,
   UNATTENDED_HEADER,
@@ -25,6 +27,14 @@ const PICTURE_TIMEOUT_MS = 60_000;
 
 /** The room's id comes from the page's address, so it can be anything. */
 const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
+
+const userPath = (name: string): string => `/api/users/${encodeURIComponent(name)}`;
+
+/** What adding a user, or giving them a new password, answers. */
+export interface AdminOneTimePassword {
+  readonly user: AdminUser;
+  readonly password: string;
+}
 
 /** What is sent as it is, not as JSON: a picture's bytes, with their type. */
 export interface RawBody {
@@ -167,6 +177,26 @@ export class AdminApi {
   async removePicture(picture: RoomPicture, signal?: AbortSignal): Promise<RoomBranding> {
     const answer = await this.#call<{ branding: unknown }>("DELETE", `/api/branding/${picture}`, signal);
     return roomBrandingOf(answer.branding);
+  }
+  async users(signal?: AbortSignal): Promise<readonly AdminUser[]> {
+    return (await this.#call<{ users: AdminUser[] }>("GET", "/api/users", signal)).users;
+  }
+  /** `password` is the one-time one, told this once. */
+  addUser(name: string, role: AdminRole): Promise<AdminOneTimePassword> {
+    return this.#call("POST", "/api/users", undefined, { name, role });
+  }
+  async changeUser(name: string, change: { readonly role?: AdminRole; readonly disabled?: boolean }): Promise<void> {
+    await this.#call("PATCH", userPath(name), undefined, change);
+  }
+  async removeUser(name: string): Promise<void> {
+    await this.#call("DELETE", userPath(name));
+  }
+  resetPassword(name: string): Promise<AdminOneTimePassword> {
+    return this.#call("POST", `${userPath(name)}/password`);
+  }
+  /** Your own, which asks for the one you have. */
+  async changePassword(current: string, next: string): Promise<void> {
+    await this.#call("POST", "/api/password", undefined, { current, next });
   }
   async signIn(name: string, password: string): Promise<AdminMe> {
     return (await this.#call<{ user: AdminMe }>("POST", "/api/sign-in", undefined, { name, password })).user;

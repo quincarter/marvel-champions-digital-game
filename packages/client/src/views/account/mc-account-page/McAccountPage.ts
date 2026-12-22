@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import "../../../components/account/mc-account-devices/mc-account-devices.js";
+import "../../../components/account/mc-account-existing-saves/mc-account-existing-saves.js";
 import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
 import { accountEvent } from "../../../components/account/shared/account-events.types.js";
@@ -12,7 +13,8 @@ import type { AccountPageModel } from "./mc-account-page.types.js";
  * # Account (page)
  * The whole screen as one element that only composes: the ink top bar (Back and the title), the one line saying an
  * account is optional, then what the state needs: a notice (accounts unavailable, offline, an error with Try again), the
- * sign-in section (`mc-account-sign-in`) or the devices (`mc-account-devices`), "Your profile"
+ * sign-in section (`mc-account-sign-in`), the devices (`mc-account-devices`) or "This device already has saves"
+ * (`mc-account-existing-saves`), "Your profile"
  * (`mc-account-profile-links`, in every state but the website's sign-in for an app: the hub's links, above "Delete my account" when signed in), and, over
  * everything while it is asked,
  * "Keep this device's saves?". It holds no state; the route sets `model` and hears `mc-account` (`AccountEventDetail`).
@@ -127,6 +129,7 @@ export class McAccountPage extends LitElement {
             : nothing
         }
         ${m.signIn ? html`<mc-account-sign-in .model=${m.signIn}></mc-account-sign-in>` : nothing}
+        ${m.existing ? html`<mc-account-existing-saves .model=${m.existing}></mc-account-existing-saves>` : nothing}
         ${m.devices ? html`<mc-account-devices .model=${m.devices}>${profile}</mc-account-devices>` : html`${profile}`}
       </div>
       ${
