@@ -513,7 +513,10 @@ export class RoomModel {
         // Sent again at every reconnect: the same words are already there.
         if (this.#serverWelcome?.text === message.text) return false;
         const { text, at } = message;
-        this.#serverWelcome = { from: "", text, at, server: true, mine: false, seq: this.#chatSeq++ };
+        // It counts as arriving now, so a lobby whose chat is closed or behind a tab shows there is something to read.
+        this.#chatLive += 1;
+        const seq = this.#chatSeq++;
+        this.#serverWelcome = { from: "", text, at, server: true, mine: false, seq, live: this.#chatLive };
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;

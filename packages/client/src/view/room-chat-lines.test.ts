@@ -3,6 +3,7 @@ import { MAX_CHAT_KEPT } from "../live/room-state.js";
 import { RoomModel } from "../live/room-model.js";
 import type { RoomChatLine } from "../live/room-state.js";
 import { ChatTranscript, chatLineModels } from "./room-chat-lines.js";
+import { unreadChatCount as unreadInLobby } from "./room-notices.js";
 import { lastChatLines, unreadChatCount } from "./room-chat-unread.js";
 
 describe("chatLineModels", () => {
@@ -58,7 +59,7 @@ describe("the server's welcome (#1454)", () => {
     ({ v: 1, ch: "chat", kind: "said", from: "p", name: "Ava", text, at }) as never;
   const shown = (model: RoomModel) => chatLineModels(model.state().chat).map(({ who, text }) => `${who}: ${text}`);
 
-  test("comes after the history and before what is said next, as the server's own line, never unread", () => {
+  test("comes after the history and before what is said next, as the server's own line, which only a lobby calls unread", () => {
     const model = me();
     model.onMessage({
       v: 1,
@@ -68,7 +69,8 @@ describe("the server's welcome (#1454)", () => {
     } as never);
     model.onMessage(welcome("Be kind.", 5));
     expect(chatLineModels(model.state().chat)[1]).toMatchObject({ who: "Server", server: true, mine: false });
-    expect(unreadChatCount(model.state().chat, 1)).toBe(0);
+    expect(unreadChatCount(model.state().chat, 1), "in a game nobody has spoken").toBe(0);
+    expect(unreadInLobby(model.state(), 0), "a lobby whose chat is closed says there is something to read").toBe(1);
     model.onMessage(said("hello", 6));
     expect(shown(model)).toEqual(["Ava: old", "Server: Be kind.", "Ava: hello"]);
     expect(unreadChatCount(model.state().chat, 1)).toBe(1);

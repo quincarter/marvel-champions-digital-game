@@ -43,7 +43,6 @@ export const McAdminRoomModsStyles = css`
     height: 44px;
   }
   mc-search-field {
-    display: block;
     height: 44px;
     margin-top: 20px;
   }
