@@ -129,8 +129,8 @@ function serversIn<Said extends LanAnnouncement>(
     const said = parse(text);
     if (!said || said.protocol !== ROOM_PROTOCOL_VERSION) continue;
     const at = `http://${address}:${said.port}`;
-    // An IPv6 address is no URL as it comes.
-    if (!URL.canParse(at) || !onOwnNetwork(at)) continue;
+    // False, too, for an IPv6 address, which is no URL as it comes.
+    if (!onOwnNetwork(at)) continue;
     // As an address is saved: without port 80, which goes without saying.
     const url = new URL(at).origin;
     const known = servers.get(said.id);
@@ -212,7 +212,8 @@ export function watchLanRooms(
       const own = (url: string): boolean => said.addresses.includes(new URL(url).hostname);
       urls.sort((a, b) => Number(own(b)) - Number(own(a)));
       const home = homes.get(id);
-      if (!home || own(home.url) || !own(urls[0]!)) continue;
+      // Only off this computer's own address: another machine that answers in its name must not take the row over.
+      if (!home?.url.startsWith("http://127.") || !own(urls[0]!)) continue;
       home.url = urls[0]!;
       changed = true;
     }

@@ -157,6 +157,11 @@ describe("watchLanRooms", () => {
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://127.0.0.1:8787" }]);
     await lan.round({ address: "127.0.0.1", text }, { address: "192.168.1.6", text });
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
+    const other = { address: "192.168.1.66", text: text.replace("192.168.1.6", "192.168.1.66") };
+    await lan.round(other, { address: "192.168.1.6", text });
+    expect(lan.homes.at(-1), "not taken over by a machine that repeats its id").toEqual([
+      { name: "Basement", url: "http://192.168.1.6:8787" },
+    ]);
   });
 
   it("lists every server's rooms with where they are, newest first", async () => {
