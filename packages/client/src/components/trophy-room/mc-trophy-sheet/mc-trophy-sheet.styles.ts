@@ -56,7 +56,7 @@ export const McTrophySheetStyles = css`
     height: 48px;
     --mc-button-size: 16px;
   }
-  @media (max-width: 599px) {
+  @container mc-screen (max-width: 599px) {
     .name {
       font-size: 24px;
     }

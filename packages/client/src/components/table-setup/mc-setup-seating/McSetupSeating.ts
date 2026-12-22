@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { repeat } from "lit/directives/repeat.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { ReconnectUpdate } from "../../../dom/reconnect-update.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { appSession } from "../../../session.js";
 import { flightFrom } from "../../../view/first-player-token-flip.js";
 import { effectiveTokenMotion } from "../../../view/first-player-token-motion.js";
@@ -119,7 +120,11 @@ export class McSetupSeating extends LitElement {
     const after = token.getBoundingClientRect();
     const style = effectiveTokenMotion(appSession().settings);
     const reduced = prefersLess() && style !== "instant";
-    token.fly(reduced ? null : flightFrom(style, flipOffset(before, after)), reduced);
+    // Both rects are screen pixels; the flight is a transform in the seat's layout pixels.
+    const offset = flipOffset(before, after);
+    const scale = layoutScale(target);
+    const from = offset && { x: offset.x / scale.x, y: offset.y / scale.y };
+    token.fly(reduced ? null : flightFrom(style, from), reduced);
   }
 
   /** What an e2e reads: which seat holds the token, its drawn body (its flight transform included), its resting box and whether it flies. */

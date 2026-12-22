@@ -1,4 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { layoutScale } from "./scroll-geometry.js";
 
 /** What a screen asks of its list's scroller after a model change: a keyed reset to the top and a keyed reveal. */
 export interface KeyedScrollRequest {
@@ -68,6 +69,7 @@ export class KeyedScroll implements ReactiveController {
 export function revealWithin(scroller: HTMLElement, item: HTMLElement): void {
   const box = scroller.getBoundingClientRect();
   const at = item.getBoundingClientRect();
-  if (at.top < box.top || at.height > box.height) scroller.scrollTop += at.top - box.top;
-  else if (at.bottom > box.bottom) scroller.scrollTop += at.bottom - box.bottom;
+  const scale = layoutScale(scroller).y;
+  if (at.top < box.top || at.height > box.height) scroller.scrollTop += (at.top - box.top) / scale;
+  else if (at.bottom > box.bottom) scroller.scrollTop += (at.bottom - box.bottom) / scale;
 }

@@ -87,7 +87,7 @@ export const McAftermathRoomStyles = css`
   .note {
     margin: 0;
   }
-  @media (max-width: 640px) {
+  @container mc-screen (max-width: 640px) {
     :host {
       padding: 10px;
     }

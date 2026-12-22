@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import type { FilterChip, FilterSort } from "../../shared/filter.types.js";
 import "../mc-button/mc-button.js";
 import "../mc-filter-chip/mc-filter-chip.js";
@@ -114,9 +115,10 @@ export class McFilterBar extends LitElement {
     const bar = this.renderRoot.querySelector<HTMLElement>(".bar");
     if (!bar) return;
     const limited = this.rows > 0 && this.rowHeight > 0;
-    const bottom = bar.getBoundingClientRect().top + bar.clientHeight;
+    const scale = layoutScale(bar).y;
+    const bottom = bar.getBoundingClientRect().top + bar.clientHeight * scale;
     for (const chip of bar.querySelectorAll<HTMLElement>(".chip")) {
-      const cut = limited && chip.getBoundingClientRect().bottom > bottom + 0.5;
+      const cut = limited && chip.getBoundingClientRect().bottom > bottom + 0.5 * scale;
       chip.toggleAttribute("clipped", cut);
       if (cut) chip.style.visibility = "hidden";
       else if (chip.style.visibility) chip.style.visibility = "";

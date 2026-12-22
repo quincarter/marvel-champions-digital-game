@@ -38,7 +38,7 @@ export const McFinalePageStyles = css`
   }
   :host([phone]) .grid {
     flex: none;
-    height: 42vh;
+    height: 42cqh;
     min-height: 260px;
   }
   .column {

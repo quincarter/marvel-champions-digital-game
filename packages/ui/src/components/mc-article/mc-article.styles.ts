@@ -69,7 +69,7 @@ export const McArticleStyles = css`
   }
   .picture img {
     max-width: 100%;
-    max-height: var(--picture-max, 70vh);
+    max-height: var(--picture-max, 70cqh);
     object-fit: contain;
   }
 `;

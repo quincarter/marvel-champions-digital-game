@@ -91,7 +91,7 @@ export const McUnlockSplashPageStyles = css`
     padding-top: 4px;
   }
   /* A tablet held upright or a narrow window: the box above the shelves. */
-  @media (max-width: 820px) and (min-height: 521px), (max-width: 760px) {
+  @container mc-screen (((max-width: 820px) and (min-height: 521px)) or (max-width: 760px)) {
     .page {
       padding: 14px 14px 12px;
       gap: 8px;
@@ -128,7 +128,7 @@ export const McUnlockSplashPageStyles = css`
       --box-width: 110px;
     }
   }
-  @media (min-width: 600px) and (max-width: 820px) and (min-height: 521px) {
+  @container mc-screen (min-width: 600px) and (max-width: 820px) and (min-height: 521px) {
     .page {
       padding: 18px 28px 18px;
     }
@@ -143,7 +143,7 @@ export const McUnlockSplashPageStyles = css`
     }
   }
   /* A tablet held sideways, or a small laptop: a narrower box column so the shelves keep their tiles small enough to fit. */
-  @media (min-width: 821px) and (max-width: 1180px) and (min-height: 521px) {
+  @container mc-screen (min-width: 821px) and (max-width: 1180px) and (min-height: 521px) {
     .body {
       grid-template-columns: 240px minmax(0, 1fr);
       column-gap: 28px;
@@ -159,7 +159,7 @@ export const McUnlockSplashPageStyles = css`
     }
   }
   /* A phone held sideways: the box beside the shelves again, everything a size smaller. */
-  @media (max-height: 520px) and (min-width: 761px) {
+  @container mc-screen (max-height: 520px) and (min-width: 761px) {
     .page {
       padding: 8px 18px 8px;
       gap: 6px;
@@ -177,7 +177,7 @@ export const McUnlockSplashPageStyles = css`
       gap: 20px;
     }
   }
-  @media (max-height: 520px) and (max-width: 760px) {
+  @container mc-screen (max-height: 520px) and (max-width: 760px) {
     .title {
       padding: 0;
       font-size: 36px;

@@ -105,7 +105,7 @@ export const McTrophyTileStyles = css`
     font-size: 11px;
   }
   /* A phone's card takes a line more for its wrapped words. */
-  @media (max-width: 599px) {
+  @container mc-screen (max-width: 599px) {
     .detail {
       -webkit-line-clamp: 3;
       line-clamp: 3;

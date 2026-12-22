@@ -8,7 +8,7 @@ export const McPlayerStatsPageStyles = css`
     width: 100%;
     height: 100%;
     overflow: hidden;
-    container-type: inline-size;
+    container: stats / inline-size;
     /* The backdrop is drawn on the canvas under the panel: the body is left clear, the tiles and rows are opaque. */
     background: transparent;
   }

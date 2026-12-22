@@ -4,13 +4,23 @@
  * couch mode): one layout pixel is then `scale` screen pixels. Every place that turns a drawn distance into a scroll amount (or a
  * page of rows into a count) goes through here, so none mixes the two.
  */
+import { layoutScale } from "@mc/ui/layout-scale";
 
-/** How many screen pixels one layout pixel of `element` takes, per axis (1 when it is not laid out or not scaled). */
-export function layoutScale(element: HTMLElement): { readonly x: number; readonly y: number } {
-  const box = element.getBoundingClientRect();
+/** How many screen pixels one layout pixel of `element` takes, per axis: `@mc/ui`'s, shared with its elements. */
+export { layoutScale };
+
+/** A box in screen pixels as one in `parent`'s own layout pixels, from its top-left corner. */
+export function layoutBoxOf(
+  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  parent: HTMLElement,
+): { x: number; y: number; width: number; height: number } {
+  const origin = parent.getBoundingClientRect();
+  const scale = layoutScale(parent);
   return {
-    x: element.offsetWidth > 0 && box.width > 0 ? box.width / element.offsetWidth : 1,
-    y: element.offsetHeight > 0 && box.height > 0 ? box.height / element.offsetHeight : 1,
+    x: (box.x - origin.left) / scale.x,
+    y: (box.y - origin.top) / scale.y,
+    width: box.width / scale.x,
+    height: box.height / scale.y,
   };
 }
 

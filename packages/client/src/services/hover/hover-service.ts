@@ -40,6 +40,11 @@ export interface HoverDeps {
   /** The player's card hover size setting (`off` shows nothing). */
   readonly scale: () => CardHoverScale;
   readonly viewport: () => Size;
+  /**
+   * Screen pixels to one layout pixel of the pages the pictures are in (couch mode scales them up), 1 when absent. The
+   * popover is sized and placed in layout pixels and drawn at this scale, as the canvas one is.
+   */
+  readonly pageScale?: () => number;
   /** Whether a popover is allowed over what is up now (an overlay or a dialog above the page closes it). */
   readonly allowed?: () => boolean;
   readonly delayMs?: number;
@@ -165,6 +170,21 @@ export class HoverService {
     root.append(this.#popover);
   }
 
+  /** A screen box in the pages' layout pixels. */
+  #inPage(box: Rect): Rect {
+    const scale = this.#pageScale();
+    return { x: box.x / scale, y: box.y / scale, width: box.width / scale, height: box.height / scale };
+  }
+
+  #pageScale(): number {
+    return this.#deps.pageScale?.() || 1;
+  }
+
+  /** The window in the pages' layout pixels: what the popover has to fit. */
+  #area(): Rect {
+    return this.#inPage({ x: 0, y: 0, ...this.#deps.viewport() });
+  }
+
   /** Closes the popover (and any hover waiting to open) unless a held Inspect pins it: its panel closed or was covered. */
   dismiss(): void {
     if (this.#pinned === null) this.#clear();
@@ -253,7 +273,7 @@ export class HoverService {
       art: this.#resolve(target.cardId, target.face).art?.url ?? null,
     };
     this.#display(target.cardId, target.face, { left: r.x, top: r.y, width: r.width, height: r.height }, () =>
-      zoomPlacement(r, this.#size, { x: 0, y: 0, ...this.#deps.viewport() }),
+      zoomPlacement(this.#inPage(r), this.#size, this.#area()),
     );
   }
 
@@ -298,11 +318,13 @@ export class HoverService {
     // A held Inspect's zoom stays until its release.
     if (this.#pinned !== null) return;
     this.#clear();
-    // Desktop only: a phone or tablet layout has long-press Inspect instead.
+    // Desktop only: a phone or tablet layout has long-press Inspect instead. Asked of the window, not of the smaller size
+    // couch mode lays the page out at: that is still a computer with a mouse, whatever layout its page is in.
     const view = this.#deps.viewport();
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
-    if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    const drawn = this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+    if (!large && !hoverWorthShowing(drawn)) return;
     // Not this popover's turn (another draws it, or a modal is up): nothing is asked for, the scan included.
     if (this.#deps.allowed?.() === false) return;
     if (
@@ -402,8 +424,8 @@ export class HoverService {
       face,
       rect,
       () => {
-        const view = this.#deps.viewport();
-        return hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
+        const cursor = this.#inPage({ ...this.#cursor, width: 0, height: 0 });
+        return hoverPlacement(cursor, this.#size, this.#area());
       },
       pending.source?.(cardId, face),
     );
@@ -426,10 +448,7 @@ export class HoverService {
     const token = this.#token;
     // No picture, or none that loads: the card's own generated face, when its record is known.
     // The window as it is when the popover shows: the scan's wait may have spanned a resize.
-    const areaNow = (): Rect => {
-      const now = this.#deps.viewport();
-      return { x: 0, y: 0, width: now.width, height: now.height };
-    };
+    const areaNow = (): Rect => this.#area();
     const generated = (): void => {
       if (token !== this.#token) return;
       // A scan that failed or is slow, and no record to draw a face from: nothing shows (until the scan lands).
@@ -444,7 +463,7 @@ export class HoverService {
       this.#popover.append(this.#face);
       this.#reveal();
     };
-    const onTable: Rect = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    const onTable = this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
     this.#size = hoverCardSize(onTable, null, this.#deps.scale(), areaNow());
     this.#shownFor = cardId;
     this.#builds += 1;
@@ -502,10 +521,13 @@ export class HoverService {
 
   #place(): void {
     const at = this.#at();
+    const scale = this.#pageScale();
     Object.assign(this.#popover.style, {
       display: "block",
-      left: `${at.x}px`,
-      top: `${at.y}px`,
+      left: `${at.x * scale}px`,
+      top: `${at.y * scale}px`,
+      transform: scale === 1 ? "" : `scale(${scale})`,
+      transformOrigin: scale === 1 ? "" : "0 0",
       width: `${this.#size.width}px`,
       height: `${this.#size.height}px`,
     });

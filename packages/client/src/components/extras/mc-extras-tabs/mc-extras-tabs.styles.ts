@@ -25,7 +25,7 @@ export const McExtrasTabsStyles = css`
       --mc-tab-basis: 20%;
     }
   }
-  @media (max-height: 500px) {
+  @container mc-screen (max-height: 500px) {
     mc-tab-rail {
       height: 44px;
       --mc-tab-height: 0;

@@ -43,7 +43,7 @@ export const McHeroDecksSheetStyles = css`
     flex: none;
     height: 44px;
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     :host {
       padding: 8px;
     }

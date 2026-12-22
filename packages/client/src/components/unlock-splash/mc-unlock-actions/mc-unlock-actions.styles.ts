@@ -47,7 +47,7 @@ export const McUnlockActionsStyles = css`
     flex: 0 1 auto;
     min-width: 200px;
   }
-  @media (max-width: 520px) {
+  @container mc-screen (max-width: 520px) {
     :host {
       gap: 8px;
     }
@@ -63,7 +63,7 @@ export const McUnlockActionsStyles = css`
       height: 44px;
     }
   }
-  @media (max-height: 520px) {
+  @container mc-screen (max-height: 520px) {
     :host {
       gap: 10px;
     }

@@ -65,7 +65,7 @@ export const McSearchHelpStyles = [
     .copy {
       width: 76px;
     }
-    @media (max-width: 600px) {
+    @container mc-screen (max-width: 600px) {
       .use {
         width: 52px;
       }

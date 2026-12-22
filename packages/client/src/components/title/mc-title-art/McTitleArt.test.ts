@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./mc-title-art.js";
+import { FIT_SCALE_EVENT } from "../../../dom/fit-box.js";
 import type { McTitleArt } from "./McTitleArt.js";
 
 const bake = vi.hoisted(() => ({
@@ -62,6 +63,22 @@ describe("mc-title-art", () => {
     expect(el.shadowRoot!.querySelector(".grid")).not.toBeNull();
     expect(el.shadowRoot!.querySelector("canvas")?.dataset.url).toBe("/art/title/wallpaper-1.jpg");
     expect(el.shadowRoot!.querySelector(".scrim")).toBeNull();
+  });
+
+  it("decodes for the size it is drawn at when the page is scaled up (couch mode, a fixed resolution)", async () => {
+    const drawn = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 1000, 2000));
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(800);
+    await mount("/art/title/wallpaper-1.jpg");
+    expect(bake.calls.map((c) => c.slot)).toEqual([{ width: 1000, height: 2000 }]);
+    // The window fills a bigger screen: the layout size stays, so only the scale's event tells.
+    drawn.mockReturnValue(new DOMRect(0, 0, 1600, 3200));
+    window.dispatchEvent(new Event(FIT_SCALE_EVENT));
+    await flush();
+    expect(bake.calls.at(-1)!.slot).toEqual({ width: 1600, height: 3200 });
+    for (const spy of [drawn, width, height]) spy.mockRestore();
   });
 
   it("puts the scrim over the picture on a phone", async () => {

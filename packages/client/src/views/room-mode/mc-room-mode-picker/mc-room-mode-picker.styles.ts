@@ -25,7 +25,7 @@ export const McRoomModePickerStyles = css`
   mc-room-mode-tile {
     aspect-ratio: 1 / 1;
     width: 100%;
-    max-height: max(150px, 30vh);
+    max-height: max(150px, 30cqh);
   }
   .buttons {
     display: grid;
@@ -39,7 +39,7 @@ export const McRoomModePickerStyles = css`
     }
     mc-room-mode-tile {
       aspect-ratio: 1 / 1.5;
-      max-height: max(180px, 48vh);
+      max-height: max(180px, 48cqh);
     }
   }
   @container (min-width: 900px) {

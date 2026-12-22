@@ -41,7 +41,7 @@ export const McControlsListStyles = css`
     line-height: 1.3;
     opacity: 0.75;
   }
-  @media (max-width: 520px) {
+  @container mc-screen (max-width: 520px) {
     .glyphs {
       flex-basis: 96px;
     }

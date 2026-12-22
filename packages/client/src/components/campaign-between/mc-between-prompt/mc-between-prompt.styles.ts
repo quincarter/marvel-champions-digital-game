@@ -34,7 +34,7 @@ export const McBetweenPromptStyles = css`
     height: 48px;
     --mc-button-size: 16px;
   }
-  @media (min-width: 700px) {
+  @container mc-screen (min-width: 700px) {
     .confirm {
       align-self: end;
       min-width: 200px;
