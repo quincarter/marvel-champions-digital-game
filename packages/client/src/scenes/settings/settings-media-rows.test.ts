@@ -108,7 +108,21 @@ describe("Remove all (#1621)", () => {
     expect(rowOf({ clears: true, installed: ["music-title"], running: true }).media.clear?.disabled).toBe(true);
   });
 
-  it("puts the parts chosen back when the removal fails", async () => {
+  it("keeps the parts forgotten when the removal began and a file would not go", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["music"], removed: [] }));
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    // Files on disk that no pack lists: what the shell answers after such a removal.
+    const { item } = row({}, { clears: true, clearFails: true, files: true });
+    item.press["media:clear"]!();
+    now.mockReturnValue(5000);
+    item.press["media:clear"]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readMediaSetup()).toMatchObject({ finished: false, parts: [] });
+    now.mockRestore();
+  });
+
+  it("puts the parts chosen back when the removal is refused", async () => {
     const kept = JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] });
     localStorage.setItem(MEDIA_SETUP_KEY, kept);
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
