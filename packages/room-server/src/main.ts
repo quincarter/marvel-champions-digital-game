@@ -127,6 +127,8 @@ const server = createRoomServer({
   trustProxy: settings.proxy,
   liveList: settings.liveList,
   roomsNeedPassword: settings.roomsNeedPassword,
+  welcome: settings.welcome,
+  allowedMods: settings.roomMods,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
   maxRoomParticipants: settings.limit("maxRoomParticipants"),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),

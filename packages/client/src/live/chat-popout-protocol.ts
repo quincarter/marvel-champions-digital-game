@@ -39,6 +39,8 @@ export interface PopoutLine {
   readonly name: string;
   readonly text: string;
   readonly mine: boolean;
+  /** The server's own words (its welcome message): the window names it, in its language. */
+  readonly server?: true;
 }
 
 /** What the pop-out shows, from the room's state: everything it draws and nothing it could use to act. */
@@ -80,7 +82,8 @@ export function parsePopoutSnapshot(value: unknown): PopoutSnapshot | null {
   for (const line of value.lines as unknown[]) {
     if (!isObject(line) || typeof line.name !== "string" || typeof line.text !== "string") return null;
     if (typeof line.mine !== "boolean") return null;
-    lines.push({ name: line.name, text: line.text, mine: line.mine });
+    const server = line.server === true ? { server: true as const } : {};
+    lines.push({ name: line.name, text: line.text, mine: line.mine, ...server });
   }
   return { code: value.code, lines, live: value.live, chatOn: value.chatOn, ended: value.ended };
 }
@@ -120,7 +123,12 @@ export function parseRoomToPopout(value: unknown): RoomToPopout | null {
 export function popoutSnapshotOf(state: RoomState): PopoutSnapshot {
   return {
     code: state.code ?? "",
-    lines: state.chat.map((line) => ({ name: line.name ?? "?", text: line.text, mine: line.mine })),
+    lines: state.chat.map((line) => ({
+      name: line.name ?? "?",
+      text: line.text,
+      mine: line.mine,
+      ...(line.server ? { server: true as const } : {}),
+    })),
     live: state.chatLive,
     chatOn: state.settings?.chat !== false,
     ended: state.connection === "ended",
