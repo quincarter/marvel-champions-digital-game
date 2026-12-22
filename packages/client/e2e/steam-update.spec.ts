@@ -49,6 +49,7 @@ async function openAsSteamInstall(
       page.__steamShell = shell;
       page.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
       page.__TAURI_INTERNALS__ = {
+        convertFileSrc: (path: string) => path,
         metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
         transformCallback: () => 0,
         invoke: async (command: string, args?: Record<string, unknown>) => {
