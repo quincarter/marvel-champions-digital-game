@@ -66,6 +66,10 @@ export const McDataTableStyles = css`
     font-weight: 400;
     opacity: 0.75;
   }
+  .badge {
+    display: block;
+    margin-top: 4px;
+  }
   .mono {
     font-family: var(--mc-font-mono);
     font-size: 13px;
@@ -125,6 +129,10 @@ export const McDataTableStyles = css`
       display: inline;
       font-size: inherit;
       opacity: 1;
+    }
+    td.line .badge {
+      display: inline-block;
+      margin: 0 0 0 6px;
     }
     td.line .detail::before {
       content: ", ";

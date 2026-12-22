@@ -10,9 +10,12 @@ import type { AdminLogEntry, AdminOverview, AdminRoom, AdminUser } from "../api/
 
 export interface KeptAnswers {
   readonly user: Pick<AdminUser, "name" | "role">;
-  readonly rooms: readonly AdminRoom[];
+  /** Null where no page asking for them was opened. */
+  readonly rooms: readonly AdminRoom[] | null;
   readonly overview: AdminOverview | null;
   readonly log: readonly AdminLogEntry[] | null;
+  /** Owners only, as the log is. Missing in what an older panel kept. */
+  readonly users?: readonly AdminUser[] | null;
 }
 
 export interface AnswerKeeper {
@@ -44,7 +47,7 @@ export function idbAnswers(): AnswerKeeper {
   return {
     read: async () => (await use((database) => database.get("answers", "last"))) ?? null,
     write: async (answers) => {
-      const kept = { ...answers, rooms: withoutAddresses(answers.rooms) };
+      const kept = { ...answers, rooms: answers.rooms && withoutAddresses(answers.rooms) };
       await use((database) => database.put("answers", kept, "last"));
     },
     clear: async () => {

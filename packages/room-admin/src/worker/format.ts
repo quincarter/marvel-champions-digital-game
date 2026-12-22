@@ -10,6 +10,11 @@ export interface Format {
   duration(ms: number): string;
   /** The weekday and time within a week, the date and time before that. */
   moment(at: number, now: number): string;
+  /**
+   * When something happened, as the admin log says it: "Today, 7:05 PM", "Yesterday, 9:10 PM", "2 December" before
+   * that, with the year once it is another one. By the page's own calendar days.
+   */
+  when(at: number, now: number): string;
   /** "4 February", the day first in English too. */
   day(at: number): string;
   /** A count, grouped the page's way ("1,000", "1.000"). */
@@ -23,6 +28,12 @@ export function formatOf(language: Language, text: Text): Format {
   const recent = new Intl.DateTimeFormat(language, { weekday: "long", ...time });
   const older = new Intl.DateTimeFormat(language, { day: "numeric", month: "long", ...time });
   const days = new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, { day: "numeric", month: "long" });
+  const clock = new Intl.DateTimeFormat(language, time);
+  const years = new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
   const names = new Intl.ListFormat(language);
   const numbers = new Intl.NumberFormat(language);
   return {
@@ -33,6 +44,15 @@ export function formatOf(language: Language, text: Text): Format {
       return text.duration(Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60);
     },
     moment: (at, now) => (now - at < 6 * 1440 * MINUTE ? recent : older).format(at),
+    when: (at, now) => {
+      const then = new Date(at).toDateString();
+      const day = new Date(now);
+      if (then === day.toDateString()) return text.today(clock.format(at));
+      day.setDate(day.getDate() - 1);
+      if (then === day.toDateString()) return text.yesterday(clock.format(at));
+      const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+      return (sameYear ? days : years).format(at);
+    },
     day: (at) => days.format(at),
     list: (all) => names.format(all),
     number: (n) => numbers.format(n),
