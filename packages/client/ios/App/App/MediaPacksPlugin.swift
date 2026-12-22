@@ -54,6 +54,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft` and `tasks`.
     private let flags = NSLock()
     private var running = false
+    /// What runs is a check: it downloads nothing.
+    private var checking = false
     private var cancelRequested = false
     private var wifiOnly = false
     private var workersLeft = 0
@@ -102,6 +104,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "root": root.path,
                     "installed": installed,
                     "running": self.isRunning(),
+                    "checking": self.isChecking(),
                     "freeBytes": free,
                     "metered": self.metered()
                 ])
@@ -236,6 +239,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         running = true
+        checking = true
         flags.unlock()
         let packs = (call.options?["packs"] as? [[String: Any]]) ?? []
         DispatchQueue.global(qos: .utility).async {
@@ -325,9 +329,16 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         return running
     }
 
+    private func isChecking() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return checking
+    }
+
     private func setRunning(_ value: Bool) {
         flags.lock()
         running = value
+        checking = false
         flags.unlock()
     }
 

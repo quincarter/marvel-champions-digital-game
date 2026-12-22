@@ -27,9 +27,9 @@ test("Repair says when nothing is wrong, and downloads only the damaged pack whe
   await steerMediaShell(page, { damaged: ["music-title"], checkMs: 1500, stepMs: 400 });
   await repair(page).click();
   await expect(repair(page)).toHaveAttribute("disabled", "");
-  await expect(status(page)).toHaveText("Some files were damaged or missing. Downloading them again.");
+  await expect(status(page)).toHaveText("Some files were damaged, missing or out of date. Downloading them again.");
   await expect(media(page).locator(".progress")).toBeVisible();
-  await expect(status(page)).toHaveText("Repaired. The damaged files were downloaded again.");
+  await expect(status(page)).toHaveText("Repaired. Those files were downloaded again.");
   expect((await mediaShell(page)).installs).toEqual([["music-title"]]);
   await expect(repair(page)).not.toHaveAttribute("disabled", "");
   expect(errors).toEqual([]);

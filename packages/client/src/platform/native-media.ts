@@ -55,6 +55,8 @@ export interface MediaState {
   readonly root: string;
   readonly installed: readonly InstalledMediaPack[];
   readonly running: boolean;
+  /** What runs is a check (Repair): it downloads nothing. */
+  readonly checking?: boolean;
   /** Free space on the media folder's drive, in bytes; null when the system cannot say (never read as a full disk). */
   readonly freeBytes: number | null;
   /** On mobile data (Android), or an expensive connection such as mobile data or a hotspot (iOS); the desktop always says no. */

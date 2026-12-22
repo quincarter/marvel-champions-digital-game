@@ -6030,10 +6030,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "¿Faltan imágenes o música, o se ven o suenan mal? Comprueba todos los archivos descargados y vuelve a descargar los dañados.",
   "media.settings.repair.wait": "Espera a que termine la comprobación.",
   "media.settings.repair.ok": "Todos los archivos descargados están bien. No hay nada que reparar.",
-  "media.settings.repair.found": "Había archivos dañados o que faltaban. Se están descargando de nuevo.",
-  "media.settings.repair.done": "Reparado. Los archivos dañados se han vuelto a descargar.",
+  "media.settings.repair.found": "Había archivos dañados, antiguos o que faltaban. Se están descargando de nuevo.",
+  "media.settings.repair.done": "Reparado. Esos archivos se han vuelto a descargar.",
   "media.settings.repair.noRoom":
-    "Hay archivos dañados o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
+    "Hay archivos dañados, antiguos o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
   "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
   "media.settings.restart": "Repetir el primer inicio",
   "media.settings.restartDetail":

@@ -91,6 +91,8 @@ public class MediaPacksPlugin extends Plugin {
     // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
     // process must see the install still running.
     private static final AtomicBoolean running = new AtomicBoolean(false);
+    /** What runs is a check: it downloads nothing. */
+    private static final AtomicBoolean checking = new AtomicBoolean(false);
     private static final AtomicBoolean cancel = new AtomicBoolean(false);
     private static volatile boolean wifiOnly = false;
     /** The plugin of the activity now open: the workers report through it, so a reopened page hears them. */
@@ -178,6 +180,7 @@ public class MediaPacksPlugin extends Plugin {
             ret.put("installed", readInstalled(root));
         }
         ret.put("running", running.get());
+        ret.put("checking", checking.get());
         ret.put("freeBytes", new StatFs(root.getAbsolutePath()).getAvailableBytes());
         ret.put("metered", metered());
         call.resolve(ret);
@@ -402,6 +405,7 @@ public class MediaPacksPlugin extends Plugin {
             call.reject("installing");
             return;
         }
+        checking.set(true);
         new Thread(() -> {
             JSObject ret = new JSObject();
             String error = null;
@@ -411,6 +415,7 @@ public class MediaPacksPlugin extends Plugin {
                 error = String.valueOf(e.getMessage());
             } finally {
                 running.set(false);
+                checking.set(false);
                 // As after a removal: an install's last worker may have left its service up while the flag was held.
                 MediaDownloadService.finished();
             }

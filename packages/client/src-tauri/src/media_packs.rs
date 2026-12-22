@@ -86,6 +86,8 @@ pub struct MediaState {
   pub root: String,
   pub installed: Vec<InstalledPack>,
   pub running: bool,
+  /// What runs is a check: it downloads nothing.
+  pub checking: bool,
   /// Free space on the media folder's drive, in bytes.
   pub free_bytes: u64,
   /// Whether the connection is metered (mobile data). Desktop never says so.
@@ -267,6 +269,7 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
     root: root.to_string_lossy().into_owned(),
     installed: read_installed(&root).into_values().collect(),
     running,
+    checking: CHECKING.load(Ordering::SeqCst),
     free_bytes: fs4::available_space(&root).unwrap_or(0),
     metered: false,
   })
@@ -467,6 +470,8 @@ pub struct PackCheck {
   pub contents: Option<String>,
 }
 
+static CHECKING: AtomicBool = AtomicBool::new(false);
+
 /// Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
 /// names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's next
 /// install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works of them.
@@ -480,9 +485,12 @@ pub fn media_packs_check(app: tauri::AppHandle, packs: Vec<PackCheck>) -> Result
       return Err("installing".into());
     }
     *run = true;
+    CHECKING.store(true, Ordering::SeqCst);
   }
   let result = media_root(&app).and_then(|root| check_packs(&root, &packs));
+  // In this order: a state read between the two says "checking", never a download under way.
   *running().lock().unwrap() = false;
+  CHECKING.store(false, Ordering::SeqCst);
   // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
   let _ = app.emit("media-packs-finished", ());
   result

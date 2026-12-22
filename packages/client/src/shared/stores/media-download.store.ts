@@ -351,9 +351,17 @@ export class MediaDownloadStore {
       listenError = error ?? new Error("could not follow the download");
     }
     await this.refresh();
+    // A repair whose packs neither this run nor one behind it carries (the card language changed) is over.
+    const carried = [options, ...this.#queued.map((q) => q.options)];
+    if (!carried.some((o) => [...this.#damaged].some((name) => o.only?.has(name)))) this.#endRepair();
     const plan = this.#wanted(lang, parts, options);
     // A fresh start forgets what was removed while waiting; the resume (which passes `skip`) keeps it.
     if (!options.skip) this.#dropped.clear();
+    // A check from before a page reload: it carries no download to follow, so this one starts once it is over.
+    while (this.#state.get()?.checking === true && !this.#cancelPending) {
+      await new Promise((resolve) => setTimeout(resolve, INSTALL_RETRY_MS));
+      await this.refresh();
+    }
     const alreadyRunning = this.#state.get()?.running === true && !this.#removing.get();
     this.#lang.set(lang);
     this.#parts = parts;
@@ -448,6 +456,7 @@ export class MediaDownloadStore {
     this.#queued = this.#queued.filter((q) => !q.waited);
     if (!this.waitingForWifi.get()) return;
     this.#stopWifiWatch();
+    this.#endRepair();
     this.#plan.set([]);
     this.#progress.set(new Map());
   }
@@ -556,8 +565,10 @@ export class MediaDownloadStore {
     }
     if (!checked) return this.#repairEnds("failed");
     // Read from the records, not the check's answer: one found damaged earlier whose download never finished counts too.
-    const unsound = new Set((this.#state.get()?.installed ?? []).filter((p) => p.sha256 === "").map((p) => p.name));
-    const damaged = this.#packs.filter((p) => unsound.has(p.name));
+    // So does one at an older version, which the shell cannot check: its new version replaces every file.
+    const current = this.installedNames.get();
+    const present = this.presentNames.get();
+    const damaged = this.#packs.filter((p) => present.has(p.name) && !current.has(p.name));
     if (damaged.length === 0) return this.#repairEnds("ok");
     this.#damaged = new Set(damaged.map((p) => p.name));
     const free = this.#state.get()?.freeBytes ?? Number.NaN;
@@ -567,6 +578,17 @@ export class MediaDownloadStore {
     this.#repaired.set("repairing");
     await this.start(lang, parts, { wifiOnly: true, only: this.#damaged });
     return "repairing";
+  }
+
+  /** Downloads what the last repair found damaged now, on mobile data too: the player chose not to wait for Wi-Fi. */
+  async repairNow(): Promise<void> {
+    if (this.repaired.get() !== "repairing" || this.running.get()) return;
+    await this.start(this.#lang.get(), this.#parts, { wifiOnly: false, only: this.#damaged });
+  }
+
+  /** Forgets a repair whose download will not come: Settings must not go on saying it is under way. */
+  #endRepair(): void {
+    if (this.repaired.get() === "repairing") this.#repaired.set(null);
   }
 
   #repairEnds(result: "ok" | "noRoom" | "failed"): MediaRepairResult {

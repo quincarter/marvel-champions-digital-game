@@ -141,7 +141,9 @@ export function mediaRow(
   press["media:cancel"] = () => void store.cancel();
   // Repair reads what is installed and downloads again what is damaged (#1621): offered once anything is installed.
   const repairOpen = parts.some((part) => part.installedPacks.length > 0);
-  if (repairOpen) press["media:repair"] = () => void store.repair(lang);
+  // The damaged packs wait for Wi-Fi: the same button now offers mobile data, the only way to them for a language not in use.
+  const repairWaits = metered && !busy && store.repaired.get() === "repairing";
+  if (repairOpen) press["media:repair"] = () => void (repairWaits ? store.repairNow() : store.repair(lang));
   // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
   // download would queue behind it).
   const restartOpen = host.doors.canOpenMediaSetup();
@@ -202,7 +204,13 @@ export function mediaRow(
     notice,
     repair: repairOpen
       ? {
-          label: t(checking ? "media.settings.repair.checking" : "media.settings.repair"),
+          label: t(
+            checking
+              ? "media.settings.repair.checking"
+              : repairWaits
+                ? "media.splash.mobileNow"
+                : "media.settings.repair",
+          ),
           detail: t("media.settings.repair.detail"),
           disabled: busy,
           reason: busy && !checking && !repairStatus ? busyReason : "",

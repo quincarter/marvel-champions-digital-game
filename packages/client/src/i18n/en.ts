@@ -5927,10 +5927,10 @@ export const en = {
     "Pictures or music missing or broken? This checks every downloaded file and downloads the damaged ones again.",
   "media.settings.repair.wait": "Wait for the check to finish.",
   "media.settings.repair.ok": "Every downloaded file is fine. Nothing to repair.",
-  "media.settings.repair.found": "Some files were damaged or missing. Downloading them again.",
-  "media.settings.repair.done": "Repaired. The damaged files were downloaded again.",
+  "media.settings.repair.found": "Some files were damaged, missing or out of date. Downloading them again.",
+  "media.settings.repair.done": "Repaired. Those files were downloaded again.",
   "media.settings.repair.noRoom":
-    "Some files are damaged or missing, but there is not enough free space to download them again.",
+    "Some files are damaged, missing or out of date, but there is not enough free space to download them again.",
   "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":

@@ -344,6 +344,49 @@ describe("media download store", () => {
     expect(store.running.get()).toBe(true);
   });
 
+  it("updates an older pack the shell cannot check, in the same repair", async () => {
+    const { bridge, installs, sums } = installedBridge(ALL);
+    sums.set("card-art-es", "older");
+    expect(await new MediaDownloadStore(bridge, ALL).repair("en")).toBe("repairing");
+    expect(installs).toEqual([["card-art-es"]]);
+  });
+
+  it("downloads a waiting repair on mobile data when asked, and forgets it when the card language changes", async () => {
+    const { bridge, installs, options, found, emit, finish, set } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    const waits = async (): Promise<void> => {
+      emit({ name: "card-art-es", phase: "failed", received: 0, total: 9, error: "metered" });
+      finish();
+      await tick();
+      expect(store.waitingForWifi.get()).toBe(true);
+    };
+    found.push("card-art-es");
+    set({ metered: true });
+    await store.repair("en");
+    await waits();
+    await store.repairNow();
+    expect(installs.at(-1)).toEqual(["card-art-es"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: false });
+    await waits();
+    store.cancelWait();
+    expect(store.repaired.get()).toBeNull();
+  });
+
+  it("starts a download once a check from before a reload is over", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, sums, set } = installedBridge(ALL);
+    sums.delete("card-art-core");
+    set({ running: true, checking: true });
+    const store = new MediaDownloadStore(bridge, ALL);
+    const started = store.start("en", new Set(["cards"]));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(installs).toEqual([]);
+    set({});
+    await vi.advanceTimersByTimeAsync(1000);
+    await started;
+    expect(installs).toEqual([["card-art-core"]]);
+  });
+
   it("resumes a repair that waited for Wi-Fi with the same packs, also after another download went first", async () => {
     vi.useFakeTimers();
     for (const between of [false, true]) {
