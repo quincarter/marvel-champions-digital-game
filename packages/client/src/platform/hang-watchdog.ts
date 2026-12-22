@@ -52,6 +52,13 @@ export function startHeartbeat(deps: HeartbeatDeps): () => void {
 }
 
 let started = false;
+/** Whether the page has finished starting. */
+let pageStarted = false;
+
+/** The page has started: from here a stall counts by the limit for a page in use. */
+export function hangWatchdogPageStarted(): void {
+  pageStarted = true;
+}
 
 /** Starts the heartbeat in the Linux desktop app; a no-op everywhere else. */
 export function startHangWatchdogHeartbeat(): void {
@@ -61,7 +68,8 @@ export function startHangWatchdogHeartbeat(): void {
     ({ invoke }) =>
       startHeartbeat({
         invoke: invoke as Invoke,
-        isHidden: () => document.visibilityState === "hidden",
+        // A starting page can keep its thread busy for long: it asks for the hidden page's longer limit until it's up.
+        isHidden: () => !pageStarted || document.visibilityState === "hidden",
         setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
         clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
         onVisibilityChange: (fn) => {

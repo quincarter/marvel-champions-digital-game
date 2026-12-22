@@ -101,8 +101,9 @@ describe("startHangWatchdogHeartbeat", () => {
     vi.doUnmock("./linux-desktop.js");
   });
 
-  async function startAndSettle(): Promise<void> {
-    const { startHangWatchdogHeartbeat: start } = await import("./hang-watchdog.js");
+  async function startAndSettle(pageStarted = true): Promise<void> {
+    const { startHangWatchdogHeartbeat: start, hangWatchdogPageStarted } = await import("./hang-watchdog.js");
+    if (pageStarted) hangWatchdogPageStarted();
     start();
     start();
     // Lets the dynamic import of the Tauri API, and the first beat, settle.
@@ -113,6 +114,12 @@ describe("startHangWatchdogHeartbeat", () => {
     linux = false;
     await startAndSettle();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("asks for the longer limit until the page has started", async () => {
+    linux = true;
+    await startAndSettle(false);
+    expect(invoke).toHaveBeenCalledWith("hang_watchdog_beat", { hidden: true });
   });
 
   it("beats once in the Linux desktop app, however often it is started", async () => {

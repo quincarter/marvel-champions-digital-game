@@ -9,14 +9,15 @@
 //! saying whether it is hidden. A background thread here checks once a second. It calls the page hung only when that
 //! is clear and the window is in use: the window is focused, visible and not minimized, and the page has been silent for
 //! `STALL_VISIBLE` of focused time (`STALL_HIDDEN` when its last beat said it was hidden, since WebKit may slow a hidden
-//! page's timers). A page that hasn't been heard from since focus came back gets only `STALL_BACK`: a healthy one beats
-//! within moments of that. Focused time adds up across switches of window, because a player facing a frozen game
-//! switches away and back, and each switch once started the wait over (the owner, 2026-12-22). It never acts before the
-//! page's first beat, so a slow first load is never mistaken for a hang. Then it kills the web process and loads the page
+//! page's timers). Focused time adds up across switches of window, because a player facing a frozen game switches away
+//! and back, and each switch once started the wait over (the owner, 2026-12-22). A page not heard from since focus came
+//! back gets only `STALL_BACK` from then: a healthy one beats within moments of that. It never acts before the page's
+//! first beat, so a slow first load is never mistaken for a hang. Then it kills the web process and loads the page
 //! again, at most once per `MIN_RECOVERY_GAP`, and waits for the new page's first beat before judging again. A page it
-//! loaded itself that never beats (it can hang too while the display is still off) is loaded again, `MAX_RELOADS` times
-//! at most, so it cannot loop. Every move in the game is already in IndexedDB (`engine/game-storage.ts`), so the
-//! reloaded page opens on Title with the game under "Continue".
+//! loaded itself that never beats (it can hang too while the display is still off) is loaded again after
+//! `STALL_RELOADED`, twice as long each time up to `STALL_RELOADED_MAX`, and from the start once focus comes back. Every
+//! move in the game is already in IndexedDB (`engine/game-storage.ts`), so the reloaded page opens on Title with the game
+//! under "Continue".
 //!
 //! Linux only: elsewhere the command answers false and the page stops beating. `MC_DISABLE_HANG_WATCHDOG=1` turns it
 //! off on Linux too (the command then answers false as well).
@@ -30,14 +31,16 @@ use std::time::{Duration, Instant};
 pub const STALL_VISIBLE: Duration = Duration::from_secs(10);
 /// The same from a page that last said it was hidden.
 pub const STALL_HIDDEN: Duration = Duration::from_secs(30);
-/// The same from a page not heard from since focus came back.
+/// Time since focus came back without a beat since then, from a page that last said it was visible, or hidden.
 pub const STALL_BACK: Duration = Duration::from_secs(6);
+pub const STALL_BACK_HIDDEN: Duration = Duration::from_secs(10);
 /// How long this turn of focus must have lasted, whatever came before it: a healthy page's beat lands by then.
 pub const FOCUS_GRACE: Duration = Duration::from_secs(3);
-/// Focused time a page loaded by a recovery has to send its first beat.
+/// Focused time a page loaded by a recovery has to send its first beat; doubled for each one that never did.
 pub const STALL_RELOADED: Duration = Duration::from_secs(60);
-/// How many times in a row a page that never beat is loaded again.
-pub const MAX_RELOADS: u32 = 2;
+pub const STALL_RELOADED_MAX: Duration = Duration::from_secs(600);
+/// How long after a recovery a beat can still be the old page's, while the new page's load hasn't started.
+const OLD_PAGE_GOING: Duration = Duration::from_secs(5);
 /// The shortest time between two recoveries.
 pub const MIN_RECOVERY_GAP: Duration = Duration::from_secs(30);
 /// How often the background thread looks.
@@ -60,8 +63,10 @@ pub struct Watch {
   /// Focused time the page was silent for, in the turns of focus that ended since it was last heard from (or loaded).
   silent_before: Duration,
   last_recovery: Option<Instant>,
-  /// Recoveries since a page last beat.
+  /// Recoveries since a page last beat, or since focus last came back to a page that never did.
   reloads: u32,
+  /// A recovery's page load hasn't started yet: a beat now is the old page's.
+  old_page_going: bool,
 }
 
 impl Watch {
@@ -73,10 +78,15 @@ impl Watch {
       silent_before: Duration::ZERO,
       last_recovery: None,
       reloads: 0,
+      old_page_going: false,
     }
   }
 
   pub fn beat(&mut self, now: Instant, hidden: bool) {
+    let since_recovery = self.last_recovery.map(|r| now.saturating_duration_since(r));
+    if self.old_page_going && since_recovery.is_some_and(|since| since < OLD_PAGE_GOING) {
+      return;
+    }
     self.last_beat = Some((now, hidden));
     self.silent_before = Duration::ZERO;
     self.reloads = 0;
@@ -84,7 +94,12 @@ impl Watch {
 
   pub fn focus(&mut self, now: Instant, focused: bool) {
     if self.focused != Some(focused) {
-      self.silent_before = self.focused_silence(now);
+      // Nobody had reported focus, and now it comes: the window didn't have it until here.
+      let first_gain = self.focused.is_none() && focused;
+      self.silent_before = if first_gain { Duration::ZERO } else { self.focused_silence(now) };
+      if focused {
+        self.reloads = self.reloads.min(1);
+      }
       self.focused = Some(focused);
       self.focus_since = now;
     }
@@ -110,6 +125,7 @@ impl Watch {
     self.last_recovery = Some(now);
     self.reloads += 1;
     self.page_load_started();
+    self.old_page_going = true;
   }
 
   /// A page load started (the page's own reload, a save import's, or a recovery's): the old page's beats no longer
@@ -117,6 +133,7 @@ impl Watch {
   pub fn page_load_started(&mut self) {
     self.last_beat = None;
     self.silent_before = Duration::ZERO;
+    self.old_page_going = false;
   }
 
   /// `stalled`, and when it is, the recovery recorded in the same step, so a beat that lands in between can't be
@@ -137,16 +154,20 @@ impl Watch {
     if self.last_recovery.is_some_and(|r| now.saturating_duration_since(r) < MIN_RECOVERY_GAP) {
       return None;
     }
-    let limit = match self.last_beat {
-      Some((at, _)) if at < self.focus_since => STALL_BACK,
-      Some((_, true)) => STALL_HIDDEN,
-      Some((_, false)) => STALL_VISIBLE,
+    let silence = self.focused_silence(now);
+    let (limit, back) = match self.last_beat {
+      Some((_, true)) => (STALL_HIDDEN, STALL_BACK_HIDDEN),
+      Some((_, false)) => (STALL_VISIBLE, STALL_BACK),
       // Only a page a recovery loaded: the first load, and one the page asked for, may take as long as they need.
-      None if (1..=MAX_RELOADS).contains(&self.reloads) => STALL_RELOADED,
+      None if self.reloads > 0 => {
+        let limit = STALL_RELOADED.saturating_mul(1 << (self.reloads - 1).min(8)).min(STALL_RELOADED_MAX);
+        (limit, limit)
+      }
       None => return None,
     };
-    let silence = self.focused_silence(now);
-    (silence >= limit).then_some(silence)
+    let silent_since_back = self.last_beat.is_some_and(|(at, _)| at < self.focus_since)
+      && now.saturating_duration_since(self.focus_since) >= back;
+    (silence >= limit || silent_since_back).then_some(silence)
   }
 }
 
@@ -320,33 +341,37 @@ mod tests {
     // Away for ten minutes, the page's timers slowed or paused. A second of silence came before that.
     let back = t0 + secs(600);
     watch.focus(back, true);
-    let limit = STALL_BACK - secs(1);
-    assert_eq!(watch.stalled(back + limit - Duration::from_millis(1)), None);
+    assert_eq!(watch.stalled(back + STALL_BACK - Duration::from_millis(1)), None);
     // A healthy page beats as soon as it is back...
     let mut healthy = watch.clone();
     healthy.beat(back + secs(1), false);
-    assert_eq!(healthy.stalled(back + limit), None);
+    assert_eq!(healthy.stalled(back + STALL_BACK), None);
     // ...a hung one does not.
-    assert_eq!(watch.stalled(back + limit), Some(STALL_BACK));
+    assert_eq!(watch.stalled(back + STALL_BACK), Some(secs(1) + STALL_BACK));
+    // One that last said it was hidden may take longer to notice it is back.
+    let mut was_hidden = watch.clone();
+    was_hidden.focus(back + secs(1), false);
+    was_hidden.beat(back + secs(2), true);
+    was_hidden.focus(back + secs(100), true);
+    assert_eq!(was_hidden.stalled(back + secs(100) + STALL_BACK), None);
+    assert!(was_hidden.stalled(back + secs(100) + STALL_BACK_HIDDEN).is_some());
   }
 
   #[test]
   fn switching_windows_does_not_start_the_wait_over() {
     let t0 = Instant::now();
     let mut watch = steady(t0);
-    // The page froze at 1 s. The player looks for 4 s, switches away for 3 s, looks for 4 s, and so on.
+    // The page froze at 1 s. The player looks for 4 s, away for 3 s, looks for 4 s, away for 3 s, and comes back.
     watch.focus(t0 + secs(5), false);
     watch.focus(t0 + secs(8), true);
-    assert_eq!(watch.stalled(t0 + secs(8) + FOCUS_GRACE - Duration::from_millis(1)), None);
-    assert_eq!(watch.stalled(t0 + secs(8) + FOCUS_GRACE), Some(secs(4) + FOCUS_GRACE));
-    // Switching faster than the grace only puts it off to the first turn that lasts.
-    for n in 0..10 {
-      watch.focus(t0 + secs(10 + 2 * n), n % 2 == 1);
-    }
-    watch.focus(t0 + secs(40), true);
-    assert!(watch.stalled(t0 + secs(40) + FOCUS_GRACE).is_some());
+    // A page that is only busy keeps its full limit through a switch.
+    assert_eq!(watch.stalled(t0 + secs(8) + FOCUS_GRACE), None);
+    watch.focus(t0 + secs(12), false);
+    watch.focus(t0 + secs(15), true);
+    assert_eq!(watch.stalled(t0 + secs(15) + FOCUS_GRACE - Duration::from_millis(1)), None);
+    assert_eq!(watch.stalled(t0 + secs(15) + FOCUS_GRACE), Some(secs(8) + FOCUS_GRACE));
     // Time away never counts.
-    watch.focus(t0 + secs(41), false);
+    watch.focus(t0 + secs(17), false);
     assert_eq!(watch.stalled(t0 + secs(900)), None);
   }
 
@@ -389,6 +414,7 @@ mod tests {
     let recovered_at = t0 + secs(12);
     assert!(watch.stalled(recovered_at).is_some());
     watch.recovered(recovered_at);
+    watch.page_load_started();
     // No beat from the new page yet: it gets longer than a page that was running.
     assert_eq!(watch.stalled(recovered_at + STALL_RELOADED - Duration::from_millis(1)), None);
     // The new page beats once and hangs straight away: still not before the gap is up.
@@ -398,23 +424,53 @@ mod tests {
   }
 
   #[test]
-  fn a_recovered_page_that_never_beats_is_loaded_again_a_few_times() {
+  fn a_recovered_page_that_never_beats_is_loaded_again_ever_more_slowly() {
     let t0 = Instant::now();
     let mut watch = steady(t0);
     let mut at = t0 + secs(1) + STALL_VISIBLE;
     assert!(watch.begin_recovery(at).is_some());
     // Tauri reports the load the recovery started.
     watch.page_load_started();
-    for _ in 0..MAX_RELOADS {
-      at += STALL_RELOADED;
-      assert_eq!(watch.begin_recovery(at), Some(STALL_RELOADED));
+    for wait in [60, 120, 240, 480, 600, 600] {
+      assert_eq!(watch.stalled(at + secs(wait) - Duration::from_millis(1)), None);
+      at += secs(wait);
+      assert_eq!(watch.begin_recovery(at), Some(secs(wait)));
       watch.page_load_started();
     }
-    assert_eq!(watch.stalled(at + secs(3600)), None);
-    // A page that beats after all is watched as ever, with its reloads back.
-    watch.beat(at + secs(3600), false);
-    assert!(watch.begin_recovery(at + secs(3600) + STALL_VISIBLE).is_some());
-    assert!(watch.stalled(at + secs(3600) + STALL_VISIBLE + STALL_RELOADED).is_some());
+    // The player is back: the wait is the first one again.
+    watch.focus(at + secs(1), false);
+    watch.focus(at + secs(100), true);
+    assert_eq!(watch.stalled(at + secs(100) + STALL_RELOADED - secs(2)), None);
+    assert!(watch.stalled(at + secs(100) + STALL_RELOADED).is_some());
+  }
+
+  #[test]
+  fn the_old_pages_last_beat_is_not_the_new_pages_first() {
+    let t0 = Instant::now();
+    let mut watch = steady(t0);
+    let at = t0 + secs(1) + STALL_VISIBLE;
+    assert!(watch.begin_recovery(at).is_some());
+    watch.beat(at + Duration::from_millis(50), false);
+    watch.page_load_started();
+    // The new page hangs before its first beat: still noticed.
+    assert!(watch.stalled(at + STALL_RELOADED).is_some());
+    // A recovery that never got to load anything doesn't make a page that carries on look silent.
+    let mut kept = steady(t0);
+    assert!(kept.begin_recovery(at).is_some());
+    kept.beat(at + OLD_PAGE_GOING, false);
+    assert_eq!(kept.stalled(at + OLD_PAGE_GOING + secs(1)), None);
+    assert!(kept.last_beat.is_some());
+  }
+
+  #[test]
+  fn time_before_the_first_focus_does_not_count() {
+    let t0 = Instant::now();
+    let mut watch = Watch::new(t0);
+    watch.beat(t0 + secs(1), false);
+    // Opened behind another window, and reached half a minute later.
+    watch.focus(t0 + secs(30), true);
+    assert_eq!(watch.stalled(t0 + secs(30) + FOCUS_GRACE), None);
+    assert!(watch.stalled(t0 + secs(30) + STALL_BACK).is_some());
   }
 
   #[test]
