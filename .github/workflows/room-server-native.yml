@@ -1,0 +1,133 @@
+# The self-hosted room server's downloads for people without Docker (issue #1454): one file each for Windows, macOS and
+# Linux (packages/room-server/scripts/native.mjs).
+#
+# One Linux job packs all three. Each is then unpacked and run on its own system, as a person would run it
+# (scripts/check-native.mjs): what it prints, the admin panel, where its data goes, and that games on the network find it.
+#
+# release-on-merge.yml calls this as its `room-server-native` job, before the release is published: the files that passed
+# are attached to it. A pull request that changes the server, the room code it runs, its admin panel or these scripts
+# builds and runs them the same way and attaches nothing, and so does a manual run.
+name: Room server downloads
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag to build from and attach to (v1.11.0)"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - packages/room-server/**
+      - packages/sync-worker/**
+      - packages/room-admin/**
+      - packages/ui/**
+      - scripts/lib/node-runtime.mjs
+      - pnpm-lock.yaml
+      - .github/workflows/room-server-native.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: room-server-native-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ inputs.tag || '' }}
+      # The sync Worker, which confirms players' codes and accounts, as in room-server-image.yml: staging's on a pull
+      # request, and none on a fork's.
+      MC_OFFICIAL_SERVICE_URL: >-
+        ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
+        github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
+        (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG || github.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@mc/room-server..."
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [ -n "$TAG" ]; then VERSION="${TAG#v}"; else VERSION="$(node -p "require('./package.json').version")-dev"; fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and pack
+        env:
+          MC_ROOM_SERVER_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pnpm --filter "@mc/room-server..." build
+          node packages/room-server/scripts/native.mjs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: room-server-downloads
+          path: |
+            packages/room-server/dist/native/RoomServer-*
+            packages/room-server/scripts/check-native.mjs
+          if-no-files-found: error
+          # They are compressed already.
+          compression-level: 0
+          retention-days: 7
+
+  check:
+    name: Run it (${{ matrix.name }})
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, file: Windows-x64.zip }
+          - { name: macOS, os: macos-latest, file: macOS.tar.gz }
+          - { name: Linux, os: ubuntu-latest, file: Linux.tar.gz }
+          - { name: Linux on ARM, os: ubuntu-24.04-arm, file: Linux.tar.gz }
+    steps:
+      # For the check itself: the download brings its own.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: room-server-downloads
+      - name: Unpack it, start it and use it
+        shell: bash
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          FILE: ${{ matrix.file }}
+        run: node scripts/check-native.mjs "dist/native/RoomServer-${VERSION}-${FILE}" "$VERSION"
+
+  attach:
+    name: Attach to the release
+    needs: [pack, check]
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: room-server-downloads
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" dist/native/RoomServer-* --clobber

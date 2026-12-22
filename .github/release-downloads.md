@@ -28,6 +28,9 @@ las versiones anteriores encuentren su actualización. No los necesitas.
 (SideStore, AltStore or Sideloadly), no jailbreak. Step by step: [how to install it on an iPhone or iPad](https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/project/ios-install.md)
 ([en español](https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/project/ios-install.es.md)). Saves carry over when you install a new version the same way.
 
+**Your own room server** (optional, to host online rooms yourself) · **Tu propio servidor de salas** (opcional): `RoomServer-VERSION-Windows-x64.zip`,
+`RoomServer-VERSION-macOS.tar.gz` or `RoomServer-VERSION-Linux.tar.gz`, no Docker needed · sin Docker. [How it works](https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/self-hosted-room-server.md#without-docker).
+
 To play from Steam (library art, Big Picture, Steam Deck): run your system's `MarvelChampions-*-Install-for-Steam` script.
 It installs the latest version for you, and the game can then update itself through it (on Windows, double-click the
 `.cmd`; on Linux, extract the `.tar.gz` and run the script inside). [How](https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/project/downloads.md#play-it-from-steam).

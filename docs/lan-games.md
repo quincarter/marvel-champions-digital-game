@@ -51,4 +51,7 @@ not ask the player. Every browser on an iPhone is Safari underneath, Chrome too.
 - **Finding games:** a game broadcasts a short UDP question to port 47624 every two seconds while Play online is open, and
   each LAN server answers with its port (`packages/sync-worker/src/lan-protocol.ts`). Then it lists that server's rooms over
   the same live socket Live now uses. Android asks through `LanDiscoveryPlugin.java`.
+- **A self-hosted server** set up for a home network answers the same question as `mc-home` rather than `mc-lan`
+  ([Find on home network](self-hosted-room-server.md#find-on-home-network)). It is listed as a server, not as rooms, and
+  **Use** saves it after its password. Games from before that leave it out. Both can run on one computer: they share the port.
 - **The saved room server** never changes: a LAN room uses its own server for that room alone.

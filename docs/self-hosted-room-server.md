@@ -4,7 +4,8 @@ The game's online rooms (hosting, joining by code, watching, Live now) run on th
 run the same server yourself: on a home server, a NAS, a Raspberry Pi or a small cloud machine. It is the official
 room code (`packages/room-server`), packaged as a Docker image for every game release from v1.7.0 on:
 `ghcr.io/quincarter/mc-room-server` on GitHub's container registry, and the same image on Docker Hub as
-`lquincarter/mc-room-server`. Use either; the files below use GitHub's. The docs site has this guide too, in English and
+`lquincarter/mc-room-server`. Use either; the files below use GitHub's. There are also downloads for Windows, macOS and
+Linux that need [no Docker](#without-docker). The docs site has this guide too, in English and
 Spanish: [Run your own room server](https://docs.champions-digital-game.com/online/self-hosting/).
 
 One server runs many rooms at the same time, each with its own code, players, watchers and chat.
@@ -13,6 +14,9 @@ Only rooms run on your server. Saving to the cloud, moving saves between devices
 keep using the official server.
 
 ## 1. Start it
+
+This is the way with Docker, for a server that stays on. For one you start when you play, on the computer you have, skip to
+[Without Docker](#without-docker).
 
 You need Docker with Compose. Save this as `docker-compose.yml` (it is also in the repository at
 `packages/room-server/docker-compose.yml`):
@@ -79,11 +83,52 @@ older version never does). Players on a different version than the room's host c
 official server. If your group updates the game together, `latest` is fine; otherwise pin the tag your group runs and
 change it when you update.
 
+### Without Docker
+
+Every release has the room server for Windows, macOS and Linux as one file that needs nothing else installed. Take yours
+from the [latest release](https://github.com/quincarter/marvel-champions-digital-game/releases/latest):
+
+| System                                            | File                                   | Start it with               |
+| ------------------------------------------------- | -------------------------------------- | --------------------------- |
+| Windows (x64)                                     | `RoomServer-<version>-Windows-x64.zip` | `Start room server.cmd`     |
+| macOS (Apple silicon and Intel)                   | `RoomServer-<version>-macOS.tar.gz`    | `Start room server.command` |
+| Linux (x64 and 64-bit ARM, a Raspberry Pi 4 or 5) | `RoomServer-<version>-Linux.tar.gz`    | `./start-room-server`       |
+
+1. Unpack the whole file, and start it from the folder that makes. On Windows and macOS, double-click; on Linux, run it in
+   a terminal.
+2. The window shows the password for players, the admin panel's address (`http://localhost:8788`) and, until you have
+   chosen your own password, a one-time password for `admin`. Open the panel and sign in. The rest is as above.
+3. Keep the window open while people play. Closing it, or Ctrl+C, stops the server.
+
+The first time:
+
+- **Windows** may say it protected your PC, because the start file isn't signed: choose **More info**, then **Run anyway**.
+- **macOS** may say it can't check the file: open System Settings, then **Privacy & Security**, and choose **Open Anyway**.
+  It may ask again for `node`, the runtime.
+- **The firewall** may ask about **Node.js**. Allow it on private networks, or nobody else can reach the server.
+
+The panel is only open to the computer the server runs on. The variables in this guide work here too: set them before you
+start the server.
+
+What the server keeps is not in its folder but in one of your own, so an update can't lose it. The first line in the window
+names it:
+
+| System  | Data folder                                                  |
+| ------- | ------------------------------------------------------------ |
+| Windows | `%LOCALAPPDATA%\Marvel Champions Room Server`                |
+| macOS   | `~/Library/Application Support/Marvel Champions Room Server` |
+| Linux   | `~/.local/share/marvel-champions-room-server`                |
+
+To start with this computer, add the start file to your system's startup programs (or a systemd user service on Linux).
+
 ## 2. Open it to your players
 
 ### On your home network
 
-Publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
+[Without Docker](#without-docker) the server is on your network already: choose **Only people on my home network** in the
+setup. Games on the network then [find it by themselves](#find-on-home-network).
+
+With Docker, publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
 admin panel's line as it is), then run `docker compose up -d`. If the machine has a firewall, let port 8787 in. In the
 setup, choose **Only people on my home network** and enter the machine's address with the port you published, for example
 `192.168.1.20:8787`.
@@ -281,6 +326,17 @@ campaign, difficulty, language, build). Rows from your server offer no
 **Quick match** works on your server too: it asks your server for the best open room that fits (same build, a free seat,
 not started, no password, no host approval of seats, fullest first; campaign rooms only when the player asks for a campaign). With **Live now list** off it finds none.
 
+### Find on home network
+
+A server that runs [without Docker](#without-docker) and is set up for people on your home network shows up in **Play
+online**, under **LAN games**, in the desktop and Android apps on that network. **Use** asks for the server's password, and
+from then on the player's rooms are on your server, as if they had typed its address. Other devices still type it.
+
+Turn it off with **Find on home network** under **Network**. It can't work in Docker, whose network doesn't pass on the
+games' question, nor when `HOST` names one address. Games ask on UDP port 47624: let it through the firewall if the server
+doesn't show up, and see [LAN games](lan-games.md#a-room-doesnt-show-up) for what else can be in the way. Anyone on
+your network can see the server's name and address this way, but not get in without the password.
+
 ### Behind a proxy
 
 With **Behind a proxy** on, the server reads each player's address from the `X-Forwarded-For` header your proxy adds, so
@@ -394,6 +450,9 @@ If you lose your password, this prints a new one-time password for `admin`:
 docker compose exec room-server node room-server.mjs reset-admin
 ```
 
+[Without Docker](#without-docker), stop the server and run its start file with `reset-admin` in a terminal, for example
+`./start-room-server reset-admin`, or `& ".\Start room server.cmd" reset-admin` in PowerShell.
+
 To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
 `true`, so that wrong passwords are counted for each visitor rather than for the proxy. The proxy has to pass on the
@@ -443,6 +502,10 @@ Keep the copy private, since it holds the password. A server that starts without
 password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.
 
 To update, `docker compose pull && docker compose up -d`. Rooms open at the time are kept.
+
+[Without Docker](#without-docker), everything is in the data folder instead: stop the server and copy that folder. To
+update, stop the server, unpack the new download and start that one. It finds the same data, and you can delete the old
+folder.
 
 ## What the server's owner can see
 
