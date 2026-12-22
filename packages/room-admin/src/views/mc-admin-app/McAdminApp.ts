@@ -1,13 +1,21 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import type { AdminAnswerDetail } from "../../components/mc-admin-dialog/mc-admin-dialog.types.js";
 import type { McAdminShell } from "../../components/mc-admin-shell/McAdminShell.js";
 import type { PageView } from "../../protocol/admin-protocol.js";
 import { ownLinkOf } from "../../shared/links.js";
+import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { navPageOf, PATHS, type NavPage, type Route } from "../../shared/route.js";
 import { adminStore, goTo, send, startAdmin, text } from "../../store/admin.store.js";
 
-const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({ key, label: text.nav[key], href: PATHS[key] }));
+const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({
+  key,
+  label: text.nav[key],
+  href: PATHS[key],
+  // A phone's foot has no room for a seventh: the admins are under More there.
+  inMore: key === "admins",
+}));
 
 /**
  * # Admin app
@@ -17,6 +25,8 @@ const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({ key, label: text.n
  * @element mc-admin-app
  */
 export class McAdminApp extends SignalWatcher(LitElement) {
+  static override styles = [PageLinkStyles];
+
   #stop: (() => void) | null = null;
   #shownRoute: Route | null = null;
   #shownGate = adminStore.gate.get();
@@ -46,7 +56,11 @@ export class McAdminApp extends SignalWatcher(LitElement) {
   #signOut = (): void => send({ type: "sign-out" });
 
   #answer = ({ detail }: CustomEvent<AdminAnswerDetail>): void =>
-    send(detail.yes ? { type: "confirm", block: detail.block } : { type: "ask", question: null });
+    send(
+      detail.yes
+        ? { type: "confirm", block: detail.block, ...(detail.values ? { values: detail.values } : {}) }
+        : { type: "ask", question: null },
+    );
 
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
@@ -71,9 +85,10 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     return view?.page === route.page ? view : null;
   }
 
-  /** The network and the settings are an owner's: to anyone else there are no such pages. */
+  /** The network, the admins and the settings are an owner's: to anyone else there are no such pages. */
   #mayOpen(page: Route["page"]): boolean {
-    return (page !== "settings" && page !== "network") || (adminStore.user.get()?.owner ?? false);
+    const owners = page === "settings" || page === "network" || page === "admins";
+    return !owners || (adminStore.user.get()?.owner ?? false);
   }
 
   #headingOf(route: Route): string {
@@ -88,6 +103,11 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     if (route.page === "more") {
       return html`<mc-admin-page .heading=${text.account.title} .subtitle=${text.account.subtitle}>
         <mc-admin-panel><mc-admin-account .user=${adminStore.user.get()}></mc-admin-account></mc-admin-panel>
+        ${
+          this.#mayOpen("admins")
+            ? html`<mc-admin-panel><a href=${PATHS.admins}>${text.nav.admins}</a></mc-admin-panel>`
+            : nothing
+        }
       </mc-admin-page>`;
     }
     const view = this.#viewFor(route);
@@ -106,6 +126,12 @@ export class McAdminApp extends SignalWatcher(LitElement) {
           .error=${error}
           .state=${adminStore.form.get()}
         ></mc-admin-room-view>`;
+      case "admins":
+        return html`<mc-admin-admins-view
+          .view=${view}
+          .error=${error}
+          .done=${adminStore.dialog.get() ? "" : adminStore.form.get().done}
+        ></mc-admin-admins-view>`;
       case "network":
         return html`<mc-admin-network-view .view=${view} .state=${adminStore.form.get()}></mc-admin-network-view>`;
       case "settings":
@@ -127,12 +153,17 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     const view = adminStore.dialog.get();
     if (!view) return nothing;
     const { busy, error } = adminStore.form.get();
-    return html`<mc-admin-dialog
-      .view=${view}
-      .busy=${busy}
-      .error=${error}
-      @mc-admin-answer=${this.#answer}
-    ></mc-admin-dialog>`;
+    // A new one for each question, so it takes the focus afresh when a form gives way to what it made.
+    return keyed(
+      view.title,
+      html`<mc-admin-dialog
+        .view=${view}
+        .busy=${busy}
+        .error=${error}
+        .state=${adminStore.form.get()}
+        @mc-admin-answer=${this.#answer}
+      ></mc-admin-dialog>`,
+    );
   }
 
   override render() {

@@ -14,6 +14,7 @@ own width each row becomes a card.
 | `caption` | string         | What the table lists, for a screen reader                                 |
 | `empty`   | string         | What it says with no rows                                                 |
 
-A cell is `text`, with an optional `detail` line, `href`, `stamp` tone, `mono` or `alert`. A link is a plain link, and its
+A cell is `text`, with an optional `detail` line, `badge` (`{ label, tone }`, a stamp under the words), `href`, `stamp`
+tone, `mono` or `alert`. A link is a plain link, and its
 owner may route the click. A cell's `actions` are buttons in place of its text: pressing one raises `mc-row-action`
 (`{ row, action }`, the two keys).
