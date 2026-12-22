@@ -4,14 +4,20 @@ const sync = vi.hoisted(() => ({
   identity: true,
   on: true,
   status: { state: "idle", lastSyncedAt: null as number | null },
+  listeners: new Set<(status: { state: string; lastSyncedAt: number | null }) => void>(),
   look: vi.fn<(gameId: string) => Promise<string>>(),
   loaded: vi.fn(),
 }));
 vi.mock("./seat-identity.js", () => ({ hasSyncIdentity: () => sync.identity }));
 vi.mock("../sync/sync-wiring.js", () => ({
   syncService: () => {
+    const subscribe = (listener: (status: typeof sync.status) => void) => {
+      sync.listeners.add(listener);
+      listener(sync.status);
+      return () => sync.listeners.delete(listener);
+    };
     sync.loaded();
-    return { isOn: () => sync.on, status: { get: () => sync.status }, syncBeforeResume: sync.look };
+    return { isOn: () => sync.on, status: { get: () => sync.status, subscribe }, syncBeforeResume: sync.look };
   },
 }));
 
@@ -26,6 +32,7 @@ beforeEach(() => {
   sync.status = { state: "idle", lastSyncedAt: null };
   sync.look.mockReset().mockResolvedValue("synced");
   sync.loaded.mockClear();
+  sync.listeners.clear();
 });
 
 it("never reaches for sync on a device with no sync identity", async () => {
@@ -62,4 +69,21 @@ it("is late when sync is not up yet or outlasts the wait, and not when it failed
   expect(await ask()).toBe("ready");
   sync.on = false;
   expect(await ask()).toBe("late");
+});
+
+it("says once when a late sync has finished, whether or not it brought anything", async () => {
+  const caughtUp = vi.fn();
+  const say = (state: string, lastSyncedAt: number | null) => {
+    sync.status = { state, lastSyncedAt };
+    for (const listener of [...sync.listeners]) listener(sync.status);
+  };
+  sync.status.lastSyncedAt = NOW - SEAT_LOOK_FRESH_MS;
+  sync.look.mockResolvedValueOnce("timeout");
+  expect(await askSyncForSeat(() => NOW, caughtUp)).toBe("late");
+  say("syncing", NOW - SEAT_LOOK_FRESH_MS);
+  expect(caughtUp).not.toHaveBeenCalled();
+  say("idle", NOW + 5);
+  say("idle", NOW + 9);
+  expect(caughtUp).toHaveBeenCalledOnce();
+  expect(sync.listeners.size).toBe(0);
 });

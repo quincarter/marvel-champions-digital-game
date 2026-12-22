@@ -748,6 +748,37 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     });
   });
 
+  test("a connection that is down when the look answers only delays the request", async () => {
+    let arrive = (_: "ready"): void => undefined;
+    const { wiring, seatsAsked } = withSync({ seat: seat(2), fresh: new Promise((done) => (arrive = done)) });
+    wiring.observe(room());
+    wiring.observe(room({ connection: "reconnecting" }));
+    arrive("ready");
+    await flush();
+    expect(seatsAsked).toEqual([]);
+    wiring.observe(room());
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a hero the player asked for and was refused is not followed by a request for another", async () => {
+    const synced: Synced = { seat: null, fresh: Promise.resolve("late") };
+    const { wiring, seatsAsked } = withSync(synced);
+    wiring.observe(room());
+    await flush();
+    const asked = [
+      { id: "h1", holder: null, requestedByMe: true },
+      { id: "h2", holder: null },
+    ];
+    wiring.observe(room({ seats: asked as never }));
+    wiring.observe(room());
+    synced.seat = seat(2);
+    wiring.syncApplied();
+    await flush(LATE_SEATS_MS * 2);
+    expect(seatsAsked).toEqual([]);
+  });
+
   test("nothing is asked for by a device that became the host meanwhile, or that only watches", async () => {
     let arrive = (_: "ready"): void => undefined;
     const promoted = withSync({ seat: seat(2), fresh: new Promise((done) => (arrive = done)) });

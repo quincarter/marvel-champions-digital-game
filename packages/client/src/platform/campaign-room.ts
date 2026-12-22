@@ -152,7 +152,7 @@ const resumeWiring = createResumeWiring({
   requestSeat,
   syncedSeat: syncedCampaignSeat,
   rememberSeat: (runId, seatNumber) => rememberCampaignSeat(runId, seatNumber),
-  freshSeats: () => askSyncForSeat(),
+  freshSeats: () => askSyncForSeat(Date.now, () => resumeWiring.syncApplied()),
   now: () => Date.now(),
   after: (ms, run) => {
     const timer = setTimeout(run, ms);

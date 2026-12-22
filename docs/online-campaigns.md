@@ -580,7 +580,7 @@ be given their hero by the host. A player who syncs (an account or a recovery co
   remembered too, because it may come back as a guest of the table someone else resumes.
 - **When it is read.** A device that joins a bound room without a seat first lets sync finish (at most 4 seconds,
   `platform/seat-sync.ts`), then asks for the remembered hero with the ordinary `seat-request`, if it is free. A sync
-  slower than that is acted on when it arrives; until then nothing is asked for, and after 8 more seconds the device goes
+  slower than that is acted on when it finishes; until then nothing is asked for, and after 8 more seconds the device goes
   by what it has. Where this device's own copy was kept later with another hero (played while
   it was not syncing), the copy decides.
 - **When nothing is asked for.** The hero is taken: the host may hand any hero to anyone, and one that opens later is not

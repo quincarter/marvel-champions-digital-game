@@ -118,7 +118,7 @@ export interface ResumeWiringDeps {
 export interface ResumeWiring {
   /** Feed every room state (and call once at start). */
   observe(room: WiringRoom): void;
-  /** Sync brought in another device's saves: a player still without a seat, and not yet asked for one, is looked up again. */
+  /** Sync brought in another device's saves, or a late one finished: a player still without a seat, and not yet asked for one, is looked up again. */
   syncApplied(): void;
   /**
    * The host wrote the bound run: says its new stamp (throttled to the room's limit). The stamp is also what the Start gate
@@ -176,6 +176,8 @@ interface Session {
   lookedUp: boolean;
   /** Nothing more is looked up: the remembered seat is known, or the player has held a seat here (and may have left it). */
   seatSettled: boolean;
+  /** The look answered while the connection was down: ask once it is back. */
+  askOwed: boolean;
   /** The timer of a look that sync is late for. */
   cancelLate: (() => void) | null;
   /** The seat `rememberSeat` last kept. */
@@ -298,6 +300,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent. A
         // seat the player asked the host for themselves stands, and so does a hand-over that made this device the host.
         const room = latestRoom;
+        current.askOwed = room !== null && room.connection !== "connected";
         if (room === null || !mayBeGivenSeat(room) || room.seats.some((seat) => seat.requestedByMe)) return;
         const last = lastSeatOf(held.online, deps.syncedSeat(current.runId));
         if (last === undefined) return;
@@ -384,6 +387,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       cancelHaveRetry: null,
       lookedUp: false,
       seatSettled: false,
+      askOwed: false,
       cancelLate: null,
       remembered: null,
       seatNumber: null,
@@ -426,7 +430,8 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       const before = current.seatNumber;
       const holding = held === undefined ? null : seatNumberOfId(held);
       current.seatNumber = isHost ? null : holding;
-      if (holding !== null) current.seatSettled = true;
+      // A hero asked for by hand is the player's choice too, also once the host has said no.
+      if (holding !== null || room.seats.some((seat) => seat.requestedByMe)) current.seatSettled = true;
       // The host's hero too: it may come back as a guest of the table someone else resumes.
       rememberHeldSeat(current, room);
       // A copy that arrived before the device held a seat was not kept: offer it again once it does.
@@ -447,6 +452,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
           }
         }
         if (!current.lookedUp && room.seats.length > 0 && mayBeGivenSeat(room)) lookForSeat(current);
+        else if (current.askOwed && connected) askForRememberedSeat(current);
       }
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
       const holds = isHost || held !== undefined;

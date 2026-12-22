@@ -4,6 +4,7 @@
  * sync identity (no import, no request). What it brings in comes back through `onSyncApplied` too, for a look that took
  * longer than this waits. The request itself is the sync service's: this never fetches.
  */
+import type { SyncStatusStore } from "../sync/sync-status.js";
 import { hasSyncIdentity } from "./seat-identity.js";
 
 /** A sync newer than this is fresh enough: opening the page again and again does not ask again. */
@@ -11,21 +12,41 @@ export const SEAT_LOOK_FRESH_MS = 30_000;
 
 /**
  * `ready` once this device is as up to date as it will get now (no sync identity, synced, or the sync failed). `late` when sync
- * is not up yet or took longer than the few seconds the sync service gives it: what it brings may still come. Never rejects.
+ * is not up yet or took longer than the few seconds the sync service gives it: what it brings may still come, and `onCaughtUp`
+ * is called once a sync has finished, also when it brought nothing. Never rejects.
  */
-export async function askSyncForSeat(now: () => number = Date.now): Promise<"ready" | "late"> {
+export async function askSyncForSeat(now: () => number = Date.now, onCaughtUp?: () => void): Promise<"ready" | "late"> {
   if (!hasSyncIdentity()) return "ready";
   try {
     const { syncService } = await import("../sync/sync-wiring.js");
     const service = syncService();
-    if (!service.isOn()) return "late";
+    const askedAt = now();
+    const late = (): "late" => {
+      if (onCaughtUp) whenSynced(service.status, askedAt, onCaughtUp);
+      return "late";
+    };
+    if (!service.isOn()) return late();
     const { state, lastSyncedAt } = service.status.get();
     // A run already going is joined, not repeated.
-    if (state !== "syncing" && lastSyncedAt !== null && now() - lastSyncedAt < SEAT_LOOK_FRESH_MS) return "ready";
+    if (state !== "syncing" && lastSyncedAt !== null && askedAt - lastSyncedAt < SEAT_LOOK_FRESH_MS) return "ready";
     const result = await service.syncBeforeResume("");
-    return result === "timeout" || result === "off" ? "late" : "ready";
+    return result === "timeout" || result === "off" ? late() : "ready";
   } catch {
     // The look is a courtesy: what it is for arrives with the next sync of its own.
     return "ready";
   }
+}
+
+/** Calls `run` once, when a sync has finished at or after `since`. */
+function whenSynced(status: SyncStatusStore, since: number, run: () => void): void {
+  let done = false;
+  let stop: (() => void) | null = null;
+  // The store calls a new listener at once, before `stop` is known.
+  stop = status.subscribe(({ state, lastSyncedAt }) => {
+    if (done || state === "syncing" || lastSyncedAt === null || lastSyncedAt < since) return;
+    done = true;
+    stop?.();
+    run();
+  });
+  if (done) stop();
 }
