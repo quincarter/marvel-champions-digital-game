@@ -177,6 +177,19 @@ describe("watchLanRooms", () => {
     ]);
   });
 
+  it("leaves a server that names no address where it is, whoever else has its id", async () => {
+    const says = (name: string, addresses: string[]) =>
+      homeServerAnnouncement({ id: BEN, port: 8787, version: "1.11.0", name, addresses });
+    const lan = setup();
+    await lan.settle();
+    await lan.round({ address: "192.168.1.6", text: says("Basement", []) });
+    await lan.round(
+      { address: "192.168.1.66", text: says("Attic", ["192.168.1.66"]) },
+      { address: "192.168.1.6", text: says("Basement", []) },
+    );
+    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
+  });
+
   it("lists every server's rooms with where they are, newest first", async () => {
     const lan = setup();
     await lan.settle();

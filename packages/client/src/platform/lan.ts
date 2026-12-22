@@ -221,10 +221,13 @@ export function watchLanRooms(
     // can't (a virtual machine's). Each answer speaks only for where it came from, so another machine with the server's
     // id (a copied data folder, or worse) can't move its row or rename it.
     for (const [id, { urls, from }] of servers) {
-      const own = (url: string): boolean => from.get(url)?.addresses.includes(new URL(url).hostname) ?? false;
+      const lists = (at: string, url: string): boolean =>
+        from.get(at)?.addresses.includes(new URL(url).hostname) ?? false;
+      const own = (url: string): boolean => lists(url, url);
       urls.sort((a, b) => Number(own(b)) - Number(own(a)));
       const home = homes.get(id);
-      if (home && from.has(home.url) && !own(home.url) && own(urls[0]!)) home.url = urls[0]!;
+      if (!home || own(home.url)) continue;
+      home.url = urls.find((url) => lists(home.url, url)) ?? home.url;
     }
     follow(
       homes,
