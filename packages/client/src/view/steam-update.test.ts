@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { readyVersionOf, steamUpdateViewOf, updateFailedAfterQuit, type SteamUpdateStatus } from "./steam-update.js";
+import {
+  readyVersionOf,
+  steamUpdateViewOf,
+  updateFailedAfterQuit,
+  withUpdateMedia,
+  type SteamUpdateStatus,
+} from "./steam-update.js";
 
 const running = (log: string): SteamUpdateStatus => ({ running: true, exitCode: null, log });
 const exited = (exitCode: number, log: string): SteamUpdateStatus => ({ running: false, exitCode, log });
@@ -108,6 +114,27 @@ describe("an update that didn't install after the game quit", () => {
     expect(updateFailedAfterQuit(log("MC_UPDATE ready 1.1.0\nMC_UPDATE done 1.1.0\n"))).toBe(false);
     expect(updateFailedAfterQuit(running("MC_UPDATE ready 1.1.0\n"))).toBe(false);
     expect(updateFailedAfterQuit(null)).toBe(false);
+  });
+});
+
+describe("the new version's media (#1621)", () => {
+  const ready = steamUpdateViewOf(running("MC_UPDATE ready 1.1.0\n"), true, "1.1.0", "installer");
+
+  it("holds the ready step while it downloads, with its size and how far it is", () => {
+    const view = withUpdateMedia(ready, { received: 30_000_000, total: 120_000_000 }, "1.1.0");
+    expect(view).toMatchObject({ phase: "media", percent: 25 });
+    expect(view.body).toContain("Version 1.1.0");
+    expect(view.body).toContain("120 MB");
+  });
+
+  it("goes on saying it downloads while it finds out what changed", () => {
+    expect(withUpdateMedia(ready, { received: 0, total: 0 }, "1.1.0")).toMatchObject({ phase: "working" });
+  });
+
+  it("changes nothing once it is over, or before the update is ready", () => {
+    expect(withUpdateMedia(ready, null, "1.1.0")).toBe(ready);
+    const working = steamUpdateViewOf(running("###  12.5%"), true, "1.1.0", "installer");
+    expect(withUpdateMedia(working, { received: 1, total: 2 }, null)).toBe(working);
   });
 });
 
