@@ -261,6 +261,19 @@ describe("media download store", () => {
     expect(installs.at(-1)).toContain("music-gameplay");
   });
 
+  it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {
+    const { bridge } = fakeBridge();
+    const removed: string[] = [];
+    bridge.remove = async (name: string) => {
+      if (name === "music-title") throw new Error("installing");
+      removed.push(name);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    expect(await store.remove(["music-title", "music-gameplay"])).toBe(false);
+    expect(removed).toEqual(["music-gameplay"]);
+    expect(await store.remove(["music-gameplay"])).toBe(true);
+  });
+
   it("keeps a part removed while waiting out of a second resume", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();

@@ -121,6 +121,14 @@ describe("when the media flow is due", () => {
     expect(await mediaSetupDue(store as never)).toBe(false);
   });
 
+  it("writes no setup record in a build that carries its media, so a later downloading update still sees an updating player", async () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    localStorage.setItem("mc-settings", "{}");
+    expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
+    expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBeNull();
+    expect(goToScreen).not.toHaveBeenCalled();
+  });
+
   it("routes to the flow from Title, once", async () => {
     expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(true);
     expect(goToScreen).toHaveBeenCalledWith(scene, SCENES.mediaSetup);

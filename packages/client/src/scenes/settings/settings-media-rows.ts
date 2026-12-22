@@ -92,13 +92,16 @@ export function mediaRow(
     }
     if (remove) {
       press[`media:${id}:remove`] = () => {
-        if (part.part !== "otherCards") markPartChoice(part.part, false);
         const missingBefore = new Set(
           missingCardPacks(store.packs, lang, store.installedNames.get()).map((p) => p.name),
         );
         void store
           .remove(part.installedPacks)
-          .then(() => refetchCardsAfterRemoval(store, lang, missingBefore))
+          .then((removed) => {
+            // Only a removal that went through is the player's record: a failed one leaves the part kept current.
+            if (removed && part.part !== "otherCards") markPartChoice(part.part, false);
+            return refetchCardsAfterRemoval(store, lang, missingBefore);
+          })
           .then(() => host.redraw());
       };
     }

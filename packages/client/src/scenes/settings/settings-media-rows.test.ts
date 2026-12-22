@@ -21,6 +21,7 @@ function fakeStore(over: {
   summary?: Partial<DownloadSummary>;
   running?: boolean;
   metered?: boolean;
+  removeFails?: boolean;
   installed?: string[];
 }) {
   const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
@@ -39,7 +40,7 @@ function fakeStore(over: {
     secondsLeft: { get: () => null },
     start: async (...args: unknown[]) => void calls.start.push(args),
     cancel: async () => void (calls.cancel += 1),
-    remove: async () => {},
+    remove: async () => over.removeFails !== true,
   };
   return { store: store as never, calls };
 }
@@ -103,11 +104,16 @@ describe("the Settings media row", () => {
     expect(calls.start[0]).toEqual(["en", new Set(["music"]), { wifiOnly: false }]);
   });
 
-  it("records a part downloaded or removed in Settings in the setup record", () => {
+  it("records a part downloaded or removed in Settings in the setup record", async () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], removed: ["music"] }));
     rowOf({}).item.press!["media:music:download"]!();
     expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    // A removal that fails is not recorded: the part stays kept current.
+    rowOf({ installed: ["music-title"], removeFails: true }).item.press!["media:music:remove"]!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
+    await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
   });
 

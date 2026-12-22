@@ -97,7 +97,7 @@ export class MediaDownloadStore {
   /** Packs the player removed while a start was waiting for Wi-Fi: the auto-resume must not fetch them again. */
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
-  #removal: Promise<void> | null = null;
+  #removal: Promise<boolean> | null = null;
   /**
    * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
    * reads false) a moment before the shell clears its own running flag: a start in that gap waits for the finish rather
@@ -372,8 +372,9 @@ export class MediaDownloadStore {
   }
 
   /** Removes installed packs (a part the player no longer wants), then points the game at what is left. */
-  async remove(names: readonly string[]): Promise<void> {
-    if (!this.#bridge) return;
+  /** Removes each pack in turn; one that fails does not stop the rest. True when every one went. */
+  async remove(names: readonly string[]): Promise<boolean> {
+    if (!this.#bridge) return false;
     // A removed pack is not resumed when Wi-Fi returns.
     if (this.waitingForWifi.get()) {
       // The whole part goes, not only its packs already in: the waiting rest of it must not come back with the Wi-Fi.
@@ -388,17 +389,22 @@ export class MediaDownloadStore {
     while (this.#removal) await this.#removal;
     const done = (async () => {
       this.#removing.set(true);
-      try {
-        for (const name of names) await bridge.remove(name);
-      } catch (error) {
-        this.#error.set(String(error));
+      const failed: string[] = [];
+      for (const name of names) {
+        try {
+          await bridge.remove(name);
+        } catch (error) {
+          failed.push(`${name}: ${String(error)}`);
+        }
       }
+      if (failed.length > 0) this.#error.set(failed.join("; "));
       await refreshNativeMedia();
       await this.refresh();
+      return failed.length === 0;
     })();
     this.#removal = done;
     try {
-      await done;
+      return await done;
     } finally {
       this.#removal = null;
       this.#removing.set(false);
