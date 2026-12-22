@@ -531,6 +531,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "replay.error.notReplay": "Ese archivo no es una repetición.",
   "replay.error.newerFormat": "Esa repetición se hizo con una versión más nueva del juego. Actualiza para verla.",
   "replay.error.damaged": "Esa repetición está dañada y no se puede abrir.",
+  "replay.error.unreadable": "No se pudo leer ese archivo. Prueba a abrirlo desde Partidas jugadas.",
+  "replay.file.heading": "Archivo de repetición",
+  "replay.file.loading": "Cargando la repetición…",
   "replay.error.missing": "Esa partida ya no está guardada en este dispositivo.",
   "replay.error.setup": "Esta versión no puede preparar esa partida.",
   "replay.error.missingPacks":

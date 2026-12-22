@@ -1,6 +1,6 @@
 /**
  * The shared replay loading screen (issue #858): what Boot shows in place of the title menu when the game is opened
- * from a `#replay=` link, until the replay is on the board. While it loads: a spinner, "Loading the shared replay…" and
+ * from a `#replay=` link or a replay file, until the replay is on the board. While it loads: a spinner, "Loading the shared replay…" and
  * Cancel. If it can't be opened: why, and Main menu. Both buttons go to Title; Enter / A and Escape / B press them.
  */
 import Phaser from "phaser";
@@ -24,6 +24,15 @@ export const APP_OFFER_MS = 3000;
 /** How strongly the title art shows through behind the panel. */
 const ART_ALPHA = 0.35;
 
+/** `file`: a replay file opened from outside the game (`platform/opened-file.ts`). */
+export type ReplayLoadingKind = "shared" | "live" | "file";
+
+const WORDS = {
+  shared: { heading: "replay.link.heading", loading: "replay.link.loading", opening: "replay.link.opening" },
+  live: { heading: "watch.link.heading", loading: "watch.link.loading", opening: "watch.link.opening" },
+  file: { heading: "replay.file.heading", loading: "replay.file.loading", opening: "replay.link.opening" },
+} as const satisfies Record<ReplayLoadingKind, Record<string, MessageKey>>;
+
 export class SharedReplayLoading {
   readonly #scene: Phaser.Scene;
   readonly #toMenu: () => void;
@@ -35,8 +44,8 @@ export class SharedReplayLoading {
   readonly #openInApp: (() => void) | null;
   #failure: MessageKey | null = null;
   #left = false;
-  /** A live game's link (issue #876): the words say "live game" where a replay's say "shared replay". */
-  readonly #live: boolean;
+  /** What is loading: a shared replay, a live game (issue #876) or a replay file. The words follow it. */
+  readonly #kind: ReplayLoadingKind;
   /** A room's join link (#880) on the web version on a desktop: no loading, just "Open in the desktop app" or continue. */
   readonly #joining: boolean;
   /** Goes on in the browser, while `appChoice` waits for that. */
@@ -68,11 +77,11 @@ export class SharedReplayLoading {
     scene: Phaser.Scene,
     toMenu: () => void,
     openInApp: (() => void) | null = null,
-    live = false,
+    kind: ReplayLoadingKind = "shared",
     joining = false,
   ) {
     this.#scene = scene;
-    this.#live = live;
+    this.#kind = kind;
     this.#joining = joining;
     this.#toMenu = toMenu;
     this.#openInApp = openInApp;
@@ -220,13 +229,7 @@ export class SharedReplayLoading {
     const joining = this.#joining && !failed;
     const choosing = joining || (this.#continue !== null && !failed);
     const headingText = t(
-      failed
-        ? "replay.link.failedHeading"
-        : joining
-          ? "join.link.heading"
-          : this.#live
-            ? "watch.link.heading"
-            : "replay.link.heading",
+      failed ? "replay.link.failedHeading" : joining ? "join.link.heading" : WORDS[this.#kind].heading,
     );
     const heading = scene.add
       .text(0, 0, caseOf(typeRole.barTitle, headingText), textStyle(typeRole.barTitle, surface.paper.hex))
@@ -244,16 +247,12 @@ export class SharedReplayLoading {
               : choosing
                 ? "watch.link.choose"
                 : this.#locked
-                  ? this.#live
-                    ? "watch.link.opening"
-                    : "replay.link.opening"
+                  ? WORDS[this.#kind].opening
                   : this.#busy
                     ? "watch.link.busy"
                     : this.#mods
                       ? "replay.link.mods"
-                      : this.#live
-                        ? "watch.link.loading"
-                        : "replay.link.loading"),
+                      : WORDS[this.#kind].loading),
         ),
         textStyle(typeRole.body, surface.paper.hex, 0.9),
       )

@@ -517,6 +517,9 @@ export const en = {
   "replay.error.notReplay": "That file isn't a replay.",
   "replay.error.newerFormat": "That replay was made by a newer version of the game. Update to watch it.",
   "replay.error.damaged": "That replay is damaged and can't be opened.",
+  "replay.error.unreadable": "That file couldn't be read. Try opening it from Past games.",
+  "replay.file.heading": "Replay file",
+  "replay.file.loading": "Loading the replay…",
   "replay.error.missing": "That game is no longer saved on this device.",
   "replay.error.setup": "This version can't set up that game.",
   "replay.error.missingPacks":

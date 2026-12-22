@@ -21,7 +21,7 @@ import type { SeatsData } from "./seats.js";
 import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
 import { takeReplayLink } from "../replay/replay-link.js";
-import { takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
+import { clearWatchAddress, takeWatchLink, watchAppLinkOf } from "../live/watch-link.js";
 import { holdJoinLink, joinAppLinkOf, releaseJoinLink, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
 import { clearGameAddress, gameLinkOf } from "../platform/game-address.js";
@@ -31,7 +31,8 @@ import type { OnlineData } from "./online.js";
 import type { RoomServerData } from "./room-server.js";
 import { askLinkRoomPassword } from "../platform/room-password.js";
 import { loadWatchLink } from "../live/watch-open.js";
-import { loadSharedReplay, type SharedReplayResult } from "../replay/shared-replay.js";
+import { takeOpenedFileLink } from "../platform/opened-file.js";
+import { loadOpenedReplay, loadSharedReplay, type SharedReplayResult } from "../replay/shared-replay.js";
 import type { ReplayVersusData } from "./replay-versus.js";
 import { appReplayLinkOf, launchAppLink, offersDesktopApp } from "../platform/app-links.js";
 import { SharedReplayLoading } from "../ui/replay-link-loading.js";
@@ -64,9 +65,16 @@ export class BootScene extends Phaser.Scene {
     // Opened from a shared replay's link (issues #693, #858): read (and cleared) once, here rather than on Title, so the
     // link shows its own loading screen and goes straight to the board instead of passing through the title menu.
     const replayLink = takeReplayLink();
+    // A replay file opened from outside the installed game (`platform/opened-file.ts`), on the same loading screen.
+    // Before the watch link: opened while watching a live game, it takes over from the game still named on the address.
+    const fileOnAddress = takeOpenedFileLink();
+    // One opened during an online game waits until the player leaves the room (`reloadCheck`): a reload before that goes
+    // back to the room, and the file is let go.
+    const openedFile = replayLink || roomLinkOf() ? null : fileOnAddress;
+    if (openedFile) clearWatchAddress();
     // A live game's watch link (#876) opens the same way, on a replay that follows the game.
-    const watchLink = replayLink ? null : takeWatchLink();
-    const sharedLink = replayLink ?? watchLink;
+    const watchLink = replayLink || openedFile ? null : takeWatchLink();
+    const sharedLink = replayLink ?? watchLink ?? openedFile;
     // A room's join link (#880): read once, here, and opened on the Play online screen, which does the joining. Only the
     // address is read now; nothing connects until that screen runs.
     const joinLink = sharedLink ? null : takeJoinLink();
@@ -105,9 +113,14 @@ export class BootScene extends Phaser.Scene {
       );
     };
     const replayScreen = sharedLink
-      ? new SharedReplayLoading(this, () => goToScreen(this, SCENES.title), openInApp, watchLink !== null)
+      ? new SharedReplayLoading(
+          this,
+          () => goToScreen(this, SCENES.title),
+          openInApp,
+          watchLink ? "live" : openedFile ? "file" : "shared",
+        )
       : joinAppLink
-        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, true)
+        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), "shared", true)
         : null;
     const replay = replayLink
       ? loadSharedReplay(replayLink, undefined, () => replayScreen?.loadingMods())
@@ -119,7 +132,9 @@ export class BootScene extends Phaser.Scene {
             onLoadingMods: () => replayScreen.loadingMods(),
             onBusy: (busy) => replayScreen.busy(busy),
           })
-        : null;
+        : openedFile
+          ? loadOpenedReplay(openedFile, undefined, () => replayScreen?.loadingMods())
+          : null;
     if (sharedLink && sharedLink !== "invalid") this.#preloadBoard();
     // A link screen is Boot's own canvas screen: the first-load loader gives way to it (`ui/boot-loader.ts`).
     if (replayScreen) dismissBootLoader();
