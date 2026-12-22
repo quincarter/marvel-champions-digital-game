@@ -27,7 +27,7 @@ function fakeStore(over: {
   shellRunning?: boolean;
   installed?: string[];
   checking?: boolean;
-  repaired?: "ok" | "repairing" | "failed";
+  repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
   const calls: { start: unknown[][]; cancel: number; repair: unknown[] } = { start: [], cancel: 0, repair: [] };
   const installed = new Set(over.installed ?? []);
@@ -147,7 +147,8 @@ describe("the Settings media row", () => {
       rowOf({ installed: ["music-title"], ...over }).media.repair!.status;
     expect(noticeOf({ repaired: "ok" })).toBe(t("media.settings.repair.ok"));
     expect(noticeOf({ repaired: "repairing", running: true })).toBe(t("media.settings.repair.found"));
-    expect(noticeOf({ repaired: "repairing" })).toBe(t("media.settings.repair.done"));
+    expect(noticeOf({ repaired: "done" })).toBe(t("media.settings.repair.done"));
+    expect(noticeOf({ repaired: "noRoom" })).toBe(t("media.settings.repair.noRoom"));
     // The repair's own download stopped: why it stopped comes first.
     const stopped = { failed: [{ name: "music-title", error: "no network" }] };
     expect(noticeOf({ repaired: "repairing", summary: stopped })).toBe(t("media.splash.failed"));

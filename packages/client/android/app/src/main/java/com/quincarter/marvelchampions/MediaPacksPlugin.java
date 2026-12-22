@@ -417,6 +417,8 @@ public class MediaPacksPlugin extends Plugin {
             // Answered once the flag is down, so the page's download of what is damaged is not refused.
             if (error == null) call.resolve(ret);
             else call.reject(error);
+            // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+            send("finished", new JSObject());
         }, "media-check").start();
     }
 

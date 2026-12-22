@@ -483,6 +483,8 @@ pub fn media_packs_check(app: tauri::AppHandle, packs: Vec<PackCheck>) -> Result
   }
   let result = media_root(&app).and_then(|root| check_packs(&root, &packs));
   *running().lock().unwrap() = false;
+  // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+  let _ = app.emit("media-packs-finished", ());
   result
 }
 

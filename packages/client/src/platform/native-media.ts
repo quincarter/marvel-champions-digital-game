@@ -228,6 +228,8 @@ export interface InstalledMedia {
   readonly cardArt: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
   readonly music: Readonly<Record<string, string>>;
   readonly art: Readonly<Record<string, string>>;
+  /** The files replaced this session (`packRevisions`), by path under the media folder. */
+  readonly revisions: ReadonlyMap<string, number>;
 }
 
 const CARD_ART_DIR = "assets/card-art/";
@@ -237,12 +239,45 @@ const LOCALE_DIR = /^assets\/card-art-locales\/([a-z]{2})\//;
 /** The track types the bundled catalog takes: a pack's other files (a cover, a wav) never become tracks. */
 const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
 
+/** Each pack's checksum as last applied, and how often its files were replaced since the app started. */
+const seenPacks = new Map<string, { sha256: string; revision: number }>();
+
+/**
+ * Notes which packs' files were replaced since the last call (an update, a repair, a removal and a new download), and
+ * answers how often for each replaced one. The game keeps pictures by URL and key for the session, a missing one too,
+ * so a replaced file needs a new URL (`?r=<revision>`) to be read again.
+ */
+export function packRevisions(
+  installed: readonly Pick<InstalledMediaPack, "name" | "sha256">[],
+  seen: Map<string, { sha256: string; revision: number }> = seenPacks,
+): Map<string, number> {
+  const present = new Map(installed.map((p) => [p.name, p.sha256.toLowerCase()]));
+  for (const [name, pack] of seen) if (!present.has(name)) pack.sha256 = "";
+  const out = new Map<string, number>();
+  for (const [name, sha256] of present) {
+    const last = seen.get(name);
+    // A damaged pack (no checksum) keeps its old files in use until its download replaces them.
+    const revision = (last?.revision ?? 0) + (last && sha256 !== "" && last.sha256 !== sha256 ? 1 : 0);
+    seen.set(name, { sha256, revision });
+    if (revision > 0) out.set(name, revision);
+  }
+  return out;
+}
+
 /** Sorts the installed packs' files into what `applyMediaState` hands the game. */
-export function installedMedia(state: Pick<MediaState, "installed">, base: string): InstalledMedia {
+export function installedMedia(
+  state: Pick<MediaState, "installed">,
+  base: string,
+  replaced: ReadonlyMap<string, number> = new Map(),
+): InstalledMedia {
+  const revisions = new Map<string, number>();
   const cardArt = new Map<CardLanguage, Set<string>>();
   const music: Record<string, string> = {};
   const art: Record<string, string> = {};
-  const urlOf = (path: string): string => `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
+  const urlOf = (path: string): string => {
+    const revision = revisions.get(path);
+    return `${base}${path.split("/").map(encodeURIComponent).join("/")}${revision === undefined ? "" : `?r=${revision}`}`;
+  };
   const add = (lang: CardLanguage, path: string): void => {
     let set = cardArt.get(lang);
     if (!set) cardArt.set(lang, (set = new Set()));
@@ -251,15 +286,17 @@ export function installedMedia(state: Pick<MediaState, "installed">, base: strin
   for (const pack of state.installed) {
     const dir = `${pack.dir.replace(/\/+$/, "")}/`;
     const locale = LOCALE_DIR.exec(dir);
+    const revision = replaced.get(pack.name);
     for (const file of pack.files) {
       const path = `${dir}${file}`;
+      if (revision !== undefined) revisions.set(path, revision);
       if (path.startsWith(CARD_ART_DIR)) add(BASE_CARD_LANGUAGE, path.slice(CARD_ART_DIR.length));
       else if (locale && isCardLanguage(locale[1]!)) add(locale[1] as CardLanguage, path.slice(locale[0].length));
       else if (path.startsWith("music/") && MUSIC_FILE.test(path)) music[path] = urlOf(path);
       else if (path.startsWith(ART_DIR) && PICTURE_FILE.test(path)) art[path.slice(ART_DIR.length)] = urlOf(path);
     }
   }
-  return { cardArt, music, art };
+  return { cardArt, music, art, revisions };
 }
 
 /** How many downloaded tracks the last `applyMediaState` handed the music, to notice when they are all removed. */
@@ -269,9 +306,9 @@ let appliedLanguages = "";
 
 /** Points the card art, the card languages, the art and the music at the installed packs, and redraws what changed. */
 export function applyMediaState(state: MediaState, base: string): void {
-  const { cardArt, music, art } = installedMedia(state, base);
+  const { cardArt, music, art, revisions } = installedMedia(state, base, packRevisions(state.installed));
   setInstalledArt(art);
-  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt } : null);
+  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt, revisions } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();
   // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.

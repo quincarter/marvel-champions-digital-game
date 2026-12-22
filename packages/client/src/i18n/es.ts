@@ -6032,6 +6032,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.repair.ok": "Todos los archivos descargados están bien. No hay nada que reparar.",
   "media.settings.repair.found": "Había archivos dañados o que faltaban. Se están descargando de nuevo.",
   "media.settings.repair.done": "Reparado. Los archivos dañados se han vuelto a descargar.",
+  "media.settings.repair.noRoom":
+    "Hay archivos dañados o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
   "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
   "media.settings.restart": "Repetir el primer inicio",
   "media.settings.restartDetail":

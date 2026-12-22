@@ -248,6 +248,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.setRunning(false)
                 call.reject(MediaPacksPlugin.message(error))
             }
+            // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+            self.send("finished", [:])
         }
     }
 

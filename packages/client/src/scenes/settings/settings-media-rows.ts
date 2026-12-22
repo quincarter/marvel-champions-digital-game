@@ -54,6 +54,8 @@ const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
 const REPAIR_NOTICE: Record<MediaRepairResult, MessageKey> = {
   ok: "media.settings.repair.ok",
   repairing: "media.settings.repair.found",
+  done: "media.settings.repair.done",
+  noRoom: "media.settings.repair.noRoom",
   failed: "media.settings.repair.failed",
 };
 
@@ -159,11 +161,7 @@ export function mediaRow(
   const repaired = store.repaired.get();
   const stopped = failed ? noticeAfterStop(summary.failed.map((f) => f.error)) : "";
   // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
-  const repairStatus = !repaired
-    ? ""
-    : repaired !== "repairing" || running
-      ? t(REPAIR_NOTICE[repaired])
-      : stopped || t("media.settings.repair.done");
+  const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
   const notice = store.removeFailed.get()
     ? t("media.settings.removeFailed")
     : failed
