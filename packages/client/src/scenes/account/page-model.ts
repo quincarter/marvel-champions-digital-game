@@ -70,6 +70,7 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sync-changed": "account.fail.syncChanged",
   "existing-not-replaced": "account.fail.existingNotReplaced",
   "existing-needs-update": "account.fail.existingNeedsUpdate",
+  "saves-not-restored": "account.fail.savesNotRestored",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */

@@ -66,7 +66,9 @@ export type AccountErrorCode =
    */
   | "existing-not-replaced"
   /** The same, because a newer version of the game wrote some of the account's saves: updating fixes it. */
-  | "existing-needs-update";
+  | "existing-needs-update"
+  /** A replace that failed could not put all of this device's saves back yet: the game's next start does. */
+  | "saves-not-restored";
 
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */

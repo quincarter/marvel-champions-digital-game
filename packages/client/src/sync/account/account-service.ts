@@ -26,7 +26,6 @@ import type {
   DevicePlatform,
 } from "@mc/sync-worker/account-protocol";
 import { isAppCode } from "@mc/sync-worker/account-protocol";
-import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import { normalizeCodeInput } from "@mc/sync-worker/protocol";
 import type {
   AccountController,
@@ -35,7 +34,14 @@ import type {
   AccountStatus,
 } from "../../shared/stores/account.store.types.js";
 import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
-import type { AccountLinkResult, AccountPreviewResult, JoinChoice, ServiceResult } from "../sync-service.js";
+import type {
+  AccountJoinQuestion,
+  AccountLinkResult,
+  AccountPreviewResult,
+  JoinChoice,
+  ServiceResult,
+  SyncServiceFailure,
+} from "../sync-service.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure, AccountResult } from "./account-api.js";
 import {
@@ -80,7 +86,7 @@ export interface AccountSyncLink {
     session: StoredAccountSession,
     credentials: SyncCredentials,
     expectedCode: string | null,
-    space: SpaceInfo,
+    asked: Pick<AccountJoinQuestion, "space" | "saves">,
   ): Promise<ServiceResult>;
   /**
    * Stops syncing `token`'s session on this device. Local saves stay. `restoreCode`: the recovery code a cancelled
@@ -155,8 +161,8 @@ interface MadeSignIn {
   readonly replacing: string | null;
 }
 
-/** `MadeSignIn` while the `existing-saves` question is up, with the space the question showed. */
-type AskedSignIn = MadeSignIn & { readonly space: SpaceInfo };
+/** `MadeSignIn` while the `existing-saves` question is up, with what the question showed. */
+type AskedSignIn = MadeSignIn & { readonly question: AccountJoinQuestion };
 
 const messageOf = (error: unknown): string => {
   const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
@@ -557,10 +563,10 @@ export class AccountService implements AccountController {
 
   /** "Use the account's saves": sync stores the session itself, once this device's saves are safely set aside. */
   async #replaceSaves(asked: AskedSignIn): Promise<void> {
-    const { proof, session, stored, credentials, replacing, space } = asked;
+    const { proof, session, stored, credentials, replacing, question } = asked;
     let result: ServiceResult;
     try {
-      result = await this.#linked(() => this.#d.sync.replaceWithAccount(stored, credentials, replacing, space));
+      result = await this.#linked(() => this.#d.sync.replaceWithAccount(stored, credentials, replacing, question));
     } catch (error) {
       result = { ok: false, failure: { kind: "error", message: messageOf(error) } };
     }
@@ -572,8 +578,10 @@ export class AccountService implements AccountController {
     const { kind } = result.failure;
     if (kind === "link-changed") return this.#notLinked(proof, stored, "superseded");
     if (kind === "no-locks") return this.#notLinked(proof, stored, "no-locks");
+    if (kind === "recovery-pending") return this.#notLinked(proof, stored, "recovery-pending");
     proof.drop();
     await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
+    if (kind === "storage") return this.#set(this.#storageBlocked());
     this.#set(
       kind === "replace-needs-update"
         ? failed("existing-needs-update", "The account's saves need a newer version of the game.")
@@ -723,6 +731,8 @@ export class AccountService implements AccountController {
       if (callback) this.#stripCallback();
       return this.#set({ kind: "unavailable" });
     }
+    // A question waiting for its answer stays up, offline too: its sign-in can't be made again from here.
+    if (!callback && this.#askedSaves) return;
     // Offline keeps the marker and Clerk's parameters in the address: Try again finishes the return once back online.
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
     if (!callback) {
@@ -789,8 +799,10 @@ export class AccountService implements AccountController {
     // A link nobody here asked for (or asked too long ago) signs nothing in, and says so. Offline keeps the code for
     // Try again, off the address: a reload of a game played meanwhile must open the game.
     if (code !== null) return this.#redeemAppCode(code);
+    // Kept up offline too: the code is spent, so its sign-in can't be made again from here.
+    if (this.#status.kind === "existing-saves") return;
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
-    if (this.#status.kind === "recovery-link" || this.#status.kind === "existing-saves") return;
+    if (this.#status.kind === "recovery-link") return;
     if (waiting) return this.#set({ kind: "app-waiting" });
     this.#clearNotice();
   }
@@ -960,18 +972,22 @@ export class AccountService implements AccountController {
     if (!looked.ok) {
       proof.drop();
       void api.deleteSession(this.#api(), stored.token);
-      const { failure } = looked;
-      return this.#set(
-        failure.kind === "error"
-          ? { kind: "error", message: failure.message }
-          : failed("unreachable", "The account service can't be reached right now."),
-      );
+      return this.#set(this.#previewFailure(looked.failure));
     }
     if (looked.question) {
-      this.#askedSaves = { ...signIn, space: looked.question.space };
+      this.#askedSaves = { ...signIn, question: looked.question };
+      // Traded already: a restart with the question up must not wait for a code that is spent.
+      proof.drop();
       return this.#set({ kind: "existing-saves", preview: looked.question.preview });
     }
     await this.#keep(signIn, attempt);
+  }
+
+  #previewFailure(failure: SyncServiceFailure): AccountStatus {
+    if (failure.kind === "error") return { kind: "error", message: failure.message };
+    if (failure.kind === "recovery-pending") return savesNotRestored();
+    if (failure.kind === "no-locks") return noTabLocks();
+    return failed("unreachable", "The account service can't be reached right now.");
   }
 
   /**
@@ -1061,10 +1077,9 @@ export class AccountService implements AccountController {
       return this.#set(failed("sync-busy", "Device sync is busy in another tab, so the sign-in wasn't kept."));
     }
     if (result === "no-locks") {
-      return this.#set(
-        failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account."),
-      );
+      return this.#set(noTabLocks());
     }
+    if (result === "recovery-pending") return this.#set(savesNotRestored());
     const other = loadAccountSession(this.#d.storage);
     if (other) {
       // Another tab's sign-in: taken up as `#followStoredSession` would.
@@ -1175,6 +1190,12 @@ export class AccountService implements AccountController {
     this.#set(after ?? this.#signedOutStatus());
   }
 }
+
+const noTabLocks = (): AccountStatus =>
+  failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account.");
+
+const savesNotRestored = (): AccountStatus =>
+  failed("saves-not-restored", "This device's saves aren't all back yet: the next start restores them.");
 
 /** A short device name from the user agent ("Chrome on Windows"), at most 60 characters. */
 export function defaultDeviceInfo(

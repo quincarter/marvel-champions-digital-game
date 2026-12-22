@@ -85,13 +85,14 @@ When this device and the account both hold saves, signing in stops at "This devi
 sent or stored. It works the same on the web and in the apps, by email, Google or Discord, and for a device that was
 syncing by recovery code ([`account-service.ts`](../../packages/client/src/sync/account/account-service.ts)):
 
-- **Use the account's saves** replaces this device's games, campaigns and decks. The account's saves are downloaded and
-  kept aside first, so a lost connection or a closed app leaves this device as it was, signed out.
+- **Use the account's saves** replaces this device's games, campaigns, decks and unlocks. This device's saves are set aside
+  first and dropped only once all of the account's have arrived: after a lost connection they come straight back, after
+  a closed app at the next start, and the device is signed out either way.
 - **Add this device's saves** merges them into the account, and so onto every signed-in device.
 - **Cancel** leaves this device, its recovery code and the account as they were, signed out.
 
-"Save a backup file first" is the same export as Settings > Save data. With saves on only one side there is nothing to
-mix, and nothing is asked.
+"Save a backup file first" is the same export as Settings > Save data. With games, campaigns or decks on only one side
+there is nothing to choose between, and nothing is asked: settings and unlocks merge as they always do.
 
 ### Signing in from the installed apps (#1482)
 

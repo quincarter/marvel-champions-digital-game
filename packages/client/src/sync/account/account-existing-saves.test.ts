@@ -11,6 +11,7 @@ import { withCallbackMarker } from "./callback-url.js";
 import type { ClerkPort } from "./clerk-port.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync-fakes.js";
 import { loadSyncCode, saveSyncCode } from "../sync-credentials.js";
+import { sealRecord } from "../sync-records.js";
 import { MemoryReplaceStaging } from "../sync-replace-staging.js";
 import { SyncService, type LinkLocks } from "../sync-service.js";
 
@@ -346,6 +347,53 @@ describe("signing in with nothing to mix", () => {
     await settled(d);
     expect(deckNames(d)).toEqual([THEIRS]);
   });
+
+  test("an account that holds only settings takes this device's saves without asking", async () => {
+    const d = await device({ accountHasSaves: false });
+    await d.account.foreignWrite(await accountCredentials(SESSION), "ls:mc-guide", "seen", 2000);
+    const service = await signIn(d);
+    expect(service.status().kind).toBe("signed-in");
+    await settled(d);
+    expect(deckNames(d)).toEqual([MINE]);
+    expect(d.local.gameCommands("old-test-game")).toHaveLength(12);
+  });
+
+  test("a device with no saves signs in even when the account's space can't be looked at", async () => {
+    const d = await device({ deviceHasSaves: false });
+    d.setInfoDown(true);
+    expect((await signIn(d)).status().kind).toBe("signed-in");
+  });
+});
+
+describe("a replace whose undo fails too (storage is full)", () => {
+  test("says so, links nothing until the next start has restored the saves, then asks again", async () => {
+    const d = await device();
+    const before = new Map(d.local.values);
+    const service = await signIn(d);
+    d.account.down = true;
+    const apply = d.local.apply;
+    d.local.apply = async (write, deleted) => {
+      if (write.length > 0) throw new Error("storage is full");
+      return apply.call(d.local, write, deleted);
+    };
+    await service.resolveExistingSaves("replace");
+    expect(service.status()).toMatchObject({ kind: "error", code: "saves-not-restored" });
+    expect(deckNames(d)).toEqual([]);
+    d.account.down = false;
+    d.local.apply = apply;
+
+    // Trying again at once: the device looks empty, and must not be linked for its saves to be merged in later.
+    await service.emailStart("me@example.com");
+    await service.emailVerify("123456");
+    expect(service.status()).toMatchObject({ kind: "error", code: "saves-not-restored" });
+    expect(loadAccountSession(d.storage)).toBeNull();
+
+    const next = d.boot(true);
+    const again = await signIn({ ...d, ...next });
+    expect(d.local.values).toEqual(before);
+    expect(again.status().kind).toBe("existing-saves");
+    expect(d.account.calls.batch).toBe(0);
+  });
 });
 
 describe("the question itself", () => {
@@ -369,6 +417,17 @@ describe("the question itself", () => {
     expect(service.status().kind).toBe("existing-saves");
     await service.resolveExistingSaves("merge");
     expect(service.status().kind).toBe("signed-in");
+  });
+
+  test.each(["email", "app"] as const)("stays up when the page is opened again offline (%s)", async (way) => {
+    const d = await device();
+    const service = await signIn(d, way);
+    d.net.online = false;
+    await service.open();
+    expect(service.status().kind).toBe("existing-saves");
+    d.net.online = true;
+    await service.resolveExistingSaves("replace");
+    expect(deckNames(d)).toEqual([THEIRS]);
   });
 
   test("a second answer changes nothing", async () => {
@@ -422,6 +481,61 @@ describe("the question itself", () => {
       expect(d.local.values).toEqual(before);
     },
   );
+
+  test("replace after this device's saves changed (a game in another tab): nothing is removed", async () => {
+    const d = await device();
+    const service = await signIn(d);
+    d.local.setDeck("newer", "Made in another tab", 3000);
+    const before = new Map(d.local.values);
+    await service.resolveExistingSaves("replace");
+    expect(service.status()).toMatchObject({ kind: "error", code: "existing-not-replaced" });
+    expect(d.local.values).toEqual(before);
+    expect(loadAccountSession(d.storage)).toBeNull();
+    expect(d.account.calls.batch).toBe(0);
+  });
+
+  test("replace with saves a newer version of the game wrote: undone, and says to update", async () => {
+    const d = await device();
+    const before = new Map(d.local.values);
+    const { recordKey, data } = await sealRecord(
+      await accountCredentials(SESSION),
+      "db:mc-decks:decks:from-newer",
+      { id: "from-newer", name: "From a newer build" },
+      90,
+      { writer: { app: "999.0.0", content: "pool-999.0.0" }, db: 999 },
+    );
+    d.account.records.set(recordKey, { version: ++d.account.cursor, deleted: false, data });
+    const service = await signIn(d);
+    await service.resolveExistingSaves("replace");
+    expect(service.status()).toMatchObject({ kind: "error", code: "existing-needs-update" });
+    expect(d.local.values).toEqual(before);
+    expect(loadAccountSession(d.storage)).toBeNull();
+  });
+
+  test("replace where the browser won't keep the sign-in: undone, and says so", async () => {
+    const d = await device();
+    const before = new Map(d.local.values);
+    const service = await signIn(d);
+    const set = d.storage.setItem.bind(d.storage);
+    d.storage.setItem = (key, value) => {
+      if (key === ACCOUNT_SESSION_STORAGE_KEY) throw new Error("blocked");
+      set(key, value);
+    };
+    await service.resolveExistingSaves("replace");
+    expect(service.status()).toMatchObject({ kind: "error", code: "storage-blocked" });
+    expect(d.local.values).toEqual(before);
+    expect(loadAccountSession(d.storage)).toBeNull();
+    expect(d.account.calls.batch).toBe(0);
+  });
+
+  test("an app closed at the question comes back signed out, not waiting for the spent code", async () => {
+    const d = await device();
+    await signIn(d, "app");
+    const next = d.boot(true);
+    const service = next.service("app");
+    await service.open();
+    expect(service.status().kind).toBe("signed-out");
+  });
 
   test("replace keeps the game open on this device", async () => {
     const d = await device();

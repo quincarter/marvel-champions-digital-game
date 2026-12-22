@@ -4128,9 +4128,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.joinExisting.space": "El espacio sincronizado ya contiene datos (unos {size}).",
   "sync.joinExisting.replace": "Usar los datos sincronizados",
   "sync.joinExisting.replaceDetail":
-    "Las partidas, campañas y mazos de este dispositivo se borran y se sustituyen por los sincronizados.",
+    "Las partidas, campañas, mazos y desbloqueos de este dispositivo se borran y se sustituyen por los sincronizados.",
   "sync.joinExisting.replaceDetailKept":
-    "Las partidas, campañas, mazos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los sincronizados.",
+    "Las partidas, campañas, mazos, desbloqueos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los sincronizados.",
   "sync.joinExisting.merge": "Añadir los datos de este dispositivo",
   "sync.joinExisting.mergeDetail": "Se añaden al espacio y todos los dispositivos enlazados los reciben.",
   "sync.joinExisting.backup": "Guardar antes una copia en un archivo",
@@ -5843,12 +5843,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "No se pudieron traer los datos de la cuenta. Este dispositivo conserva sus datos y no ha iniciado sesión. Inténtalo de nuevo.",
   "account.fail.existingNeedsUpdate":
     "Algunos datos de la cuenta se guardaron con una versión más nueva del juego. Actualiza el juego y vuelve a iniciar sesión. Aquí no se ha cambiado nada.",
+  "account.fail.savesNotRestored":
+    "Los datos de este dispositivo aún no han vuelto del todo tras un cambio que no terminó. Cierra el juego y vuelve a abrirlo para recuperarlos y luego inicia sesión.",
   "account.existing.account": "La cuenta ya contiene datos (unos {size}).",
   "account.existing.replace": "Usar los datos de la cuenta",
   "account.existing.replaceDetail":
-    "Las partidas, campañas y mazos de este dispositivo se borran y se sustituyen por los de la cuenta.",
+    "Las partidas, campañas, mazos y desbloqueos de este dispositivo se borran y se sustituyen por los de la cuenta.",
   "account.existing.replaceDetailKept":
-    "Las partidas, campañas, mazos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los de la cuenta.",
+    "Las partidas, campañas, mazos, desbloqueos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los de la cuenta.",
   "account.existing.merge": "Añadir los datos de este dispositivo",
   "account.existing.mergeDetail": "Se añaden a tu cuenta y todos los dispositivos con la sesión iniciada los reciben.",
   "account.existing.cancelDetail": "No inicias sesión. No cambia nada en este dispositivo ni en la cuenta.",

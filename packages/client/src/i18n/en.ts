@@ -4061,9 +4061,9 @@ export const en = {
   "sync.joinExisting.space": "The synced space already holds saves (about {size}).",
   "sync.joinExisting.replace": "Use the synced saves",
   "sync.joinExisting.replaceDetail":
-    "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+    "This device's games, campaigns, decks and unlocks are removed and replaced by the synced ones.",
   "sync.joinExisting.replaceDetailKept":
-    "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the synced ones.",
+    "This device's games, campaigns, decks, unlocks and progress kept from removed games are removed and replaced by the synced ones.",
   "sync.joinExisting.merge": "Add this device's saves",
   "sync.joinExisting.mergeDetail": "They're added to the space, and every linked device gets them.",
   "sync.joinExisting.backup": "Save a backup file first",
@@ -5743,12 +5743,14 @@ export const en = {
     "The account's saves couldn't be brought in. This device keeps its own saves and isn't signed in. Try again.",
   "account.fail.existingNeedsUpdate":
     "Some of the account's saves were made by a newer version of the game. Update the game, then sign in again. Nothing changed here.",
+  "account.fail.savesNotRestored":
+    "This device's saves aren't all back yet after a change that didn't finish. Close the game and open it again to restore them, then sign in.",
   "account.existing.account": "The account already holds saves (about {size}).",
   "account.existing.replace": "Use the account's saves",
   "account.existing.replaceDetail":
-    "This device's games, campaigns and decks are removed and replaced by the account's.",
+    "This device's games, campaigns, decks and unlocks are removed and replaced by the account's.",
   "account.existing.replaceDetailKept":
-    "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the account's.",
+    "This device's games, campaigns, decks, unlocks and progress kept from removed games are removed and replaced by the account's.",
   "account.existing.merge": "Add this device's saves",
   "account.existing.mergeDetail": "They're added to your account, and every signed-in device gets them.",
   "account.existing.cancelDetail": "You aren't signed in. Nothing on this device or in the account changes.",
