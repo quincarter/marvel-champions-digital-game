@@ -51,6 +51,8 @@ export class AccountFlow {
   readonly #deps: AccountFlowDeps;
   /** The action `st.busy` stands for. */
   #running: object | null = null;
+  /** A sign-out of this device or an account deletion is in flight: nothing may navigate away under it. */
+  #ending = false;
   readonly #data: AccountDataFlow;
   readonly #methods: AccountMethodsFlow;
 
@@ -219,7 +221,7 @@ export class AccountFlow {
         st.confirmDelete = true;
         return changed();
       case "delete-finish":
-        return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
+        return controller ? void this.#end(() => controller.deleteAccount()) : undefined;
       case "existing-saves":
         return this.#answerExisting(detail.choice);
       case "existing-backup":
@@ -245,8 +247,11 @@ export class AccountFlow {
       case "method-new-code":
       case "method-cancel":
       case "method-open-site":
-        // Not gated on `#busy`: these sit beside the controller's operations, and Cancel and typing must always land.
+        // Not gated on `#busy`: these sit beside the controller's operations (`open()` still loading, say), and every
+        // button drawn must work.
         if (accountStatus().kind !== "signed-in") return;
+        // These two can leave for a provider, which would cut a sign-out or an account deletion short.
+        if (this.#ending && (detail.type === "method-confirm-with" || detail.type === "method-submit")) return;
         return this.#methods.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
@@ -258,9 +263,9 @@ export class AccountFlow {
         st.confirmDelete = false;
         changed();
         if (detail.answer !== "ok" || !controller) return;
-        if (deleting) return void this.#run(() => controller.deleteAccount());
+        if (deleting) return void this.#end(() => controller.deleteAccount());
         // Signing out of this device always keeps its saves.
-        return void this.#run(() => controller.signOut(true));
+        return void this.#end(() => controller.signOut(true));
       }
     }
     if (!controller || this.#busy()) return;
@@ -412,6 +417,17 @@ export class AccountFlow {
     accountController()?.cancelSignIn();
     this.#running = null;
     this.#st.busy = false;
+  }
+
+  /** `#run` for what ends the account's session here. */
+  async #end(action: () => Promise<void>): Promise<void> {
+    if (this.#st.busy) return;
+    this.#ending = true;
+    try {
+      await this.#run(action);
+    } finally {
+      this.#ending = false;
+    }
   }
 
   /** One action at a time: its buttons are inert until it answers (a failure lands in the controller's status). */

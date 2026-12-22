@@ -912,6 +912,35 @@ describe("the mark across two tabs", () => {
     expect(marked(w)).toBe(true);
   });
 
+  it("is set again after the code check, should it be cleared while the code was checked", async () => {
+    const w = world();
+    const first = page(w);
+    await first.service.addMethod("email");
+    await first.service.confirmEmail("b@example.test");
+    vi.mocked(w.clerk.port.emailVerify).mockImplementationOnce(async () => {
+      w.storage.removeItem(CLERK_SIGN_OUT_STORAGE_KEY);
+      w.clerk.browser.user = "user_a";
+    });
+    await first.service.confirmCode("1");
+    expect(marked(w)).toBe(true);
+  });
+
+  it("is set again after a provider's return, should it be cleared while it finished", async () => {
+    const w = world();
+    const first = page(w);
+    await first.service.addMethod("google");
+    await first.service.confirmWith("google");
+    w.clerk.methods.finishConfirm.mockImplementationOnce(async () => {
+      w.storage.removeItem(CLERK_SIGN_OUT_STORAGE_KEY);
+      w.clerk.browser.user = "user_a";
+      return { status: null, error: null };
+    });
+    w.state.url = BACK;
+    await page(w).service.open();
+    expect(w.clerk.methods.addExternal).toHaveBeenCalled();
+    expect(marked(w)).toBe(true);
+  });
+
   it("is kept when tab B's sign-out ends after tab A marked again", async () => {
     const w = world();
     const other: World = { ...w, tab: memory() };
