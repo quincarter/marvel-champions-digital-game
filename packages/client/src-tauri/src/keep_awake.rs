@@ -140,13 +140,13 @@ fn in_front(app: &tauri::AppHandle) -> Option<bool> {
 fn in_front(_app: &tauri::AppHandle) -> Option<bool> {
   use windows_sys::Win32::System::Threading::GetCurrentProcessId;
   use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
-  // SAFETY: plain queries; the process id is written to a local, and a null window answers no process.
+  // SAFETY: plain queries; the process id is written to a local, and a null window (a locked PC) answers no process.
   let owner = unsafe {
     let mut owner = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &mut owner);
     owner
   };
-  (owner != 0).then(|| owner == unsafe { GetCurrentProcessId() })
+  Some(owner == unsafe { GetCurrentProcessId() })
 }
 
 #[cfg(target_os = "linux")]
