@@ -115,12 +115,16 @@ describe("EngineSessionCore live stream", () => {
     expect(first.liveGame()).toHaveProperty("played", true);
     await first.flushed();
     const meta = (await storage.latestActive()) as SaveMeta;
-    const resumed = await first.resume(meta.id);
+    const resuming = first.resume(meta.id);
+    expect(first.liveGame(), "the game being left, while the next one loads").not.toHaveProperty("played");
+    const resumed = await resuming;
     expect(first.liveGame()?.game.commands).toHaveLength(1);
     expect(first.liveGame(), "only opened, not played").not.toHaveProperty("played");
     first.dispatch(anyLegalCommand(first.legalActions(resumed.snapshot.legal!.playerId)));
     expect(first.liveGame()).toHaveProperty("played", true);
-    await first.start(CONFIG);
+    const starting = first.start(CONFIG);
+    expect(first.liveGame(), "the game being left, while a new one is set up").not.toHaveProperty("played");
+    await starting;
     expect(first.liveGame(), "a new game").not.toHaveProperty("played");
   });
 
