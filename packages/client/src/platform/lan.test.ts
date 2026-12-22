@@ -166,7 +166,11 @@ describe("watchLanRooms", () => {
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://172.28.80.1:8787" }]);
     await lan.round({ address: "172.28.80.1", text }, { address: "192.168.1.6", text });
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
-    const other = { address: "192.168.1.66", text: text.replace("192.168.1.6", "192.168.1.66") };
+    expect(lan.urls()[0], "known by the address it has now").toContain("http://192.168.1.6:8787");
+    const other = {
+      address: "192.168.1.66",
+      text: text.replace("192.168.1.6", "192.168.1.66").replace("Basement", "Attic"),
+    };
     await lan.round(other, { address: "192.168.1.6", text });
     expect(lan.homes.at(-1), "not taken over by a machine that repeats its id").toEqual([
       { name: "Basement", url: "http://192.168.1.6:8787" },
