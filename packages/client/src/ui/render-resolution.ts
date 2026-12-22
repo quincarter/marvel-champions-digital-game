@@ -113,7 +113,25 @@ function refit(game: Phaser.Game): void {
 function publish(factor: number): void {
   if (factor === used) return;
   used = factor;
+  markDocument(factor);
   usedHandler?.();
+}
+
+/**
+ * Tells the page's own styles the factor in use, for what Phaser does not scale: `index.html` lays #mc-outlet (the
+ * routed Lit page) out at its area over `--mc-couch` and scales it back up. Both are absent at 1, so without couch mode
+ * (a fixed resolution included) the page has no transform.
+ */
+function markDocument(factor: number): void {
+  const root = globalThis.document?.documentElement;
+  if (root === undefined) return;
+  if (factor > 1) {
+    root.style.setProperty("--mc-couch", String(factor));
+    root.setAttribute("data-couch", "");
+  } else {
+    root.removeAttribute("data-couch");
+    root.style.removeProperty("--mc-couch");
+  }
 }
 
 /** While couch mode follows the window, re-fits whenever #game changes size; stops otherwise. */
@@ -123,9 +141,11 @@ function watchParent(game: Phaser.Game, parent: HTMLElement | null): void {
   watching = null;
   if (parent === null || typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(() => {
-    const size = targetOf(game)?.size;
+    const target = targetOf(game);
+    if (target === null) return;
     const now = game.scale.gameSize;
-    if (size !== undefined && (size.width !== now.width || size.height !== now.height)) refit(game);
+    // Under the cap the game's size can stay put while the factor moves (768 wide at any factor): the pages need it.
+    if (target.size.width !== now.width || target.size.height !== now.height || target.factor !== used) refit(game);
   });
   observer.observe(parent);
   watching = { parent, observer };

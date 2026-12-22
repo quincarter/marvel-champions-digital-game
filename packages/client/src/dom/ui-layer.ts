@@ -89,6 +89,9 @@ export function uiLayer(game: Phaser.Game): HTMLElement {
   layer.id = "mc-ui";
   // The panels measure where they sit in it (`mc-top-bar` keeps its title clear of the dark mode tab).
   layer.dataset.mcLayer = "";
+  // The size container a component's `@container mc-screen (...)` rules ask, as #mc-outlet is (`index.html`). Its size
+  // comes from `inset: 0` below, so size containment does not collapse it.
+  layer.style.setProperty("container", "mc-screen / size");
   // Over the whole canvas and passing every press through, except on a panel (`DomRegion` turns its own back on).
   Object.assign(layer.style, { position: "absolute", inset: "0", pointerEvents: "none", overflow: "hidden" });
   // No browser context menu over a panel, as `main.ts` has none over the canvas: a right-click is a card's Inspect.

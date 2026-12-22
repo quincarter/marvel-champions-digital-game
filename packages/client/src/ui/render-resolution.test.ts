@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // The scale constants Phaser would give; the module only compares and assigns them.
@@ -89,5 +90,48 @@ describe("couch mode in the scale manager", () => {
     applyRenderSize(game, null);
     applyCouchMode(game, 1);
     expect(scale.scaleMode).toBe(5);
+  });
+});
+
+describe("the couch factor on the document", () => {
+  const root = document.documentElement;
+  const marked = () => (root.hasAttribute("data-couch") ? Number(root.style.getPropertyValue("--mc-couch")) : null);
+  const unmarked = () => !root.hasAttribute("data-couch") && root.style.getPropertyValue("--mc-couch") === "";
+
+  test("set with the factor in use, moved by a resize, and cleared when couch mode goes off", () => {
+    const { game, parent } = fakeGame(1920, 1080);
+    expect(unmarked()).toBe(true);
+    applyCouchMode(game, 2);
+    expect(marked()).toBe(2);
+    applyCouchMode(game, 1.5);
+    expect(marked()).toBe(1.5);
+    applyCouchMode(game, 2.5);
+    parent.clientWidth = 1280;
+    parent.clientHeight = 720;
+    observers.at(-1)!.fire();
+    expect(marked()).toBeCloseTo(1.44);
+    applyCouchMode(game, 1);
+    expect(unmarked()).toBe(true);
+  });
+
+  test("a resize under the cap that keeps the game's size still moves the factor", () => {
+    const { game, scale, parent } = fakeGame(1536, 1152);
+    applyCouchMode(game, 2.5);
+    expect(marked()).toBe(2);
+    parent.clientWidth = 1152;
+    parent.clientHeight = 864;
+    observers.at(-1)!.fire();
+    expect(scale.gameSize).toEqual({ width: 768, height: 576 });
+    expect(marked()).toBe(1.5);
+    applyCouchMode(game, 1);
+  });
+
+  test("a fixed resolution without couch mode marks nothing", () => {
+    const { game, scale } = fakeGame(1920, 1080);
+    applyRenderSize(game, { width: 1280, height: 720 });
+    expect(scale.scaleMode).toBe(3);
+    expect(unmarked()).toBe(true);
+    applyRenderSize(game, null);
+    expect(unmarked()).toBe(true);
   });
 });

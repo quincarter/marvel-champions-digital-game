@@ -277,6 +277,21 @@
         bottom: env(safe-area-inset-bottom, 0px);
         left: env(safe-area-inset-left, 0px);
         z-index: 0;
+        /* The size container a component's `@container mc-screen (...)` rules ask (`#mc-ui` is the other one). */
+        container: mc-screen / size;
+      }
+      /*
+        Couch mode (`src/ui/render-resolution.ts` sets `data-couch` and `--mc-couch`): the page lays out at its area over
+        the factor and is scaled back up to fill it, as the canvas is. The area is the safe one above; the size is given
+        here, so `right` and `bottom` let go.
+      */
+      :root[data-couch] #mc-outlet {
+        right: auto;
+        bottom: auto;
+        width: calc((100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / var(--mc-couch));
+        height: calc((100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / var(--mc-couch));
+        transform: scale(var(--mc-couch));
+        transform-origin: 0 0;
       }
       #game {
         z-index: 1;

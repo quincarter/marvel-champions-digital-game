@@ -14,6 +14,7 @@
  * pop-up, or a screen with the keyboard dismissed, keeps its full height.
  */
 import { keyboardInset, type KeyboardInset } from "../platform/keyboard-inset.js";
+import { layoutScale } from "./scroll-geometry.js";
 
 /** A shrunk panel keeps at least this much height: a very short visible area never squeezes it to nothing. */
 export const MIN_PANEL_HEIGHT = 120;
@@ -118,7 +119,9 @@ export function installKeyboardAvoid(
     if (held && held.wrap !== wrap) release();
     // The wrap as drawn with no shrink: its box now plus what it already gave up.
     const box = wrap.getBoundingClientRect();
-    const px = shrinkFor(box.top, box.bottom + (held?.px ?? 0), viewportHeight() - covered);
+    // The box and the keyboard are screen pixels; the shrink is the wrap's own layout pixels.
+    const scale = layoutScale(wrap).y;
+    const px = shrinkFor(box.top / scale, box.bottom / scale + (held?.px ?? 0), (viewportHeight() - covered) / scale);
     if (px === (held?.px ?? 0)) {
       if (held) later(() => reveal(field as HTMLElement));
       return;
