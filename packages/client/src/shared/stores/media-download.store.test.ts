@@ -503,6 +503,20 @@ describe("media download store", () => {
     expect(installs).toEqual([]);
   });
 
+  it("says a download outlives the game only while nothing is queued behind it", async () => {
+    const { bridge } = fakeBridge();
+    const plain = bridge.state;
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    expect(store.outlivesGame).toBe(false);
+    bridge.state = async () => ({ ...(await plain()), stays: true });
+    await store.refresh();
+    expect(store.outlivesGame).toBe(true);
+    // The page holds what waits, and goes with the window.
+    expect(await store.start("en", new Set(["music"]))).toBe("queued");
+    expect(store.outlivesGame).toBe(false);
+  });
+
   it("removes everything at once where the shell can, never over a download", async () => {
     const { bridge, emit } = fakeBridge();
     expect(new MediaDownloadStore(bridge, PACKS).canRemoveAll).toBe(false);

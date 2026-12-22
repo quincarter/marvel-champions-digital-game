@@ -62,6 +62,8 @@ pub(crate) fn detect_installer_kind() -> &'static str {
 
 pub fn run(context: tauri::Context<tauri::Wry>) {
   steam_install::leave_for_running_update();
+  // Before the single-instance plugin, which would hand this launch to a game with no window left.
+  background::end_old_download();
   // The game's own app identity, set before WebView2 starts, so Windows can name the game's sound after it (#243).
   #[cfg(windows)]
   unsafe {
@@ -77,10 +79,6 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
   // open and never show its own window.
   #[cfg(not(debug_assertions))]
   let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-    // Only a download was left of it (background.rs): a new game starts, and reads its own arguments.
-    if background::give_way(app, args.iter().skip(1).cloned().collect(), std::path::Path::new(&cwd)) {
-      return;
-    }
     // A replay file opened while the game runs (opened_file.rs); links are the deep-link plugin's.
     if let Some(path) = opened_file::in_arguments(&args, std::path::Path::new(&cwd)) {
       opened_file::open(app, path);
@@ -206,13 +204,12 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       #[cfg(target_os = "macos")]
       match &event {
         tauri::RunEvent::Opened { urls } => {
-          let args = urls.iter().map(|url| url.to_string()).collect();
-          if !background::give_way(app, args, std::path::Path::new("/")) {
+          if !background::open_anew(urls) {
             opened_file::on_opened(app, urls);
           }
         }
         tauri::RunEvent::Reopen { .. } => {
-          background::give_way(app, Vec::new(), std::path::Path::new("/"));
+          background::open_anew(&[]);
         }
         _ => {}
       }
@@ -222,6 +219,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
           api.prevent_exit();
           native_audio::on_window_gone(app);
           on_exit();
+          lan::stop_soon();
         }
       }
       // The user's own display mode back on the way out (Windows would also restore it once the process ends).

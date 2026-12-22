@@ -315,6 +315,16 @@ elif [ "$uninstall" = 0 ]; then
     version="$latest_version"
     if [ -z "$app" ] || ! is_latest "$app"; then
       if pgrep -x marvel-champions > /dev/null 2>&1; then
+        # Closed, but finishing a download with no window: it ends when asked (src-tauri/src/background.rs).
+        mkdir -p "$STATE_DIR"
+        touch "$STATE_DIR/give-way"
+        for _ in 1 2 3 4 5 6 7 8; do
+          pgrep -x marvel-champions > /dev/null 2>&1 || break
+          sleep 1
+        done
+        rm -f "$STATE_DIR/give-way"
+      fi
+      if pgrep -x marvel-champions > /dev/null 2>&1; then
         die "the game is running. Close it and run this again."
       fi
       if [ -z "$app" ]; then

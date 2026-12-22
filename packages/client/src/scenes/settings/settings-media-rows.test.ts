@@ -52,7 +52,6 @@ function fakeStore(over: {
         running: over.shellRunning === true,
         installed: [],
         files: over.files,
-        stays: over.stays,
       }),
     },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
@@ -74,6 +73,7 @@ function fakeStore(over: {
     start: async (...args: unknown[]) => void calls.start.push(args),
     cancel: async () => void (calls.cancel += 1),
     remove: async () => over.removeFails !== true,
+    outlivesGame: over.stays === true,
     canRemoveAll: over.clears === true,
     removeAll: async () => ((calls.cleared += 1), over.clearFails !== true),
   };

@@ -451,7 +451,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .waiting=${waitingWifi}
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
-      .playNote=${this.#t(store?.mediaState.get()?.stays ? "media.splash.playNoteStays" : "media.splash.playNote")}
+      .playNote=${this.#t(store?.outlivesGame ? "media.splash.playNoteStays" : "media.splash.playNote")}
       .confirmGlyph=${this.confirmQuietGlyph}
       @mc-media-play=${() => this.#exit("play")}
       @mc-media-retry=${() => this.#retry()}

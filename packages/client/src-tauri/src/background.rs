@@ -4,32 +4,37 @@
 //! window, and ends by itself as soon as that is done (or has failed for good). Nothing else of it is left running: the
 //! display mode, the Discord activity, a LAN game and the sound all stop as they would at the end.
 //!
-//! Opening the game meanwhile starts a new one in its place. The old one stops its download first, and the new one picks
-//! it up from there, as after any interrupted download. That is simpler than opening a window in a game that has already
-//! put everything away.
+//! Opening the game meanwhile starts a new one, which asks the old one to end before it does anything else, and picks
+//! the download up from there as after any interrupted one. The two meet in `~/.marvel-champions/`: the old one holds a
+//! lock on `downloading` for as long as it lives, and ends when a `give-way` file appears. The Install for Steam scripts
+//! ask the same way. A lock goes with its process, so a game that died leaves nothing to wait for.
 //!
 //! Not from Steam, which would show the game as being played until the download ended; not while an updater waits for the
 //! game to close; and not when the game is told to quit (`app.exit`, Quit on a Mac).
 
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use fs4::fs_std::FileExt;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 use crate::{media_packs, steam_add, steam_install};
 
-/// The window is closed and the download is what keeps the game going.
-static STAYED: AtomicBool = AtomicBool::new(false);
-/// A new game is being started in this one's place.
-static GIVING_WAY: AtomicBool = AtomicBool::new(false);
-const LOOK_EVERY: Duration = Duration::from_millis(500);
-/// How long a stopped download may take to end before the new game starts anyway. A pack cut off as it unpacks is
-/// unpacked again from its finished download.
+const LOCK_FILE: &str = "downloading";
+const GIVE_WAY_FILE: &str = "give-way";
+/// The lock of a game that stayed: held until the process ends.
+static STAYED: Mutex<Option<File>> = Mutex::new(None);
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+/// How long a stopped download may take to end before the game ends anyway. A pack cut off as it unpacks is unpacked
+/// again from its finished download.
 const STOP_WITHIN: Duration = Duration::from_secs(4);
+/// How long a new game waits for the old one: its `STOP_WITHIN` and a moment to end.
+const WAIT_FOR_OLD: Duration = Duration::from_secs(8);
 
 /// Whether a download carries on with the window closed, for the page to say so.
 pub fn available() -> bool {
-  // A dev build has no single-instance plugin (lib.rs): the next one would run beside this one, on the same files.
+  // A dev build has no single-instance plugin (lib.rs): it runs beside an installed game and must not end it.
   !cfg!(debug_assertions) && !steam_add::launched_by_steam()
 }
 
@@ -37,67 +42,95 @@ fn stays(available: bool, downloading: bool, updating: bool) -> bool {
   available && downloading && !updating
 }
 
+/// Takes the lock in `dir`, and forgets an earlier request to give way. None when it can't be had.
+fn lock(dir: &Path) -> Option<File> {
+  fs::create_dir_all(dir).ok()?;
+  let file = File::options().create(true).truncate(false).write(true).open(dir.join(LOCK_FILE)).ok()?;
+  let _ = fs::remove_file(dir.join(GIVE_WAY_FILE));
+  matches!(file.try_lock_exclusive(), Ok(true)).then_some(file)
+}
+
+fn is_held(dir: &Path) -> bool {
+  let Ok(file) = File::options().write(true).open(dir.join(LOCK_FILE)) else { return false };
+  let held = !matches!(file.try_lock_exclusive(), Ok(true));
+  if !held {
+    let _ = FileExt::unlock(&file);
+  }
+  held
+}
+
+/// Asks a game that stayed for its download to end, and waits until it has or `within` is over.
+fn end_old(dir: &Path, within: Duration) {
+  if !is_held(dir) {
+    return;
+  }
+  let asked = Instant::now();
+  let _ = fs::write(dir.join(GIVE_WAY_FILE), b"");
+  while is_held(dir) && asked.elapsed() < within {
+    std::thread::sleep(Duration::from_millis(50));
+  }
+  let _ = fs::remove_file(dir.join(GIVE_WAY_FILE));
+}
+
+/// Called as the game starts, before anything that only one game may hold.
+pub fn end_old_download() {
+  if cfg!(debug_assertions) {
+    return;
+  }
+  if let Some(dir) = steam_install::state_folder() {
+    end_old(&dir, WAIT_FOR_OLD);
+  }
+}
+
 /// The last window closed. True when the game stays for its download, and the caller must then keep it from ending.
 pub fn on_last_window_closed(app: &AppHandle) -> bool {
   if !stays(available(), media_packs::is_running(), steam_install::updater_running()) {
     return false;
   }
-  STAYED.store(true, Ordering::SeqCst);
+  let Some(dir) = steam_install::state_folder() else { return false };
+  // Without the lock the next game could not ask this one to end.
+  let Some(file) = lock(&dir) else { return false };
+  *STAYED.lock().unwrap() = Some(file);
+  let game = steam_install::running_game().map(PathBuf::from);
   let app = app.clone();
   std::thread::spawn(move || {
-    while media_packs::is_running() {
+    let asked = || dir.join(GIVE_WAY_FILE).exists() || game.as_ref().is_some_and(|game| !game.exists());
+    // Until the download ends, another game asks, or the game itself is removed.
+    while media_packs::is_running() && !asked() {
       std::thread::sleep(LOOK_EVERY);
     }
-    if !GIVING_WAY.load(Ordering::SeqCst) {
-      app.exit(0);
+    media_packs::media_packs_cancel();
+    let stopping = Instant::now();
+    while media_packs::is_running() && stopping.elapsed() < STOP_WITHIN {
+      std::thread::sleep(LOOK_EVERY);
     }
+    app.exit(0);
   });
   true
 }
 
-/// The game was opened again, with `args` (without the program itself) in the folder `cwd`. True when this one has no
-/// window to show and starts a new game in its place.
-#[cfg_attr(all(debug_assertions, not(target_os = "macos")), allow(dead_code))]
-pub fn give_way(app: &AppHandle, args: Vec<String>, cwd: &Path) -> bool {
-  if !STAYED.load(Ordering::SeqCst) {
+/// macOS opens the game that is already there instead of starting another. When that one only stayed for its download,
+/// this starts a new one, with the link or file to open, if any. True when it did.
+#[cfg(target_os = "macos")]
+pub fn open_anew(urls: &[tauri::Url]) -> bool {
+  if STAYED.lock().unwrap().is_none() {
     return false;
   }
-  // Opened twice in a row: the first is on its way.
-  if GIVING_WAY.swap(true, Ordering::SeqCst) {
+  let exe = std::env::current_exe().unwrap_or_default();
+  let Some(bundle) = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app")) else {
+    eprintln!("the game could not be opened again: {} is in no app", exe.display());
     return true;
+  };
+  let opened = std::process::Command::new("open").arg("-n").arg("-a").arg(bundle).args(urls.iter().map(|u| u.as_str())).spawn();
+  if let Err(error) = opened {
+    eprintln!("the game could not be opened again: {error}");
   }
-  let (app, cwd) = (app.clone(), cwd.to_path_buf());
-  std::thread::spawn(move || {
-    media_packs::media_packs_cancel();
-    let asked = Instant::now();
-    while media_packs::is_running() && asked.elapsed() < STOP_WITHIN {
-      std::thread::sleep(Duration::from_millis(50));
-    }
-    let main = app.clone();
-    // The main thread made the single-instance lock, and only it can let go of it.
-    let _ = app.run_on_main_thread(move || {
-      #[cfg(not(debug_assertions))]
-      tauri_plugin_single_instance::destroy(&main);
-      let started = tauri::process::current_binary(&tauri::Manager::env(&main)).and_then(|game| {
-        let mut command = std::process::Command::new(game);
-        command.args(args);
-        if cwd.is_dir() {
-          command.current_dir(cwd);
-        }
-        command.spawn()
-      });
-      if let Err(error) = started {
-        log::error!("the game could not be started again: {error}");
-      }
-      main.exit(0);
-    });
-  });
   true
 }
 
 #[cfg(test)]
 mod tests {
-  use super::stays;
+  use super::*;
 
   #[test]
   fn stays_only_for_a_download() {
@@ -113,5 +146,32 @@ mod tests {
   #[test]
   fn never_from_steam() {
     assert!(!stays(false, true, false));
+  }
+
+  #[test]
+  fn a_new_game_asks_the_old_one_and_waits_for_it() {
+    let dir = std::env::temp_dir().join(format!("mc-background-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    // Nothing there, or a lock file a dead game left: no wait.
+    end_old(&dir, WAIT_FOR_OLD);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(LOCK_FILE), b"").unwrap();
+    assert!(!is_held(&dir));
+    fs::write(dir.join(GIVE_WAY_FILE), b"").unwrap();
+    let held = lock(&dir).unwrap();
+    assert!(!dir.join(GIVE_WAY_FILE).exists(), "an old request must not end a new download");
+    assert!(is_held(&dir));
+    let old = dir.clone();
+    let ends = std::thread::spawn(move || {
+      while !old.join(GIVE_WAY_FILE).exists() {
+        std::thread::sleep(Duration::from_millis(10));
+      }
+      drop(held);
+    });
+    end_old(&dir, WAIT_FOR_OLD);
+    ends.join().unwrap();
+    assert!(!is_held(&dir));
+    assert!(!dir.join(GIVE_WAY_FILE).exists());
+    let _ = fs::remove_dir_all(&dir);
   }
 }

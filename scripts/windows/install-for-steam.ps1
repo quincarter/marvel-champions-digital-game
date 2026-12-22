@@ -508,6 +508,15 @@ if ($Uninstall) {
     } else {
       if ($kind -eq "unknown") { Fail "couldn't tell which installer put the game at $Path. Install the update from the release, then run this again." }
       if ($null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue)) {
+        # Closed, but finishing a download with no window: it ends when asked (src-tauri/src/background.rs).
+        New-Item -ItemType Directory -Force $StateDir | Out-Null
+        New-Item -ItemType File -Force (Join-Path $StateDir "give-way") | Out-Null
+        for ($i = 0; $i -lt 16 -and $null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue); $i++) {
+          Start-Sleep -Milliseconds 500
+        }
+        Remove-Item (Join-Path $StateDir "give-way") -ErrorAction SilentlyContinue
+      }
+      if ($null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue)) {
         Fail "the game is running. Close it and run this again."
       }
       $temp = New-TempFolder

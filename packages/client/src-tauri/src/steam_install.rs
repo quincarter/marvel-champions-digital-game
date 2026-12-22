@@ -90,6 +90,12 @@ pub(crate) fn state_dir(app: &AppHandle) -> Result<PathBuf, String> {
   Ok(app.path().home_dir().map_err(|e| e.to_string())?.join(STATE_FOLDER))
 }
 
+/// `state_dir` before there is an app.
+pub(crate) fn state_folder() -> Option<PathBuf> {
+  let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+  Some(Path::new(&home).join(STATE_FOLDER))
+}
+
 /// The AppImage the player launched, which `current_exe` isn't: that is a path
 /// inside the AppImage's own mount.
 pub(crate) fn running_game() -> Option<String> {

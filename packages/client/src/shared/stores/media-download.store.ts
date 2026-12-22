@@ -52,7 +52,7 @@ const OWN_RUN_FINISH_MS = 5000;
 function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
-  return `${s.root}|${s.running}|${s.freeBytes}|${s.metered}|${installed}`;
+  return `${s.root}|${s.running}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -530,6 +530,11 @@ export class MediaDownloadStore {
     });
     const bridge = this.#bridge;
     return this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+  }
+
+  /** The download under way carries on when the player closes the game, and nothing waits behind it that would not. */
+  get outlivesGame(): boolean {
+    return this.#state.get()?.stays === true && !this.#starting && this.#queued.length === 0;
   }
 
   /** The shell can delete everything at once (`removeAll`). */

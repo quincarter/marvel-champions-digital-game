@@ -11,6 +11,14 @@ case "${1:-}" in
 esac
 command -v runuser > /dev/null 2>&1 || exit 0
 
+# A closed game may still be finishing a download (src/background.rs). It ends by itself once its program is gone; the
+# files it has open must not come back after this deletes them.
+tries=0
+while [ "$tries" -lt 6 ] && pgrep -f '^/usr/bin/marvel-champions' > /dev/null 2>&1; do
+  sleep 1
+  tries=$((tries + 1))
+done
+
 getent passwd | while IFS=: read -r user _ uid _ _ home _; do
   [ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ] || continue
   media="$home/.local/share/com.quincarter.marvelchampions/media"
