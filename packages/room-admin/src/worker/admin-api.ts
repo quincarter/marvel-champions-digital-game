@@ -16,6 +16,7 @@ import {
   type AdminUser,
   type AdminSettings,
   type AdminSettingsChange,
+  type AdminStoreMod,
   UNATTENDED_HEADER,
 } from "../api/admin-api.types.js";
 
@@ -156,6 +157,10 @@ export class AdminApi {
   }
   settings(signal?: AbortSignal): Promise<AdminSettings> {
     return this.#call("GET", "/api/settings", signal);
+  }
+  /** What is in the mod store; refused while the server can't read it. */
+  async mods(signal?: AbortSignal): Promise<readonly AdminStoreMod[]> {
+    return (await this.#call<{ mods: AdminStoreMod[] }>("GET", "/api/mods", signal)).mods;
   }
   changeSettings(change: AdminSettingsChange): Promise<AdminSettings> {
     return this.#call("PATCH", "/api/settings", undefined, change);

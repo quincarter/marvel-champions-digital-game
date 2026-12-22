@@ -21,6 +21,8 @@ export interface OnlineLiveRowModel {
   readonly disabled: boolean;
   /** A LAN row (#956): the room server it is on. Its button says `{ type: "lan", target, url }` instead of `live`. */
   readonly url?: string | undefined;
+  /** What the button says instead, for a row that is no room: a self-hosted server on this network (#1454). */
+  readonly action?: OnlineEventDetail | undefined;
   /**
    * A public room's menu (#1598): Hide this room, Hide this host's rooms (a listing with an account id), Report; or, for
    * a room shown with "Show hidden", Show again. Each item says its `action` (a `live-menu` event). Absent: no menu.

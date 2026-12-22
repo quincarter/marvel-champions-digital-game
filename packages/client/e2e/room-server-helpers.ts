@@ -135,6 +135,21 @@ export async function hosted(
   };
 }
 
+/** Makes `page` the desktop app, whose shell answers the LAN commands (`src-tauri/src/lan.rs`) with `lan`. */
+export async function desktopShell(page: Page, lan: (command: string) => unknown): Promise<void> {
+  await page.exposeFunction("__lan", lan);
+  await page.addInitScript(() => {
+    const global = window as unknown as Record<string, unknown> & { __lan: (command: string) => Promise<unknown> };
+    global.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+    global.__TAURI_INTERNALS__ = {
+      convertFileSrc: (path: string) => path,
+      metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+      transformCallback: () => 0,
+      invoke: async (command: string) => (command.startsWith("lan_") ? global.__lan(command) : null),
+    };
+  });
+}
+
 /** A player of their own (own saves), with a name. */
 export async function player(browser: Browser, baseURL: string, name: string): Promise<Page> {
   const context = await browser.newContext({

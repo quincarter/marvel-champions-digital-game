@@ -22,7 +22,8 @@ import type { OnlineLiveFiltersModel, OnlineLiveModel, OnlineLiveRowModel } from
  * @prop model - The rows or the empty note (`OnlineLiveModel`).
  * A model with `look` (#956, the LAN list before the player lets the app use the network) shows that line and the chip
  * `lan-look` instead of the rows. A row with a `url` is a LAN row: its stop is `lan:<code>:<action>:<url>` and it says
- * `{ type: "lan", target, url }`.
+ * `{ type: "lan", target, url }`. A row with an `action` (a room server found on the network, `lan-server:<url>`) says
+ * that instead.
  *
  * @fires mc-online - `{ type: "live", target, server }`, `{ type: "lan", target, url }`, `{ type: "lan-look" }`, or
  *   `{ type: "both", on }` from the switch.
@@ -183,13 +184,14 @@ export class McOnlineLive extends LitElement {
                           .stop=${row.key}
                           .label=${row.actionLabel}
                           .action=${
-                            (row.url === undefined
-                              ? {
-                                  type: "live",
-                                  target: row.target,
-                                  ...(row.server ? { server: row.server.id } : {}),
-                                }
-                              : { type: "lan", target: row.target, url: row.url }) satisfies OnlineEventDetail
+                            (row.action ??
+                              (row.url === undefined
+                                ? {
+                                    type: "live",
+                                    target: row.target,
+                                    ...(row.server ? { server: row.server.id } : {}),
+                                  }
+                                : { type: "lan", target: row.target, url: row.url })) satisfies OnlineEventDetail
                           }
                           ?disabled=${row.disabled}
                         ></mc-chip>

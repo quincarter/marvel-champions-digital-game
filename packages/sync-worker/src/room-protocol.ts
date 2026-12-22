@@ -1323,6 +1323,11 @@ export interface LobbyState {
   readonly locked?: true;
   /** This server's rule is that every game room has a password, so it cannot be removed (#1454). Absent otherwise. */
   readonly passwordRequired?: true;
+  /**
+   * The only mods this server lets its rooms use, by id (#1454); empty: none. Absent where any mod may be used. Mods a
+   * room already had when the owner changed the rule stay, so `settings.mods` may hold others.
+   */
+  readonly modsAllowed?: readonly string[];
 }
 
 /** One line of chat as the room relays it. */
@@ -2504,7 +2509,18 @@ export type ServerMessage =
     }
   | ({ readonly v: 1; readonly ch: "chat"; readonly kind: "said" } & ChatLine)
   /** To a joiner of a lobby room with chat on, after `welcome`: the last `CHAT_BACKLOG_LINES` lines, oldest first. */
-  | { readonly v: 1; readonly ch: "chat"; readonly kind: "backlog"; readonly lines: readonly ChatLine[] };
+  | { readonly v: 1; readonly ch: "chat"; readonly kind: "backlog"; readonly lines: readonly ChatLine[] }
+  /**
+   * To a joiner of a lobby room, after the backlog: what this server's owner welcomes everyone with (#1454). Sent at every
+   * join, a reconnect included, so the client shows the same words once. A client older than this ignores it.
+   */
+  | {
+      readonly v: 1;
+      readonly ch: "chat";
+      readonly kind: "server-welcome";
+      readonly text: string;
+      readonly at: number;
+    };
 
 /**
  * Why a message was refused. `build-mismatch`: the participant's `build` is not the host's (a seat needs both versions
@@ -2554,6 +2570,8 @@ export type RefusalReason =
    * a between-scenarios request for a seat the sender does not hold.
    */
   | "campaign"
+  /** A `lobby-set` turning on a mod this server's owner does not allow (#1454, `LobbyState.modsAllowed`). */
+  | "server-mods"
   /** A lobby change could not be saved: nothing changed, and trying again is safe. */
   | "not-saved"
   /** A `seat-claim` code that is wrong, used, replaced or expired. */

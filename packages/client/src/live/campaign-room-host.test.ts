@@ -43,6 +43,7 @@ const view = (over: Partial<CampaignRoomView> = {}): CampaignRoomView => ({
   boundRunId: null,
   campaign: null,
   mods: [],
+  modsAllowed: null,
   ...over,
 });
 
@@ -119,6 +120,20 @@ describe("hostCampaignRunWith", () => {
     });
     expect(await hostCampaignRunWith(made, "run-1")).toEqual({ ok: false, reason: "mods" });
     expect(setLobby).not.toHaveBeenCalled();
+  });
+
+  test("a mod the server does not let rooms use is refused before the lobby changes, unless the room has it (#1454)", async () => {
+    const mod = { id: "hr", version: "1.0.0" };
+    const run = { load: async () => record({ houseRulePacks: [mod] }), installed: () => [mod] };
+    const refused = deps(run, () => view({ modsAllowed: ["other"] }));
+    expect(await hostCampaignRunWith(refused.made, "run-1")).toEqual({ ok: false, reason: "server-mods" });
+    expect(refused.setLobby).not.toHaveBeenCalled();
+    for (const room of [view({ modsAllowed: ["hr"] }), view({ modsAllowed: [], mods: [mod] })]) {
+      const { made, setLobby } = deps(run, () => room);
+      // The made-up room never shows the change, so what counts is that it was asked for.
+      await hostCampaignRunWith(made, "run-1");
+      expect(setLobby).toHaveBeenCalled();
+    }
   });
 
   test("a bound run whose summary differs only in the result to record does not wait for the room (issue #1568)", async () => {
@@ -818,6 +833,32 @@ describe("createLobbyReconciler", () => {
     expect(change.ifRev).toBe(4);
     expect(change.settings.campaign.issue).toBe("Issue n1");
     expect(change.seats.map((seat: { label: string }) => seat.label)).toEqual(["Hero a", "Hero b"]);
+  });
+
+  test("a mod the server doesn't allow is left out, so the rest of the run still reaches the lobby", () => {
+    const r = rig();
+    const pack = (id: string) => ({ id, version: "1.0.0" });
+    r.setRoom({ modsAllowed: ["ok"], mods: [pack("had")] });
+    r.write(record({ heroPacks: [pack("ok"), pack("had"), pack("banned")] } as unknown as Partial<CampaignRecord>));
+    r.reconciler.reconcile();
+    const { settings } = r.setLobby.mock.calls[0]![0];
+    expect(settings.campaign.issue).toBe("Issue n1");
+    expect(settings.mods).toEqual([pack("ok"), pack("had")]);
+  });
+
+  test("tries again without a mod the server stopped allowing, though the lobby has no new revision", () => {
+    const r = rig();
+    const mod = { id: "banned", version: "1.0.0" };
+    r.write(record({ heroPacks: [mod] }));
+    r.reconciler.reconcile();
+    expect(r.setLobby.mock.calls[0]![0].settings.mods).toEqual([mod]);
+    r.setRoom({ modsAllowed: [] });
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(2);
+    expect(r.setLobby.mock.calls[1]![0].settings).not.toHaveProperty("mods");
+    r.setRoom({ modsAllowed: ["unrelated"] });
+    r.reconciler.reconcile();
+    expect(r.setLobby, "the same change is not sent twice").toHaveBeenCalledTimes(2);
   });
 
   test("sends once per lobby revision, again when the room moves or the socket comes back", () => {

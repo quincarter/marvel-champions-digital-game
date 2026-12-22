@@ -1187,6 +1187,8 @@ export const en = {
   "online.lanEmpty": "No LAN games found.",
   "online.lanEmptyBody":
     "Rooms hosted on your network appear here. The host uses the desktop app and may have to let it through their firewall.",
+  "online.homeServer": "Room server on your network · Needs its password",
+  "online.homeServerUse": "Use",
   "online.lanLook": "Look for LAN games",
   "online.lanLookBody": "Your phone will ask whether the game may use your local network.",
   "online.lanSupport": "LAN games: what works where",
@@ -1252,6 +1254,8 @@ export const en = {
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
     "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this room only.",
+  "online.roomServerUseBody":
+    "This room server is on your network. Your rooms then use it until you change it on Play online. Everyone in a room must use the same server.",
   "online.roomServerWatchLink":
     "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this game only.",
   "online.roomServerJoinAsk":
@@ -1421,6 +1425,7 @@ export const en = {
   "room.start.resumeBlocked":
     "Start is blocked: a player's copy of this run is newer than yours or differs from it. See Resume above.",
   "room.start.resumeWaiting": "Start is waiting for every player's copy. See Resume above.",
+  "room.start.modServer": "This table uses a mod that whoever runs this server does not allow: {name}.",
   "room.start.modNotAllowed": "This table uses a pack the room does not allow: {name}.",
   "room.start.guestWait": "Waiting for the host to start.",
   "room.state.connecting": "Connecting…",
@@ -1478,6 +1483,7 @@ export const en = {
   "watch.link.rateLimited": "Too many tries at this room's password. Wait a minute and try again.",
   "room.lock.title": "This room has a password",
   "room.lock.body": "This room asks for a password. Type it to come in.",
+  "room.refusal.serverMods": "Whoever runs this server does not allow that mod in rooms.",
   "room.refusal.passwordRequired": "This server asks for a password in every room.",
   "room.problem.cancelled": "The room was not opened.",
   "room.create.title": "Choose a password for this room",
@@ -1531,6 +1537,8 @@ export const en = {
   "room.rule.sameName.detail": "A hero and an ally with the same name can't both be in play.",
   "room.mods.title": "Allowed mods",
   "room.mods.none": "No mods are installed on this device.",
+  "room.mods.serverNone": "Whoever runs this server does not allow mods in rooms.",
+  "room.mods.serverSome": "Whoever runs this server chose which mods rooms can use. The others are off here.",
   "room.mods.noneAllowed": "No mods are allowed.",
   "room.mods.have": "installed",
   "room.mods.missing": "Missing at this version. Get it in the Mod Store.",
@@ -1575,6 +1583,7 @@ export const en = {
   "popout.closeWindow": "Close window",
   "room.chat.empty": "No messages yet.",
   "room.chat.off": "Chat is off in this room.",
+  "room.chat.server": "Server",
   "room.chat.adminReads": "Whoever runs this server can read this chat.",
   "room.activity.scenario": "The host is picking a scenario",
   "room.activity.table": "The host is setting up the table",
@@ -2417,6 +2426,7 @@ export const en = {
   "room.campaign.pick.working": "Opening the run in the room…",
   "room.campaign.fail.not-host": "Only the host can choose a campaign run.",
   "room.campaign.fail.no-run": "That campaign could not be found on this device.",
+  "room.campaign.fail.server-mods": "This campaign needs a mod that whoever runs this server does not allow in rooms.",
   "room.campaign.fail.mods": "This campaign needs a pack that is not installed on this device.",
   "room.campaign.fail.cloud-run":
     "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table.",

@@ -22,6 +22,9 @@ describe.each(["en", "es"] as const)("a newer version on the overview (%s)", (la
   });
 
   it("gives no Docker command to a server that does not run in Docker", () => {
+    const download = update({ version: "1.10.0", url, inContainer: false, fromDownload: true })!;
+    expect(download).toMatchObject({ command: "", notes: { url } });
+    expect(download.help).toBe(textOf(lang).updates.download);
     const view = update({ version: "1.10.0", url, inContainer: false })!;
     expect(view.command).toBe("");
     expect(view.help).not.toBe("");

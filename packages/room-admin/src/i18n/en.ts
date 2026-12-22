@@ -1,7 +1,7 @@
 import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
 import type { RoomPicture } from "@mc/sync-worker/room-branding";
-import type { AdminAction, AdminAddressResult, AdminReach, AdminRole } from "../api/admin-api.types.js";
+import type { AdminAction, AdminAddressResult, AdminModRule, AdminReach, AdminRole } from "../api/admin-api.types.js";
 import { limitsIn } from "./rules-log.js";
 
 const needs = {
@@ -18,6 +18,7 @@ export const en = {
     people: "People",
     rooms: "Rooms",
     network: "Network",
+    content: "Content",
     admins: "Admins",
     settings: "Settings",
     more: "More",
@@ -41,6 +42,10 @@ export const en = {
     button: "Sign in",
     lost: "Lost your password?",
     lostHelp: "Run this on the server's machine, in the folder you start it from. It prints a new one-time password.",
+    inWindows: "With the Windows download",
+    inMac: "With the macOS download",
+    inLinux: "With the Linux download",
+    downloadHelp: "In a terminal, in the folder you start the server from.",
     inDocker: "With Docker Compose",
     inNode: "With Node",
     nodeHelp: "Use the same path to room-server.mjs, and the same DATA_DIR, as when you start the server.",
@@ -308,6 +313,16 @@ export const en = {
       on: "Hosts can list their rooms for everyone using this server.",
       off: "No room on this server is listed.",
       official: "Rooms here never appear on the official Live now list.",
+      home: {
+        label: "Find on home network",
+        on: "Games on your network list this server in Play online, under LAN games. Players still need its password.",
+        off: "Players type this server's address.",
+        portTaken:
+          "Not yet: another program on this computer uses UDP port 47624, maybe a LAN game. The server tries again every half minute.",
+        docker: "It only works on a server that runs without Docker.",
+        oneAddress: "It only works while the server listens on every network. HOST names one address.",
+        reach: "It only works for a server on your home network. Yours is not set up as one.",
+      },
     },
     connections: {
       heading: "Connections",
@@ -348,6 +363,8 @@ export const en = {
     tooLong: "Use at most 128 characters.",
     same: "That is the password you were given. Choose another.",
     nameLong: "Use at most 40 characters.",
+    welcomeLong: "Use at most 280 characters.",
+    tooManyMods: "You can choose up to 100 mods. Take one out first.",
     limitRange: (min: string, max: string) => `Use a whole number from ${min} to ${max}.`,
     reach: "Choose who will connect first. It decides what the address has to look like.",
     address:
@@ -370,6 +387,46 @@ export const en = {
     nameTaken: "There is already an admin with that name.",
     wrongCurrent: "That is not your password now.",
     sameCurrent: "That is your password now. Choose another.",
+  },
+  content: {
+    title: "Content",
+    subtitle: "What this server stores, and what players see when they join.",
+    welcome: {
+      heading: "Welcome message",
+      label: "Shown when someone joins a room",
+      help: "Up to 280 characters. Players see it once, in the lobby chat.",
+      save: "Save message",
+      saved: "Message saved.",
+      removed: "Message removed.",
+    },
+    mods: {
+      heading: "Mods in rooms",
+      label: "Which mods can a host allow?",
+      options: {
+        any: { label: "Any mod", detail: "Hosts choose freely." },
+        chosen: { label: "Only mods I choose", detail: "Hosts choose from your list." },
+        none: { label: "No mods", detail: "Every room plays with the game's own content." },
+      } satisfies Record<AdminModRule, { label: string; detail: string }>,
+      note: "This limits what a host can pick. Mods still download from the mod store, not from this server. Rooms already open keep the mods they have.",
+      chosen: "Your list",
+      empty: "Nothing yet, so hosts can't allow any mod.",
+      by: (creator: string) => `By ${creator}`,
+      byId: "Not in the mod store. Added by its ID.",
+      brings: (names: string, count: number) =>
+        count === 1 ? `Adds ${names} too, which it needs` : `Adds the ${count} mods it needs too`,
+      lacks: (names: string) => `Needs mods that aren't on your list: ${names}`,
+      remove: "Remove",
+      removeName: (name: string) => `Remove ${name}`,
+      find: "Find a mod by name or ID",
+      clear: "Clear the search",
+      add: "Add",
+      addName: (name: string) => `Add ${name}`,
+      loading: "Reading the mod store...",
+      away: "The server can't read the mod store right now. Type a mod's exact ID to add it.",
+      none: "No mod like that. You can type a mod's exact ID to add it.",
+      all: "Every mod in the store is on your list.",
+      more: (n: number) => `${count(n, "more mod", "more mods")}. Search to find the one you want.`,
+    },
   },
   admins: {
     title: "Admins",
@@ -480,6 +537,8 @@ export const en = {
     command: "To update, run this in the folder with your docker-compose.yml",
     commandHelp:
       "Rooms are kept, and players reconnect. If your file names a version instead of latest, change it there first. Started it with docker run? Pull the image, remove the container and run your docker run line again.",
+    download:
+      "To update, stop the server, get the new room server from the page linked here, unpack it and start that one. Your settings and rooms are kept.",
     noCommand:
       "To update, build the new version the way you built this one, then start it again with the same data folder.",
     notes: (version: string) => `What's new in ${version}`,
@@ -511,6 +570,7 @@ export const en = {
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
     "change-live-list": () => "Changed the Live now list",
+    "change-findable": () => "Changed Find on home network",
     "change-proxy": () => "Changed Behind a proxy",
     "change-update-check": (target): string =>
       target === "on" ? "Turned on update notices" : "Turned off update notices",
@@ -542,6 +602,15 @@ export const en = {
         ? `Changed the rules for new rooms: ${said.join(", ")}`
         : "Changed the rules for new rooms";
     },
+    "change-welcome": () => "Changed the welcome message",
+    "remove-welcome": () => "Removed the welcome message",
+    // The server logs the rule.
+    "change-room-mods": (target): string =>
+      target === "none"
+        ? "Allowed no mods in rooms"
+        : target === "chosen"
+          ? "Changed the mods allowed in rooms"
+          : "Allowed any mod in rooms",
     "set-logo": () => "Changed the logo",
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",

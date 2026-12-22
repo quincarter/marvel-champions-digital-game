@@ -45,6 +45,7 @@ css.textContent = `
   #lines { flex: 1; overflow-y: auto; background: ${PARCHMENT}; color: ${INK}; border: 3px solid ${PAPER}; padding: 8px;
     display: flex; flex-direction: column; gap: 4px; }
   .line { border: 1px solid rgba(20,17,14,.35); padding: 4px 8px; overflow-wrap: anywhere; }
+  .line.server { border-color: ${INK}; background: #f2b01e; }
   .line.mine { border: 2px solid ${INK}; font-weight: 700; }
   .note { opacity: .75; padding: 4px; }
   #notice { border: 2px solid ${PAPER}; padding: 8px 12px; display: none; gap: 10px; align-items: center; justify-content: space-between; }
@@ -145,8 +146,8 @@ function render(): void {
       ? [Object.assign(document.createElement("div"), { className: "note", textContent: text("room.chat.empty") })]
       : lines.map((line) => {
           const row = document.createElement("div");
-          row.className = line.mine ? "line mine" : "line";
-          row.textContent = `${line.name}: ${line.text}`;
+          row.className = line.server ? "line server" : line.mine ? "line mine" : "line";
+          row.textContent = `${line.server ? text("room.chat.server") : line.name}: ${line.text}`;
           return row;
         })),
   );

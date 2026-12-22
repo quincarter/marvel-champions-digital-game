@@ -3,7 +3,8 @@ import { MAX_CHAT_KEPT } from "../live/room-state.js";
 import { RoomModel } from "../live/room-model.js";
 import type { RoomChatLine } from "../live/room-state.js";
 import { ChatTranscript, chatLineModels } from "./room-chat-lines.js";
-import { lastChatLines } from "./room-chat-unread.js";
+import { unreadChatCount as unreadInLobby } from "./room-notices.js";
+import { lastChatLines, unreadChatCount } from "./room-chat-unread.js";
 
 describe("chatLineModels", () => {
   test("a line keeps its id as older lines are evicted at capacity", () => {
@@ -42,6 +43,47 @@ describe("chatLineModels", () => {
     expect(after.slice(0, 3)).toEqual(before);
     expect(after).toHaveLength(4);
     expect(before).not.toContain(after[3]);
+  });
+});
+
+describe("the server's welcome (#1454)", () => {
+  const me = () =>
+    new RoomModel({
+      role: "guest",
+      name: "Me",
+      build: { appVersion: "1", contentVersion: "1" },
+      linkBase: "https://example.test/",
+    });
+  const welcome = (text: string, at: number) => ({ v: 1, ch: "chat", kind: "server-welcome", text, at }) as never;
+  const said = (text: string, at: number) =>
+    ({ v: 1, ch: "chat", kind: "said", from: "p", name: "Ava", text, at }) as never;
+  const shown = (model: RoomModel) => chatLineModels(model.state().chat).map(({ who, text }) => `${who}: ${text}`);
+
+  test("comes after the history and before what is said next, as the server's own line, which only a lobby calls unread", () => {
+    const model = me();
+    model.onMessage({
+      v: 1,
+      ch: "chat",
+      kind: "backlog",
+      lines: [{ from: "p", name: "Ava", text: "old", at: 1 }],
+    } as never);
+    model.onMessage(welcome("Be kind.", 5));
+    expect(chatLineModels(model.state().chat)[1]).toMatchObject({ who: "Server", server: true, mine: false });
+    expect(unreadChatCount(model.state().chat, 1), "in a game nobody has spoken").toBe(0);
+    expect(unreadInLobby(model.state(), 0), "a lobby whose chat is closed says there is something to read").toBe(1);
+    model.onMessage(said("hello", 6));
+    expect(shown(model)).toEqual(["Ava: old", "Server: Be kind.", "Ava: hello"]);
+    expect(unreadChatCount(model.state().chat, 1)).toBe(1);
+  });
+
+  test("is shown once however often the device reconnects, and new words take its place", () => {
+    const model = me();
+    model.onMessage(welcome("Be kind.", 5));
+    const [first] = chatLineModels(model.state().chat);
+    expect(model.onMessage(welcome("Be kind.", 9))).toBe(false);
+    expect(chatLineModels(model.state().chat)).toEqual([first]);
+    expect(model.onMessage(welcome("Closed on Friday.", 12))).toBe(true);
+    expect(shown(model)).toEqual(["Server: Closed on Friday."]);
   });
 });
 
