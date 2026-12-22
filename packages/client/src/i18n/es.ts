@@ -5864,6 +5864,28 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.data.storageFull":
     "No queda espacio en este dispositivo. Libera espacio e importa el archivo otra vez: lo que ya entró se omite.",
   "account.data.addFailed": "No se ha podido añadir el archivo: {detail}",
+  "account.data.replace": "Sustituir los datos de mi cuenta",
+  "account.data.replaceDetail":
+    "Borra los datos de tu cuenta en todos los dispositivos y pone los del archivo en su lugar. Antes se te pregunta.",
+  "account.data.replace.heading": "¿Sustituir los datos de tu cuenta?",
+  "account.data.replace.deletes": "Se borra lo que hay en esta cuenta: {what}, además de sus desbloqueos y progreso.",
+  "account.data.replace.with": "En su lugar, lo que hay en el archivo: {what}, con sus desbloqueos y progreso.",
+  "account.data.replace.everywhere": "Ocurre en todos los dispositivos con la sesión iniciada y no se puede deshacer.",
+  "account.data.replace.kept": "Tus opciones y mods se quedan.",
+  "account.data.replace.backup": "Exportar antes una copia",
+  "account.data.replace.confirm": "Sustituir todo",
+  "account.data.replace.working": "Sustituyendo tus datos…",
+  "account.data.replace.done": "Sustituido. Tu cuenta contiene ahora {what}.",
+  "account.data.replace.offline": "No hay conexión, así que no se ha cambiado nada. Conéctate e inténtalo de nuevo.",
+  "account.data.replace.busy":
+    "La sincronización está ocupada, así que no se ha cambiado nada. Inténtalo de nuevo en un momento.",
+  "account.data.replace.gameOpen":
+    "Hay una partida abierta, así que no se ha cambiado nada. Sal de la partida e inténtalo de nuevo.",
+  "account.data.replace.storage":
+    "No queda espacio en este dispositivo, así que no se ha cambiado nada. Libera espacio e inténtalo de nuevo.",
+  "account.data.replace.empty": "El archivo no tiene partidas, campañas ni mazos, así que no se ha cambiado nada.",
+  "account.data.replace.failed":
+    "No se han podido sustituir tus datos, así que no se ha cambiado nada. Inténtalo de nuevo.",
   "account.data.addedProgress": "Se han añadido desbloqueos y progreso.",
   "account.data.nothingNew": "No había nada nuevo que añadir.",
   "account.data.copiesSkipped_one":

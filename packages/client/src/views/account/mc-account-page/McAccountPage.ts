@@ -8,6 +8,7 @@ import "../../../components/account/mc-account-game-pick/mc-account-game-pick.js
 import type { McAccountGamePick } from "../../../components/account/mc-account-game-pick/McAccountGamePick.js";
 import "../../../components/account/mc-account-import/mc-account-import.js";
 import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
+import "../../../components/account/mc-account-replace/mc-account-replace.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
 import { accountEvent } from "../../../components/account/shared/account-events.types.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
@@ -82,9 +83,10 @@ export class McAccountPage extends LitElement {
         @mc-press=${() => this.dispatchEvent(accountEvent({ type: "back" }))}
       ></mc-top-bar>
       <div class="body" ?data-fill=${m.picking !== null}>
-        ${m.importing || m.picking ? nothing : html`<p class="optional">${m.optional}</p>`}
+        ${m.importing || m.picking || m.replacing ? nothing : html`<p class="optional">${m.optional}</p>`}
         ${m.importing ? html`<mc-account-import .model=${m.importing}></mc-account-import>` : nothing}
         ${m.picking ? html`<mc-account-game-pick .model=${m.picking}></mc-account-game-pick>` : nothing}
+        ${m.replacing ? html`<mc-account-replace .model=${m.replacing}></mc-account-replace>` : nothing}
         ${
           notice
             ? html`<div class="notice" data-tone=${notice.tone} role=${notice.tone === "error" ? "alert" : "status"}>

@@ -5764,6 +5764,25 @@ export const en = {
   "account.data.storageFull":
     "This device is out of storage space. Free some and import the file again: what did get in is skipped.",
   "account.data.addFailed": "The file couldn't be added: {detail}",
+  "account.data.replace": "Replace my account's data",
+  "account.data.replaceDetail":
+    "Deletes your account's saves on every device and puts the file's in their place. You're asked first.",
+  "account.data.replace.heading": "Replace your account's data?",
+  "account.data.replace.deletes": "Deleted: this account's {what}, and its unlocks and progress.",
+  "account.data.replace.with": "In their place: the file's {what}, unlocks and progress.",
+  "account.data.replace.everywhere": "This happens on every signed-in device and can't be undone.",
+  "account.data.replace.kept": "Your settings and mods stay.",
+  "account.data.replace.backup": "Export a backup first",
+  "account.data.replace.confirm": "Replace everything",
+  "account.data.replace.working": "Replacing your saves…",
+  "account.data.replace.done": "Replaced. Your account now holds {what}.",
+  "account.data.replace.offline": "You're offline, so nothing was changed. Connect and try again.",
+  "account.data.replace.busy": "Device sync is busy, so nothing was changed. Try again in a moment.",
+  "account.data.replace.gameOpen": "A game is open, so nothing was changed. Leave the game and try again.",
+  "account.data.replace.storage":
+    "This device is out of storage space, so nothing was changed. Free some and try again.",
+  "account.data.replace.empty": "The file holds no games, campaigns or decks, so nothing was changed.",
+  "account.data.replace.failed": "Your data couldn't be replaced, so nothing was changed. Try again.",
   "account.data.addedProgress": "Added unlocks and progress.",
   "account.data.nothingNew": "There was nothing new to add.",
   "account.data.copiesSkipped_one":

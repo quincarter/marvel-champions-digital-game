@@ -132,6 +132,7 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       host,
       store,
       ensureController: ensureAccountController,
+      replaceSaveData: async (file) => (await import("../../../save-data/replace-save-data.js")).replaceSaveData(file),
       ...(data.from ? { from: data.from } : {}),
       ...(data.backData ? { backData: data.backData } : {}),
     });

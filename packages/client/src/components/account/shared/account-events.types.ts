@@ -73,7 +73,13 @@ export type AccountEventDetail =
   /** Add the ticked games. */
   | { readonly type: "pick-add" }
   /** Leave the checklist for the preview. */
-  | { readonly type: "pick-cancel" };
+  | { readonly type: "pick-cancel" }
+  /** The replace question's "Export a backup first". */
+  | { readonly type: "replace-backup" }
+  /** "Replace everything". */
+  | { readonly type: "replace-confirm" }
+  /** Leave the replace question for the preview. */
+  | { readonly type: "replace-cancel" };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

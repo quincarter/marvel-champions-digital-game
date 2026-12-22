@@ -103,11 +103,13 @@ The signed-in Account page has a "Your data" section.
 
 - **Export my data** syncs first when a link is on, then writes the same file as Save data > Export. If the sync fails,
   the export still happens and says that the file holds what is on this device.
-- **Import a save file** shows what the file holds beside what is on this device, then offers **Add everything** or
-  **Choose games**. Both only add ([`add-save-data.ts`](../../packages/client/src/save-data/add-save-data.ts)): a save
+- **Import a save file** shows what the file holds beside what is on this device, then offers **Add everything**,
+  **Choose games** or **Replace my account's data**. The first two only add ([`add-save-data.ts`](../../packages/client/src/save-data/add-save-data.ts)): a save
   already here is never replaced or removed, and sync is paused while the file goes in and pushes it afterwards.
-  Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing. Replacing
-  the account's saves with a file is not offered here.
+  Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing.
+- **Replace my account's data** asks first: it names what is deleted and what takes its place, and offers an export of
+  the current saves. It deletes the account's games, campaigns, decks, unlocks and progress on every signed-in device
+  and can't be undone; settings (the unlock switches and guide preferences too) and mods stay. A replace that fails changes nothing. An empty file is never offered it.
 - What an import joins besides saves: earned unlocks, progress kept from removed games, deck feats, tutorial lessons
   done and achievements already announced. This device's "Unlock everything" and other unlock switches and its guide
   preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that

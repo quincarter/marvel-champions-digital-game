@@ -31,20 +31,20 @@ export interface AccountImportState {
   readonly here: AccountSaveCounts;
   /** Newest first. */
   readonly games: readonly AccountFileGame[];
-  step: "preview" | "pick";
+  step: "preview" | "pick" | "replace";
   picked: ReadonlySet<string>;
 }
 
 export class AccountDataState {
-  /** What is running: the export, the file picker (and reading its file), or the adding. */
-  busy: "export" | "pick" | "add" | null = null;
+  /** What is running: the export, the file picker (and reading its file), the adding or the replacing. */
+  busy: "export" | "pick" | "add" | "replace" | null = null;
   status: SaveDataStatus | { readonly tone: "info"; readonly text: string } | null = null;
   /** An export the share sheet refused because its press was too old: the next press hands out this file at once. */
   held: { readonly file: SaveFile; readonly unsynced: boolean } | null = null;
   importing: AccountImportState | null = null;
-  /** Set once an add has begun to write: from here it can't be left. */
+  /** Set once an add or a replace may be writing: from here it can't be left. */
   writing = false;
-  /** The mods the last added file lists and this device lacks. */
+  /** The mods the last imported file lists and this device lacks. */
   missingMods: readonly SavedPack[] = [];
   /** Where the focus goes once the next step is drawn (the first of these that is a stop). */
   landing: { readonly focus: readonly string[]; readonly reveal: boolean } | null = null;

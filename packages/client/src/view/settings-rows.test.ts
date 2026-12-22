@@ -65,6 +65,7 @@ import {
   nextSettingsAfterUndoPastTurn,
   undoPastTurnRowInfoOf,
   cheatUnlockWarningOf,
+  withChangesOf,
   manualAdjustRowInfoOf,
 } from "./settings-rows.js";
 import { powerSavingRowNote } from "./power-saving-notice.js";
@@ -1087,5 +1088,19 @@ describe("roomServerRowInfoOf", () => {
     expect(roomServerRowInfoOf(custom).options[0]!.label).toBe("rooms.example.com");
     const port = { ...defaultSettings(), roomServer: "http://192.168.1.5:8787/rooms" };
     expect(roomServerRowInfoOf(port).options[0]!.label).toBe("192.168.1.5:8787");
+  });
+});
+
+describe("withChangesOf: a press answered later lays only its own changes over the settings now", () => {
+  test("a field synced in while waiting stays, and the pressed one lands", () => {
+    const before = BASE;
+    const next = { ...before, allowManualAdjust: true };
+    const current = { ...before, darkMode: !before.darkMode, houseRulesDefault: ["synced-rule"] };
+    expect(withChangesOf(current, before, next)).toEqual({ ...current, allowManualAdjust: true });
+  });
+
+  test("a press that changes nothing leaves the settings now as they are", () => {
+    const current = { ...BASE, darkMode: !BASE.darkMode };
+    expect(withChangesOf(current, BASE, BASE)).toEqual(current);
   });
 });

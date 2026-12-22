@@ -1,20 +1,56 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { openApp, quietGuide, startGame } from "./wave6-helpers-b.js";
-import { deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
-import { ANDROID_USER_AGENT, PAGE, installApp, pickFile, signIn, stop } from "./account-data-helpers.js";
+import { deckNames, fakeSyncServer, gameIds, putDeck, type FakeSyncServer } from "./sync-ui-helpers.js";
+import {
+  ACCOUNT,
+  ANDROID_USER_AGENT,
+  DATA_KEY,
+  PAGE,
+  SPACE,
+  TOKEN,
+  installApp,
+  pickFile,
+  signIn,
+  stop,
+} from "./account-data-helpers.js";
 import { shotAtSizes } from "./shot-sizes.js";
 
 /**
  * "Your data" on the signed-in Account page (#1159): export this device's saves, then import a save file that holds one
- * game and one deck more. Cancel writes nothing; Add everything adds only what is missing. The sign-in is the installed
+ * game and one deck more. Cancel writes nothing; Add everything adds only what is missing; Replace, asked first, leaves
+ * only the file's saves here and in the cloud. The sign-in is the installed
  * app's (a typed code, so no Clerk), as in `account-existing-saves.spec.ts`. `SHOT_DIR` saves each step at every size.
  */
 test.use({ userAgent: ANDROID_USER_AGENT });
 
 const SHOTS = process.env.SHOT_DIR ?? "";
+
+/** The logical keys of the cloud's games and decks still there, opened with the account's data key. */
+async function cloudSaves(page: Page, cloud: FakeSyncServer): Promise<string[]> {
+  const records = [...(cloud.spaces.get(SPACE)?.records ?? [])].flatMap(([key, record]) =>
+    record.deleted || !record.data ? [] : [{ key, data: record.data }],
+  );
+  return page.evaluate(
+    async ({ records, session }) => {
+      const account = (await import("/src/sync/account/account-session.ts")) as unknown as {
+        accountCredentials: (stored: object) => Promise<object>;
+      };
+      const sync = (await import("/src/sync/sync-records.ts")) as unknown as {
+        openRecord: (creds: object, key: string, data: string) => Promise<{ key: string }>;
+      };
+      const creds = await account.accountCredentials(session);
+      const opened = await Promise.all(records.map((record) => sync.openRecord(creds, record.key, record.data)));
+      return opened
+        .map((record) => record.key)
+        .filter((key) => /^game:.+:meta$/.test(key) || key.startsWith("db:mc-decks:decks:"))
+        .sort();
+    },
+    { records, session: { token: TOKEN, accountId: ACCOUNT, spaceId: SPACE, dataKey: DATA_KEY } },
+  );
+}
 
 test("export, then import a file beside the account's saves", async ({ page, context }) => {
   test.setTimeout(300_000);
@@ -90,5 +126,36 @@ test("export, then import a file beside the account's saves", async ({ page, con
     30_000,
   );
   expect((await gameIds(page)).sort()).toEqual([game, "from-file"].sort());
+
+  // Replace with a file holding only the added game and deck.
+  for (const name of ["games", "baselines", "commands"]) {
+    saves[name] = saves[name]!.filter((row) => (row.gameId ?? row.id) === "from-file");
+  }
+  const decks = file.databases["mc-decks"]!.stores;
+  decks.decks = decks.decks!.filter((row) => row.id === "deck-file");
+  await pickFile(page, JSON.stringify(file));
+  await stop(page, "import-replace").click();
+  await expect(page.locator(PAGE)).toContainText("can't be undone");
+  await shotAtSizes(page, SHOTS, "account-import-replace");
+  await stop(page, "replace-cancel").click();
+  await expect(stop(page, "import-all")).toBeVisible();
+  expect((await gameIds(page)).sort()).toEqual([game, "from-file"].sort());
+  expect(await deckNames(page)).toContain("This Device's Deck");
+
+  await stop(page, "import-replace").click();
+  await stop(page, "replace-confirm").click();
+  await expect(page.locator(PAGE)).toContainText("Replaced.", { timeout: 60_000 });
+  await waitFor(
+    async () => ((await deckNames(page)).join() === "The File's Deck" ? true : null),
+    "only the file's deck is here",
+    30_000,
+  );
+  expect(await gameIds(page)).toEqual(["from-file"]);
+  await waitFor(
+    async () =>
+      (await cloudSaves(page, cloud)).join() === "db:mc-decks:decks:deck-file,game:from-file:meta" ? true : null,
+    "only the file's saves are in the cloud",
+    30_000,
+  );
   expect(errors).toEqual([]);
 });

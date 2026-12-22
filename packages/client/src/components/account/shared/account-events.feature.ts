@@ -64,7 +64,7 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   "data-mods": {},
   "data-import": {},
   "import-choice": {
-    choice: oneOfAt<AccountEventDetail, "import-choice", "choice">()(["all", "cancel", "games"]),
+    choice: oneOfAt<AccountEventDetail, "import-choice", "choice">()(["replace", "all", "cancel", "games"]),
   },
   "pick-toggle": {
     id: ["string"],
@@ -74,4 +74,7 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   },
   "pick-add": {},
   "pick-cancel": {},
+  "replace-backup": {},
+  "replace-confirm": {},
+  "replace-cancel": {},
 });
