@@ -61,6 +61,8 @@ export interface MediaState {
   readonly freeBytes: number | null;
   /** On mobile data (Android), or an expensive connection such as mobile data or a hotspot (iOS); the desktop always says no. */
   readonly metered: boolean;
+  /** Desktop: the folder holds a downloaded file, an unfinished download or what a failed removal left included. */
+  readonly files?: boolean;
 }
 
 export interface MediaProgress {

@@ -59,12 +59,15 @@ async function manifestSoon(version: string): Promise<MediaManifest> {
 export async function fetchMediaOf(version: string, report: (status: UpdateMediaStatus) => void): Promise<void> {
   const store = mediaDownload();
   if (!store.available || mediaBundled()) return;
+  // A player still in the first-launch flow has not said what they want yet: it asks them again in the new version.
+  const wanted = (record: MediaSetupRecord): boolean => record.finished || record.playNow;
+  if (!wanted(readMediaSetup())) return;
+  const next = mediaPacksFor(PART_GROUPS, await manifestSoon(version));
+  // Read after the wait: the player may have removed a part, or everything, meanwhile.
   await store.refresh();
   const state = store.mediaState.get();
   const record = readMediaSetup();
-  // A player still in the first-launch flow has not said what they want yet: it asks them again in the new version.
-  if (state === null || !(record.finished || record.playNow)) return;
-  const next = mediaPacksFor(PART_GROUPS, await manifestSoon(version));
+  if (state === null || !wanted(record)) return;
   const plan = updateMediaPlan(next, store.packs, state.installed, record, artLanguageNow());
   const total = plan.reduce((sum, pack) => sum + pack.size, 0);
   if (total === 0 || (state.freeBytes !== null && roomShort(total, state.freeBytes))) return;

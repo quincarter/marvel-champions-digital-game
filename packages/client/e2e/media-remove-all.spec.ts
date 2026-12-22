@@ -22,6 +22,8 @@ test("Remove all asks first, then removes every part and stays gone", async ({ p
 
   await button.click();
   await expect(line(page)).toContainText("Remove all the pictures and music?");
+  // The question has to have been up for a moment: a double press is not an answer.
+  await page.waitForTimeout(900);
   await button.click();
   // Nothing left to remove, so neither this line nor any part's Remove is offered.
   await expect(line(page)).toHaveCount(0);

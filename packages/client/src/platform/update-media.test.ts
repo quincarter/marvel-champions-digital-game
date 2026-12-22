@@ -115,6 +115,15 @@ describe("fetchMediaOf", () => {
     expect(shell.progress).toBeNull();
   });
 
+  it("fetches nothing when everything was removed while it read the release", async () => {
+    vi.stubGlobal("fetch", async () => {
+      localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: false }));
+      return { ok: true, status: 200, json: async () => next };
+    });
+    await fetchMediaOf("9.9.9", () => {});
+    expect(shell.invoke).not.toHaveBeenCalled();
+  });
+
   it("fetches nothing without the room, or for a player who has not finished the first launch", async () => {
     answer(next);
     media.state = { installed: [installed("card-art-core", "1")], freeBytes: 1500, running: false };

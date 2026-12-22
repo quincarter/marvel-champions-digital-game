@@ -80,8 +80,10 @@ const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
   failed: "media.settings.file.failed",
 };
 
-/** The visits to Settings where "Remove all" was pressed and its question waits for an answer. */
-const clearAsked = new WeakSet<object>();
+/** The visits to Settings where "Remove all" was pressed and its question waits for an answer, and when it was asked. */
+const clearAsked = new WeakMap<object, number>();
+/** The same button answers yes, so a double press must not: nobody reads the question faster than this. */
+const CLEAR_READ_MS = 700;
 
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
 export function mediaRow(
@@ -198,16 +200,21 @@ export function mediaRow(
   }
 
   // Everything at once, for a player about to delete a game that has no uninstaller to do it (#1621): asked first.
-  const clearOpen = store.canRemoveAll && store.presentNames.get().size > 0;
+  const clearOpen = store.canRemoveAll && (store.presentNames.get().size > 0 || state?.files === true);
   const asking = clearOpen && !busy && clearAsked.has(host.doors);
   if (clearOpen) {
     press["media:clear"] = () => {
-      if (!asking) clearAsked.add(host.doors);
+      const asked = clearAsked.get(host.doors);
+      if (asked === undefined) clearAsked.set(host.doors, performance.now());
+      else if (performance.now() - asked < CLEAR_READ_MS) return;
       else {
         clearAsked.delete(host.doors);
         // Recorded first: a game closed as it deletes must not download it all again at the next launch.
-        forgetMediaChoices();
-        void store.removeAll().then(() => host.redraw());
+        const putBack = forgetMediaChoices();
+        void store.removeAll().then((removed) => {
+          if (!removed) putBack();
+          host.redraw();
+        });
       }
       host.redraw();
     };

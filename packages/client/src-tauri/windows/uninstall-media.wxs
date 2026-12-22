@@ -3,12 +3,20 @@
      uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%. Windows Installer has no page to ask on
      when it runs from Settings, so it is not asked; the game can download them again. Saves and settings stay.
 
-     Only on a real uninstall: an update removes the old version too, with UPGRADINGPRODUCTCODE set. It runs as the player
+     Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
+     removes the .msi version before it installs, with MARVEL_CHAMPIONS_KEEP_MEDIA in the environment
+     (uninstall-media.nsh). That is read where the player's own environment is, in the UI sequence, and handed on. It runs as the player
      (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Fragment>
     <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
     <ComponentGroup Id="UninstallMedia" />
+
+    <Property Id="KEEPMEDIA" Secure="yes" />
+    <CustomAction Id="SetKeepMedia" Property="KEEPMEDIA" Value="1" Execute="firstSequence" />
+    <InstallUISequence>
+      <Custom Action="SetKeepMedia" Before="ExecuteAction">%MARVEL_CHAMPIONS_KEEP_MEDIA = "1"</Custom>
+    </InstallUISequence>
 
     <CustomAction
       Id="SetDeleteMedia"
@@ -24,8 +32,8 @@
       Return="ignore"
     />
     <InstallExecuteSequence>
-      <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
-      <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT KEEPMEDIA</Custom>
+      <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT KEEPMEDIA</Custom>
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

@@ -543,7 +543,11 @@ export class MediaDownloadStore {
    */
   async removeAll(): Promise<boolean> {
     const bridge = this.#bridge;
-    if (!bridge?.clear || this.running.get() || this.#starting || this.#removal) return false;
+    if (!bridge?.clear) return false;
+    if (this.running.get() || this.#starting || this.#removal) {
+      this.#removeFailed.set(true);
+      return false;
+    }
     this.#queued = [];
     this.cancelWait();
     return this.#runRemoval([{ name: "all", run: () => bridge.clear!() }]);

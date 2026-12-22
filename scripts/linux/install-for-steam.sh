@@ -453,8 +453,13 @@ if [ "$uninstall" = 1 ]; then
   done
   if [ "$owned" = 1 ]; then
     # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
-    rm -rf "$INSTALL_DIR" "$STATE_DIR" "${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
-    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR, $STATE_DIR and the pictures and music it downloaded. Start Steam again to see the change."
+    # Only when there was a game here to delete, and no installed package that uses the same files.
+    media=""
+    if [ -f "$INSTALLED" ] && ! command -v marvel-champions > /dev/null; then
+      media="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
+    fi
+    rm -rf "$INSTALL_DIR" "$STATE_DIR" ${media:+"$media"}
+    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR and $STATE_DIR${media:+, and the pictures and music it downloaded}. Start Steam again to see the change."
   else
     rm -rf "$STATE_DIR"
     say "Removed $APP_NAME from Steam and deleted $STATE_DIR; $INSTALLED stays where it is. Start Steam again to see the change."

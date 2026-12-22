@@ -30,6 +30,8 @@ function fakeStore(over: {
   fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
   fromFile?: boolean;
   clears?: boolean;
+  clearFails?: boolean;
+  files?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
   const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
@@ -48,6 +50,7 @@ function fakeStore(over: {
         metered: over.metered === true,
         running: over.shellRunning === true,
         installed: [],
+        files: over.files,
       }),
     },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
@@ -70,7 +73,7 @@ function fakeStore(over: {
     cancel: async () => void (calls.cancel += 1),
     remove: async () => over.removeFails !== true,
     canRemoveAll: over.clears === true,
-    removeAll: async () => ((calls.cleared += 1), true),
+    removeAll: async () => ((calls.cleared += 1), over.clearFails !== true),
   };
   return { store: store as never, calls };
 }
@@ -97,8 +100,25 @@ describe("Remove all (#1621)", () => {
   it("is offered on the desktop once anything is installed", () => {
     expect(rowOf({ clears: true, installed: ["music-title"] }).media.clear?.label).toBe("Remove all");
     expect(rowOf({ clears: true }).media.clear).toBeNull();
+    // An unfinished download is on disk too.
+    expect(rowOf({ clears: true, files: true }).media.clear?.label).toBe("Remove all");
     expect(rowOf({ installed: ["music-title"] }).media.clear).toBeNull();
     expect(rowOf({ clears: true, installed: ["music-title"], running: true }).media.clear?.disabled).toBe(true);
+  });
+
+  it("puts the parts chosen back when the removal fails", async () => {
+    const kept = JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] });
+    localStorage.setItem(MEDIA_SETUP_KEY, kept);
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const { item } = row({}, { clears: true, clearFails: true, installed: ["music-title"] });
+    item.press["media:clear"]!();
+    now.mockReturnValue(5000);
+    item.press["media:clear"]!();
+    expect(readMediaSetup().finished).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBe(kept);
+    now.mockRestore();
   });
 
   it("asks first, then removes everything and forgets the parts chosen", () => {
@@ -106,6 +126,7 @@ describe("Remove all (#1621)", () => {
     const over = { clears: true, installed: ["music-title"] };
     const { store, calls } = fakeStore(over);
     const host = { redraw: vi.fn(), doors: { ...NO_DOOR } };
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
     const draw = () => {
       const items = new Map<string, SettingsItem>();
       mediaRow(host as never, items as never, store);
@@ -118,8 +139,13 @@ describe("Remove all (#1621)", () => {
     draw().press["media:clear:link"]!();
     expect(draw().clear?.label).toBe("Remove all");
     draw().press["media:clear"]!();
+    // A double press is not an answer.
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(0);
+    now.mockReturnValue(5000);
     draw().press["media:clear"]!();
     expect(calls.cleared).toBe(1);
+    now.mockRestore();
     expect(readMediaSetup()).toMatchObject({ finished: false, playNow: false, parts: [], removed: [] });
     // Another visit to Settings starts from the plain button.
     expect(row({}, over).media.clear?.label).toBe("Remove all");
