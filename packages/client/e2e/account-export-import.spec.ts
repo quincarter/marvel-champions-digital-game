@@ -11,10 +11,8 @@ import { shotAtSizes } from "./shot-sizes.js";
  * game and one deck more. Cancel writes nothing; Add everything adds only what is missing. The sign-in is the installed
  * app's (a typed code, so no Clerk), as in `account-existing-saves.spec.ts`. `SHOT_DIR` saves each step at every size.
  */
-// Not an Android user agent: the Android app's export goes to a native Save dialog the fake shell lacks, so the file comes
-// out as a download here (with no share sheet, below). The shell itself is still the fake Android one.
 test.use({
-  userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36",
+  userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36",
 });
 
 const SHOTS = process.env.SHOT_DIR ?? "";
@@ -35,7 +33,6 @@ async function installApp(context: BrowserContext): Promise<void> {
     // `@capacitor/core` replaces the global once a chunk loads it, and tells an Android app by this bridge.
     shell.androidBridge = { postMessage: () => {} };
     shell.Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
-    Object.defineProperty(navigator, "canShare", { value: undefined });
   });
   const headers = {
     "Access-Control-Allow-Origin": "*",
@@ -98,6 +95,12 @@ test("export, then import a file beside the account's saves", async ({ page, con
   await signIn(page, context);
   await shotAtSizes(page, SHOTS, "account-your-data");
 
+  // The Android app's export goes to a native Save dialog the fake shell lacks, and other phones' to a share sheet:
+  // without either, the file comes out as a download.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (X11; Linux x86_64)" });
+    Object.defineProperty(navigator, "canShare", { value: undefined });
+  });
   const download = page.waitForEvent("download");
   await stop(page, "data-export").click();
   const exported = await readFile(await (await download).path(), "utf8");
