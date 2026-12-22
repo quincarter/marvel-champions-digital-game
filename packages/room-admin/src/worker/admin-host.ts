@@ -31,6 +31,7 @@ import type {
   AdminServerName,
   AdminSettingsChange,
   AdminStorage,
+  AdminStoreMod,
   AdminUser,
 } from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
@@ -49,16 +50,18 @@ import {
   type SetupStep,
   type StorageWork,
 } from "../protocol/admin-protocol.js";
+import { cleanWelcome, MAX_WELCOME_LENGTH } from "@mc/sync-worker/room-content-protocol";
 import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 import { browserDrawing, PictureRefused, type PictureDrawing, preparePicture } from "./picture-prepare.js";
 import { adminsView } from "./views/admins-views.js";
+import { contentView } from "./views/content-views.js";
 import { type Asked, dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 import { type AddressTestState, networkView } from "./views/network-views.js";
-import { contentView } from "./views/storage-views.js";
+import { storageView } from "./views/storage-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
 
 export const POLL_MS = 5_000;
@@ -111,6 +114,9 @@ interface SendHow {
     | "roomRules"
     | "dailyBackup"
     | "keepBackups"
+    | "welcome"
+    | "modRule"
+    | "chosenMods"
     | null;
 }
 
@@ -127,10 +133,14 @@ export interface AdminHostDeps {
 /** The one switch a change is about, when it is only that. */
 function switched(
   change: AdminSettingsChange,
-): "liveList" | "proxy" | "findable" | "checkUpdates" | "roomRules" | undefined {
+): "liveList" | "proxy" | "findable" | "checkUpdates" | "modRule" | "roomRules" | undefined {
   const keys = Object.keys(change);
   if (keys.length !== 1) return undefined;
-  return keys[0] === "liveList" || keys[0] === "proxy" || keys[0] === "findable" || keys[0] === "checkUpdates"
+  return keys[0] === "liveList" ||
+    keys[0] === "proxy" ||
+    keys[0] === "findable" ||
+    keys[0] === "checkUpdates" ||
+    keys[0] === "modRule"
     ? keys[0]
     : keys[0] === "roomsNeedPassword"
       ? "roomRules"
@@ -179,6 +189,10 @@ export class AdminHost {
   #storage: AdminStorage | null = null;
   /** The backup being made or read, ended by leaving the page. */
   #storing: AbortController | null = null;
+  /** What is in the mod store: null until it was asked for, "away" while the server can't read it. */
+  #mods: readonly AdminStoreMod[] | "away" | null = null;
+  #askingMods = false;
+  #modQuery = "";
   #step: SetupStep = SETUP_STEPS[0];
   /** What the address test came to, for the address it was started on; gone with the page, or the address. */
   #test: AddressTestState | null = null;
@@ -222,6 +236,7 @@ export class AdminHost {
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
         if (command.route.page !== "content") this.#stopStoring();
+        if (command.route.page !== "content") this.#modQuery = "";
         // A one-time password is shown only once: only its own Done puts it away, never a step back or a nav link.
         if (this.#question?.kind !== "secret") this.#ask(null);
         this.#clearForm();
@@ -267,6 +282,14 @@ export class AdminHost {
         return this.#saveSettings(command.change);
       case "save-room-rules":
         return this.#saveRoomRules(command.rules);
+      case "save-welcome":
+        return this.#saveWelcome(command.text);
+      case "find-mods":
+        this.#modQuery = command.query;
+        this.#draw();
+        return;
+      case "choose-mod":
+        return this.#chooseMod(command.id, command.on);
       case "test-address":
         return this.#testAddress();
       case "set-picture":
@@ -379,9 +402,12 @@ export class AdminHost {
     const { page } = route;
     if (page === "more" || page === "missing") return;
     if (page === "admins") return role === "owner" ? this.#loadAdmins({ name, role }, signal) : undefined;
-    if (page === "content") return role === "owner" ? this.#loadStorage(signal) : undefined;
     if (page === "settings" || page === "network") {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
+    }
+    if (page === "content") {
+      if (role === "owner") await Promise.all([this.#loadContent(signal), this.#loadStorage(signal)]);
+      return;
     }
     const [rooms, overview, log, lines, blocks, settings] = await Promise.all([
       this.#api.rooms(signal),
@@ -442,6 +468,27 @@ export class AdminHost {
     if (signal.aborted) return;
     this.#take(settings);
     if (server) this.#show({ branding: roomBrandingOf(server.branding) });
+  }
+
+  /** The settings, and the mod store's list only while there is something to choose from it. */
+  async #loadContent(signal: AbortSignal): Promise<void> {
+    await this.#loadSettings(signal);
+    if (!signal.aborted && this.#settings?.modRule === "chosen") void this.#askMods();
+  }
+
+  /** Reads the store's list once. It can take a while, and nothing waits for it: not the page, nor the next press. */
+  async #askMods(): Promise<void> {
+    if (this.#askingMods || (this.#mods !== null && this.#mods !== "away")) return;
+    this.#askingMods = true;
+    try {
+      this.#mods = await this.#api.mods(AbortSignal.timeout(15_000));
+    } catch {
+      // The panel's own server answered just now: this is the store, which the page says in its place.
+      this.#mods = "away";
+    } finally {
+      this.#askingMods = false;
+    }
+    this.#draw();
   }
 
   /** What the sign-in page shows of the server, asked again as it comes up: the pictures may have changed meanwhile. */
@@ -571,6 +618,7 @@ export class AdminHost {
     this.#cancelTest();
     this.#step = SETUP_STEPS[0];
     this.#query = "";
+    this.#modQuery = "";
     this.#filter = "all";
     this.#show({ user: null, setup: null, view: null, dialog: null, picturing: null, pictured: null });
   }
@@ -589,7 +637,7 @@ export class AdminHost {
    * Sends what a row's button asks for, after whatever is on its way: several rows are often pressed one after the other.
    * `key` names it, so a double press asks once.
    */
-  #queue(key: string, work: () => Promise<void>): Promise<void> {
+  #queue(key: string, work: () => Promise<void>, how: Omit<SendHow, "keepError"> = {}): Promise<void> {
     if (this.#asked.has(key)) return this.#queued;
     // What went wrong with the one before it has not been read yet, so it stays.
     const keepError = this.#waiting > 0 || this.#shown.form.busy;
@@ -605,6 +653,7 @@ export class AdminHost {
       // Never in the name of whoever signed in since.
       if (this.#session !== session) return;
       await this.#send(() => work().catch((error: unknown) => (forget(), Promise.reject(error))), {
+        ...how,
         keepError,
       });
     };
@@ -713,6 +762,10 @@ export class AdminHost {
         return this.#refuse(null, this.#format.text.content.restore.over);
       case "no-space":
         return this.#refuse(null, this.#format.text.content.problem["no-space"]);
+      case "welcome-long":
+        return this.#refuse("welcome", t.welcomeLong);
+      case "too-many-mods":
+        return this.#refuse("chosenMods", t.tooManyMods);
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -919,6 +972,35 @@ export class AdminHost {
         this.#draw();
       },
       { done: this.#format.text.rooms.rules.saved, field: "roomRules" },
+    );
+  }
+
+  async #saveWelcome(typed: string): Promise<void> {
+    const { content, error } = this.#format.text;
+    const welcome = cleanWelcome(typed);
+    if ([...welcome].length > MAX_WELCOME_LENGTH) return this.#refuse("welcome", error.welcomeLong);
+    return this.#send(
+      async () => {
+        this.#take(await this.#api.changeSettings({ welcome }));
+        this.#draw();
+      },
+      { done: welcome === "" ? content.welcome.removed : content.welcome.saved, field: "welcome" },
+    );
+  }
+
+  /** One after another. A mod that needs others to be played brings them along; taking it off leaves them. */
+  #chooseMod(id: string, on: boolean): Promise<void> {
+    return this.#queue(
+      `mod ${id} ${on}`,
+      async () => {
+        const chosen = this.#settings?.chosenMods ?? [];
+        if (!this.#settings || chosen.includes(id) === on) return;
+        const mod = this.#mods === "away" ? undefined : this.#mods?.find((one) => one.id === id);
+        const chosenMods = on ? { add: [id, ...(mod?.needs ?? [])] } : { remove: [id] };
+        this.#take(await this.#api.changeSettings({ chosenMods }));
+        this.#draw();
+      },
+      { field: "chosenMods" },
     );
   }
 
@@ -1207,11 +1289,15 @@ export class AdminHost {
 
   #viewOf(route: Route): PageView | null {
     if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
+    if (route.page === "content") {
+      if (!this.#settings || !this.#storage) return null;
+      return {
+        ...contentView(this.#settings, this.#mods, this.#modQuery, this.#format),
+        storage: storageView(this.#storage, this.#format, this.#api.serverNow()),
+      };
+    }
     if (route.page === "network") {
       return this.#settings && networkView(this.#settings, this.#test, this.#format, this.#api.serverNow());
-    }
-    if (route.page === "content") {
-      return this.#storage && contentView(this.#storage, this.#format, this.#api.serverNow());
     }
     if (route.page === "admins") {
       const me = this.#user;

@@ -1,7 +1,7 @@
 import type { ServerPassVia, WhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import type { RoomDevice } from "@mc/sync-worker/room-protocol";
 import type { RoomPicture } from "@mc/sync-worker/room-branding";
-import type { AdminAction, AdminAddressResult, AdminReach, AdminRole } from "../api/admin-api.types.js";
+import type { AdminAction, AdminAddressResult, AdminModRule, AdminReach, AdminRole } from "../api/admin-api.types.js";
 import { limitsIn } from "./rules-log.js";
 
 const needs = {
@@ -363,6 +363,8 @@ export const en = {
     tooLong: "Use at most 128 characters.",
     same: "That is the password you were given. Choose another.",
     nameLong: "Use at most 40 characters.",
+    welcomeLong: "Use at most 280 characters.",
+    tooManyMods: "You can choose up to 100 mods. Take one out first.",
     limitRange: (min: string, max: string) => `Use a whole number from ${min} to ${max}.`,
     reach: "Choose who will connect first. It decides what the address has to look like.",
     address:
@@ -388,7 +390,43 @@ export const en = {
   },
   content: {
     title: "Content",
-    subtitle: "What this server stores.",
+    subtitle: "What this server stores, and what players see when they join.",
+    welcome: {
+      heading: "Welcome message",
+      label: "Shown when someone joins a room",
+      help: "Up to 280 characters. Players see it once, in the lobby chat.",
+      save: "Save message",
+      saved: "Message saved.",
+      removed: "Message removed.",
+    },
+    mods: {
+      heading: "Mods in rooms",
+      label: "Which mods can a host allow?",
+      options: {
+        any: { label: "Any mod", detail: "Hosts choose freely." },
+        chosen: { label: "Only mods I choose", detail: "Hosts choose from your list." },
+        none: { label: "No mods", detail: "Every room plays with the game's own content." },
+      } satisfies Record<AdminModRule, { label: string; detail: string }>,
+      note: "This limits what a host can pick. Mods still download from the mod store, not from this server. Rooms already open keep the mods they have.",
+      chosen: "Your list",
+      empty: "Nothing yet, so hosts can't allow any mod.",
+      by: (creator: string) => `By ${creator}`,
+      byId: "Not in the mod store. Added by its ID.",
+      brings: (names: string, count: number) =>
+        count === 1 ? `Adds ${names} too, which it needs` : `Adds the ${count} mods it needs too`,
+      lacks: (names: string) => `Needs mods that aren't on your list: ${names}`,
+      remove: "Remove",
+      removeName: (name: string) => `Remove ${name}`,
+      find: "Find a mod by name or ID",
+      clear: "Clear the search",
+      add: "Add",
+      addName: (name: string) => `Add ${name}`,
+      loading: "Reading the mod store...",
+      away: "The server can't read the mod store right now. Type a mod's exact ID to add it.",
+      none: "No mod like that. You can type a mod's exact ID to add it.",
+      all: "Every mod in the store is on your list.",
+      more: (n: number) => `${count(n, "more mod", "more mods")}. Search to find the one you want.`,
+    },
     rooms: {
       heading: "Stored rooms",
       none: "No rooms are stored.",
@@ -631,6 +669,15 @@ export const en = {
         ? `Changed the rules for new rooms: ${said.join(", ")}`
         : "Changed the rules for new rooms";
     },
+    "change-welcome": () => "Changed the welcome message",
+    "remove-welcome": () => "Removed the welcome message",
+    // The server logs the rule.
+    "change-room-mods": (target): string =>
+      target === "none"
+        ? "Allowed no mods in rooms"
+        : target === "chosen"
+          ? "Changed the mods allowed in rooms"
+          : "Allowed any mod in rooms",
     "set-logo": () => "Changed the logo",
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",

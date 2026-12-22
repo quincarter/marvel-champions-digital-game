@@ -1,6 +1,6 @@
 /** The content page's stored rooms and backups, and the question before a restore. Pure. */
 import type { AdminBackups, AdminStorage, AdminStoredRoom } from "../../api/admin-api.types.js";
-import type { BackupsView, ContentView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
+import type { BackupsView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import type { Asked } from "./dialog-view.js";
 import { roomCell, roomName } from "./room-rows.js";
@@ -100,13 +100,6 @@ export const storageView = ({ rooms, backups }: AdminStorage, format: Format, no
   rooms: roomsTable(rooms, format, now),
   total: rooms.length > 0 ? format.bytes(rooms.reduce((sum, { size }) => sum + size, 0)) : "",
   backups: backups && backupsView(backups, rooms, format, now),
-});
-
-export const contentView = (storage: AdminStorage, format: Format, now: number): ContentView => ({
-  page: "content",
-  title: format.text.content.title,
-  subtitle: format.text.content.subtitle,
-  storage: storageView(storage, format, now),
 });
 
 const nameOf = (room: AdminStoredRoom, format: Format): string =>

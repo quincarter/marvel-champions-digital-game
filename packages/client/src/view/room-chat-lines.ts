@@ -4,14 +4,16 @@
  * oldest line is dropped the others keep their elements and exactly one line is added.
  */
 import type { ChatLineModel } from "../components/room-chat/mc-chat-lines/mc-chat-lines.types.js";
+import { t } from "../i18n/translate.js";
 import type { RoomChatLine } from "../live/room-state.js";
 
 export function chatLineModels(lines: readonly RoomChatLine[]): readonly ChatLineModel[] {
   return lines.map((line) => ({
     id: String(line.seq),
-    who: line.name ?? "?",
+    who: line.server ? t("room.chat.server") : (line.name ?? "?"),
     text: line.text,
     mine: line.mine === true,
+    ...(line.server ? { server: true as const } : {}),
   }));
 }
 

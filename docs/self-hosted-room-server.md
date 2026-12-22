@@ -269,7 +269,8 @@ for them. Asking for less never sends anybody out.
 
 ## Settings
 
-The server's name, the players' password and who can join are under **Settings** in the admin panel. Its address, the Live
+The server's name, the players' password and who can join are under **Settings** in the admin panel. The welcome message
+and the mods rooms may use are under **Content**. Its address, the Live
 now list and **Behind a proxy** are under **Network**. A change there works at once. Players see the name when they add
 your server, up to 40 characters of it.
 
@@ -327,6 +328,22 @@ campaign, difficulty, language, build). Rows from your server offer no
 
 **Quick match** works on your server too: it asks your server for the best open room that fits (same build, a free seat,
 not started, no password, no host approval of seats, fullest first; campaign rooms only when the player asks for a campaign). With **Live now list** off it finds none.
+
+### Welcome message and mods
+
+Owners find both under **Content** in the panel, and a change works at once.
+
+- **Welcome message**: up to 280 characters, as one line. Everyone who joins a room sees it in the room's chat, marked as
+  the server's own words, and only they see it at that moment. Joining again after a lost connection doesn't repeat it.
+  While a host has the chat turned off, it isn't shown. It needs version 1.10 of the game or later; older versions leave it
+  out. Save an empty message to take it away.
+- **Mods in rooms**: **Any mod**, **Only mods I choose**, or **No mods**. This is what a host can turn on under **Allowed
+  mods** in the lobby. A mod that isn't allowed is locked there, with the reason, and a host with an older version of the game
+  gets a refusal instead. For your own list, search the game's mod store, or type the exact ID of a mod that isn't in it.
+  Some mods can't be played without others: adding one from the store adds those too, and the list says so if one is missing.
+
+Mods still download from the mod store, never from your server. A room that already had a mod when you changed the rule
+keeps it until its host turns it off. The rule covers rooms with a lobby; a game that is only shared for watching has none.
 
 ### Find on home network
 

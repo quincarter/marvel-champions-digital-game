@@ -301,17 +301,38 @@ function modItems(
   ctx: ModelCtx,
   settings: Settings,
   host: boolean,
-  toggle: (key: string, name: string, detail: string, on: boolean, change: () => void) => LobbySettingsItem,
+  toggle: (
+    key: string,
+    name: string,
+    detail: string,
+    on: boolean,
+    change: () => void,
+    locked?: boolean,
+  ) => LobbySettingsItem,
   set: (patch: SettingsPatch) => void,
 ): LobbySettingsItem[] {
   if (host) {
-    const rows = hostModRows(settings, ctx.installed);
-    if (rows.length === 0) return [{ kind: "text", text: t("room.mods.none") }];
-    return rows.map((mod) =>
-      toggle(`mod:${mod.id}`, mod.name, `${mod.id} v${mod.version}`, mod.allowed, () =>
-        set(toggleModPatch(settings, { id: mod.id, version: mod.version })),
+    const allowed = ctx.st.room.modsAllowed;
+    const rows = hostModRows(settings, ctx.installed, allowed);
+    // What the server's owner has ruled (#1454) comes first: it is why some of the switches do nothing.
+    const rule: LobbySettingsItem[] =
+      allowed === null
+        ? []
+        : [{ kind: "text", text: t(allowed.length === 0 ? "room.mods.serverNone" : "room.mods.serverSome") }];
+    if (rows.length === 0) return [...rule, { kind: "text", text: t("room.mods.none") }];
+    return [
+      ...rule,
+      ...rows.map((mod) =>
+        toggle(
+          `mod:${mod.id}`,
+          mod.name,
+          `${mod.id} v${mod.version}`,
+          mod.allowed,
+          () => set(toggleModPatch(settings, { id: mod.id, version: mod.version })),
+          mod.locked,
+        ),
       ),
-    );
+    ];
   }
   const rows = guestModRows(settings, ctx.installed);
   if (rows.length === 0) return [{ kind: "text", text: t("room.mods.noneAllowed") }];

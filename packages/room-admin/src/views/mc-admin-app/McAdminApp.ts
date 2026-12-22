@@ -9,12 +9,14 @@ import { PageLinkStyles } from "../../shared/page-link.styles.js";
 import { navPageOf, PATHS, type NavPage, type Route } from "../../shared/route.js";
 import { adminStore, goTo, send, startAdmin, text } from "../../store/admin.store.js";
 
+const IN_MORE: readonly NavPage[] = ["content", "admins"];
+
 const NAV = (Object.keys(PATHS) as NavPage[]).map((key) => ({
   key,
   label: text.nav[key],
   href: PATHS[key],
   // A phone's foot has no room for more than six: these are under More there.
-  inMore: key === "content" || key === "admins",
+  inMore: IN_MORE.includes(key),
 }));
 
 /**
@@ -113,8 +115,8 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     if (route.page === "more") {
       return html`<mc-admin-page .heading=${text.account.title} .subtitle=${text.account.subtitle}>
         <mc-admin-panel><mc-admin-account password .user=${adminStore.user.get()}></mc-admin-account></mc-admin-panel>
-        ${NAV.filter(({ key, inMore }) => inMore && this.#mayOpen(key)).map(
-          ({ label, href }) => html`<mc-admin-panel><a href=${href}>${label}</a></mc-admin-panel>`,
+        ${IN_MORE.filter((key) => this.#mayOpen(key)).map(
+          (key) => html`<mc-admin-panel><a href=${PATHS[key]}>${text.nav[key]}</a></mc-admin-panel>`,
         )}
       </mc-admin-page>`;
     }

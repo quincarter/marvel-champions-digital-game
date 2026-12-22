@@ -47,9 +47,9 @@ export function keepOutUnmatchedNotice(prev: RoomState, next: RoomState): Partic
   return { kind: "unmatched", id: `unmatched-${next.keepOutUnmatched}`, name: "", device: undefined };
 }
 
-/** The chat lines that arrived live between two states and are not mine (the backlog on joining is history). */
+/** The chat lines people sent between two states, not mine (the backlog on joining is history, the server's welcome nobody's). */
 export function newChatFromOthers(prev: RoomState, next: RoomState): RoomChatLine[] {
-  return prev.roomId === next.roomId ? unreadLines(next.chat, prev.chatLive) : [];
+  return prev.roomId === next.roomId ? unreadLines(next.chat, prev.chatLive).filter((line) => !line.server) : [];
 }
 
 /**

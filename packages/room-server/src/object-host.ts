@@ -250,6 +250,12 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
     );
   }
 
+  /** Posts an event to every instance somebody is connected to. */
+  postOpen(where: string, event: (object: T) => Promise<unknown> | unknown): void {
+    for (const [name, { sockets }] of this.instances)
+      if ([...sockets].some((ws) => ws.open)) void this.post(name, where, event);
+  }
+
   /** Registers a socket with an instance, as `acceptWebSocket` does, without running anything on it. */
   adopt(name: string, ws: HostedSocket): void {
     this.instance(name).sockets.add(ws);

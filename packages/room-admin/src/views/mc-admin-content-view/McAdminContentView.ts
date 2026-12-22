@@ -11,7 +11,7 @@ import { ColumnsStyles } from "../../shared/columns.styles.js";
 
 /**
  * # Content
- * What the server stores. An owner's page. Each column is an element of its own.
+ * What the server stores, and what players see when they join. An owner's page. Each column is an element of its own.
  *
  * @element mc-admin-content-view
  */
@@ -37,7 +37,7 @@ export class McAdminContentView extends LitElement {
   }
 
   override render() {
-    const { title, subtitle, storage } = this.view;
+    const { title, subtitle, players, storage } = this.view;
     return html`<mc-admin-page .heading=${title} .subtitle=${subtitle}>
       <div class="columns">
         <mc-admin-storage
@@ -46,6 +46,7 @@ export class McAdminContentView extends LitElement {
           .storing=${this.storing}
           .stored=${this.stored}
         ></mc-admin-storage>
+        <mc-admin-content-players .view=${players} .state=${this.state}></mc-admin-content-players>
       </div>
     </mc-admin-page>`;
   }

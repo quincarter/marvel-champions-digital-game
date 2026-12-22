@@ -1,6 +1,6 @@
 # mc-admin-content-view
 
-The Content page (owners only): what the server stores. A shell around its columns, each an element of its own.
+The Content page (owners only): what the server stores, and what players see when they join. A shell around its columns, each an element of its own.
 
 | Property            | Type                           | Meaning                                                                     |
 | ------------------- | ------------------------------ | --------------------------------------------------------------------------- |

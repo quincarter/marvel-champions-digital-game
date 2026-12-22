@@ -105,6 +105,12 @@ rooms, and has the server's settings, in English or Spanish. The page is [`@mc/r
   `change-live-list` and `change-proxy`. With Live now off `GET /rooms/live` answers an empty list and `/rooms/live/ws` stays
   open with one; every room's welcome carries the `no-live-list` capability, so the game shows the host's switch off. A LAN
   game's server never turns it off.
+- **Content** (owners): the welcome message (`welcome`) and the mods rooms may use (`modRule`: `any`, `chosen` or `none`,
+  with `chosenMods`) are in `settings.json` too. The room sends the message to each person who joins a lobby as a
+  `server-welcome` chat message, which is not part of the chat's history, and lists the allowed mods in the lobby
+  (`modsAllowed`). A `lobby-set` that adds another mod is refused with `server-mods`; mods a room already has stay. A LAN
+  game and the official server set neither. `GET /api/mods` lists the mod store for the panel, which may only talk to its own
+  server: the server reads the store's public catalog and keeps it for ten minutes.
 - `POST /api/network/test` (owners) tries the saved address from the server (`src/address-test.ts`): name, certificate,
   `/health`, a WebSocket carrying a one-time value that `/net-check` accepts once (so it proves the address leads to this
   server), `X-Forwarded-For` against the Behind a proxy setting, and for an internet address whether the players' port answers

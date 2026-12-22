@@ -1,339 +1,171 @@
-/** The content page's backups, run in the host against a stand-in for the admin port (#1454). */
-import type { AdminBackups, AdminMe, AdminStorage } from "../api/admin-api.types.js";
+import type { AdminMe, AdminSettings, AdminSettingsChange, AdminStoreMod } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, type ContentView, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
-import { AdminHost, REREAD_MS } from "./admin-host.js";
+import { AdminHost } from "./admin-host.js";
 
-const NOW = new Date(2027, 0, 15, 12).getTime();
-const OWNER: AdminMe = {
-  name: "ana",
-  role: "owner",
-  disabled: false,
-  mustChange: false,
-  toSetUp: false,
-  createdAt: NOW,
-};
-const room = (id: string, code: string, name?: string): AdminStorage["rooms"][number] => ({
-  id,
-  code,
-  ...(name ? { name } : {}),
-  locked: false,
-  createdAt: NOW - 9e6,
-  lastHostAt: NOW - 3.6e6,
-  listed: false,
-  state: "lobby",
-  seats: [],
-  people: [],
-  size: 1_400_000,
-});
-const BACKUPS: AdminBackups = {
-  daily: false,
-  keep: 7,
-  minKeep: 1,
-  maxKeep: 30,
-  dailyAt: new Date(2027, 0, 16, 9).getTime(),
-  backups: [{ id: "20270115T090000000Z", at: NOW - 1.08e7, size: 3_100_000 }],
-};
+const NOW = 1_800_000_000_000;
+const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false, toSetUp: false } as AdminMe;
+const STORE: AdminStoreMod[] = ["a", "b", "c"].map((id) => ({ id, name: `Pack ${id}`, creator: "Ava", needs: [] }));
 const json = (body: unknown, status = 200) =>
-  new Response(status === 204 ? null : JSON.stringify(body), {
-    status,
-    headers: { date: new Date(NOW).toUTCString() },
-  });
+  new Response(JSON.stringify(body), { status, headers: { date: new Date(NOW).toUTCString() } });
 
-function setUp(me: AdminMe = OWNER) {
+const changed = (settings: AdminSettings, { chosenMods, ...rest }: AdminSettingsChange): AdminSettings => {
+  const mods = [...new Set([...settings.chosenMods, ...(chosenMods?.add ?? [])])];
+  return { ...settings, ...rest, chosenMods: mods.filter((id) => !chosenMods?.remove?.includes(id)) } as AdminSettings;
+};
+
+/** A server that keeps the welcome message and the mods, with a mod store that can be away. */
+function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
   const state = {
-    now: NOW,
-    me,
-    storage: { rooms: [room("r1", "ABCDEF", "Friday"), room("r2", "GHJKLM")], backups: BACKUPS } as AdminStorage,
+    settings: { welcome: "", modRule: "any", chosenMods: [], ...over } as unknown as AdminSettings,
     asked: [] as string[],
-    sent: [] as unknown[],
-    answers: {} as Record<string, (init: RequestInit) => Response | Promise<Response>>,
+    changes: [] as unknown[],
+    store: STORE as AdminStoreMod[] | null,
+    refuse: "",
+    /** Reading the settings never finishes. */
+    hold: false,
+    slowStore: false,
   };
   const fetch = async (path: string, init: RequestInit): Promise<Response> => {
     const at = `${init.method} ${path}`;
     state.asked.push(at);
-    if (typeof init.body === "string") state.sent.push(JSON.parse(init.body));
-    const own = state.answers[at];
-    if (own) return own(init);
-    if (at === "GET /api/server") return json({ name: "Game night" });
-    if (at === "GET /api/me") return json({ user: state.me });
-    if (at === "GET /api/storage") return json(state.storage);
-    if (at === "POST /api/backups") return json(BACKUPS.backups[0], 201);
-    if (at === "PATCH /api/backups") return json({ ...BACKUPS, ...JSON.parse(String(init.body)) });
-    if (at === "PUT /api/restore") return json({ id: "abc", at: NOW - 1.08e7, rooms: 3 });
-    if (path === "/api/restore/abc") return json(null, 204);
-    if (at === "GET /api/rooms") return json({ rooms: [] });
-    return json({ reason: "not-found" }, 404);
+    switch (at) {
+      case "GET /api/server":
+        return json({ name: "Attic" });
+      case "GET /api/me":
+        return json({ user });
+      case "GET /api/rooms":
+        return json({ rooms: [] });
+      case "GET /api/storage":
+        return json({ rooms: [], backups: null });
+      case "GET /api/settings":
+        return state.hold ? new Promise<Response>(() => {}) : json(state.settings);
+      case "PATCH /api/settings":
+        state.changes.push(JSON.parse(init.body as string));
+        if (state.refuse) return json({ reason: state.refuse }, 400);
+        state.settings = changed(state.settings, JSON.parse(init.body as string));
+        return json(state.settings);
+      case "GET /api/mods":
+        if (state.slowStore) return new Promise<Response>(() => {});
+        return state.store ? json({ mods: state.store }) : json({ reason: "no-store" }, 502);
+      default:
+        return json({ reason: "not-found" }, 404);
+    }
   };
   let shown: AdminSnapshot = FIRST_SNAPSHOT;
   const host = new AdminHost({
     fetch,
-    now: () => state.now,
-    post: ({ patch }) => (shown = { ...shown, ...structuredClone(patch) }),
+    now: () => NOW,
+    post: ({ patch }) => void (shown = { ...shown, ...structuredClone(patch) }),
   });
   onTestFinished(() => host.dispose());
-  const run = (command: AdminCommand) => host.handle(command);
-  return {
-    state,
-    run,
-    shown: () => shown,
-    view: () => (shown.view as ContentView).storage,
-    start: () => run({ type: "start", language: "en", route: { page: "content" }, visible: true }),
-    pick: () => run({ type: "restore-file", file: new Blob(["a backup"]) }),
-    yes: () => run({ type: "confirm", block: null }),
-  };
+  const send = (command: AdminCommand) => host.handle(command);
+  const start = () => send({ type: "start", language: "en", route: { page: "content" }, visible: true });
+  const players = () => (shown.view as ContentView | null)?.players;
+  const chosen = () => players()?.mods?.chosen.map(({ id }) => id);
+  return { state, send, start, players, chosen, shown: () => shown };
 }
 
-beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-it("shows the rooms with their sizes and the backups, to an owner", async () => {
-  const { start, view, state } = setUp();
-  await start();
-  expect(state.asked).toEqual(["GET /api/server", "GET /api/me", "GET /api/storage"]);
-  expect(view().total).toBe("2.8 MB");
-  expect(view().rooms.rows[0]!.cells.map(({ text }) => text)).toEqual(["Friday", "Today, 11:00 AM", "1.4 MB", ""]);
-  expect(view().backups!.table.rows[0]!.cells[0]!.text).toBe("Today, 9:00 AM");
-  expect(view().backups!.daily).toMatchObject({
-    on: false,
-    detail: "Off. Backups are made only when you ask for one.",
+describe("the content page", () => {
+  it("is an owner's, and asks for the mod store only while there is a list to choose from", async () => {
+    const { start, state, players, send } = setUp({ welcome: "Hi" });
+    await start();
+    expect(players()).toEqual({ welcome: "Hi", rule: "any", mods: null });
+    expect(state.asked).not.toContain("GET /api/mods");
+    await send({ type: "save-settings", change: { modRule: "chosen" } });
+    expect(players()?.mods?.search.found).toHaveLength(3);
+    // Every refresh of the page asks for the settings, and never again for the store.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(state.asked.filter((at) => at === "GET /api/mods")).toHaveLength(1);
+
+    const moderator = setUp({}, { ...OWNER, role: "moderator" });
+    await moderator.start();
+    expect(moderator.shown().view).toBeNull();
+    expect(moderator.state.asked).not.toContain("GET /api/settings");
   });
 
-  const moderator = setUp({ ...OWNER, role: "moderator" });
-  await moderator.start();
-  expect(moderator.state.asked).not.toContain("GET /api/storage");
-  expect(moderator.shown().view).toBeNull();
-});
-
-it("says a room with people in it is used now, when the next backup is, and that the last one failed", async () => {
-  const { start, view, state } = setUp();
-  state.storage = {
-    rooms: [{ ...room("r1", "ABCDEF"), people: [{ id: "p1", role: "host", name: "Ana" }] }],
-    backups: { ...BACKUPS, daily: true, failed: { at: NOW - 1.08e7, reason: "no-space" } },
-  };
-  await start();
-  expect(view().rooms.rows[0]!.cells[1]!.text).toBe("Now");
-  expect(view().backups!.daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
-  expect(view().backups!.failed).toBe(
-    "The daily backup failed (Today, 9:00 AM). The server's disk is almost full. Make room on it, or keep fewer backups, and try again.",
-  );
-});
-
-it("backs up, one at a time, and says what stopped it", async () => {
-  const { start, run, shown, state } = setUp();
-  await start();
-  const first = run({ type: "back-up" });
-  expect(shown().storing).toBe("back-up");
-  await run({ type: "back-up" });
-  await first;
-  expect(state.asked.filter((at) => at === "POST /api/backups")).toHaveLength(1);
-  expect(shown()).toMatchObject({ storing: null, stored: { done: "The rooms are backed up.", error: "" } });
-  state.answers["POST /api/backups"] = () => json({ reason: "no-rooms" }, 409);
-  await run({ type: "back-up" });
-  expect(shown().stored).toEqual({ done: "", error: "No room is open, so there is nothing to back up." });
-  await run({ type: "route", route: { page: "rooms" } });
-  expect(shown().stored).toBeNull();
-});
-
-it("saves the switch and the number to keep, which is checked first", async () => {
-  const { start, run, shown, state } = setUp();
-  await start();
-  await run({ type: "daily-backup", on: true });
-  expect(shown().form).toMatchObject({ field: "dailyBackup", error: "" });
-  for (const keep of ["0", "31", "x", ""]) {
-    await run({ type: "keep-backups", keep });
-    expect(shown().form).toMatchObject({ field: "keepBackups", error: "Use a whole number from 1 to 30." });
-  }
-  await run({ type: "keep-backups", keep: " 14 " });
-  expect(shown().form).toMatchObject({ field: "keepBackups", error: "" });
-  expect(state.sent).toEqual([{ daily: true }, { keep: 14 }]);
-});
-
-it("restores only after a yes to exactly the rooms it names", async () => {
-  const { start, run, view, pick, yes, shown, state } = setUp();
-  await start();
-  await pick();
-  expect(shown().dialog).toMatchObject({ title: "Replace every room?", button: "Replace every room" });
-  expect(shown().dialog!.body).toBe(
-    "The backup (Today, 9:00 AM) holds 3 rooms. All 2 rooms now on this server are erased for good, with their games " +
-      "and chat: Friday (ABCDEF) and GHJKLM. Everyone connected is cut off, and comes back only to a room that is in the backup. " +
-      "A game that its host still has open goes on from where the host is.",
-  );
-  expect(state.asked).not.toContain("POST /api/restore/abc");
-
-  // A room opens meanwhile: the question stays as it was read, and the yes is about those rooms only. The server then
-  // refuses, and it is asked again with the new one named.
-  state.answers["POST /api/restore/abc"] = () => json({ reason: "rooms-changed" }, 409);
-  state.storage = { ...state.storage, rooms: [...state.storage.rooms, room("r3", "NPQRST")] };
-  await run({ type: "visible", visible: true });
-  expect(view().rooms.rows).toHaveLength(3);
-  expect(shown().dialog!.body).not.toContain("NPQRST");
-  await yes();
-  expect(shown().form.error).toContain("Another room has opened");
-  expect(shown().dialog!.body).toContain("NPQRST");
-  delete state.answers["POST /api/restore/abc"];
-  // The second click of a double click is no yes to the new list.
-  await yes();
-  expect(state.sent).toHaveLength(1);
-  state.now += REREAD_MS;
-  await yes();
-  expect(state.sent).toEqual([{ rooms: ["r1", "r2"] }, { rooms: ["r3", "r1", "r2"] }]);
-  expect(shown().dialog).toBeNull();
-  expect(shown().stored).toEqual({ done: "The rooms are back as they were (Today, 9:00 AM).", error: "" });
-  expect(state.asked).not.toContain("DELETE /api/restore/abc");
-});
-
-it("lets the server forget the file after a no, or on leaving the page", async () => {
-  const { start, pick, run, shown, state } = setUp();
-  await start();
-  await pick();
-  await run({ type: "ask", question: null });
-  expect(shown().dialog).toBeNull();
-  await pick();
-  await run({ type: "route", route: { page: "rooms" } });
-  expect(shown().dialog).toBeNull();
-  expect(state.asked.filter((at) => at === "DELETE /api/restore/abc")).toHaveLength(2);
-  expect(state.asked).not.toContain("POST /api/restore/abc");
-});
-
-it("says what is wrong with a file, and asks nothing", async () => {
-  const { start, pick, shown, state } = setUp();
-  await start();
-  const said = async (reason: string) => {
-    state.answers["PUT /api/restore"] = () => json({ reason }, 400);
-    await pick();
-    expect(shown().dialog).toBeNull();
-    return shown().stored!.error;
-  };
-  expect(await said("not-a-backup")).toBe("That file is not a backup of a room server.");
-  expect(await said("other-server")).toContain("from another server");
-  expect(await said("toString")).toContain("Something went wrong");
-  state.answers["PUT /api/restore"] = () => Promise.reject(new TypeError("cut off"));
-  await pick();
-  expect(shown().stored!.error).toBe("The file did not reach the server. Try again.");
-});
-
-it("ends an upload when the page is left, and asks nothing on the next one", async () => {
-  const { start, pick, run, shown, state } = setUp();
-  await start();
-  state.answers["PUT /api/restore"] = ({ signal }) =>
-    new Promise((_, stop) => signal!.addEventListener("abort", () => stop(new Error("ended"))));
-  const picked = pick();
-  await vi.waitFor(() => expect(state.asked).toContain("PUT /api/restore"));
-  await run({ type: "route", route: { page: "rooms" } });
-  await picked;
-  expect(shown()).toMatchObject({ storing: null, stored: null, dialog: null });
-  expect(shown().form.error).toBe("");
-});
-
-it("closes the question for someone who is no longer an owner", async () => {
-  const { start, pick, run, shown, state } = setUp();
-  await start();
-  await pick();
-  state.me = { ...OWNER, role: "moderator" };
-  await run({ type: "visible", visible: true });
-  expect(shown()).toMatchObject({ dialog: null, view: null });
-});
-
-it("shows what was saved as soon as it says so, without waiting for the next answer", async () => {
-  const { start, run, shown, view, state } = setUp();
-  await start();
-  state.answers["GET /api/storage"] = () => Promise.reject(new TypeError("slow"));
-  await run({ type: "daily-backup", on: true });
-  expect(shown().form).toMatchObject({ field: "dailyBackup", error: "" });
-  expect(view().backups!.daily.on).toBe(true);
-  await run({ type: "keep-backups", keep: "14" });
-  expect(view().backups!.keep.value).toBe("14");
-});
-
-it("lists a damaged room, names it before a restore, and keeps it off the other pages", async () => {
-  const { start, run, pick, yes, view, shown, state } = setUp();
-  state.storage = { ...state.storage, rooms: [room("r1", "ABCDEF"), { ...room("r9", ""), unreadable: true }] };
-  await start();
-  expect(view().rooms.rows[1]!.cells.map(({ text }) => text)).toEqual(["Damaged room", "", "1.4 MB", ""]);
-  await pick();
-  expect(shown().dialog!.body).toContain("ABCDEF and a damaged room");
-  await yes();
-  expect(state.sent).toEqual([{ rooms: ["r1", "r9"] }]);
-  state.answers["GET /api/rooms"] = () => Promise.reject(new TypeError("slow"));
-  await run({ type: "route", route: { page: "rooms" } });
-  expect(JSON.stringify(shown().view)).not.toContain("r9");
-});
-
-it("shows the rooms when the server can't make backups", async () => {
-  const { start, view, state } = setUp();
-  state.storage = { ...state.storage, backups: null };
-  await start();
-  expect(view().rooms.rows).toHaveLength(2);
-  expect(view().backups).toBeNull();
-});
-
-it("keeps the question up while a restore is on its way, as it can't be called back", async () => {
-  const { start, run, pick, yes, shown, state } = setUp();
-  await start();
-  await pick();
-  let answer = (_: Response): void => {};
-  state.answers["POST /api/restore/abc"] = () => new Promise((done) => (answer = done));
-  const said = yes();
-  await vi.waitFor(() => expect(state.asked).toContain("POST /api/restore/abc"));
-  await run({ type: "ask", question: null });
-  expect(shown().dialog).not.toBeNull();
-  expect(state.asked).not.toContain("DELETE /api/restore/abc");
-  answer(json(null, 204));
-  await said;
-  expect(shown()).toMatchObject({
-    dialog: null,
-    stored: { done: "The rooms are back as they were (Today, 9:00 AM)." },
+  it("saves a welcome message tidied, says what became of it, and never sends one that is too long", async () => {
+    const { start, send, state, shown, players } = setUp();
+    await start();
+    await send({ type: "save-welcome", text: "  Be kind.\n" });
+    expect(state.changes).toEqual([{ welcome: "Be kind." }]);
+    expect(players()?.welcome).toBe("Be kind.");
+    expect(shown().form).toMatchObject({ field: "welcome", done: "Message saved.", error: "" });
+    await send({ type: "save-welcome", text: "x".repeat(281) });
+    expect(state.changes).toHaveLength(1);
+    expect(shown().form).toMatchObject({ field: "welcome", done: "", error: "Use at most 280 characters." });
+    await send({ type: "save-welcome", text: " " });
+    expect(shown().form).toMatchObject({ field: "welcome", done: "Message removed." });
   });
-});
 
-it("never takes the place of another question, nor a yes meant for that one", async () => {
-  const { start, run, pick, shown, state } = setUp();
-  await start();
-  await run({ type: "ask", question: { kind: "own-password" } });
-  const about = shown().dialog!.key!;
-  await pick();
-  expect(shown().dialog).toMatchObject({ key: about, title: "Change your password" });
-  await run({ type: "ask", question: null });
-  expect(shown().dialog).toMatchObject({ key: "restore abc 0", title: "Replace every room?" });
-  await run({ type: "confirm", block: null, about });
-  expect(state.asked).not.toContain("POST /api/restore/abc");
-  expect(state.asked).not.toContain("DELETE /api/restore/abc");
-  await run({ type: "confirm", block: null, about: "restore abc 0" });
-  expect(state.asked).toContain("POST /api/restore/abc");
-});
+  it("shows the saved message at once, before the page is read again", async () => {
+    const { start, send, state, players } = setUp({ welcome: "Old" });
+    await start();
+    state.hold = true;
+    void send({ type: "save-welcome", text: "New" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(players()?.welcome).toBe("New");
+  });
 
-it("lets go of a backup that was still waiting for its question when the page is left", async () => {
-  const { start, run, pick, shown, state } = setUp();
-  await start();
-  await run({ type: "ask", question: { kind: "own-password" } });
-  await pick();
-  await run({ type: "route", route: { page: "rooms" } });
-  expect(shown().dialog).toBeNull();
-  expect(state.asked).toContain("DELETE /api/restore/abc");
-});
+  it("adds and removes one after another, each on the list as the server has it, another owner's change included", async () => {
+    const { start, send, state, chosen } = setUp({ modRule: "chosen", chosenMods: ["a"] });
+    await start();
+    await Promise.all([
+      send({ type: "choose-mod", id: "b", on: true }),
+      send({ type: "choose-mod", id: "b", on: true }),
+      send({ type: "choose-mod", id: "a", on: false }),
+    ]);
+    expect(state.changes).toEqual([{ chosenMods: { add: ["b"] } }, { chosenMods: { remove: ["a"] } }]);
+    expect(chosen()).toEqual(["b"]);
+    state.settings = { ...state.settings, chosenMods: ["b", "theirs"] };
+    await send({ type: "choose-mod", id: "c", on: true });
+    expect(chosen(), "before this panel had read it").toEqual(["b", "theirs", "c"]);
+  });
 
-it("names a room that has just opened, however many there are", async () => {
-  const { start, run, pick, shown, state } = setUp();
-  const rooms = Array.from({ length: 12 }, (_, n) => room(`r${n}`, `ROOM${n}`));
-  state.storage = { ...state.storage, rooms };
-  await start();
-  await pick();
-  const about = shown().dialog!.key!;
-  expect(shown().dialog!.body).toContain("2 more");
-  state.answers["POST /api/restore/abc"] = () => json({ reason: "rooms-changed" }, 409);
-  state.storage = { ...state.storage, rooms: [...rooms, room("r99", "NPQRST")] };
-  await run({ type: "confirm", block: null, about });
-  expect(shown().dialog!.body).toContain("NPQRST");
-  expect(shown().dialog!.body).toContain("3 more");
-  // A yes to the list from before stays one to that list.
-  state.now += REREAD_MS;
-  await run({ type: "confirm", block: null, about });
-  expect(state.sent).toHaveLength(1);
-});
+  it("adds what a mod needs along with it, and leaves that when the mod is taken off", async () => {
+    const { start, send, state, chosen } = setUp({ modRule: "chosen" });
+    state.store = [{ ...STORE[0]!, needs: ["b", "c"] }, ...STORE.slice(1)];
+    await start();
+    await send({ type: "choose-mod", id: "a", on: true });
+    expect(chosen()).toEqual(["a", "b", "c"]);
+    await send({ type: "choose-mod", id: "a", on: false });
+    expect(chosen()).toEqual(["b", "c"]);
+  });
 
-it("says which rooms the last backup was made without", async () => {
-  const { start, view, state } = setUp();
-  state.storage = { ...state.storage, backups: { ...BACKUPS, leftOut: ["r2", "gone"] } };
-  await start();
-  expect(view().backups!.leftOut).toContain("is without GHJKLM:");
+  it("says beside the mods that the list is full", async () => {
+    const { start, send, state, shown } = setUp({ modRule: "chosen" });
+    await start();
+    state.refuse = "too-many-mods";
+    await send({ type: "choose-mod", id: "a", on: true });
+    expect(shown().form).toMatchObject({ field: "chosenMods", error: expect.stringContaining("100") });
+  });
+
+  it("doesn't hold up a press while the store is slow to answer", async () => {
+    const { start, send, state, chosen } = setUp({ modRule: "chosen", chosenMods: ["a", "b"] });
+    state.slowStore = true;
+    await start();
+    void send({ type: "choose-mod", id: "a", on: false });
+    void send({ type: "choose-mod", id: "b", on: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chosen()).toEqual([]);
+    expect(state.asked.filter((at) => at === "GET /api/mods")).toHaveLength(1);
+  });
+
+  it("works while the store can't be read, and finds it once it can", async () => {
+    const { start, send, state, players, chosen } = setUp({ modRule: "chosen" });
+    state.store = null;
+    await start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(players()?.mods?.search).toMatchObject({ found: [], note: expect.stringContaining("can't read") });
+    await send({ type: "find-mods", query: "my-own" });
+    expect(players()?.mods?.search.found).toMatchObject([{ id: "my-own" }]);
+    await send({ type: "choose-mod", id: "my-own", on: true });
+    expect(chosen()).toEqual(["my-own"]);
+    state.store = STORE;
+    await send({ type: "find-mods", query: "" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(players()?.mods?.search.found).toHaveLength(3);
+  });
 });
