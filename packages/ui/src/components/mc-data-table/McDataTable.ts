@@ -85,6 +85,10 @@ export class McDataTable extends LitElement {
       : html`<span class=${kind || nothing}>${cell.text}</span>`;
     return html`${cell.href ? html`<a href=${cell.href}>${words}</a>` : words}${
       cell.detail ? html`<span class="detail">${cell.detail}</span>` : nothing
+    }${
+      cell.badge
+        ? html`<span class="badge"><mc-stamp .label=${cell.badge.label} .tone=${cell.badge.tone}></mc-stamp></span>`
+        : nothing
     }`;
   }
 

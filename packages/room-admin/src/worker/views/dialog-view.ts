@@ -1,12 +1,27 @@
 /** The question before something that can't be undone: what will happen, and to whom else. Pure. */
 import { clientKey } from "@mc/sync-worker/client-key";
-import type { AdminPerson, AdminRoom } from "../../api/admin-api.types.js";
+import type { AdminPerson, AdminRoom, AdminUser } from "../../api/admin-api.types.js";
 import type { DialogView, Question } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
+import { adminDialog } from "./admins-views.js";
 import { awayFrom, peopleIn, roomName, seatOf } from "./room-rows.js";
 
-/** Null when the room, or the person, isn't there any more. */
-export function dialogView(question: Question, rooms: readonly AdminRoom[], format: Format): DialogView | null {
+/**
+ * What the open dialog is about: the page's question, or a one-time password just made, which only the worker knows and
+ * nothing keeps.
+ */
+export type Asked =
+  | Question
+  | { readonly kind: "secret"; readonly name: string; readonly password: string; readonly added: boolean };
+
+/** Null when the room, the person or the admin isn't there any more. */
+export function dialogView(
+  question: Asked,
+  rooms: readonly AdminRoom[],
+  format: Format,
+  users: readonly AdminUser[] = [],
+): DialogView | null {
+  if (question.kind !== "close" && question.kind !== "remove") return adminDialog(question, users, format);
   const { dialog: t, people } = format.text;
   const room = rooms.find(({ id }) => id === question.room);
   if (!room) return null;
