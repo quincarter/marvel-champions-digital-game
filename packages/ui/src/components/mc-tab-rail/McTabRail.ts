@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../mc-button/mc-button.js";
 import type { TabRailTab } from "../../shared/tab-rail.types.js";
@@ -72,8 +73,9 @@ export class McTabRail extends LitElement {
     const from = scroller.getBoundingClientRect();
     const at = cell.getBoundingClientRect();
     const before = scroller.scrollLeft;
-    if (at.left < from.left) scroller.scrollLeft += at.left - from.left;
-    else if (at.right > from.right) scroller.scrollLeft += at.right - from.right;
+    const scale = layoutScale(scroller).x;
+    if (at.left < from.left) scroller.scrollLeft += (at.left - from.left) / scale;
+    else if (at.right > from.right) scroller.scrollLeft += (at.right - from.right) / scale;
     return scroller.scrollLeft !== before;
   }
 

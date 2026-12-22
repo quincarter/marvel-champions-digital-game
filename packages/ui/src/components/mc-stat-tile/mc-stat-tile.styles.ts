@@ -21,7 +21,7 @@ export const McStatTileStyles = css`
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
   }
-  @container (max-width: 520px) {
+  @container stats (max-width: 520px) {
     :host {
       padding: 10px;
     }
@@ -168,7 +168,7 @@ export const McStatTileStyles = css`
     line-clamp: 2;
   }
   /* On the wide Overview the hero stands tall: the art fills the tile and the words sit over an ink shade at its foot. */
-  @container (min-width: 960px) {
+  @container stats (min-width: 960px) {
     :host([variant="portrait"][layout="hero"]) {
       flex-direction: column;
       min-height: 320px;
@@ -190,7 +190,7 @@ export const McStatTileStyles = css`
     }
   }
 
-  @container (max-width: 520px) {
+  @container stats (max-width: 520px) {
     .value,
     .name,
     :host([layout="hero"]) .name {

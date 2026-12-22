@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { tapped } from "../../shared/tapped.js";
 import "../mc-button/mc-button.js";
 import "../mc-empty-state/mc-empty-state.js";
@@ -192,8 +193,9 @@ export class McShelfRoster extends LitElement {
     if (!row || !this.canPageShelf(shelfId, direction)) return null;
     row.scrollBy({ left: direction * row.clientWidth * PAGE, behavior: "instant" });
     const edge = row.getBoundingClientRect().left;
+    const slack = layoutScale(row).x;
     for (const tile of row.querySelectorAll<HTMLElement>("[data-key]")) {
-      if (tile.getBoundingClientRect().right > edge + 1) return idOfKey(tile.dataset.key ?? "") || null;
+      if (tile.getBoundingClientRect().right > edge + slack) return idOfKey(tile.dataset.key ?? "") || null;
     }
     return null;
   }

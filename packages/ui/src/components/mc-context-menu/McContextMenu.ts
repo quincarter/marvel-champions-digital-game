@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { surroundingScale } from "../../shared/layout-scale.js";
 import { bindActivation, type Activation } from "../../shared/press/activation.js";
 import { onTap } from "../../shared/tap.js";
 import type { ActivateDetail } from "../../shared/popup.types.js";
@@ -22,7 +23,9 @@ function isPopoverOpen(layer: HTMLElement): boolean {
 /**
  * # Context menu
  * The game's own small right-click menu: a short list of entries at the press, drawn in the top layer (`popover`) so a
- * transformed or clipped ancestor cannot cut it (a fixed, high box where `showPopover` is missing). Presentational: the
+ * transformed or clipped ancestor cannot cut it (a fixed, high box where `showPopover` is missing). A scaled ancestor
+ * (couch mode) does not reach the top layer, so the menu takes that scale itself and is as large as the page around it.
+ * `model.x` / `y` are screen pixels (a press's `clientX` / `clientY`). Presentational: the
  * host owns the state and sets `model` to `null` after `mc-activate`. On open the first enabled entry has focus; the
  * arrows, Home and End move it; Escape, Tab, a press outside, a scroll, a resize or a blur dismiss it.
  *
@@ -124,7 +127,9 @@ export class McContextMenu extends LitElement {
           this.#popover = false;
         }
       }
-      if (!this.model.sheet) this.#place(menu, this.model);
+      const scale = surroundingScale(this).x;
+      this.#scaleLayer(layer, scale);
+      if (!this.model.sheet) this.#place(layer, menu, this.model, scale);
       this.#listen();
       this.#buttons[0]?.focus({ preventScroll: true });
     } else {
@@ -149,13 +154,29 @@ export class McContextMenu extends LitElement {
     this.#stopTap = null;
   }
 
+  /**
+   * In the top layer the surrounding scale is applied to the layer, over a window that much smaller, so the menu and the
+   * sheet are drawn as large as the page. The fallback box sits inside the scaled ancestor and needs nothing.
+   */
+  #scaleLayer(layer: HTMLElement, scale: number): void {
+    const own = this.#popover && scale !== 1;
+    layer.style.transform = own ? `scale(${scale})` : "";
+    layer.style.transformOrigin = own ? "0 0" : "";
+    layer.style.width = own ? `${window.innerWidth / scale}px` : "";
+    layer.style.height = own ? `${window.innerHeight / scale}px` : "";
+    if (own) layer.style.setProperty("--menu-scale", String(scale));
+    else layer.style.removeProperty("--menu-scale");
+  }
+
   /** At the press, then pulled back inside the viewport once its size is known. */
-  #place(menu: HTMLElement, model: ContextMenuModel): void {
+  #place(layer: HTMLElement, menu: HTMLElement, model: ContextMenuModel, scale: number): void {
     const box = menu.getBoundingClientRect();
     const left = Math.max(EDGE, Math.min(model.x, window.innerWidth - box.width - EDGE));
     const top = Math.max(EDGE, Math.min(model.y, window.innerHeight - box.height - EDGE));
-    menu.style.setProperty("--menu-x", `${left}px`);
-    menu.style.setProperty("--menu-y", `${top}px`);
+    // Screen pixels to the layer's own: the top layer starts at the window's corner, the fallback box at its ancestor's.
+    const origin = this.#popover || scale === 1 ? null : layer.getBoundingClientRect();
+    menu.style.setProperty("--menu-x", `${(left - (origin?.left ?? 0)) / scale}px`);
+    menu.style.setProperty("--menu-y", `${(top - (origin?.top ?? 0)) / scale}px`);
   }
 
   readonly #onOutside = (event: Event): void => {
