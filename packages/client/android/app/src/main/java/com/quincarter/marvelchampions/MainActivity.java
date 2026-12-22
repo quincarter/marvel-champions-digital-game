@@ -2,6 +2,7 @@ package com.quincarter.marvelchampions;
 
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.WindowManager;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
@@ -21,6 +22,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LanDiscoveryPlugin.class);
         registerPlugin(MediaPacksPlugin.class);
         super.onCreate(savedInstanceState);
+        // The screen stays on while the game is in front; Android drops this by itself when it isn't.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // The window goes under the status and navigation bars on every Android version, not only where the system
         // insists on it (15 and up). Always the dark style, as `SystemBars` in capacitor.config.ts: the default one
         // follows the phone's theme and paints Android 8 and 9's navigation bar white under white buttons.
