@@ -180,6 +180,8 @@ export class MediaDownloadStore {
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
+    // Cards that waited for Wi-Fi for another language are not wanted once a start names a new one.
+    this.#queued = this.#queued.filter((q) => !q.waited || q.lang === lang);
     // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
     while (this.#removal) await this.#removal;
     if (this.#ownRun && !this.running.get()) {
@@ -365,14 +367,17 @@ export class MediaDownloadStore {
    * the plan is dropped and the watch stops. A download that is running is left alone; `cancel()` it first.
    */
   cancelWait(): void {
+    this.#queued = this.#queued.filter((q) => !q.waited);
     if (!this.waitingForWifi.get()) return;
     this.#stopWifiWatch();
     this.#plan.set([]);
     this.#progress.set(new Map());
   }
 
-  /** Removes installed packs (a part the player no longer wants), then points the game at what is left. */
-  /** Removes each pack in turn; one that fails does not stop the rest. True when every one went. */
+  /**
+   * Removes installed packs (a part the player no longer wants), then points the game at what is left. Each pack goes in
+   * turn; one that fails does not stop the rest. True when every one went.
+   */
   async remove(names: readonly string[]): Promise<boolean> {
     if (!this.#bridge) return false;
     // A removed pack is not resumed when Wi-Fi returns.
@@ -385,6 +390,16 @@ export class MediaDownloadStore {
       }
       for (const name of names) this.#dropped.add(name);
     }
+    // A part that waited for Wi-Fi and is now queued behind another run leaves that queue too.
+    this.#queued = this.#queued.flatMap((q) => {
+      if (!q.waited) return [q];
+      const kept = new Set(
+        [...q.parts].filter(
+          (part) => !planFor(this.#packs, q.lang, new Set([part])).some((p) => names.includes(p.name)),
+        ),
+      );
+      return kept.size === 0 ? [] : [{ ...q, parts: kept }];
+    });
     const bridge = this.#bridge;
     while (this.#removal) await this.#removal;
     const done = (async () => {

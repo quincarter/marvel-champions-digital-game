@@ -274,6 +274,28 @@ describe("media download store", () => {
     expect(await store.remove(["music-gameplay"])).toBe(true);
   });
 
+  it("forgets the cards queued from a Wi-Fi wait once they are removed, or once a start names another language", async () => {
+    vi.useFakeTimers();
+    for (const how of ["remove", "language"] as const) {
+      const { bridge, installs, emit, finish } = fakeBridge();
+      const state = bridge.state;
+      bridge.state = async () => ({ ...(await state()), metered: true });
+      const store = new MediaDownloadStore(bridge, PACKS_TWO);
+      await store.start("en", new Set(["cards"]), { wifiOnly: true });
+      emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      await store.start("en", new Set(["music"]), { wifiOnly: false });
+      const before = installs.length;
+      if (how === "remove") await store.remove(["card-art-core"]);
+      else await store.start("es", new Set(["cards"]), { wifiOnly: false });
+      emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(installs.slice(before).some((run) => run.includes("card-art-core"))).toBe(false);
+    }
+  });
+
   it("keeps a part removed while waiting out of a second resume", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();
