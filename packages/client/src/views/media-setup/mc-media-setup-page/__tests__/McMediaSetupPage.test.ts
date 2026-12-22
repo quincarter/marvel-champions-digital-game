@@ -206,6 +206,21 @@ describe("mc-media-setup-page", () => {
     expect(exits).toEqual(["done"]);
   });
 
+  it("does not end as done when its Download is queued behind another start still setting up", async () => {
+    const { page, exits, store } = setup();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    // The music player's Download is still inside its start (plan empty) when the player presses Download.
+    const other = store.start("en", new Set(["music"]));
+    inside(page, "[data-stop=download]").click();
+    await other;
+    await settle(page);
+    expect(exits).toEqual([]);
+    expect(step(page).localName).toBe("mc-media-splash");
+  });
+
   it("offers Try again only once the run has finished", async () => {
     const { page, emit } = setup();
     document.body.append(page);

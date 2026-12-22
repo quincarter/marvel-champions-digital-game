@@ -66,6 +66,12 @@ function browserOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
+/**
+ * What a `start` did: `started` a download (or follows the one under way that carries it), `queued` it behind another
+ * start or run, or found `nothing` to download (every pack asked for is installed, or there is no native shell).
+ */
+export type MediaStartResult = "started" | "queued" | "nothing";
+
 export class MediaDownloadStore {
   readonly #bridge: NativeMediaBridge | null;
   readonly #packs: readonly MediaPackRequest[];
@@ -153,15 +159,15 @@ export class MediaDownloadStore {
 
   /**
    * Downloads the packs of `parts` for a player in `lang` that are not installed yet. `wifiOnly` stops on mobile data
-   * (Android). Answers once the download has started.
+   * (Android). Answers once the download has started, with what it did: only `nothing` means every pack asked for is in.
    */
   async start(
     lang: CardLanguage,
     parts: ReadonlySet<MediaPart>,
     options: { wifiOnly?: boolean; skip?: ReadonlySet<string> } = {},
-  ): Promise<void> {
+  ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
-    if (!bridge) return;
+    if (!bridge) return "nothing";
     // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
     while (this.#removal) await this.#removal;
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
@@ -173,12 +179,15 @@ export class MediaDownloadStore {
       const wanted = planFor(this.#packs, lang, parts).filter(
         (p) => !this.#needless(lang).has(p.name) && !options.skip?.has(p.name),
       );
-      if (wanted.some((p) => !planned.has(p.name))) this.#queued.push({ lang, parts, options });
-      return;
+      if (wanted.some((p) => !planned.has(p.name))) {
+        this.#queued.push({ lang, parts, options });
+        return "queued";
+      }
+      return "started";
     }
     if (this.#starting) {
       this.#queued.push({ lang, parts, options });
-      return;
+      return "queued";
     }
     if (this.waitingForWifi.get() && this.#lang.get() === lang) {
       const skip = new Set([...(options.skip ?? []), ...this.#dropped]);
@@ -195,13 +204,15 @@ export class MediaDownloadStore {
       }
     }
     this.#starting = true;
+    let planned: number;
     try {
-      await this.#begin(bridge, lang, parts, options);
+      planned = await this.#begin(bridge, lang, parts, options);
     } finally {
       this.#starting = false;
     }
     // Nothing to download (all installed): the run that would have released a queued start never happens.
     this.#runQueued();
+    return planned === 0 ? "nothing" : "started";
   }
 
   /** Packs not to fetch for `lang`: those installed, and an English fill-in the installed English set carries. */
@@ -224,11 +235,17 @@ export class MediaDownloadStore {
     lang: CardLanguage,
     parts: ReadonlySet<MediaPart>,
     options: { wifiOnly?: boolean; skip?: ReadonlySet<string> },
-  ): Promise<void> {
+  ): Promise<number> {
     // Cleared before anything is read, so a progress event that arrives while the state is read is kept, not wiped.
     this.#plan.set([]);
     this.#progress.set(new Map());
-    await this.#listen(bridge);
+    // A failed subscription is a failed start like any other: the plan still shows, every pack failed, with a Retry.
+    let listenError: unknown = null;
+    try {
+      await this.#listen(bridge);
+    } catch (error) {
+      listenError = error ?? new Error("could not follow the download");
+    }
     await this.refresh();
     const plan = planFor(this.#packs, lang, parts).filter(
       (p) => !this.#needless(lang).has(p.name) && !options.skip?.has(p.name),
@@ -245,8 +262,9 @@ export class MediaDownloadStore {
     this.#error.set(null);
     // Already running (the app reopened while Android's download carried on): follow its progress events. A pack the
     // shell's run does not carry never reports; `#settle` ends it when the shell's run does.
-    if (plan.length === 0 || alreadyRunning) return;
+    if (plan.length === 0 || (alreadyRunning && listenError === null)) return plan.length;
     try {
+      if (listenError !== null) throw listenError;
       await this.#install(bridge, plan, options);
     } catch (error) {
       // The install never started: count every pack failed, so the screens show it with a Retry.
@@ -256,6 +274,7 @@ export class MediaDownloadStore {
       this.#progress.set(failed);
       this.#error.set(String(error));
     }
+    return plan.length;
   }
 
   /** The shell may still be finishing a removal or a run: "already installing" waits and asks again, a few times. */

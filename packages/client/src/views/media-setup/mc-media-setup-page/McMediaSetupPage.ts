@@ -228,9 +228,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
-    await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly });
-    // Everything asked for was installed already: nothing to wait for.
-    if (store.plan.get().length === 0) this.#exit("done");
+    // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
+    // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
+    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly })) === "nothing") this.#exit("done");
   }
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */

@@ -308,6 +308,35 @@ describe("media download store", () => {
     expect(installs).toHaveLength(1);
   });
 
+  it("says what a start did: started, queued behind one still starting, or nothing left to download", async () => {
+    const { bridge } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS);
+    const [first, second] = await Promise.all([
+      store.start("en", new Set(["cards"])),
+      store.start("en", new Set(["cards"])),
+    ]);
+    expect([first, second]).toEqual(["started", "queued"]);
+    expect(await new MediaDownloadStore(fakeBridge().bridge, PACKS).start("en", new Set(["music"]))).toBe("nothing");
+  });
+
+  it("counts every pack failed, with a Retry, when following the download cannot start", async () => {
+    const { bridge, installs } = fakeBridge();
+    const onProgress = bridge.onProgress;
+    let refuse = true;
+    bridge.onProgress = async (l) => {
+      if (refuse) throw new Error("no listener");
+      return onProgress(l);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
+    expect(await store.start("en", new Set(["cards"]))).toBe("started");
+    expect(store.summary.get().failed.map((f) => f.name)).toEqual(["card-art-core"]);
+    expect(store.running.get()).toBe(false);
+    expect(installs).toEqual([]);
+    refuse = false;
+    await store.retry();
+    expect(installs).toEqual([["card-art-core"]]);
+  });
+
   it("queues a start the running download does not carry, and runs it when that download ends", async () => {
     const { bridge, installs, emit, finish } = fakeBridge();
     const store = new MediaDownloadStore(bridge, PACKS_TWO);
