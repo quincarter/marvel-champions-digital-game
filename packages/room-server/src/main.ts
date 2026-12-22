@@ -25,16 +25,21 @@
  *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
  *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
+ *   CHECK_FOR_UPDATES       "false" to never ask GitHub whether a newer release is out, "true" to always; either one locks
+ *                           the switch in the admin panel (default: the panel's setting, on). Only with ADMIN_PORT, and
+ *                           only a release asks (src/updates.ts)
  *   IN_CONTAINER            "true" in the image (Dockerfile); Docker's and Podman's own marks are looked for too
+ *   FROM_DOWNLOAD           "true" in the Windows, macOS and Linux downloads (native-main.ts): how an update is told to be had
  *
- * The admin panel's own settings (name, password, who can join, Live now, Behind a proxy, the public address) are kept in
- * DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The panel's Network page tests the
- * saved address (`address-test.ts`). The logo and background an owner uploads are the files branding-logo and
- * branding-background in DATA_DIR (`branding.ts`).
+ * The admin panel's own settings (name, password, who can join, Live now, Find on home network, Behind a proxy,
+ * update notices, the public address) are kept in DATA_DIR/settings.json; what the environment sets wins and is shown
+ * there as locked. The panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner uploads are the
+ * files branding-logo and branding-background in DATA_DIR (`branding.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
@@ -43,11 +48,14 @@ import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
 import { Branding } from "./branding.js";
+import { lockDataFolder } from "./data-folder-lock.js";
 import { homeAddresses } from "./home-addresses.js";
+import { HomeFinder } from "./home-finder.js";
 import { officialService } from "./official-service.js";
 import { createRoomServer } from "./server.js";
 import { ServerPasses } from "./server-passes.js";
 import { ServerSettings } from "./settings.js";
+import { UpdateCheck } from "./updates.js";
 import { SERVER_VERSION } from "./version.js";
 
 const positive = (value: string | undefined): number | undefined => {
@@ -84,6 +92,13 @@ if (process.argv[2] === "reset-admin") {
   process.exit(reset ? 0 : 1);
 }
 mkdirSync(dataDir, { recursive: true });
+/** Held until the process ends. */
+const dataLock = lockDataFolder(join(dataDir, "running.lock"));
+if (!dataLock) {
+  console.error(`The server did not start: one is running already with the data in ${dataDir}.`);
+  console.error("Use that one, or set DATA_DIR to another folder (and PORT and ADMIN_PORT) for a second server.");
+  process.exit(1);
+}
 
 const port = positive(env.PORT) ?? 8787;
 const host = env.HOST ?? "0.0.0.0";
@@ -112,6 +127,8 @@ const server = createRoomServer({
   trustProxy: settings.proxy,
   liveList: settings.liveList,
   roomsNeedPassword: settings.roomsNeedPassword,
+  welcome: settings.welcome,
+  allowedMods: settings.roomMods,
   ...(env.ALLOWED_ORIGINS ? { allowedOrigins: env.ALLOWED_ORIGINS } : {}),
   maxRoomParticipants: settings.limit("maxRoomParticipants"),
   ...(maxRoomMessageBytes ? { maxRoomMessageBytes } : {}),
@@ -121,7 +138,11 @@ const server = createRoomServer({
   ...(sendBytes ? { queueLimits: { sendBytes } } : {}),
 });
 
-const bound = await server.listen(port, host);
+const bound = await server.listen(port, host).catch((error: unknown) => {
+  if ((error as NodeJS.ErrnoException | null)?.code !== "EADDRINUSE") throw error;
+  console.error(`The server did not start: another program uses port ${port}. PORT sets another one.`);
+  process.exit(1);
+});
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
 if (settings.join !== "name" && service === null) {
   console.log(
@@ -135,6 +156,18 @@ if (settings.access.made) {
 }
 
 const everyInterface = host === "0.0.0.0" || host === "::";
+/** Games' questions are broadcasts, which reach neither a container nor a server that listens on one address. */
+const canBeFound = everyInterface && !inContainer;
+/** Of the server's own id, which stays between it and the official service. */
+const finderId = createHash("sha256").update(settings.id).digest("hex").slice(0, 32);
+const finder = new HomeFinder({
+  id: finderId,
+  port: bound,
+  name: () => settings.name,
+  addresses: () => homeAddresses(networkInterfaces(), bound).map((url) => new URL(url).hostname),
+  log: (line) => console.log(line),
+});
+await finder.set(canBeFound && settings.findable);
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;
@@ -155,10 +188,19 @@ const startAdmin = async (): Promise<void> => {
     rooms: server,
     settings,
     inContainer,
+    fromDownload: env.FROM_DOWNLOAD === "true",
+    canBeFound,
+    findPortTaken: () => finder.portTaken,
+    settingsChanged: () => finder.set(canBeFound && settings.findable),
+    updates: new UpdateCheck({ version: SERVER_VERSION }),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
-  console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
+  const adminBound = await admin.listen(adminPort, adminHost);
+  console.log(`Admin port listening on ${adminHost}:${adminBound}`);
+  if (!inContainer && ["127.0.0.1", "0.0.0.0", "localhost", "::", "::1"].includes(adminHost)) {
+    console.log(`Open the admin panel on this computer: http://localhost:${adminBound}`);
+  }
 };
 if (env.ADMIN_PORT) {
   // Whatever is wrong with the admin port, the rooms stay open.
@@ -173,7 +215,9 @@ const stop = (signal: string) => {
   const closing = async () => {
     if (admin?.http.listening) await admin.close();
     adminStore?.close();
+    await finder.set(false);
     await server.close();
+    dataLock.release();
   };
   closing().then(
     () => process.exit(0),
@@ -185,3 +229,5 @@ const stop = (signal: string) => {
 process.on("unhandledRejection", (reason) => console.error("unhandled rejection:", reason));
 process.on("SIGINT", () => stop("SIGINT"));
 process.on("SIGTERM", () => stop("SIGTERM"));
+// Windows says so when the server's window is closed. Elsewhere it stays as it is, since `nohup` counts on that.
+if (process.platform === "win32") process.on("SIGHUP", () => stop("SIGHUP"));

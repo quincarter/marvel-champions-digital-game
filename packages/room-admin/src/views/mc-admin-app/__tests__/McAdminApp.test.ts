@@ -41,7 +41,13 @@ const SETTINGS: AdminSettings = {
   homeAddresses: [],
   inContainer: false,
   liveList: true,
+  findable: false,
+  canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
+  welcome: "",
+  modRule: "any",
+  chosenMods: [],
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
     roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },
@@ -50,6 +56,9 @@ const SETTINGS: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
 const rooms = {
   page: "rooms",
@@ -157,7 +166,7 @@ describe("mc-admin-app", () => {
     const pages = () =>
       (shown("mc-admin-shell") as HTMLElementTagNameMap["mc-admin-shell"]).items.map(({ key }) => key);
     await say(OPEN);
-    expect(pages()).toEqual(["overview", "people", "rooms", "network", "admins", "settings", "more"]);
+    expect(pages()).toEqual(["overview", "people", "rooms", "network", "content", "admins", "settings", "more"]);
     expect(shown("mc-admin-page")).toMatchObject({ heading: "Network" });
     const network = networkView(SETTINGS, null, formatOf("en", text), 0);
     await say({ view: network });
@@ -176,6 +185,7 @@ describe("mc-admin-app", () => {
       title: "Settings",
       subtitle: "",
       settings: SETTINGS,
+      updates: { heading: "Updates", facts: [], check: null, note: "" },
       invitation: { message: "Join me", note: "" },
     } as unknown as PageView;
     await say({ ...OPEN, view: settings });

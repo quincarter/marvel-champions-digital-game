@@ -12,12 +12,13 @@ import { t, type MessageKey } from "../i18n/translate.js";
 import { campaignListRows } from "./campaign-list-model.js";
 
 /** The reasons the platform gives for a run that could not be bound to the room (`hostCampaignRun`). */
-export type CampaignBindFailure = "not-host" | "no-run" | "mods" | "lobby" | "cloud-run";
+export type CampaignBindFailure = "not-host" | "no-run" | "mods" | "server-mods" | "lobby" | "cloud-run";
 
 const FAILURE_KEYS: Readonly<Record<CampaignBindFailure, MessageKey>> = {
   "not-host": "room.campaign.fail.not-host",
   "no-run": "room.campaign.fail.no-run",
   mods: "room.campaign.fail.mods",
+  "server-mods": "room.campaign.fail.server-mods",
   lobby: "room.campaign.fail.lobby",
   "cloud-run": "room.campaign.fail.cloud-run",
 };

@@ -15,7 +15,7 @@
  *   POST   /api/sign-out                        204
  *   GET    /api/me                              200 {user: AdminMe}
  *   POST   /api/password {next, current?}       200 {user: AdminMe}; `current` is needed unless the password is a one-time one
- *   GET    /api/overview                        200 AdminOverview
+ *   GET    /api/overview                        200 AdminOverview; `newer` for owners only
  *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
  *   PATCH  /api/rooms/<id> AdminRoomChange      204, a new name and/or password for a room with a code; null takes it away;
  *                                               400 bad-request, 409 no-code (a watch room)
@@ -33,6 +33,8 @@
  *   GET    /api/log?before=<id>                 200 {entries}, newest first
  *   GET    /api/settings                        200 AdminSettings
  *   PATCH  /api/settings AdminSettingsChange    200 AdminSettings; works at once, and a new password asks every player
+ *   GET    /api/mods                            200 {mods: AdminStoreMod[]}, what is in the mod store; 502 no-store when it
+ *                                               can't be read
  *
  * A session ends after a day without use. A question sent with `X-Admin-Unattended` is the panel's own, not a use.
  *
@@ -51,6 +53,7 @@ import {
   type AdminChatLine,
   type AdminChatLineRef,
   type AdminMe,
+  type AdminModsChange,
   type AdminOverview,
   type AdminRemoved,
   type AdminRoomChange,
@@ -79,11 +82,13 @@ import {
 import { type AddressTestInput, testAddress } from "../address-test.js";
 import { clientAddressOf } from "../client-address.js";
 import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
-import { isReach, ROOM_LIMITS, type ServerSettings, SettingRefused } from "../settings.js";
+import { isModRule, isReach, ROOM_LIMITS, type ServerSettings, SettingRefused } from "../settings.js";
 
 const ROOM_LIMIT_KEYS = Object.keys(ROOM_LIMITS) as (keyof typeof ROOM_LIMITS)[];
+import { isRelease, type UpdateCheck } from "../updates.js";
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
+import { createModStore, type ModStore } from "./mod-store.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
 import { hashPassword, MAX_PASSWORD_LENGTH, passwordProblem, verifyPassword } from "./passwords.js";
 import { oneTimePassword } from "../one-time-password.js";
@@ -110,6 +115,18 @@ export interface AdminServerOptions {
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
+  /** One of the downloads (`native-main.ts`): that is how it is updated. */
+  readonly fromDownload?: boolean;
+  /** The server can hear the games on its network (`home-finder.ts`). */
+  readonly canBeFound?: boolean;
+  /** Another program has the port the games ask on. */
+  readonly findPortTaken?: () => boolean;
+  /** Told whenever settings may have changed, for what the room server itself doesn't do; the answer waits for it. */
+  readonly settingsChanged?: () => void | Promise<void>;
+  /** Looks for a newer release, as the settings say, while this port is open. Without one, none is ever named. */
+  readonly updates?: Pick<UpdateCheck, "newer" | "turn">;
+  /** The version this server says it runs; its own unless a test says otherwise. */
+  readonly version?: string;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -117,6 +134,8 @@ export interface AdminServerOptions {
   readonly now?: () => number;
   /** Tries an address for the Network page's test; tests pass their own, the network is the default. */
   readonly testAddress?: (input: AddressTestInput) => Promise<AdminAddressTest>;
+  /** What is in the mod store; tests pass their own, the game's store is the default. */
+  readonly modStore?: ModStore;
   readonly log?: (line: string) => void;
 }
 
@@ -162,18 +181,26 @@ const text = (value: unknown, max: number): string => {
 const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
 const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
+const isModsChange = (value: unknown): value is AdminModsChange => {
+  if (typeof value !== "object" || value === null) return false;
+  const { add = [], remove = [] } = value as { readonly add?: unknown; readonly remove?: unknown };
+  return [add, remove].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"));
+};
+
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, roomsNeedPassword, proxy } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, modRule, chosenMods, proxy, findable, checkUpdates } = body;
   // A number that is not a whole number is a bad request; one outside the range is refused by the settings, by name.
   for (const key of ROOM_LIMIT_KEYS)
     if (body[key] !== undefined && !Number.isInteger(body[key])) throw new Refused(400, "bad-request");
-  const typed = (["name", "address", "password"] as const).filter((key) => body[key] !== undefined);
+  const typed = (["name", "address", "password", "welcome"] as const).filter((key) => body[key] !== undefined);
   if (typed.some((key) => typeof body[key] !== "string")) throw new Refused(400, "bad-request");
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
+  if (modRule !== undefined && !isModRule(modRule)) throw new Refused(400, "bad-request");
+  if (chosenMods !== undefined && !isModsChange(chosenMods)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, roomsNeedPassword, proxy])
+  for (const on of [liveList, roomsNeedPassword, proxy, findable, checkUpdates])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -182,7 +209,11 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(setUp ? { setUp } : {}),
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
+    ...(modRule ? { modRule } : {}),
+    ...(chosenMods ? { chosenMods } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...(typeof findable === "boolean" ? { findable } : {}),
+    ...(typeof checkUpdates === "boolean" ? { checkUpdates } : {}),
     ...Object.fromEntries(ROOM_LIMIT_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
   };
 };
@@ -256,7 +287,9 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const panel = options.panel ?? PANEL;
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
+  const modStore = options.modStore ?? createModStore();
   const startedAt = now();
+  const { updates, version = SERVER_VERSION } = options;
   const cookieName = cookieNameOf(store.serverId);
   const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
     "Set-Cookie": cookieFor(cookieName, req, token),
@@ -326,7 +359,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return user;
   };
   /** Makes an owner's change, with what allowed it checked again in the same transaction. */
-  const asOwner = (call: Call, actor: AdminUser, change: () => Answer): Answer =>
+  const asOwner = <T>(call: Call, actor: AdminUser, change: () => T): T =>
     store.atomically(() => {
       if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
       return change();
@@ -571,20 +604,37 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return { status: 204 };
   };
 
-  const overview = async (call: Call): Promise<AdminOverview> => {
+  const overview = async (call: Call, { role }: AdminUser): Promise<AdminOverview> => {
     const { name, sockets } = rooms.health();
     const all = await roomsFor(call);
     const people = all.reduce((sum, room) => sum + room.people.length, 0);
-    return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
+    const newer = role === "owner" ? updates?.newer : null;
+    return {
+      name,
+      version,
+      startedAt,
+      rooms: all.length,
+      people,
+      sockets,
+      ...(newer
+        ? {
+            newer: { ...newer, inContainer: options.inContainer ?? false, fromDownload: options.fromDownload ?? false },
+          }
+        : {}),
+    };
   };
 
   const settingsView = (): AdminSettings => ({
     ...settings.view(),
     homeAddresses: options.homeAddresses?.() ?? [],
     inContainer: options.inContainer ?? false,
+    canBeFound: options.canBeFound ?? false,
+    findPortTaken: options.findPortTaken?.() ?? false,
+    version,
+    isRelease: isRelease(version),
   });
 
-  const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {
+  const changeSettings = ({ body }: Call, actor: AdminUser): void => {
     const done = (action: AdminAction, target?: string) => store.log(actor.name, action, now(), target);
     try {
       const changed = settings.change(settingsIn(body));
@@ -593,6 +643,10 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
       if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      // It follows who connects, too: only a change of its own is worth a line.
+      if (changed.includes("findable") && !changed.includes("reach")) {
+        done("change-findable", settings.findable ? "on" : "off");
+      }
       if (changed.includes("roomsNeedPassword")) {
         done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
       }
@@ -601,7 +655,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (limits.length > 0) {
         done("change-room-rules", limits.map((key) => `${key}=${settings.limit(key)}`).join(" "));
       }
+      if (changed.includes("welcome")) done(settings.welcome ? "change-welcome" : "remove-welcome");
+      if (changed.includes("modRule") || changed.includes("chosenMods")) {
+        done("change-room-mods", settings.view().modRule);
+      }
       if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
+      if (changed.includes("checkUpdates")) done("change-update-check", settings.checkUpdates ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
     } finally {
@@ -612,11 +671,23 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         join: settings.join,
         liveList: settings.liveList,
         roomsNeedPassword: settings.roomsNeedPassword,
+        welcome: settings.welcome,
+        allowedMods: settings.roomMods,
         maxRoomParticipants: settings.limit("maxRoomParticipants"),
         roomsPerIpPerDay: settings.limit("roomsPerIpPerDay"),
         roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
+      updates?.turn(settings.checkUpdates);
+    }
+  };
+
+  const saveSettings = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    try {
+      asOwner(call, actor, () => changeSettings(call, actor));
+    } finally {
+      // Outside the transaction, which can't wait.
+      await options.settingsChanged?.();
     }
     return { body: settingsView() };
   };
@@ -708,7 +779,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/me") return { body: { user: me(user) } };
     if (at === "POST /api/password") return changePassword(call, user);
     if (user.mustChange) throw new Refused(403, "change-password");
-    if (at === "GET /api/overview") return { body: await overview(call) };
+    if (at === "GET /api/overview") return { body: await overview(call, user) };
     if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
 
     const room = /^\/api\/rooms\/([A-Za-z0-9_-]+)(\/people\/remove|\/chat|\/chat\/remove)?$/.exec(url.pathname);
@@ -735,14 +806,19 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     }
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
-    const owners = ["/api/users", "/api/log", "/api/settings", "/api/network/test"];
+    const owners = ["/api/users", "/api/log", "/api/settings", "/api/network/test", "/api/mods"];
     if (!one && !owners.includes(url.pathname)) throw new Refused(404, "not-found");
     if (user.role !== "owner") throw new Refused(403, "owners-only");
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
     if (at === "GET /api/settings") return { body: settingsView() };
-    if (at === "PATCH /api/settings") return asOwner(call, user, () => changeSettings(call, user));
+    if (at === "PATCH /api/settings") return saveSettings(call, user);
     if (at === "POST /api/network/test") return testNetwork(call, user);
+    if (at === "GET /api/mods") {
+      const mods = await modStore.list();
+      if (!mods) throw new Refused(502, "no-store");
+      return { body: { mods } };
+    }
     if (at === "GET /api/log") {
       const before = Number(url.searchParams.get("before"));
       const entries = store.logPage(now(), Number.isSafeInteger(before) && before > 0 ? before : undefined);
@@ -809,11 +885,13 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         http.once("error", reject);
         http.listen(port, host, () => {
           http.off("error", reject);
+          updates?.turn(settings.checkUpdates);
           const address = http.address();
           resolve(typeof address === "object" && address ? address.port : port);
         });
       }),
     close: async () => {
+      updates?.turn(false);
       const closed = new Promise<void>((resolve) => http.close(() => resolve()));
       http.closeAllConnections();
       await closed;

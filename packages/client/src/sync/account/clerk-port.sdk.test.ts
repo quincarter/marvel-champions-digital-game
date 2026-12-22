@@ -4,6 +4,7 @@
  * resolves in all three of these with the session still alive on the server.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountService, type AccountServiceDeps } from "./account-service.js";
 import { loadClerk } from "./clerk-port.js";
 
 const server = { signedIn: false, down: null as string | null };
@@ -58,6 +59,11 @@ beforeAll(() => {
     }
     if (method === "DELETE") server.signedIn = false;
     if (url.pathname.endsWith("/sign_ins")) {
+      // Single-session mode: the server refuses a sign-in while it holds a session.
+      if (server.signedIn) {
+        const errors = [{ code: "session_exists", message: "You're already signed in.", long_message: "" }];
+        return Response.json({ errors }, { status: 400 });
+      }
       const verification = { status: "unverified", external_verification_redirect_url: "https://provider.test/go" };
       const signIn = {
         object: "sign_in",
@@ -109,6 +115,42 @@ describe("signOut against the real SDK", { timeout: 30_000 }, () => {
       "https://provider.test/go",
     );
   });
+
+  it.each(["google", "email"] as const)(
+    "ends a session this tab's copy never saw when the %s press meets it",
+    async (how) => {
+      server.signedIn = false;
+      const clerk = await load();
+      // Signed in on the server since: an email code reached Clerk and its answer was lost.
+      server.signedIn = true;
+      expect(clerk.session).toBeFalsy();
+      const goTo = vi.fn();
+      const values = new Map<string, string>();
+      const service = new AccountService({
+        storage: {
+          getItem: (k) => values.get(k) ?? null,
+          setItem: (k, v) => void values.set(k, v),
+          removeItem: (k) => void values.delete(k),
+        },
+        sync: {} as AccountServiceDeps["sync"],
+        baseUrl: () => "https://sync.test",
+        publishableKey: "pk_test",
+        loadClerk: async () => clerk,
+        fetch: vi.fn(),
+        isOnline: () => true,
+        device: () => ({ platform: "web", name: "Test" }),
+        currentUrl: () => "https://game.test/account",
+        replaceUrl: () => undefined,
+        goTo,
+        clearLocalData: async () => undefined,
+      });
+      await (how === "google" ? service.signInWith("google") : service.emailStart("me@example.com"));
+      expect(calls).toContain(DELETE);
+      if (how === "google") expect(goTo).toHaveBeenCalledWith("https://provider.test/go");
+      else expect(calls.filter((call) => call === "POST /v1/client/sign_ins")).toHaveLength(2);
+      expect(service.status().kind).toBe("signing-in");
+    },
+  );
 
   it("does not resolve with a session left when the client request failed during load", async () => {
     server.signedIn = true;

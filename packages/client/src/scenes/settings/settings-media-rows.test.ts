@@ -26,8 +26,21 @@ function fakeStore(over: {
   removeFailed?: boolean;
   shellRunning?: boolean;
   installed?: string[];
+  checking?: boolean;
+  fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
+  fromFile?: boolean;
+  clears?: boolean;
+  clearFails?: "partly" | "refused";
+  files?: boolean;
+  stays?: boolean;
+  repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
-  const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
+  const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
+    start: [],
+    cleared: 0,
+    cancel: 0,
+    repair: [],
+  };
   const installed = new Set(over.installed ?? []);
   const store = {
     available: true,
@@ -38,11 +51,19 @@ function fakeStore(over: {
         metered: over.metered === true,
         running: over.shellRunning === true,
         installed: [],
+        files: over.files,
       }),
     },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
     removing: { get: () => false },
+    checking: { get: () => over.checking === true },
+    repaired: { get: () => over.repaired ?? null },
+    fileAdded: { get: () => over.fileAdded ?? null },
+    runFromFile: over.fromFile === true,
+    addFromFile: async (...args: unknown[]) => void (calls.file = args),
+    repairNow: async () => void calls.repair.push("now"),
+    repair: async (lang: unknown) => void calls.repair.push(lang),
     removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
@@ -52,6 +73,9 @@ function fakeStore(over: {
     start: async (...args: unknown[]) => void calls.start.push(args),
     cancel: async () => void (calls.cancel += 1),
     remove: async () => over.removeFails !== true,
+    outlivesGame: over.stays === true,
+    canRemoveAll: over.clears === true,
+    removeAll: async () => ((calls.cleared += 1), over.clearFails ?? "removed"),
   };
   return { store: store as never, calls };
 }
@@ -72,7 +96,84 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("Remove all (#1621)", () => {
+  const row = (doors: object, over: Parameters<typeof fakeStore>[0]) => rowOf(over, { ...NO_DOOR, ...doors });
+
+  it("is offered on the desktop once anything is installed", () => {
+    expect(rowOf({ clears: true, installed: ["music-title"] }).media.clear?.label).toBe("Remove all");
+    expect(rowOf({ clears: true }).media.clear).toBeNull();
+    // An unfinished download is on disk too.
+    expect(rowOf({ clears: true, files: true }).media.clear?.label).toBe("Remove all");
+    expect(rowOf({ installed: ["music-title"] }).media.clear).toBeNull();
+    expect(rowOf({ clears: true, installed: ["music-title"], running: true }).media.clear?.disabled).toBe(true);
+  });
+
+  it("keeps the parts forgotten when the removal began and a file would not go", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["music"], removed: [] }));
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    // Still listed: the look at what is left can fail too, and must not decide this.
+    const { item } = row({}, { clears: true, clearFails: "partly", installed: ["music-title"] });
+    item.press["media:clear"]!();
+    now.mockReturnValue(5000);
+    item.press["media:clear"]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(readMediaSetup()).toMatchObject({ finished: false, parts: [] });
+    now.mockRestore();
+  });
+
+  it("puts the parts chosen back when the removal is refused", async () => {
+    const kept = JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] });
+    localStorage.setItem(MEDIA_SETUP_KEY, kept);
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const { item } = row({}, { clears: true, clearFails: "refused", files: true });
+    item.press["media:clear"]!();
+    now.mockReturnValue(5000);
+    item.press["media:clear"]!();
+    expect(readMediaSetup().finished).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(localStorage.getItem(MEDIA_SETUP_KEY)).toBe(kept);
+    now.mockRestore();
+  });
+
+  it("asks first, then removes everything and forgets the parts chosen", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] }));
+    const over = { clears: true, installed: ["music-title"] };
+    const { store, calls } = fakeStore(over);
+    const host = { redraw: vi.fn(), doors: { ...NO_DOOR } };
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const draw = () => {
+      const items = new Map<string, SettingsItem>();
+      mediaRow(host as never, items as never, store);
+      const item = items.get("media")!;
+      return { press: item.press, clear: item.row.kind === "media" ? item.row.media.clear : null };
+    };
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(0);
+    expect(draw().clear).toMatchObject({ label: "Yes, remove all", link: "Keep them" });
+    draw().press["media:clear:link"]!();
+    expect(draw().clear?.label).toBe("Remove all");
+    draw().press["media:clear"]!();
+    // A double press is not an answer.
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(0);
+    now.mockReturnValue(5000);
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(1);
+    now.mockRestore();
+    expect(readMediaSetup()).toMatchObject({ finished: false, playNow: false, parts: [], removed: [] });
+    // Another visit to Settings starts from the plain button.
+    expect(row({}, over).media.clear?.label).toBe("Remove all");
+  });
+});
+
 describe("the Settings media row", () => {
+  it("says that a download carries on with the game closed, where it does", () => {
+    expect(rowOf({ running: true, stays: true }).media.progress?.note).toContain("You can close the game");
+    expect(rowOf({ running: true }).media.progress?.note).toBe("");
+  });
+
   it("is hidden when the build carries its cards, art and music", () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
     vi.stubGlobal("__ART_BUNDLED__", true);
@@ -127,6 +228,52 @@ describe("the Settings media row", () => {
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
     await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("adds from a file, keeps those parts current from then on, and says a bad file is not the connection", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: [], removed: ["music"] }));
+    const { item, media, calls } = rowOf({});
+    expect(media.file).toMatchObject({ disabled: false, status: "", link: t("media.settings.file.get") });
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    item.press!["media:file"]!();
+    const [, , takes, onDone] = calls.file as [
+      unknown,
+      unknown,
+      (p: { dir: string }) => boolean,
+      (parts: Set<string>) => void,
+    ];
+    expect([takes({ dir: "music/title" }), takes({ dir: "art/heroes" })]).toEqual([false, true]);
+    expect(readMediaSetup()).toMatchObject({ parts: [], removed: ["music"] });
+    onDone(new Set(["cards", "music"]));
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    const failed = { failed: [{ name: "music-title", error: "the file ends early" }] };
+    const bad = rowOf({ summary: failed, fileAdded: "failed", fromFile: true }).media;
+    expect(bad.file?.status).toBe(t("media.settings.file.failed"));
+    expect(bad.notice).not.toBe(t("media.splash.failed"));
+  });
+
+  it("offers Repair once something is installed, holds everything while it checks, and says what it found", () => {
+    expect(rowOf({}).media.repair).toBeNull();
+    const { item, media, calls } = rowOf({ installed: ["music-title"] });
+    expect(media.repair).toMatchObject({ label: t("media.settings.repair"), disabled: false });
+    item.press!["media:repair"]!();
+    expect(calls.repair).toEqual(["en"]);
+    const checking = rowOf({ installed: ["music-title"], checking: true }).media;
+    expect(checking.repair).toMatchObject({ label: t("media.settings.repair.checking"), disabled: true, reason: "" });
+    expect(checking.parts.find((p) => p.id === "music")!.remove?.disabled).toBe(true);
+    const noticeOf = (over: Parameters<typeof rowOf>[0]) =>
+      rowOf({ installed: ["music-title"], ...over }).media.repair!.status;
+    expect(noticeOf({ repaired: "ok" })).toBe(t("media.settings.repair.ok"));
+    expect(noticeOf({ repaired: "repairing", running: true })).toBe(t("media.settings.repair.found"));
+    expect(noticeOf({ repaired: "done" })).toBe(t("media.settings.repair.done"));
+    expect(noticeOf({ repaired: "noRoom" })).toBe(t("media.settings.repair.noRoom"));
+    const waiting = rowOf({ installed: ["music-title"], repaired: "repairing", metered: true });
+    expect(waiting.media.repair!.label).toBe(t("media.splash.mobileNow"));
+    waiting.item.press!["media:repair"]!();
+    expect(waiting.calls.repair).toEqual(["now"]);
+    // The repair's own download stopped: why it stopped comes first.
+    const stopped = { failed: [{ name: "music-title", error: "no network" }] };
+    expect(noticeOf({ repaired: "repairing", summary: stopped })).toBe(t("media.splash.failed"));
   });
 
   it("says when a removal left some files, and holds Download and Remove while the shell runs a download of its own", () => {

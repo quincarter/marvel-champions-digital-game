@@ -248,9 +248,12 @@ const failed = (code: AccountErrorCode, message: string): AccountStatus => ({ ki
 
 type Listener = () => void;
 
-/** Clerk's "You're already signed in" (`session_exists`), with the session it means in hand. */
-const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean =>
-  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists" && !!clerk.session;
+/** Clerk's "You're already signed in" (`session_exists`). */
+const sessionExists = (error: unknown): boolean =>
+  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists";
+
+/** The same, with the session it means in hand. */
+const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean => sessionExists(error) && !!clerk.session;
 
 const memoryStorage = (): CodeStorage => {
   const values = new Map<string, string>();
@@ -532,7 +535,8 @@ export class AccountService implements AccountController, SignInMethodsControlle
     try {
       return await start();
     } catch (error) {
-      if (attempt !== this.#attempt || !alreadySignedIn(error, clerk)) throw error;
+      // The code alone: Clerk's server may hold a session this tab's copy never saw, and `signOut` asks the server.
+      if (attempt !== this.#attempt || !sessionExists(error)) throw error;
     }
     const ended = await this.#leftover.signOut(clerk);
     if (attempt !== this.#attempt) return null;

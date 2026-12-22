@@ -14,7 +14,13 @@ const settings: AdminSettings = {
   homeAddresses: [],
   inContainer: false,
   liveList: true,
+  findable: false,
+  canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
+  welcome: "",
+  modRule: "any",
+  chosenMods: [],
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
     roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },
@@ -23,7 +29,29 @@ const settings: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
+
+describe.each(["en", "es"] as const)("the updates section (%s)", (lang) => {
+  const format = formatOf(lang, textOf(lang));
+  const updates = (over: Partial<AdminSettings> = {}) => settingsView({ ...settings, ...over }, format).updates;
+
+  it("shows the running version and the switch, which the environment can lock", () => {
+    expect(updates()).toMatchObject({ facts: [{ value: "1.9.0" }], check: { on: true, locked: "" }, note: "" });
+    expect(updates().check!.note).toContain("GitHub");
+    expect(updates({ checkUpdates: false }).check).toMatchObject({ on: false, note: "" });
+    expect(updates({ checkUpdates: false }).check!.detail).not.toBe(updates().check!.detail);
+    expect(updates({ locked: { checkUpdates: "CHECK_FOR_UPDATES" } }).check!.locked).toContain("CHECK_FOR_UPDATES");
+  });
+
+  it("has no switch for a server that never looks, and says why", () => {
+    const dev = updates({ version: "dev", isRelease: false });
+    expect(dev).toMatchObject({ facts: [{ value: "dev" }], check: null });
+    expect(dev.note).not.toBe("");
+  });
+});
 
 it.each(["en", "es"] as const)("the invitation names the desktop app only where nothing else connects (%s)", (lang) => {
   const invitation = (address: string) =>

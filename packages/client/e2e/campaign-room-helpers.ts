@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { activeScenes, settle, waitFor } from "./helpers.js";
-import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { clickStop, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 
 /**
  * A campaign room for the room lobby specs: the host's fresh Shadowland run, brought into a newly hosted room, so the
@@ -31,6 +31,21 @@ export async function hostCampaignRoom(page: Page, phone: boolean): Promise<void
   await page.goto("/?screen=shadowland-dossier&fresh=1");
   await waitForScene(page, "CampaignBriefing", 60000);
   await settle(page);
+  await hostKeptRun(page, phone);
+}
+
+/** The code the lobby shows ("ABC DEF"), without its space. */
+export async function lobbyCode(page: Page): Promise<string> {
+  const text = await waitFor(
+    async () => (await visibleTexts(page)).find((t) => /^[A-Z0-9]{3} [A-Z0-9]{3}$/.test(t.text.trim()))?.text,
+    "the room code in the lobby",
+    30000,
+  );
+  return text.replace(/\s/g, "");
+}
+
+/** Brings the first campaign run this device keeps into a newly hosted room. */
+export async function hostKeptRun(page: Page, phone: boolean): Promise<void> {
   await page.goto("/?screen=online");
   await waitForScene(page, "Online", 30000);
   await clickStop(page, "host", "Online");

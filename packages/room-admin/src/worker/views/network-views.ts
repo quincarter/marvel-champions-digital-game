@@ -7,9 +7,9 @@ import type {
   NetworkView,
   OutsideWay,
   OutsideWayView,
-  SwitchView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
+import { switchView } from "./switch-view.js";
 
 /** What the worker knows of the address test. No state at all: none was asked for, or the address changed since. */
 export type AddressTestState =
@@ -155,16 +155,11 @@ function waysOf(settings: AdminSettings, format: Format): readonly OutsideWayVie
   ];
 }
 
-function switchView(
-  key: SwitchView["key"],
-  label: string,
-  on: boolean,
-  detail: string,
-  note: string,
-  variable: string | undefined,
-  format: Format,
-): SwitchView {
-  return { key, label, on, detail, note, locked: variable === undefined ? "" : format.text.settings.locked(variable) };
+/** Why a server can't be found at home, or "" when it is up to its owner. */
+function notFindable({ canBeFound, inContainer, reach }: AdminSettings, format: Format): string {
+  const { home } = format.text.network.find;
+  if (!canBeFound) return inContainer ? home.docker : home.oneAddress;
+  return reach === "home" ? "" : home.reach;
 }
 
 export function networkView(
@@ -192,6 +187,18 @@ export function networkView(
       undefined,
       format,
     ),
+    findable: {
+      ...switchView(
+        "findable",
+        t.find.home.label,
+        settings.canBeFound && settings.findable,
+        settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
+        settings.findPortTaken ? t.find.home.portTaken : "",
+        undefined,
+        format,
+      ),
+      locked: notFindable(settings, format),
+    },
     proxy: switchView(
       "proxy",
       t.connections.proxy,

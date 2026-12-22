@@ -56,6 +56,7 @@ export interface AdminSettings {
     readonly password?: string;
     readonly join?: string;
     readonly proxy?: string;
+    readonly checkUpdates?: string;
     /** A limit in `roomLimits`, by its name there: the variable that sets it. */
     readonly maxRoomParticipants?: string;
     readonly roomsPerIpPerDay?: string;
@@ -65,10 +66,23 @@ export interface AdminSettings {
   readonly liveList: boolean;
   /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
   readonly proxy: boolean;
+  /** Games on the same network find the server by themselves; never while `reach` is not "home". */
+  readonly findable: boolean;
   /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
   readonly roomsNeedPassword: boolean;
+  /** Said once in the lobby chat to everyone who joins a room (#1454); "" for nothing. */
+  readonly welcome: string;
+  /** Which mods a host may turn on (#1454). A room keeps the ones it already has. */
+  readonly modRule: AdminModRule;
+  /** The ids of the mods an owner chose, for `chosen`; kept while another rule applies. */
+  readonly chosenMods: readonly string[];
   /** The numbers in the rules for new rooms (#1454). A locked one (see `locked`) is the environment's and can't be saved. */
   readonly roomLimits: Readonly<Record<AdminRoomLimit, AdminRoomLimitSetting>>;
+  /** The server looks for a newer release of itself (#1454), and tells its owners. */
+  readonly checkUpdates: boolean;
+  /** The version it runs, and whether that is a release: anything else never looks for a newer one. */
+  readonly version: string;
+  readonly isRelease: boolean;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
   readonly origins: string | null;
   /** The port players' connections come in on, as the server itself sees it. */
@@ -77,6 +91,27 @@ export interface AdminSettings {
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
   readonly inContainer: boolean;
+  /** The server hears the games on its network: not in a container, nor when it is bound to one address. */
+  readonly canBeFound: boolean;
+  /** `findable` is on, but another program has the port the games ask on; the server keeps trying for it. */
+  readonly findPortTaken: boolean;
+}
+
+/** Which mods rooms may use: any, only the ones an owner chose, or none. */
+export type AdminModRule = "any" | "chosen" | "none";
+
+export interface AdminModsChange {
+  readonly add?: readonly string[];
+  readonly remove?: readonly string[];
+}
+
+/** A mod in the mod store, as the panel lists it. */
+export interface AdminStoreMod {
+  readonly id: string;
+  readonly name: string;
+  readonly creator: string;
+  /** The ids of the other mods in the store it can't be played without, and those they need in turn. */
+  readonly needs: readonly string[];
 }
 
 /** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */
@@ -98,7 +133,13 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly findable?: boolean;
+  readonly checkUpdates?: boolean;
   readonly roomsNeedPassword?: boolean;
+  readonly welcome?: string;
+  readonly modRule?: AdminModRule;
+  /** What to add to the list and take off it, so two owners at once don't undo each other. */
+  readonly chosenMods?: AdminModsChange;
   /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
   readonly maxRoomParticipants?: number;
   readonly roomsPerIpPerDay?: number;
@@ -127,7 +168,10 @@ export type AdminSettingsProblem =
   | "password-long"
   | "participants-range"
   | "rooms-per-day-range"
-  | "lookups-per-hour-range";
+  | "lookups-per-hour-range"
+  | "welcome-long"
+  | "bad-mod"
+  | "too-many-mods";
 
 /**
  * One thing the address test looked at. `ok`: it works. `check`: it works, but something should change. `failed`: players
@@ -177,7 +221,9 @@ export type AdminAction =
   | "change-join-password"
   | "change-who-can-join"
   | "change-live-list"
+  | "change-findable"
   | "change-proxy"
+  | "change-update-check"
   | "set-logo"
   | "set-background"
   | "remove-logo"
@@ -191,7 +237,10 @@ export type AdminAction =
   | "rename-room"
   | "set-room-password"
   | "remove-room-password"
-  | "change-room-rules";
+  | "change-room-rules"
+  | "change-welcome"
+  | "remove-welcome"
+  | "change-room-mods";
 
 export interface AdminLogEntry {
   readonly id: number;
@@ -200,6 +249,12 @@ export interface AdminLogEntry {
   readonly actor: string;
   readonly action: AdminAction;
   readonly target?: string;
+}
+
+/** A release newer than the one the server runs, and its page with the release notes. */
+export interface AdminNewerVersion {
+  readonly version: string;
+  readonly url: string;
 }
 
 export interface AdminOverview {
@@ -211,6 +266,8 @@ export interface AdminOverview {
   readonly people: number;
   /** Every open connection: people in rooms, plus those with the Live now list open. */
   readonly sockets: number;
+  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image; `fromDownload`: with a new download. */
+  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean; readonly fromDownload?: boolean };
 }
 
 /** Someone in a room, with the address they came from. */

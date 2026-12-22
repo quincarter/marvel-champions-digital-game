@@ -375,6 +375,13 @@ describe("IdbLocalSaveData", () => {
     expect((await new IdbGameStorage(b.factory).load("mine"))?.meta.status).toBe("active");
     expect(await new IdbGameStorage(b.factory).load("g")).toBeNull();
 
+    // Under a given id it is written once: a recovery run again leaves the copy, played or not.
+    const d = device();
+    await d.local.copyGame(records, "kept-1");
+    await d.local.copyGame(records.slice(0, 2), "kept-1");
+    expect((await new IdbGameStorage(d.factory).load("kept-1"))?.commands).toHaveLength(70);
+    expect((await d.local.snapshot()).filter((r) => r.key.endsWith(":meta"))).toHaveLength(1);
+
     // With nothing else active, the copy keeps its status.
     const c = device(undefined, ["only"]);
     await c.local.copyGame(records);

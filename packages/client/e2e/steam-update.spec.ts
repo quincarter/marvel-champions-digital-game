@@ -66,6 +66,13 @@ async function openAsSteamInstall(
             return test.__steamAdd ?? null;
           }
           if (command === "steam_update_status") return shell.status;
+          // The new version's media (#1621) downloads only where a test sets `__media`, until it sets `done`.
+          const media = (window as unknown as { __media?: { state: unknown; asked: unknown; done: boolean } }).__media;
+          if (media && command === "media_packs_state") return media.state;
+          if (media && command === "media_packs_prefetch") {
+            media.asked = args;
+            while (!media.done) await new Promise((next) => setTimeout(next, 50));
+          }
           return null;
         },
       };
@@ -344,6 +351,55 @@ test.describe("an install from the release's installers (#843)", () => {
     await waitForPhase(page, null);
     await setStatus(page, { running: true, exitCode: null, log: "####  100.0%\nMC_UPDATE ready 999.0.0\n" });
     await waitForText(page, "THE GAME HAS BEEN UPDATED", { sceneKey: "Title" });
+    await waitForStop(page, "update-restart");
+    expect(errors).toEqual([]);
+  });
+
+  test("the new version's changed media downloads before the restart, which needn't wait for it (#1621)", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("mc-media-setup", JSON.stringify({ finished: true, whySeen: true, parts: [], removed: [] }));
+      const core = { name: "card-art-core", sha256: "0".repeat(64), dir: "assets/card-art", bytes: 1, files: [] };
+      const state = { root: "C:/media", installed: [core], running: true, freeBytes: 1e12, metered: false };
+      (window as unknown as { __media: unknown }).__media = { state, asked: null, done: false };
+    });
+    await page.route("https://raw.githubusercontent.com/**/v999.0.0/assets/manifest.json", (route) =>
+      route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          repo: "quincarter/marvel-champions-content",
+          bundles: [
+            {
+              name: "card-art-core",
+              group: "card-art",
+              dir: "assets/card-art/bundles/cards",
+              tag: "card-art-core-new",
+              file: "card-art-core.zip",
+              size: 31_000_000,
+              sha256: "f".repeat(64),
+            },
+          ],
+        },
+      }),
+    );
+    await openAsSteamInstall(page, null, "", { kind: "nsis" });
+    await pressStop(page, "Title", "update-install");
+    await waitForPhase(page, "ask");
+    await setStatus(page, { running: true, exitCode: null, log: "MC_UPDATE ready 999.0.0\n" });
+    await pressStop(page, "SteamUpdateOverlay", "start");
+    await waitForPhase(page, "media");
+    await waitForText(page, "31 MB", { sceneKey: "SteamUpdateOverlay" });
+    expect(await stopKeys(page, "SteamUpdateOverlay")).toEqual(["close", "quit"]);
+    await shoot(page, "installer-media");
+
+    // Closed meanwhile: the Title asks for the restart once the media is in, not before.
+    await pressStop(page, "SteamUpdateOverlay", "close");
+    await waitForPhase(page, null);
+    await page.waitForTimeout(2500);
+    expect(await stopKeys(page, "Title")).not.toContain("update-restart");
+    await page.evaluate(() => ((window as unknown as { __media: { done: boolean } }).__media.done = true));
     await waitForStop(page, "update-restart");
     expect(errors).toEqual([]);
   });

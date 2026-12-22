@@ -5,7 +5,7 @@
  * reacts to it, then calls `changed()`.
  */
 import type { OnlineBusy } from "../../scenes/online/online-page-model.js";
-import type { LanRoom } from "../../platform/lan.js";
+import type { HomeServer, LanRoom } from "../../platform/lan.js";
 import type { LiveListEntry, LivePing } from "../../view/online-model.js";
 import { state } from "./signals.js";
 import { DEFAULT_LIVE_FILTERS, type LiveFilters } from "../../view/live-filters.js";
@@ -33,6 +33,8 @@ export class OnlineStore {
   pings: LivePing[] = [];
   /** The rooms found on this network (#956). */
   lan: LanRoom[] = [];
+  /** The self-hosted room servers found on this network (#1454). */
+  homeServers: HomeServer[] = [];
   /** The player has not let the app use their network: the LAN list offers to look instead. */
   lanAsk = false;
   /** The self-hosted server in use wants its password before it lists its rooms. */

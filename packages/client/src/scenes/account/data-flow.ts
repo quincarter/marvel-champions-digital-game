@@ -16,6 +16,7 @@ import { resultOf } from "../../view/past-games-model.js";
 import type { ImportChoiceKey } from "../../components/account/shared/account-models.types.js";
 import { writeBackupFile } from "./backup-file.js";
 import { addedLine, replacedLine } from "./data-model.js";
+import type { ReplaceSaveDataFailure } from "../../save-data/replace-save-data.js";
 
 const errorNamed = (error: unknown, name: string): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === name;
@@ -38,17 +39,33 @@ async function missingModsOf(file: SaveFile): Promise<readonly SavedPack[]> {
   }
 }
 
-/** Why a replace did nothing; each is worded by the page. */
-export type ReplaceFailure = "offline" | "busy" | "game-open" | "storage" | "empty" | "failed" | "newer";
+/** Why a replace did not go through; each is worded by the page. */
+export type ReplaceFailure = ReplaceSaveDataFailure;
 
-/** Puts the file's saves in place of the account's (`save-data/replace-save-data.ts`). */
-export type ReplaceSaveData = (file: SaveFile) => Promise<
+/** Syncs and counts what a replace would delete (`save-data/replace-save-data.ts`). */
+export type ReplaceWouldDelete = (file: SaveFile) => Promise<
+  | {
+      readonly ok: true;
+      readonly games: number;
+      readonly campaigns: number;
+      readonly decks: number;
+      readonly shown: string;
+    }
+  | { readonly ok: false; readonly reason: ReplaceFailure }
+>;
+
+/** Puts the file's saves in place of the account's, which must still be what was `shown`. */
+export type ReplaceSaveData = (
+  file: SaveFile,
+  shown: string,
+) => Promise<
   | {
       readonly ok: true;
       readonly games: number;
       readonly campaigns: number;
       readonly decks: number;
       readonly copiesSkipped: number;
+      readonly uploaded: boolean;
     }
   | { readonly ok: false; readonly reason: ReplaceFailure }
 >;
@@ -57,21 +74,30 @@ const REPLACE_FAILURES = {
   offline: "account.data.replace.offline",
   busy: "account.data.replace.busy",
   "game-open": "account.data.replace.gameOpen",
+  "unknown-pages": "account.data.replace.unknownPages",
+  "saves-changed": "account.data.replace.savesChanged",
+  "too-large": "account.data.replace.tooLarge",
   storage: "account.data.replace.storage",
+  "recovery-pending": "account.data.replace.recoveryPending",
   empty: "account.data.replace.empty",
   failed: "account.data.replace.failed",
   newer: "account.data.replace.newer",
 } as const;
 
+export interface AccountReplacing {
+  readonly replaceWouldDelete?: ReplaceWouldDelete;
+  readonly replaceSaveData?: ReplaceSaveData;
+}
+
 export class AccountDataFlow {
   readonly #store: AccountStore;
-  readonly #replaceSaveData: ReplaceSaveData | undefined;
-  /** One more for each add begun or left: a left one writes nothing when its turn comes. */
+  readonly #replacing: AccountReplacing;
+  /** One more for each add or count begun or left: a left one writes and shows nothing when its turn comes. */
   #attempt = 0;
 
-  constructor(store: AccountStore, replaceSaveData?: ReplaceSaveData) {
+  constructor(store: AccountStore, replacing: AccountReplacing = {}) {
     this.#store = store;
-    this.#replaceSaveData = replaceSaveData;
+    this.#replacing = replacing;
   }
 
   get #data() {
@@ -97,8 +123,8 @@ export class AccountDataFlow {
     const importing = this.#data.importing;
     if (!importing) return false;
     if (this.locked) return true;
-    // Still waiting for sync to let go: nothing was written, and nothing will be.
-    if (this.#data.busy === "add") {
+    // Still waiting for sync to let go, or counting: nothing was written, and nothing will be.
+    if (this.#data.busy === "add" || this.#data.busy === "replace") {
       this.#attempt++;
       this.#data.busy = null;
     }
@@ -152,6 +178,8 @@ export class AccountDataFlow {
           : said;
     }
     this.#changed();
+    // The backup's sync may have brought saves in: the question says what is there now.
+    if (data.importing?.step === "replace") await this.#count(data.importing);
   }
 
   /** The picker opens on this very press (no await before it), as browsers require. */
@@ -199,6 +227,7 @@ export class AccountDataFlow {
       here: await savesHere(),
       games,
       step: "preview",
+      asked: null,
       picked: new Set(games.filter((game) => !game.here).map((game) => game.id)),
     };
   }
@@ -220,10 +249,7 @@ export class AccountDataFlow {
         const { games, campaigns, decks } = importing.inFile;
         // An empty file would only delete.
         if (games + campaigns + decks === 0) return;
-        importing.step = "replace";
-        this.#data.status = null;
-        this.#land(["replace-cancel"]);
-        return this.#changed();
+        return void this.#askReplace();
       }
       case "cancel":
         this.#data.importing = null;
@@ -306,18 +332,68 @@ export class AccountDataFlow {
     this.#changed();
   }
 
-  /** The question's "Replace everything". A failure changes nothing and leaves the question up. */
+  /** The question is asked only about what the account holds after a sync, so the counts are what goes. */
+  async #askReplace(): Promise<void> {
+    const data = this.#data;
+    const importing = data.importing;
+    if (!importing || data.busy) return;
+    data.status = { tone: "info", text: t("account.data.replace.checking") };
+    const failure = await this.#count(importing);
+    if (failure === undefined) return;
+    if (failure === null) {
+      importing.step = "replace";
+      data.status = null;
+      this.#land(["replace-cancel"]);
+    } else this.#refused(failure);
+    this.#changed();
+  }
+
+  /**
+   * Counts what a replace would delete into `importing.asked`. Null when it did, why not otherwise; undefined when the
+   * player left meanwhile.
+   */
+  async #count(importing: AccountImportState): Promise<ReplaceFailure | null | undefined> {
+    const data = this.#data;
+    const attempt = ++this.#attempt;
+    data.busy = "replace";
+    this.#changed();
+    let failure: ReplaceFailure | null = "failed";
+    try {
+      const counted = await this.#replacing.replaceWouldDelete?.(importing.file);
+      if (attempt !== this.#attempt) return undefined;
+      if (counted?.ok) {
+        const { games, campaigns, decks, shown } = counted;
+        importing.asked = { deletes: { games, campaigns, decks }, shown };
+        failure = null;
+      } else if (counted) failure = counted.reason;
+    } catch {
+      if (attempt !== this.#attempt) return undefined;
+    }
+    data.busy = null;
+    this.#changed();
+    return failure;
+  }
+
+  /** Words a refusal. After one that left saves to restore there is nothing more to choose: the file is let go. */
+  #refused(failure: ReplaceFailure): void {
+    this.#data.status = { tone: "error", text: t(REPLACE_FAILURES[failure]) };
+    if (failure !== "recovery-pending") return;
+    this.#data.importing = null;
+    this.#land(["data-import"], true);
+  }
+
+  /** The question's "Replace everything". A failure leaves the question up, asked again if the saves moved on. */
   async replace(): Promise<void> {
     const data = this.#data;
     const importing = data.importing;
-    if (!importing || importing.step !== "replace" || data.busy) return;
+    if (!importing || importing.step !== "replace" || !importing.asked || data.busy) return;
     data.busy = "replace";
     data.writing = true;
     data.status = { tone: "info", text: t("account.data.replace.working") };
     this.#changed();
     let failure: ReplaceFailure = "failed";
     try {
-      const outcome = await this.#replaceSaveData?.(importing.file);
+      const outcome = await this.#replacing.replaceSaveData?.(importing.file, importing.asked.shown);
       if (outcome?.ok) {
         data.missingMods = await missingModsOf(importing.file);
         data.importing = null;
@@ -327,9 +403,18 @@ export class AccountDataFlow {
     } catch {
       // Worded as "failed".
     }
-    if (data.importing) data.status = { tone: "error", text: t(REPLACE_FAILURES[failure]) };
     data.writing = false;
     data.busy = null;
+    if (data.importing) {
+      // New numbers before the player presses again.
+      if (failure === "saves-changed") {
+        const again = await this.#count(importing);
+        // The player left while it counted: the screen they are on says nothing of it.
+        if (again === undefined) return;
+        failure = again ?? failure;
+      }
+      this.#refused(failure);
+    }
     this.#changed();
   }
 }

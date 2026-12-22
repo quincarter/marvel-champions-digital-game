@@ -83,6 +83,14 @@ export interface ReplaceableLocalSaveData extends LocalSaveData {
    * otherwise; a game part without its meta in `expected` is always answered. Throws like `apply`.
    */
   deleteUnchanged(expected: readonly { key: string; value: unknown }[]): Promise<readonly string[]>;
+  /**
+   * The online copies held under any of `keys` (campaign rows; no snapshot holds them). A replace puts the file's own
+   * run over one (`SyncService.replaceSyncedSaves`), which `apply` would refuse. Absent: this device keeps no copies.
+   */
+  copiesAt?(keys: readonly string[]): Promise<readonly { key: string; value: unknown }[]>;
+  removeCopies?(keys: readonly string[]): Promise<void>;
+  /** Writes each copy back where nothing is held under its key now. */
+  restoreCopies?(rows: readonly { key: string; value: unknown }[]): Promise<void>;
 }
 
 export interface SyncStateStore {
@@ -138,7 +146,7 @@ export interface LocalSaveData {
   /** The game being played on this device right now, whose records sync must not overwrite; null when none. */
   openGameId(): string | null;
   /** Copies a game (all its records) under a new id, for "keep both". Returns the new id. */
-  copyGame(records: readonly { key: string; value: unknown }[]): Promise<string>;
+  copyGame(records: readonly { key: string; value: unknown }[], id?: string): Promise<string>;
 }
 
 /** Both devices changed one game since they last synced, and neither log extends the other. */

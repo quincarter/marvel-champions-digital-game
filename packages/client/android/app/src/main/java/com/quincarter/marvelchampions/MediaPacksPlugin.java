@@ -1,17 +1,25 @@
 package com.quincarter.marvelchampions;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
 import android.net.ConnectivityManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.PermissionState;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -22,6 +30,8 @@ import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -36,6 +46,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.json.JSONArray;
@@ -90,6 +101,8 @@ public class MediaPacksPlugin extends Plugin {
     // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
     // process must see the install still running.
     private static final AtomicBoolean running = new AtomicBoolean(false);
+    /** What runs is a check: it downloads nothing. */
+    private static final AtomicBoolean checking = new AtomicBoolean(false);
     private static final AtomicBoolean cancel = new AtomicBoolean(false);
     private static volatile boolean wifiOnly = false;
     /** The plugin of the activity now open: the workers report through it, so a reopened page hears them. */
@@ -177,6 +190,7 @@ public class MediaPacksPlugin extends Plugin {
             ret.put("installed", readInstalled(root));
         }
         ret.put("running", running.get());
+        ret.put("checking", checking.get());
         ret.put("freeBytes", new StatFs(root.getAbsolutePath()).getAvailableBytes());
         ret.put("metered", metered());
         call.resolve(ret);
@@ -200,6 +214,89 @@ public class MediaPacksPlugin extends Plugin {
     public void cancel(PluginCall call) {
         cancelAll();
         call.resolve();
+    }
+
+    /** The all-media file the player last chose ({@link #pick}). Kept here, so the page never names a file to read. */
+    private static volatile Uri picked;
+    /** The run under way reads its packs from {@link #picked}, not the network. */
+    private static volatile Uri source;
+
+    /**
+     * Settings > Downloaded media > Add from a file (#1621): the system's file picker, for an all-media file
+     * ({@link AllMediaFile}). Answers `packs`, the checksums of the packs in the chosen file (none for any other file),
+     * or null when the player closed the picker. `install({ fromFile: true })` then reads the packs from it.
+     */
+    @PluginMethod
+    public void pick(PluginCall call) {
+        // Any type: Android knows no type for the file's own extension, and would grey it out under a narrower one.
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try {
+            startActivityForResult(call, intent, "filePicked");
+        } catch (ActivityNotFoundException e) {
+            call.reject("This device has no file picker");
+        }
+    }
+
+    @ActivityCallback
+    private void filePicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Uri uri = result.getData() == null ? null : result.getData().getData();
+        JSObject ret = new JSObject();
+        if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
+            ret.put("packs", JSONObject.NULL);
+            call.resolve(ret);
+            return;
+        }
+        new Thread(() -> {
+            JSArray packs = new JSArray();
+            try (ParcelFileDescriptor fd = openPicked(uri); FileInputStream in = new FileInputStream(fd.getFileDescriptor())) {
+                for (String sha : AllMediaFile.packs(in.getChannel()).keySet()) packs.put(sha);
+            } catch (Exception e) {
+                // A file that can't be read (one still in the cloud can't be searched) is answered as holding no packs.
+                Log.w("MediaPacks", "could not read the chosen file", e);
+            }
+            picked = uri;
+            ret.put("packs", packs);
+            call.resolve(ret);
+        }, "media-pick").start();
+    }
+
+    private ParcelFileDescriptor openPicked(Uri uri) throws Exception {
+        ParcelFileDescriptor fd = getContext().getContentResolver().openFileDescriptor(uri, "r");
+        if (fd == null) throw new Exception("the chosen file could not be opened");
+        return fd;
+    }
+
+    /** Copies the pack's zip out of the all-media file `from` to `part`, where a download would have put it. */
+    private void copyFromFile(Uri from, JSONObject pack, String sha, long size, File part) throws Exception {
+        try (ParcelFileDescriptor fd = openPicked(from);
+             FileInputStream in = new FileInputStream(fd.getFileDescriptor());
+             FileOutputStream out = new FileOutputStream(part)) {
+            FileChannel file = in.getChannel();
+            AllMediaFile.Entry entry = AllMediaFile.packs(file).get(sha);
+            if (entry == null) throw new Exception(NOT_IN_FILE + ": " + pack.optString("name"));
+            if (entry.size != size) {
+                throw new Exception(SIZE_MISMATCH + " (" + entry.size + " bytes, expected " + size + ")");
+            }
+            ByteBuffer buf = ByteBuffer.allocate(1 << 16);
+            long have = 0;
+            long last = 0;
+            while (have < size) {
+                long now = System.currentTimeMillis();
+                if (now - last > 250) {
+                    last = now;
+                    emit(pack, "download", have, null);
+                    String stop = stopReason();
+                    if (stop != null) throw new Exception(stop);
+                }
+                buf.clear();
+                buf.limit((int) Math.min(buf.capacity(), size - have));
+                int n = file.read(buf, entry.offset + have);
+                if (n <= 0) throw new Exception("the file ends early");
+                out.write(buf.array(), 0, n);
+                have += n;
+            }
+        }
     }
 
     static final String NOTIFY = "notifications";
@@ -228,6 +325,12 @@ public class MediaPacksPlugin extends Plugin {
     private void startInstall(PluginCall call) {
         if (!running.compareAndSet(false, true)) {
             call.reject("already installing");
+            return;
+        }
+        source = Boolean.TRUE.equals(call.getBoolean("fromFile", false)) ? picked : null;
+        if (source == null && Boolean.TRUE.equals(call.getBoolean("fromFile", false))) {
+            running.set(false);
+            call.reject("no file chosen");
             return;
         }
         cancel.set(false);
@@ -389,6 +492,104 @@ public class MediaPacksPlugin extends Plugin {
         }
     }
 
+    /**
+     * Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
+     * names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's
+     * next install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works.
+     */
+    @PluginMethod
+    public void check(PluginCall call) {
+        // Held for the check, so no install or removal changes the files while they are read.
+        if (!running.compareAndSet(false, true)) {
+            call.reject("installing");
+            return;
+        }
+        checking.set(true);
+        new Thread(() -> {
+            JSObject ret = new JSObject();
+            String error = null;
+            try {
+                ret.put("damaged", checkPacks(root(), call.getArray("packs", new JSArray())));
+            } catch (Exception e) {
+                error = String.valueOf(e.getMessage());
+            } finally {
+                running.set(false);
+                checking.set(false);
+                // As after a removal: an install's last worker may have left its service up while the flag was held.
+                MediaDownloadService.finished();
+            }
+            // Answered once the flag is down, so the page's download of what is damaged is not refused.
+            if (error == null) call.resolve(ret);
+            else call.reject(error);
+            // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+            send("finished", new JSObject());
+        }, "media-check").start();
+    }
+
+    static JSONArray checkPacks(File root, JSONArray packs) throws Exception {
+        JSONArray installed;
+        synchronized (LOCK) {
+            installed = readInstalled(root);
+        }
+        JSONArray damaged = new JSONArray();
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < packs.length(); i++) {
+            JSONObject want = packs.getJSONObject(i);
+            for (int j = 0; j < installed.length(); j++) {
+                JSONObject have = installed.getJSONObject(j);
+                // A pack at another version is due for a download already.
+                if (!want.getString("name").equals(have.optString("name"))
+                        || !want.getString("sha256").equalsIgnoreCase(have.optString("sha256"))) continue;
+                if (!isSound(root, have, want.isNull("contents") ? null : want.getString("contents"))) {
+                    names.add(have.getString("name"));
+                    damaged.put(have.getString("name"));
+                }
+            }
+        }
+        if (names.isEmpty()) return damaged;
+        synchronized (LOCK) {
+            JSONArray list = readInstalled(root);
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject p = list.getJSONObject(i);
+                if (names.contains(p.optString("name"))) p.put("sha256", "");
+            }
+            writeInstalled(root, list);
+        }
+        return damaged;
+    }
+
+    /**
+     * Whether every file of `pack` is on disk and, where the page knows what they add up to, whole: a SHA-256 over
+     * `<name>\n<size>\n<crc32>\n` for each file in the zip's order, as `scripts/lib/assets.mjs` `contentsOf` writes it.
+     */
+    private static boolean isSound(File root, JSONObject pack, String contents) throws Exception {
+        File dir = safeChild(root, pack.getString("dir"));
+        JSONArray files = pack.getJSONArray("files");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buf = new byte[1 << 16];
+        for (int i = 0; i < files.length(); i++) {
+            String name = files.getString(i);
+            File file = safeChild(dir, name);
+            if (!file.isFile()) return false;
+            if (contents == null) continue;
+            CRC32 crc = new CRC32();
+            long size = 0;
+            try (InputStream in = new FileInputStream(file)) {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    crc.update(buf, 0, n);
+                    size += n;
+                }
+            } catch (java.io.IOException e) {
+                // A file that can't be read is damage too.
+                return false;
+            }
+            String line = name + "\n" + size + "\n" + String.format(java.util.Locale.ROOT, "%08x", crc.getValue()) + "\n";
+            digest.update(line.getBytes(StandardCharsets.UTF_8));
+        }
+        return contents == null || hex(digest.digest()).equalsIgnoreCase(contents);
+    }
+
     /** Every file the packs in `list` hold, as canonical paths: several packs unpack into one folder. */
     private static Set<String> filesOf(File root, JSONArray list) throws Exception {
         Set<String> out = new HashSet<>();
@@ -454,6 +655,7 @@ public class MediaPacksPlugin extends Plugin {
 
     static final String CHECKSUM_MISMATCH = "checksum mismatch";
     static final String SIZE_MISMATCH = "size mismatch";
+    static final String NOT_IN_FILE = "not in the file";
 
     /**
      * An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
@@ -468,7 +670,7 @@ public class MediaPacksPlugin extends Plugin {
     }
 
     static boolean isFinal(String error) {
-        return error.startsWith(CHECKSUM_MISMATCH) || error.startsWith(SIZE_MISMATCH);
+        return error.startsWith(CHECKSUM_MISMATCH) || error.startsWith(SIZE_MISMATCH) || error.startsWith(NOT_IN_FILE);
     }
 
     /**
@@ -579,6 +781,8 @@ public class MediaPacksPlugin extends Plugin {
         //noinspection ResultOfMethodCallIgnored
         partialDir.mkdirs();
         File part = new File(partialDir, sha + ".zip");
+        Uri from = source;
+        if (from != null) copyFromFile(from, pack, sha, size, part);
 
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         byte[] buf = new byte[1 << 16];
@@ -600,7 +804,7 @@ public class MediaPacksPlugin extends Plugin {
 
         // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
         // power cut mid-write), which a fresh download mends, not a bad release file.
-        boolean fromPartial = have > 0;
+        boolean fromPartial = have > 0 && from == null;
         if (have < size) {
             HttpURLConnection conn = (HttpURLConnection) new URL(pack.getString("url")).openConnection();
             // Joined before connecting, so Cancel also ends a connect or a wait for headers.

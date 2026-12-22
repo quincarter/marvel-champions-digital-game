@@ -17,6 +17,7 @@ import {
   type RoomsView,
   type RoomView,
   type TableView,
+  type UpdateView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import {
@@ -63,6 +64,22 @@ export function activityTable(
   };
 }
 
+/** One command to a line: the shells an owner may have don't agree on how to join two. */
+const UPDATE_COMMAND = "docker compose pull\ndocker compose up -d";
+
+function updateView({ newer, version }: AdminOverview, format: Format): UpdateView | null {
+  if (!newer) return null;
+  const t = format.text.updates;
+  return {
+    heading: t.out(newer.version),
+    detail: t.runs(version),
+    command: newer.inContainer ? UPDATE_COMMAND : "",
+    commandLabel: t.command,
+    help: newer.inContainer ? t.commandHelp : newer.fromDownload ? t.download : t.noCommand,
+    notes: { label: t.notes(newer.version), url: newer.url },
+  };
+}
+
 export function overviewView(
   overview: AdminOverview,
   rooms: readonly AdminRoom[],
@@ -79,6 +96,7 @@ export function overviewView(
     page: "overview",
     title: t.title,
     subtitle: t.subtitle,
+    update: updateView(overview, format),
     tiles: [
       {
         id: "people",

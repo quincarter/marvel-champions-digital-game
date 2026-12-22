@@ -39,6 +39,11 @@ Uninstalling the app, clearing its data (on Android, Clear storage in the app's 
 data in a browser can delete everything here. These folders are a database, not files to copy by hand: copying them
 between machines or app versions can corrupt them.
 
+The pictures and music the desktop app downloads are not saves. They sit in a `media` folder of their own
+(`%LOCALAPPDATA%\com.quincarter.marvelchampions\media` on Windows, `~/.local/share/com.quincarter.marvelchampions/media`
+on Linux, `~/Library/Application Support/com.quincarter.marvelchampions/media` on macOS), and removing them leaves your
+saves alone: see [Uninstalling](downloads.md#uninstalling).
+
 ## Keeping a copy
 
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on
@@ -139,6 +144,23 @@ The signed-in Account page has a "Your data" section.
   done and achievements already announced. This device's "Unlock everything" and other unlock switches and its guide
   preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
   this device lacks are named, with a button to the same reinstall step Save data > Import has.
+
+### Replace my account's data
+
+It makes this device, the account and every other signed-in device hold the file's saves
+([`replace-save-data.ts`](../../packages/client/src/save-data/replace-save-data.ts)). The app syncs first, then asks,
+naming what goes and what takes its place; it asks again if the saves change before the answer.
+
+- **Deleted:** the account's games, campaigns, decks, unlocks and progress that the file doesn't have.
+- **Kept:** settings (the unlock switches and guide preferences too), installed mods, the language, and online campaign
+  copies, which don't sync. The file's copies are added up to the cap. Another device's unsent new save joins the
+  file's, and a game played on there after the replace comes back.
+- **Recovery:** the old saves are set aside before anything is written. A failure, or an app closed part way, puts them
+  back, at once or at the next start. A game played in between is left as it is, and the replaced one comes back beside
+  it. A lost connection after the write leaves this device done; the account follows at the next sync.
+- **Refused, with nothing changed:** offline; a game open here or in another tab, or a browser that can't tell; a game
+  still uploading from another device or waiting on your answer; saves only a newer version of the app can read; a file
+  from a newer version, with no games, campaigns or decks, or too big for the account's space; a full disk.
 
 ### Moving saves to another account
 

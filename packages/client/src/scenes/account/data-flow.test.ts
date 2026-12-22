@@ -14,6 +14,7 @@ const io = vi.hoisted(() => ({
   installed: vi.fn(),
   leavePendingMods: vi.fn(),
   replaceSaveData: vi.fn(),
+  replaceWouldDelete: vi.fn(),
 }));
 vi.mock("../../save-data/file-transfer.js", () => ({
   pickSaveFile: io.pickSaveFile,
@@ -73,6 +74,7 @@ function setup() {
     host: { leave, launch, isActive: () => false } as unknown as ScreenHost,
     store,
     replaceSaveData: io.replaceSaveData,
+    replaceWouldDelete: io.replaceWouldDelete,
   });
   return { flow, store, leave, launch, data: store.st.data, model: () => flow.build(size, glyphs) };
 }
@@ -105,6 +107,7 @@ beforeEach(() => {
   io.isOn.mockReturnValue(true);
   io.syncNow.mockResolvedValue({ ok: true });
   io.whileSyncPaused.mockImplementation((work: () => Promise<unknown>) => work());
+  io.replaceWouldDelete.mockResolvedValue({ ok: true, games: 1, campaigns: 0, decks: 0, shown: "first" });
 });
 
 afterEach(() => {
@@ -341,12 +344,80 @@ describe("Your data: what follows a step", () => {
 });
 
 describe("Your data: replace", () => {
-  const done = { ok: true as const, games: 2, campaigns: 0, decks: 0, copiesSkipped: 0 };
+  const done = { ok: true as const, games: 2, campaigns: 0, decks: 0, copiesSkipped: 0, uploaded: true };
   const asked = async () => {
     const t = await withFile();
     t.flow.heard({ type: "import-choice", choice: "replace" });
+    await idle(t);
     return t;
   };
+
+  it("asks with the counts found after a sync, not the device's when the file was picked", async () => {
+    io.replaceWouldDelete.mockResolvedValue({ ok: true, games: 7, campaigns: 1, decks: 2, shown: "first" });
+    const t = await asked();
+    expect(t.model().replacing?.lines[0]).toMatch(/^Deleted: this account's 7 games, 1 campaign and 2 decks/);
+  });
+
+  it("asks nothing when the account can't be counted, and says why", async () => {
+    io.replaceWouldDelete.mockResolvedValue({ ok: false, reason: "offline" });
+    const t = await asked();
+    expect(t.model().replacing).toBeNull();
+    expect(t.model().importing?.status?.text).toMatch(/nothing was changed/);
+  });
+
+  it("counts again after a backup, whose sync may bring saves in", async () => {
+    const t = await asked();
+    io.replaceWouldDelete.mockResolvedValue({ ok: true, games: 3, campaigns: 0, decks: 0, shown: "second" });
+    io.replaceSaveData.mockResolvedValue(done);
+    t.flow.heard({ type: "replace-backup" });
+    await idle(t);
+    expect(t.model().replacing?.lines[0]).toMatch(/3 games/);
+    t.flow.heard({ type: "replace-confirm" });
+    await idle(t);
+    expect(io.replaceSaveData).toHaveBeenCalledExactlyOnceWith(file, "second");
+  });
+
+  it("shows the new counts and asks again when the saves changed", async () => {
+    const t = await asked();
+    io.replaceSaveData.mockResolvedValue({ ok: false, reason: "saves-changed" });
+    io.replaceWouldDelete.mockResolvedValue({ ok: true, games: 4, campaigns: 0, decks: 0, shown: "second" });
+    t.flow.heard({ type: "replace-confirm" });
+    await idle(t);
+    expect(t.model().replacing?.lines[0]).toMatch(/4 games/);
+    expect(t.model().replacing?.status?.text).toMatch(/changed since you were asked/);
+  });
+
+  it("says nothing on the screen returned to when left while counting again", async () => {
+    const t = await asked();
+    io.replaceSaveData.mockResolvedValue({ ok: false, reason: "saves-changed" });
+    let finish = (_: unknown) => {};
+    io.replaceWouldDelete.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    t.flow.heard({ type: "replace-confirm" });
+    await vi.waitFor(() => expect(io.replaceWouldDelete).toHaveBeenCalledTimes(2));
+    t.flow.cancel();
+    finish({ ok: true, games: 4, campaigns: 0, decks: 0, shown: "second" });
+    await idle(t);
+    await Promise.resolve();
+    expect(t.model().importing?.status ?? null).toBeNull();
+  });
+
+  it("says when the account has not had it all yet", async () => {
+    io.replaceSaveData.mockResolvedValue({ ...done, uploaded: false });
+    const t = await asked();
+    t.flow.heard({ type: "replace-confirm" });
+    await idle(t);
+    expect(t.model().data?.status?.text).toMatch(/at the next sync/);
+  });
+
+  it("drops the question and says to restart when the saves wait to be restored", async () => {
+    io.replaceSaveData.mockResolvedValue({ ok: false, reason: "recovery-pending" });
+    const t = await asked();
+    t.flow.heard({ type: "replace-confirm" });
+    await idle(t);
+    expect(t.model().replacing).toBeNull();
+    expect(t.model().importing).toBeNull();
+    expect(t.model().data?.status?.text).toMatch(/open it again/);
+  });
 
   it("asks first, naming both sides, with the focus on Cancel", async () => {
     const t = await asked();
@@ -363,6 +434,7 @@ describe("Your data: replace", () => {
       leave();
       expect(t.model().importing).not.toBeNull();
       t.flow.heard({ type: "import-choice", choice: "replace" });
+      await idle(t);
     }
     expect(io.replaceSaveData).not.toHaveBeenCalled();
     expect(t.leave).not.toHaveBeenCalled();
@@ -388,12 +460,12 @@ describe("Your data: replace", () => {
     expect(t.leave).not.toHaveBeenCalled();
     finish(done);
     await idle(t);
-    expect(io.replaceSaveData).toHaveBeenCalledExactlyOnceWith(file);
+    expect(io.replaceSaveData).toHaveBeenCalledExactlyOnceWith(file, "first");
     expect(t.model().data?.status?.text).toBe("Replaced. Your account now holds 2 games, 0 campaigns and 0 decks.");
     expect(t.flow.takeLanding()).toEqual({ focus: ["data-import"], reveal: true });
   });
 
-  it.each(["offline", "busy", "game-open", "storage", "empty", "failed", "newer"])(
+  it.each(["offline", "busy", "game-open", "unknown-pages", "too-large", "storage", "empty", "failed", "newer"])(
     "says why it did nothing (%s) and keeps the question",
     async (reason) => {
       io.replaceSaveData.mockResolvedValue({ ok: false, reason });

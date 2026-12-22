@@ -104,7 +104,7 @@ fn lists_game(vdf: &[u8], game: &str) -> bool {
 }
 
 /// Started by Steam: it sets these for a game it launches, a non-Steam one too.
-fn launched_by_steam() -> bool {
+pub(crate) fn launched_by_steam() -> bool {
   ["SteamGameId", "SteamAppId", "SteamClientLaunch"].iter().any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()))
 }
 

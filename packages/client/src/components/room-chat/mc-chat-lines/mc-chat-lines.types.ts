@@ -5,6 +5,8 @@ export interface ChatLineModel {
   readonly who: string;
   readonly text: string;
   readonly mine: boolean;
+  /** The server's own words (its welcome message): drawn as a notice, not as somebody's line. */
+  readonly server?: true;
 }
 
 export interface ChatLinesModel {

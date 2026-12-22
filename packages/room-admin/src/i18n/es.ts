@@ -16,6 +16,7 @@ export const es: Text = {
     people: "Personas",
     rooms: "Salas",
     network: "Red",
+    content: "Contenido",
     admins: "Administradores",
     settings: "Ajustes",
     more: "Más",
@@ -40,6 +41,10 @@ export const es: Text = {
     lost: "¿Has perdido la contraseña?",
     lostHelp:
       "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
+    inWindows: "Con la descarga para Windows",
+    inMac: "Con la descarga para macOS",
+    inLinux: "Con la descarga para Linux",
+    downloadHelp: "En una terminal, en la carpeta desde la que inicias el servidor.",
     inDocker: "Con Docker Compose",
     inNode: "Con Node",
     nodeHelp: "Usa la misma ruta a room-server.mjs y el mismo DATA_DIR que al iniciar el servidor.",
@@ -319,6 +324,16 @@ export const es: Text = {
       on: "Los anfitriones pueden listar sus salas para todos los que usen este servidor.",
       off: "Ninguna sala de este servidor está en la lista.",
       official: "Las salas de aquí nunca aparecen en la lista En vivo oficial.",
+      home: {
+        label: "Encontrar en la red de casa",
+        on: "Los juegos de tu red muestran este servidor en Jugar en línea, en Partidas LAN. Sigue haciendo falta la contraseña.",
+        off: "Los jugadores escriben la dirección de este servidor.",
+        portTaken:
+          "Todavía no: otro programa de este equipo usa el puerto UDP 47624, quizá una partida LAN. El servidor lo intenta de nuevo cada medio minuto.",
+        docker: "Solo funciona en un servidor que se ejecuta sin Docker.",
+        oneAddress: "Solo funciona si el servidor escucha en todas las redes. HOST indica una sola dirección.",
+        reach: "Solo funciona con un servidor de tu red de casa. El tuyo no está configurado así.",
+      },
     },
     connections: {
       heading: "Conexiones",
@@ -359,6 +374,8 @@ export const es: Text = {
     tooLong: "Usa 128 caracteres como máximo.",
     same: "Esa es la contraseña que te dieron. Elige otra.",
     nameLong: "Usa 40 caracteres como máximo.",
+    welcomeLong: "Usa 280 caracteres como máximo.",
+    tooManyMods: "Puedes elegir hasta 100 mods. Quita uno antes.",
     limitRange: (min, max) => `Usa un número entero de ${min} a ${max}.`,
     reach: "Elige primero quién se va a conectar. De eso depende cómo es la dirección.",
     address:
@@ -382,6 +399,46 @@ export const es: Text = {
     nameTaken: "Ya hay un administrador con ese nombre.",
     wrongCurrent: "Esa no es tu contraseña actual.",
     sameCurrent: "Esa es tu contraseña actual. Elige otra.",
+  },
+  content: {
+    title: "Contenido",
+    subtitle: "Lo que guarda este servidor y lo que ven los jugadores al entrar.",
+    welcome: {
+      heading: "Mensaje de bienvenida",
+      label: "Se muestra cuando alguien entra en una sala",
+      help: "Hasta 280 caracteres. Los jugadores lo ven una vez, en el chat de la sala.",
+      save: "Guardar mensaje",
+      saved: "Mensaje guardado.",
+      removed: "Mensaje quitado.",
+    },
+    mods: {
+      heading: "Mods en las salas",
+      label: "¿Qué mods puede permitir un anfitrión?",
+      options: {
+        any: { label: "Cualquier mod", detail: "Los anfitriones eligen libremente." },
+        chosen: { label: "Solo los mods que yo elija", detail: "Los anfitriones eligen de tu lista." },
+        none: { label: "Ningún mod", detail: "Todas las salas juegan con el contenido propio del juego." },
+      },
+      note: "Esto limita lo que puede elegir un anfitrión. Los mods se siguen descargando de la tienda de mods, no de este servidor. Las salas ya abiertas conservan los mods que tienen.",
+      chosen: "Tu lista",
+      empty: "Todavía no hay nada, así que los anfitriones no pueden permitir ningún mod.",
+      by: (creator) => `De ${creator}`,
+      byId: "No está en la tienda de mods. Añadido por su ID.",
+      brings: (names, count) =>
+        count === 1 ? `Añade también ${names}, que necesita` : `Añade también los ${count} mods que necesita`,
+      lacks: (names) => `Necesita mods que no están en tu lista: ${names}`,
+      remove: "Quitar",
+      removeName: (name) => `Quitar ${name}`,
+      find: "Busca un mod por nombre o ID",
+      clear: "Borrar la búsqueda",
+      add: "Añadir",
+      addName: (name) => `Añadir ${name}`,
+      loading: "Leyendo la tienda de mods...",
+      away: "El servidor no puede leer la tienda de mods ahora mismo. Escribe el ID exacto de un mod para añadirlo.",
+      none: "No hay ningún mod así. Puedes escribir el ID exacto de un mod para añadirlo.",
+      all: "Todos los mods de la tienda están en tu lista.",
+      more: (n) => `${count(n, "mod más", "mods más")}. Busca para encontrar el que quieres.`,
+    },
   },
   admins: {
     title: "Administradores",
@@ -478,6 +535,25 @@ export const es: Text = {
   since: (when) => `Desde: ${when}`,
   today: (time) => `Hoy, ${time}`,
   yesterday: (time) => `Ayer, ${time}`,
+  updates: {
+    heading: "Actualizaciones",
+    running: "Versión en marcha",
+    check: "Avisarme cuando salga una versión nueva",
+    on: "El Resumen avisa a los propietarios cuando la hay. Nada se instala solo.",
+    off: "El servidor no busca versiones nuevas.",
+    asks: "Pregunta a GitHub cada 12 horas y no envía nada sobre tu servidor ni sus jugadores.",
+    notRelease: "Esta no es una versión publicada, así que no busca otras más nuevas.",
+    out: (version) => `Ya está la versión ${version}`,
+    runs: (version) => `Este servidor usa la ${version}.`,
+    command: "Para actualizar, ejecuta esto en la carpeta de tu docker-compose.yml",
+    commandHelp:
+      "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes. ¿Lo iniciaste con docker run? Descarga la imagen, borra el contenedor y vuelve a ejecutar tu línea de docker run.",
+    download:
+      "Para actualizar, detén el servidor, descarga el nuevo servidor de salas desde la página enlazada aquí, descomprímelo e inicia ese. Se conservan los ajustes y las salas.",
+    noCommand:
+      "Para actualizar, compila la versión nueva como compilaste esta y vuelve a iniciarla con la misma carpeta de datos.",
+    notes: (version) => `Novedades de la ${version}`,
+  },
   overview: {
     title: "Resumen",
     subtitle: "Todo está en marcha.",
@@ -505,7 +581,10 @@ export const es: Text = {
     "rename-server": (target) => `Llamó al servidor ${target}`,
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-live-list": () => "Cambió la lista En vivo",
+    "change-findable": () => "Cambió Encontrar en la red de casa",
     "change-proxy": () => "Cambió Detrás de un proxy",
+    "change-update-check": (target) =>
+      target === "on" ? "Activó los avisos de actualización" : "Desactivó los avisos de actualización",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
     "change-who-can-join": () => "Cambió quién puede entrar",
     "remove-person": (target) => `Echó a ${target}`,
@@ -534,6 +613,14 @@ export const es: Text = {
         ? `Cambió las reglas de las salas nuevas: ${said.join(", ")}`
         : "Cambió las reglas de las salas nuevas";
     },
+    "change-welcome": () => "Cambió el mensaje de bienvenida",
+    "remove-welcome": () => "Quitó el mensaje de bienvenida",
+    "change-room-mods": (target) =>
+      target === "none"
+        ? "No permitió ningún mod en las salas"
+        : target === "chosen"
+          ? "Cambió los mods permitidos en las salas"
+          : "Permitió cualquier mod en las salas",
     "set-logo": () => "Cambió el logotipo",
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",

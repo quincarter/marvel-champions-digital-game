@@ -4,7 +4,8 @@ The game's online rooms (hosting, joining by code, watching, Live now) run on th
 run the same server yourself: on a home server, a NAS, a Raspberry Pi or a small cloud machine. It is the official
 room code (`packages/room-server`), packaged as a Docker image for every game release from v1.7.0 on:
 `ghcr.io/quincarter/mc-room-server` on GitHub's container registry, and the same image on Docker Hub as
-`lquincarter/mc-room-server`. Use either; the files below use GitHub's. The docs site has this guide too, in English and
+`lquincarter/mc-room-server`. Use either; the files below use GitHub's. There are also downloads for Windows, macOS and
+Linux that need [no Docker](#without-docker). The docs site has this guide too, in English and
 Spanish: [Run your own room server](https://docs.champions-digital-game.com/online/self-hosting/).
 
 One server runs many rooms at the same time, each with its own code, players, watchers and chat.
@@ -13,6 +14,9 @@ Only rooms run on your server. Saving to the cloud, moving saves between devices
 keep using the official server.
 
 ## 1. Start it
+
+This is the way with Docker, for a server that stays on. For one you start when you play, on the computer you have, skip to
+[Without Docker](#without-docker).
 
 You need Docker with Compose. Save this as `docker-compose.yml` (it is also in the repository at
 `packages/room-server/docker-compose.yml`):
@@ -79,11 +83,52 @@ older version never does). Players on a different version than the room's host c
 official server. If your group updates the game together, `latest` is fine; otherwise pin the tag your group runs and
 change it when you update.
 
+### Without Docker
+
+Every release has the room server for Windows, macOS and Linux as one file that needs nothing else installed. Take yours
+from the [latest release](https://github.com/quincarter/marvel-champions-digital-game/releases/latest):
+
+| System                                            | File                                   | Start it with               |
+| ------------------------------------------------- | -------------------------------------- | --------------------------- |
+| Windows (x64)                                     | `RoomServer-<version>-Windows-x64.zip` | `Start room server.cmd`     |
+| macOS (Apple silicon and Intel)                   | `RoomServer-<version>-macOS.tar.gz`    | `Start room server.command` |
+| Linux (x64 and 64-bit ARM, a Raspberry Pi 4 or 5) | `RoomServer-<version>-Linux.tar.gz`    | `./start-room-server`       |
+
+1. Unpack the whole file, and start it from the folder that makes. On Windows and macOS, double-click; on Linux, run it in
+   a terminal.
+2. The window shows the password for players, the admin panel's address (`http://localhost:8788`) and, until you have
+   chosen your own password, a one-time password for `admin`. Open the panel and sign in. The rest is as above.
+3. Keep the window open while people play. Closing it, or Ctrl+C, stops the server.
+
+The first time:
+
+- **Windows** may say it protected your PC, because the start file isn't signed: choose **More info**, then **Run anyway**.
+- **macOS** may say it can't check the file: open System Settings, then **Privacy & Security**, and choose **Open Anyway**.
+  It may ask again for `node`, the runtime.
+- **The firewall** may ask about **Node.js**. Allow it on private networks, or nobody else can reach the server.
+
+The panel is only open to the computer the server runs on. The variables in this guide work here too: set them before you
+start the server.
+
+What the server keeps is not in its folder but in one of your own, so an update can't lose it. The first line in the window
+names it:
+
+| System  | Data folder                                                  |
+| ------- | ------------------------------------------------------------ |
+| Windows | `%LOCALAPPDATA%\Marvel Champions Room Server`                |
+| macOS   | `~/Library/Application Support/Marvel Champions Room Server` |
+| Linux   | `~/.local/share/marvel-champions-room-server`                |
+
+To start with this computer, add the start file to your system's startup programs (or a systemd user service on Linux).
+
 ## 2. Open it to your players
 
 ### On your home network
 
-Publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
+[Without Docker](#without-docker) the server is on your network already: choose **Only people on my home network** in the
+setup. Games on the network then [find it by themselves](#find-on-home-network).
+
+With Docker, publish the players' port on the network: in the compose file, change `"127.0.0.1:8787:8787"` to `"8787:8787"` (leave the
 admin panel's line as it is), then run `docker compose up -d`. If the machine has a firewall, let port 8787 in. In the
 setup, choose **Only people on my home network** and enter the machine's address with the port you published, for example
 `192.168.1.20:8787`.
@@ -224,30 +269,33 @@ for them. Asking for less never sends anybody out.
 
 ## Settings
 
-The server's name, the players' password and who can join are under **Settings** in the admin panel. Its address, the Live
+The server's name, the players' password and who can join are under **Settings** in the admin panel. The welcome message
+and the mods rooms may use are under **Content**. Its address, the Live
 now list and **Behind a proxy** are under **Network**. A change there works at once. Players see the name when they add
 your server, up to 40 characters of it.
 
-Everything else is an environment variable, and the name, the password, who can join and Behind a proxy can be one too.
+Everything else is an environment variable, and the name, the password, who can join, Behind a proxy and update notices
+can be one too.
 In Compose they go under `environment:`; with `docker run`, each one is an `-e`. Run `docker compose up -d` again to
 apply a change. What you set this way wins over the panel's, which then shows it as locked.
 
-| Variable                       | Default                   | Meaning                                                                        |
-| ------------------------------ | ------------------------- | ------------------------------------------------------------------------------ |
-| `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                       |
-| `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).        |
-| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` or `account` (see [Who can join](#who-can-join)).               |
-| `OFFICIAL_SERVICE_URL`         | the official service      | Who confirms accounts and recovery codes. Set it only if you host that too.    |
-| `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.        |
-| `PORT`                         | `8787`                    | The port inside the container.                                                 |
-| `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.     |
-| `TRUST_PROXY`                  | set in the panel          | `true` behind your own reverse proxy (see above), `false` when there is none.  |
-| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                         |
-| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                               |
-| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                              |
-| `SEND_BUFFER_BYTES`            | 256 MiB                   | Memory for messages waiting to go out to slow connections, all rooms together. |
-| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create in 24 hours.                              |
-| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up in an hour.                         |
+| Variable                       | Default                   | Meaning                                                                          |
+| ------------------------------ | ------------------------- | -------------------------------------------------------------------------------- |
+| `SERVER_NAME`                  | set in the panel          | The name the game shows for your server.                                         |
+| `SERVER_PASSWORD`              | set in the panel          | What players type to use your server, 8 to 128 characters (see step 1).          |
+| `WHO_CAN_JOIN`                 | set in the panel          | `name`, `code` or `account` (see [Who can join](#who-can-join)).                 |
+| `OFFICIAL_SERVICE_URL`         | the official service      | Who confirms accounts and recovery codes. Set it only if you host that too.      |
+| `ADMIN_PORT`                   | off                       | The admin panel's port inside the container; `8788` in the files above.          |
+| `PORT`                         | `8787`                    | The port inside the container.                                                   |
+| `ALLOWED_ORIGINS`              | the game's sites and apps | Which web pages may use the server. Leave it unless you host the game too.       |
+| `TRUST_PROXY`                  | set in the panel          | `true` behind your own reverse proxy (see above), `false` when there is none.    |
+| `CHECK_FOR_UPDATES`            | set in the panel          | `false` to never look for a new version (see [Update notices](#update-notices)). |
+| `MAX_ROOM_PARTICIPANTS`        | `25`                      | People one room holds.                                                           |
+| `MAX_ROOM_MESSAGE_BYTES`       | `65536`                   | The largest single room message.                                                 |
+| `MAX_ROOM_LOG_BYTES`           | 8 MiB                     | The largest game one table holds.                                                |
+| `SEND_BUFFER_BYTES`            | 256 MiB                   | Memory for messages waiting to go out to slow connections, all rooms together.   |
+| `ROOMS_PER_IP_PER_DAY`         | `20`                      | Rooms one network address may create in 24 hours.                                |
+| `ROOM_LOOKUPS_PER_IP_PER_HOUR` | `60`                      | Room codes one network address may look up in an hour.                           |
 
 **Many players on one network** (a game night, a club, a tournament) share one network address, so raise the last two:
 for example `ROOMS_PER_IP_PER_DAY: "200"` and `ROOM_LOOKUPS_PER_IP_PER_HOUR: "1000"`. Every join by code is one lookup.
@@ -280,6 +328,33 @@ campaign, difficulty, language, build). Rows from your server offer no
 
 **Quick match** works on your server too: it asks your server for the best open room that fits (same build, a free seat,
 not started, no password, no host approval of seats, fullest first; campaign rooms only when the player asks for a campaign). With **Live now list** off it finds none.
+
+### Welcome message and mods
+
+Owners find both under **Content** in the panel, and a change works at once.
+
+- **Welcome message**: up to 280 characters, as one line. Everyone who joins a room sees it in the room's chat, marked as
+  the server's own words, and only they see it at that moment. Joining again after a lost connection doesn't repeat it.
+  While a host has the chat turned off, it isn't shown. It needs version 1.10 of the game or later; older versions leave it
+  out. Save an empty message to take it away.
+- **Mods in rooms**: **Any mod**, **Only mods I choose**, or **No mods**. This is what a host can turn on under **Allowed
+  mods** in the lobby. A mod that isn't allowed is locked there, with the reason, and a host with an older version of the game
+  gets a refusal instead. For your own list, search the game's mod store, or type the exact ID of a mod that isn't in it.
+  Some mods can't be played without others: adding one from the store adds those too, and the list says so if one is missing.
+
+Mods still download from the mod store, never from your server. A room that already had a mod when you changed the rule
+keeps it until its host turns it off. The rule covers rooms with a lobby; a game that is only shared for watching has none.
+
+### Find on home network
+
+A server that runs [without Docker](#without-docker) and is set up for people on your home network shows up in **Play
+online**, under **LAN games**, in the desktop and Android apps on that network. **Use** asks for the server's password, and
+from then on the player's rooms are on your server, as if they had typed its address. Other devices still type it.
+
+Turn it off with **Find on home network** under **Network**. It can't work in Docker, whose network doesn't pass on the
+games' question, nor when `HOST` names one address. Games ask on UDP port 47624: let it through the firewall if the server
+doesn't show up, and see [LAN games](lan-games.md#a-room-doesnt-show-up) for what else can be in the way. Anyone on
+your network can see the server's name and address this way, but not get in without the password.
 
 ### Behind a proxy
 
@@ -394,6 +469,12 @@ If you lose your password, this prints a new one-time password for `admin`:
 docker compose exec room-server node room-server.mjs reset-admin
 ```
 
+[Without Docker](#without-docker), stop the server and run its start file with `reset-admin` in a terminal, in the folder you unpacked:
+
+- Windows: `cmd /c "Start room server.cmd" reset-admin`
+- macOS: `"./Start room server.command" reset-admin`
+- Linux: `./start-room-server reset-admin`
+
 To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to
 `true`, so that wrong passwords are counted for each visitor rather than for the proxy. The proxy has to pass on the
@@ -442,7 +523,35 @@ addresses only.
 Keep the copy private, since it holds the password. A server that starts without `access.json` makes a new key, and a new
 password if you did not set `SERVER_PASSWORD`, so everyone has to enter the password again.
 
-To update, `docker compose pull && docker compose up -d`. Rooms open at the time are kept.
+To update, run these two in the folder with your `docker-compose.yml`. Rooms open at the time are kept.
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+If the file names a version (`:1.7.0`) instead of `latest`, change it there first.
+
+If you started it with `docker run`, pull the image, remove the container (`docker rm -f mc-room-server`) and run the same
+`docker run` line again. The volume keeps your rooms and settings.
+
+[Without Docker](#without-docker), everything is in the data folder instead: stop the server and copy that folder. To
+update, stop the server, unpack the new download and start that one. It finds the same data, and you can delete the old
+folder.
+
+### Update notices
+
+The admin panel's Overview tells owners when a new version is out, with the commands above and a link to what is new. The
+panel never installs anything itself. The version your server runs is under **Settings**.
+
+To know, the server asks GitHub for the game's latest release when it starts and every 12 hours after that, or sooner
+when GitHub could not be reached. It sends nothing about your server or its players, though GitHub sees the address the
+question comes from, as any website does. It asks only while the admin panel is on (`ADMIN_PORT`), and never when it runs
+straight from the source code or is a pre-release such as `1.9.0-dev`. A server you build yourself counts as the release
+its `package.json` names. A server with no internet runs as usual and shows no notice.
+
+To stop it, turn off **Tell me when a new version is out** under **Settings**, or set `CHECK_FOR_UPDATES: "false"`, which
+wins over the panel. Moderators don't see the notice.
 
 ## What the server's owner can see
 

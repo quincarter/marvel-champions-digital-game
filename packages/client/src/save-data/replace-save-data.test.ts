@@ -1,5 +1,7 @@
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { sealRecord } from "../sync/sync-records.js";
+import { hashValue } from "../sync/sync-local.js";
 import { accountCredentials, loadAccountSession, saveAccountSession } from "../sync/account/account-session.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync/sync-fakes.js";
 import { IdbLocalSaveData } from "../sync/sync-local.js";
@@ -7,8 +9,9 @@ import { MemoryReplaceStaging } from "../sync/sync-replace-staging.js";
 import { SyncService, type LinkLocks } from "../sync/sync-service.js";
 import type { ReplaceableLocalSaveData } from "../sync/sync-types.js";
 import { MAX_ONLINE_COPIES } from "../engine/campaign-storage.js";
+import { SESSION_LOCK } from "./session-gate.js";
 import { SAVED_DATABASES } from "./databases.js";
-import { replaceSaveData, replaceWouldDelete, type ReplaceSaveDataDeps } from "./replace-save-data.js";
+import { otherPagesOpen, replaceSaveData, replaceWouldDelete, type ReplaceSaveDataDeps } from "./replace-save-data.js";
 import { committed, exportSaveData, open, settle, type KeyValueStorage } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
 
@@ -73,6 +76,7 @@ interface Over {
   state?: FakeState;
   storage?: MapStorage;
   staging?: MemoryReplaceStaging;
+  locks?: LinkLocks;
 }
 
 /** A signed-in device over the shared fake server. */
@@ -83,13 +87,17 @@ function device(server: FakeServer, over: Over = {}) {
   const staging = over.staging ?? new MemoryReplaceStaging();
   const applied = { count: 0 };
   const service = new SyncService({
-    locks: soloLocks,
+    locks: over.locks ?? soloLocks,
     storage,
     local,
     state,
     replaceStaging: staging,
     engineApi: server.api,
-    api: { createSpace: server.api.createSpace, spaceInfo: vi.fn(), deleteSpace: vi.fn() },
+    api: {
+      createSpace: server.api.createSpace,
+      spaceInfo: async () => ({ ok: true, info: server.info() }),
+      deleteSpace: vi.fn(),
+    },
     onSaveDataChanged: () => () => {},
     accountCredentials: async () => {
       const session = loadAccountSession(storage);
@@ -179,6 +187,12 @@ const deps = (d: ReturnType<typeof device>, over: Partial<ReplaceSaveDataDeps> =
   ...over,
 });
 
+/** Text gzip can't shrink much, the same every run. */
+const noise = (seed: number, length = 20_000) => {
+  let n = seed + 1;
+  return Array.from({ length }, () => (n = (n * 48271) % 2147483647).toString(36).slice(-1)).join("");
+};
+
 /** A and B, both signed in and level with the account. */
 async function twoDevices() {
   const server = new FakeServer();
@@ -218,12 +232,13 @@ function expectFileSaves(local: FakeLocal) {
 describe("replaceSaveData", () => {
   test("both devices and the account end with the file's saves; settings and mods stay", async () => {
     const { a, b, server } = await twoDevices();
-    expect(await replaceSaveData(await theFile(), deps(a))).toEqual({
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({
       ok: true,
       games: 1,
       campaigns: 1,
       decks: 1,
       copiesSkipped: 0,
+      uploaded: true,
     });
     expect(a.applied.count).toBeGreaterThan(0);
     expect(a.staging.value).toBeNull();
@@ -248,9 +263,9 @@ describe("replaceSaveData", () => {
   test("a second replace with the same file writes nothing", async () => {
     const { a, server } = await twoDevices();
     const file = await theFile();
-    await replaceSaveData(file, deps(a));
+    await replaceSaveData(file, undefined, deps(a));
     const cursor = server.cursor;
-    expect((await replaceSaveData(file, deps(a))).ok).toBe(true);
+    expect((await replaceSaveData(file, undefined, deps(a))).ok).toBe(true);
     expect(server.cursor).toBe(cursor);
   });
 
@@ -258,7 +273,7 @@ describe("replaceSaveData", () => {
     const { a, b } = await twoDevices();
     b.local.setDeck("late", "Saved on B", 8000);
     await sync(b);
-    await replaceSaveData(await theFile(), deps(a));
+    await replaceSaveData(await theFile(), undefined, deps(a));
     await sync(b);
     expectFileSaves(a.local);
     expectFileSaves(b.local);
@@ -268,7 +283,7 @@ describe("replaceSaveData", () => {
     const { a, b } = await twoDevices();
     b.local.setDeck("new", "Made offline", 9000);
     b.local.open = "extra";
-    await replaceSaveData(await theFile(), deps(a));
+    await replaceSaveData(await theFile(), undefined, deps(a));
     await sync(b);
     expect(b.local.values.has("game:extra:meta")).toBe(true);
     expect(b.local.values.has("db:mc-decks:decks:new")).toBe(true);
@@ -282,7 +297,7 @@ describe("replaceSaveData", () => {
   test("a turn taken on a deleted game elsewhere brings it back: an edit beats a delete", async () => {
     const { a, b } = await twoDevices();
     b.local.open = "extra";
-    await replaceSaveData(await theFile(), deps(a));
+    await replaceSaveData(await theFile(), undefined, deps(a));
     await b.local.setGame("extra", 5, { updatedAt: 9000 });
     await sync(b);
     b.local.open = null;
@@ -292,11 +307,20 @@ describe("replaceSaveData", () => {
     expect(a.local.gameCommands("extra")).toHaveLength(5);
   });
 
+  test("two rows of one command in the file keep one", async () => {
+    const { a } = await twoDevices();
+    const file = await theFile();
+    const commands = file.databases!["mc-saves"]!.stores.commands!;
+    (commands as unknown[]).push({ ...(commands[0] as object) });
+    await replaceSaveData(file, undefined, deps(a));
+    expect(a.local.gameCommands("kept")).toEqual(["file0", "file1"]);
+  });
+
   test("offline: refused with nothing changed", async () => {
     const { a, server } = await twoDevices();
     const before = new Map(a.local.values);
     server.down = true;
-    expect(await replaceSaveData(await theFile(), deps(a))).toEqual({ ok: false, reason: "offline" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason: "offline" });
     expect(a.local.values).toEqual(before);
     expect(a.staging.value).toBeNull();
   });
@@ -305,12 +329,12 @@ describe("replaceSaveData", () => {
     const { a } = await twoDevices();
     const before = new Map(a.local.values);
     const file = await theFile();
-    expect(await replaceSaveData(file, deps(a, { otherPagesOpen: async () => true }))).toEqual({
+    expect(await replaceSaveData(file, undefined, deps(a, { otherPagesOpen: async () => true }))).toEqual({
       ok: false,
       reason: "game-open",
     });
     a.local.open = "extra";
-    expect(await replaceSaveData(file, deps(a))).toEqual({ ok: false, reason: "game-open" });
+    expect(await replaceSaveData(file, undefined, deps(a))).toEqual({ ok: false, reason: "game-open" });
     expect(a.local.values).toEqual(before);
   });
 
@@ -322,7 +346,7 @@ describe("replaceSaveData", () => {
       await fileOf({}, { "mc-unlocks": unlocks(["x"]), "mc-settings": "{}" }),
       await fileOf({}, { "mc-retained-progress:old": '{"id":"old"}' }),
     ]) {
-      expect(await replaceSaveData(file, deps(a))).toEqual({ ok: false, reason: "empty" });
+      expect(await replaceSaveData(file, undefined, deps(a))).toEqual({ ok: false, reason: "empty" });
     }
     expect(a.local.values).toEqual(before);
   });
@@ -331,14 +355,14 @@ describe("replaceSaveData", () => {
     const d = device(new FakeServer());
     await seed(d.local);
     const before = new Map(d.local.values);
-    expect(await replaceSaveData(await theFile(), deps(d))).toEqual({ ok: false, reason: "failed" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(d))).toEqual({ ok: false, reason: "failed" });
     expect(d.local.values).toEqual(before);
   });
 
   test("a game a newer build wrote cannot be sent, so the file is refused", async () => {
     const { a } = await twoDevices();
     const file = await fileOf(game("g", 1, { lastPlayedOn: { appVersion: "999.0.0" } }));
-    expect(await replaceSaveData(file, deps(a))).toEqual({ ok: false, reason: "newer" });
+    expect(await replaceSaveData(file, undefined, deps(a))).toEqual({ ok: false, reason: "newer" });
   });
 
   test("storage failing mid-write puts the saves and the sync state back", async () => {
@@ -354,7 +378,7 @@ describe("replaceSaveData", () => {
       throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
     };
     const cursor = server.cursor;
-    expect(await replaceSaveData(await theFile(), deps(a))).toEqual({ ok: false, reason: "storage" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason: "storage" });
     expect(a.local.values).toEqual(before);
     expect(a.state.map).toEqual(entries);
     expect(a.staging.value).toBeNull();
@@ -362,13 +386,23 @@ describe("replaceSaveData", () => {
     expect(server.cursor).toBe(cursor);
   });
 
+  test("a write that fails for another reason is not called a full disk", async () => {
+    const { a } = await twoDevices();
+    const apply = a.local.apply.bind(a.local);
+    a.local.apply = async () => {
+      a.local.apply = apply;
+      throw new Error("broken");
+    };
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason: "failed" });
+  });
+
   test("a staging that cannot be written changes nothing", async () => {
     const { a } = await twoDevices();
     const before = new Map(a.local.values);
     a.staging.recordWrites = async () => {
-      throw new Error("full");
+      throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
     };
-    expect(await replaceSaveData(await theFile(), deps(a))).toEqual({ ok: false, reason: "storage" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason: "storage" });
     expect(a.local.values).toEqual(before);
     expect(a.staging.value).toBeNull();
   });
@@ -403,7 +437,7 @@ describe("replaceSaveData", () => {
       const cursor = server.cursor;
       const original = { apply: a.local.apply, commit: a.staging.commit };
       stage(a);
-      void replaceSaveData(await theFile(), deps(a));
+      void replaceSaveData(await theFile(), undefined, deps(a));
       await settleRuns();
       expect(a.staging.value).not.toBeNull();
       Object.assign(a.local, { apply: original.apply });
@@ -424,7 +458,7 @@ describe("replaceSaveData", () => {
       await commit(operation);
       server.down = true;
     };
-    void replaceSaveData(await theFile(), deps(a));
+    void replaceSaveData(await theFile(), undefined, deps(a));
     await settleRuns();
     server.down = false;
     const next = await restart(a);
@@ -437,7 +471,7 @@ describe("replaceSaveData", () => {
   test("a push that fails half way is finished by a later sync", async () => {
     const { a, b, server } = await twoDevices();
     server.failBatchNumber = server.calls.batch + 1;
-    expect((await replaceSaveData(await theFile(), deps(a))).ok).toBe(true);
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toMatchObject({ ok: true, uploaded: false });
     await sync(a);
     await sync(b);
     expectFileSaves(a.local);
@@ -456,7 +490,10 @@ describe("replaceSaveData", () => {
       };
       throw new Error("full");
     };
-    expect(await replaceSaveData(await theFile(), deps(a))).toEqual({ ok: false, reason: "storage" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({
+      ok: false,
+      reason: "recovery-pending",
+    });
     expect(a.staging.value).not.toBeNull();
     await sync(a);
     expect(server.cursor).toBe(cursor);
@@ -477,7 +514,7 @@ describe("replaceSaveData", () => {
       await apply.call(a.local, write, deleted);
       return hang();
     };
-    void replaceSaveData(await theFile(), deps(a));
+    void replaceSaveData(await theFile(), undefined, deps(a));
     await settleRuns();
     a.local.apply = apply;
     a.storage.removeItem("mcsync.account");
@@ -488,6 +525,400 @@ describe("replaceSaveData", () => {
   });
 });
 
+describe("what the player is asked", () => {
+  test("counts after a sync, so what another device saved is in the numbers", async () => {
+    const { a, b } = await twoDevices();
+    b.local.setDeck("late", "Saved on B", 8000);
+    await b.local.setGame("lateGame", 2, { updatedAt: 8000 });
+    await sync(b);
+    const found = await replaceWouldDelete(await theFile(), deps(a));
+    expect(found).toMatchObject({ ok: true, games: 3, campaigns: 1, decks: 2 });
+    expect(a.local.values.has("db:mc-decks:decks:late")).toBe(true);
+    expect(a.staging.value).toBeNull();
+  });
+
+  test("a save that arrived since the question refuses the replace", async () => {
+    const { a, b } = await twoDevices();
+    const file = await theFile();
+    const asked = await replaceWouldDelete(file, deps(a));
+    if (!asked.ok) throw new Error(asked.reason);
+    b.local.setDeck("late", "Saved on B", 8000);
+    await sync(b);
+    const result = await replaceSaveData(file, asked.shown, deps(a));
+    expect(result).toEqual({ ok: false, reason: "saves-changed" });
+    expect(a.local.values.has("game:extra:meta")).toBe(true);
+    const again = await replaceWouldDelete(file, deps(a));
+    if (!again.ok) throw new Error(again.reason);
+    expect(again.decks).toBe(2);
+    expect((await replaceSaveData(file, again.shown, deps(a))).ok).toBe(true);
+  });
+
+  test("a save made between the reading and the write is kept, and the replace refused", async () => {
+    const { a } = await twoDevices();
+    const recordWrites = a.staging.recordWrites.bind(a.staging);
+    a.staging.recordWrites = async (writes, operation) => {
+      await a.local.setGame("extra", 4, { updatedAt: 9000 });
+      return recordWrites(writes, operation);
+    };
+    const before = savesOf(a.local);
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({
+      ok: false,
+      reason: "saves-changed",
+    });
+    expect(a.local.gameCommands("extra")).toHaveLength(4);
+    expect(a.local.gameCommands("kept")).toEqual(Array.from({ length: 90 }, (_, i) => `c${i}`));
+    expect(Object.keys(savesOf(a.local))).toEqual(Object.keys(before));
+    expect(a.staging.value).toBeNull();
+  });
+
+  test("refused when nothing can tell whether another page is open", async () => {
+    const { a } = await twoDevices();
+    const found = await replaceSaveData(await theFile(), undefined, deps(a, { otherPagesOpen: async () => null }));
+    expect(found).toEqual({ ok: false, reason: "unknown-pages" });
+  });
+
+  test("a game opened while the replace was syncing refuses it", async () => {
+    const { a } = await twoDevices();
+    let asked = 0;
+    const found = await replaceSaveData(
+      await theFile(),
+      undefined,
+      deps(a, { otherPagesOpen: async () => asked++ > 0 }),
+    );
+    expect(found).toEqual({ ok: false, reason: "game-open" });
+    expect(a.local.values.has("game:extra:meta")).toBe(true);
+  });
+
+  test("an account with a record this version cannot read refuses it", async () => {
+    const { a, b, server } = await twoDevices();
+    b.local.setDeck("late", "Saved on B", 8000);
+    await sync(b);
+    server.records.set("damaged", { version: ++server.cursor, deleted: false, data: "AAAA" });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason: "failed" });
+    // What the sync brought stays; nothing was replaced.
+    expect(a.local.values.has("game:extra:meta")).toBe(true);
+    expect(a.local.values.has("db:mc-decks:decks:fd")).toBe(false);
+  });
+});
+
+describe("an account a sync cannot take in whole", () => {
+  /** Puts a record in the account that only the server has, as another device's upload would. */
+  const upload = async (server: FakeServer, key: string, value: unknown, db?: number) => {
+    const creds = await accountCredentials(SESSION);
+    const writer = { app: "999.0.0", content: "pool-999.0.0" };
+    const sealed = await sealRecord(creds, key, value, 90, db === undefined ? {} : { writer, db });
+    server.records.set(sealed.recordKey, { version: ++server.cursor, deleted: false, data: sealed.data });
+  };
+  const refusedUntouched = async (a: ReturnType<typeof device>, reason: string) => {
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({ ok: false, reason });
+    expect(a.local.values.has("game:extra:meta")).toBe(true);
+    expect(a.local.values.has("db:mc-decks:decks:fd")).toBe(false);
+  };
+
+  test("a game still uploading from elsewhere refuses it", async () => {
+    const { a, server } = await twoDevices();
+    const logHash = await hashValue([["game:half:log:0", await hashValue({ commands: ["h0"] })]]);
+    await upload(server, "game:half:meta", { id: "half", updatedAt: 70, commandCount: 1, status: "active", logHash });
+    await refusedUntouched(a, "busy");
+  });
+
+  test("a save only a newer build can read refuses it", async () => {
+    const { a, server } = await twoDevices();
+    await upload(server, "db:mc-decks:decks:newer", { id: "newer", name: "Newer" }, 999);
+    await refusedUntouched(a, "failed");
+  });
+
+  test("signing out while it syncs refuses it", async () => {
+    const { a, server } = await twoDevices();
+    const api = server.api as { changes: typeof server.api.changes };
+    const changes = api.changes;
+    api.changes = async (creds, since) => {
+      const found = await changes(creds, since);
+      a.storage.removeItem("mcsync.account");
+      return found;
+    };
+    await refusedUntouched(a, "failed");
+  });
+});
+
+describe("page counting", () => {
+  const locks = (held: number) =>
+    ({ query: async () => ({ held: Array.from({ length: held }, () => ({ name: SESSION_LOCK })) }) }) as never;
+
+  test("is unknown without locks or without a count of pages, and never guessed as one", async () => {
+    expect(await otherPagesOpen({ native: false, locks: undefined, pages: async () => 1 })).toBeNull();
+    expect(await otherPagesOpen({ native: false, locks: locks(1), pages: async () => null })).toBeNull();
+    expect(await otherPagesOpen({ native: false, locks: locks(1), pages: async () => 1 })).toBe(false);
+    expect(await otherPagesOpen({ native: false, locks: locks(2), pages: async () => null })).toBe(true);
+    expect(await otherPagesOpen({ native: true, locks: undefined, pages: async () => null })).toBe(false);
+  });
+});
+
+describe("replacing an account near its space cap", () => {
+  const newDeck = (i: number) => `new${String(i).padStart(3, "0")}`;
+  /** An account most of the way to its cap: the new saves fit only once the old are gone. */
+  async function nearlyFull() {
+    const two = await twoDevices();
+    for (let i = 0; i < 6; i++) two.a.local.setDeck(`old${i}`, noise(i), 8000 + i);
+    await sync(two.a);
+    await sync(two.b);
+    two.server.maxBytes = Math.round(two.server.bytes() * 1.4);
+    const file = await fileOf({
+      // More than one batch of them: in the ordinary order the first would fill the space before the old ones go.
+      decks: Array.from({ length: 110 }, (_, i) => ({ id: newDeck(i), name: noise(100 + i, 800) })),
+    });
+    return { ...two, file };
+  }
+  const deckIds = (local: FakeLocal) => [...local.values.keys()].filter((key) => key.startsWith("db:mc-decks")).sort();
+  const NEW = Array.from({ length: 110 }, (_, i) => `db:mc-decks:decks:${newDeck(i)}`);
+
+  test("deletions go first, so it is taken", async () => {
+    const { a, b, file } = await nearlyFull();
+    expect(await replaceSaveData(file, undefined, deps(a))).toMatchObject({ ok: true, uploaded: true });
+    await sync(b);
+    expect(deckIds(b.local)).toEqual(NEW);
+  });
+
+  test("a run stopped after the deletions is finished by a later one", async () => {
+    const { a, b, server, file } = await nearlyFull();
+    // Refused, then the deletions, then the write that never arrives.
+    server.failBatchNumber = server.calls.batch + 3;
+    expect(await replaceSaveData(file, undefined, deps(a))).toMatchObject({ ok: true, uploaded: false });
+    await sync(a);
+    await sync(b);
+    expect(deckIds(b.local)).toEqual(NEW);
+  });
+
+  test("a file too big for the space even alone is refused before anything changes", async () => {
+    const { a, server, file } = await nearlyFull();
+    server.maxBytes = 50_000;
+    const before = new Map(a.local.values);
+    expect(await replaceSaveData(file, undefined, deps(a))).toEqual({ ok: false, reason: "too-large" });
+    expect(a.local.values).toEqual(before);
+    expect(await replaceWouldDelete(file, deps(a))).toEqual({ ok: false, reason: "too-large" });
+  });
+});
+
+/** The ids of the games a recovery brought back beside one played since. */
+const keptCopies = (local: FakeLocal) =>
+  [...local.values.keys()].flatMap((key) => /^game:(kept-.+):meta$/.exec(key)?.[1] ?? []);
+
+describe("a recovery that runs again", () => {
+  /** The write fails and so does the undo, then the player plays on. */
+  async function failedThenPlayed() {
+    const two = await twoDevices();
+    const { a } = two;
+    const apply = a.local.apply;
+    a.local.apply = async (write, deleted) => {
+      if (write.length === 0) return apply.call(a.local, write, deleted);
+      await apply.call(a.local, write, []);
+      a.local.apply = async () => {
+        throw new Error("broken");
+      };
+      throw new Error("broken");
+    };
+    await replaceSaveData(await theFile(), undefined, deps(a));
+    a.local.apply = apply;
+    await a.local.setGame("kept", 3, { tag: "file", updatedAt: 9000 });
+    return two;
+  }
+  const start = async (a: ReturnType<typeof device>) => {
+    const next = device(a.server, { local: a.local, state: a.state, storage: a.storage, staging: a.staging });
+    await next.service.start();
+    await settleRuns();
+    return next;
+  };
+
+  test("three failed starts leave one copy, and what was played on it stays", async () => {
+    const { a } = await failedThenPlayed();
+    const setMeta = a.state.setMeta.bind(a.state);
+    a.state.setMeta = async () => {
+      throw new Error("broken");
+    };
+    await start(a);
+    const [copy] = keptCopies(a.local);
+    await a.local.setGame(copy!, 91, { updatedAt: 9500 });
+    await start(a);
+    await start(a);
+    expect(a.staging.value).not.toBeNull();
+    a.state.setMeta = setMeta;
+    await start(a);
+    expect(a.staging.value).toBeNull();
+    expect(keptCopies(a.local)).toEqual([copy]);
+    expect(a.local.gameCommands(copy!)).toHaveLength(91);
+  });
+
+  test("a game open and still as it was gets no copy", async () => {
+    const { a } = await twoDevices();
+    const before = new Map(a.local.values);
+    const apply = a.local.apply;
+    a.local.apply = async () => new Promise<never>(() => {});
+    void replaceSaveData(await theFile(), undefined, deps(a));
+    await settleRuns();
+    a.local.apply = apply;
+    a.local.open = "extra";
+    await start(a);
+    expect(a.local.values).toEqual(before);
+  });
+});
+
+describe("a removed game and what it earned", () => {
+  const KEPT = "ls:mc-retained-progress:extra";
+  const noisyDecks = (local: FakeLocal, count: number) => {
+    for (let i = 0; i < count; i++) local.setDeck(`big${i}`, noise(200 + i), 9000 + i);
+  };
+  const remove = (local: FakeLocal, row = '{"id":"extra"}') => {
+    for (const key of [...local.values.keys()]) if (key.startsWith("game:extra:")) local.values.delete(key);
+    local.values.set(KEPT, row);
+  };
+
+  /** Cuts the connection at A's first batch, then its second, and so on, until a sync gets through. */
+  async function dropAfterEachBatch(change: (a: ReturnType<typeof device>) => void) {
+    for (let nth = 1; ; nth++) {
+      const { a, b, server } = await twoDevices();
+      change(a);
+      server.failBatchNumber = server.calls.batch + nth;
+      const run = await sync(a);
+      server.failBatchNumber = null;
+      await sync(b);
+      const gone = !b.local.values.has("game:extra:meta");
+      expect({ nth, lost: gone && !b.local.values.has(KEPT) }).toEqual({ nth, lost: false });
+      if (run?.ok || (run && run.failure.kind !== "unavailable")) return { a, b, server, batches: nth - 1 };
+    }
+  }
+
+  test("an ordinary push sends the progress no later than the deletion", async () => {
+    const { b, batches } = await dropAfterEachBatch((a) => {
+      remove(a.local);
+      for (let i = 0; i < 120; i++) a.local.setDeck(`d${i}`, "d", 9000 + i);
+    });
+    expect(batches).toBeGreaterThan(1);
+    expect(b.local.values.has("game:extra:meta")).toBe(false);
+    expect(b.local.values.has(KEPT)).toBe(true);
+  });
+
+  test("so does a push into a full space, deletions first", async () => {
+    const { b, batches } = await dropAfterEachBatch((a) => {
+      a.server.maxBytes = a.server.bytes() + 200;
+      remove(a.local);
+      noisyDecks(a.local, 6);
+    });
+    expect(batches).toBeGreaterThan(1);
+    expect(b.local.values.has("game:extra:meta")).toBe(false);
+    expect(b.local.values.has(KEPT)).toBe(true);
+  });
+
+  test("where the progress does not fit, the game is not removed without it", async () => {
+    const { a, b, server } = await twoDevices();
+    server.maxBytes = server.bytes() + 200;
+    remove(a.local, noise(7));
+    expect(await sync(a)).toMatchObject({ ok: false, failure: { kind: "space-full" } });
+    await sync(b);
+    expect(b.local.values.has("game:extra:meta")).toBe(true);
+  });
+
+  test("what is left of a half-removed game still goes first", async () => {
+    const { a, server } = await twoDevices();
+    remove(a.local);
+    const meta = a.state.map.get("game:extra:meta")!;
+    a.state.map.set("game:extra:meta", { ...meta, deleted: true, hash: "", stamp: 0 });
+    server.records.set(meta.recordKey, { version: meta.version, deleted: true });
+    server.maxBytes = server.bytes() + 200;
+    noisyDecks(a.local, 6);
+    await sync(a);
+    const log = a.state.map.get("game:extra:log:0")!;
+    expect(server.records.get(log.recordKey)?.deleted).toBe(true);
+  });
+});
+
+describe("a full account with a change unsent", () => {
+  test("can still be replaced", async () => {
+    const { a, b, server } = await twoDevices();
+    server.maxBytes = server.bytes() + 2000;
+    a.local.setDeck("unsent", noise(3), 9000);
+    expect(await sync(a)).toMatchObject({ ok: false, failure: { kind: "space-full" } });
+    expect(await replaceWouldDelete(await theFile(), deps(a))).toMatchObject({ ok: true, decks: 2 });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toMatchObject({ ok: true, uploaded: true });
+    await sync(b);
+    expectFileSaves(b.local);
+  });
+});
+
+describe("a failed replace, then more play", () => {
+  /** Write fails part way and so does the undo; the player plays on; the app starts again. */
+  test("leaves a game played since whole and brings the replaced one back beside it", async () => {
+    const { a } = await twoDevices();
+    const apply = a.local.apply;
+    a.local.apply = async (write, deleted) => {
+      // The deletions go through as they are; the writing of the new records fails.
+      if (write.length === 0) return apply.call(a.local, write, deleted);
+      await apply.call(a.local, write, []);
+      a.local.apply = async () => {
+        throw new Error("broken");
+      };
+      throw new Error("broken");
+    };
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toEqual({
+      ok: false,
+      reason: "recovery-pending",
+    });
+    a.local.apply = apply;
+    await a.local.setGame("kept", 3, { tag: "file", updatedAt: 9000 });
+    const played = a.local.gameCommands("kept");
+    const next = device(a.server, { local: a.local, state: a.state, storage: a.storage, staging: a.staging });
+    await next.service.start();
+    await settleRuns();
+    expect(next.local.gameCommands("kept")).toEqual(played);
+    expect(next.local.gameCommands(keptCopies(next.local)[0]!)).toEqual(Array.from({ length: 90 }, (_, i) => `c${i}`));
+    expect(next.local.values.has("db:mc-decks:decks:fd")).toBe(false);
+    expect(a.staging.value).toBeNull();
+  });
+});
+
+describe("a replace cut short, its recovery", () => {
+  test("a recovery that cannot write keeps the journal and stops sync until it can", async () => {
+    const { a, server } = await twoDevices();
+    const before = new Map(a.local.values);
+    const cursor = server.cursor;
+    const apply = a.local.apply;
+    a.local.apply = async (write, deleted) => {
+      await apply.call(a.local, write, deleted);
+      return new Promise<never>(() => {});
+    };
+    void replaceSaveData(await theFile(), undefined, deps(a));
+    await settleRuns();
+    a.local.apply = async () => {
+      throw new Error("broken");
+    };
+    const stuck = device(server, { local: a.local, state: a.state, storage: a.storage, staging: a.staging });
+    await stuck.service.start();
+    await sync(stuck);
+    expect(a.staging.value).not.toBeNull();
+    expect(server.cursor).toBe(cursor);
+    a.local.apply = apply;
+    const next = device(server, { local: a.local, state: a.state, storage: a.storage, staging: a.staging });
+    await next.service.start();
+    await settleRuns();
+    expect(next.local.values).toEqual(before);
+    expect(a.staging.value).toBeNull();
+  });
+
+  test("another tab changing the link holds the replace off", async () => {
+    const { a } = await twoDevices();
+    const busy: LinkLocks = { request: async () => Promise.reject(new Error("held")) };
+    const other = device(a.server, {
+      local: a.local,
+      state: a.state,
+      storage: a.storage,
+      staging: a.staging,
+      locks: busy,
+    });
+    const before = new Map(a.local.values);
+    expect(await replaceSaveData(await theFile(), undefined, deps(other))).toEqual({ ok: false, reason: "busy" });
+    expect(a.local.values).toEqual(before);
+  });
+});
+
 describe("replaceSaveData and campaign runs sync holds apart", () => {
   test("a run kept in the account behind this device's online copy is deleted there too", async () => {
     const { a, b } = await twoDevices();
@@ -495,7 +926,7 @@ describe("replaceSaveData and campaign runs sync holds apart", () => {
     const entry = a.state.map.get(key)!;
     a.local.values.delete(key);
     a.state.map.set(key, { ...entry, hash: "", stamp: 0, deleted: true, kept: true });
-    expect((await replaceSaveData(await theFile(), deps(a))).ok).toBe(true);
+    expect((await replaceSaveData(await theFile(), undefined, deps(a))).ok).toBe(true);
     await sync(b);
     expect(b.local.values.has(key)).toBe(false);
     expect(a.state.map.get(key)?.kept).toBeUndefined();
@@ -542,17 +973,60 @@ describe("replaceSaveData over the real stores", () => {
     await settleRuns();
     const theirs = Array.from({ length: MAX_ONLINE_COPIES + 1 }, (_, i) => copy(`theirs${i}`, 1));
     const file = await fileOf({ campaigns: [{ id: "run", campaignId: "trors" }, ...theirs] });
-    const result = await replaceSaveData(file, deps(d as never, { indexedDB: d.factory }));
-    expect(result).toEqual({ ok: true, games: 0, campaigns: 1 + MAX_ONLINE_COPIES, decks: 0, copiesSkipped: 1 });
+    const result = await replaceSaveData(file, undefined, deps(d as never, { indexedDB: d.factory }));
+    expect(result).toEqual({
+      ok: true,
+      games: 0,
+      campaigns: 1 + MAX_ONLINE_COPIES,
+      decks: 0,
+      copiesSkipped: 1,
+      uploaded: true,
+    });
     const runs = (await all(d.factory, "mc-campaigns", "campaigns")) as { id: string; online?: object }[];
     expect(runs.find((row) => row.id === "run")?.online).toBeUndefined();
     expect(runs.filter((row) => row.online)).toHaveLength(MAX_ONLINE_COPIES);
     expect(d.server.liveCount()).toBe(1);
   });
 
-  test("the confirm counts this device's saves but the online copies it keeps", async () => {
-    const factory = await idb({ ...game("g", 1), decks: [{ id: "d" }], campaigns: [{ id: "c" }, copy("held", 1)] });
-    expect(await replaceWouldDelete(factory)).toEqual({ games: 1, campaigns: 1, decks: 1 });
+  const linked = async (rows: Rows) => {
+    const d = await real(rows);
+    saveAccountSession(d.storage as MapStorage, SESSION);
+    expect(await d.service.linkAccount(await accountCredentials(SESSION))).toBe("linked");
+    await settleRuns();
+    return d;
+  };
+  const onlineMark = async (factory: IDBFactory) =>
+    ((await all(factory, "mc-campaigns", "campaigns")) as { id: string; online?: object }[]).find(
+      (row) => row.id === "run",
+    )?.online;
+
+  test("the file's own run over an online copy does not depend on the copies being stored after", async () => {
+    const d = await linked({ campaigns: [copy("run", 1)] });
+    const file = await fileOf({ campaigns: [{ id: "run", campaignId: "trors" }, copy("theirs", 1)] });
+    const closed = { open: () => new Proxy({}, { set: () => true }) } as unknown as IDBFactory;
+    void replaceSaveData(file, undefined, deps(d as never, { indexedDB: closed }));
+    await settleRuns();
+    expect(await onlineMark(d.factory)).toBeUndefined();
+  });
+
+  test("a replace undone puts the online copy its own run went over back", async () => {
+    const d = await linked({ campaigns: [copy("run", 1)] });
+    const before = await all(d.factory, "mc-campaigns", "campaigns");
+    const apply = d.local.apply.bind(d.local);
+    d.local.apply = async () => {
+      d.local.apply = apply;
+      throw new Error("broken");
+    };
+    const file = await fileOf({ campaigns: [{ id: "run", campaignId: "trors" }] });
+    const result = await replaceSaveData(file, undefined, deps(d as never, { indexedDB: d.factory }));
+    expect(result).toEqual({ ok: false, reason: "failed" });
+    expect(await all(d.factory, "mc-campaigns", "campaigns")).toEqual(before);
+  });
+
+  test("the question counts what the account holds, online copies aside", async () => {
+    const d = await linked({ ...game("g", 1), decks: [{ id: "d" }], campaigns: [{ id: "c" }, copy("held", 1)] });
+    const found = await replaceWouldDelete(await theFile(), deps(d as never, { indexedDB: d.factory }));
+    expect(found).toMatchObject({ ok: true, games: 1, campaigns: 1, decks: 1 });
   });
 
   test("games, rows and copies are written as sync reads them back", async () => {
@@ -568,8 +1042,8 @@ describe("replaceSaveData over the real stores", () => {
       { ...game("kept", 2), ...{ decks: [{ id: "a/#b" }] }, campaigns: [{ id: "c", campaignId: "trors" }] },
       { "mc-deck-feats": '{"feat":true}' },
     );
-    const result = await replaceSaveData(file, deps(d as never, { indexedDB: d.factory }));
-    expect(result).toEqual({ ok: true, games: 1, campaigns: 1, decks: 1, copiesSkipped: 0 });
+    const result = await replaceSaveData(file, undefined, deps(d as never, { indexedDB: d.factory }));
+    expect(result).toEqual({ ok: true, games: 1, campaigns: 1, decks: 1, copiesSkipped: 0, uploaded: true });
     expect(await all(d.factory, "mc-saves", "commands")).toHaveLength(2);
     expect(await all(d.factory, "mc-decks", "decks")).toEqual([{ id: "a/#b" }]);
     const runs = (await all(d.factory, "mc-campaigns", "campaigns")) as { id: string }[];

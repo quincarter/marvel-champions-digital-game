@@ -8,6 +8,7 @@ import type { DataColumn, DataRow } from "@mc/ui/panel";
 import type {
   AdminAddressResult,
   AdminChatLineRef,
+  AdminModRule,
   AdminRoomChange,
   AdminRole,
   AdminRoomLimit,
@@ -74,6 +75,12 @@ export type AdminCommand =
   | { readonly type: "save-settings"; readonly change: AdminSettingsChange }
   /** The rules for new rooms (#1454): the switch, and the text of each number that was edited. */
   | { readonly type: "save-room-rules"; readonly rules: RoomRulesSave }
+  /** The welcome message as typed; "" takes it away. */
+  | { readonly type: "save-welcome"; readonly text: string }
+  /** What an owner looks for among the mods they could add. */
+  | { readonly type: "find-mods"; readonly query: string }
+  /** Adds a mod to the ones rooms may use, or takes it out. */
+  | { readonly type: "choose-mod"; readonly id: string; readonly on: boolean }
   /** On the network page: tries the saved address from the server. Does nothing while a test runs. */
   | { readonly type: "test-address" }
   /** The logo or the background, as picked: the worker checks it, shrinks it and sends it. */
@@ -130,7 +137,12 @@ export interface FormState {
     | "join"
     | "liveList"
     | "proxy"
+    | "findable"
+    | "checkUpdates"
     | "roomRules"
+    | "welcome"
+    | "modRule"
+    | "chosenMods"
     | AdminRoomLimit
     | null;
   readonly error: string;
@@ -159,8 +171,21 @@ interface PageHead {
   readonly subtitle: string;
 }
 
+/** A newer release than the server runs, and how to get it. */
+export interface UpdateView {
+  readonly heading: string;
+  readonly detail: string;
+  /** To copy and run on the server's machine; "" where the server can't tell how it was started. */
+  readonly command: string;
+  readonly commandLabel: string;
+  readonly help: string;
+  readonly notes: { readonly label: string; readonly url: string };
+}
+
 export interface OverviewView extends PageHead {
   readonly page: "overview";
+  /** Owners only, while a newer release is out. */
+  readonly update: UpdateView | null;
   readonly tiles: readonly TileView[];
   readonly rooms: TableView;
   /** Owners only. */
@@ -267,6 +292,13 @@ export interface RoomView extends PageHead {
 export interface SettingsView extends PageHead {
   readonly page: "settings";
   readonly settings: AdminSettings;
+  readonly updates: {
+    readonly heading: string;
+    readonly facts: readonly { readonly label: string; readonly value: string }[];
+    /** Null for a server that isn't a release, which never looks: `note` says so. */
+    readonly check: SwitchView | null;
+    readonly note: string;
+  };
   readonly invitation: InvitationView;
 }
 
@@ -322,13 +354,13 @@ export interface OutsideWayView {
 
 /** A setting that is on or off. */
 export interface SwitchView {
-  readonly key: "liveList" | "proxy";
+  readonly key: "liveList" | "proxy" | "findable" | "checkUpdates";
   readonly label: string;
   readonly on: boolean;
   readonly detail: string;
   /** A line that is true in either state, under the detail; "" for none. */
   readonly note: string;
-  /** Set where the server is started: what says so, or "" when it can be changed here. */
+  /** Why it can't be changed here (what it needs, or the variable that sets it), or "" when it can. */
   readonly locked: string;
 }
 
@@ -341,9 +373,39 @@ export interface NetworkView extends PageHead {
   readonly firstWay: OutsideWay;
   readonly ways: readonly OutsideWayView[];
   readonly liveList: SwitchView;
+  readonly findable: SwitchView;
   readonly proxy: SwitchView;
   /** What can't be changed here. */
   readonly facts: readonly { readonly label: string; readonly value: string }[];
+}
+
+/** A mod in one of the lists on the Content page. */
+export interface ModRowView {
+  readonly id: string;
+  readonly name: string;
+  readonly detail: string;
+}
+
+/** Adding to the mods an owner chose. */
+export interface ModSearchView {
+  readonly query: string;
+  readonly found: readonly ModRowView[];
+  /** What the list leaves out, or why there is none. */
+  readonly note: string;
+}
+
+/** What players see when they join, and which mods they may bring: the Content page's second column. */
+export interface ContentPlayersView {
+  readonly welcome: string;
+  readonly rule: AdminModRule;
+  /** Only while rooms may use just the mods an owner chose. */
+  readonly mods: { readonly chosen: readonly ModRowView[]; readonly search: ModSearchView } | null;
+}
+
+/** Owners only. */
+export interface ContentView extends PageHead {
+  readonly page: "content";
+  readonly players: ContentPlayersView;
 }
 
 /** What each role can do, as a small table that keeps its columns on any screen. */
@@ -369,7 +431,15 @@ export interface AdminsView extends PageHead {
   readonly log: { readonly heading: string; readonly note: string; readonly table: TableView } | null;
 }
 
-export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView | AdminsView;
+export type PageView =
+  | OverviewView
+  | PeopleView
+  | RoomsView
+  | RoomView
+  | SettingsView
+  | NetworkView
+  | ContentView
+  | AdminsView;
 
 /** The picture being prepared, sent or taken off. */
 export interface PictureWork {
