@@ -14,6 +14,7 @@ import {
   LAN_PROBE,
   parseHomeServerAnnouncement,
   parseLanAnnouncement,
+  type HomeServerAnnouncement,
   type LanAnnouncement,
 } from "@mc/sync-worker/lan-protocol";
 import { ROOM_PROTOCOL_VERSION, type LiveRoomEntry } from "@mc/sync-worker/room-protocol";
@@ -34,6 +35,8 @@ export interface LanRoom extends LiveRoomEntry {
 export interface HomeServer {
   readonly name: string;
   readonly url: string;
+  /** Every address it has here, `url` among them. */
+  readonly urls: readonly string[];
 }
 
 interface LanAnswer {
@@ -116,15 +119,23 @@ interface FoundGames extends Found {
 
 interface FoundHome extends Found {
   url: string;
+  urls: readonly string[];
   name: string;
+}
+
+interface Heard<Said> {
+  readonly urls: string[];
+  readonly said: Said;
+  /** What the answer from each of `urls` said. */
+  readonly from: Map<string, Said>;
 }
 
 /** One address per server: this computer's own server answers on `127.0.0.1` too, which is no use in a link. */
 function serversIn<Said extends LanAnnouncement>(
   answers: readonly LanAnswer[],
   parse: (text: string) => Said | null,
-): Map<string, { readonly urls: string[]; readonly said: Said }> {
-  const servers = new Map<string, { readonly urls: string[]; readonly said: Said }>();
+): Map<string, Heard<Said>> {
+  const servers = new Map<string, Heard<Said>>();
   for (const { address, text } of answers) {
     const said = parse(text);
     if (!said || said.protocol !== ROOM_PROTOCOL_VERSION) continue;
@@ -134,7 +145,8 @@ function serversIn<Said extends LanAnnouncement>(
     // As an address is saved: without port 80, which goes without saying.
     const url = new URL(at).origin;
     const known = servers.get(said.id);
-    if (!known) servers.set(said.id, { urls: [url], said });
+    known?.from.set(url, said);
+    if (!known) servers.set(said.id, { urls: [url], said, from: new Map([[url, said]]) });
     else if (known.urls[0]!.startsWith("http://127.")) known.urls.unshift(url);
     else known.urls.push(url);
   }
@@ -206,19 +218,22 @@ export function watchLanRooms(
   };
   const hearHomes = (answers: readonly LanAnswer[]): void => {
     const servers = serversIn(answers, parseHomeServerAnnouncement);
-    // The address is kept, and goes into links: one the others at home can use comes first.
+    // The address is kept, and goes into links: one the others at home can use comes first, and takes over from one they
+    // can't (a virtual machine's). Each answer speaks only for where it came from, so a machine that repeats a server's
+    // id can't move the row off the server's own address.
     let changed = false;
-    for (const [id, { urls, said }] of servers) {
-      const own = (url: string): boolean => said.addresses.includes(new URL(url).hostname);
+    for (const [id, { urls, from }] of servers) {
+      const own = (url: string): boolean => from.get(url)?.addresses.includes(new URL(url).hostname) ?? false;
       urls.sort((a, b) => Number(own(b)) - Number(own(a)));
       const home = homes.get(id);
-      // Only off this computer's own address: another machine that answers in its name must not take the row over.
-      if (!home?.url.startsWith("http://127.") || !own(urls[0]!)) continue;
+      if (!home || !from.has(home.url) || own(home.url) || !own(urls[0]!)) continue;
       home.url = urls[0]!;
       changed = true;
     }
-    const added = (id: string, url: string, { name }: { readonly name: string }): void => {
-      homes.set(id, { url, name, misses: 0 });
+    const added = (id: string, url: string, { name, addresses, port }: HomeServerAnnouncement): void => {
+      const announced = addresses.map((address) => `http://${address}:${port}`).filter(onOwnNetwork);
+      const urls = [...new Set([...servers.get(id)!.urls, ...announced.map((at) => new URL(at).origin)])];
+      homes.set(id, { url, urls, name, misses: 0 });
       changed = true;
     };
     if (follow(homes, servers, added, (id) => void homes.delete(id))) changed = true;
@@ -229,7 +244,11 @@ export function watchLanRooms(
       changed = true;
     }
     if (changed)
-      onHomes([...homes.values()].map(({ name, url }) => ({ name, url })).sort((a, b) => a.name.localeCompare(b.name)));
+      onHomes(
+        [...homes.values()]
+          .map(({ name, url, urls }) => ({ name, url, urls }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
   };
   const ask = async (): Promise<void> => {
     timer = null;

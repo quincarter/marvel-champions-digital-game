@@ -71,7 +71,11 @@ function setup() {
   return {
     sources,
     seen,
-    homes,
+    /** Without `urls`, which has a test of its own. */
+    get homes() {
+      return homes.map((servers) => servers.map(({ name, url }) => ({ name, url })));
+    },
+    urls: () => homes.at(-1)!.map(({ urls }) => urls),
     watch,
     probe,
     settle,
@@ -141,6 +145,11 @@ describe("watchLanRooms", () => {
     await lan.settle();
     await lan.round(...["127.0.0.1", "172.28.80.1", "192.168.1.6"].map((address) => ({ address, text })));
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
+    expect([...lan.urls()[0]!].sort()).toEqual([
+      "http://127.0.0.1:8787",
+      "http://172.28.80.1:8787",
+      "http://192.168.1.6:8787",
+    ]);
   });
 
   it("changes to that address when it answers only later, and passes over one that is no URL", async () => {
@@ -153,9 +162,9 @@ describe("watchLanRooms", () => {
     });
     const lan = setup();
     await lan.settle();
-    await lan.round({ address: "fe80:0:0:0:1:2:3:4%wlan0", text }, { address: "127.0.0.1", text });
-    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://127.0.0.1:8787" }]);
-    await lan.round({ address: "127.0.0.1", text }, { address: "192.168.1.6", text });
+    await lan.round({ address: "fe80:0:0:0:1:2:3:4%wlan0", text }, { address: "172.28.80.1", text });
+    expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://172.28.80.1:8787" }]);
+    await lan.round({ address: "172.28.80.1", text }, { address: "192.168.1.6", text });
     expect(lan.homes.at(-1)).toEqual([{ name: "Basement", url: "http://192.168.1.6:8787" }]);
     const other = { address: "192.168.1.66", text: text.replace("192.168.1.6", "192.168.1.66") };
     await lan.round(other, { address: "192.168.1.6", text });

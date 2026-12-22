@@ -1,5 +1,5 @@
 import { networkInterfaces } from "node:os";
-import { expect, test, type APIResponse, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { startLanServer, type LanServer } from "../../room-server/src/lan-server.js";
 import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import { trackPageErrors, waitFor, waitForText } from "./helpers.js";
@@ -109,16 +109,15 @@ const homeAddress = (): string | undefined =>
 async function browserPage(browser: Browser, baseURL: string, allowed: boolean): Promise<Page> {
   const page = await player(browser, baseURL, "Ava");
   const context = page.context();
+  // Six at a time, as a browser asks one site: hundreds at once, and Windows refuses connections to every spec's server.
+  const lanes: Promise<unknown>[] = Array.from({ length: 6 }, () => Promise.resolve());
+  let next = 0;
   await context.route(`${SITE}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
-    // With the whole suite asking at once, Windows refuses some of a page's many connections: ask again.
-    const get = (tries: number): Promise<APIResponse> =>
-      context.request.get(`${baseURL}${pathname}${search}`).catch(async (error: unknown) => {
-        if (tries === 0 || !String(error).includes("ECONNREFUSED")) throw error;
-        await new Promise((done) => setTimeout(done, 200));
-        return get(tries - 1);
-      });
-    await route.fulfill({ response: await get(10) });
+    const lane = next++ % lanes.length;
+    const answer = lanes[lane]!.then(() => context.request.get(`${baseURL}${pathname}${search}`));
+    lanes[lane] = answer.catch(() => undefined);
+    await route.fulfill({ response: await answer });
   });
   const cdp = await browser.newBrowserCDPSession();
   const { targetInfo } = await (await context.newCDPSession(page)).send("Target.getTargetInfo");

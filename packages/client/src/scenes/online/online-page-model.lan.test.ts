@@ -66,8 +66,13 @@ describe("buildOnlineModel LAN", () => {
 
   it("lists the self-hosted servers on the network after the rooms, but not the one in use", () => {
     const homeServers = [
-      { name: "attic", url: "http://192.168.1.7:8787" },
-      { name: "Basement", url: "http://192.168.1.6:8787" },
+      { name: "attic", url: "http://192.168.1.7:8787", urls: ["http://192.168.1.7:8787"] },
+      {
+        name: "Basement",
+        url: "http://192.168.1.9:8787",
+        // In use at its other address.
+        urls: ["http://192.168.1.9:8787", "http://192.168.1.6:8787"],
+      },
     ];
     world.server = "http://192.168.1.6:8787";
     const m = buildOnlineModel(input({ lan: [room()], homeServers, busy: "join" }));

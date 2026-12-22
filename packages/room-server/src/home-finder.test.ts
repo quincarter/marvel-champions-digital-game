@@ -60,6 +60,20 @@ describe("Find on home network", () => {
     expect(await ask(port)).toBeNull();
   });
 
+  it("goes on without an answer when the system won't name its addresses", async () => {
+    let refused = true;
+    const { made } = finder({
+      addresses: () => {
+        if (refused) throw new Error("uv_interface_addresses");
+        return [];
+      },
+    });
+    await made.set(true);
+    expect(await ask(made.port!)).toBeNull();
+    refused = false;
+    expect(await ask(made.port!)).not.toBeNull();
+  });
+
   it("ends as it was last told, however quickly that changes", async () => {
     const { made } = finder();
     await Promise.all([made.set(true), made.set(false), made.set(true)]);

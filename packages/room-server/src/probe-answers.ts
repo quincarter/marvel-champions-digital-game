@@ -14,7 +14,11 @@ export function answerProbes(announcement: () => string, port: number, host: str
     });
     socket.on("message", (message, from) => {
       if (message.toString("utf8") !== LAN_PROBE || hostReach(from.address) === "anywhere") return;
-      socket.send(announcement(), from.port, from.address, () => undefined);
+      try {
+        socket.send(announcement(), from.port, from.address, () => undefined);
+      } catch {
+        // A question must not end the server: a locked-down system can refuse to name its addresses.
+      }
     });
     socket.bind(port, host, () => {
       socket.removeAllListeners("error");

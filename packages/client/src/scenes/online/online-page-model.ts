@@ -338,8 +338,8 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   );
   // Everything public was hidden by the player: say so, and offer to show it.
   const allHidden = rows.length === 0 && !input.locked && !filters.showHidden && hiddenCount > 0 && narrowedOut === 0;
-  // The server in use already has its rooms in Live now.
-  const homeServers = (input.homeServers ?? []).filter(({ url }) => url !== roomServerSetting());
+  // The server in use already has its rooms in Live now. One saved by a host name can't be told from its addresses.
+  const homeServers = (input.homeServers ?? []).filter(({ urls }) => !urls.includes(roomServerSetting()));
   // With nothing listed, Live now says it in its own place.
   const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;
   return {
