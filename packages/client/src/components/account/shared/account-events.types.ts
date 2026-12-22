@@ -49,6 +49,10 @@ export type AccountEventDetail =
   | { readonly type: "confirm"; readonly answer: "ok" | "cancel" }
   /** This device syncs by recovery code: use the account instead (`replace`), or keep the code. */
   | { readonly type: "recovery"; readonly replace: boolean }
+  /** The answer to "This device already has saves". */
+  | { readonly type: "existing-saves"; readonly choice: "replace" | "merge" | "cancel" }
+  /** "Save a backup file first" on that question. */
+  | { readonly type: "existing-backup" }
   /** A "Your profile" button: the Account page is the profile hub, and this opens the screen it names. */
   | { readonly type: "profile-link"; readonly target: AccountProfileTarget }
   /** "Show the code first": the recovery code appears in the notice before the player decides. */
