@@ -57,7 +57,8 @@ between machines or app versions can corrupt them.
   ([`device-keys.ts`](../../packages/client/src/save-data/device-keys.ts); every key's verdict is in
   [`stored-keys.test.ts`](../../packages/client/src/save-data/stored-keys.test.ts)). Settings sync one by one: what you
   prefer follows you, and what suits one device (sound, screen, controller, room server) stays on it
-  ([`synced-settings.ts`](../../packages/client/src/save-data/synced-settings.ts)). Installed packs are not synced: install them again
+  ([`synced-settings.ts`](../../packages/client/src/save-data/synced-settings.ts)). When devices that already synced get
+  this, the first one to sync sets each setting that they have set differently. Installed packs are not synced: install them again
   from the Mod Store.
 
 Without an export or sync, the only copy is the one on the device.

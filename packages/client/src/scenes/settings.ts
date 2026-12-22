@@ -406,11 +406,14 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
    * adjust), only once the player has read the warning and said yes (`cheatUnlockWarningOf`).
    */
   afterWarning(next: Settings, apply: (next: Settings) => void): void {
-    const warning = cheatUnlockWarningOf(appSession().settings, next);
+    const before = appSession().settings;
+    const warning = cheatUnlockWarningOf(before, next);
     if (!warning) return apply(next);
     askToConfirm(this, warning.title, warning.sentence, warning.confirmLabel, () => {
       if (this.#motion.leaving) return;
-      apply(next);
+      // Only what this press changes: sync may have changed other settings while the question was up.
+      const changed = Object.entries(next).filter(([field, value]) => before[field as keyof Settings] !== value);
+      apply({ ...appSession().settings, ...Object.fromEntries(changed) });
     });
   }
 

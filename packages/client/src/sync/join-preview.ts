@@ -110,8 +110,9 @@ const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "
 
 /**
  * The records a join's "replace" deletes from this device (issue #1159): every synced record except the player's
- * settings (the space's win where it has them, and the rest are no history to replace), the game open on it, and what that game's meta names: its campaign and each seat's saved deck (`SessionConfig.players[].deckId`), so
- * the game still finishes into its campaign and its seats keep their decks.
+ * settings (the space's win where it has them, and the rest are no history to replace), its list of
+ * installed mods, the game open on it, and what that game's meta names: its campaign and each seat's saved deck
+ * (`SessionConfig.players[].deckId`), so the game still finishes into its campaign and its seats keep their decks.
  *
  * `SaveMeta.campaignId` is the campaign box's id ("trors"), not the run's: a run is keyed by its own id
  * (`campaign-<time>-<rand>`) and carries the box id in its value (`CampaignRecord.campaignId`). The meta can't tell

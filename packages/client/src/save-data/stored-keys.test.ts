@@ -1,6 +1,7 @@
 /**
  * Everything the client stores has a verdict on whether it follows the player to their other devices (issue #1159). A
- * new `mc-*` entry or database fails here until it is listed, so nothing syncs, or stays behind, by accident.
+ * new `mc-*` entry or database named by a `*KEY*`, `*PREFIX*` or `*DB*` constant, or by a literal in the call that stores
+ * it, fails here until it is listed. Name a new one that way.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

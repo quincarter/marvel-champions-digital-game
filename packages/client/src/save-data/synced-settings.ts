@@ -4,16 +4,15 @@
  * Every field has a verdict in `SETTING_SYNC`, and a new one does not compile without its own: "synced" for what the
  * player prefers, "device" for what suits one screen, GPU, controller, pair of speakers or network.
  *
- * Sync carries each synced field as an entry of its own, `mc-setting:<field>` (its value as JSON), so two devices that
- * changed different settings keep both changes. The entries exist only in the storage `settingsAsEntries` wraps:
- * reading one reads the field in `mc-settings`, writing one writes it there. Only fields the player set have an entry,
- * so a fresh device never sends its defaults.
+ * Each synced field the player set also has an entry of its own, `mc-setting:<field>` (its value as JSON), which syncs as
+ * any `mc-*` entry does, so two devices that changed different settings keep both changes. `SettingsStore` writes both
+ * and, where they differ, goes by the entry: `mc-settings` stays whole for this device, its save file and older builds.
  *
- * A build from before this keeps the entries it receives as plain `localStorage` rows and leaves them alone. They are
- * taken into `mc-settings` when that device updates.
+ * The entries are real `localStorage` rows because older builds sync those too: one sharing this profile (a tab opened
+ * before the update, a downgraded app) would take an entry with no row for the player's delete, and drop the setting
+ * everywhere. No build deletes one on purpose; an entry that goes missing is written again from `mc-settings`.
  */
 import type { Settings } from "../settings.js";
-import type { KeyValueStorage } from "./save-data.js";
 
 export type SettingSync = "synced" | "device";
 
@@ -115,7 +114,6 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
 export const isSyncedSetting = (field: string): boolean =>
   Object.hasOwn(SETTING_SYNC, field) && SETTING_SYNC[field as keyof Settings] === "synced";
 
-const SETTINGS_KEY = "mc-settings";
 export const SETTING_ENTRY_PREFIX = "mc-setting:";
 
 /** The field an entry is for, or null for any other key. */
@@ -128,89 +126,33 @@ export function isDeviceSettingEntry(key: string): boolean {
   return field !== null && Object.hasOwn(SETTING_SYNC, field) && !isSyncedSetting(field);
 }
 
-type SettingsRecord = Record<string, unknown>;
+const SYNCED_FIELDS = Object.keys(SETTING_SYNC).filter(isSyncedSetting);
 
-function parseRecord(raw: string | null): SettingsRecord {
-  if (raw === null) return {};
-  try {
-    const value: unknown = JSON.parse(raw);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as SettingsRecord) : {};
-  } catch {
-    return {};
+type EntryStorage = Pick<Storage, "getItem" | "setItem">;
+
+/** `record` (what `mc-settings` holds) with the synced settings' own entries laid over it. A damaged entry is passed over. */
+export function withSettingEntries(
+  record: Readonly<Record<string, unknown>>,
+  storage: Pick<Storage, "getItem">,
+): Record<string, unknown> {
+  const out = { ...record };
+  for (const field of SYNCED_FIELDS) {
+    const raw = storage.getItem(SETTING_ENTRY_PREFIX + field);
+    if (raw === null) continue;
+    try {
+      out[field] = JSON.parse(raw);
+    } catch {
+      // What `mc-settings` says stands.
+    }
   }
+  return out;
 }
 
-/**
- * `storage` with each synced setting shown as an entry of its own. A setting this build doesn't know (a newer build
- * sent it) stays a plain row under its entry's name until an update knows it.
- */
-export function settingsAsEntries(storage: KeyValueStorage): KeyValueStorage {
-  const read = (): SettingsRecord => parseRecord(storage.getItem(SETTINGS_KEY));
-  const write = (record: SettingsRecord): void => storage.setItem(SETTINGS_KEY, JSON.stringify(record));
-  /** Rows an older build kept as they came: the cloud's values, so they stand over this device's. */
-  const adopt = (): void => {
-    const rows: string[] = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      const field = key === null ? null : fieldOf(key);
-      if (key !== null && field !== null && isSyncedSetting(field)) rows.push(key);
-    }
-    if (rows.length === 0) return;
-    const record = read();
-    for (const key of rows) {
-      try {
-        record[fieldOf(key)!] = JSON.parse(storage.getItem(key)!);
-      } catch {
-        // Damaged: dropped below, and this device's own value stands.
-      }
-    }
-    write(record);
-    for (const key of rows) storage.removeItem(key);
-  };
-  const keys = (): string[] => {
-    adopt();
-    const out: string[] = [];
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i);
-      if (key !== null) out.push(key);
-    }
-    for (const field of Object.keys(read())) if (isSyncedSetting(field)) out.push(SETTING_ENTRY_PREFIX + field);
-    return out;
-  };
-  const syncedField = (key: string): string | null => {
-    const field = fieldOf(key);
-    return field !== null && isSyncedSetting(field) ? field : null;
-  };
-  // Listed once per `length`: a caller reads it, then each key by index.
-  let listed: string[] = [];
-  return {
-    get length() {
-      listed = keys();
-      return listed.length;
-    },
-    key: (index) => listed[index] ?? null,
-    getItem(key) {
-      const field = syncedField(key);
-      if (field === null) return storage.getItem(key);
-      const record = read();
-      return Object.hasOwn(record, field) ? JSON.stringify(record[field]) : null;
-    },
-    setItem(key, value) {
-      const field = syncedField(key);
-      if (field === null) return storage.setItem(key, value);
-      const record = read();
-      try {
-        record[field] = JSON.parse(value);
-      } catch {
-        return; // Not a value any build writes.
-      }
-      write({ version: 1, ...record });
-    },
-    removeItem(key) {
-      const field = syncedField(key);
-      if (field === null) return storage.removeItem(key);
-      const { [field]: _gone, ...rest } = read();
-      if (_gone !== undefined) write(rest);
-    },
-  };
+/** Writes the entries of the synced settings `record` holds, those that differ only. */
+export function writeSettingEntries(record: Readonly<Record<string, unknown>>, storage: EntryStorage): void {
+  for (const field of SYNCED_FIELDS) {
+    if (record[field] === undefined) continue;
+    const value = JSON.stringify(record[field]);
+    if (storage.getItem(SETTING_ENTRY_PREFIX + field) !== value) storage.setItem(SETTING_ENTRY_PREFIX + field, value);
+  }
 }

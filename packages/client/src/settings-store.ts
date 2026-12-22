@@ -52,6 +52,7 @@ import {
 import { GLYPH_SOURCE_VALUES } from "./view/input-mode.js";
 import { KEYBOARD_HAND_VALUES } from "./view/input-shortcuts.js";
 import { PAD_FAMILY_SETTING_VALUES } from "./view/pad-family.js";
+import { withSettingEntries, writeSettingEntries } from "./save-data/synced-settings.js";
 
 export const SETTINGS_KEY = "mc-settings";
 export const SETTINGS_VERSION = 1;
@@ -102,14 +103,25 @@ const BOOLEAN_FIELDS = [
 
 export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (raw === null) return {};
-  let record: unknown;
+  return overridesOf(parseRecord(raw));
+}
+
+function parseRecord(raw: string | null): Record<string, unknown> {
   try {
-    record = JSON.parse(raw);
+    const record: unknown = raw === null ? null : JSON.parse(raw);
+    return typeof record === "object" && record !== null && !Array.isArray(record)
+      ? (record as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
-  if (typeof record !== "object" || record === null || Array.isArray(record)) return {};
-  const source = record as Record<string, unknown>;
+}
+
+/** The stored settings: `mc-settings`, and over it what sync brought in. Throws where storage can't be read. */
+const storedRecord = (storage: Pick<Storage, "getItem">): Record<string, unknown> =>
+  withSettingEntries(parseRecord(storage.getItem(SETTINGS_KEY)), storage);
+
+function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrides {
   const out: { -readonly [K in keyof Settings]?: Settings[K] } = {};
   for (const field of BOOLEAN_FIELDS) {
     const value = source[field];
@@ -245,7 +257,7 @@ function browserStorage(): SettingsStorage | null {
  * explicitly set once a `set` changes it.
  */
 export class SettingsStore {
-  #overrides: SettingsOverrides;
+  #overrides: SettingsOverrides = {};
   #current: Settings;
 
   constructor(
@@ -253,13 +265,7 @@ export class SettingsStore {
     /** The device's defaults, given what the player has set (couch mode moves the default text resolution). */
     private readonly defaults: (overrides: SettingsOverrides) => Settings = () => defaultSettings(),
   ) {
-    let raw: string | null = null;
-    try {
-      raw = this.storage?.getItem(SETTINGS_KEY) ?? null;
-    } catch {
-      raw = null;
-    }
-    this.#overrides = parseSettingsOverrides(raw);
+    this.#overrides = this.#takeStored();
     this.#current = resolveSettings(this.#overrides, this.defaults(this.#overrides));
   }
 
@@ -278,22 +284,39 @@ export class SettingsStore {
 
   /** Takes up the stored settings again: sync wrote another device's choices there (`save-data/synced-settings.ts`). */
   reload(): Settings {
-    this.#overrides = this.#stored().overrides;
+    this.#overrides = this.#takeStored();
     return this.refreshDefaults();
   }
 
-  /** The stored record as it is and as this build reads it; what this session holds where storage can't be read. */
+  /** The stored settings, with `mc-settings` and the synced settings' own entries brought level. */
+  #takeStored(): SettingsOverrides {
+    const { record, overrides } = this.#stored();
+    if (Object.keys(record).length > 0) this.#save(record);
+    return overrides;
+  }
+
+  /** What is stored, as it is and as this build reads it; what this session holds where storage can't be read. */
   #stored(): { readonly record: Readonly<Record<string, unknown>>; readonly overrides: SettingsOverrides } {
     try {
-      const raw = this.storage?.getItem(SETTINGS_KEY) ?? null;
-      const record: unknown = raw === null ? null : JSON.parse(raw);
-      if (typeof record === "object" && record !== null && !Array.isArray(record)) {
-        return { record: record as Record<string, unknown>, overrides: parseSettingsOverrides(raw) };
+      if (this.storage) {
+        const record = storedRecord(this.storage);
+        return { record, overrides: overridesOf(record) };
       }
     } catch {
-      // Private mode, or a damaged record: this session's own choices stand.
+      // Private mode: this session's own choices stand.
     }
     return { record: {}, overrides: this.#overrides };
+  }
+
+  #save(record: Readonly<Record<string, unknown>>): void {
+    try {
+      const text = JSON.stringify({ version: SETTINGS_VERSION, ...record });
+      if (!this.storage) return;
+      if (this.storage.getItem(SETTINGS_KEY) !== text) this.storage.setItem(SETTINGS_KEY, text);
+      writeSettingEntries(record, this.storage);
+    } catch {
+      // Private mode or a full quota: the choice still holds for this session.
+    }
   }
 
   /**
@@ -312,21 +335,14 @@ export class SettingsStore {
     this.#overrides = overrides;
     // Fields the player never set follow the defaults for what they have set now (a new couch mode moves text).
     this.#current = resolveSettings(overrides, this.defaults(overrides));
-    try {
-      this.storage?.setItem(
-        SETTINGS_KEY,
-        JSON.stringify({ version: SETTINGS_VERSION, ...stored.record, ...overrides }),
-      );
-    } catch {
-      // Private mode or a full quota: the choice still holds for this session.
-    }
+    this.#save({ ...stored.record, ...overrides });
   }
 }
 
 /** What the player has explicitly set, read straight from storage (the desktop app's launch checks, `main.ts`). */
 export function storedSettingsOverrides(storage: SettingsStorage | null = browserStorage()): SettingsOverrides {
   try {
-    return parseSettingsOverrides(storage?.getItem(SETTINGS_KEY) ?? null);
+    return storage ? overridesOf(storedRecord(storage)) : {};
   } catch {
     return {};
   }

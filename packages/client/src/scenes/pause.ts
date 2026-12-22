@@ -33,6 +33,7 @@ import { PAUSE_EVENT } from "../components/pause/shared/pause-events.types.js";
 import { rulesGlossaryOf } from "../view/rules-reference.js";
 import { guideRowInfoOf, cardSizeRowInfoOf, settingsRowInfoOf } from "../view/settings-rows.js";
 import { guidePrefs, onGuidePrefsChange } from "../guide/guide-store.js";
+import { onSyncApplied } from "../sync/sync-events.js";
 import { appSession } from "../session.js";
 import { onRoomState, roomState } from "../platform/room.js";
 import { readyCheckView } from "../view/ready-check-model.js";
@@ -181,6 +182,8 @@ export class PauseOverlay extends Phaser.Scene {
       this.#search?.reindex();
       this.#draw();
     });
+    // A setting changed on another device.
+    const syncOff = onSyncApplied(() => this.#draw());
     const onResize = (): void => {
       // A resize can change Settings' tabs (and so where a result lives, and which rows there are).
       this.#search?.reindex();
@@ -213,6 +216,7 @@ export class PauseOverlay extends Phaser.Scene {
       this.#stopReadyTick = () => {};
       storeOff();
       guideOff();
+      syncOff();
       unbind();
       this.scale.off("resize", onResize, this);
       this.#hover?.destroy();
