@@ -2,6 +2,7 @@
  * The host's Start, the Competitive start, an Epic table's start and the guest's open-game flows. Each decides, calls the
  * room, and either says what stopped it (the footer, the start result in the seats panel) or leaves for the next screen.
  */
+import { introPictureFor } from "../../art/intro-picture.js";
 import { introArtFor, ART_CATALOG } from "../../art/scenario-art.js";
 import { scenarioIntroFor } from "../../campaign/scenario-intros.js";
 import { currentScenarios } from "../../content/pool.js";
@@ -156,7 +157,8 @@ export class LobbyFlows {
     }
     // As Table setup does: a scenario with a one-off intro and its artboard reads that first.
     const scenarioId = roomDraft()?.scenarioId;
-    if (scenarioId && scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
+    const intro = scenarioId ? scenarioIntroFor(scenarioId) : null;
+    if (scenarioId && intro && introArtFor(ART_CATALOG, scenarioId) && introPictureFor(intro)) {
       this.#d.host.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
       return;
     }

@@ -96,6 +96,12 @@ describe("media packs to install", () => {
     expect(mediaPacksFor(["music"], MANIFEST).map((p) => p.name)).toEqual(["music-title"]);
   });
 
+  it("asks for the art, but never the title pictures, which are built in", () => {
+    const names = mediaPacksFor(["art"]).map((p) => p.name);
+    expect(names).toContain("art-heroes");
+    expect(names).not.toContain("art-title");
+  });
+
   it("names each language's card picture group", () => {
     expect(cardArtGroup("en")).toBe("card-art");
     expect(cardArtGroup("es")).toBe("card-art-es");
@@ -103,12 +109,13 @@ describe("media packs to install", () => {
 
   it("finds every group it asks for in the real manifest", () => {
     // A misspelt group would drop its packs silently: each must name at least one.
-    for (const group of ["card-art", "card-art-es", "music"]) expect(mediaPacksFor([group]).length).toBeGreaterThan(0);
+    for (const group of ["card-art", "card-art-es", "art", "music"])
+      expect(mediaPacksFor([group]).length).toBeGreaterThan(0);
   });
 
   it("asks only for the content repo's releases, the one place the Windows and Android shells download from", () => {
     // `RELEASES` in src-tauri/src/media_packs.rs and MediaPacksPlugin.java: change them with the manifest's repo.
-    for (const pack of mediaPacksFor(["card-art", "card-art-es", "music"])) {
+    for (const pack of mediaPacksFor(["card-art", "card-art-es", "art", "music"])) {
       expect(pack.url.startsWith("https://github.com/quincarter/marvel-champions-content/releases/download/")).toBe(
         true,
       );
@@ -141,6 +148,13 @@ describe("installed media", () => {
           bytes: 1,
           files: ["Main Title.mp3", "cover.png", "Demo.wav"],
         },
+        {
+          name: "art-heroes",
+          sha256: "d",
+          dir: "art/heroes",
+          bytes: 1,
+          files: ["01001a-x/hero one.jpg", "01001a-x/focus.json"],
+        },
       ],
     },
     "http://mcmedia.localhost/",
@@ -149,6 +163,12 @@ describe("installed media", () => {
   it("sorts card pictures by language, relative to that language's folder", () => {
     expect([...media.cardArt.get("en")!]).toEqual(["bundles/cards/01001a.png", "bundles/cards/01002.png"]);
     expect([...media.cardArt.get("es")!]).toEqual(["bundles/cards/01001a.png"]);
+  });
+
+  it("serves art pictures by their path under art/, escaped, and nothing else in the pack", () => {
+    expect(media.art).toEqual({
+      "heroes/01001a-x/hero one.jpg": "http://mcmedia.localhost/art/heroes/01001a-x/hero%20one.jpg",
+    });
   });
 
   it("serves music by its path under music/, escaped, and only the track types the catalog takes", () => {

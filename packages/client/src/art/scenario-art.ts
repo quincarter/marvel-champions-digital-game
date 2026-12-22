@@ -28,6 +28,7 @@
  * The parsing and the lookups are pure functions over a path → URL map, so
  * they are tested without the glob.
  */
+import { shownPicture } from "./art-url.js";
 import { parseFocus } from "./focus.js";
 import { pickPicture, type Picture, type PictureFocus } from "./pictures.js";
 
@@ -164,12 +165,16 @@ export function villainArtFor(
   scenarioId: string,
   random: () => number = Math.random,
 ): Picture | null {
-  return pickPicture(catalog.scenarios.get(scenarioId)?.villain ?? [], null, random);
+  return shownPicture(pickPicture(catalog.scenarios.get(scenarioId)?.villain ?? [], null, random));
 }
 
-/** The artboard a scenario's one-off intro is read over (`campaign/scenario-intros.ts`), or null when it has none. */
+/**
+ * The artboard a scenario's one-off intro is read over (`campaign/scenario-intros.ts`), or null when it has none. An
+ * installed app without its art downloaded (#1486) has none either, and the deal then skips the intro: the reader letters
+ * the artboard's own panels, so there is nothing to read until the art arrives.
+ */
 export function introArtFor(catalog: ArtCatalog, scenarioId: string): Picture | null {
-  return catalog.scenarios.get(scenarioId)?.intro[0] ?? null;
+  return shownPicture(catalog.scenarios.get(scenarioId)?.intro[0] ?? null);
 }
 
 /** A pack's own cover art (W2b's shelf-header thumbnail), or null when this pack has none — the common case today, since no pack ships one yet. */
@@ -178,7 +183,7 @@ export function packCoverFor(
   packCode: string,
   random: () => number = Math.random,
 ): Picture | null {
-  return pickPicture(catalog.packs.get(packCode)?.cover ?? [], null, random);
+  return shownPicture(pickPicture(catalog.packs.get(packCode)?.cover ?? [], null, random));
 }
 
 /**
@@ -207,12 +212,18 @@ export function outcomeArtFor(
         .filter((scene) => scene.slot === slot && heroIds.includes(scene.identityId))
         .map((scene) => scene.picture)
     : [];
-  if (forHero.length > 0) return pickPicture(forHero, null, random);
   const villain = slot && villainSetId ? catalog.villains.get(villainSetId)?.[slot] : undefined;
   const scenario = catalog.scenarios.get(scenarioId);
-  const own = villain && villain.length > 0 ? villain : slot ? scenario?.[slot] : undefined;
+  const own = slot ? scenario?.[slot] : undefined;
   const generic = catalog.outcomes[result === "win" ? "victory" : "defeat"];
-  return pickPicture(own && own.length > 0 ? own : generic, null, random);
+  // Each tier falls through to the next when none of its pictures can be drawn yet: an app that downloads its art (#1486)
+  // may have one pack of it and not another.
+  // A chosen villain's scene not downloaded yet falls back as one with none does: to the scenario's own.
+  for (const tier of [forHero, villain ?? [], own ?? [], generic]) {
+    const shown = tier.map((picture) => shownPicture(picture)).filter((picture) => picture !== null);
+    if (shown.length > 0) return pickPicture(shown, null, random);
+  }
+  return null;
 }
 
 // Three literal patterns (a glob pattern cannot be built from a variable) covering the three conventions above.

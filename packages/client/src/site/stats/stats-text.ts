@@ -47,7 +47,8 @@ const en = {
   "top.read": "Read about it",
   "more.title": "Two more ways in",
   "lang.kick": "Card language",
-  "lang.text": "Since {since} every release ships an installer per card language. <b>{share}%</b> pick {language}.",
+  "lang.text":
+    "From {since} to {until} every release shipped an installer per card language. <b>{share}%</b> picked {language}.",
   "lang.split": "{count} in {language}",
   "steam.kick": "Steam Deck and Steam",
   "steam.title": "Install for Steam",
@@ -106,7 +107,7 @@ const es: Catalog<StatsKey> = {
   "more.title": "Dos formas más de entrar",
   "lang.kick": "Idioma de las cartas",
   "lang.text":
-    "Desde {since} cada versión trae un instalador por idioma de las cartas. <b>El {share}%</b> elige {language}.",
+    "De {since} a {until} cada versión traía un instalador por idioma de las cartas. <b>El {share}%</b> eligió {language}.",
   "lang.split": "{count} en {language}",
   "steam.kick": "Steam Deck y Steam",
   "steam.title": "Instalar para Steam",

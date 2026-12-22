@@ -14,8 +14,10 @@ desde el menú Compartir.
 ## Antes de empezar
 
 - **La descarga.** En la [última versión](https://github.com/quincarter/marvel-champions-digital-game/releases/latest),
-  la app para iPhone y iPad es `MarvelChampions-<versión>-ES-iOS-unsigned.ipa` (cartas en inglés: `-EN-`). Ocupa
-  unos 1,3 GB, así que usa wifi y deja unos 4 GB libres en el dispositivo mientras se instala.
+  la app para iPhone y iPad es `MarvelChampions-<versión>-iOS-unsigned.ipa`, de unos 75 MB, en inglés y en español. La
+  primera vez que la abres eliges el idioma y descarga las imágenes de las cartas, la música y las ilustraciones (unos
+  1,4 GB; la música y las ilustraciones son opcionales), así que usa wifi en ese momento y deja unos 3 GB libres.
+  Después se juega sin conexión.
 - **Un Apple ID.** El tuyo de siempre sirve. Hay quien crea un segundo Apple ID gratuito solo para esto; cualquiera de
   los dos vale. Tu contraseña solo va a Apple, a través de la herramienta que elijas abajo.
 - **iOS 16 o posterior**, con el modo de desarrollador activado una vez (paso a paso abajo). En iOS 15 se puede jugar

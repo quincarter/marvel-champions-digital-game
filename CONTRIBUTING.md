@@ -336,7 +336,9 @@ Card scans are a build input in `assets/card-art/`. A card language other than E
 `assets/card-art-locales/<lang>/`, saved under the English scans' own paths, which `pnpm card-art:localize --lang es`
 fetches and pairs by art (`scripts/fetch_card_art.py`). `MC_CARD_LANG=es` builds the client with that set laid over the
 English scans, so a card without a Spanish scan keeps its English one; the build decides this and the app never falls
-back at runtime. Each release builds every installer once per language (issue #337).
+back at runtime. The web build carries every language (`MC_CARD_LANGS`). The installers carry no card scans: the
+installed app downloads the language the player picks on first launch (#1486), and the media pipeline's
+`card-art-es-fill` bundle holds the English scans Spanish lacks.
 
 ```bash
 # Refresh the Spanish set
@@ -463,9 +465,12 @@ release:
   `.AppImage`), Windows 11 (`.msi`, `-setup.exe`).
 - **Android (Capacitor)**: a release `.apk`.
 
-Asset names spell out the card language, OS, architecture and installer kind
-(`MarvelChampions-<version>-EN-Windows-x64-Setup.exe`, `-EN-macOS-AppleSilicon-arm64.dmg`, `-EN-Linux-x64.AppImage`,
-`-EN-Android.apk` and so on). Every installer is built in English (`-EN-`) and Spanish (`-ES-`).
+Asset names spell out the OS, architecture and installer kind (`MarvelChampions-<version>-Windows-x64-Setup.exe`,
+`-macOS-AppleSilicon-arm64.dmg`, `-Linux-x64.AppImage`, `-Android.apk` and so on). One installer per system serves every
+language: it carries no card pictures, music or full-size art, which the app downloads on first launch (#1486). From
+#337 to v1.9.0 every installer was built once per language and named `-EN-` or `-ES-`; finalize-release still attaches
+`-EN-` and `-ES-` copies of each installer (`scripts/release-legacy-copies.mjs`) so the updaters and Install for Steam
+scripts of those versions find their update.
 `scripts/lib/release-collector.mjs` names them for both the workflow (`scripts/stage-release-assets.mjs`) and local
 builds, and every release's notes end with the table in `.github/release-downloads.md`. The README's download buttons name
 the version they fetch and link to that release's files. The release PR doesn't touch them: a release is marked latest

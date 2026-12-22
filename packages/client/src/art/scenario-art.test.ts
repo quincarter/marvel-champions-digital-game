@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { parseFocus } from "./focus.js";
 import { POOL_PACKS, POOL_SCENARIOS } from "../content/pool.js";
+import { setInstalledArt } from "./art-url.js";
 import { ART_CATALOG, outcomeArtFor, packCoverFor, parseArtCatalog, villainArtFor } from "./scenario-art.js";
 
 const catalog = parseArtCatalog({
@@ -115,6 +116,33 @@ describe("outcomeArtFor", () => {
 
   test("nothing to show is null, not a wrong picture", () => {
     expect(outcomeArtFor(catalog, "ultron", "win", first)).toBeNull(); // no villain-loses, no generic victory
+  });
+
+  test("falls through to the generic scene while the scenario's own art isn't downloaded (#1486)", () => {
+    const downloads = parseArtCatalog({
+      "../../art/scenarios/klaw/villain-wins.jpg": "mcart:scenarios/klaw/villain-wins.jpg",
+      "../../art/outcomes/defeat.avif": "mcart:outcomes/defeat.avif",
+    });
+    try {
+      expect(outcomeArtFor(downloads, "klaw", "loss", first)).toBeNull();
+      setInstalledArt({ "outcomes/defeat.avif": "/installed/defeat.avif" });
+      expect(outcomeArtFor(downloads, "klaw", "loss", first)?.url).toBe("/installed/defeat.avif");
+      setInstalledArt({ "outcomes/defeat.avif": "/d.avif", "scenarios/klaw/villain-wins.jpg": "/kw.jpg" });
+      expect(outcomeArtFor(downloads, "klaw", "loss", first)?.url).toBe("/kw.jpg");
+      // A chosen villain's scene that isn't installed falls back to the scenario's own, as one with none does.
+      const chosen = parseArtCatalog({
+        "../../art/scenarios/klaw/villain-wins.jpg": "mcart:scenarios/klaw/villain-wins.jpg",
+        "../../art/villains/typhoid_mary/villain-wins.jpg": "mcart:villains/typhoid_mary/villain-wins.jpg",
+      });
+      expect(outcomeArtFor(chosen, "klaw", "loss", first, "typhoid_mary")?.url).toBe("/kw.jpg");
+      setInstalledArt({
+        "scenarios/klaw/villain-wins.jpg": "/kw.jpg",
+        "villains/typhoid_mary/villain-wins.jpg": "/tm.jpg",
+      });
+      expect(outcomeArtFor(chosen, "klaw", "loss", first, "typhoid_mary")?.url).toBe("/tm.jpg");
+    } finally {
+      setInstalledArt({});
+    }
   });
 
   test("a concession never shows the villain's victory scene", () => {

@@ -237,40 +237,61 @@ describe("updateFor", () => {
   });
 
   describe("card language (issue #337)", () => {
-    /** A Spanish build's installers carry the language after the version (scripts/lib/release-collector.mjs). */
-    const spanish = (name: string) => name.replace("MarvelChampions-0.20.0-", "MarvelChampions-0.20.0-ES-");
-    const both = release([...ALL_ASSETS, ...Object.values(DOWNLOADS).map(spanish)]);
+    /** From #337 to v1.9.0 every installer carried its language after the version (scripts/lib/release-collector.mjs). */
+    const tagged = (lang: string) => (name: string) =>
+      name.replace("MarvelChampions-0.20.0-", `MarvelChampions-0.20.0-${lang}-`);
+    const english = tagged("EN");
+    const spanish = tagged("ES");
+    const both = release([...Object.values(DOWNLOADS).map(english), ...Object.values(DOWNLOADS).map(spanish)]);
 
     it("links each install to the installer in its own language", () => {
       for (const [kind, name] of Object.entries(DOWNLOADS) as [InstallerKind, string][]) {
         const target = { os: (osOf as Record<string, InstallOs>)[kind] ?? "macos", kind };
-        expect(updateFor(both, "0.19.1", target, "en")?.downloadUrl).toBe(file(name));
+        expect(updateFor(both, "0.19.1", target, "en")?.downloadUrl).toBe(file(english(name)));
         expect(updateFor(both, "0.19.1", target, "es")?.downloadUrl).toBe(file(spanish(name)));
       }
     });
 
-    it("offers a Spanish install nothing from a release with no Spanish installers", () => {
-      expect(updateFor(release(ALL_ASSETS), "0.19.1", { os: "windows", kind: "nsis" }, "es")).toBeNull();
-    });
-
-    it("reads English-tagged installers as English", () => {
-      const tagged = (lang: string) => (name: string) =>
-        name.replace("MarvelChampions-0.20.0-", `MarvelChampions-0.20.0-${lang}-`);
-      const current = release([
-        ...Object.values(DOWNLOADS).map(tagged("EN")),
-        ...Object.values(DOWNLOADS).map(spanish),
-      ]);
-      expect(updateFor(current, "0.19.1", { os: "windows", kind: "nsis" }, "en")?.downloadUrl).toBe(
-        file(tagged("EN")(DOWNLOADS.nsis)),
-      );
-      expect(updateFor(current, "0.19.1", { os: "android", kind: "apk" }, "es")?.downloadUrl).toBe(
-        file(spanish(DOWNLOADS.apk)),
-      );
+    it("offers a Spanish install nothing from a release with only English installers", () => {
+      const englishOnly = release(Object.values(DOWNLOADS).map(english));
+      expect(updateFor(englishOnly, "0.19.1", { os: "windows", kind: "nsis" }, "es")).toBeNull();
     });
 
     it("never offers an English install a Spanish installer", () => {
       const spanishOnly = release(Object.values(DOWNLOADS).map(spanish));
       expect(updateFor(spanishOnly, "0.19.1", { os: "windows", kind: "nsis" }, "en")).toBeNull();
+    });
+  });
+
+  describe("one installer for every language (#1486)", () => {
+    const tagged = (lang: string) => (name: string) =>
+      name.replace("MarvelChampions-0.20.0-", `MarvelChampions-0.20.0-${lang}-`);
+    /** The installers without a language, then the -EN- and -ES- copies the release keeps for older versions. */
+    const withCopies = release([
+      ...Object.values(DOWNLOADS),
+      ...Object.values(DOWNLOADS).map(tagged("EN")),
+      ...Object.values(DOWNLOADS).map(tagged("ES")),
+      "SHA256SUMS.txt",
+    ]);
+
+    it("links every install, whatever its card language, to the installer without a language", () => {
+      for (const [kind, name] of Object.entries(DOWNLOADS) as [InstallerKind, string][]) {
+        const target = { os: (osOf as Record<string, InstallOs>)[kind] ?? "macos", kind };
+        expect(updateFor(withCopies, "0.19.1", target, "en")?.downloadUrl).toBe(file(name));
+        expect(updateFor(withCopies, "0.19.1", target, "es")?.downloadUrl).toBe(file(name));
+      }
+    });
+
+    it("offers iOS the release page once the release has an .ipa without a language", () => {
+      const ipa = release([...Object.values(DOWNLOADS), "MarvelChampions-0.20.0-iOS-unsigned.ipa"]);
+      expect(updateFor(ipa, "0.19.1", { os: "ios", kind: null }, "es")?.notesUrl).toBe(page);
+    });
+
+    it("takes its own language's copy when its platform has no installer without a language", () => {
+      const desktopNeutral = release([DOWNLOADS.nsis, tagged("EN")(DOWNLOADS.apk), tagged("ES")(DOWNLOADS.apk)]);
+      expect(updateFor(desktopNeutral, "0.19.1", { os: "android", kind: "apk" }, "es")?.downloadUrl).toBe(
+        file(tagged("ES")(DOWNLOADS.apk)),
+      );
     });
   });
 });

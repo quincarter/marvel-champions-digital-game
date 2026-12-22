@@ -15,6 +15,7 @@
  *
  * Pure over a path → URL map, like `scenario-art.ts`, so it is tested without the glob.
  */
+import { shownPicture } from "./art-url.js";
 import { parseFocus } from "./focus.js";
 import { pickPicture, type Picture, type PictureFocus } from "./pictures.js";
 
@@ -73,7 +74,7 @@ export function heroArtFor(
   identityId: string,
   random: () => number = Math.random,
 ): Picture | null {
-  return pickPicture(catalog.heroes.get(identityId) ?? [], null, random);
+  return shownPicture(pickPicture(catalog.heroes.get(identityId) ?? [], null, random));
 }
 
 /**

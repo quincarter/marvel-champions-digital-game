@@ -8,5 +8,6 @@
     <string name="media_download_channel">Downloads</string>
     <string name="media_download_cards">Downloading card pictures</string>
     <string name="media_download_music">Downloading music</string>
+    <string name="media_download_art">Downloading art</string>
     <string name="media_download_cancel">Cancel</string>
 </resources>

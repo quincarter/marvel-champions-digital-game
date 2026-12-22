@@ -31,8 +31,9 @@ export function artCopyPlugin(): Plugin {
     async load(id) {
       const source = copySourceOf(id);
       if (!source) return null;
-      // The original stands in when there is no copy: a plain import of the same file.
-      const original = `import url from ${JSON.stringify(source.file)}; export default url;`;
+      // The original stands in when there is no copy: a `?url` import of the same file, which an installer without its
+      // art turns into a placeholder like any other (vite-art-stub.ts), so a failed copy never ships the full picture.
+      const original = `import url from ${JSON.stringify(`${source.file}?url`)}; export default url;`;
       if (serving) return `export default ${JSON.stringify(`${ROUTE}${source.kind}/${source.underArt}.webp`)};`;
       try {
         const bytes = await copyOf(source.kind, source.file);

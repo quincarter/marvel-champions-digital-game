@@ -12,8 +12,9 @@ menu.
 ## Before you start
 
 - **The download.** On the [latest release](https://github.com/quincarter/marvel-champions-digital-game/releases/latest),
-  the iPhone and iPad app is `MarvelChampions-<version>-EN-iOS-unsigned.ipa` (Spanish cards: `-ES-`). It is about
-  1.3 GB, so use Wi-Fi, and keep about 4 GB free on the device while it installs.
+  the iPhone and iPad app is `MarvelChampions-<version>-iOS-unsigned.ipa`, about 75 MB, for English and Spanish. The
+  first time it starts, you pick a language and it downloads the card pictures, music and art (about 1.4 GB, music and
+  art optional), so use Wi-Fi then, and keep about 3 GB free. After that it plays offline.
 - **An Apple ID.** Your normal one works. Some players make a second, free Apple ID just for sideloading; either is
   fine. Your password goes only to Apple, through the tool you pick below.
 - **iOS 16 or later**, with Developer Mode turned on once (step-by-step below). On iOS 15 the game still plays in the

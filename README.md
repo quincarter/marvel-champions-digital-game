@@ -16,46 +16,24 @@ A digital, rules-accurate implementation of **Marvel Champions: The Card Game** 
 to be a genuinely playable video game driven by a deterministic rules engine.
 
 <p align="center">
-  <a href="https://marvel.champions-digital-game.com/"><img src=".github/assets/readme/play-in-browser.svg" alt="Play in your browser" height="48"></a>
+  <a href="https://marvel.champions-digital-game.com/"><img src=".github/assets/readme/play-in-browser.svg" alt="Play in your browser · Jugar en el navegador" height="48"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Windows-x64-Setup.exe"><img src=".github/assets/readme/download-windows.svg" alt="Download for Windows" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-macOS-AppleSilicon-arm64.dmg"><img src=".github/assets/readme/download-macos-apple-silicon.svg" alt="Download for a Mac with Apple silicon" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-macOS-Intel-x64.dmg"><img src=".github/assets/readme/download-macos-intel.svg" alt="Download for an Intel Mac" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Windows-x64-Setup.exe"><img src=".github/assets/readme/download-windows.svg" alt="Download for Windows · Descargar para Windows" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-macOS-AppleSilicon-arm64.dmg"><img src=".github/assets/readme/download-macos-apple-silicon.svg" alt="Download for a Mac with Apple silicon · Descargar para Mac con Apple silicon" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-macOS-Intel-x64.dmg"><img src=".github/assets/readme/download-macos-intel.svg" alt="Download for an Intel Mac · Descargar para Mac con Intel" height="48"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Linux-x64.AppImage"><img src=".github/assets/readme/download-linux.svg" alt="Download for Linux (AppImage)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Android.apk"><img src=".github/assets/readme/download-android.svg" alt="Download for Android" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-iOS-unsigned.ipa"><img src=".github/assets/readme/download-ios.svg" alt="Download for iPhone and iPad (sideload)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases"><img src=".github/assets/readme/all-releases.svg" alt="View all releases" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Linux-x64.AppImage"><img src=".github/assets/readme/download-linux.svg" alt="Download for Linux (AppImage) · Descargar para Linux (AppImage)" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-Android.apk"><img src=".github/assets/readme/download-android.svg" alt="Download for Android · Descargar para Android" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-EN-iOS-unsigned.ipa"><img src=".github/assets/readme/download-ios.svg" alt="Download for iPhone and iPad (sideload) · Descargar para iPhone y iPad (instalación manual)" height="48"></a>
+  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases"><img src=".github/assets/readme/all-releases.svg" alt="All releases · Todas las versiones" height="48"></a>
 </p>
 
-<details>
-<summary><h3>Expand for Spanish installs · Descargas en español</h3></summary>
-
-<p align="center">Cards printed in Spanish, from <a href="https://github.com/alaintxu/mc-ocr">alaintxu's mc-ocr</a> scans. Each installer replaces the English app, and your saves carry over.<br>
-Cartas en español, con los escaneos de <a href="https://github.com/alaintxu/mc-ocr">mc-ocr</a> de alaintxu. Cada instalador reemplaza la versión en inglés y conserva tus partidas guardadas.</p>
-
-<p align="center">
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-Windows-x64-Setup.exe"><img src=".github/assets/readme/download-windows-es.svg" alt="Descargar para Windows (español)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-macOS-AppleSilicon-arm64.dmg"><img src=".github/assets/readme/download-macos-apple-silicon-es.svg" alt="Descargar para Mac con Apple silicon (español)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-macOS-Intel-x64.dmg"><img src=".github/assets/readme/download-macos-intel-es.svg" alt="Descargar para Mac con Intel (español)" height="48"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-Linux-x64.AppImage"><img src=".github/assets/readme/download-linux-es.svg" alt="Descargar para Linux, AppImage (español)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-Android.apk"><img src=".github/assets/readme/download-android-es.svg" alt="Descargar para Android (español)" height="48"></a>
-  <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/download/v1.9.0/MarvelChampions-1.9.0-ES-iOS-unsigned.ipa"><img src=".github/assets/readme/download-ios-es.svg" alt="Descargar para iPhone y iPad (español, instalación manual)" height="48"></a>
-  <a href="https://marvel.champions-digital-game.com/"><img src=".github/assets/readme/play-in-browser-es.svg" alt="Jugar en el navegador" height="48"></a>
-</p>
-
-<p align="center"><sub>The web version carries both languages: it starts in your browser's language, and the globe button next to the music button switches it. For the Spanish <code>.msi</code>, <code>.deb</code> or <code>.rpm</code>, look for <code>-ES-</code> in <a href="https://github.com/quincarter/marvel-champions-digital-game/releases">all releases</a>.<br>
-For iPhone and iPad, sideload the Spanish <code>.ipa</code> with a free Apple ID: <a href="docs/project/ios-install.md">install guide</a>.<br>
-La versión web incluye los dos idiomas: empieza en el idioma de tu navegador y el botón del globo, junto al de la música, lo cambia. Para el <code>.msi</code>, <code>.deb</code> o <code>.rpm</code> en español, busca <code>-ES-</code> en <a href="https://github.com/quincarter/marvel-champions-digital-game/releases">todas las versiones</a>. Para iPhone y iPad, instala el <code>.ipa</code> en español con un Apple ID gratuito: <a href="docs/project/ios-install.es.md">guía de instalación</a>.</sub></p>
-
-</details>
+<p align="center"><sub>One download for every language: the first time the app starts, you pick English or Spanish and it downloads the card pictures, music and art for it. After that it plays fully offline.<br>
+Una sola descarga para todos los idiomas: la primera vez que abres la app eliges inglés o español y descarga las imágenes de las cartas, la música y las ilustraciones. Después se juega sin conexión.</sub></p>
 
 <p align="center">
   <a href="https://github.com/quincarter/marvel-champions-digital-game/issues/new?template=bug_report.yml"><img src=".github/assets/readme/report-a-bug.svg" alt="Report a bug" height="48"></a>
@@ -68,9 +46,10 @@ La versión web incluye los dos idiomas: empieza en el idioma de tu navegador y 
   <a href="CONTRIBUTING.md"><img src=".github/assets/readme/contributing.svg" alt="Contributing" height="48"></a>
 </p>
 
-<p align="center"><b>iPhone and iPad:</b> the game isn't on the App Store. Download the <code>.ipa</code> above and sideload it with a free Apple ID through SideStore, AltStore or Sideloadly: <a href="docs/project/ios-install.md">step-by-step iOS install guide</a> (<a href="docs/project/ios-install.es.md">en español</a>). Or play in Safari and add it to your Home Screen.</p>
+<p align="center"><b>iPhone and iPad:</b> the game isn't on the App Store. Download the <code>.ipa</code> above and sideload it with a free Apple ID through SideStore, AltStore or Sideloadly: <a href="docs/project/ios-install.md">step-by-step iOS install guide</a>. Or play in Safari and add it to your Home Screen.<br>
+<b>iPhone y iPad:</b> el juego no está en la App Store. Descarga el <code>.ipa</code> e instálalo con un Apple ID gratuito mediante SideStore, AltStore o Sideloadly: <a href="docs/project/ios-install.es.md">guía de instalación paso a paso</a>. O juega en Safari y añádelo a tu pantalla de inicio.</p>
 
-<p align="center"><sub>Each download button names the release it fetches and is updated by every release. For the all-users Windows <code>.msi</code>, a Linux <code>.deb</code> or <code>.rpm</code>, or an older version, see <a href="https://github.com/quincarter/marvel-champions-digital-game/releases">all releases</a>. Not sure which issue type fits? Use the <a href="https://github.com/quincarter/marvel-champions-digital-game/issues/new/choose">issue chooser</a>.</sub></p>
+<p align="center"><sub>Each download button names the release it fetches and is updated by every release. For the all-users Windows <code>.msi</code>, a Linux <code>.deb</code> or <code>.rpm</code>, or an older version, see <a href="https://github.com/quincarter/marvel-champions-digital-game/releases">all releases</a>. Para el <code>.msi</code>, un <code>.deb</code> o <code>.rpm</code>, o una versión anterior, mira <a href="https://github.com/quincarter/marvel-champions-digital-game/releases">todas las versiones</a>. Not sure which issue type fits? Use the <a href="https://github.com/quincarter/marvel-champions-digital-game/issues/new/choose">issue chooser</a>.</sub></p>
 
 > [!NOTE]
 > This is a fan-made, non-commercial project. _Marvel Champions: The Card Game_, card text, artwork, and characters are
@@ -257,7 +236,7 @@ Everyone whose code is in the game.
 
 ### Spanish card scans
 
-Every Spanish build shows the Spanish card scans that [alaintxu](https://github.com/alaintxu) collected and checked in
+The game's Spanish cards are the Spanish card scans that [alaintxu](https://github.com/alaintxu) collected and checked in
 [mc-ocr](https://github.com/alaintxu/mc-ocr), used here with their permission
 ([#337](https://github.com/quincarter/marvel-champions-digital-game/issues/337)). Thanks also to
 [AntonioAPG](https://github.com/AntonioAPG), who asked for Spanish cards and pointed us to them.

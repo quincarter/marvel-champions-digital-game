@@ -73,8 +73,9 @@ afterEach(() => {
 });
 
 describe("the Settings media row", () => {
-  it("is hidden when the build carries both its cards and its music", () => {
+  it("is hidden when the build carries its cards, art and music", () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__ART_BUNDLED__", true);
     vi.stubGlobal("__MUSIC_BUNDLED__", true);
     vi.stubGlobal("__CARD_LANGS__", "en");
     const items = new Map<string, SettingsItem>();

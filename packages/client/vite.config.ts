@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
 import { artCopyPlugin } from "./vite-roster-art.js";
+import { artStubPlugin } from "./vite-art-stub.js";
 import { e2eModulesPlugin } from "./vite-e2e-modules.js";
 import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
@@ -109,6 +110,8 @@ function shippedBuild(command: string, mode: string): boolean {
 export default defineConfig(({ command, mode }) => {
   const shipped = shippedBuild(command, mode);
   const cardsBundled = shipped && bundleMode() !== "none";
+  // An installer without its media: its full-size `art/` pictures become placeholders (`vite-art-stub.ts`).
+  const artStubbed = shipped && !cardsBundled;
   // An unbundled installer downloads its cards: a bundle with no checksum yet would be dropped silently. Other builds
   // (the release checks, the perf build) only warn.
   checkMediaChecksums(mediaManifest.bundles, strictMediaChecksums(shipped && !cardsBundled));
@@ -128,18 +131,24 @@ export default defineConfig(({ command, mode }) => {
       // `__MEDIA_BUNDLED__`: whether the installer carries the card pictures and music (a build copying card art into dist/),
       // so the installed app has nothing to download. Dev and the e2e build count as unbundled, so the flow can be tried.
       __MEDIA_BUNDLED__: JSON.stringify(cardsBundled),
+      // `__ART_BUNDLED__`: whether the installer carries the full-size `art/` pictures, on the card pictures' own rule.
+      // A shipped build without them stubs their imports (`artStubPlugin` below); dev and the e2e build keep them.
+      __ART_BUNDLED__: JSON.stringify(cardsBundled),
       // `__MUSIC_BUNDLED__`: whether the music/ folder was fetched, so the glob in audio/music-catalog.ts carries tracks.
       __MUSIC_BUNDLED__: JSON.stringify(shipped && musicFolderHasTracks(repoRoot)),
     },
     plugins: [
       artCopyPlugin(),
+      ...(artStubbed ? [artStubPlugin()] : []),
       cardArtPlugin(),
       marvelcdbImportPlugin(),
       releaseHistoryPlugin(),
       e2eModulesPlugin(),
       bootLanguagesPlugin(carriedLanguages(command, mode)),
     ],
-    worker: { format: "es" },
+    // A worker is a build of its own, with its own plugins: one that reads an art catalog would emit every picture it
+    // names, so a build without its art stubs them there too (with the small copies, or `?roster` would emit originals).
+    worker: { format: "es", ...(artStubbed ? { plugins: () => [artCopyPlugin(), artStubPlugin()] } : {}) },
     optimizeDeps: {
       // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,
       // re-bundles them and reloads the page under the player (and under an e2e spec that just opened Settings).

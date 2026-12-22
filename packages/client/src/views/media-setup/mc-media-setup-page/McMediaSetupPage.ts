@@ -387,6 +387,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const label = currentLabelOf(name);
     if (!label || name === null) return this.#t("media.splash.starting");
     if (label.kind === "music") return this.#t("media.current.music");
+    if (label.kind === "art") return this.#t("media.current.art");
     if (label.kind === "other") return this.#t("media.current.other", { name });
     if (label.box === null) return this.#t("media.current.cardsPlain");
     const key = `unlock.name.${label.box}`;
@@ -398,8 +399,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const lang = this.lang;
     return parts.map((p) => {
       const name =
-        p.part === "music"
-          ? this.#t("media.parts.music.name")
+        p.part === "music" || p.part === "art"
+          ? this.#t(`media.parts.${p.part}.name`)
           : this.#t(
               p.part === "cards" ? (`media.parts.cards.${lang}.name` as MessageKey) : "media.parts.cards.en.name",
             );
@@ -410,8 +411,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
           : p.state === "failed"
             ? this.#t("media.splash.failedPart")
             : p.state === "active"
-              ? this.#t(p.part === "music" ? "media.splash.packs" : "media.splash.boxes", counts)
-              : this.#t(p.part === "music" ? "media.splash.next" : "media.splash.waiting");
+              ? this.#t(p.part === "music" || p.part === "art" ? "media.splash.packs" : "media.splash.boxes", counts)
+              : this.#t(p.part === "music" || p.part === "art" ? "media.splash.next" : "media.splash.waiting");
       const size = p.state === "active" ? soFarLabel(p.doneBytes, p.bytes, lang) : bytesLabel(p.bytes, lang);
       return { name, state, size, status: p.state };
     });

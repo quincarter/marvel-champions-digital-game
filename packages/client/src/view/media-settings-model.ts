@@ -1,6 +1,6 @@
 /**
  * The installed app's Settings > Downloaded media section and the progress strip, as plain data (#1486): for each part the
- * player can have (the cards of the card language, the English cards beside another language, the music) whether it is
+ * player can have (the cards of the card language, the English cards beside another language, the art, the music) whether it is
  * installed, what it weighs, whether it can be removed now, and the words of the strip. Nothing here touches the page.
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
@@ -26,7 +26,8 @@ export interface MediaSettingsPart {
 }
 
 /**
- * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the music.
+ * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the art,
+ * the music.
  * `downloading` holds the pack names of the download under way (empty when none). `installed` is the packs at the current
  * version (what needs no download); `present` is the packs on disk at any version (what can be removed), `installed` when
  * not given.
@@ -42,7 +43,7 @@ export function mediaSettingsParts(
   // An English fill-in the installed English set already carries is not part of anything to show or download.
   const covered = coveredFills(packs, lang, installed);
   const out: MediaSettingsPart[] = [];
-  for (const part of ["cards", "keepEnglish", "music"] as const) {
+  for (const part of ["cards", "keepEnglish", "art", "music"] as const) {
     const group = sizes[part].packs.filter((p) => !covered.has(p.name));
     if (group.length === 0) continue;
     const installedPacks = group.filter((p) => present.has(p.name)).map((p) => p.name);
@@ -84,8 +85,10 @@ export function mediaSettingsParts(
   return out;
 }
 
-/** What the strip says is downloading: the cards until they are in, then the music; the pack in hand wins when known. */
-export function stripKind(summary: Pick<DownloadSummary, "current" | "blockingDone">): "cards" | "music" | "other" {
+/** What the strip says is downloading: the cards until they are in, then the rest; the pack in hand wins when known. */
+export function stripKind(
+  summary: Pick<DownloadSummary, "current" | "blockingDone">,
+): ReturnType<typeof packLabel>["kind"] {
   if (summary.current !== null) return packLabel(summary.current).kind;
   return summary.blockingDone ? "music" : "cards";
 }

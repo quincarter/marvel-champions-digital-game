@@ -12,6 +12,7 @@
  * The parsing and the lookup are pure functions over a path → URL map, so they are tested without the glob.
  */
 import { DEFAULT_BADGE_FOCUS, type BadgeFocus } from "../view/badge-crop.js";
+import { shownPicture } from "./art-url.js";
 import type { Picture } from "./pictures.js";
 
 export { DEFAULT_BADGE_FOCUS, type BadgeFocus };
@@ -71,7 +72,8 @@ export function parseTeamUpArt(files: Readonly<Record<string, string>>): TeamUpA
 /** The pictures for a pair, or null when it has none at all. A pair with only one of the two gets just that one. */
 export function teamUpArtFor(catalog: TeamUpArtCatalog, names: readonly [string, string]): TeamUpArt | null {
   const slug = teamUpSlug(names);
-  const art = catalog.pairs.get(slug) ?? null;
+  const filed = catalog.pairs.get(slug) ?? null;
+  const art = filed && { splash: shownPicture(filed.splash), badge: shownPicture(filed.badge) };
   // A pair whose crop is cut from the full picture shows that in its circles in place of the closeup.
   if (art?.splash && BADGE_FOCUS[slug]?.source === "splash") return { splash: art.splash, badge: art.splash };
   return art;

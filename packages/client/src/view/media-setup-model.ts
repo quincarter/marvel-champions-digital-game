@@ -46,7 +46,7 @@ export interface MediaSetupBefore {
   readonly wifiOnly: boolean;
 }
 
-const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "length" | "key">;
 
@@ -357,7 +357,8 @@ export function missingCardPacks(
 
 /** The parts a player picks from, in order, for `lang`: "keep English" is only for a non-English player. */
 export function offeredParts(lang: CardLanguage): readonly MediaPart[] {
-  const parts: readonly MediaPart[] = lang === "en" ? ["cards", "music"] : ["cards", "keepEnglish", "music"];
+  const parts: readonly MediaPart[] =
+    lang === "en" ? ["cards", "art", "music"] : ["cards", "keepEnglish", "art", "music"];
   // Not a part the build already carries.
   return parts.filter((part) => part === "cards" || !partBundled(part, part === "keepEnglish" ? "en" : lang));
 }
@@ -380,7 +381,7 @@ export function openingLanguage(
   return current;
 }
 
-/** What is on when the parts screen opens: the cards and the music; English alongside Spanish is opt-in. */
+/** What is on when the parts screen opens: the cards, the art and the music; English alongside Spanish is opt-in. */
 export function defaultParts(lang: CardLanguage): Set<MediaPart> {
   return new Set(offeredParts(lang).filter((part) => part !== "keepEnglish"));
 }
@@ -418,7 +419,7 @@ export function minutesLeft(seconds: number): number | null {
   return seconds < 60 ? null : Math.max(1, Math.round(seconds / 60));
 }
 
-/** What "Downloading now" names: `{ kind: "cards", box }` where the box has a name of its own, or music. */
+/** What "Downloading now" names: `{ kind: "cards", box }` where the box has a name of its own, art or music. */
 export function currentLabelOf(name: string | null): ReturnType<typeof packLabel> | null {
   return name === null ? null : packLabel(name);
 }

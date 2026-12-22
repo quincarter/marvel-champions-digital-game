@@ -5,13 +5,65 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+  androidApkName,
   clearDesktopBundles,
   collectDesktopBundles,
   collectSteamInstaller,
+  desktopAssetName,
   getProjectVersion,
+  iosIpaName,
+  legacyAssetNames,
   repoRoot,
   steamInstallerName,
 } from "./release-collector.mjs";
+
+describe("installer names without a language (#1486)", () => {
+  let saved;
+  beforeEach(() => {
+    saved = process.env.MC_ASSET_LANG;
+    process.env.MC_ASSET_LANG = "none";
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.MC_ASSET_LANG;
+    else process.env.MC_ASSET_LANG = saved;
+  });
+
+  it("leaves the language out of every installer's name", () => {
+    assert.equal(androidApkName("2.0.0", "es"), "MarvelChampions-2.0.0-Android.apk");
+    assert.equal(iosIpaName("2.0.0"), "MarvelChampions-2.0.0-iOS-unsigned.ipa");
+    assert.equal(
+      desktopAssetName("Marvel Champions_2.0.0_x64-setup.exe", "target/release/bundle/nsis/x.exe", "2.0.0"),
+      "MarvelChampions-2.0.0-Windows-x64-Setup.exe",
+    );
+  });
+
+  it("still tags the language when MC_ASSET_LANG is unset, as the previews and local builds do", () => {
+    delete process.env.MC_ASSET_LANG;
+    assert.equal(androidApkName("2.0.0", "es"), "MarvelChampions-2.0.0-ES-Android.apk");
+  });
+
+  it("copies an installer under the -EN- and -ES- names older updaters look for", () => {
+    assert.deepEqual(legacyAssetNames("MarvelChampions-2.0.0-Windows-x64-Setup.exe"), [
+      "MarvelChampions-2.0.0-EN-Windows-x64-Setup.exe",
+      "MarvelChampions-2.0.0-ES-Windows-x64-Setup.exe",
+    ]);
+    assert.deepEqual(legacyAssetNames("MarvelChampions-2.0.0-Android.apk"), [
+      "MarvelChampions-2.0.0-EN-Android.apk",
+      "MarvelChampions-2.0.0-ES-Android.apk",
+    ]);
+    assert.deepEqual(legacyAssetNames("MarvelChampions-2.0.0-macOS-AppleSilicon-arm64.app.tar.gz"), [
+      "MarvelChampions-2.0.0-EN-macOS-AppleSilicon-arm64.app.tar.gz",
+      "MarvelChampions-2.0.0-ES-macOS-AppleSilicon-arm64.app.tar.gz",
+    ]);
+  });
+
+  it("makes no copies of a tagged name, a Steam script or anything else", () => {
+    assert.deepEqual(legacyAssetNames("MarvelChampions-2.0.0-EN-Android.apk"), []);
+    assert.deepEqual(legacyAssetNames("MarvelChampions-Linux-Install-for-Steam.sh"), []);
+    assert.deepEqual(legacyAssetNames("SHA256SUMS.txt"), []);
+    assert.deepEqual(legacyAssetNames("MarvelChampions-2.0.0-iOS-Simulator.zip"), []);
+  });
+});
 
 describe("the Install for Steam release assets", () => {
   let dir;

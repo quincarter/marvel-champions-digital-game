@@ -103,10 +103,16 @@ export interface DownloadStats {
   readonly files: Readonly<Record<FileKind, number>>;
   readonly steam: { readonly total: number; readonly since: string | null } & Readonly<Record<SteamOs, number>>;
   /**
-   * Installers by card language (lower-case code), from the first release with a language in its file names, or
-   * `null` before any release had one.
+   * Installers by card language (lower-case code), over the releases that shipped one installer per language: from the
+   * first release with a language in its file names (`since`) to the last (`until`), or `null` before any release had
+   * one. A release with an installer named without a language (one for every language since #1486) is left out, with
+   * its `-EN-`/`-ES-` copies: those are only fetched by older versions' updaters.
    */
-  readonly languages: { readonly since: string; readonly counts: Readonly<Record<string, number>> } | null;
+  readonly languages: {
+    readonly since: string;
+    readonly until: string;
+    readonly counts: Readonly<Record<string, number>>;
+  } | null;
   /** The `TOP_RELEASES` releases with the most installer downloads, most first. */
   readonly top: readonly ReleaseDownloads[];
 }
@@ -150,6 +156,7 @@ export function summarizeDownloads(
   let steamSince: string | null = null;
   const languageCounts: Record<string, number> = {};
   let languageSince: string | null = null;
+  let languageUntil: string | null = null;
   const counted: ReleaseDownloads[] = [];
 
   for (const release of published) {
@@ -174,8 +181,10 @@ export function summarizeDownloads(
     if (steamFiles.length > 0) steamSince = release.tag_name;
 
     const withLanguage = installers.filter(({ kind }) => kind.language !== null);
-    if (withLanguage.length > 0) {
+    const everyLanguage = installers.some(({ kind }) => kind.language === null);
+    if (withLanguage.length > 0 && !everyLanguage) {
       languageSince = release.tag_name;
+      languageUntil ??= release.tag_name;
       for (const { count, kind } of withLanguage)
         languageCounts[kind.language!] = (languageCounts[kind.language!] ?? 0) + count;
     }
@@ -202,7 +211,10 @@ export function summarizeDownloads(
     platforms,
     files,
     steam: { total: steam.linux + steam.windows + steam.mac, since: steamSince, ...steam },
-    languages: languageSince === null ? null : { since: languageSince, counts: languageCounts },
+    languages:
+      languageSince === null || languageUntil === null
+        ? null
+        : { since: languageSince, until: languageUntil, counts: languageCounts },
     top,
   };
 }

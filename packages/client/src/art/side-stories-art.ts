@@ -9,6 +9,7 @@
  *
  * The parsing is a pure function over a path → URL map, so it is tested without the glob.
  */
+import { shownPicture } from "./art-url.js";
 import type { Picture } from "./pictures.js";
 
 /** Every side story's pages, by story id, each story's pages in path order. */
@@ -31,7 +32,8 @@ export function sideStoryPageArt(
   storyId: string,
   file: string,
 ): Picture | null {
-  return (art.get(storyId) ?? []).find((picture) => picture.key.replace(/\.[^.]+$/, "").endsWith(`/${file}`)) ?? null;
+  const page = (art.get(storyId) ?? []).find((picture) => picture.key.replace(/\.[^.]+$/, "").endsWith(`/${file}`));
+  return shownPicture(page ?? null);
 }
 
 const files = import.meta.glob("../../../../art/side-stories/*/*.{png,jpg,jpeg,webp,avif}", {

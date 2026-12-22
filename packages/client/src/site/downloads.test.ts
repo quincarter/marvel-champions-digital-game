@@ -94,6 +94,24 @@ describe("detectDevice", () => {
 });
 
 describe("downloadsOf", () => {
+  it("offers the installer for every language over the -EN- and -ES- copies kept for older versions (#1486)", () => {
+    const names = ["Android.apk", "Windows-x64-Setup.exe"];
+    const release = {
+      ...RELEASE,
+      assets: names
+        .flatMap((rest) => ["ES-", "", "EN-"].map((tag) => `MarvelChampions-2.0.0-${tag}${rest}`))
+        .map(asset),
+    };
+    for (const language of ["en", "es"] as const) {
+      const downloads = downloadsOf(release, language);
+      expect(downloads.map((d) => d.fileName)).toEqual([
+        "MarvelChampions-2.0.0-Windows-x64-Setup.exe",
+        "MarvelChampions-2.0.0-Android.apk",
+      ]);
+      expect(downloads.every((d) => d.language === null)).toBe(true);
+    }
+  });
+
   it("offers the build in the page's language where the release has one, else English", () => {
     const spanish = downloadsOf(RELEASE, "es");
     expect(spanish.find((d) => d.id === "windows-setup")?.fileName).toContain("-ES-");

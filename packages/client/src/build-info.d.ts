@@ -31,6 +31,12 @@ declare const __CARD_LANGS__: string;
 declare const __MEDIA_BUNDLED__: boolean;
 
 /**
+ * True when this build carries the full-size pictures of `art/` (the same rule as `__MEDIA_BUNDLED__`). A shipped build
+ * without them holds `mcart:` placeholders instead (`art/art-url.ts`). Read it through `platform/media-bundled.ts`.
+ */
+declare const __ART_BUNDLED__: boolean;
+
+/**
  * True when this build carries music tracks in the bundle (the `music/` folder was fetched), so the installed app has no music to download.
  * Read it through `platform/media-bundled.ts`.
  */

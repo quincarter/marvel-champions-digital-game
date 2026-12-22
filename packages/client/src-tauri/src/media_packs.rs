@@ -693,6 +693,7 @@ fn mime_of(path: &Path) -> &'static str {
     Some("ogg") => "audio/ogg",
     Some("m4a") => "audio/mp4",
     Some("webp") => "image/webp",
+    Some("avif") => "image/avif",
     Some("png") => "image/png",
     Some("jpg") | Some("jpeg") => "image/jpeg",
     Some("json") => "application/json",

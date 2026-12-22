@@ -39,9 +39,11 @@ describe("the first-launch flow's decisions", () => {
 
   it("leaves out the music where the build carries it, and the plan never fetches it", () => {
     vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    expect(offeredParts("en")).toEqual(["cards", "art"]);
+    expect(offeredParts("es")).toEqual(["cards", "keepEnglish", "art"]);
+    expect([...defaultParts("en")]).toEqual(["cards", "art"]);
+    vi.stubGlobal("__ART_BUNDLED__", true);
     expect(offeredParts("en")).toEqual(["cards"]);
-    expect(offeredParts("es")).toEqual(["cards", "keepEnglish"]);
-    expect([...defaultParts("en")]).toEqual(["cards"]);
     const plan = catchUpPlan(PACKS, "en", new Set(), new Set(["music-title"]), ["music"]);
     expect(plan.packs.map((p) => p.name)).toEqual(["card-art-core"]);
   });

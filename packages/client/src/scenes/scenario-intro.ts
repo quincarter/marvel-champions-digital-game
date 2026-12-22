@@ -7,9 +7,8 @@
  * goes wherever that screen would have: the deal & mulligan while the game is still in setup, else the Board.
  */
 import Phaser from "phaser";
-import { CAMPAIGN_ART, campaignRulebookPageFor } from "../art/campaign-art.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { introArtFor, ART_CATALOG } from "../art/scenario-art.js";
+import { introPictureFor } from "../art/intro-picture.js";
 import type { ComicBeat } from "../campaign/story.js";
 import { scenarioIntroIn, type ScenarioIntro } from "../campaign/scenario-intros.js";
 import { t } from "../i18n/translate.js";
@@ -86,7 +85,8 @@ export class ScenarioIntroScene extends Phaser.Scene {
   #hints: GlyphHints | null = null;
 
   create(): void {
-    if (!this.#intro || this.#steps.length === 0) {
+    // No picture to read it over (its art not downloaded yet, #1486) leaves as no intro does, however the scene was reached.
+    if (!this.#intro || this.#steps.length === 0 || !introPictureFor(this.#intro)) {
       this.#leave();
       return;
     }
@@ -321,10 +321,8 @@ export class ScenarioIntroScene extends Phaser.Scene {
   }
 
   /** The intro's own picture: a scenario's own artboard, or the box's rulebook page (`ScenarioIntro.art`). */
-  #pictureFor(intro: ScenarioIntro): ReturnType<typeof introArtFor> {
-    return intro.art.kind === "rulebook"
-      ? campaignRulebookPageFor(CAMPAIGN_ART, intro.art.campaignId, intro.art.page)
-      : introArtFor(ART_CATALOG, intro.scenarioId);
+  #pictureFor(intro: ScenarioIntro): ReturnType<typeof introPictureFor> {
+    return introPictureFor(intro);
   }
 
   #drawDots(width: number, y: number): void {

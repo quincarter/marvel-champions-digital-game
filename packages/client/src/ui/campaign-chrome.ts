@@ -9,6 +9,7 @@
  */
 import Phaser from "phaser";
 import { CAMPAIGN_ART, campaignArtboardFor, campaignCoverFor, campaignPageFor } from "../art/campaign-art.js";
+import { shownPicture } from "../art/art-url.js";
 import { HERO_ART, heroArtFor } from "../art/hero-art.js";
 import { artFor, type ArtSource } from "../art/art-source.js";
 import { packFileArt } from "../art/pack-art.js";
@@ -466,7 +467,7 @@ export function artNote(scene: Phaser.Scene, rect: Rect, note: string, onInk = f
 
 /** A villain's picture for a campaign node's scenario (`art/scenarios/<id>/villain.*`), or null. */
 export function villainPicture(scenarioId: string): Picture | null {
-  return ART_CATALOG.scenarios.get(scenarioId)?.villain[0] ?? null;
+  return shownPicture(ART_CATALOG.scenarios.get(scenarioId)?.villain[0] ?? null);
 }
 
 /** A campaign story panel's picture (`art/campaigns/<campaignId>/artboards/<name>.*`), the first variant so redraws don't flicker. */

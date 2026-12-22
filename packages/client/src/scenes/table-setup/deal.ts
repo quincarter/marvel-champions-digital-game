@@ -6,6 +6,7 @@ import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
 import { noteDeckFeat } from "../../progression/deck-feats.js";
 import { refreshUnlocks } from "../../progression/progression.js";
+import { introPictureFor } from "../../art/intro-picture.js";
 import { ART_CATALOG, introArtFor } from "../../art/scenario-art.js";
 import { scenarioIntroFor } from "../../campaign/scenario-intros.js";
 import { keepRoomDraft, roomSetupActive } from "../../view/room-table-setup.js";
@@ -114,7 +115,10 @@ export async function dealIt(h: DealHost): Promise<void> {
   // "Deal it out" goes through the setup deal and mulligan screen, never straight to the Board. A scenario with a one-off
   // intro (`campaign/scenario-intros.ts`) and its artboard reads that first; the intro hands off to the deal itself.
   const scenarioId = h.draft.scenarioId;
-  if (scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
+  const intro = scenarioIntroFor(scenarioId);
+  // Only a scenario with an artboard of its own opens with its intro, and only once the picture the intro is read over
+  // can be drawn: an installed app may not have that art pack yet (#1486).
+  if (intro && introArtFor(ART_CATALOG, scenarioId) && introPictureFor(intro)) {
     h.screen.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
     return;
   }

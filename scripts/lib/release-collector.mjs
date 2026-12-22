@@ -50,16 +50,39 @@ export function getProjectVersion() {
  * into a dot. Both the CI release job (stage-release-assets.mjs) and local builds name files here, and the in-app
  * update notice matches these names (packages/client/src/platform/update-check.ts).
  *
- * Every name carries its card language (`MC_CARD_LANG`, issue #337) right after the version, English included:
- * `MarvelChampions-0.37.0-EN-Windows-x64-Setup.exe`, `MarvelChampions-0.37.0-ES-Android.apk`. That is where the update
- * notice reads it (`assetLanguage` in packages/client/src/art/card-language.ts); releases before the tag have none and
- * are English.
+ * From #337 to v1.9.0 every name carried its card language (`MC_CARD_LANG`) right after the version, English included:
+ * `MarvelChampions-0.37.0-EN-Windows-x64-Setup.exe`, `MarvelChampions-0.37.0-ES-Android.apk`, because each installer
+ * carried one language's card scans. That is where the update notice reads it (`assetLanguage` in
+ * packages/client/src/art/card-language.ts); releases before the tag have none and are English.
+ *
+ * Release installers now carry no card pictures (#1486): one installer serves every language, which the player picks
+ * on first launch, and its name has no language (`MC_ASSET_LANG=none`): `MarvelChampions-2.0.0-Windows-x64-Setup.exe`.
+ * The release also attaches `-EN-` and `-ES-` copies of it (`legacyAssetNames`), for the updaters and Install for Steam
+ * scripts of older versions, which look for their own language's file.
  */
 export const ASSET_PREFIX = "MarvelChampions";
 
-/** `MarvelChampions-<version>-<LANG>`; English unless `MC_CARD_LANG` names another language. */
-function assetStem(version, lang = process.env.MC_CARD_LANG) {
+/**
+ * `MarvelChampions-<version>-<LANG>`, English unless `MC_CARD_LANG` names another language; or
+ * `MarvelChampions-<version>` when `MC_ASSET_LANG` is `none`.
+ */
+function assetStem(version, lang = process.env.MC_CARD_LANG, tag = process.env.MC_ASSET_LANG) {
+  if (tag === "none") return `${ASSET_PREFIX}-${version}`;
   return `${ASSET_PREFIX}-${version}-${(lang || "en").toUpperCase()}`;
+}
+
+/** The card languages older versions' updaters look for in a file name (#337). */
+export const LEGACY_ASSET_LANGUAGES = ["en", "es"];
+
+/**
+ * The names an installer without a language is also attached under, for older versions' updaters and Install for
+ * Steam scripts: `MarvelChampions-2.0.0-Android.apk` → `MarvelChampions-2.0.0-EN-Android.apk`,
+ * `MarvelChampions-2.0.0-ES-Android.apk`. None for a name that already has a language or isn't an installer.
+ */
+export function legacyAssetNames(name) {
+  const match = /^(MarvelChampions-\d+\.\d+\.\d+)-((?:Windows|macOS|Linux|Android|iOS)[-.].+)$/.exec(name);
+  if (!match || name.endsWith("-iOS-Simulator.zip")) return [];
+  return LEGACY_ASSET_LANGUAGES.map((lang) => `${match[1]}-${lang.toUpperCase()}-${match[2]}`);
 }
 
 export function androidApkName(version, lang) {

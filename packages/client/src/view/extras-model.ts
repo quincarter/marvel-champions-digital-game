@@ -2,6 +2,7 @@
  * The Extras screen (`scenes/extras.ts`), as plain data: its tabs with their open counts, each tab's tiles, and the
  * grid the tiles sit in. What is open, and why, is `progression/extras.ts`'s; this module only words and places it.
  */
+import { shownPicture } from "../art/art-url.js";
 import type { Picture } from "../art/pictures.js";
 import { t } from "../i18n/translate.js";
 import {
@@ -74,7 +75,8 @@ export function extrasTilesOf(
       subtitle: entry.subtitle,
       open,
       hint: open ? null : unlockHint(entry.unlock, extras.winsToward(entry.unlock)),
-      thumb: entry.thumb,
+      // Extras files every picture whether or not its art is downloaded; here it becomes what can be drawn.
+      thumb: shownPicture(entry.thumb),
       action: promoSetId && promosInUse.includes(promoSetId) ? t("extras.action.inUse") : actionOf(entry),
       entry,
     };

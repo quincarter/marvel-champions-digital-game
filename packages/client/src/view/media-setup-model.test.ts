@@ -108,9 +108,9 @@ describe("media setup numbers", () => {
   });
 
   it("offers English alongside only to a non-English player, off by default", () => {
-    expect(offeredParts("en")).toEqual(["cards", "music"]);
-    expect(offeredParts("es")).toEqual(["cards", "keepEnglish", "music"]);
-    expect([...defaultParts("es")]).toEqual(["cards", "music"]);
+    expect(offeredParts("en")).toEqual(["cards", "art", "music"]);
+    expect(offeredParts("es")).toEqual(["cards", "keepEnglish", "art", "music"]);
+    expect([...defaultParts("es")]).toEqual(["cards", "art", "music"]);
   });
 
   it("lists the cards still missing", () => {

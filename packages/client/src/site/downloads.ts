@@ -3,9 +3,11 @@
  * other one, from GitHub's latest published release (the in-app update check reads the same release,
  * `platform/update-check.ts`).
  *
- * Release assets are named `MarvelChampions-<version>-<LANG>-<platform...>.<ext>` (release-on-merge.yml), one set per
- * card language, plus the language-free "Install for Steam" scripts. A native build carries one card language, so the
- * page offers the visitor's language first.
+ * Release assets are named `MarvelChampions-<version>-<platform...>.<ext>` (release-on-merge.yml): one installer per
+ * system for every language, which downloads its cards in the language the player picks (#1486), plus the "Install for
+ * Steam" scripts. The release also attaches `-EN-` and `-ES-` copies of each installer for older versions' updaters,
+ * which the page never offers. Releases from #337 to v1.9.0 had only those, one set per card language: for one of
+ * them the page offers the visitor's language first.
  */
 import type { PageLanguage } from "./page-language.js";
 
@@ -82,7 +84,7 @@ export interface Download {
   readonly device: Exclude<DeviceKind, "other">;
   readonly url: string;
   readonly fileName: string;
-  /** The card language the build carries, or `null` for the language-free Steam scripts. */
+  /** The card language the build carries (releases up to v1.9.0), or `null` for every language and the Steam scripts. */
   readonly language: string | null;
 }
 
@@ -118,8 +120,9 @@ const PATTERNS: readonly { readonly id: DownloadId; readonly device: Download["d
 const LANGUAGE_OF = /^MarvelChampions-[\d.]+-([A-Z]{2})-/;
 
 /**
- * Every installer in `release`, one per id: the one built in `language` where the release has it, else English, else
- * whichever language it has. In `PATTERNS` order, so a device's main installer comes first.
+ * Every installer in `release`, one per id: the one for every language where the release has it, else the one built
+ * in `language`, else English, else whichever language it has. In `PATTERNS` order, so a device's main installer comes
+ * first.
  */
 export function downloadsOf(release: LatestRelease, language: PageLanguage): Download[] {
   const wanted = [language.toUpperCase(), "EN"];
@@ -130,7 +133,8 @@ export function downloadsOf(release: LatestRelease, language: PageLanguage): Dow
       .map((asset) => ({ asset, language: LANGUAGE_OF.exec(asset.name)?.[1] ?? null }));
     if (candidates.length === 0) continue;
     const rank = (lang: string | null): number => {
-      const at = lang === null ? -1 : wanted.indexOf(lang);
+      if (lang === null) return -1;
+      const at = wanted.indexOf(lang);
       return at === -1 ? wanted.length : at;
     };
     const best = [...candidates].sort((a, b) => rank(a.language) - rank(b.language))[0]!;

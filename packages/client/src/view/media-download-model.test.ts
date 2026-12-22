@@ -7,6 +7,7 @@ import {
   readableBox,
   partSizes,
   partOf,
+  partProgress,
   planFor,
   secondsLeft,
   smoothedSpeed,
@@ -131,6 +132,30 @@ describe("labels", () => {
     ];
     expect(installerBytes(packs, "en")).toBe(110);
     expect(installerBytes(packs, "es")).toBe(190);
+  });
+});
+
+describe("the art part", () => {
+  const packs = [
+    { name: "card-art-core", url: "", sha256: "a", dir: "assets/card-art/bundles/cards", size: 10 },
+    { name: "art-heroes", url: "", sha256: "b", dir: "art/heroes", size: 20 },
+    { name: "music-title", url: "", sha256: "c", dir: "music/title", size: 30 },
+  ];
+
+  it("is the same in every language, apart from the built-in title pictures", () => {
+    expect(partOf(packs[1]!, "en")).toBe("art");
+    expect(partOf(packs[1]!, "es")).toBe("art");
+    expect(partOf({ name: "art-title", dir: "art/title" }, "en")).toBeNull();
+    expect(packLabel("art-heroes")).toEqual({ kind: "art", box: null });
+  });
+
+  it("downloads after the cards and before the music, and the splash does not wait for it", () => {
+    const plan = planFor(packs, "en", new Set(["music", "art", "cards"]));
+    expect(plan.map((p) => p.name)).toEqual(["card-art-core", "art-heroes", "music-title"]);
+    const done = new Map([["card-art-core", { phase: "done" as const, received: 10, total: 10 }]]);
+    expect(summarize(plan, done, "en").blockingDone).toBe(true);
+    expect(partProgress(plan, done, "en").map((p) => p.part)).toEqual(["cards", "art", "music"]);
+    expect(remainingBytes(packs, "en", new Set(["cards"]), new Set(["card-art-core"]))).toMatchObject({ art: 20 });
   });
 });
 

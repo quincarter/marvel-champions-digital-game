@@ -7,6 +7,15 @@ Every merge of a release pull request publishes a
 release's notes end with a "Which download do I need?" table. The download buttons at the top of the README show the
 latest version and link straight to its installers; they move to a release once it is published with every installer.
 
+One installer per system serves English and Spanish. It carries no card pictures, music or full-size art, so it is
+small (about 75 to 120 MB; the Linux AppImage, which brings its own WebKit, about 260 MB). The first time the app starts, you
+pick a language, and it downloads that language's card pictures (about 450 MB in English, 520 MB in Spanish), the music
+(about 700 MB) and the hero, scenario and comic art (about 230 MB). Music and art are optional, and you can download or
+remove any of them later in Settings → More → Downloaded media. After that the game plays fully offline, and updates
+download only the installer. Releases up to v1.9.0 had one installer per language (`-EN-` and `-ES-` in the name) with
+everything inside, about 1.3 to 1.6 GB each; newer releases still attach `-EN-` and `-ES-` copies of each installer so
+older versions find their update, and you don't need them.
+
 - **Windows 11**: `-Windows-x64-Setup.exe` (per user, no admin rights) or `-Windows-x64-AllUsers.msi`.
 - **macOS**: `-macOS-AppleSilicon-arm64.dmg` or `-macOS-Intel-x64.dmg`. If the build is unsigned, macOS blocks it on
   first launch: allow it in System Settings → Privacy & Security → Open Anyway, or run
@@ -59,7 +68,8 @@ it.
   command line is used whatever its version. The app sets the [launch options](#linux-launch-options) below itself, so
   the entry doesn't need them. Launch options you add in Steam yourself are kept when you run it again.
 
-Every script takes `--help` (`-?` on Windows), `--language es` (`-Language es`) for the Spanish cards, and an uninstall
+Every script takes `--help` (`-?` on Windows), `--language es` (`-Language es`), which picks the Spanish installer of a
+release up to v1.9.0 (newer releases have one installer for every language, and the game asks for the language itself), and an uninstall
 option (`--uninstall`, or `-Uninstall` on Windows) that removes the Steam entry and its art. The scripts live in
 `scripts/linux/`, `scripts/macos/` and `scripts/windows/`; the art is in `scripts/linux/steam-art/`, built by
 `scripts/linux/make-steam-art.py` from the title screen pictures.
