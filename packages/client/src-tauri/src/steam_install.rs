@@ -247,6 +247,12 @@ pub(crate) fn spawn_update(dir: &Path, job: &'static str, command: impl FnOnce()
   Ok(())
 }
 
+/// An updater or script started from this game is at work, and may be waiting for the game to close.
+pub(crate) fn updater_running() -> bool {
+  let mut update = UPDATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+  update.as_mut().is_some_and(|(child, _)| matches!(child.try_wait(), Ok(None)))
+}
+
 /// What the panel says when another job is running.
 fn busy_message(running: &str) -> String {
   let what = match running {

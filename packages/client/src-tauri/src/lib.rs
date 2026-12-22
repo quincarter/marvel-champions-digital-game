@@ -1,4 +1,5 @@
 mod app_volume;
+mod background;
 mod crash_recovery;
 mod discord_presence;
 mod display_mode;
@@ -76,6 +77,10 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
   // open and never show its own window.
   #[cfg(not(debug_assertions))]
   let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    // Only a download was left of it (background.rs): a new game starts, and reads its own arguments.
+    if background::give_way(app, args.iter().skip(1).cloned().collect(), std::path::Path::new(&cwd)) {
+      return;
+    }
     // A replay file opened while the game runs (opened_file.rs); links are the deep-link plugin's.
     if let Some(path) = opened_file::in_arguments(&args, std::path::Path::new(&cwd)) {
       opened_file::open(app, path);
@@ -196,17 +201,40 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
     })
     .build(context)
     .expect("error while building tauri application")
-    .run(|_app, event| {
+    .run(|app, event| {
+      // macOS opens the game that is there rather than starting another.
       #[cfg(target_os = "macos")]
-      if let tauri::RunEvent::Opened { urls } = &event {
-        opened_file::on_opened(_app, urls);
+      match &event {
+        tauri::RunEvent::Opened { urls } => {
+          let args = urls.iter().map(|url| url.to_string()).collect();
+          if !background::give_way(app, args, std::path::Path::new("/")) {
+            opened_file::on_opened(app, urls);
+          }
+        }
+        tauri::RunEvent::Reopen { .. } => {
+          background::give_way(app, Vec::new(), std::path::Path::new("/"));
+        }
+        _ => {}
+      }
+      // The last window closed (`code` is set when the game itself asked to end).
+      if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {
+        if background::on_last_window_closed(app) {
+          api.prevent_exit();
+          native_audio::on_window_gone(app);
+          on_exit();
+        }
       }
       // The user's own display mode back on the way out (Windows would also restore it once the process ends).
       if let tauri::RunEvent::Exit = event {
-        display_mode::restore(false);
-        // Clear the Discord activity so the profile doesn't keep showing the game after it closes.
-        discord_presence::on_exit();
-        lan::on_exit();
+        on_exit();
       }
     });
+}
+
+/// What the game gives back when it closes, whether or not a download stays behind (background.rs).
+fn on_exit() {
+  display_mode::restore(false);
+  // Clear the Discord activity so the profile doesn't keep showing the game after it closes.
+  discord_presence::on_exit();
+  lan::on_exit();
 }

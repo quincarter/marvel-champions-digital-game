@@ -95,6 +95,8 @@ pub struct MediaState {
   pub metered: bool,
   /// The folder holds a downloaded file, whether or not a pack names it: an unfinished download, or what a removal left.
   pub files: bool,
+  /// A download carries on when the player closes the game (background.rs).
+  pub stays: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -261,6 +263,11 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
   }
 }
 
+/// A download, a check or a removal is under way.
+pub fn is_running() -> bool {
+  *running().lock().unwrap()
+}
+
 // Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
 #[tauri::command(async)]
 pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
@@ -277,6 +284,7 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
     free_bytes: fs4::available_space(&root).unwrap_or(0),
     metered: false,
     files: holds_files(&root),
+    stays: crate::background::available(),
   })
 }
 

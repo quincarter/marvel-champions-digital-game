@@ -82,6 +82,8 @@ export interface SettingsMediaProgressInput {
   readonly fraction: number;
   readonly percent: string;
   readonly line: string;
+  /** What happens to it when the game closes, or "". */
+  readonly note?: string;
   readonly label: string;
   readonly cancelLabel: string;
 }

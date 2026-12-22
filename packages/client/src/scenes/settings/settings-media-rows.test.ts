@@ -32,6 +32,7 @@ function fakeStore(over: {
   clears?: boolean;
   clearFails?: boolean;
   files?: boolean;
+  stays?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
   const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
@@ -51,6 +52,7 @@ function fakeStore(over: {
         running: over.shellRunning === true,
         installed: [],
         files: over.files,
+        stays: over.stays,
       }),
     },
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
@@ -153,6 +155,11 @@ describe("Remove all (#1621)", () => {
 });
 
 describe("the Settings media row", () => {
+  it("says that a download carries on with the game closed, where it does", () => {
+    expect(rowOf({ running: true, stays: true }).media.progress?.note).toContain("You can close the game");
+    expect(rowOf({ running: true }).media.progress?.note).toBe("");
+  });
+
   it("is hidden when the build carries its cards, art and music", () => {
     vi.stubGlobal("__MEDIA_BUNDLED__", true);
     vi.stubGlobal("__ART_BUNDLED__", true);

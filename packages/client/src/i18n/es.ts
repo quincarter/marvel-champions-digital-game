@@ -5996,6 +5996,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.splash.failedPart": "No terminó",
   "media.splash.play": "Jugar ya",
   "media.splash.playNote": "La descarga sigue mientras juegas. Verás el progreso arriba.",
+  "media.splash.playNoteStays":
+    "La descarga sigue mientras juegas, y también si cierras el juego. Verás el progreso arriba.",
   "media.splash.failed": "Algunas partes no se descargaron. Revisa tu conexión e inténtalo de nuevo.",
   "media.splash.waitingWifi": "Esperando al wifi. La descarga empieza cuando te conectes.",
   "media.splash.retry": "Reintentar",
@@ -6056,6 +6058,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.repair.noRoom":
     "Hay archivos dañados, antiguos o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
   "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
+  "media.settings.stays": "Puedes cerrar el juego: la descarga sigue sin él.",
   "media.settings.clear": "Quitar todo",
   "media.settings.clear.detail":
     "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
