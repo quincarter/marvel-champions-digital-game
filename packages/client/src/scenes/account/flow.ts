@@ -21,7 +21,7 @@ import type { PlayerStatsData } from "../player-stats-state.js";
 import type { SaveDataSceneData } from "../save-data.js";
 import type { SyncDataSceneData } from "../sync-data.js";
 import { writeBackupFile } from "./backup-file.js";
-import { AccountDataFlow } from "./data-flow.js";
+import { AccountDataFlow, type ReplaceSaveData } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
 import { buildAccountPage } from "./page-model.js";
 
@@ -33,6 +33,8 @@ export interface AccountFlowDeps {
   readonly backData?: object;
   /** Gets the real controller the first time the page opens (a dynamic import, never at app start); tests pass none. */
   readonly ensureController?: () => Promise<void>;
+  /** "Replace my account's data" (imported when pressed); tests pass a fake. */
+  readonly replaceSaveData?: ReplaceSaveData;
 }
 
 export class AccountFlow {
@@ -43,7 +45,7 @@ export class AccountFlow {
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
-    this.#data = new AccountDataFlow(deps.store);
+    this.#data = new AccountDataFlow(deps.store, deps.replaceSaveData);
   }
 
   get #st() {
@@ -209,10 +211,13 @@ export class AccountFlow {
       case "pick-all":
       case "pick-add":
       case "pick-cancel":
+      case "replace-backup":
+      case "replace-confirm":
+      case "replace-cancel":
         return this.#heardData(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
-        return this.#busy() || this.#data.adding ? undefined : this.#openProfile(detail.target);
+        return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
@@ -246,7 +251,12 @@ export class AccountFlow {
         return this.#data.pickAll(detail.all);
       case "pick-add":
         return this.#data.addPicked();
+      case "replace-backup":
+        return void this.#data.export();
+      case "replace-confirm":
+        return void this.#data.replace();
       case "pick-cancel":
+      case "replace-cancel":
         return void this.#data.stepBack();
     }
   }

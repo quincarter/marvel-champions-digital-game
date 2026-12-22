@@ -202,6 +202,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     data: null,
     importing: null,
     picking: null,
+    replacing: null,
     // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
     // Nor under "This device already has saves": leaving to play in the middle of a sign-in is confusing.
     profile:

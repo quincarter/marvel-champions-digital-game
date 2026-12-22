@@ -3,6 +3,7 @@ import type {
   AccountDataModel,
   AccountGamePickModel,
   AccountImportModel,
+  AccountReplaceModel,
 } from "../../components/account/shared/account-models.types.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { listAnd, t, tPlural } from "../../i18n/translate.js";
@@ -40,6 +41,13 @@ export function addedLine(outcome: AddOutcome): string {
   return said.join(" ");
 }
 
+/** What a replace did: what the account holds now. */
+export function replacedLine(outcome: AccountSaveCounts & { readonly copiesSkipped: number }): string {
+  const said = [t("account.data.replace.done", { what: countsLine(outcome) })];
+  if (outcome.copiesSkipped > 0) said.push(tPlural("account.data.copiesSkipped", outcome.copiesSkipped));
+  return said.join(" ");
+}
+
 function statusOf(data: AccountDataState): AccountDataModel["status"] {
   const said = data.status;
   if (!said || said.tone === "none") return null;
@@ -68,6 +76,10 @@ function preview(importing: AccountImportState, data: AccountDataState): Account
         detail: t(addable ? "account.data.gamesDetail" : "account.data.gamesNone"),
         disabled: !addable,
       },
+      // Never for an empty file: it would only delete.
+      ...(importing.inFile.games + importing.inFile.campaigns + importing.inFile.decks > 0
+        ? [{ key: "replace" as const, label: t("account.data.replace"), detail: t("account.data.replaceDetail") }]
+        : []),
       { key: "cancel", label: t("account.cancel"), detail: t("account.data.cancelDetail") },
     ],
     status: statusOf(data),
@@ -102,7 +114,25 @@ function gamePick(importing: AccountImportState, data: AccountDataState): Accoun
   };
 }
 
-/** The signed-in page's data parts: one of the section, the preview or the checklist. */
+function replaceQuestion(importing: AccountImportState, data: AccountDataState): AccountReplaceModel {
+  return {
+    heading: t("account.data.replace.heading"),
+    lines: [
+      t("account.data.replace.deletes", { what: countsLine(importing.here) }),
+      t("account.data.replace.with", { what: countsLine(importing.inFile) }),
+      t("account.data.replace.everywhere"),
+      t("account.data.replace.kept"),
+    ],
+    busy: data.busy !== null,
+    replacing: data.busy === "replace",
+    backup: t("account.data.replace.backup"),
+    confirm: t("account.data.replace.confirm"),
+    cancel: t("account.cancel"),
+    status: statusOf(data),
+  };
+}
+
+/** The signed-in page's data parts: one of the section, the preview, the checklist or the replace question. */
 export function accountDataParts(
   data: AccountDataState,
   busy: boolean,
@@ -110,10 +140,13 @@ export function accountDataParts(
   readonly data: AccountDataModel | null;
   readonly importing: AccountImportModel | null;
   readonly picking: AccountGamePickModel | null;
+  readonly replacing: AccountReplaceModel | null;
 } {
   const importing = data.importing;
-  if (importing?.step === "pick") return { data: null, importing: null, picking: gamePick(importing, data) };
-  if (importing) return { data: null, importing: preview(importing, data), picking: null };
+  const none = { data: null, importing: null, picking: null, replacing: null };
+  if (importing?.step === "pick") return { ...none, picking: gamePick(importing, data) };
+  if (importing?.step === "replace") return { ...none, replacing: replaceQuestion(importing, data) };
+  if (importing) return { ...none, importing: preview(importing, data) };
   return {
     data: {
       heading: t("account.data.heading"),
@@ -131,5 +164,6 @@ export function accountDataParts(
     },
     importing: null,
     picking: null,
+    replacing: null,
   };
 }

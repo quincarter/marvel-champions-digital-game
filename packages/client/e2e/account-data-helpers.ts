@@ -4,11 +4,11 @@ import { SYNC } from "./sync-ui-helpers.js";
 /** Signing in on the Account page as the installed app does (a typed code, so no Clerk), and picking a save file. */
 export const PAGE = "mc-account-page";
 const CODE = "ABCD2345";
-const ACCOUNT = "a".repeat(32);
+export const ACCOUNT = "a".repeat(32);
 const DEVICE = "b".repeat(16);
-const SPACE = "c".repeat(32);
-const TOKEN = `mca.${ACCOUNT}.${DEVICE}.${"s".repeat(43)}`;
-const DATA_KEY = Buffer.alloc(32, 7).toString("base64");
+export const SPACE = "c".repeat(32);
+export const TOKEN = `mca.${ACCOUNT}.${DEVICE}.${"s".repeat(43)}`;
+export const DATA_KEY = Buffer.alloc(32, 7).toString("base64");
 
 export const ANDROID_USER_AGENT =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36";

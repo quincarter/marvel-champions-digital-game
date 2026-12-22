@@ -1,6 +1,7 @@
 /**
- * "Your data" on the Account page (issue #1159): export, and import a save file beside what is here. Adding never
- * replaces or removes a save (`save-data/add-save-data.ts`). Sync and the adding code are imported on first use.
+ * "Your data" on the Account page (issue #1159): export, and import a save file beside what is here or in place of it.
+ * Adding never replaces or removes a save (`save-data/add-save-data.ts`); replacing is asked about first and is the
+ * injected `replaceSaveData`'s. Sync and the adding code are imported on first use.
  */
 import { pickSaveFile } from "../../save-data/file-transfer.js";
 import type { AddChoice } from "../../save-data/add-save-data.js";
@@ -14,7 +15,7 @@ import { badFileStatusOf, exportStatusOf, isCancelledShare } from "../../view/sa
 import { resultOf } from "../../view/past-games-model.js";
 import type { ImportChoiceKey } from "../../components/account/shared/account-models.types.js";
 import { writeBackupFile } from "./backup-file.js";
-import { addedLine } from "./data-model.js";
+import { addedLine, replacedLine } from "./data-model.js";
 
 const errorNamed = (error: unknown, name: string): boolean =>
   typeof error === "object" && error !== null && (error as { name?: unknown }).name === name;
@@ -37,13 +38,39 @@ async function missingModsOf(file: SaveFile): Promise<readonly SavedPack[]> {
   }
 }
 
+/** Why a replace did nothing; each is worded by the page. */
+export type ReplaceFailure = "offline" | "busy" | "game-open" | "storage" | "empty" | "failed";
+
+/** Puts the file's saves in place of the account's (`save-data/replace-save-data.ts`). */
+export type ReplaceSaveData = (file: SaveFile) => Promise<
+  | {
+      readonly ok: true;
+      readonly games: number;
+      readonly campaigns: number;
+      readonly decks: number;
+      readonly copiesSkipped: number;
+    }
+  | { readonly ok: false; readonly reason: ReplaceFailure }
+>;
+
+const REPLACE_FAILURES = {
+  offline: "account.data.replace.offline",
+  busy: "account.data.replace.busy",
+  "game-open": "account.data.replace.gameOpen",
+  storage: "account.data.replace.storage",
+  empty: "account.data.replace.empty",
+  failed: "account.data.replace.failed",
+} as const;
+
 export class AccountDataFlow {
   readonly #store: AccountStore;
+  readonly #replaceSaveData: ReplaceSaveData | undefined;
   /** One more for each add begun or left: a left one writes nothing when its turn comes. */
   #attempt = 0;
 
-  constructor(store: AccountStore) {
+  constructor(store: AccountStore, replaceSaveData?: ReplaceSaveData) {
     this.#store = store;
+    this.#replaceSaveData = replaceSaveData;
   }
 
   get #data() {
@@ -54,8 +81,8 @@ export class AccountDataFlow {
     this.#store.changed();
   }
 
-  /** Once writing, adding can't be left or cancelled: some of it may be written already. */
-  get adding(): boolean {
+  /** Once writing, an add or a replace can't be left or cancelled: some of it may be written already. */
+  get locked(): boolean {
     return this.#data.writing;
   }
 
@@ -64,18 +91,18 @@ export class AccountDataFlow {
     this.#data.landing = { focus, reveal };
   }
 
-  /** Back or Escape: the checklist, then the preview, closes. False when neither is up. */
+  /** Back or Escape: the checklist or the question, then the preview, closes. False when none is up. */
   stepBack(): boolean {
     const importing = this.#data.importing;
     if (!importing) return false;
-    if (this.adding) return true;
+    if (this.locked) return true;
     // Still waiting for sync to let go: nothing was written, and nothing will be.
     if (this.#data.busy === "add") {
       this.#attempt++;
       this.#data.busy = null;
     }
     this.#data.status = null;
-    if (importing.step === "pick") {
+    if (importing.step !== "preview") {
       importing.step = "preview";
       this.#land(["import-all"]);
     } else {
@@ -188,6 +215,15 @@ export class AccountDataFlow {
         this.#land([...(first ? [`pick:${first.id}`] : []), "pick-add"]);
         return this.#changed();
       }
+      case "replace": {
+        const { games, campaigns, decks } = importing.inFile;
+        // An empty file would only delete.
+        if (games + campaigns + decks === 0) return;
+        importing.step = "replace";
+        this.#data.status = null;
+        this.#land(["replace-cancel"]);
+        return this.#changed();
+      }
       case "cancel":
         this.#data.importing = null;
         this.#data.status = null;
@@ -264,6 +300,33 @@ export class AccountDataFlow {
             : t("account.data.addFailed", { detail: detailOf(error) });
       data.status = { tone: "error", text };
     }
+    data.writing = false;
+    data.busy = null;
+    this.#changed();
+  }
+
+  /** The question's "Replace everything". A failure changes nothing and leaves the question up. */
+  async replace(): Promise<void> {
+    const data = this.#data;
+    const importing = data.importing;
+    if (!importing || importing.step !== "replace" || data.busy) return;
+    data.busy = "replace";
+    data.writing = true;
+    data.status = { tone: "info", text: t("account.data.replace.working") };
+    this.#changed();
+    let failure: ReplaceFailure = "failed";
+    try {
+      const outcome = await this.#replaceSaveData?.(importing.file);
+      if (outcome?.ok) {
+        data.missingMods = await missingModsOf(importing.file);
+        data.importing = null;
+        data.status = { tone: "ok", text: replacedLine(outcome) };
+        this.#land(["data-import"], true);
+      } else if (outcome) failure = outcome.reason;
+    } catch {
+      // Worded as "failed".
+    }
+    if (data.importing) data.status = { tone: "error", text: t(REPLACE_FAILURES[failure]) };
     data.writing = false;
     data.busy = null;
     this.#changed();

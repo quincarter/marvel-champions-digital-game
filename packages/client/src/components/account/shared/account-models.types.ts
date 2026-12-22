@@ -129,7 +129,7 @@ export interface AccountDataModel {
 }
 
 /** What can be done with a picked save file; "cancel" writes nothing. */
-export type ImportChoiceKey = "all" | "games" | "cancel";
+export type ImportChoiceKey = "all" | "games" | "replace" | "cancel";
 
 export interface AccountImportChoiceModel {
   readonly key: ImportChoiceKey;
@@ -164,6 +164,21 @@ export interface AccountGamePickModel {
   readonly all: string;
   readonly none: string;
   readonly add: { readonly label: string; readonly disabled: boolean };
+  readonly cancel: string;
+  readonly status: AccountDataStatusModel | null;
+}
+
+/** The question before a file's saves take the place of the account's. */
+export interface AccountReplaceModel {
+  readonly heading: string;
+  /** What is deleted, what replaces it, and how far it reaches. */
+  readonly lines: readonly string[];
+  /** Something is running: the backup or the replacing. */
+  readonly busy: boolean;
+  /** The replacing itself: even Cancel is off. */
+  readonly replacing: boolean;
+  readonly backup: string;
+  readonly confirm: string;
   readonly cancel: string;
   readonly status: AccountDataStatusModel | null;
 }

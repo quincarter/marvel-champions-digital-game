@@ -13,6 +13,7 @@ const io = vi.hoisted(() => ({
   whileSyncPaused: vi.fn(),
   installed: vi.fn(),
   leavePendingMods: vi.fn(),
+  replaceSaveData: vi.fn(),
 }));
 vi.mock("../../save-data/file-transfer.js", () => ({
   pickSaveFile: io.pickSaveFile,
@@ -68,7 +69,11 @@ function setup() {
   const leave = vi.fn();
   const launch = vi.fn();
   const store = new AccountStore();
-  const flow = new AccountFlow({ host: { leave, launch, isActive: () => false } as unknown as ScreenHost, store });
+  const flow = new AccountFlow({
+    host: { leave, launch, isActive: () => false } as unknown as ScreenHost,
+    store,
+    replaceSaveData: io.replaceSaveData,
+  });
   return { flow, store, leave, launch, data: store.st.data, model: () => flow.build(size, glyphs) };
 }
 
@@ -332,5 +337,86 @@ describe("Your data: what follows a step", () => {
     expect(t.model().importing?.file.lines).toHaveLength(1);
     t.flow.heard({ type: "import-choice", choice: "games" });
     expect(t.model().picking?.rows[0]?.meta).toBe("Won");
+  });
+});
+
+describe("Your data: replace", () => {
+  const done = { ok: true as const, games: 2, campaigns: 0, decks: 0, copiesSkipped: 0 };
+  const asked = async () => {
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "replace" });
+    return t;
+  };
+
+  it("asks first, naming both sides, with the focus on Cancel", async () => {
+    const t = await asked();
+    expect(io.replaceSaveData).not.toHaveBeenCalled();
+    const lines = t.model().replacing?.lines ?? [];
+    expect(lines[0]).toBe("Deleted: this account's 1 game, 0 campaigns and 0 decks, and its unlocks and progress.");
+    expect(lines[1]).toBe("In their place: the file's 2 games, 0 campaigns and 0 decks, unlocks and progress.");
+    expect(t.flow.takeLanding()?.focus).toEqual(["replace-cancel"]);
+  });
+
+  it("goes back to the preview on Cancel, Back or Escape, replacing nothing", async () => {
+    const t = await asked();
+    for (const leave of [() => t.flow.heard({ type: "replace-cancel" }), () => t.flow.cancel(), () => t.flow.back()]) {
+      leave();
+      expect(t.model().importing).not.toBeNull();
+      t.flow.heard({ type: "import-choice", choice: "replace" });
+    }
+    expect(io.replaceSaveData).not.toHaveBeenCalled();
+    expect(t.leave).not.toHaveBeenCalled();
+  });
+
+  it("exports a backup and stays on the question", async () => {
+    const t = await asked();
+    t.flow.heard({ type: "replace-backup" });
+    await idle(t);
+    expect(io.deliverSaveFile).toHaveBeenCalledTimes(1);
+    expect(t.model().replacing?.status?.text).toBe("Exported.");
+  });
+
+  it("replaces once, can't be left meanwhile, and says what the account holds", async () => {
+    let finish = (_: typeof done) => {};
+    io.replaceSaveData.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const t = await asked();
+    t.flow.heard({ type: "replace-confirm" });
+    t.flow.heard({ type: "replace-confirm" });
+    t.flow.cancel();
+    t.flow.back();
+    expect(t.model().replacing?.replacing).toBe(true);
+    expect(t.leave).not.toHaveBeenCalled();
+    finish(done);
+    await idle(t);
+    expect(io.replaceSaveData).toHaveBeenCalledExactlyOnceWith(file);
+    expect(t.model().data?.status?.text).toBe("Replaced. Your account now holds 2 games, 0 campaigns and 0 decks.");
+    expect(t.flow.takeLanding()).toEqual({ focus: ["data-import"], reveal: true });
+  });
+
+  it.each(["offline", "busy", "game-open", "storage", "empty", "failed"])(
+    "says why it did nothing (%s) and keeps the question",
+    async (reason) => {
+      io.replaceSaveData.mockResolvedValue({ ok: false, reason });
+      const t = await asked();
+      t.flow.heard({ type: "replace-confirm" });
+      await idle(t);
+      expect(t.model().replacing?.status).toMatchObject({ tone: "error" });
+      expect(t.model().replacing?.status?.text).toMatch(/nothing was changed/);
+    },
+  );
+
+  it("words a thrown error as a failure", async () => {
+    io.replaceSaveData.mockRejectedValue(new Error("boom"));
+    const t = await asked();
+    t.flow.heard({ type: "replace-confirm" });
+    await idle(t);
+    expect(t.model().replacing?.status?.text).toMatch(/couldn't be replaced/);
+  });
+
+  it("is never offered for an empty file", async () => {
+    io.pickSaveFile.mockResolvedValue({ ok: true, file: { ...file, databases: {} } });
+    const t = await asked();
+    expect(t.model().importing?.choices.map((choice) => choice.key)).toEqual(["all", "games", "cancel"]);
+    expect(t.model().replacing).toBeNull();
   });
 });

@@ -1309,6 +1309,15 @@ export function undoPastTurnRowInfoOf(settings: Settings): UndoPastTurnRowInfo {
   };
 }
 
+/**
+ * `current` with only what one press changed (`before` to `next`) laid over it. For a press that waits on an answer:
+ * sync may have changed other settings meanwhile, and assigning `next` whole would write the old values back.
+ */
+export function withChangesOf(current: Settings, before: Settings, next: Settings): Settings {
+  const changed = (Object.keys(next) as (keyof Settings)[]).filter((field) => next[field] !== before[field]);
+  return { ...current, ...Object.fromEntries(changed.map((field) => [field, next[field]])) };
+}
+
 /** What a change that turns on a way out of the rules says before it takes effect (`cheatUnlockWarningOf`). */
 export interface CheatUnlockWarning {
   readonly title: string;

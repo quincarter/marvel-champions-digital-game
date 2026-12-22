@@ -23,4 +23,5 @@ Focus stops: `back`, `retry`, `delete-finish`, `existing-replace`, `existing-mer
 to it. Cloud sync and Save data open over it; Your stats and Past games return to it on Back; the Trophy Room returns to the Title.
 
 Signed in, "Your data" (`mc-account-data`) sits under "Your profile". A picked save file takes the page as
-`mc-account-import`, then `mc-account-game-pick` for "Choose games"; Back and Escape leave one step at a time.
+`mc-account-import`, then `mc-account-game-pick` for "Choose games" or `mc-account-replace` for "Replace my account's
+data"; Back and Escape leave one step at a time.
