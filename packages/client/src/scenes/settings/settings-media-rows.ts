@@ -67,9 +67,13 @@ export function mediaRow(
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
-  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned).filter((part) =>
-    part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled(),
-  );
+  const parts = mediaSettingsParts(
+    store.packs,
+    lang,
+    store.installedNames.get(),
+    planned,
+    store.presentNames.get(),
+  ).filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()));
 
   // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
   const metered = state?.metered === true;

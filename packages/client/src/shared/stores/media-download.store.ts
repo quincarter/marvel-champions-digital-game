@@ -112,6 +112,8 @@ export class MediaDownloadStore {
     lang: CardLanguage;
     parts: ReadonlySet<MediaPart>;
     options: { wifiOnly?: boolean; skip?: ReadonlySet<string> };
+    /** Parts that were waiting for Wi-Fi before the run ahead of them began: a cancel of that run keeps them. */
+    readonly waited?: true;
   }[] = [];
 
   constructor(bridge: NativeMediaBridge | null = nativeMediaBridge(), packs?: readonly MediaPackRequest[]) {
@@ -215,7 +217,8 @@ export class MediaDownloadStore {
         // waiting, Wi-Fi only, and go when this run ends.
         const waiting = new Set([...this.#parts].filter((part) => !parts.has(part)));
         this.#stopWifiWatch();
-        if (waiting.size > 0) this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip } });
+        if (waiting.size > 0)
+          this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip }, waited: true });
       }
     }
     this.#cancelPending = false;
@@ -345,8 +348,9 @@ export class MediaDownloadStore {
   });
 
   async cancel(): Promise<void> {
-    // A cancelled run's end must not start what was waiting behind it.
-    this.#queued = [];
+    // A cancelled run's end must not start what was waiting behind it; parts that were waiting for Wi-Fi before it began
+    // still go, Wi-Fi only, once it ends.
+    this.#queued = this.#queued.filter((q) => q.waited);
     if (this.#starting) this.#cancelPending = true;
     await this.#bridge?.cancel();
   }

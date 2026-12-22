@@ -343,6 +343,20 @@ describe("media download store", () => {
     expect(store.cancelled.get()).toBe(true);
   });
 
+  it("lets only one of two starts made while its own run is finishing through; the other queues", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    const music = store.start("en", new Set(["music"]));
+    const cards = store.start("es", new Set(["cards"]));
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await Promise.all([music, cards])).toEqual(["started", "queued"]);
+    expect(installs).toEqual([["card-art-core"], ["music-gameplay"]]);
+  });
+
   it("does not wait for good when the shell never says its run finished", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit } = fakeBridge();
@@ -353,6 +367,25 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await next;
     expect(installs.at(-1)).toEqual(["music-gameplay"]);
+  });
+
+  it("keeps the cards that waited for Wi-Fi when the music run started meanwhile is cancelled", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, options, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), metered: true });
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.start("en", new Set(["music"]), { wifiOnly: false });
+    await store.cancel();
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "cancelled" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: true });
   });
 
   it("carries the waiting cards into a Wi-Fi only start", async () => {

@@ -31,9 +31,13 @@ export function musicDownloadOffer(
   if (!store?.available || musicCarried) return null;
   const running = store.running.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
-  const music = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned).find(
-    (part) => part.part === "music",
-  );
+  const music = mediaSettingsParts(
+    store.packs,
+    lang,
+    store.installedNames.get(),
+    planned,
+    store.presentNames.get(),
+  ).find((part) => part.part === "music");
   if (!music) return null;
   if (music.downloading) {
     // The music's own progress, not the whole run's: the cards go first.
@@ -45,7 +49,8 @@ export function musicDownloadOffer(
         : t("music.download.downloading", { percent: percentLabel(fraction, lang) });
     return { text: t("music.download.text"), notice: "", download: null, wifi: null, progress: { fraction, line } };
   }
-  if (music.state === "installed") return null;
+  // Installed, or an older version on disk that still plays (its update comes with the next catch-up): nothing to offer.
+  if (music.state === "installed" || music.installedPacks.length === music.packs.length) return null;
   const state = store.mediaState.get();
   const metered = state?.metered === true;
   const busy = running || store.removing.get();

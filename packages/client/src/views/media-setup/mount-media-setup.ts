@@ -19,7 +19,7 @@ import { onLanguageChange } from "../../language-change.js";
 import { mediaBundled } from "../../platform/media-bundled.js";
 import { appRouter, type AppRouter } from "../../router/app-router.js";
 import { SCENES } from "../../scenes/keys.js";
-import { goToScreen } from "../../ui/transitions.js";
+import { requestScreenAsync } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
 import type { MediaPart } from "../../view/media-download-model.js";
@@ -145,8 +145,13 @@ async function offerAtTitle(
       const scene = current();
       if (!scene || shown || router.current.scene !== SCENES.title) return false;
       shown = true;
+      // Refused (Title left while the flow's code loaded, or another hand-over under way): offered again the next time
+      // Title is up, not lost for the launch.
+      if (!(await requestScreenAsync(scene, SCENES.mediaSetup))) {
+        shown = false;
+        return false;
+      }
       stop?.();
-      goToScreen(scene, SCENES.mediaSetup);
       return true;
     } finally {
       offering = false;

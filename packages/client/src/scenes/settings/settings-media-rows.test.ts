@@ -34,6 +34,7 @@ function fakeStore(over: {
     removing: { get: () => false },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
+    presentNames: { get: () => installed },
     speed: { get: () => null },
     secondsLeft: { get: () => null },
     start: async (...args: unknown[]) => void calls.start.push(args),

@@ -90,4 +90,11 @@ describe("a Spanish player who kept the whole English set", () => {
       "partial",
     );
   });
+  it("lists a pack at an older version as on disk, removable, and partial rather than missing", () => {
+    const parts = mediaSettingsParts(PACKS, "en", new Set(), new Set(), new Set(["card-art-core"]));
+    const cards = parts.find((p) => p.part === "cards")!;
+    expect(cards.installedPacks).toEqual(["card-art-core"]);
+    expect(cards.state).not.toBe("missing");
+    expect(cards.missingBytes).toBeGreaterThan(0);
+  });
 });
