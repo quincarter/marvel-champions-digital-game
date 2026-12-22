@@ -168,7 +168,7 @@ export class SteamUpdateOverlay extends Phaser.Scene {
     this.#status = status;
     // From Settings the version is only known now; and an update found under way (a reload) may not have started it.
     const ready = readyVersionOf(status);
-    if (ready !== null) fetchUpdateMedia(ready);
+    if (ready !== null) fetchUpdateMedia(ready, true);
     this.#draw(false);
   }
 

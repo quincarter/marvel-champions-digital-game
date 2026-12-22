@@ -5,14 +5,14 @@ import type { UpdateMediaStatus } from "../view/steam-update.js";
 const platform = vi.hoisted(() => ({ kind: "tauri" }));
 const shell = vi.hoisted(() => ({
   invoke: vi.fn(async (_command: string, _args?: unknown): Promise<unknown> => null),
-  progress: null as ((event: { payload: number }) => void) | null,
+  progress: null as ((event: { payload: { version: string; received: number } }) => void) | null,
 }));
 const media = vi.hoisted(() => ({ state: null as unknown, packs: [] as unknown[] }));
 
 vi.mock("./platform.js", async (original) => ({ ...(await original<object>()), detectPlatform: () => platform.kind }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: shell.invoke, convertFileSrc: (path: string) => path }));
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (_event: string, listener: (event: { payload: number }) => void) => {
+  listen: async (_event: string, listener: (event: { payload: { version: string; received: number } }) => void) => {
     shell.progress = listener;
     return () => (shell.progress = null);
   },
@@ -98,7 +98,10 @@ describe("fetchMediaOf", () => {
 
   it("reads the release's own manifest and reports the shell's download", async () => {
     const fetched = answer(next);
-    shell.invoke.mockImplementation(async () => void shell.progress?.({ payload: 400 }));
+    shell.invoke.mockImplementation(async () => {
+      shell.progress?.({ payload: { version: "9.9.8", received: 900 } });
+      shell.progress?.({ payload: { version: "9.9.9", received: 400 } });
+    });
     const seen: UpdateMediaStatus[] = [];
     await fetchMediaOf("9.9.9", (status) => seen.push(status));
     expect(fetched.mock.calls[0]![0]).toBe(
@@ -124,16 +127,30 @@ describe("fetchMediaOf", () => {
 });
 
 describe("fetchUpdateMedia", () => {
-  it("runs once for a version, and a failure just ends it", async () => {
+  it("runs once for a version, and a failed one once more when the update is ready", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetched = vi.fn(async () => Promise.reject(new Error("offline")));
     vi.stubGlobal("fetch", fetched);
-    fetchUpdateMedia("9.9.9");
-    expect(updateMediaStatus()).toEqual({ received: 0, total: 0 });
-    await vi.waitFor(() => expect(updateMediaStatus()).toBeNull());
-    fetchUpdateMedia("9.9.9");
-    expect(updateMediaStatus()).toBeNull();
-    expect(fetched).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      const ends = async () => {
+        expect(updateMediaStatus()).toEqual({ received: 0, total: 0 });
+        await vi.waitFor(() => expect(updateMediaStatus()).toBeNull(), { interval: 1000, timeout: 20_000 });
+      };
+      fetchUpdateMedia("9.9.9");
+      await ends();
+      expect(fetched).toHaveBeenCalledTimes(3);
+      fetchUpdateMedia("9.9.9");
+      expect(updateMediaStatus()).toBeNull();
+      // Once more when the update is ready: the connection may be back.
+      fetchUpdateMedia("9.9.9", true);
+      await ends();
+      fetchUpdateMedia("9.9.9", true);
+      expect(updateMediaStatus()).toBeNull();
+      expect(fetched).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does nothing off the desktop", () => {

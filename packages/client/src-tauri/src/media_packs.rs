@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -673,7 +673,7 @@ async fn install_one(
     .map_err(|e| e.to_string())??;
   }
 
-  let have = fetch_to_partial(client, pack, &part, source.is_none(), &CANCEL, &|phase, have| {
+  let have = fetch_to_partial(client, pack, &part, source.is_none(), &|| CANCEL.load(Ordering::SeqCst), &|phase, have| {
     emit(app, pack, phase, have, None);
   })
   .await?;
@@ -710,7 +710,7 @@ async fn fetch_to_partial(
   pack: &PackRequest,
   part: &Path,
   resuming: bool,
-  cancel: &AtomicBool,
+  cancelled: &(dyn Fn() -> bool + Send + Sync),
   report: &(dyn Fn(&'static str, u64) + Send + Sync),
 ) -> Result<u64, String> {
   // Whatever an earlier run left: hash it first, then ask only for the rest.
@@ -752,7 +752,7 @@ async fn fetch_to_partial(
     let mut response = loop {
       match tokio::time::timeout(Duration::from_millis(250), &mut sending).await {
         Ok(sent) => break sent.map_err(|e| e.to_string())?,
-        Err(_) if cancel.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
+        Err(_) if cancelled() => return Err(CANCELLED.into()),
         Err(_) => {}
       }
     };
@@ -782,7 +782,7 @@ async fn fetch_to_partial(
       // Waits for the next chunk in short slices, so Cancel stops a stalled download straight away; the client's read
       // timeout still counts the whole stall (reqwest keeps it on the body, and a dropped `chunk()` loses no data).
       let next = tokio::time::timeout(Duration::from_millis(250), response.chunk()).await;
-      if cancel.load(Ordering::SeqCst) {
+      if cancelled() {
         file.flush().map_err(|e| e.to_string())?;
         return Err(CANCELLED.into());
       }
@@ -815,20 +815,34 @@ async fn fetch_to_partial(
 }
 
 const PREFETCH_EVENT: &str = "media-prefetch-progress";
-/// One fetch ahead at a time: a second call (the page reloaded) waits, then finds the packs complete.
+/// One fetch ahead at a time; the newest call (a newer release, or the page reloaded) stops the one before it, whose
+/// partial downloads stay to be resumed.
 static PREFETCH: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
-/// Never set: a fetch ahead ends by itself or with the game.
-static PREFETCH_CANCEL: AtomicBool = AtomicBool::new(false);
+static PREFETCH_RUN: AtomicUsize = AtomicUsize::new(0);
 
-/// Downloads the packs the next version of the game will want, before the restart that installs it (#1621), and answers
-/// once they are all here. They stay under `.partial`, checked but not unpacked: this version still plays from the files
-/// of its own packs, and the next one's catch-up unpacks them with no network. The page sends only packs whose checksum
-/// this version does not use, so nothing here writes a file an install under way does, and neither waits for the other.
+/// How far a fetch ahead is; `version` tells its events from those of one it replaced.
+#[derive(Clone, Serialize)]
+struct PrefetchProgress {
+  version: String,
+  received: u64,
+}
+
+/// Downloads the packs the game's next `version` will want, before the restart that installs it (#1621), and answers
+/// once each is here or has failed. They stay under `.partial`, checked but not unpacked: this version still plays from
+/// the files of its own packs, and the next one's catch-up unpacks them with no network. The page sends only packs whose
+/// checksum this version does not use, so nothing here writes a file an install under way does, and neither waits for
+/// the other.
 #[tauri::command]
-pub async fn media_packs_prefetch(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
+pub async fn media_packs_prefetch(
+  app: tauri::AppHandle,
+  version: String,
+  packs: Vec<PackRequest>,
+) -> Result<(), String> {
   if let Some(bad) = packs.iter().find(|p| !from_releases(&p.url) || !valid_sha256(&p.sha256)) {
     return Err(format!("not a media release: {} {}", bad.url, bad.sha256));
   }
+  let mine = PREFETCH_RUN.fetch_add(1, Ordering::SeqCst) + 1;
+  let replaced = || PREFETCH_RUN.load(Ordering::SeqCst) != mine;
   let _one = PREFETCH.lock().await;
   let dir = media_root(&app)?.join(".partial");
   fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -838,22 +852,38 @@ pub async fn media_packs_prefetch(app: tauri::AppHandle, packs: Vec<PackRequest>
     .build()
     .map_err(|e| e.to_string())?;
   let mut before = 0;
+  // One that fails does not stop the rest: whatever is here is one less to download after the restart.
+  let mut failed: Vec<String> = Vec::new();
   for pack in &packs {
     let part = dir.join(format!("{}.zip", pack.sha256));
     let report = |_: &'static str, have: u64| {
-      let _ = app.emit(PREFETCH_EVENT, before + have);
+      let _ = app.emit(PREFETCH_EVENT, PrefetchProgress { version: version.clone(), received: before + have });
     };
     let mut attempt = 0;
-    while let Err(error) = fetch_to_partial(&client, pack, &part, true, &PREFETCH_CANCEL, &report).await {
-      if is_final(&error) || attempt >= RETRIES {
-        return Err(format!("{}: {error}", pack.name));
+    loop {
+      if replaced() {
+        return Err(CANCELLED.into());
       }
-      attempt += 1;
-      tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+      match fetch_to_partial(&client, pack, &part, true, &replaced, &report).await {
+        Ok(_) => break,
+        Err(_) if replaced() => return Err(CANCELLED.into()),
+        Err(error) if is_final(&error) || attempt >= RETRIES => {
+          failed.push(format!("{}: {error}", pack.name));
+          break;
+        }
+        Err(_) => {
+          attempt += 1;
+          tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+        }
+      }
     }
     before += pack.size;
   }
-  Ok(())
+  if failed.is_empty() {
+    Ok(())
+  } else {
+    Err(failed.join("; "))
+  }
 }
 
 /// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up to
@@ -1341,8 +1371,8 @@ mod tests {
       dir: "music".into(),
     };
     let fetch = |sha256: String| {
-      let (client, never) = (reqwest::Client::new(), AtomicBool::new(false));
-      tauri::async_runtime::block_on(fetch_to_partial(&client, &pack(sha256), &part, true, &never, &|_, _| {}))
+      let client = reqwest::Client::new();
+      tauri::async_runtime::block_on(fetch_to_partial(&client, &pack(sha256), &part, true, &|| false, &|_, _| {}))
     };
     assert_eq!(fetch(hex(&Sha256::digest(b"pack"))), Ok(4));
     assert!(part.exists());

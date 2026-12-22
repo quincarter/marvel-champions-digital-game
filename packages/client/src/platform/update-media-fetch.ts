@@ -14,6 +14,9 @@ import { mediaPacksFor, type MediaManifest, type MediaPackRequest, type MediaSta
 const MANIFEST_BASE = "https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game";
 /** A manifest that takes longer than this is given up on: the restart must not wait on a dead connection. */
 const MANIFEST_TIMEOUT_MS = 10_000;
+/** A moment's bad connection is tried again, this often in all and after this pause. */
+const MANIFEST_TRIES = 3;
+const MANIFEST_PAUSE_MS = 2000;
 
 /**
  * The packs of `next` (the next version's) this player will want: what that version's own catch-up would download,
@@ -41,6 +44,17 @@ async function manifestOf(version: string): Promise<MediaManifest> {
   return (await response.json()) as MediaManifest;
 }
 
+async function manifestSoon(version: string): Promise<MediaManifest> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await manifestOf(version);
+    } catch (error) {
+      if (attempt >= MANIFEST_TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, MANIFEST_PAUSE_MS));
+    }
+  }
+}
+
 /** Downloads the media release `version` wants, reporting how far it is. Rejects when it can't. */
 export async function fetchMediaOf(version: string, report: (status: UpdateMediaStatus) => void): Promise<void> {
   const store = mediaDownload();
@@ -50,15 +64,17 @@ export async function fetchMediaOf(version: string, report: (status: UpdateMedia
   const record = readMediaSetup();
   // A player still in the first-launch flow has not said what they want yet: it asks them again in the new version.
   if (state === null || !(record.finished || record.playNow)) return;
-  const next = mediaPacksFor(PART_GROUPS, await manifestOf(version));
+  const next = mediaPacksFor(PART_GROUPS, await manifestSoon(version));
   const plan = updateMediaPlan(next, store.packs, state.installed, record, artLanguageNow());
   const total = plan.reduce((sum, pack) => sum + pack.size, 0);
   if (total === 0 || (state.freeBytes !== null && roomShort(total, state.freeBytes))) return;
   report({ received: 0, total });
   const [{ invoke }, { listen }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/api/event")]);
-  const stop = await listen<number>("media-prefetch-progress", (e) => report({ received: e.payload, total }));
+  const stop = await listen<{ version: string; received: number }>("media-prefetch-progress", (e) => {
+    if (e.payload.version === version) report({ received: e.payload.received, total });
+  });
   try {
-    await invoke("media_packs_prefetch", { packs: plan });
+    await invoke("media_packs_prefetch", { version, packs: plan });
   } finally {
     stop();
   }

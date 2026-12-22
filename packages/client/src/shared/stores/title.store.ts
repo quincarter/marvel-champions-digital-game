@@ -246,7 +246,7 @@ export class TitleStore {
   checkReady(): void {
     void readyUpdateVersion().then((downloaded) => {
       // The new version's media comes first (`platform/update-media.ts`): the banner asks for the restart once it is in.
-      if (downloaded !== null) fetchUpdateMedia(downloaded);
+      if (downloaded !== null) fetchUpdateMedia(downloaded, true);
       const ready = updateMediaStatus() === null ? downloaded : null;
       // A version closed this visit stays closed; a newer one that becomes ready shows.
       const version = ready === this.readyDismissed ? null : ready;

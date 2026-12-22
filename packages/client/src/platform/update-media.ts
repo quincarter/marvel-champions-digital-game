@@ -10,24 +10,39 @@
 import { detectPlatform } from "./platform.js";
 import type { UpdateMediaStatus } from "../view/steam-update.js";
 
-let run: { readonly version: string; status: UpdateMediaStatus | null } | null = null;
+interface Run {
+  readonly version: string;
+  status: UpdateMediaStatus | null;
+  failed: boolean;
+  /** Asked for since the update itself was ready. */
+  atReady: boolean;
+}
+
+let run: Run | null = null;
 
 /** How the download stands, or null when there is none under way (not started, nothing to fetch, or over). */
 export function updateMediaStatus(): UpdateMediaStatus | null {
   return run?.status ?? null;
 }
 
-/** Starts fetching the media of release `version`; asked again for the same version, does nothing. Never throws. */
-export function fetchUpdateMedia(version: string): void {
-  if (run?.version === version || detectPlatform() !== "tauri") return;
-  const mine: { readonly version: string; status: UpdateMediaStatus | null } = {
-    version,
-    status: { received: 0, total: 0 },
-  };
+/**
+ * Starts fetching the media of release `version`; asked again for the same version, does nothing, except that one which
+ * failed while the update downloaded is tried once more when the update is `ready`. Never throws.
+ */
+export function fetchUpdateMedia(version: string, ready = false): void {
+  if (detectPlatform() !== "tauri") return;
+  if (run?.version === version && !(ready && run.failed && !run.atReady)) {
+    run.atReady ||= ready;
+    return;
+  }
+  const mine: Run = { version, status: { received: 0, total: 0 }, failed: false, atReady: ready };
   run = mine;
   void import("./update-media-fetch.js")
     .then((m) => m.fetchMediaOf(version, (status) => (mine.status = status)))
-    .catch((error: unknown) => console.warn("update media", error))
+    .catch((error: unknown) => {
+      mine.failed = true;
+      console.warn("update media", error);
+    })
     .finally(() => (mine.status = null));
 }
 
