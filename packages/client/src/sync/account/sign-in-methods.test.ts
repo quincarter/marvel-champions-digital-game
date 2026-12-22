@@ -3,7 +3,8 @@ import type { AccountMethod } from "@mc/sync-worker/account-protocol";
 import { AccountService, type AccountServiceDeps, type AccountSyncLink } from "./account-service.js";
 import { ACCOUNT_SESSION_STORAGE_KEY } from "./account-session.js";
 import { isClerkCallbackSearch } from "./callback-url.js";
-import type { ClerkExternalResult, ClerkMethodsPort, ClerkPort } from "./clerk-port.js";
+import { CLERK_SIGN_OUT_STORAGE_KEY, CLERK_WAIT_MS } from "./clerk-leftover.js";
+import type { ClerkConfirmResult, ClerkExternalResult, ClerkMethodsPort, ClerkPort } from "./clerk-port.js";
 import { ADD_METHOD_STORAGE_KEY, ADD_METHOD_WAIT_MS } from "./sign-in-methods.js";
 
 const ACCOUNT_ID = "a".repeat(32);
@@ -45,8 +46,9 @@ function fakeClerk() {
       return browser.user;
     },
     emailConfirmStart: vi.fn(async (_address: string) => undefined),
-    finishConfirm: vi.fn(async () => {
+    finishConfirm: vi.fn(async (): Promise<ClerkConfirmResult> => {
       browser.user = state.confirmAs;
+      return { status: null, error: null };
     }),
     addExternal: vi.fn(async (_strategy: string, _back: string) => ({ id: "eac_new", url: "https://provider/add" })),
     externalResult: vi.fn(async (_id: string) => state.result),
@@ -318,7 +320,7 @@ describe("adding a method", () => {
     expect(add(p)).toEqual({ kind: "new-email", adding: "email" });
     await p.service.newEmail("new@example.test");
     expect(add(p)).toEqual({ kind: "new-code", adding: "email", sentTo: "new@example.test" });
-    w.clerk.verifyEmail.mockRejectedValueOnce(clerkError("verification_failed"));
+    w.clerk.verifyEmail.mockRejectedValueOnce(clerkError("form_code_incorrect"));
     await p.service.newEmailCode("1");
     expect(add(p)).toMatchObject({ kind: "new-code", wrongCode: true });
     await p.service.newEmailCode("2");
@@ -614,5 +616,266 @@ describe("adding a method", () => {
   it("routes an add return to the Account page", () => {
     expect(isClerkCallbackSearch("?mc-account=add")).toBe(true);
     expect(isClerkCallbackSearch("?mc-account=other")).toBe(false);
+  });
+});
+
+const marked = (w: World) => w.storage.map.has(CLERK_SIGN_OUT_STORAGE_KEY);
+/** The device signed out, as after "Sign out of this device". */
+const signedOut = (w: World) => void w.storage.map.delete(ACCOUNT_SESSION_STORAGE_KEY);
+
+/** The next person at this browser presses Discord: whoever Clerk still holds must not be traded. */
+async function nextPersonSignsIn(w: World) {
+  signedOut(w);
+  w.state.url = PAGE;
+  vi.mocked(w.clerk.port.startOAuth).mockImplementation(async () => {
+    if (w.clerk.browser.user) throw clerkError("session_exists");
+    return "https://provider/discord";
+  });
+  const next = page(w);
+  await next.service.signInWith("discord");
+  return next;
+}
+
+describe("a Clerk session left from adding a method", () => {
+  it("is marked before a confirm starts, and unmarked only by a sign-out that worked", async () => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("email");
+    vi.mocked(w.clerk.methods.emailConfirmStart).mockImplementationOnce(async () => {
+      expect(marked(w)).toBe(true);
+      return undefined;
+    });
+    await p.service.confirmEmail("b@example.test");
+    await p.service.confirmCode("1");
+    vi.mocked(w.clerk.port.signOut).mockRejectedValueOnce(new Error("offline"));
+    await p.service.cancelAddMethod();
+    expect(wish(w)).toBeUndefined();
+    expect(marked(w)).toBe(true);
+    const next = await nextPersonSignsIn(w);
+    expect(w.clerk.browser.user).toBeNull();
+    expect(marked(w)).toBe(false);
+    expect(next.goTo).toHaveBeenCalledWith("https://provider/discord");
+    expect(w.requests).not.toContain("POST /auth/session");
+  });
+
+  it("is ended by signing out of this device, with no SDK loaded yet", async () => {
+    const w = world();
+    await confirmByProvider(w, "google");
+    w.state.url = PAGE;
+    const later = page(w);
+    await later.service.signOut(true);
+    await vi.waitFor(() => expect(marked(w)).toBe(false));
+    expect(w.clerk.browser.user).toBeNull();
+  });
+
+  it("is ended when the Account page opens, without holding the page up", async () => {
+    const w = world();
+    signedOut(w);
+    w.clerk.browser.user = "user_a";
+    w.storage.map.set(CLERK_SIGN_OUT_STORAGE_KEY, "1");
+    const p = page(w);
+    await p.service.open();
+    await vi.waitFor(() => expect(w.clerk.browser.user).toBeNull());
+    expect(w.requests).toEqual([]);
+  });
+
+  it("asks nothing of Clerk while offline", async () => {
+    const w = world();
+    w.storage.map.set(CLERK_SIGN_OUT_STORAGE_KEY, "1");
+    w.state.online = false;
+    const p = page(w);
+    await p.service.open();
+    await p.service.signOut(true);
+    expect(p.loadClerk).not.toHaveBeenCalled();
+    expect(marked(w)).toBe(true);
+  });
+
+  it("refuses a sign-in rather than trade it", async () => {
+    const w = world();
+    signedOut(w);
+    w.clerk.browser.user = "user_a";
+    w.storage.map.set(CLERK_SIGN_OUT_STORAGE_KEY, "1");
+    vi.mocked(w.clerk.port.signOut).mockRejectedValue(new Error("no"));
+    const p = page(w);
+    await p.service.signInWith("discord");
+    expect(w.clerk.port.startOAuth).not.toHaveBeenCalled();
+    expect(p.service.status()).toMatchObject({ kind: "error", code: "sign-in-incomplete" });
+    await p.service.emailStart("a@b.test");
+    expect(w.clerk.port.emailStart).not.toHaveBeenCalled();
+
+    w.state.url = `${PAGE}?mc-account=return`;
+    const back = page(w);
+    await back.service.open();
+    expect(w.requests).not.toContain("POST /auth/session");
+  });
+
+  it.each(["cancelled", "left"])("is ended when the return is %s while the SDK loads", async (how) => {
+    const w = world();
+    await confirmByProvider(w, "google");
+    w.state.url = BACK;
+    let loaded = (): void => undefined;
+    const third = page(w, {
+      loadClerk: () => new Promise((resolve) => (loaded = () => resolve(w.clerk.port))),
+    });
+    const opening = third.service.open();
+    if (how === "left") third.service.leavePage();
+    else void third.service.cancelAddMethod();
+    w.state.url = "https://game.test/play";
+    // Whatever the cancel does at once is done before the SDK arrives.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    loaded();
+    await opening;
+    await vi.waitFor(() => expect(w.clerk.browser.user).toBeNull());
+    expect(marked(w)).toBe(false);
+    expect(w.state.url).toBe("https://game.test/play");
+  });
+
+  it("is ended when the confirm finishes after it was cancelled", async () => {
+    const w = world();
+    const first = page(w);
+    await first.service.addMethod("google");
+    await first.service.confirmWith("google");
+    w.state.url = BACK;
+    let release = (): void => undefined;
+    w.clerk.methods.finishConfirm.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      w.clerk.browser.user = "user_a";
+      return { status: null, error: null };
+    });
+    const second = page(w);
+    const opening = second.service.open();
+    await vi.waitFor(() => expect(w.clerk.methods.finishConfirm).toHaveBeenCalled());
+    await second.service.cancelAddMethod();
+    w.state.url = "https://game.test/play";
+    release();
+    await opening;
+    expect(w.clerk.browser.user).toBeNull();
+    expect(w.state.url).toBe("https://game.test/play");
+    expect(w.clerk.methods.addExternal).not.toHaveBeenCalled();
+  });
+
+  it("is ended after offline on the return, a cancel, and a sign-out", async () => {
+    const w = world();
+    await confirmByProvider(w, "google");
+    w.state.url = BACK;
+    w.state.online = false;
+    const third = page(w);
+    await third.service.open();
+    await third.service.cancelAddMethod();
+    expect(marked(w)).toBe(true);
+    w.state.online = true;
+    await third.service.signOut(true);
+    await vi.waitFor(() => expect(w.clerk.browser.user).toBeNull());
+  });
+
+  it("does not leave later adds working when a sign-out hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = world();
+      const p = page(w);
+      await p.service.addMethod("email");
+      await p.service.confirmEmail("b@example.test");
+      vi.mocked(w.clerk.port.signOut).mockImplementationOnce(() => new Promise(() => undefined));
+      void p.service.cancelAddMethod();
+      await p.service.addMethod("email");
+      const confirming = p.service.confirmEmail("b@example.test");
+      await vi.advanceTimersByTimeAsync(CLERK_WAIT_MS * 2);
+      await confirming;
+      expect(add(p).kind).toBe("confirm-code");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("review fixes", () => {
+  it.each([
+    [{ status: "unverified", error: "oauth_access_denied" }, "declined"],
+    [{ status: "transferable", error: "external_account_not_found" }, "other-account"],
+    [{ status: null, error: null }, "other-account"],
+  ])("reads a confirm that left no session: %j", async (outcome, reason) => {
+    const w = world();
+    w.clerk.methods.finishConfirm.mockResolvedValueOnce(outcome);
+    const { second } = await confirmByProvider(w, "google");
+    expect(add(second)).toMatchObject({ kind: "failed", reason });
+  });
+
+  it.each(["verification_expired", "verification_failed"])("asks for a new code on %s", async (code) => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("email");
+    await p.service.confirmEmail("b@example.test");
+    vi.mocked(w.clerk.port.emailVerify).mockRejectedValueOnce(clerkError(code));
+    await p.service.confirmCode("1");
+    expect(add(p)).toEqual({ kind: "confirm-code", adding: "email", sentTo: "b@example.test", codeExpired: true });
+    await p.service.confirmCode("1");
+    await p.service.newEmail("new@example.test");
+    w.clerk.verifyEmail.mockRejectedValueOnce(clerkError(code));
+    await p.service.newEmailCode("1");
+    expect(add(p)).toEqual({ kind: "new-code", adding: "email", sentTo: "new@example.test", codeExpired: true });
+  });
+
+  it("checks the user again after taking back the old address", async () => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("email");
+    await p.service.confirmEmail("b@example.test");
+    await p.service.confirmCode("1");
+    await p.service.newEmail("one@example.test");
+    w.clerk.removeEmail.mockImplementationOnce(async () => {
+      w.clerk.browser.user = "user_b";
+      return undefined;
+    });
+    await p.service.newEmail("two@example.test");
+    expect(w.clerk.methods.addEmail).toHaveBeenCalledTimes(1);
+    expect(add(p)).toMatchObject({ kind: "failed", reason: "general" });
+  });
+
+  /** A removal held until `answer` is called. */
+  async function heldRemoval(w: World) {
+    const p = page(w);
+    await p.service.loadMethods();
+    let answer = (_response: Response): void => undefined;
+    w.answers.set("DELETE /auth/methods/eac_google1", () => {
+      const held = new Promise<Response>((resolve) => (answer = resolve));
+      return held as unknown as Response;
+    });
+    const removing = p.service.removeMethod("eac_google1");
+    await vi.waitFor(() => expect(w.requests).toContain("DELETE /auth/methods/eac_google1"));
+    return { p, removing, answer: (response: Response) => answer(response) };
+  }
+
+  it("does not let a list read beside a removal replace its answer", async () => {
+    const w = world();
+    const { p, removing, answer } = await heldRemoval(w);
+    await p.service.loadMethods();
+    expect(list(p)).toMatchObject({ kind: "ready", removing: "eac_google1" });
+    answer(json(200, { methods: METHODS.slice(1) }));
+    await removing;
+    expect(list(p)).toEqual({ kind: "ready", methods: METHODS.slice(1) });
+  });
+
+  it("keeps the refusal and reads the list that was asked for meanwhile", async () => {
+    const w = world();
+    const { p, removing, answer } = await heldRemoval(w);
+    await p.service.loadMethods();
+    w.answers.set("GET /auth/methods", () => json(200, { methods: METHODS.slice(1) }));
+    answer(json(409, { reason: "method-refused" }));
+    await removing;
+    expect(list(p)).toEqual({ kind: "ready", methods: METHODS.slice(1), problem: "method-refused" });
+  });
+
+  it("reads the list again after an unknown outcome, having waited as long as the Worker can take", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const w = world();
+    const p = page(w);
+    await p.service.loadMethods();
+    w.answers.set("DELETE /auth/methods/eac_google1", () => json(502, { reason: "upstream" }));
+    w.answers.set("GET /auth/methods", () => json(200, { methods: METHODS.slice(1) }));
+    timeout.mockClear();
+    await p.service.removeMethod("eac_google1");
+    expect(list(p)).toEqual({ kind: "ready", methods: METHODS.slice(1), problem: "unreachable" });
+    expect(timeout.mock.calls[0]).toEqual([45_000]);
+    timeout.mockRestore();
   });
 });

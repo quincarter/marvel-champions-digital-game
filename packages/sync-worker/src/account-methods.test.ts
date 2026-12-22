@@ -616,3 +616,44 @@ describe("POST /auth/methods/check", () => {
     }
   });
 });
+
+describe("review fixes", () => {
+  it("does not count another provider as a way in", async () => {
+    const hub = discord({ id: "eac_hub", provider: "oauth_github" });
+    const { call, clerk } = setup({ user_a: user([google(), hub]) });
+    const s = await session(call);
+    expect(removableIds(await list(call, s.sessionToken))).toEqual(["eac_hub"]);
+    expect(await reasonOf(await remove(call, s.sessionToken, "eac_google1"))).toEqual([409, "last-method"]);
+    expect(clerk.deleted()).toEqual([]);
+  });
+
+  it("dates a queued removal from when it runs", async () => {
+    let wall = 5_000_000;
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => wall);
+    try {
+      const { call, env, clerk } = setup({ user_a: user([google(), discord()], [email("idn_own", "b@t")]) });
+      const s = await session(call);
+      const fetchNow = clerk.fake;
+      // The first removal takes a minute.
+      vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const answer = await fetchNow(input, init);
+        if (init?.method === "DELETE" && String(input).includes("eac_google1")) wall += 60_000;
+        return answer;
+      }) as typeof fetch);
+      // Straight to the object: the fake namespace would hold the second request back until the first had finished.
+      const object = env.ACCOUNT.instances.get(s.accountId)!.object;
+      const attempt = (id: string) =>
+        object.fetch(
+          new Request(`https://account/methods/${id}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${s.sessionToken}`, "X-Account-Id": s.accountId, "X-Now": "1000000" },
+          }),
+        );
+      await Promise.all([attempt("eac_google1"), attempt("eac_discord1")]);
+      const rows = env.ACCOUNT.instances.get(s.accountId)!.storage.map.get("removals") as Record<string, number>;
+      expect(rows.eac_discord1).toBe(1_000_000 + 60_000 + 5 * 60_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

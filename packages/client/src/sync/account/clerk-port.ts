@@ -44,6 +44,16 @@ export interface ClerkNewEmail {
 /** What became of an added provider account, read after the player comes back from the provider. */
 export type ClerkExternalResult = { readonly added: true } | { readonly added: false; readonly code: string | null };
 
+/** The provider sign-in's first factor after its return: Clerk reports a refusal here rather than throwing. */
+export interface ClerkConfirmResult {
+  readonly status: string | null;
+  readonly error: string | null;
+}
+
+/** An attempt Clerk says is unfinished. Anything else, a missing verification too, is never destroyed. */
+const unfinished = (status: string | null | undefined): boolean =>
+  status === "unverified" || status === "failed" || status === "expired";
+
 /**
  * Confirming the player with a way they already have, and adding one. Errors thrown are Clerk's (`errors[0].code`).
  * Nothing here removes a method the user has verified: removal is the Worker's alone (`DELETE /auth/methods/<id>`),
@@ -55,7 +65,7 @@ export interface ClerkMethodsPort {
   /** Sends the sign-in code to an existing account's address. Never signs up: an unknown address throws. */
   emailConfirmStart(address: string): Promise<void>;
   /** Completes a provider sign-in's return without letting an unknown provider account become a sign-up. */
-  finishConfirm(): Promise<void>;
+  finishConfirm(): Promise<ClerkConfirmResult>;
   /** Starts adding a provider account to the active user; answers its id and the provider's address. */
   addExternal(strategy: OAuthStrategy, returnUrl: string): Promise<{ readonly id: string; readonly url: string }>;
   externalResult(id: string): Promise<ClerkExternalResult>;
@@ -113,18 +123,25 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
     },
     async finishConfirm() {
       await clerk.handleRedirectCallback({ transferable: false }, async () => undefined);
+      const factor = clerk.client?.signIn.firstFactorVerification;
+      return { status: factor?.status ?? null, error: factor?.error?.code ?? null };
     },
     async addExternal(strategy, returnUrl) {
       const me = user();
       const provider = strategy.replace(/^oauth_/, "");
-      // An attempt left unfinished would refuse the next one as already there.
-      await me.reload();
-      for (const left of me.externalAccounts) {
-        if (left.provider === provider && left.verification?.status !== "verified") {
-          await left.destroy().catch(() => undefined);
-        }
+      const create = () => me.createExternalAccount({ strategy, redirectUrl: clerk.buildUrlWithAuth(returnUrl) });
+      let account;
+      try {
+        account = await create();
+      } catch (error) {
+        if (errorCode(error) !== "external_account_exists") throw error;
+        // An attempt left unfinished refuses the next one as already there: cleared only when it is in the way.
+        await me.reload();
+        const left = me.externalAccounts.filter((a) => a.provider === provider && unfinished(a.verification?.status));
+        if (left.length === 0) throw error;
+        for (const stale of left) await stale.destroy().catch(() => undefined);
+        account = await create();
       }
-      const account = await me.createExternalAccount({ strategy, redirectUrl: clerk.buildUrlWithAuth(returnUrl) });
       const address = account.verification?.externalVerificationRedirectURL;
       if (!address) throw new Error("Adding did not start.");
       return { id: account.id, url: address.href };
@@ -134,7 +151,7 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
       const account = user().externalAccounts.find((candidate) => candidate.id === id);
       if (account?.verification?.status === "verified") return { added: true };
       const code = account?.verification?.error?.code ?? null;
-      await account?.destroy().catch(() => undefined);
+      if (unfinished(account?.verification?.status)) await account!.destroy().catch(() => undefined);
       return { added: false, code };
     },
     async addEmail(address) {
@@ -143,9 +160,10 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
       if (existing?.verification.status === "verified") throw clerkError("form_identifier_exists");
       const email = existing ?? (await me.createEmailAddress({ email: address }));
       const remove = async () => {
-        // Read again first: a verified address is a way in, and not this code's to remove.
+        // An address that was there before this attempt stays. Read again first: a verified one is a way in.
+        if (existing) return;
         const fresh = await email.reload();
-        if (fresh.verification.status !== "verified") await fresh.destroy();
+        if (unfinished(fresh.verification.status)) await fresh.destroy();
       };
       try {
         await email.prepareVerification({ strategy: "email_code" });

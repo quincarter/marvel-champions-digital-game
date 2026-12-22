@@ -189,6 +189,9 @@ export type MethodsFailure =
   | "rate-limited"
   | "unreachable";
 
+/** A removal is several Clerk calls on the Worker, each with its own limit there, after any removal ahead of it. */
+export const METHOD_REMOVE_TIMEOUT_MS = 45_000;
+
 export type MethodsResult<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly failure: MethodsFailure };
 
 async function methodsFailureOf(response: Response): Promise<MethodsFailure> {
@@ -213,13 +216,14 @@ async function methodsCall(
   path: string,
   init: RequestInit,
   token: string,
+  timeoutMs = ACCOUNT_TIMEOUT_MS,
 ): Promise<Response | null> {
   if (!deps.baseUrl) return null;
   try {
     return await deps.fetch(`${deps.baseUrl}${path}`, {
       ...init,
       headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return null;
@@ -252,7 +256,13 @@ export async function listMethods(deps: AccountApiDeps, token: string) {
 }
 
 export async function removeMethod(deps: AccountApiDeps, token: string, id: string) {
-  const response = await methodsCall(deps, `/auth/methods/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+  const response = await methodsCall(
+    deps,
+    `/auth/methods/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    token,
+    METHOD_REMOVE_TIMEOUT_MS,
+  );
   const got = await methodList(response);
   // The route answers 404 for a method that is not (or no longer) on the account.
   return !got.ok && response?.status === 404 ? ({ ok: false, failure: "gone" } as const) : got;

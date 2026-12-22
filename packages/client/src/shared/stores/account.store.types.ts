@@ -166,17 +166,27 @@ export type AddMethodStatus =
   | { readonly kind: "confirm"; readonly adding: SignInMethod }
   /** A request is out, or the browser is leaving for a provider. */
   | { readonly kind: "working"; readonly adding: SignInMethod }
-  /** `confirmCode(code)`; `wrongCode` after one that did not work. */
+  /**
+   * `confirmCode(code)`; `wrongCode` after one that did not match. `codeExpired`: it can't work any more, so ask for a
+   * new one with `confirmEmail(sentTo)`.
+   */
   | {
       readonly kind: "confirm-code";
       readonly adding: SignInMethod;
       readonly sentTo: string;
       readonly wrongCode?: true;
+      readonly codeExpired?: true;
     }
   /** Confirmed: the address to add, `newEmail(address)`. */
   | { readonly kind: "new-email"; readonly adding: "email" }
-  /** `newEmailCode(code)`. */
-  | { readonly kind: "new-code"; readonly adding: "email"; readonly sentTo: string; readonly wrongCode?: true }
+  /** `newEmailCode(code)`; on `codeExpired` ask for a new one with `newEmail(sentTo)`. */
+  | {
+      readonly kind: "new-code";
+      readonly adding: "email";
+      readonly sentTo: string;
+      readonly wrongCode?: true;
+      readonly codeExpired?: true;
+    }
   | { readonly kind: "added"; readonly adding: SignInMethod }
   | { readonly kind: "failed"; readonly adding: SignInMethod; readonly reason: AddMethodFailure }
   /** An installed app: methods are added on the website's Account page, `url`; `openAccountSite()` opens it. */

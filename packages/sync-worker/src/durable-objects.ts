@@ -856,17 +856,20 @@ export class Account {
    * queue is in memory, which is enough: there is one instance per account. Every failure answers `{ reason }`.
    */
   private removeSignInMethod(accountId: string, token: string, methodId: string, now: number): Promise<Response> {
+    const arrived = Date.now();
     const run = this.removals.then(async () => {
+      // Time spent waiting its turn counts: expiries are judged and set as of now, not as of arrival.
+      const startedAt = now + (Date.now() - arrived);
       const refuse = (reason: string) => Response.json({ reason }, { status: 409 });
       // Read inside the queue, so a device signed out while waiting is refused.
-      const identities = await this.account.identities(accountId, token, now);
+      const identities = await this.account.identities(accountId, token, startedAt);
       if (identities === "deleting") return refuse("deleting");
       if (!identities) return refuse("unauthorized");
       const secret = this.env ? clerkSecretOf(this.env) : "";
       if (!secret) return refuse("methods-unavailable");
       const result = await removeMethod((input, init) => fetch(input, init), secret, identities, methodId, {
-        ids: new Set(await this.account.pendingRemovals(now)),
-        remember: (id) => this.account.rememberRemoval(id, now),
+        ids: new Set(await this.account.pendingRemovals(startedAt)),
+        remember: (id) => this.account.rememberRemoval(id, startedAt),
         forget: (id) => this.account.forgetRemoval(id),
       });
       return result.ok ? Response.json({ methods: result.methods }) : refuse(result.reason);

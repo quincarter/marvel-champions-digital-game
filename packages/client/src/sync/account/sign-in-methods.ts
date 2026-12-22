@@ -25,6 +25,7 @@ import type {
 import type { CodeStorage } from "../sync-credentials.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, MethodsFailure } from "./account-api.js";
+import { withinClerkWait, type ClerkLeftover } from "./clerk-leftover.js";
 import {
   accountReturnUrl,
   isAddMethodReturn,
@@ -32,7 +33,7 @@ import {
   withCallbackMarker,
   withoutCallbackMarker,
 } from "./callback-url.js";
-import type { ClerkMethodsPort, ClerkNewEmail, ClerkPort, OAuthStrategy } from "./clerk-port.js";
+import type { ClerkConfirmResult, ClerkMethodsPort, ClerkNewEmail, ClerkPort, OAuthStrategy } from "./clerk-port.js";
 
 export const ADD_METHOD_STORAGE_KEY = "mcsync.add-method";
 /** Clerk asks for a sign-in within the last ten minutes. */
@@ -60,6 +61,8 @@ export interface SignInMethodsHost {
   clerk(): Promise<ClerkPort | null>;
   /** Clerk only if something already loaded it. */
   loadedClerk(): ClerkPort | null;
+  /** The mark that outlives this page while Clerk may hold a session. */
+  readonly leftover: ClerkLeftover;
   /** The session-ending answers, handled as the device list's are. */
   sessionFailure(token: string, kind: "unauthorized" | "deleting"): Promise<void>;
   changed(): void;
@@ -77,7 +80,12 @@ export interface SignInMethodsHost {
 const codeOf = (error: unknown): string | undefined =>
   (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
 
-const WRONG_CODE = ["form_code_incorrect", "verification_failed", "verification_expired"];
+/** What a failed code check leaves to do: type it again, or (too old, or too many tries) ask for a new one. */
+const codeProblem = (error: unknown): { wrongCode: true } | { codeExpired: true } | null => {
+  const code = codeOf(error);
+  if (code === "form_code_incorrect") return { wrongCode: true };
+  return code === "verification_expired" || code === "verification_failed" ? { codeExpired: true } : null;
+};
 
 /**
  * Clerk's codes as the page's reasons. Its docs list none of these for these calls: they are constants found in the
@@ -102,6 +110,13 @@ const reasonOfClerk = (code: string | null | undefined): AddMethodFailure => {
   }
 };
 
+/**
+ * A provider confirm that left no session. Clerk does not throw for a refusal: it is on the attempt. With no word of
+ * one, the provider account is nobody's (no sign-up is made), or the sign-in was not finished.
+ */
+const reasonOfConfirm = (outcome: ClerkConfirmResult | null): AddMethodFailure =>
+  !outcome?.error || outcome.status === "transferable" ? "other-account" : reasonOfClerk(outcome.error);
+
 const reasonOfWorker = (failure: MethodsFailure): AddMethodFailure =>
   failure === "other-account" || failure === "rate-limited" ? failure : "general";
 
@@ -113,6 +128,8 @@ export class SignInMethods {
   #list: SignInMethodsList = { kind: "idle" };
   #add: AddMethodStatus = { kind: "none" };
   #removing: string | null = null;
+  /** A list read was asked for while a removal was out, and left for it. */
+  #readWanted = false;
   /** The list request whose answer counts: a newer read or a removal replaces it. */
   #read = 0;
   /** The add attempt: a cancel or an end moves it on, and work still out for an older one stops. */
@@ -139,6 +156,8 @@ export class SignInMethods {
   async load(): Promise<void> {
     const session = this.#h.session();
     if (!session || this.#h.forApp()) return this.#setList({ kind: "idle" });
+    // A removal's own answer is the newest list there is: a read beside it would replace it, or its reason.
+    if (this.#removing !== null) return void (this.#readWanted = true);
     if (!this.#h.isOnline()) return this.#listProblem("offline");
     const read = ++this.#read;
     if (this.#list.kind !== "ready") this.#setList({ kind: "loading" });
@@ -154,24 +173,37 @@ export class SignInMethods {
     if (!this.#h.isOnline()) return this.#listProblem("offline");
     const read = ++this.#read;
     this.#removing = id;
+    this.#readWanted = false;
     this.#setList({ kind: "ready", methods: this.#list.methods });
     const got = await api.removeMethod(this.#h.api(), session.token, id);
-    this.#removing = null;
-    if (read !== this.#read || !this.#holds(session.token)) return this.#h.changed();
-    if (got.ok) return this.#setList({ kind: "ready", methods: got.list.methods });
-    if (got.failure === "gone") return this.load();
-    await this.#listFailure(session.token, got.failure);
-    // The list this was judged on is out of date: read it again, keeping what was said.
-    if (got.failure === "last-method" || got.failure === "linked-email") {
-      await this.#reread(session.token, got.failure);
+    // A reset (another session) has taken the list since.
+    if (read !== this.#read || !this.#holds(session.token)) return;
+    if (got.ok) {
+      this.#removing = null;
+      return this.#setList({ kind: "ready", methods: got.list.methods });
     }
-  }
-
-  async #reread(token: string, problem: SignInMethodsProblem): Promise<void> {
-    const read = ++this.#read;
-    const got = await api.listMethods(this.#h.api(), token);
-    if (read !== this.#read || !this.#holds(token) || !got.ok) return;
-    this.#setList({ kind: "ready", methods: got.list.methods, problem });
+    if (got.failure === "gone") {
+      this.#removing = null;
+      return this.load();
+    }
+    // Refused on a list that is out of date, or an outcome nobody knows: read it again, keeping what was said.
+    const reread =
+      got.failure === "last-method" || got.failure === "linked-email" || got.failure === "unreachable"
+        ? got.failure
+        : this.#readWanted
+          ? got.failure
+          : null;
+    if (reread === null || reread === "unauthorized" || reread === "deleting" || reread === "absent") {
+      this.#removing = null;
+      return this.#listFailure(session.token, got.failure);
+    }
+    await this.#listFailure(session.token, got.failure);
+    const fresh = await api.listMethods(this.#h.api(), session.token);
+    if (read !== this.#read || !this.#holds(session.token)) return;
+    this.#removing = null;
+    const problem = this.#list.kind === "ready" ? this.#list.problem : undefined;
+    if (fresh.ok && problem) return this.#setList({ kind: "ready", methods: fresh.list.methods, problem });
+    this.#h.changed();
   }
 
   async #listFailure(token: string, failure: MethodsFailure): Promise<void> {
@@ -208,8 +240,7 @@ export class SignInMethods {
 
   async confirmWith(provider: "google" | "discord"): Promise<void> {
     await this.#step(["confirm", "confirm-code"], async ({ clerk, adding, current }) => {
-      await clerk.signOut().catch(() => undefined);
-      if (!current()) return;
+      if (!(await this.#freshStart(clerk, adding, current))) return;
       const back = this.#returnUrl();
       const address = await clerk.startOAuth(strategyOf(provider), back);
       if (!current()) return;
@@ -221,11 +252,25 @@ export class SignInMethods {
   async confirmEmail(address: string): Promise<void> {
     const to = address.trim();
     await this.#step(["confirm", "confirm-code"], async ({ clerk, methods, adding, current }) => {
-      await clerk.signOut().catch(() => undefined);
-      if (!current()) return;
+      if (!(await this.#freshStart(clerk, adding, current))) return;
       await methods.emailConfirmStart(to);
       if (current()) this.#setAdd({ kind: "confirm-code", adding, sentTo: to });
     });
+  }
+
+  /** Ends any session Clerk holds and marks that a new one may be left behind; false when this confirm must stop. */
+  async #freshStart(clerk: ClerkPort, adding: SignInMethod, current: () => boolean): Promise<boolean> {
+    const ended = await this.#h.leftover.signOut(clerk);
+    if (!current()) return false;
+    if (ended && this.#h.leftover.mark()) return true;
+    await this.#fail(adding, "general");
+    return false;
+  }
+
+  /** A confirm that finished after it was given up: the session it made must not stay in this browser. */
+  async #dropLate(clerk: ClerkPort): Promise<void> {
+    this.#h.leftover.mark();
+    await this.#h.leftover.signOut(clerk);
   }
 
   async confirmCode(code: string): Promise<void> {
@@ -235,11 +280,12 @@ export class SignInMethods {
       try {
         await clerk.emailVerify(code.trim());
       } catch (error) {
-        if (!current() || !WRONG_CODE.includes(codeOf(error) ?? "")) throw error;
-        return this.#setAdd({ kind: "confirm-code", adding, sentTo: shown.sentTo, wrongCode: true });
+        const problem = codeProblem(error);
+        if (!current() || !problem) throw error;
+        return this.#setAdd({ kind: "confirm-code", adding, sentTo: shown.sentTo, ...problem });
       }
-      // Cancelled while the code was checked: the session it made must not stay in this browser.
-      if (!current()) return void (await clerk.signOut().catch(() => undefined));
+      // Cancelled while the code was checked.
+      if (!current()) return this.#dropLate(clerk);
       await this.#confirmed(clerk, methods, adding, current);
     });
   }
@@ -249,6 +295,9 @@ export class SignInMethods {
     await this.#step(["new-email", "new-code"], async ({ methods, adding, current }) => {
       if (!this.#sameUser(methods)) return this.#fail(adding, "general");
       await this.#dropNewEmail();
+      if (!current()) return;
+      // Another tab may have signed Clerk in as someone else while the old address was taken back.
+      if (!this.#sameUser(methods)) return this.#fail(adding, "general");
       const added = await methods.addEmail(to);
       if (!current()) return void (await added.remove().catch(() => undefined));
       this.#newEmail = added;
@@ -269,8 +318,9 @@ export class SignInMethods {
       } catch (error) {
         if (!current()) return void (await added.remove().catch(() => undefined));
         this.#newEmail = added;
-        if (!WRONG_CODE.includes(codeOf(error) ?? "")) throw error;
-        return this.#setAdd({ kind: "new-code", adding: "email", sentTo: shown.sentTo, wrongCode: true });
+        const problem = codeProblem(error);
+        if (!problem) throw error;
+        return this.#setAdd({ kind: "new-code", adding: "email", sentTo: shown.sentTo, ...problem });
       }
       if (current()) await this.#end({ kind: "added", adding });
     });
@@ -295,9 +345,15 @@ export class SignInMethods {
   reset(): void {
     this.#read++;
     this.#removing = null;
+    this.#readWanted = false;
     this.#list = { kind: "idle" };
     if (this.#add.kind !== "none" || this.#wish()) void this.#end({ kind: "none" }, { reread: false });
     else this.#h.changed();
+  }
+
+  /** An add is under way, here or waiting on a provider's return: Clerk's session is its, not a leftover. */
+  live(): boolean {
+    return this.#wish() !== null || !["none", "added", "failed", "in-app"].includes(this.#add.kind);
   }
 
   /**
@@ -320,11 +376,14 @@ export class SignInMethods {
 
   async #resume(url: string, returned: boolean): Promise<void> {
     const wish = this.#wish();
+    // From the address as it is now: the player may have left the page while this waited.
     const strip = (): void => {
-      if (returned) this.#h.replaceUrl(withoutCallbackMarker(url));
+      const now = this.#h.currentUrl();
+      if (returned && isAddMethodReturn(now)) this.#h.replaceUrl(withoutCallbackMarker(now));
     };
-    // A sign-in's own return, or an app's page: whatever Clerk holds is theirs, so only the wish goes.
-    if (this.#h.forApp() || (!returned && isClerkCallbackUrl(url))) {
+    // A sign-in's own return, or an app's page with no return of ours: only the wish goes here (a session left behind
+    // is ended by the mark, which the service checks before trading anything).
+    if (!returned && (this.#h.forApp() || isClerkCallbackUrl(url))) {
       strip();
       return this.#forget();
     }
@@ -335,7 +394,7 @@ export class SignInMethods {
     }
     const session = this.#h.session();
     const fresh = wish !== null && this.#h.now() - wish.at < ADD_METHOD_WAIT_MS;
-    if (!returned || !wish || !fresh || !session || session.accountId !== wish.accountId) {
+    if (!returned || !wish || !fresh || !session || this.#h.forApp() || session.accountId !== wish.accountId) {
       strip();
       const expired = returned && wish && !fresh;
       // Clerk's session from the page before is still in this browser, so it is loaded to be ended.
@@ -354,16 +413,20 @@ export class SignInMethods {
     if (!clerk || !methods) return this.#setAdd({ kind: "failed", adding: wish.adding, reason: "offline" });
     try {
       if (wish.step === "confirm") {
+        let outcome: ClerkConfirmResult | null = null;
         try {
-          await methods.finishConfirm();
+          outcome = await methods.finishConfirm();
         } catch (error) {
           // Loading the SDK may have finished it already; the Worker's check judges the session either way.
           if (codeOf(error) !== "session_exists" || !clerk.session) throw error;
+        } finally {
+          if (!current()) await this.#dropLate(clerk);
         }
         strip();
         if (!current()) return;
-        // No session: the provider account is nobody's (no sign-up is made), or the sign-in was not finished.
-        if (!clerk.session) return await this.#fail(wish.adding, "other-account");
+        // The return made a session: remembered again, should another tab's sign-out have cleared the mark.
+        if (clerk.session) this.#h.leftover.mark();
+        else return await this.#fail(wish.adding, reasonOfConfirm(outcome));
         await this.#confirmed(clerk, methods, wish.adding, current);
       } else {
         strip();
@@ -471,11 +534,14 @@ export class SignInMethods {
     const email = this.#newEmail;
     this.#newEmail = null;
     this.#setAdd(add);
-    this.#cleanup = this.#cleanup.then(async () => {
+    const clean = async (): Promise<void> => {
       await email?.remove().catch(() => undefined);
-      const clerk = this.#h.loadedClerk() ?? (load && this.#h.isOnline() ? await this.#h.clerk() : null);
-      await clerk?.signOut().catch(() => undefined);
-    });
+      // Marked: a session may be in this browser though this page never loaded Clerk.
+      const wanted = load || this.#h.leftover.marked();
+      const clerk = this.#h.loadedClerk() ?? (wanted && this.#h.isOnline() ? await this.#h.clerk() : null);
+      if (clerk) await this.#h.leftover.signOut(clerk);
+    };
+    this.#cleanup = this.#cleanup.then(() => withinClerkWait(clean(), undefined));
     await this.#cleanup;
     if (reread) await this.load();
   }

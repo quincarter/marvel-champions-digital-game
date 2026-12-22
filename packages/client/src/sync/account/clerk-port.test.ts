@@ -17,6 +17,7 @@ const provider = {
   asked: [] as unknown[],
   answer: { status: "unverified" as string, externalVerificationRedirectURL: null as URL | null },
   unknownAddress: false,
+  declines: false,
 };
 
 const callbacks: unknown[] = [];
@@ -46,6 +47,7 @@ vi.mock("@clerk/clerk-js", () => ({
     client = {
       signUp: { create: signUps },
       signIn: {
+        firstFactorVerification: null as { status: string; error: { code: string } } | null,
         create: async (params: unknown) => {
           provider.asked.push(params);
           if (provider.unknownAddress) throw { errors: [{ code: "form_identifier_not_found" }] };
@@ -63,6 +65,10 @@ vi.mock("@clerk/clerk-js", () => ({
     }
     async handleRedirectCallback(params: unknown, _navigate: (to: string) => unknown) {
       callbacks.push(params);
+      if (provider.declines) {
+        this.client.signIn.firstFactorVerification = { status: "unverified", error: { code: "oauth_access_denied" } };
+        return;
+      }
       await this.#setActive("/");
     }
     async #setActive(afterSignInUrl: string) {
@@ -137,31 +143,58 @@ describe("loadClerk's sign-in method calls", () => {
     expect(callbacks).toEqual([{ transferable: false }]);
   });
 
-  it("clears an unfinished attempt before adding a provider account", async () => {
+  it("clears an unfinished attempt only when it is in the way", async () => {
     const methods = (await loadClerk("pk_test_x")).methods!;
-    await expect(methods.addExternal("oauth_google", "https://game.test/account?mc-account=add")).resolves.toEqual({
-      id: "eac_new",
-      url: "https://provider.test/add",
-    });
+    const back = "https://game.test/account?mc-account=add";
+    const answer = { id: "eac_new", url: "https://provider.test/add" };
+    await expect(methods.addExternal("oauth_google", back)).resolves.toEqual(answer);
+    expect(destroyed).toEqual([]);
+    me.createExternalAccount = async () => {
+      if (destroyed.length === 0) throw { errors: [{ code: "external_account_exists" }] };
+      return external("eac_new", "unverified");
+    };
+    await expect(methods.addExternal("oauth_google", back)).resolves.toEqual(answer);
     expect(destroyed).toEqual(["eac_left"]);
   });
 
-  it("removes a cancelled address only while it is still unverified", async () => {
-    let status = "unverified";
+  it("never destroys an account whose verification is missing", async () => {
+    const methods = (await loadClerk("pk_test_x")).methods!;
+    me.externalAccounts.push({ ...external("eac_bare", "unverified"), verification: null as never });
+    await expect(methods.externalResult("eac_bare")).resolves.toEqual({ added: false, code: null });
+    expect(destroyed).toEqual([]);
+  });
+
+  it("reports a declined confirm, which Clerk does not throw", async () => {
+    const methods = (await loadClerk("pk_test_x")).methods!;
+    provider.declines = true;
+    await expect(methods.finishConfirm()).resolves.toEqual({ status: "unverified", error: "oauth_access_denied" });
+    provider.declines = false;
+  });
+
+  it("removes a cancelled address only while it is this attempt's and still unverified", async () => {
+    let status: string | null = "unverified";
     const email = {
       emailAddress: "new@example.test",
       verification: { status: "unverified" },
       prepareVerification: async () => undefined,
       reload: async () => ({ verification: { status }, destroy: async () => void destroyed.push("idn_new") }),
     };
-    Object.assign(me, { emailAddresses: [email] });
+    let made = 0;
+    Object.assign(me, { emailAddresses: [], createEmailAddress: async () => (made++, email) });
     const added = await (await loadClerk("pk_test_x")).methods!.addEmail("New@example.test");
     status = "verified";
+    await added.remove();
+    expect(destroyed).toEqual([]);
+    status = null;
     await added.remove();
     expect(destroyed).toEqual([]);
     status = "unverified";
     await added.remove();
     expect(destroyed).toEqual(["idn_new"]);
+    // One that was there before the attempt stays.
+    Object.assign(me, { emailAddresses: [email] });
+    await (await (await loadClerk("pk_test_x")).methods!.addEmail("new@example.test")).remove();
+    expect([made, destroyed]).toEqual([1, ["idn_new"]]);
   });
 
   it("reads the added account's result, taking a failed one back off the user", async () => {

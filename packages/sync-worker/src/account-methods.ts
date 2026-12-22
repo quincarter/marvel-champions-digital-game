@@ -111,6 +111,8 @@ function hasAnotherWayIn(user: ClerkUser, method: Method, pending: ReadonlySet<s
     (other) =>
       other !== method &&
       other.verified &&
+      // Only the ways in the game offers: another provider may be switched off for sign-in.
+      other.kind !== "other" &&
       !pending.has(other.id) &&
       !other.linkedTo.some((id) => id === method.id || pending.has(id)),
   );

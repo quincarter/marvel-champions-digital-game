@@ -69,6 +69,7 @@ import {
   withoutAppCode,
   withoutCallbackMarker,
 } from "./callback-url.js";
+import { ClerkLeftover, withinClerkWait } from "./clerk-leftover.js";
 import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
 import { SignInMethods } from "./sign-in-methods.js";
 
@@ -250,6 +251,8 @@ const memoryStorage = (): CodeStorage => {
 export class AccountService implements AccountController, SignInMethodsController {
   readonly #d: AccountServiceDeps;
   readonly #methods: SignInMethods;
+  /** Set while Clerk may hold a session from adding a sign-in method; no sign-in trades one while it is. */
+  readonly #leftover: ClerkLeftover;
   #status: AccountStatus;
   #session: StoredAccountSession | null;
   #currentDeviceId: string | null = null;
@@ -304,7 +307,9 @@ export class AccountService implements AccountController, SignInMethodsControlle
     this.#session = loadAccountSession(deps.storage);
     this.#forApp = deps.app ? null : appChallengeOfUrl(deps.currentUrl());
     this.#status = this.#restingStatus();
+    this.#leftover = new ClerkLeftover(deps.storage);
     this.#methods = new SignInMethods({
+      leftover: this.#leftover,
       session: () => this.#session,
       api: () => this.#api(),
       forApp: () => this.#forApp !== null,
@@ -407,8 +412,15 @@ export class AccountService implements AccountController, SignInMethodsControlle
 
   open(): Promise<void> {
     this.#followStoredSession();
+    const url = this.#d.currentUrl();
+    // A sign-in's own return is dealt with by `#open`, before it trades anything.
+    const returning = !this.#session && isClerkCallbackUrl(url) && !isAddMethodReturn(url);
     // An add-a-method return is picked up first; `#open` leaves its address alone.
     const adding = this.#methods.resume();
+    // Not waited for: the page never waits on Clerk to draw.
+    void Promise.resolve(adding).then(() => {
+      if (!returning && !this.#methods.live()) void this.#endLeftover();
+    });
     const opening = this.#openOnce();
     return adding ? Promise.all([adding, opening]).then(() => undefined) : opening;
   }
@@ -434,6 +446,20 @@ export class AccountService implements AccountController, SignInMethodsControlle
     for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
   }
 
+  /**
+   * Ends a Clerk session left from adding a sign-in method; true when none is left. Loads the SDK only when the mark is
+   * set, and answers false (the mark kept) when that or the sign-out can't be done now.
+   */
+  async #endLeftover(): Promise<boolean> {
+    if (!this.#leftover.marked()) return true;
+    if (this.#d.app || !this.#d.isOnline()) return false;
+    const clerk = await withinClerkWait(
+      this.#loadClerk().catch(() => null),
+      null,
+    );
+    return clerk ? this.#leftover.signOut(clerk) : false;
+  }
+
   /** A sign-in left while Clerk was still answering: the session it made meanwhile must not stay in this browser. */
   #dropStale(clerk: ClerkPort): void {
     void clerk.signOut().catch(() => undefined);
@@ -449,6 +475,12 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const clerk = await this.#ready();
     if (attempt !== this.#attempt) return;
     if (!clerk) return void (this.#providerLoading = false);
+    const ended = await this.#endLeftover();
+    if (attempt !== this.#attempt) return;
+    if (!ended) {
+      this.#providerLoading = false;
+      return this.#set(leftoverStands());
+    }
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
@@ -476,6 +508,9 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const attempt = ++this.#attempt;
     const clerk = await this.#ready();
     if (!clerk || attempt !== this.#attempt) return;
+    const ended = await this.#endLeftover();
+    if (attempt !== this.#attempt) return;
+    if (!ended) return this.#set(leftoverStands());
     const to = address.trim();
     this.#set({ kind: "signing-in", method: "email" });
     try {
@@ -844,6 +879,14 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const clerk = await this.#ready();
     if (!clerk) return;
     if (attempt !== this.#attempt) return this.#dropStale(clerk);
+    // A sign-in press ends a leftover before it leaves for the provider, so a return that finds the mark still set
+    // can't say whose session this is.
+    if (this.#leftover.marked()) {
+      const ended = await this.#endLeftover();
+      this.#stripCallback();
+      if (attempt !== this.#attempt) return;
+      return this.#set(ended ? failed("sign-in-incomplete", "Sign-in did not finish.") : leftoverStands());
+    }
     try {
       await clerk.finishRedirect();
     } catch (error) {
@@ -966,6 +1009,11 @@ export class AccountService implements AccountController, SignInMethodsControlle
   /** A completed Clerk sign-in: this browser's own, or the installed app's that opened the page. */
   async #complete(clerk: ClerkPort, attempt: number): Promise<void> {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
+    // Never traded: see the mark.
+    if (this.#leftover.marked()) {
+      void this.#endLeftover();
+      return this.#set(leftoverStands());
+    }
     if (this.#forApp !== null) return this.#grantApp(clerk, attempt, this.#forApp);
     await this.#prove(
       {
@@ -1294,10 +1342,15 @@ export class AccountService implements AccountController, SignInMethodsControlle
     if (this.#session !== null || this.#attempt !== attempt) return;
     // This browser's own session ending says nothing about the app's sign-in the page is up for.
     if (this.#forApp !== null) return;
-    void this.#clerk?.signOut().catch(() => undefined);
+    // Not waited for: signing out of this device never waits on Clerk.
+    if (this.#leftover.marked()) void this.#endLeftover();
+    else void this.#clerk?.signOut().catch(() => undefined);
     this.#set(after ?? this.#signedOutStatus());
   }
 }
+
+const leftoverStands = (): AccountStatus =>
+  failed("sign-in-incomplete", "An earlier sign-in couldn't be ended. Check the connection and try again.");
 
 const noTabLocks = (): AccountStatus =>
   failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account.");
