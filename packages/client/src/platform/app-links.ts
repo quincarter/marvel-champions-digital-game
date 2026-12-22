@@ -19,6 +19,7 @@ import { GAME_URL } from "../site/site-urls.js";
 import {
   androidOpenedFiles,
   hasOpenedFilePlugin,
+  OPENED_FILE_FRAGMENT,
   isFileAddress,
   openedFileFragmentOf,
   openedFileLinkOf,
@@ -199,16 +200,16 @@ export function reloadIsSafe(activeKeys: readonly string[]): boolean {
 }
 
 /**
- * Whether the page may start again to open a link's fragment: on a screen that loses nothing by it, and not out of an
- * online game. A link that arrives in a room waits until the player has left the room and its board, which stays up
- * when the room closes under it. A sign-in's code runs out, so it doesn't wait: Boot goes back to the room with it.
+ * Whether the page may start again to open a link's fragment: on a screen that loses nothing by it and, for an opened
+ * file, not out of an online game. A file opened in a room waits until the player has left the room and its board, which
+ * stays up when the room closes meanwhile.
  */
 export function reloadCheck(activeKeys: () => readonly string[], inRoom: () => boolean): (fragment: string) => boolean {
   let roomsGame = false;
   return (fragment) => {
     const keys = activeKeys();
     roomsGame = inRoom() || (roomsGame && keys.includes("Board"));
-    if (roomsGame && !fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
+    if (roomsGame && fragment.startsWith(OPENED_FILE_FRAGMENT)) return false;
     return reloadIsSafe(keys);
   };
 }

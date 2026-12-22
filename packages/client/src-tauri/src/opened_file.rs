@@ -17,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Url};
 
 const EXTENSION: &str = "mcreplay";
+/// The game's links (tauri.conf.json), which the deep-link plugin reads.
+const LINK_SCHEME: &str = "marvelchampions:";
 
 struct Opened {
   /// Names the file to the page: another for each file opened.
@@ -35,10 +37,11 @@ pub fn in_arguments(args: &[String], cwd: &Path) -> Option<PathBuf> {
 fn replay_path(arg: &str, cwd: &Path) -> Option<PathBuf> {
   let path = if arg.starts_with("file:") {
     Url::parse(arg).ok()?.to_file_path().ok()?
-  } else if Url::parse(arg).is_ok_and(|url| url.scheme().len() > 1) {
-    // A link, whatever it ends in: a web page must not get to name a file here. One letter is a Windows drive.
+  } else if arg.get(..LINK_SCHEME.len()).is_some_and(|scheme| scheme.eq_ignore_ascii_case(LINK_SCHEME)) {
+    // A link, whatever it ends in: a web page must not get to name a file here.
     return None;
   } else {
+    // An address on a network share or a phone (`smb:`, `mtp:`) names no file here: the page says it can't be read.
     cwd.join(arg)
   };
   path
@@ -135,7 +138,7 @@ mod tests {
   fn leaves_other_arguments_alone() {
     let other = args(&["game.mcreplay", "--flag", "marvelchampions://x/../a.mcreplay", "notes.txt", ""]);
     assert_eq!(in_arguments(&other, Path::new("")), None);
-    let link = args(&["game", r"marvelchampions:x\..\..\Downloads\a.mcreplay"]);
+    let link = args(&["game", r"MarvelChampions:x\..\..\Downloads\a.mcreplay"]);
     assert_eq!(in_arguments(&link, Path::new("")), None);
   }
 

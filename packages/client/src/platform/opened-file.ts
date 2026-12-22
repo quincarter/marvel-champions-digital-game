@@ -16,12 +16,15 @@ import { detectPlatform } from "./platform.js";
 /** The game's own scheme for an opened file among the shells' links. No shell registers it, so no outside link has it. */
 const OPENED_FILE_SCHEME = "mc-opened-file:";
 
+/** How an opened file's token stands on the address. */
+export const OPENED_FILE_FRAGMENT = "#openfile=";
+
 export const openedFileLinkOf = (token: string): string => `${OPENED_FILE_SCHEME}${encodeURIComponent(token)}`;
 
 /** The `#openfile=` fragment of an opened file's link, or null for any other link. */
 export function openedFileFragmentOf(link: string): string | null {
   const token = link.startsWith(OPENED_FILE_SCHEME) ? link.slice(OPENED_FILE_SCHEME.length) : "";
-  return /^[^#\s]+$/.test(token) ? `#openfile=${token}` : null;
+  return /^[^#\s]+$/.test(token) ? `${OPENED_FILE_FRAGMENT}${token}` : null;
 }
 
 /** The token in a `#openfile=` hash, or null. Any such hash is removed from the address, so a reload doesn't reopen it. */

@@ -30,6 +30,14 @@ mod imp {
     .filter(|program| !program.is_empty())
   }
 
+  /// `path` without the prefix Windows gives a resolved one, which Explorer can't start.
+  pub(super) fn plain_path(path: &str) -> String {
+    match path.strip_prefix(r"\\?\UNC\") {
+      Some(share) => format!(r"\\{share}"),
+      None => path.strip_prefix(r"\\?\").unwrap_or(path).to_string(),
+    }
+  }
+
   /// Whether to leave the type alone: it opens with an installed game that is still there, or with this one already.
   /// Another copy that registered itself gives way to the one played now, as it does for links.
   fn settled(command: &str) -> bool {
@@ -47,8 +55,7 @@ mod imp {
   }
 
   pub fn register() -> Result<(), Box<dyn std::error::Error>> {
-    let exe = tauri::utils::platform::current_exe()?.display().to_string();
-    let exe = exe.strip_prefix(r"\\?\").unwrap_or(&exe);
+    let exe = plain_path(&tauri::utils::platform::current_exe()?.display().to_string());
     let command = format!("\"{exe}\" \"%1\"");
     if settled(&command) {
       return Ok(());
@@ -325,6 +332,15 @@ mod tests {
     let installed = "[Desktop Entry]\nName=Marvel Champions\nExec=marvel-champions %F\n";
     assert_eq!(program_of_entry(installed).as_deref(), Some("marvel-champions"));
     assert_eq!(program_of_entry("[Desktop Entry]\nExec=\n"), None);
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn writes_the_games_path_as_explorer_reads_it() {
+    use super::imp::plain_path;
+    assert_eq!(plain_path(r"\\?\C:\Games\game.exe"), r"C:\Games\game.exe");
+    assert_eq!(plain_path(r"\\?\UNC\nas\games\game.exe"), r"\\nas\games\game.exe");
+    assert_eq!(plain_path(r"C:\Games\game.exe"), r"C:\Games\game.exe");
   }
 
   #[cfg(windows)]

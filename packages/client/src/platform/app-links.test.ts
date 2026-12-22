@@ -359,7 +359,7 @@ describe("reloadIsSafe (#862)", () => {
     expect(reloadIsSafe(["Title", "SettingsOverlay", "SaveDataOverlay"])).toBe(false);
   });
 
-  it("keeps a player in an online room until they leave it, except for a sign-in code", () => {
+  it("keeps an opened file waiting until the player leaves the online room they are in", () => {
     let keys = ["Board"];
     let room = false;
     const check = reloadCheck(
@@ -370,7 +370,7 @@ describe("reloadIsSafe (#862)", () => {
     expect(check("#openfile=17")).toBe(true);
     room = true;
     expect(check("#openfile=17")).toBe(false);
-    expect(check("#replay=xqfaQSjheyfI")).toBe(false);
+    expect(check("#replay=xqfaQSjheyfI")).toBe(true);
     expect(check("#account=ABCD2345")).toBe(true);
     // The room closed under the game: its board is still up.
     room = false;
