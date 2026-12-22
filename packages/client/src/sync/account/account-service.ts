@@ -582,6 +582,9 @@ export class AccountService implements AccountController {
     proof.drop();
     await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
     if (kind === "storage") return this.#set(this.#storageBlocked());
+    if (kind === "saves-changed") {
+      return this.#set(failed("existing-changed", "This device's saves changed meanwhile; nothing was replaced."));
+    }
     this.#set(
       kind === "replace-needs-update"
         ? failed("existing-needs-update", "The account's saves need a newer version of the game.")

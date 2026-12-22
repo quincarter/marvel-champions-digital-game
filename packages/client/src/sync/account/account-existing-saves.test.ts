@@ -388,6 +388,11 @@ describe("a replace whose undo fails too (storage is full)", () => {
     expect(service.status()).toMatchObject({ kind: "error", code: "saves-not-restored" });
     expect(loadAccountSession(d.storage)).toBeNull();
 
+    // Sync refuses by itself too, had the saves been set aside between the look and the link.
+    d.storage.setItem(ACCOUNT_SESSION_STORAGE_KEY, JSON.stringify(SESSION));
+    expect(await d.sync.linkAccount(await accountCredentials(SESSION), null)).toBe("recovery-pending");
+    d.storage.removeItem(ACCOUNT_SESSION_STORAGE_KEY);
+
     const next = d.boot(true);
     const again = await signIn({ ...d, ...next });
     expect(d.local.values).toEqual(before);
@@ -488,7 +493,7 @@ describe("the question itself", () => {
     d.local.setDeck("newer", "Made in another tab", 3000);
     const before = new Map(d.local.values);
     await service.resolveExistingSaves("replace");
-    expect(service.status()).toMatchObject({ kind: "error", code: "existing-not-replaced" });
+    expect(service.status()).toMatchObject({ kind: "error", code: "existing-changed" });
     expect(d.local.values).toEqual(before);
     expect(loadAccountSession(d.storage)).toBeNull();
     expect(d.account.calls.batch).toBe(0);

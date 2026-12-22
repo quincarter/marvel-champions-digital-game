@@ -69,6 +69,7 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "no-tab-locks": "account.fail.noTabLocks",
   "sync-changed": "account.fail.syncChanged",
   "existing-not-replaced": "account.fail.existingNotReplaced",
+  "existing-changed": "account.fail.existingChanged",
   "existing-needs-update": "account.fail.existingNeedsUpdate",
   "saves-not-restored": "account.fail.savesNotRestored",
 };

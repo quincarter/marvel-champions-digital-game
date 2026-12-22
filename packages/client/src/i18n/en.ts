@@ -5741,6 +5741,8 @@ export const en = {
   "account.fail.syncChanged": "Sync changed in another tab. Try again.",
   "account.fail.existingNotReplaced":
     "The account's saves couldn't be brought in. This device keeps its own saves and isn't signed in. Try again.",
+  "account.fail.existingChanged":
+    "This device's saves changed while you were choosing, so nothing was replaced. Sign in again to choose.",
   "account.fail.existingNeedsUpdate":
     "Some of the account's saves were made by a newer version of the game. Update the game, then sign in again. Nothing changed here.",
   "account.fail.savesNotRestored":

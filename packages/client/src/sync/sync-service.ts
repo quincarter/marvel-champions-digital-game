@@ -73,7 +73,6 @@ import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-change
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
 import { openRecord } from "./sync-records.js";
-import type { LogicalRecord } from "./sync-types.js";
 import {
   clearSyncCode,
   deriveCredentials,
@@ -116,6 +115,7 @@ import type {
   ConflictChoice,
   GameConflict,
   LocalSaveData,
+  LogicalRecord,
   ReplaceableLocalSaveData,
   SyncedEntry,
   SyncMeta,
@@ -525,12 +525,14 @@ export class SyncService {
   /**
    * What linking the account of `creds` would mix, asked before anything of the sign-in is stored (issue #1159): a
    * question only when this device holds saves (`hasDeviceSaves`) and so does the account's space: one with only
-   * settings or deleted records has nothing to stand in for this device's games. A space not made yet is empty. Reads
-   * only. A space or a device that can't be read is a failure, so the caller never links without having asked. The device
+   * settings or deleted records has nothing to stand in for this device's games. A space not made yet is empty.
+   * Changes nothing on either side. A space or a device that can't be read is a failure, so the caller never links without having asked. The device
    * is read first, under the link lock (never half-way through a start's recovery or another tab's replace), and one
    * without saves needs no request.
    */
   async accountJoinPreview(creds: SyncCredentials): Promise<AccountPreviewResult> {
+    // A conflict question holds the lock until it is answered.
+    this.#answerQuestionsLater();
     const local = await this.#exclusiveLink<ServiceResult<{ readonly records: readonly LogicalRecord[] }>>(
       async () => {
         if (this.#recoveryPending) return RECOVERY_PENDING;

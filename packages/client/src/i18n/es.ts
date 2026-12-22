@@ -5841,6 +5841,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // Spanish wording to review (#1159).
   "account.fail.existingNotReplaced":
     "No se pudieron traer los datos de la cuenta. Este dispositivo conserva sus datos y no ha iniciado sesión. Inténtalo de nuevo.",
+  "account.fail.existingChanged":
+    "Los datos de este dispositivo cambiaron mientras elegías, así que no se ha sustituido nada. Vuelve a iniciar sesión para elegir.",
   "account.fail.existingNeedsUpdate":
     "Algunos datos de la cuenta se guardaron con una versión más nueva del juego. Actualiza el juego y vuelve a iniciar sesión. Aquí no se ha cambiado nada.",
   "account.fail.savesNotRestored":
