@@ -169,7 +169,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const store = this.store;
     if (!store) return true;
     if (missingCardPacks(store.packs, this.lang, store.installedNames.get()).length === 0) return true;
-    return store.parts.get().some((p) => p.part === "cards" && p.state === "done");
+    // Only a run for this language counts: the store may still hold an earlier run (another language's, its finish not in yet).
+    return store.runLanguage === this.lang && store.parts.get().some((p) => p.part === "cards" && p.state === "done");
   }
 
   #shownStep: MediaSetupStep | null = null;

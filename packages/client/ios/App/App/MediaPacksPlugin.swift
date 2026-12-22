@@ -90,13 +90,17 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.store.lock()
                 let installed = MediaPacksPlugin.readInstalled(root.path)
                 self.store.unlock()
-                let values = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-                let free = values?.volumeAvailableCapacityForImportantUsage ?? 0
+                let values = try? root.resourceValues(
+                    forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+                // Unknown is null, never 0: the page reads 0 as a full disk and would refuse every download.
+                let bytes: Int? = values?.volumeAvailableCapacityForImportantUsage.map { Int($0) }
+                    ?? values?.volumeAvailableCapacity
+                let free: Any = bytes.map { $0 as Any } ?? NSNull()
                 call.resolve([
                     "root": root.path,
                     "installed": installed,
                     "running": self.isRunning(),
-                    "freeBytes": Int(free),
+                    "freeBytes": free,
                     "metered": self.metered()
                 ])
             } catch {
@@ -250,7 +254,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             guard self.backgroundTask == .invalid else { return }
             self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "media-packs") { [weak self] in
-                self?.endBackgroundTime()
+                // Already on main: iOS wants the task ended before this handler returns, not on a later turn.
+                guard let self = self, self.backgroundTask != .invalid else { return }
+                UIApplication.shared.endBackgroundTask(self.backgroundTask)
+                self.backgroundTask = .invalid
             }
         }
     }

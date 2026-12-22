@@ -246,6 +246,20 @@ describe("mc-media-setup-page", () => {
     expect(step(page).localName).toBe("mc-media-splash");
   });
 
+  it("does not end as done on an earlier run's cards in another language", async () => {
+    const { page, exits, emit, store } = setup();
+    // A Spanish run's cards just reported done; its finish is not in yet when the player, now in English, presses Download.
+    await store.start("es", new Set(["cards"]));
+    emit({ name: "card-art-es", phase: "done", received: 525e6, total: 525e6 });
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(exits).toEqual([]);
+  });
+
   it("offers Try again only once the run has finished", async () => {
     const { page, emit } = setup();
     document.body.append(page);

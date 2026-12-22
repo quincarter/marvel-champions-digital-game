@@ -69,7 +69,7 @@ export function mediaRow(
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     // The installer already carries its own languages' cards and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
-    const download = bundled ? null : downloadAction(part, state === null ? null : free, busy);
+    const download = bundled ? null : downloadAction(part, Number.isFinite(state?.freeBytes) ? free : null, busy);
     const remove = removeAction(part, busy);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {

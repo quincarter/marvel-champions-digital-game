@@ -87,6 +87,8 @@ export class MediaDownloadStore {
   #listening = false;
   /** A start is reading the state and planning (before the plan is set, `running` cannot see it): a second one waits out. */
   #starting = false;
+  /** A cancel that came while a start was still setting up (the shell not running yet): the start honours it. */
+  #cancelPending = false;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setTimeout> | null = null;
@@ -216,6 +218,7 @@ export class MediaDownloadStore {
         if (waiting.size > 0) this.#queued.push({ lang, parts: waiting, options: { wifiOnly: true, skip } });
       }
     }
+    this.#cancelPending = false;
     this.#starting = true;
     let planned: number;
     try {
@@ -237,6 +240,11 @@ export class MediaDownloadStore {
   /** The parts of the run under way (or the last one), and whether it was held to Wi-Fi: a restart keeps both. */
   get runParts(): ReadonlySet<MediaPart> {
     return this.#parts;
+  }
+
+  /** The card language of the run under way (or the last one). */
+  get runLanguage(): CardLanguage {
+    return this.#lang.get();
   }
 
   get runWifiOnly(): boolean {
@@ -276,10 +284,18 @@ export class MediaDownloadStore {
     // Already running (the app reopened while Android's download carried on): follow its progress events. A pack the
     // shell's run does not carry never reports; `#settle` ends it when the shell's run does.
     if (plan.length === 0 || (alreadyRunning && listenError === null)) return plan.length;
+    if (this.#cancelPending) {
+      this.#progress.set(
+        new Map(plan.map((p) => [p.name, { phase: "failed", received: 0, total: p.size, error: CANCELLED }])),
+      );
+      return plan.length;
+    }
     try {
       if (listenError !== null) throw listenError;
       await this.#install(bridge, plan, options);
       this.#openOwnRun();
+      // Cancelled while the shell was still refusing as busy: the install it then took must not run on.
+      if (this.#cancelPending) await bridge.cancel();
     } catch (error) {
       // The install never started: count every pack failed, so the screens show it with a Retry.
       const failed = new Map<string, PackProgress>(
@@ -331,6 +347,7 @@ export class MediaDownloadStore {
   async cancel(): Promise<void> {
     // A cancelled run's end must not start what was waiting behind it.
     this.#queued = [];
+    if (this.#starting) this.#cancelPending = true;
     await this.#bridge?.cancel();
   }
 

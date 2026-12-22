@@ -308,6 +308,41 @@ describe("media download store", () => {
     expect(installs.at(-1)).toEqual(["music-gameplay"]);
   });
 
+  it("keeps a cancel pressed while the start is still setting up", async () => {
+    const { bridge, installs } = fakeBridge();
+    const cancels: number[] = [];
+    bridge.cancel = async () => void cancels.push(1);
+    const install = bridge.install;
+    let release: () => void = () => {};
+    bridge.install = async (packs, o) => {
+      await new Promise<void>((r) => (release = r));
+      await install(packs, o);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
+    const started = store.start("en", new Set(["cards"]));
+    await tick();
+    await tick();
+    await store.cancel();
+    release();
+    await started;
+    expect(installs).toEqual([["card-art-core"]]);
+    expect(cancels.length).toBe(2);
+  });
+
+  it("does not install at all when cancelled before the plan is made", async () => {
+    const { bridge, installs } = fakeBridge();
+    const state = bridge.state;
+    let store: MediaDownloadStore;
+    bridge.state = async () => {
+      await store.cancel();
+      return state();
+    };
+    store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]));
+    expect(installs).toEqual([]);
+    expect(store.cancelled.get()).toBe(true);
+  });
+
   it("does not wait for good when the shell never says its run finished", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit } = fakeBridge();
