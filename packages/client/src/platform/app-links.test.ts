@@ -141,8 +141,11 @@ function fakes(launch: string[]) {
       location.hash = url.slice(url.indexOf("#"));
     }),
   };
-  let stored: string | null = null;
-  const memory: LaunchLinkMemory = { get: () => stored, set: (link) => (stored = link) };
+  const opened = new Set<string>();
+  const memory: LaunchLinkMemory = {
+    has: (link) => opened.has(link),
+    add: (links) => links.forEach((link) => opened.add(link)),
+  };
   return { source, location, history, memory, send: (link: string) => onLink(link) };
 }
 
@@ -239,6 +242,30 @@ describe("startAppLinks (#862)", () => {
     await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
     expect(after.history.replaceState).not.toHaveBeenCalled();
     expect(after.location.hash).toBe("#replay=newernewerXX");
+  });
+
+  it("doesn't bring back the launch link once a replay file opened after it has been read", async () => {
+    const link = "marvelchampions://replay/xqfaQSjheyfI";
+    const file = "mc-opened-file:17";
+    const { memory } = fakes([]);
+    const start = async (links: string[]) => {
+      const run = fakes(links);
+      await startAppLinks(Promise.resolve(run.source), run.location, run.history, 50, memory);
+      return run.location.hash;
+    };
+    expect(await start([link])).toBe("#replay=xqfaQSjheyfI");
+    expect(await start([file, link])).toBe("#openfile=17");
+    expect(await start([link])).toBe("");
+  });
+
+  it("passes over the launch link for good when a replay file came before it", async () => {
+    const link = "marvelchampions://replay/xqfaQSjheyfI";
+    const f = fakes(["mc-opened-file:17", link]);
+    await startAppLinks(Promise.resolve(f.source), f.location, f.history, 50, f.memory);
+    expect(f.location.hash).toBe("#openfile=17");
+    const after = fakes([link]);
+    await startAppLinks(Promise.resolve(after.source), after.location, after.history, 50, f.memory);
+    expect(after.location.hash).toBe("");
   });
 
   it("keeps a newer link over the launch link", async () => {

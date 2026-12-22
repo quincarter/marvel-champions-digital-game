@@ -265,30 +265,35 @@ export interface AppLinkLocation {
   reload(): void;
 }
 
-/** Where the launch link already opened is kept for this run of the app (session storage). */
+/** Where the launch links already opened are kept for this run of the app (session storage). */
 export interface LaunchLinkMemory {
-  get(): string | null;
-  set(link: string): void;
+  has(link: string): boolean;
+  add(links: readonly string[]): void;
 }
 
-const LAUNCH_LINK_KEY = "mc-app-launch-link";
+const LAUNCH_LINKS_KEY = "mc-app-launch-links";
 
 const sessionMemory: LaunchLinkMemory = {
-  get: () => {
+  has: (link) => {
     try {
-      return globalThis.sessionStorage?.getItem(LAUNCH_LINK_KEY) ?? null;
+      return rememberedLinks().includes(link);
     } catch {
-      return null;
+      return false;
     }
   },
-  set: (link) => {
+  add: (links) => {
     try {
-      globalThis.sessionStorage?.setItem(LAUNCH_LINK_KEY, link);
+      const all = [...new Set([...rememberedLinks(), ...links])];
+      globalThis.sessionStorage?.setItem(LAUNCH_LINKS_KEY, JSON.stringify(all));
     } catch {
       // Without storage a reload may open the launch link again; nothing worse.
     }
   },
 };
+
+function rememberedLinks(): readonly string[] {
+  return JSON.parse(globalThis.sessionStorage?.getItem(LAUNCH_LINKS_KEY) ?? "[]") as string[];
+}
 
 export interface AppLinkHistory {
   readonly state: unknown;
@@ -347,10 +352,12 @@ export async function startAppLinks(
       const fragment = gameFragmentOf(link);
       if (fragment) open(fragment);
     });
-    const launch = (await shell.launchLinks()).find((link) => gameFragmentOf(link) !== null);
-    if (!launch || memory.get() === launch) return;
-    // Opened, or passed over for a newer link that arrived since: either way not again after a reload.
-    memory.set(launch);
+    const links = (await shell.launchLinks()).filter((link) => gameFragmentOf(link) !== null);
+    const launch = links[0];
+    if (!launch || memory.has(launch)) return;
+    // Opened, or passed over for a newer link or an opened file: either way not again after a reload. All of them: the
+    // shell answers the link it was started with again once the file that came before it has been read.
+    memory.add(links);
     if (placed) return;
     // Late (a slow shell answered after the game started): it still opens, as a later link does.
     open(gameFragmentOf(launch)!);
