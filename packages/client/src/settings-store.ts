@@ -312,8 +312,9 @@ export class SettingsStore {
     try {
       const text = JSON.stringify({ version: SETTINGS_VERSION, ...record });
       if (!this.storage) return;
-      if (this.storage.getItem(SETTINGS_KEY) !== text) this.storage.setItem(SETTINGS_KEY, text);
+      // The entries first: they are what counts, should the storage fill up in between.
       writeSettingEntries(record, this.storage);
+      if (this.storage.getItem(SETTINGS_KEY) !== text) this.storage.setItem(SETTINGS_KEY, text);
     } catch {
       // Private mode or a full quota: the choice still holds for this session.
     }

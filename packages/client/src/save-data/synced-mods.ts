@@ -4,7 +4,8 @@
  * what it lacks from the Mod Store, and nothing is installed or removed by sync itself.
  *
  * Each device notes a mod once, when it is installed or updated there (`mc-installed-mods-noted`, kept on the device).
- * So a mod removed on one device leaves the list for good, though another device still has it installed.
+ * So a mod removed on one device stays off the list though another still has it, updates included, until it is
+ * installed again. (A build from before the list removes a mod without taking it off.)
  */
 import type { InstalledPack } from "../packs/pack-store.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
@@ -23,7 +24,7 @@ function browserStorage(): KeyValueStorage | null {
 }
 
 /** The version of each mod this device last put on the list. */
-function readNoted(storage: KeyValueStorage): Map<string, string> {
+function readNoted(storage: Pick<Storage, "getItem">): Map<string, string> {
   try {
     const value: unknown = JSON.parse(storage.getItem(MODS_NOTED_KEY) ?? "{}");
     if (typeof value !== "object" || value === null || Array.isArray(value)) return new Map();
@@ -36,6 +37,11 @@ function readNoted(storage: KeyValueStorage): Map<string, string> {
 const writeNoted = (storage: KeyValueStorage, noted: ReadonlyMap<string, string>): void =>
   storage.setItem(MODS_NOTED_KEY, JSON.stringify(Object.fromEntries(noted)));
 
+/** The mods this device itself put on the list. */
+export function modsNotedHere(storage: Pick<Storage, "getItem">): ReadonlySet<string> {
+  return new Set(readNoted(storage).keys());
+}
+
 /** Puts the mods installed or updated here since the last time on the list. Never takes one off: a list may be short. */
 export function noteInstalledMods(
   installed: readonly InstalledPack[],
@@ -47,7 +53,10 @@ export function noteInstalledMods(
     const fresh = installed.filter((pack) => noted.get(pack.id) !== pack.version);
     if (fresh.length === 0) return;
     for (const pack of fresh) {
-      storage.setItem(SYNCED_MOD_PREFIX + pack.id, JSON.stringify(savedPackOf(pack)));
+      const key = SYNCED_MOD_PREFIX + pack.id;
+      // Noted before and off the list since: removed on another device. An update here does not bring it back.
+      const removed = noted.has(pack.id) && storage.getItem(key) === null;
+      if (!removed) storage.setItem(key, JSON.stringify(savedPackOf(pack)));
       noted.set(pack.id, pack.version);
     }
     writeNoted(storage, noted);

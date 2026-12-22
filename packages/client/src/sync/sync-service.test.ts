@@ -975,6 +975,28 @@ describe("join when both sides hold saves (issue #1159)", () => {
       expect(tombstones(own)).toBe(0);
     });
 
+    test("a setting the failed first sync brought in leaves mc-settings too, or it would come back from there", async () => {
+      const { b, target } = await linkedElsewhere();
+      const a = make(target, { code: CODE });
+      a.local.values.set("ls:mc-setting:darkMode", "true");
+      await a.service.start();
+      await settle();
+      const apply = b.local.apply.bind(b.local);
+      let brought = false;
+      b.local.apply = async (write, deleted) => {
+        await apply(write, deleted);
+        if (!write.some((w) => w.key === "ls:mc-setting:darkMode")) return;
+        // What `SettingsStore` does once the sync says it applied something.
+        brought = true;
+        b.storage.setItem("mc-settings", JSON.stringify({ version: 1, darkMode: true, musicVolume: 3 }));
+      };
+      unreadableIn(target);
+      expect(await b.service.join(CODE, asking("replace"))).toMatchObject({ ok: false });
+      expect(brought).toBe(true);
+      expect(b.local.values.has("ls:mc-setting:darkMode")).toBe(false);
+      expect(JSON.parse(b.storage.getItem("mc-settings")!)).toEqual({ version: 1, musicVolume: 3 });
+    });
+
     test("a staged record changed meanwhile keeps the newer value when the replace is undone (Codex high)", async () => {
       const { b, target, own } = await linkedElsewhere();
       await b.local.setGame("open", 3, { updatedAt: 50 });

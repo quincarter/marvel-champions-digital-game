@@ -61,6 +61,17 @@ describe("the synced mods list", () => {
     expect(ids(a)).toEqual(["two"]);
   });
 
+  test("updating it on a device that kept it doesn't list it again", () => {
+    const [a, b] = [new MapStorage(), new MapStorage()];
+    noteInstalledMods([pack("one")], a);
+    sync(a, b);
+    noteInstalledMods([pack("one")], b);
+    forgetInstalledMod("one", a);
+    sync(a, b);
+    noteInstalledMods([pack("one", "2.0.0")], b);
+    expect(ids(b)).toEqual([]);
+  });
+
   test("a removed mod installed again is listed again, and an update changes its version", () => {
     const a = new MapStorage();
     noteInstalledMods([pack("one")], a);

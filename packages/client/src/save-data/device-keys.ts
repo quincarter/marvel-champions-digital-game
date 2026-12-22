@@ -50,6 +50,12 @@ const NOT_SYNCED_KEYS: ReadonlySet<string> = new Set(["mc-settings", "mc-install
 export const isMachineOnlyKey = (key: string): boolean =>
   key.startsWith(WORKER_CRASH_PREFIX) || key === DEVICE_ROOM_SECRET_KEY;
 
+/**
+ * An entry no save file carries, and an import clears: which of this device's mods are on the synced list
+ * (`synced-mods.ts`). The list is replaced by the file's, and the mods installed here then join it again.
+ */
+export const isClearedByImport = (key: string): boolean => key === "mc-installed-mods-noted";
+
 /** An entry about this machine or install: not synced, and not taken from another platform's file. */
 export const isDeviceLocalKey = (key: string): boolean => DEVICE_LOCAL_KEYS.has(key) || isMachineOnlyKey(key);
 

@@ -10,7 +10,7 @@
  *
  * The entries are real `localStorage` rows because older builds sync those too: one sharing this profile (a tab opened
  * before the update, a downgraded app) would take an entry with no row for the player's delete, and drop the setting
- * everywhere. No build deletes one on purpose; an entry that goes missing is written again from `mc-settings`.
+ * everywhere. Where only such a build changed a setting that already has an entry, the entry stands. No build deletes one on purpose; an entry that goes missing is written again from `mc-settings`.
  */
 import type { Settings } from "../settings.js";
 
@@ -114,6 +114,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
 export const isSyncedSetting = (field: string): boolean =>
   Object.hasOwn(SETTING_SYNC, field) && SETTING_SYNC[field as keyof Settings] === "synced";
 
+const SETTINGS_KEY = "mc-settings";
 export const SETTING_ENTRY_PREFIX = "mc-setting:";
 
 /** The field an entry is for, or null for any other key. */
@@ -146,6 +147,26 @@ export function withSettingEntries(
     }
   }
   return out;
+}
+
+/**
+ * Takes the settings of `keys` out of `mc-settings` too, for entries a sync brought in and that are being undone:
+ * `SettingsStore` would write them again from there.
+ */
+export function dropSettingsOf(keys: readonly string[], storage: EntryStorage): void {
+  const fields = new Set(keys.map(fieldOf).filter((field) => field !== null));
+  if (fields.size === 0) return;
+  const raw = storage.getItem(SETTINGS_KEY);
+  if (raw === null) return;
+  let record: unknown;
+  try {
+    record = JSON.parse(raw);
+  } catch {
+    return; // Damaged: nothing can be written from it.
+  }
+  if (typeof record !== "object" || record === null) return;
+  const kept = Object.entries(record).filter(([field]) => !fields.has(field));
+  storage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(kept)));
 }
 
 /** Writes the entries of the synced settings `record` holds, those that differ only. */

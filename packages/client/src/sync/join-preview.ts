@@ -110,8 +110,8 @@ const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "
 
 /**
  * The records a join's "replace" deletes from this device (issue #1159): every synced record except the player's
- * settings (the space's win where it has them, and the rest are no history to replace), its list of
- * installed mods, the game open on it, and what that game's meta names: its campaign and each seat's saved deck
+ * settings (the space's win where it has them, and the rest are no history to replace), the mods
+ * installed here (`ownMods`: replacing removes none), the game open on it, and what that game's meta names: its campaign and each seat's saved deck
  * (`SessionConfig.players[].deckId`), so the game still finishes into its campaign and its seats keep their decks.
  *
  * `SaveMeta.campaignId` is the campaign box's id ("trors"), not the run's: a run is keyed by its own id
@@ -121,6 +121,7 @@ const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "
 export function keysToReplace(
   records: readonly { readonly key: string; readonly value: unknown }[],
   openGameId: string | null,
+  ownMods: ReadonlySet<string> = new Set(),
 ): string[] {
   const kept = new Set<string>();
   if (openGameId !== null) {
@@ -143,14 +144,15 @@ export function keysToReplace(
     }
   }
   const openPrefix = openGameId === null ? null : `game:${openGameId}:`;
+  const modPrefix = `ls:${SYNCED_MOD_PREFIX}`;
+  const isOwnMod = (key: string): boolean => key.startsWith(modPrefix) && ownMods.has(key.slice(modPrefix.length));
   return records
     .map((record) => record.key)
     .filter(
       (key) =>
         isSyncedKey(key) &&
         !key.startsWith(`ls:${SETTING_ENTRY_PREFIX}`) &&
-        // Replacing removes no mod from this device, so its mods stay on the list.
-        !key.startsWith(`ls:${SYNCED_MOD_PREFIX}`) &&
+        !isOwnMod(key) &&
         !kept.has(key) &&
         (openPrefix === null || !key.startsWith(openPrefix)),
     );

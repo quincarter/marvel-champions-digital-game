@@ -183,7 +183,10 @@ export class PauseOverlay extends Phaser.Scene {
       this.#draw();
     });
     // A setting changed on another device.
-    const syncOff = onSyncApplied(() => this.#draw());
+    const syncOff = onSyncApplied(() => {
+      this.#search?.reindex();
+      this.#draw();
+    });
     const onResize = (): void => {
       // A resize can change Settings' tabs (and so where a result lives, and which rows there are).
       this.#search?.reindex();
