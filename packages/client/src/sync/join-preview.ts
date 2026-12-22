@@ -7,6 +7,7 @@ import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 import { isSyncExcludedKey } from "../save-data/device-keys.js";
+import { SETTING_ENTRY_PREFIX } from "../save-data/synced-settings.js";
 
 /** This device's synced saves by kind. A game counts once, by its meta record. */
 export interface DeviceSaveCounts {
@@ -107,8 +108,8 @@ export function joinPreviewOf(
 const keyPart = (id: string): string => id.replace(/%/g, "%25").replace(/\//g, "%2F").replace(/^#/, "%23");
 
 /**
- * The records a join's "replace" deletes from this device (issue #1159): every synced record except the game open on
- * it, and what that game's meta names: its campaign and each seat's saved deck (`SessionConfig.players[].deckId`), so
+ * The records a join's "replace" deletes from this device (issue #1159): every synced record except the player's
+ * settings (the space's win where it has them, and the rest are no history to replace), the game open on it, and what that game's meta names: its campaign and each seat's saved deck (`SessionConfig.players[].deckId`), so
  * the game still finishes into its campaign and its seats keep their decks.
  *
  * `SaveMeta.campaignId` is the campaign box's id ("trors"), not the run's: a run is keyed by its own id
@@ -142,5 +143,11 @@ export function keysToReplace(
   const openPrefix = openGameId === null ? null : `game:${openGameId}:`;
   return records
     .map((record) => record.key)
-    .filter((key) => isSyncedKey(key) && !kept.has(key) && (openPrefix === null || !key.startsWith(openPrefix)));
+    .filter(
+      (key) =>
+        isSyncedKey(key) &&
+        !key.startsWith(`ls:${SETTING_ENTRY_PREFIX}`) &&
+        !kept.has(key) &&
+        (openPrefix === null || !key.startsWith(openPrefix)),
+    );
 }

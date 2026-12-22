@@ -205,7 +205,8 @@ async function writeDatabase(
 
 export function savedKeys(storage: KeyValueStorage): string[] {
   const keys: string[] = [];
-  for (let i = 0; i < storage.length; i++) {
+  const { length } = storage;
+  for (let i = 0; i < length; i++) {
     const key = storage.key(i);
     if (key?.startsWith(SAVED_LOCAL_STORAGE_PREFIX)) keys.push(key);
   }

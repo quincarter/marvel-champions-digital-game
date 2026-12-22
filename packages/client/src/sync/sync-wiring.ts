@@ -23,6 +23,7 @@ import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
 import { storedAccountCredentials } from "./account/account-session.js";
+import { settingsAsEntries } from "../save-data/synced-settings.js";
 import { IdbReplaceStaging } from "./sync-replace-staging.js";
 import { SyncLockRefused, SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
@@ -60,7 +61,7 @@ export function syncService(): SyncService {
     storage: localStorage,
     local: new IdbLocalSaveData({
       indexedDB,
-      localStorage,
+      localStorage: settingsAsEntries(localStorage),
       // The game on the table is never overwritten by a sync; once the player leaves the table it is fair game again.
       openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
     }),
@@ -118,6 +119,7 @@ export function startDeviceSync(onTable: () => boolean): void {
     reloadGuidePrefsFromStorage();
     dropUnlockCaches();
     void refreshUnlocks().catch(() => false);
+    appSession().settingsSynced();
     emitSyncApplied();
   });
   // Leaving the table: questions put off while playing are asked now (a sync raises them again), and so are the

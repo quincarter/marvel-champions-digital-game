@@ -2,11 +2,14 @@
  * The `mc-*` `localStorage` entries that are about this device, not the player: the one list that a save-data import
  * (`save-data.ts`) and device sync (`sync/sync-local.ts`) both go by. Every other `mc-*` entry is the player's and travels
  * with both. A new entry only one machine can use is added here, and nowhere else.
+ * `stored-keys.test.ts` lists every entry and database with its verdict, and fails on one that has none.
  *
  * Synced on purpose: `mc-unlocks`, `mc-unlocked-everything`, `mc-guide`, `mc-deck-feats`, `mc-achievements-seen`,
  * `mc-rank-seen`, `mc-unlock-splash-seen`, `mc-retained-progress:*` (what games removed from history earned) and `mc-deck-freeze-optin:*`
  * (progress, preferences about the player, and a campaign's choices).
  */
+
+import { isDeviceSettingEntry } from "./synced-settings.js";
 
 /**
  * About this machine or install: the WebGL fallback notice (its GPU), the release this install's update banner was closed
@@ -18,6 +21,9 @@ const DEVICE_LOCAL_KEYS: ReadonlySet<string> = new Set([
   "mc-seats-recommended-collapsed",
   // The installed app's first-launch media flow (#1486): which media this install has, chosen and downloaded.
   "mc-media-setup",
+  // The Mod Store's saved copy of its public list and previews: every device fetches its own.
+  "mc-pack-catalog",
+  "mc-pack-previews",
 ]);
 
 /**
@@ -34,9 +40,9 @@ const WORKER_CRASH_PREFIX = "mc-worker-crash:";
 const DEVICE_ROOM_SECRET_KEY = "mc-device-room-secret";
 
 /**
- * What sync leaves out beyond those. A file carries both (a restore on the same machine wants them): the settings record
- * (window mode, resolution, power and volume choices, wrong on another screen; an import merges it, see
- * `platform-settings.ts`) and a running break timer of this session.
+ * What sync leaves out beyond those. A file carries both (a restore on the same machine wants them): the settings record,
+ * whose player settings sync one by one instead (`synced-settings.ts`; an import merges it, see `platform-settings.ts`),
+ * and a running break timer of this session.
  */
 const NOT_SYNCED_KEYS: ReadonlySet<string> = new Set(["mc-settings", "mc-break-time-start"]);
 
@@ -48,4 +54,5 @@ export const isMachineOnlyKey = (key: string): boolean =>
 export const isDeviceLocalKey = (key: string): boolean => DEVICE_LOCAL_KEYS.has(key) || isMachineOnlyKey(key);
 
 /** An entry sync neither sends nor applies, and whose absence is never a delete. */
-export const isSyncExcludedKey = (key: string): boolean => NOT_SYNCED_KEYS.has(key) || isDeviceLocalKey(key);
+export const isSyncExcludedKey = (key: string): boolean =>
+  NOT_SYNCED_KEYS.has(key) || isDeviceLocalKey(key) || isDeviceSettingEntry(key);

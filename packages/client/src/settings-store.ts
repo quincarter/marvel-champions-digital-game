@@ -276,12 +276,35 @@ export class SettingsStore {
     return this.#current;
   }
 
+  /** Takes up the stored settings again: sync wrote another device's choices there (`save-data/synced-settings.ts`). */
+  reload(): Settings {
+    this.#overrides = this.#stored().overrides;
+    return this.refreshDefaults();
+  }
+
+  /** The stored record as it is and as this build reads it; what this session holds where storage can't be read. */
+  #stored(): { readonly record: Readonly<Record<string, unknown>>; readonly overrides: SettingsOverrides } {
+    try {
+      const raw = this.storage?.getItem(SETTINGS_KEY) ?? null;
+      const record: unknown = raw === null ? null : JSON.parse(raw);
+      if (typeof record === "object" && record !== null && !Array.isArray(record)) {
+        return { record: record as Record<string, unknown>, overrides: parseSettingsOverrides(raw) };
+      }
+    } catch {
+      // Private mode, or a damaged record: this session's own choices stand.
+    }
+    return { record: {}, overrides: this.#overrides };
+  }
+
   /**
    * Keeps `next`: each field that differs from now becomes the player's own choice. `pin` names fields to keep as their
    * choice even when they equal now (a pick that happens to match the default must not follow it later).
    */
   set(next: Settings, pin: readonly (keyof Settings)[] = []): void {
-    const overrides: { -readonly [K in keyof Settings]?: Settings[K] } = { ...this.#overrides };
+    // Laid over what is stored now, not what this session read at its start: sync or another tab may have changed other
+    // fields since. A value this build can't read (a newer build's) is kept as it is.
+    const stored = this.#stored();
+    const overrides: { -readonly [K in keyof Settings]?: Settings[K] } = { ...stored.overrides };
     for (const key of Object.keys(next) as (keyof Settings)[]) {
       if (next[key] !== this.#current[key] || pin.includes(key))
         (overrides as Record<string, unknown>)[key] = next[key];
@@ -290,7 +313,10 @@ export class SettingsStore {
     // Fields the player never set follow the defaults for what they have set now (a new couch mode moves text).
     this.#current = resolveSettings(overrides, this.defaults(overrides));
     try {
-      this.storage?.setItem(SETTINGS_KEY, serializeSettingsOverrides(overrides));
+      this.storage?.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({ version: SETTINGS_VERSION, ...stored.record, ...overrides }),
+      );
     } catch {
       // Private mode or a full quota: the choice still holds for this session.
     }

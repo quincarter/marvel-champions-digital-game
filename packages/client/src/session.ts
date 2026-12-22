@@ -47,6 +47,8 @@ import { BalancedArtGate } from "./art/balanced-art.js";
 import { HouseRuleArtGate } from "./art/house-rule-art.js";
 import { onLanguageChange } from "./language-change.js";
 import { SettingsStore, storedSettingsOverrides } from "./settings-store.js";
+import { isSyncedSetting } from "./save-data/synced-settings.js";
+import { notifySaveDataChanged } from "./sync/save-data-changed.js";
 import { emptyLog, type LogState } from "./view/log-lines.js";
 import type { MusicController } from "./audio/music-controller.js";
 import { onPowerSavingChange, powerSavingOn, setPowerSavingIgnored } from "./platform/power-saving.js";
@@ -67,6 +69,8 @@ export interface AppSession {
    * the device's preferred language among them, with its pictures and card text.
    */
   cardLanguagesChanged(): void;
+  /** Sync brought in settings changed on another device: they apply here as if they were picked here. */
+  settingsSynced(): void;
   /** Keeps `lang` as the player's own card language, even when it is the default now (the first-launch pick). */
   chooseCardLanguage(lang: CardLanguage): void;
   /**
@@ -190,6 +194,25 @@ export function appSession(): AppSession {
     setCustomContentPrefs(customContentPrefsOf(settingsStore.current));
     onPowerSavingChange(() => settingsStore.refreshDefaults());
     onHardwareChange(() => settingsStore.refreshDefaults());
+    /** What a change of settings moves besides the settings themselves. */
+    const applied = (now: Settings): void => {
+      setPowerSavingIgnored(!now.powerSavingAdjust);
+      setArtLanguage(now.cardLanguage);
+      setCoreArtStyle(now.coreArt);
+      setCardCorners(now.cardCorners);
+      bringInCardText(now.cardLanguage);
+      setColorScheme(colorSchemeOf(now.darkMode));
+      // Custom content moved or unlocked: the shelves and locks follow on the next draw.
+      setCustomContentPrefs(customContentPrefsOf(now));
+    };
+    /** Tells device sync when a setting it carries changed. */
+    const noteChange = (before: Settings): void => {
+      const now = settingsStore.current;
+      const fields = Object.keys(now) as (keyof Settings)[];
+      if (fields.some((field) => now[field] !== before[field] && isSyncedSetting(field))) {
+        notifySaveDataChanged("progress");
+      }
+    };
     session = {
       host,
       store: new SessionStore(host),
@@ -197,19 +220,19 @@ export function appSession(): AppSession {
         return settingsStore.current;
       },
       set settings(next: Settings) {
+        const before = settingsStore.current;
         settingsStore.set(next);
-        setPowerSavingIgnored(!next.powerSavingAdjust);
-        setArtLanguage(next.cardLanguage);
-        setCoreArtStyle(next.coreArt);
-        setCardCorners(next.cardCorners);
-        bringInCardText(next.cardLanguage);
-        setColorScheme(colorSchemeOf(next.darkMode));
-        // Custom content moved or unlocked: the shelves and locks follow on the next draw.
-        setCustomContentPrefs(customContentPrefsOf(next));
+        applied(settingsStore.current);
+        noteChange(before);
+      },
+      settingsSynced(): void {
+        const before = JSON.stringify(settingsStore.current);
+        if (JSON.stringify(settingsStore.reload()) !== before) applied(settingsStore.current);
       },
       chooseCardLanguage(lang: CardLanguage): void {
         const before = settingsStore.current.cardLanguage;
         settingsStore.set({ ...settingsStore.current, cardLanguage: lang }, ["cardLanguage"]);
+        notifySaveDataChanged("progress");
         if (lang === before) return;
         setArtLanguage(lang);
         bringInCardText(lang);
