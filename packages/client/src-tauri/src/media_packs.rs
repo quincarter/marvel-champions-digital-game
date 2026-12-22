@@ -263,6 +263,12 @@ fn safe_relative(path: &str) -> Option<PathBuf> {
   }
 }
 
+/// Something is under way that is worth finishing with the game closed: a check (Repair) is not, as the page that would
+/// download what it finds is gone.
+pub fn is_installing() -> bool {
+  is_running() && !CHECKING.load(Ordering::SeqCst)
+}
+
 /// A download, a check or a removal is under way.
 pub fn is_running() -> bool {
   *running().lock().unwrap()

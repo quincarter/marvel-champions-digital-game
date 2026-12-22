@@ -16,6 +16,7 @@ use fs4::fs_std::FileExt;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -26,6 +27,8 @@ const LOCK_FILE: &str = "downloading";
 const GIVE_WAY_FILE: &str = "give-way";
 /// The lock of a game that stayed: held until the process ends.
 static STAYED: Mutex<Option<File>> = Mutex::new(None);
+/// A new game was started in this one's place (`open_anew`): a second click must not start another.
+static REPLACED: AtomicBool = AtomicBool::new(false);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// How long a stopped download may take to end before the game ends anyway. A pack cut off as it unpacks is unpacked
 /// again from its finished download.
@@ -48,16 +51,23 @@ fn lock(dir: &Path) -> Option<File> {
   fs::create_dir_all(dir).ok()?;
   let file = File::options().create(true).truncate(false).write(true).open(dir.join(LOCK_FILE)).ok()?;
   let _ = fs::remove_file(dir.join(GIVE_WAY_FILE));
-  matches!(file.try_lock_exclusive(), Ok(true)).then_some(file)
+  if matches!(file.try_lock_exclusive(), Ok(true)) {
+    return Some(file);
+  }
+  None
 }
 
 fn is_held(dir: &Path) -> bool {
   let Ok(file) = File::options().write(true).open(dir.join(LOCK_FILE)) else { return false };
-  let held = !matches!(file.try_lock_exclusive(), Ok(true));
-  if !held {
-    let _ = FileExt::unlock(&file);
+  match file.try_lock_exclusive() {
+    Ok(true) => {
+      let _ = FileExt::unlock(&file);
+      false
+    }
+    Ok(false) => true,
+    // A home folder that can't lock files: nothing stayed there (`lock` failed too), so there is nothing to wait for.
+    Err(_) => false,
   }
-  held
 }
 
 /// Asks a game that stayed for its download to end, and waits until it has or `within` is over.
@@ -85,7 +95,7 @@ pub fn end_old_download() {
 
 /// The last window closed. True when the game stays for its download, and the caller must then keep it from ending.
 pub fn on_last_window_closed(app: &AppHandle) -> bool {
-  if !stays(available(), media_packs::is_running(), steam_install::updater_running()) {
+  if !stays(available(), media_packs::is_installing(), steam_install::updater_running()) {
     return false;
   }
   let Some(dir) = steam_install::state_folder() else { return false };
@@ -112,13 +122,18 @@ pub fn on_last_window_closed(app: &AppHandle) -> bool {
 
 /// This game was opened again although it only stayed for its download: macOS opens the one already there instead of
 /// starting another, and elsewhere a launch can overlap the window closing. Starts a new game with `args` (a link or a file
-/// to open, if any), which then asks this one to end. False when this game still has its window.
+/// to open, if any) in the folder `cwd`, which then asks this one to end. False when this game still has its window.
 #[cfg_attr(all(debug_assertions, not(target_os = "macos")), allow(dead_code))]
-pub fn open_anew(app: &AppHandle, args: &[String]) -> bool {
+pub fn open_anew(app: &AppHandle, args: &[String], cwd: &Path) -> bool {
   if STAYED.lock().unwrap().is_none() {
     return false;
   }
-  if let Err(error) = new_game(app).and_then(|mut game| game.args(args).spawn()) {
+  if REPLACED.swap(true, Ordering::SeqCst) {
+    return true;
+  }
+  let cwd = if cwd.is_dir() { cwd } else { Path::new(".") };
+  if let Err(error) = new_game(app).and_then(|mut game| game.args(args).current_dir(cwd).spawn()) {
+    REPLACED.store(false, Ordering::SeqCst);
     eprintln!("the game could not be opened again: {error}");
   }
   true

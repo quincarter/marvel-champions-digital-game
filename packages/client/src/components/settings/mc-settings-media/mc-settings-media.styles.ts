@@ -112,4 +112,7 @@ export const McSettingsMediaStyles = css`
     font-size: var(--mc-small-11, 11px);
     opacity: 0.8;
   }
+  .note {
+    flex: 1 0 100%;
+  }
 `;

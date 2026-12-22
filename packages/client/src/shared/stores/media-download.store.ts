@@ -533,11 +533,11 @@ export class MediaDownloadStore {
   }
 
   /**
-   * The download under way carries on when the player closes the game, and nothing depends on this page to finish it: no
-   * start queued behind it, and no file whose parts are recorded once they are in.
+   * The download under way carries on when the player closes the game, and the next launch would pick it up: no
+   * start queued behind it, and no run of named packs (a file, a repair), which only this page knows of.
    */
   get outlivesGame(): boolean {
-    return this.#state.get()?.stays === true && !this.#starting && !this.#fromFile && this.#queued.length === 0;
+    return this.#state.get()?.stays === true && !this.#starting && !this.#only && this.#queued.length === 0;
   }
 
   /** The shell can delete everything at once (`removeAll`). */
