@@ -120,6 +120,7 @@ test("Settings Resolution list: d-pad moves through the sizes, A picks, B closes
       unregisterListener: () => {},
     };
     (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
+      convertFileSrc: (path: string) => path,
       metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
       transformCallback: () => 0,
       invoke: async (cmd: string) => (cmd.endsWith("current_monitor") ? monitor : null),
