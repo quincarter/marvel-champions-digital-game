@@ -33,6 +33,8 @@ const env = {
   HOME: home,
   LOCALAPPDATA: home,
   XDG_DATA_HOME: "",
+  // As some shells set it: not an address to listen on.
+  HOST: "x86_64-conda-linux-gnu",
   // The start file has to keep this from the server: Node would not start with it.
   NODE_OPTIONS: "--no-such-option",
 };

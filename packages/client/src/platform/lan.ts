@@ -244,7 +244,13 @@ export function watchLanRooms(
       const announced = said.addresses.map((address) => `http://${address}:${said.port}`).filter(onOwnNetwork);
       home.urls = [...new Set([...heard.map(([url]) => url), ...announced.map((url) => new URL(url).origin)])].sort();
     }
-    const now = [...homes.values()]
+    // One row an address: a server started again with other data has a new id, and the old one isn't given up at once.
+    const byUrl = new Map<string, FoundHome>();
+    for (const home of homes.values()) {
+      const other = byUrl.get(home.url);
+      if (!other || home.misses < other.misses) byUrl.set(home.url, home);
+    }
+    const now = [...byUrl.values()]
       .map(({ name, url, urls }) => ({ name, url, urls }))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (JSON.stringify(now) === toldHomes) return;

@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { join } from "node:path";
 
 const NAME = "Marvel Champions Room Server";
@@ -16,7 +17,9 @@ export const nativeDefaults = (
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   home: string,
-): { readonly ADMIN_PORT: string; readonly DATA_DIR: string } => ({
+): { readonly HOST: string; readonly ADMIN_PORT: string; readonly DATA_DIR: string } => ({
+  // Some shells set HOST to the computer's name, or to what they build for: neither is where an owner asked it to listen.
+  HOST: env.HOST !== undefined && (isIP(env.HOST) !== 0 || env.HOST === "localhost") ? env.HOST : "0.0.0.0",
   ADMIN_PORT: env.ADMIN_PORT ?? "8788",
   DATA_DIR: env.DATA_DIR || dataFolder(env, platform, home),
 });

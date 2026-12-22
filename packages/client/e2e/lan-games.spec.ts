@@ -159,7 +159,11 @@ test("a browser joins by the link once the player allows the local network, and 
     await expect(refused.locator('[data-scene="Online"]').first()).toContainText("this browser may not use it");
   } finally {
     await network.stop();
-    for (const page of [host, guest, refused]) await page.context().close();
+    for (const page of [host, guest, refused]) {
+      // Pictures can still be on their way through the route.
+      await page.context().unrouteAll({ behavior: "ignoreErrors" });
+      await page.context().close();
+    }
   }
 });
 

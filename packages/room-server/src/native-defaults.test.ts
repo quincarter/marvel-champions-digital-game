@@ -15,9 +15,16 @@ describe("what a download starts with", () => {
     expect(folder({ XDG_DATA_HOME: "data" }, "linux")).toBe("/home/ana/.local/share/marvel-champions-room-server");
   });
 
+  it("listens everywhere unless HOST is an address, as a shell may set it to something else", () => {
+    const host = (HOST?: string) => nativeDefaults(HOST === undefined ? {} : { HOST }, "linux", "/home/ana").HOST;
+    for (const other of [undefined, "", "anas-computer", "x86_64-conda-linux-gnu"]) expect(host(other)).toBe("0.0.0.0");
+    for (const address of ["127.0.0.1", "192.168.1.6", "::", "localhost"]) expect(host(address)).toBe(address);
+  });
+
   it("turns the panel on, and leaves what the environment says", () => {
     expect(nativeDefaults({}, "linux", "/home/ana").ADMIN_PORT).toBe("8788");
     expect(nativeDefaults({ ADMIN_PORT: "", DATA_DIR: "/srv/mc" }, "linux", "/home/ana")).toEqual({
+      HOST: "0.0.0.0",
       ADMIN_PORT: "",
       DATA_DIR: "/srv/mc",
     });
