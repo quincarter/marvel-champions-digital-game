@@ -1,0 +1,3 @@
+kind: Added
+body: 'Self-hosted room servers: the admin panel tells owners when a new version is out, with the commands to update and a link to what is new, and Settings shows the running version. An owner or CHECK_FOR_UPDATES can turn it off (#1454).'
+time: 2026-12-22T14:38:51.0000000-05:00

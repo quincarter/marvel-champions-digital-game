@@ -199,6 +199,21 @@ describe("the door", () => {
     expect(shown().view).toBeNull();
   });
 
+  it("takes a newer version off the page of an owner who no longer is one", async () => {
+    const { start, host, shown, state } = setUp();
+    const newer = { version: "1.10.0", url: "https://github.com/x", inContainer: true };
+    const overview = { name: "Attic", version: "1.9.0", startedAt: NOW, rooms: 0, people: 0, sockets: 0 };
+    state.answers["GET /api/overview"] = () => json({ ...overview, newer });
+    await start({ page: "overview" });
+    expect(shown().view).toMatchObject({ page: "overview", update: { command: expect.stringContaining("docker") } });
+    state.user = { ...OWNER, role: "moderator" };
+    // The rooms never answer, so what is drawn is what was already here.
+    state.answers["GET /api/rooms"] = () => new Promise(() => {});
+    void host.handle({ type: "visible", visible: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shown().view).toMatchObject({ page: "overview", update: null, activity: null });
+  });
+
   it("goes on asking after a refused save, also for a page opened while it was on its way", async () => {
     const { start, host, shown, state } = setUp();
     const settings = { name: "Attic", reach: null, address: "", password: "open sesame", locked: {} };
@@ -985,6 +1000,9 @@ describe("what can be done in a room", () => {
       },
       origins: null,
       port: 8787,
+      checkUpdates: true,
+      version: "1.9.0",
+      isRelease: true,
       homeAddresses: [],
       inContainer: false,
     };
