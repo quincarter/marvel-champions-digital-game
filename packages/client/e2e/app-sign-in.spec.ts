@@ -28,7 +28,10 @@ interface Grant {
 async function installApp(context: BrowserContext): Promise<Grant[]> {
   const grants: Grant[] = [];
   await context.addInitScript(() => {
-    (window as unknown as { Capacitor: object }).Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
+    const shell = window as unknown as { Capacitor: object; androidBridge: object };
+    // `@capacitor/core` replaces the global once a chunk loads it, and tells an Android app by this bridge.
+    shell.androidBridge = { postMessage: () => {} };
+    shell.Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
   });
   await fakeSyncServer().install(context);
   const headers = {
