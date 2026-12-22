@@ -16,8 +16,9 @@ import {
 
 let artLanguage = "en";
 vi.mock("../../art/art-source.js", () => ({ artLanguageNow: () => artLanguage }));
-const goToScreen = vi.fn();
-vi.mock("../../ui/transitions.js", () => ({ goToScreen: (...args: unknown[]) => goToScreen(...args) }));
+// The flow's screen request: accepted unless a test refuses it (Title left while the flow's code loaded).
+const goToScreen = vi.fn(async (..._args: unknown[]) => true);
+vi.mock("../../ui/transitions.js", () => ({ requestScreenAsync: (...args: unknown[]) => goToScreen(...args) }));
 vi.mock("./mount-media-strip.js", () => ({ startMediaStrip: () => {} }));
 
 const runningSignal = state(false);
@@ -125,6 +126,19 @@ describe("when the media flow is due", () => {
     expect(goToScreen).toHaveBeenCalledWith(scene, SCENES.mediaSetup);
     expect(await mountMediaSetup(() => scene, router(SCENES.title) as never)).toBe(false);
     expect(goToScreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the flow again when Title comes back after its screen request was refused", async () => {
+    vi.useFakeTimers();
+    goToScreen.mockResolvedValueOnce(false);
+    const r = router(SCENES.title);
+    expect(await mountMediaSetup(() => scene, r as never)).toBe(false);
+    expect(goToScreen).toHaveBeenCalledTimes(1);
+    r.go(SCENES.decks);
+    r.go(SCENES.title);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(goToScreen).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 
   it("leaves a launch link's screen alone and offers the flow when Title shows", async () => {
