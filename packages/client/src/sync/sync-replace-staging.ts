@@ -82,7 +82,7 @@ export interface StagedReplace {
   readonly mode?: "merge" | "replace";
   /** The space this device was linked to before the join (null: none). */
   readonly previous: string | null;
-  /** The space being joined. */
+  /** The link being made: a recovery code, or an account session's link key (`account:<token>:<space>`). */
   readonly next: string;
   /** The records the replace deletes and the protected ones it keeps, as they were (none for a merge). */
   readonly records: readonly StagedRecord[];

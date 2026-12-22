@@ -66,6 +66,8 @@ function world() {
         sync: {
           hasRecoveryLink: () => storage.map.has(SYNC_CODE_STORAGE_KEY),
           recoveryCode: () => null,
+          accountJoinPreview: async () => ({ ok: true, question: null }),
+          replaceWithAccount: async () => ({ ok: true }),
           linkAccount,
           unlinkAccount: async () => undefined,
         },

@@ -258,10 +258,13 @@ test("a combination with a Mod Store pack's set loads it, and after the pack is 
     await serveCatalog(page, staged);
     await installPageHelpers(page);
     await quietGuide(page);
+    // The first visit always opens the notice, a moment after the page: wait for it, or it covers Install.
+    let visits = 0;
     const store = async () => {
       await page.goto(`/?screen=mod-store&pack=${PACK}`);
       await waitForScene(page, "ModStore");
-      await answerModNotice(page, { optional: true });
+      await answerModNotice(page, { optional: visits > 0 });
+      visits += 1;
       await settle(page);
     };
     await store();

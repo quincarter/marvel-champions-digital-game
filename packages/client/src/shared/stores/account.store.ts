@@ -10,6 +10,7 @@
  */
 import type { AccountController, AccountStatus } from "./account.store.types.js";
 import { loadAccountSession } from "../../sync/account/account-session.js";
+import type { SaveDataStatus } from "../../view/save-data-model.js";
 import { RevisionStore } from "./revision-store.js";
 import { state } from "./signals.js";
 
@@ -75,6 +76,11 @@ export class AccountState {
   recoveryCode: string | null = null;
   /** An action is in flight: its buttons are inert until it answers. */
   busy = false;
+  /** "This device already has saves": the answer given, while it is carried out. */
+  existingAnswer: "replace" | "merge" | "cancel" | null = null;
+  /** "Save a backup file first" is running, and what it said when it finished. */
+  backingUp = false;
+  backupStatus: SaveDataStatus | null = null;
 }
 
 export class AccountStore extends RevisionStore<AccountState> {
