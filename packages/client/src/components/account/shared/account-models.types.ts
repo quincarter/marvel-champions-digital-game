@@ -37,6 +37,29 @@ export interface AccountSignInModel {
   };
 }
 
+/** One of the three answers to "This device already has saves", with what it does. */
+export interface AccountExistingChoiceModel {
+  readonly label: string;
+  readonly detail: string;
+}
+
+/** "This device already has saves" (issue #1159): signing in found saves on this device and in the account. */
+export interface AccountExistingSavesModel {
+  readonly heading: string;
+  /** A choice or the backup is running: every control is inert. */
+  readonly busy: boolean;
+  /** What this device holds, then what the account holds. */
+  readonly device: string;
+  readonly account: string;
+  readonly replace: AccountExistingChoiceModel;
+  readonly merge: AccountExistingChoiceModel;
+  readonly cancel: AccountExistingChoiceModel;
+  /** "Save a backup file first". */
+  readonly backup: string;
+  /** Under the backup button: saving, saved, failed, or the answer being carried out. Null when there is nothing to say. */
+  readonly status: { readonly tone: "info" | "ok" | "error"; readonly text: string } | null;
+}
+
 /** The installed-app sign-in's words and what is typed (issue #1482). */
 export interface AccountAppSignInModel {
   /** `app-browser`: the one line over the button, and the button. */

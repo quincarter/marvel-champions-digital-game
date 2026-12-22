@@ -57,13 +57,16 @@ export class McAdminShell extends LitElement {
   };
 
   override render() {
-    const nav = (bar: boolean) =>
-      html`<mc-admin-nav
-        .items=${this.items}
+    const nav = (bar: boolean) => {
+      const items = bar ? this.items.filter((item) => !item.inMore) : this.items;
+      const under = bar && this.items.some((item) => item.inMore && item.key === this.current);
+      return html`<mc-admin-nav
+        .items=${items}
         .label=${text.nav.label}
-        .current=${this.current}
+        .current=${under ? "more" : this.current}
         .bar=${bar}
       ></mc-admin-nav>`;
+    };
     return html`<a class="skip" href="#main" @click=${this.#skip}>${text.skip}</a>
       <header>
         <div class="sticky">

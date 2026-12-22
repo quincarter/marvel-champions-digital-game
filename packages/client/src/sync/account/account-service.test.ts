@@ -120,6 +120,9 @@ function harness(
     recoveryCode() {
       return this.recovery ? "ABCDEFGHJKMNPQRSTUVWXYZ23" : null;
     },
+    // Nothing to ask about: `account-existing-saves.test.ts` has the devices that hold saves.
+    accountJoinPreview: vi.fn(async () => ({ ok: true as const, question: null })),
+    replaceWithAccount: vi.fn(async () => ({ ok: true as const })),
     linkAccount: vi.fn(async (): Promise<AccountLinkResult> => "linked"),
     unlinkAccount: vi.fn(async () => undefined),
   };

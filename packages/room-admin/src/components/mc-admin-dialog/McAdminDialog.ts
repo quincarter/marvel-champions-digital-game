@@ -1,17 +1,22 @@
 import type { RoomBlockScope } from "@mc/sync-worker/room-access-protocol";
 import { BaseStyles, BlockStyles, InkTextStyles } from "@mc/ui/panel";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import type { DialogView } from "../../protocol/admin-protocol.js";
+import { type DialogView, type FormState, NO_FORM } from "../../protocol/admin-protocol.js";
 import { text } from "../../store/admin.store.js";
 import { McAdminDialogStyles } from "./mc-admin-dialog.styles.js";
+import "../mc-admin-copy-text/mc-admin-copy-text.js";
+import "../mc-admin-form/mc-admin-form.js";
+import type { AdminSubmitDetail } from "../mc-admin-form/mc-admin-form.types.js";
 import type { AdminAnswerDetail } from "./mc-admin-dialog.types.js";
 
 /**
  * # Admin dialog
- * Asks before something that can't be undone. For a person it also asks whether they can come back.
+ * Asks before something that can't be undone. For a person in a room it also asks whether they can come back. With
+ * `view.form` it asks with a form instead, and with `view.secret` it shows something once, to copy.
  *
  * @element mc-admin-dialog
  * @attr error - Why the last yes was refused.
+ * @attr state - The form's state, for a dialog with a form.
  * @attr busy - The last yes is on its way.
  * @fires mc-admin-answer - `AdminAnswerDetail`.
  */
@@ -22,12 +27,14 @@ export class McAdminDialog extends LitElement {
     view: { attribute: false },
     error: { type: String },
     busy: { type: Boolean },
+    state: { attribute: false },
     block: { state: true },
   };
 
   declare view: DialogView;
   declare error: string;
   declare busy: boolean;
+  declare state: FormState;
   /** What to keep them out of, as ticked here. The server includes the room. */
   declare block: RoomBlockScope | null;
 
@@ -35,6 +42,7 @@ export class McAdminDialog extends LitElement {
     super();
     this.error = "";
     this.busy = false;
+    this.state = NO_FORM;
     this.block = null;
   }
 
@@ -51,7 +59,13 @@ export class McAdminDialog extends LitElement {
   #cancel = (): void => this.#answer({ yes: false });
 
   #key = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") this.#cancel();
+    // What is shown once is only put away by its button: a stray Escape would lose it.
+    if (event.key === "Escape" && !this.view.secret) this.#cancel();
+  };
+
+  #submit = (event: CustomEvent<AdminSubmitDetail>): void => {
+    event.stopPropagation();
+    this.#answer({ yes: true, block: null, values: event.detail.values });
   };
 
   #tick(scope: RoomBlockScope): void {
@@ -91,10 +105,46 @@ export class McAdminDialog extends LitElement {
       <p class="others" role="status">${[others, via].filter(Boolean).join(" ")}</p>`;
   }
 
+  #form() {
+    const { title, button, form } = this.view;
+    if (!form) return nothing;
+    return html`<mc-admin-form
+      caret
+      .fields=${form.fields}
+      .label=${title}
+      .button=${button}
+      .state=${this.state}
+      @mc-admin-submit=${this.#submit}
+    >
+      <mc-button slot="start" tabbable .label=${text.dialog.cancel} @mc-press=${this.#cancel}></mc-button>
+    </mc-admin-form>`;
+  }
+
+  #footer() {
+    const { button, form, secret, blocks } = this.view;
+    if (form) return nothing;
+    if (secret) {
+      return html`<div slot="footer" class="actions">
+        <mc-button kind="primary" tabbable .label=${button} @mc-press=${this.#cancel}></mc-button>
+      </div>`;
+    }
+    return html`<div slot="footer" class="actions">
+      <mc-button tabbable .label=${text.dialog.cancel} @mc-press=${this.#cancel}></mc-button>
+      <mc-button
+        kind="primary"
+        tabbable
+        .label=${button}
+        .disabled=${this.busy}
+        @mc-press=${() => this.#answer({ yes: true, block: blocks && this.block })}
+      ></mc-button>
+    </div>`;
+  }
+
   override render() {
-    const { title, body, button } = this.view;
+    const { title, body, secret, form } = this.view;
     return html`<mc-dialog
-      alert
+      .alert=${!form && !secret}
+      ?locked=${secret !== undefined}
       .heading=${title}
       .width=${480}
       @mc-dialog-dismiss=${this.#cancel}
@@ -102,19 +152,11 @@ export class McAdminDialog extends LitElement {
     >
       <div class="body">
         <p>${body}</p>
-        ${this.#blocks()}
-        <p class="error" role="alert">${this.error}</p>
+        ${secret ? html`<mc-admin-copy-text .label=${secret.label} .text=${secret.text}></mc-admin-copy-text>` : nothing}
+        ${this.#blocks()} ${this.#form()}
+        <p class="error" role="alert">${form ? "" : this.error}</p>
       </div>
-      <div slot="footer" class="actions">
-        <mc-button tabbable .label=${text.dialog.cancel} @mc-press=${this.#cancel}></mc-button>
-        <mc-button
-          kind="primary"
-          tabbable
-          .label=${button}
-          .disabled=${this.busy}
-          @mc-press=${() => this.#answer({ yes: true, block: this.view.blocks && this.block })}
-        ></mc-button>
-      </div>
+      ${this.#footer()}
     </mc-dialog>`;
   }
 }

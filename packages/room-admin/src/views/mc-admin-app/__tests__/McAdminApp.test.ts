@@ -50,6 +50,9 @@ const SETTINGS: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
 const rooms = {
   page: "rooms",
@@ -157,7 +160,7 @@ describe("mc-admin-app", () => {
     const pages = () =>
       (shown("mc-admin-shell") as HTMLElementTagNameMap["mc-admin-shell"]).items.map(({ key }) => key);
     await say(OPEN);
-    expect(pages()).toEqual(["overview", "people", "rooms", "network", "settings", "more"]);
+    expect(pages()).toEqual(["overview", "people", "rooms", "network", "admins", "settings", "more"]);
     expect(shown("mc-admin-page")).toMatchObject({ heading: "Network" });
     const network = networkView(SETTINGS, null, formatOf("en", text), 0);
     await say({ view: network });
@@ -176,6 +179,7 @@ describe("mc-admin-app", () => {
       title: "Settings",
       subtitle: "",
       settings: SETTINGS,
+      updates: { heading: "Updates", facts: [], check: null, note: "" },
       invitation: { message: "Join me", note: "" },
     } as unknown as PageView;
     await say({ ...OPEN, view: settings });
@@ -271,6 +275,13 @@ describe("mc-admin-app", () => {
     expect(await press(row("room"))).toEqual(["false", "false"]);
     await press(yes);
     expect(worker.sent.at(-1)).toEqual({ type: "confirm", block: null });
+    await press(row("server"));
+    await say({ dialog: { ...dialog, title: "Remove Samwise?" }, form: NO_FORM });
+    expect(shown("mc-admin-dialog"), "a newer view of the same question keeps its dialog").toBe(element);
+    expect([row("room").getAttribute("aria-checked"), row("server").getAttribute("aria-checked")]).toEqual([
+      "true",
+      "true",
+    ]);
     inside
       .querySelector("mc-dialog")!
       .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
@@ -284,6 +295,17 @@ describe("mc-admin-app", () => {
     await say(OPEN);
     shown("mc-admin-account")!.dispatchEvent(new CustomEvent("mc-admin-sign-out", { bubbles: true, composed: true }));
     expect(worker.sent.at(-1)).toEqual({ type: "sign-out" });
+  });
+
+  it("lets any admin change their own password from More", async () => {
+    const { say, shown, worker } = await app("/more");
+    await say(OPEN);
+    const account = shown("mc-admin-account[password]") as HTMLElementTagNameMap["mc-admin-account"];
+    await account.updateComplete;
+    const buttons = [...account.shadowRoot!.querySelectorAll("mc-button")];
+    expect(buttons.map((button) => button.label)).toEqual([text.admins.changePassword, text.signOut]);
+    buttons[0]!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(worker.sent.at(-1)).toEqual({ type: "ask", question: { kind: "own-password" } });
   });
 
   it("says so when the worker never starts", async () => {
