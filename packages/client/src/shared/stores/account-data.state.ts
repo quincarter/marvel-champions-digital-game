@@ -2,6 +2,7 @@
  * The Account page's "Your data" state (issue #1159): the export under way, and a picked save file while the player
  * chooses what of it to add. Page state only; the saves themselves stay in their databases.
  */
+import type { SavedPack } from "../../save-data/saved-packs.js";
 import type { SaveFile } from "../../save-data/save-file.js";
 import type { PastGameResult } from "../../view/past-games-model.js";
 import type { SaveDataStatus } from "../../view/save-data-model.js";
@@ -41,4 +42,10 @@ export class AccountDataState {
   /** An export the share sheet refused because its press was too old: the next press hands out this file at once. */
   held: { readonly file: SaveFile; readonly unsynced: boolean } | null = null;
   importing: AccountImportState | null = null;
+  /** Set once an add has begun to write: from here it can't be left. */
+  writing = false;
+  /** The mods the last added file lists and this device lacks. */
+  missingMods: readonly SavedPack[] = [];
+  /** Where the focus goes once the next step is drawn (the first of these that is a stop). */
+  landing: { readonly focus: readonly string[]; readonly reveal: boolean } | null = null;
 }

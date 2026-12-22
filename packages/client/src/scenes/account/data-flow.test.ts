@@ -11,6 +11,8 @@ const io = vi.hoisted(() => ({
   isOn: vi.fn(),
   syncNow: vi.fn(),
   whileSyncPaused: vi.fn(),
+  installed: vi.fn(),
+  leavePendingMods: vi.fn(),
 }));
 vi.mock("../../save-data/file-transfer.js", () => ({
   pickSaveFile: io.pickSaveFile,
@@ -23,6 +25,9 @@ vi.mock("../../save-data/add-save-data.js", () => ({
   gamesToAdd: io.gamesToAdd,
   savesHere: io.savesHere,
 }));
+vi.mock("../save-data/missing-mods.js", () => ({ installedIn: io.installed }));
+vi.mock("../../packs/active-packs.js", () => ({ sharedPackStore: () => ({}) }));
+vi.mock("../../save-data/pending-mods.js", () => ({ leavePendingMods: io.leavePendingMods }));
 vi.mock("../../sync/sync-wiring.js", () => ({
   describeGameMeta: () => "Rhino · Spider-Man",
   rereadSavedData: io.reread,
@@ -45,7 +50,12 @@ const file = {
   localStorage: {},
   databases: { "mc-saves": { stores: { games: [{}, {}] } } },
 };
-const outcome = { added: { games: 1, campaigns: 0, decks: 0 }, present: 1 };
+const outcome = {
+  added: { games: 1, campaigns: 0, decks: 0 },
+  present: 1,
+  copiesSkipped: 0,
+  progress: false,
+};
 
 function setup() {
   setAccountController({
@@ -56,9 +66,10 @@ function setup() {
     leavePage: () => undefined,
   } as unknown as AccountController);
   const leave = vi.fn();
+  const launch = vi.fn();
   const store = new AccountStore();
-  const flow = new AccountFlow({ host: { leave } as unknown as ScreenHost, store });
-  return { flow, store, leave, data: store.st.data, model: () => flow.build(size, glyphs) };
+  const flow = new AccountFlow({ host: { leave, launch, isActive: () => false } as unknown as ScreenHost, store });
+  return { flow, store, leave, launch, data: store.st.data, model: () => flow.build(size, glyphs) };
 }
 
 const idle = (t: ReturnType<typeof setup>) => vi.waitFor(() => expect(t.data.busy).toBeNull());
@@ -248,5 +259,78 @@ describe("Your data: import", () => {
     expect(t.model().importing?.status?.text).toMatch(/out of storage space/);
     expect(io.reread).toHaveBeenCalledTimes(1);
     expect(pushed).toEqual(["game"]);
+  });
+});
+
+describe("Your data: what follows a step", () => {
+  const landing = (t: ReturnType<typeof setup>) => t.flow.takeLanding();
+
+  it("moves the focus with each step, once", async () => {
+    const t = await withFile();
+    expect(landing(t)).toEqual({ focus: ["import-all"], reveal: false });
+    expect(landing(t)).toBeNull();
+    t.flow.heard({ type: "import-choice", choice: "games" });
+    expect(landing(t)?.focus).toEqual(["pick:new", "pick-add"]);
+    t.flow.cancel();
+    expect(landing(t)?.focus).toEqual(["import-all"]);
+    t.flow.heard({ type: "import-choice", choice: "cancel" });
+    expect(landing(t)?.focus).toEqual(["data-import"]);
+    t.flow.heard({ type: "data-import" });
+    await idle(t);
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(landing(t)).toEqual({ focus: ["data-import"], reveal: true });
+  });
+
+  it("can be left while waiting for sync to pause, and then writes nothing", async () => {
+    let release = () => {};
+    io.whileSyncPaused.mockImplementation(async (work: () => Promise<unknown>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return work();
+    });
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await vi.waitFor(() => expect(io.whileSyncPaused).toHaveBeenCalled());
+    t.flow.cancel();
+    expect(t.data.busy).toBeNull();
+    expect(t.model().data).not.toBeNull();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(io.addSaveData).not.toHaveBeenCalled();
+    expect(io.reread).not.toHaveBeenCalled();
+    expect(pushed).toEqual([]);
+    expect(t.model().data?.status).toBeNull();
+  });
+
+  it("names the file's mods this device lacks and opens Save data's reinstall step for them", async () => {
+    const pack = (id: string, name: string) => ({ id, name, version: "1.0.0", kind: "hero", fromStore: true });
+    io.pickSaveFile.mockResolvedValue({ ok: true, file: { ...file, packs: [pack("a", "Alpha"), pack("b", "Beta")] } });
+    io.installed.mockResolvedValue(new Map([["a", {}]]));
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(t.model().data?.mods?.text).toBe("The file also lists mods this device doesn't have: Beta.");
+    expect(io.leavePendingMods).not.toHaveBeenCalled();
+    t.flow.heard({ type: "data-mods" });
+    expect(io.leavePendingMods).toHaveBeenCalledExactlyOnceWith([pack("b", "Beta")]);
+    expect(t.launch).toHaveBeenCalledExactlyOnceWith("SaveDataOverlay", { offerMods: true });
+  });
+
+  it("says when only progress came in, and when a copy was left out", async () => {
+    const none = { games: 0, campaigns: 0, decks: 0 };
+    io.addSaveData.mockResolvedValue({ added: none, present: 0, copiesSkipped: 1, progress: true });
+    const t = await withFile();
+    t.flow.heard({ type: "import-choice", choice: "all" });
+    await idle(t);
+    expect(t.model().data?.status?.text).toMatch(/^Added unlocks and progress\. 1 online campaign copy was left out/);
+  });
+
+  it("leaves out a date no calendar holds", async () => {
+    io.pickSaveFile.mockResolvedValue({ ok: true, file: { ...file, exportedAt: 1e20 } });
+    io.gamesToAdd.mockResolvedValue([{ game: { id: "new", status: "won", updatedAt: 1e20 }, here: false }]);
+    const t = await withFile();
+    expect(t.model().importing?.file.lines).toHaveLength(1);
+    t.flow.heard({ type: "import-choice", choice: "games" });
+    expect(t.model().picking?.rows[0]?.meta).toBe("Won");
   });
 });

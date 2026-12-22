@@ -108,6 +108,10 @@ The signed-in Account page has a "Your data" section.
   already here is never replaced or removed, and sync is paused while the file goes in and pushes it afterwards.
   Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing. Replacing
   the account's saves with a file is not offered here.
+- What an import joins besides saves: earned unlocks, progress kept from removed games, deck feats, tutorial lessons
+  done and achievements already announced. This device's "Unlock everything" and other unlock switches and its guide
+  preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
+  this device lacks are named, with a button to the same reinstall step Save data > Import has.
 
 ### Signing in from the installed apps (#1482)
 

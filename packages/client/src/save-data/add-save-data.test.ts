@@ -1,6 +1,7 @@
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, test } from "vitest";
 import { ADD_ALL, addSaveData, gamesToAdd, savesHere } from "./add-save-data.js";
+import { MAX_ONLINE_COPIES } from "../engine/campaign-storage.js";
 import { SAVED_DATABASES } from "./databases.js";
 import { committed, exportSaveData, open, type KeyValueStorage } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
@@ -83,6 +84,8 @@ describe("addSaveData", () => {
     expect(await addSaveData(file, ADD_ALL, here)).toEqual({
       added: { games: 1, campaigns: 1, decks: 1 },
       present: 3,
+      copiesSkipped: 0,
+      progress: false,
     });
     const after = await exportSaveData(here);
     expect(rows(after, "mc-saves", "games").map((row) => [row.id, row.note])).toEqual([
@@ -103,7 +106,12 @@ describe("addSaveData", () => {
     const file = await exportSaveData(await device({ ...both(game("a", 1)), decks: [{ id: "d" }] }));
     const here = await device({});
     await addSaveData(file, ADD_ALL, here);
-    expect(await addSaveData(file, ADD_ALL, here)).toEqual({ added: { games: 0, campaigns: 0, decks: 0 }, present: 2 });
+    expect(await addSaveData(file, ADD_ALL, here)).toEqual({
+      added: { games: 0, campaigns: 0, decks: 0 },
+      present: 2,
+      copiesSkipped: 0,
+      progress: false,
+    });
   });
 
   test("picked games come alone", async () => {
@@ -136,7 +144,7 @@ describe("addSaveData", () => {
     );
     const here = await device({}, { "mc-unlocks": unlocks("a") });
     await addSaveData(file, ADD_ALL, here);
-    expect([...here.localStorage.map.keys()].sort()).toEqual(["mc-deck-feats", "mc-retained-progress:g", "mc-unlocks"]);
+    expect([...here.localStorage.map.keys()].sort()).toEqual(["mc-retained-progress:g", "mc-unlocks"]);
     expect(JSON.parse(here.localStorage.getItem("mc-unlocks")!)).toMatchObject({ heroIds: ["a", "b"] });
   });
 });
@@ -154,4 +162,116 @@ test("gamesToAdd lists the file's games newest first and marks the ones here", a
 test("savesHere counts this device's games, campaigns and decks", async () => {
   const here = await device({ ...both(game("a", 1), game("b", 2)), decks: [{ id: "d1" }] });
   expect(await savesHere(here.indexedDB)).toEqual({ games: 2, campaigns: 0, decks: 1 });
+});
+
+describe("addSaveData: progress and online copies", () => {
+  const json = (storage: MapStorage, key: string) => JSON.parse(storage.getItem(key) ?? "null") as unknown;
+  const fileWith = async (entries: Record<string, string>, rows: Rows = {}) =>
+    exportSaveData(await device(rows, entries));
+
+  test("joins what achievements read: deck feats, lessons done and Unlock everything having been on", async () => {
+    const file = await fileWith({
+      "mc-deck-feats": JSON.stringify({ built: true, edited: false, playedBuilt: true }),
+      "mc-unlocked-everything": "1",
+      "mc-guide": JSON.stringify({
+        level: "off",
+        aspectLessonsDone: ["justice"],
+        tutorial: { lessonsDone: ["two"], finished: true },
+      }),
+    });
+    const here = await device(
+      {},
+      {
+        "mc-deck-feats": JSON.stringify({ built: false, edited: true, playedBuilt: false }),
+        "mc-guide": JSON.stringify({
+          level: "hints",
+          aspectLessonsDone: ["leadership"],
+          tutorial: { lessonsDone: ["one"], finished: false },
+        }),
+      },
+    );
+    const outcome = await addSaveData(file, ADD_ALL, here);
+    expect(outcome.progress).toBe(true);
+    expect(json(here.localStorage, "mc-deck-feats")).toEqual({ built: true, edited: true, playedBuilt: true });
+    expect(here.localStorage.getItem("mc-unlocked-everything")).toBe("1");
+    expect(json(here.localStorage, "mc-guide")).toEqual({
+      level: "hints",
+      aspectLessonsDone: ["leadership", "justice"],
+      tutorial: { lessonsDone: ["one", "two"], finished: false },
+    });
+    expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
+  });
+
+  test("never changes this device's unlock switches", async () => {
+    const file = await fileWith({
+      "mc-unlocks": JSON.stringify({
+        version: 2,
+        unlockAll: true,
+        officialPrintAndPlay: true,
+        freePicks: true,
+        freePicksAt: 99,
+        heroIds: ["b"],
+      }),
+    });
+    const here = await device({}, { "mc-unlocks": JSON.stringify({ version: 2, unlockAll: false, heroIds: ["a"] }) });
+    await addSaveData(file, ADD_ALL, here);
+    const after = json(here.localStorage, "mc-unlocks") as Record<string, unknown>;
+    expect(after).toMatchObject({ unlockAll: false, heroIds: ["a", "b"] });
+    expect(Object.keys(after)).not.toContain("officialPrintAndPlay");
+    expect(Object.keys(after)).not.toContain("freePicks");
+    expect(Object.keys(after)).not.toContain("freePicksAt");
+  });
+
+  test("a file with nothing new changes no progress", async () => {
+    const mine = JSON.stringify({ version: 2, heroIds: ["a"] });
+    const file = await fileWith({ "mc-unlocks": mine });
+    const here = await device({}, { "mc-unlocks": mine });
+    expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
+    expect(here.localStorage.getItem("mc-unlocks")).toBe(mine);
+  });
+
+  test("joins the achievements already announced, and makes no list where there is none", async () => {
+    const file = await fileWith({ "mc-achievements-seen": JSON.stringify(["b", "c"]) });
+    const here = await device({}, { "mc-achievements-seen": JSON.stringify(["a", "b"]) });
+    await addSaveData(file, ADD_ALL, here);
+    expect(json(here.localStorage, "mc-achievements-seen")).toEqual(["a", "b", "c"]);
+    const fresh = await device({});
+    await addSaveData(file, ADD_ALL, fresh);
+    expect(fresh.localStorage.getItem("mc-achievements-seen")).toBeNull();
+  });
+
+  const copy = (id: string, cloudRun?: "held") => ({
+    id,
+    online: { role: "copy", host: "h", code: "c", ...(cloudRun ? { cloudRun } : {}) },
+  });
+  const campaigns = async (indexedDB: IDBFactory) =>
+    rows(await exportSaveData({ indexedDB, localStorage: new MapStorage() }), "mc-campaigns", "campaigns");
+
+  test("drops another device's held flag from an online copy", async () => {
+    const file = await fileWith({}, { campaigns: [copy("c1", "held")] });
+    const here = await device({});
+    await addSaveData(file, ADD_ALL, here);
+    const [added] = await campaigns(here.indexedDB);
+    expect(added!.online).not.toHaveProperty("cloudRun");
+  });
+
+  test("counts the copies left out over the cap, and an id twice in the file once", async () => {
+    const file = await fileWith({}, { campaigns: [copy("new"), copy("over")] });
+    const twice = file.databases["mc-campaigns"]!.stores.campaigns!;
+    (twice as unknown[]).push(twice[0]);
+    const held = Array.from({ length: MAX_ONLINE_COPIES - 1 }, (_, i) => copy(`held-${i}`));
+    const here = await device({ campaigns: held });
+    const outcome = await addSaveData(file, ADD_ALL, here);
+    expect(outcome.added.campaigns).toBe(1);
+    expect(outcome.copiesSkipped).toBe(1);
+    expect(outcome.present).toBe(1);
+  });
+});
+
+test("a failed request's error is the transaction's when it has none of its own", async () => {
+  const transaction = { error: null } as unknown as IDBTransaction;
+  const done = committed(transaction);
+  const quota = new DOMException("full", "QuotaExceededError");
+  transaction.onerror!.call(transaction, { target: { error: quota } } as unknown as Event);
+  await expect(done).rejects.toBe(quota);
 });

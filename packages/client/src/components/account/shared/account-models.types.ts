@@ -124,6 +124,8 @@ export interface AccountDataModel {
   readonly exportLabel: string;
   readonly importLabel: string;
   readonly status: AccountDataStatusModel | null;
+  /** The added file's mods this device lacks, and the button that offers them; null with none. */
+  readonly mods: { readonly text: string; readonly button: string } | null;
 }
 
 /** What can be done with a picked save file; "cancel" writes nothing. */

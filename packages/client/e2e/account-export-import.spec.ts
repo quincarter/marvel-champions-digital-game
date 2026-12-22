@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { installPageHelpers, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { waitForScene } from "./wave6-helpers-a.js";
 import { openApp, quietGuide, startGame } from "./wave6-helpers-b.js";
-import { SYNC, deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
+import { deckNames, fakeSyncServer, gameIds, putDeck } from "./sync-ui-helpers.js";
+import { ANDROID_USER_AGENT, PAGE, installApp, pickFile, signIn, stop } from "./account-data-helpers.js";
 import { shotAtSizes } from "./shot-sizes.js";
 
 /**
@@ -11,71 +12,9 @@ import { shotAtSizes } from "./shot-sizes.js";
  * game and one deck more. Cancel writes nothing; Add everything adds only what is missing. The sign-in is the installed
  * app's (a typed code, so no Clerk), as in `account-existing-saves.spec.ts`. `SHOT_DIR` saves each step at every size.
  */
-test.use({
-  userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36",
-});
+test.use({ userAgent: ANDROID_USER_AGENT });
 
 const SHOTS = process.env.SHOT_DIR ?? "";
-const PAGE = "mc-account-page";
-const CODE = "ABCD2345";
-const ACCOUNT = "a".repeat(32);
-const DEVICE = "b".repeat(16);
-const SPACE = "c".repeat(32);
-const TOKEN = `mca.${ACCOUNT}.${DEVICE}.${"s".repeat(43)}`;
-const DATA_KEY = Buffer.alloc(32, 7).toString("base64");
-
-const stop = (page: Page, key: string) => page.locator(`${PAGE} [data-stop="${key}"]`);
-
-/** The app's shell and the `/auth` routes an app sign-in uses, added once the device has its saves. */
-async function installApp(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    const shell = window as unknown as { Capacitor: object; androidBridge: object };
-    // `@capacitor/core` replaces the global once a chunk loads it, and tells an Android app by this bridge.
-    shell.androidBridge = { postMessage: () => {} };
-    shell.Capacitor = { isNativePlatform: () => true, PluginHeaders: [] };
-  });
-  const headers = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "*",
-    "Access-Control-Allow-Methods": "*",
-  };
-  const devices = [{ id: DEVICE, name: "App on Android", platform: "android", createdAt: 1, lastSeen: Date.now() }];
-  await context.route(`${SYNC}/auth/**`, async (route) => {
-    const request = route.request();
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    if (request.method() === "POST" && request.url().endsWith("/auth/session")) {
-      const json = {
-        sessionToken: TOKEN,
-        accountId: ACCOUNT,
-        spaceId: SPACE,
-        dataKey: DATA_KEY,
-        devices,
-        currentDeviceId: DEVICE,
-      };
-      return route.fulfill({ status: 201, headers, json });
-    }
-    return route.fulfill({ status: 200, headers, json: { devices, currentDeviceId: DEVICE } });
-  });
-  await context.route("https://marvel.champions-digital-game.com/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html", body: "<title>The website</title>" }),
-  );
-}
-
-async function signIn(page: Page, context: BrowserContext): Promise<void> {
-  const opened = context.waitForEvent("page");
-  await stop(page, "app-browser").click();
-  await (await opened).close();
-  await stop(page, "app-code-field").click();
-  await page.keyboard.type(CODE);
-  await page.keyboard.press("Enter");
-  await expect(stop(page, "data-export")).toBeVisible({ timeout: 30_000 });
-}
-
-async function pickFile(page: Page, text: string): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
-  await stop(page, "data-import").click();
-  await (await chooser).setFiles({ name: "save.json", mimeType: "application/json", buffer: Buffer.from(text) });
-}
 
 test("export, then import a file beside the account's saves", async ({ page, context }) => {
   test.setTimeout(300_000);
@@ -136,9 +75,14 @@ test("export, then import a file beside the account's saves", async ({ page, con
   expect(await gameIds(page)).toEqual([game]);
   expect(await deckNames(page)).toEqual(["This Device's Deck"]);
 
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 667 });
   await pickFile(page, text);
   await stop(page, "import-all").click();
   await expect(page.locator(PAGE)).toContainText("Added 1 game, 0 campaigns and 1 deck.");
+  // On a small phone the page is longer than the screen: what the import said must be in view.
+  await expect(page.locator(`${PAGE} mc-account-data .status`)).toBeInViewport();
+  await page.setViewportSize(wide);
   await shotAtSizes(page, SHOTS, "account-imported");
   await waitFor(
     async () => ((await deckNames(page)).includes("The File's Deck") ? true : null),

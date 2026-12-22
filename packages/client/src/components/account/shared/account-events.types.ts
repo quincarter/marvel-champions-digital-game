@@ -60,6 +60,8 @@ export type AccountEventDetail =
   | { readonly type: "recovery-show" }
   /** "Export my data". */
   | { readonly type: "data-export" }
+  /** The missing mods' button: Save data opens on its reinstall step. */
+  | { readonly type: "data-mods" }
   /** "Import a save file": the file picker opens. */
   | { readonly type: "data-import" }
   /** What to do with the picked file. */

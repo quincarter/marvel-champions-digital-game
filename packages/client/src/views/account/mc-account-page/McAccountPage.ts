@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import "../../../components/account/mc-account-data/mc-account-data.js";
+import type { McAccountData } from "../../../components/account/mc-account-data/McAccountData.js";
 import "../../../components/account/mc-account-devices/mc-account-devices.js";
 import "../../../components/account/mc-account-existing-saves/mc-account-existing-saves.js";
 import "../../../components/account/mc-account-game-pick/mc-account-game-pick.js";
@@ -49,6 +50,11 @@ export class McAccountPage extends LitElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+  }
+
+  /** Scrolls "Your data"'s result into view. */
+  revealResult(): void {
+    this.renderRoot.querySelector<McAccountData>("mc-account-data")?.reveal();
   }
 
   /** The box that scrolls: the body, or the games checklist's own list. */
