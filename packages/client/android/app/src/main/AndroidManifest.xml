@@ -45,6 +45,30 @@
                 <data android:scheme="marvelchampions" />
             </intent-filter>
 
+            <!-- A replay file (.mcreplay) opened from Files, Drive or a message (OpenedFilePlugin). Android has no type
+                 for the extension, so file managers send it as application/octet-stream, most with an address that
+                 doesn't hold the file's name. The game is offered for any such file, and says so when one isn't a
+                 replay. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/x-mcreplay" />
+            </intent-filter>
+
+            <!-- The same from an app that sends another type but has the name in the address. A pattern's `.*` stops at
+                 the first dot, so each further one is a dot earlier in the path. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.mcreplay" />
+                <data android:pathPattern=".*\\..*\\.mcreplay" />
+                <data android:pathPattern=".*\\..*\\..*\\.mcreplay" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mcreplay" />
+            </intent-filter>
+
         </activity>
 
         <provider

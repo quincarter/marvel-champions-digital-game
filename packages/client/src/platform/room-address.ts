@@ -81,6 +81,11 @@ export function clearRoomAddress(
   clearPlaceParam("room", location, history);
 }
 
+let roomSeen = false;
+
+/** Whether this device has been in a room since the page started. */
+export const hadRoom = (): boolean => roomSeen;
+
 /**
  * Keeps the address in step with the room's state: the code while this device is in a room (connecting, connected or
  * reconnecting, once the room has a code), nothing once it is left or over. A room that has no code yet leaves the
@@ -94,6 +99,7 @@ export function syncRoomAddress(
   if (state.role === "none" || state.connection === "ended" || state.connection === "idle") {
     clearRoomAddress(location, history);
   } else if (state.code) {
+    roomSeen = true;
     writeRoomAddress(state.code, location, history);
     if (state.server !== undefined) keepRoom({ code: state.code, server: state.server, host: state.role === "host" });
   }

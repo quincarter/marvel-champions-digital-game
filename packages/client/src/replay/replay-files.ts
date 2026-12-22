@@ -5,6 +5,7 @@
  */
 import { deliverTextFile, pickFile } from "../save-data/file-transfer.js";
 import { loadedPacks } from "../packs/pack-registry.js";
+import { detectPlatform, type Platform } from "../platform/platform.js";
 import type { MessageKey } from "../i18n/translate.js";
 import { ReplayOpenError, type ReplayOpenSource } from "./replay-core.js";
 import { MAX_REPLAY_FILE_BYTES, REPLAY_EXTENSION } from "./replay-file.js";
@@ -26,9 +27,12 @@ export async function openReplay(
   }
 }
 
-/** Hands a replay file out. Rejects with an AbortError when the player closes the dialog. */
+/**
+ * Hands a replay file out. Rejects with an AbortError when the player closes the dialog. Not as `text/plain`: Android's
+ * Save dialog then adds `.txt` after a file type it doesn't know, and no app would open the file as a replay.
+ */
 export function deliverReplayFile(bytes: Uint8Array, name: string): Promise<void> {
-  return deliverTextFile(name, new TextDecoder().decode(bytes), "text/plain", {
+  return deliverTextFile(name, new TextDecoder().decode(bytes), "application/octet-stream", {
     title: "Export replay",
     filterName: "Replay",
     extension: REPLAY_EXTENSION.slice(1),
@@ -50,11 +54,20 @@ export function deliverTrackerCsv(text: string, name: string): Promise<void> {
 }
 
 /**
+ * The file types the replay picker offers. Everything on Android: its picker filters by MIME type, has none for
+ * `.mcreplay`, and grayed every replay out when the list named only the ones it knows (JSON and text).
+ */
+export function replayAccept(platform: Platform, userAgent: string): string {
+  if (platform !== "tauri" && /android/i.test(userAgent)) return "";
+  return `${REPLAY_EXTENSION},.json,.txt,application/json,text/plain`;
+}
+
+/**
  * Asks for a replay file and reads it: its bytes, "unreadable" when it couldn't be read, or null when the picker closed
  * with nothing chosen. Whether it is a replay is the replay's open to say (`ReplayOpenError`).
  */
 export function pickReplayFile(): Promise<Uint8Array | "unreadable" | null> {
-  return pickFile(`${REPLAY_EXTENSION},.json,.txt,application/json,text/plain`, MAX_REPLAY_FILE_BYTES);
+  return pickFile(replayAccept(detectPlatform(), globalThis.navigator?.userAgent ?? ""), MAX_REPLAY_FILE_BYTES);
 }
 
 /** The message key that says why a replay couldn't be opened (`replay.error.*`), for any failure `openReplay` gives. */

@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        OpenedFilePlugin.forgetReopened(this, savedInstanceState != null);
         // Local plugins register before the bridge starts.
         registerPlugin(ExternalBrowserPlugin.class);
         registerPlugin(PowerSavingPlugin.class);
@@ -18,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceHardwarePlugin.class);
         registerPlugin(BackGesturePlugin.class);
         registerPlugin(SaveFilePlugin.class);
+        registerPlugin(OpenedFilePlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
         registerPlugin(LanDiscoveryPlugin.class);
         super.onCreate(savedInstanceState);

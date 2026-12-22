@@ -7,6 +7,8 @@
  * `save-data/receive-link.ts`), or `#account=`, the way back from signing in on the website (#1482), which the Account
  * page reads (`router/routes.ts` opens it).
  *
+ * A replay file opened from outside the game travels the same way, as `#openfile=` (`platform/opened-file.ts`).
+ *
  * A link the app was started with is put on the address before the game starts (`takeLaunchLink`, `main.ts`). A link
  * that arrives while it runs (the desktop's single instance forwards it, Android hands it to the open app) reloads the
  * page with it: games in progress are saved as they go, and Boot is the one place that knows how to open a link.
@@ -14,6 +16,17 @@
 import { detectPlatform, type Platform } from "./platform.js";
 import { buildChannel, type BuildChannel } from "./build-channel.js";
 import { GAME_URL } from "../site/site-urls.js";
+import { IN_GAME_SCENES } from "../view/room-notices.js";
+import {
+  androidOpenedFiles,
+  hasOpenedFilePlugin,
+  OPENED_FILE_FRAGMENT,
+  isFileAddress,
+  openedFileFragmentOf,
+  openedFileLinkOf,
+  tauriOpenedFiles,
+  type OpenedFiles,
+} from "./opened-file.js";
 
 /** The desktop app's link scheme (`src-tauri/tauri.conf.json`, `plugins.deep-link`). */
 export const APP_LINK_SCHEME = "marvelchampions";
@@ -24,9 +37,12 @@ const GAME_HOST = new URL(GAME_URL).host;
 /**
  * The game fragment a link carries (`#replay=<id>`), or null for a link that names nothing the game opens:
  *  - `marvelchampions://replay/<id>` (and `watch`, `receive`, `link`, `account`), or `marvelchampions://open#replay=<id>`;
- *  - the game's own address with a game fragment (`https://marvel.champions-digital-game.com/#replay=<id>`).
+ *  - the game's own address with a game fragment (`https://marvel.champions-digital-game.com/#replay=<id>`);
+ *  - a replay file the shell was handed (`openedFileLinkOf`), as `#openfile=<token>`.
  */
 export function gameFragmentOf(link: string): string | null {
+  const openedFile = openedFileFragmentOf(link);
+  if (openedFile) return openedFile;
   let url: URL;
   try {
     url = new URL(link.trim());
@@ -184,29 +200,74 @@ export function reloadIsSafe(activeKeys: readonly string[]): boolean {
   return !activeKeys.some((key) => RELOAD_UNSAFE_SCENES.includes(key));
 }
 
+/** Where this device stands with online rooms and games, for `reloadCheck`. */
+export interface GamePlace {
+  readonly inRoom: boolean;
+  /** It has been in a room since the page started. */
+  readonly hadRoom: boolean;
+  /** A single-player game is on the address, so it is saved and picked up again after a reload. */
+  readonly ownGame: boolean;
+}
+
+/**
+ * Whether the page may start again to open a link's fragment: on a screen that loses nothing by it and, for an opened
+ * file, not out of an online game. That holds after the room closes too, for as long as its game is on the screen: what
+ * can be kept of it is only then being saved (`scenes/room-notice-watch.ts`).
+ */
+export function reloadCheck(fragment: string, activeKeys: readonly string[], place: GamePlace): boolean {
+  if (fragment.startsWith(OPENED_FILE_FRAGMENT)) {
+    if (place.inRoom) return false;
+    const gameUp = activeKeys.some((key) => IN_GAME_SCENES.has(key)) && !activeKeys.includes(REPLAY_SCENE);
+    if (place.hadRoom && !place.ownGame && gameUp) return false;
+  }
+  return reloadIsSafe(activeKeys);
+}
+
+/** Up over the board while it shows a replay, which is no game in progress. */
+const REPLAY_SCENE = "ReplayTransportOverlay";
+
 /** What the shells answer: the link the app started with, and a way to hear the ones that come later. */
 export interface AppLinkSource {
   readonly launchLinks: () => Promise<readonly string[]>;
   readonly listen: (onLink: (link: string) => void) => void;
 }
 
+/** `source` with the replay files the shell is handed among its links. A file waiting to be read comes first. */
+export function withOpenedFiles(source: AppLinkSource, files: OpenedFiles): AppLinkSource {
+  return {
+    launchLinks: async () => {
+      const [file, links] = await Promise.all([files.pending().catch(() => null), source.launchLinks()]);
+      return file === null ? links : [openedFileLinkOf(file), ...links];
+    },
+    listen: (onLink) => {
+      source.listen(onLink);
+      void files.listen((token) => onLink(openedFileLinkOf(token))).catch(() => undefined);
+    },
+  };
+}
+
 async function tauriSource(): Promise<AppLinkSource> {
   const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
-  return {
+  const links: AppLinkSource = {
     launchLinks: async () => (await getCurrent()) ?? [],
     listen: (onLink) => void onOpenUrl((urls) => urls.forEach(onLink)),
   };
+  return withOpenedFiles(links, await tauriOpenedFiles());
 }
 
 async function capacitorSource(): Promise<AppLinkSource> {
   const { App } = await import("@capacitor/app");
-  return {
+  const android = hasOpenedFilePlugin();
+  // iOS reports an opened file as a link to it; Android's own plugin hands over its files.
+  const linkOf = (url: string): string => (!android && isFileAddress(url) ? openedFileLinkOf(url) : url);
+  const links: AppLinkSource = {
     launchLinks: async () => {
       const launch = await App.getLaunchUrl();
-      return launch?.url ? [launch.url] : [];
+      return launch?.url ? [linkOf(launch.url)] : [];
     },
-    listen: (onLink) => void App.addListener("appUrlOpen", (event) => onLink(event.url)),
+    listen: (onLink) => void App.addListener("appUrlOpen", (event) => onLink(linkOf(event.url))),
   };
+  return android ? withOpenedFiles(links, await androidOpenedFiles()) : links;
 }
 
 /**
@@ -232,30 +293,35 @@ export interface AppLinkLocation {
   reload(): void;
 }
 
-/** Where the launch link already opened is kept for this run of the app (session storage). */
+/** Where the links the shell has handed over are kept for this run of the app (session storage). */
 export interface LaunchLinkMemory {
-  get(): string | null;
-  set(link: string): void;
+  has(link: string): boolean;
+  add(links: readonly string[]): void;
 }
 
-const LAUNCH_LINK_KEY = "mc-app-launch-link";
+const LAUNCH_LINKS_KEY = "mc-app-launch-links";
 
 const sessionMemory: LaunchLinkMemory = {
-  get: () => {
+  has: (link) => {
     try {
-      return globalThis.sessionStorage?.getItem(LAUNCH_LINK_KEY) ?? null;
+      return rememberedLinks().includes(link);
     } catch {
-      return null;
+      return false;
     }
   },
-  set: (link) => {
+  add: (links) => {
     try {
-      globalThis.sessionStorage?.setItem(LAUNCH_LINK_KEY, link);
+      const all = [...new Set([...rememberedLinks(), ...links])];
+      globalThis.sessionStorage?.setItem(LAUNCH_LINKS_KEY, JSON.stringify(all));
     } catch {
       // Without storage a reload may open the launch link again; nothing worse.
     }
   },
 };
+
+function rememberedLinks(): readonly string[] {
+  return JSON.parse(globalThis.sessionStorage?.getItem(LAUNCH_LINKS_KEY) ?? "[]") as string[];
+}
 
 export interface AppLinkHistory {
   readonly state: unknown;
@@ -280,7 +346,7 @@ export async function startAppLinks(
   history: AppLinkHistory = globalThis.history,
   maxWaitMs = 600,
   memory: LaunchLinkMemory = sessionMemory,
-  canReload: () => boolean = () => true,
+  canReload: (fragment: string) => boolean = () => true,
 ): Promise<void> {
   if (!source) return;
   let started = false;
@@ -290,12 +356,12 @@ export async function startAppLinks(
   // (`canReload`: not the deck builder or a setup half filled in); until then the link waits on the address.
   let latest = "";
   const reloadWhenSafe = (): void => {
-    if (canReload()) return location.reload();
+    if (canReload(latest)) return location.reload();
     if (waiting !== null) return;
     waiting = setInterval(() => {
       // The player opened Account meanwhile, which read the code off the address itself.
       const taken = appCodeTaken(latest);
-      if (!taken && !canReload()) return;
+      if (!taken && !canReload(latest)) return;
       if (waiting !== null) clearInterval(waiting);
       waiting = null;
       if (!taken) location.reload();
@@ -312,13 +378,17 @@ export async function startAppLinks(
     const shell = await source;
     shell.listen((link) => {
       const fragment = gameFragmentOf(link);
-      if (fragment) open(fragment);
+      if (!fragment) return;
+      memory.add([link]);
+      open(fragment);
     });
-    const launch = (await shell.launchLinks()).find((link) => gameFragmentOf(link) !== null);
-    if (!launch || memory.get() === launch) return;
-    // Opened, or passed over for a newer link that arrived since: either way not again after a reload.
-    memory.set(launch);
-    if (placed) return;
+    const links = (await shell.launchLinks()).filter((link) => gameFragmentOf(link) !== null);
+    // One the page has not heard of yet: the app started with it, or it came while the page was starting again, and is
+    // newer than what is on the address. The others have had their turn, or gave way to a newer one.
+    const launch = links.find((link) => !memory.has(link));
+    // Opened, or passed over for a newer link or an opened file: either way not again after a reload.
+    memory.add(links);
+    if (!launch || placed) return;
     // Late (a slow shell answered after the game started): it still opens, as a later link does.
     open(gameFragmentOf(launch)!);
   })().catch(() => undefined);

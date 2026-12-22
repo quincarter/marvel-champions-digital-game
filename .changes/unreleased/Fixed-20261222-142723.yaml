@@ -1,0 +1,3 @@
+kind: Fixed
+body: "Android: Open a replay file (Past games) can pick .mcreplay files, which the file picker used to gray out (#1619)"
+time: 2026-12-22T14:27:23.0000000Z
