@@ -440,3 +440,14 @@ it("stops blaming the storage once the server is away, or the page was left", as
   await back;
   expect(page().storage!.total).toBe("2.8 MB");
 });
+
+it("drops the storage notice also when the storage is back as the settings fail", async () => {
+  const { start, run, shown, state } = setUp();
+  state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
+  await start();
+  delete state.answers["GET /api/storage"];
+  state.answers["GET /api/settings"] = () => Promise.reject(new TypeError("fetch failed"));
+  await run({ type: "visible", visible: true });
+  expect(shown().offline).toBe(true);
+  expect(shown().view).toMatchObject({ storageError: "", storage: { total: "2.8 MB" } });
+});

@@ -554,7 +554,7 @@ export class AdminHost {
     this.#failures += 1;
     this.#show({ offline: true });
     // The page says the server is away now, and no longer that only its storage is.
-    if (this.#storageFailed) this.#draw();
+    this.#draw();
   }
 
   // --- the door ---------------------------------------------------------------------------------------------------
