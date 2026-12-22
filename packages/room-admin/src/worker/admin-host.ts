@@ -237,7 +237,10 @@ export class AdminHost {
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
         if (command.route.page !== "content") this.#stopStoring();
-        if (command.route.page !== "content") this.#modQuery = "";
+        if (command.route.page !== "content") {
+          this.#modQuery = "";
+          this.#storageFailed = false;
+        }
         // A one-time password is shown only once: only its own Done puts it away, never a step back or a nav link.
         if (this.#question?.kind !== "secret") this.#ask(null);
         this.#clearForm();
@@ -550,6 +553,8 @@ export class AdminHost {
     }
     this.#failures += 1;
     this.#show({ offline: true });
+    // The page says the server is away now, and no longer that only its storage is.
+    if (this.#storageFailed) this.#draw();
   }
 
   // --- the door ---------------------------------------------------------------------------------------------------
@@ -1308,7 +1313,7 @@ export class AdminHost {
       return {
         ...contentView(this.#settings, this.#mods, this.#modQuery, this.#format),
         storage: this.#storage && storageView(this.#storage, this.#format, this.#api.serverNow()),
-        storageError: this.#storageFailed ? this.#format.text.content.rooms.failed : "",
+        storageError: this.#storageFailed && !this.#shown.offline ? this.#format.text.content.rooms.failed : "",
       };
     }
     if (route.page === "network") {

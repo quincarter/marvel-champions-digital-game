@@ -420,3 +420,23 @@ it("asks less often while only the storage fails", async () => {
   await vi.advanceTimersByTimeAsync(300_000);
   expect(asked() - well).toBeLessThan(well / 3);
 });
+
+it("stops blaming the storage once the server is away, or the page was left", async () => {
+  const { start, run, shown, state } = setUp();
+  const page = () => shown().view as ContentView;
+  state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
+  await start();
+  expect(page().storageError).not.toBe("");
+  state.answers["GET /api/me"] = () => Promise.reject(new TypeError("fetch failed"));
+  await run({ type: "visible", visible: true });
+  expect(shown().offline).toBe(true);
+  expect(page()).toMatchObject({ storageError: "", players: { rule: "any" } });
+
+  delete state.answers["GET /api/me"];
+  delete state.answers["GET /api/storage"];
+  await run({ type: "route", route: { page: "rooms" } });
+  const back = run({ type: "route", route: { page: "content" } });
+  expect(page()?.storageError ?? "").toBe("");
+  await back;
+  expect(page().storage!.total).toBe("2.8 MB");
+});
