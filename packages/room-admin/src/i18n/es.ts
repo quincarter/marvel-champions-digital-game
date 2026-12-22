@@ -490,8 +490,9 @@ export const es: Text = {
     runs: (version) => `Este servidor usa la ${version}.`,
     command: "Para actualizar, ejecuta esto en la carpeta de tu docker-compose.yml",
     commandHelp:
-      "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes.",
-    noCommand: "En su página están las novedades y los archivos para actualizar.",
+      "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes. ¿Lo iniciaste con docker run? Descarga la imagen, borra el contenedor y vuelve a ejecutar tu línea de docker run.",
+    noCommand:
+      "Para actualizar, compila la versión nueva como compilaste esta y vuelve a iniciarla con la misma carpeta de datos.",
     notes: (version) => `Novedades de la ${version}`,
   },
   overview: {

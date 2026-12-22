@@ -479,8 +479,9 @@ export const en = {
     runs: (version: string) => `This server runs ${version}.`,
     command: "To update, run this in the folder with your docker-compose.yml",
     commandHelp:
-      "Rooms are kept, and players reconnect. If your file names a version instead of latest, change it there first.",
-    noCommand: "Its page says what is new and has the files to update with.",
+      "Rooms are kept, and players reconnect. If your file names a version instead of latest, change it there first. Started it with docker run? Pull the image, remove the container and run your docker run line again.",
+    noCommand:
+      "To update, build the new version the way you built this one, then start it again with the same data folder.",
     notes: (version: string) => `What's new in ${version}`,
   },
   overview: {

@@ -4,8 +4,8 @@
  * (`1.9.0-dev`) has nothing to compare.
  *
  * It asks GitHub for the latest release at the start and every 12 hours, and sends nothing about the server or its
- * players. Nothing depends on the answer, so a server with no internet runs as it always does: a question that fails is
- * forgotten, without a line in the log, and asked again at the next turn.
+ * players. Nothing depends on the answer, so a server with no internet runs as it always does: a question that fails
+ * leaves no line in the log and is asked again after a few minutes, then ever less often.
  */
 import type { AdminNewerVersion } from "@mc/room-admin/api";
 
@@ -13,6 +13,8 @@ const REPOSITORY = "quincarter/marvel-champions-digital-game";
 /** GitHub's own "latest": the newest full release, never a draft or a pre-release. */
 export const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
 export const UPDATE_CHECK_MS = 12 * 60 * 60 * 1000;
+/** The first wait after a question that failed, as when the machine starts before its network; each one doubles it. */
+export const RETRY_MS = 5 * 60 * 1000;
 /** A release's image is built after the release is published, so a newer one than this waits for the next check. */
 export const IMAGE_READY_MS = 60 * 60 * 1000;
 const ANSWER_MS = 15_000;
@@ -47,7 +49,9 @@ export class UpdateCheck {
   readonly #fetch: typeof fetch;
   readonly #now: () => number;
   #on = false;
-  #askedAt: number | null = null;
+  /** When the next question is due. One that was ended part way leaves it, so it is asked again at once. */
+  #dueAt = 0;
+  #failures = 0;
   #latest: string | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #asking: AbortController | null = null;
@@ -65,7 +69,7 @@ export class UpdateCheck {
     return { version: latest, url: `https://github.com/${REPOSITORY}/releases/tag/v${latest}` };
   }
 
-  /** Starts or stops checking. Turned on again, it waits out the 12 hours since it last asked. */
+  /** Starts or stops checking. Turned on again, it asks when it would have. */
   turn(on: boolean): void {
     if (on === this.#on) return;
     this.#on = on;
@@ -79,7 +83,7 @@ export class UpdateCheck {
 
   #schedule(): void {
     if (!isRelease(this.#version)) return;
-    const wait = this.#askedAt === null ? 0 : this.#askedAt + UPDATE_CHECK_MS - this.#now();
+    const wait = this.#dueAt - this.#now();
     // A clock set back must not put the next check off for longer than usual.
     this.#timer = setTimeout(() => void this.#ask(), Math.min(Math.max(wait, 0), UPDATE_CHECK_MS));
     // A server that is stopping does not wait for it.
@@ -89,19 +93,24 @@ export class UpdateCheck {
   async #ask(): Promise<void> {
     const asking = new AbortController();
     this.#asking = asking;
-    this.#askedAt = this.#now();
+    let answered = false;
     try {
       const answer = await this.#fetch(LATEST_RELEASE_URL, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "mc-room-server" },
         signal: AbortSignal.any([asking.signal, AbortSignal.timeout(ANSWER_MS)]),
       });
-      if (answer.ok) this.#take(await answer.json());
-      else await answer.body?.cancel();
+      if (answer.ok) {
+        this.#take(await answer.json());
+        answered = true;
+      } else await answer.body?.cancel();
     } catch {
-      // No internet, or GitHub is not answering: what was known stays, and the next turn asks again.
+      // No internet, or GitHub is not answering: what was known stays.
     }
     if (this.#asking !== asking) return;
     this.#asking = null;
+    this.#failures = answered ? 0 : this.#failures + 1;
+    this.#dueAt =
+      this.#now() + (answered ? UPDATE_CHECK_MS : Math.min(RETRY_MS * 2 ** (this.#failures - 1), UPDATE_CHECK_MS));
     this.#schedule();
   }
 

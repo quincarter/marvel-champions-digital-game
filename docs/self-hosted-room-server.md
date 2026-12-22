@@ -461,7 +461,7 @@ If you started it with `docker run`, pull the image, remove the container (`dock
 The admin panel's Overview tells owners when a new version is out, with the commands above and a link to what is new. The
 panel never installs anything itself. The version your server runs is under **Settings**.
 
-To know, the server asks GitHub for the game's latest release when it starts and every 12 hours after that. It sends
+To know, the server asks GitHub for the game's latest release when it starts and every 12 hours after that, or sooner when GitHub could not be reached. It sends
 nothing about your server or its players, though GitHub sees the address the question comes from, as any website does. It
 asks only while the admin panel is on (`ADMIN_PORT`), and never when it runs a development build or a pre-release. A server
 with no internet runs as usual and shows no notice.

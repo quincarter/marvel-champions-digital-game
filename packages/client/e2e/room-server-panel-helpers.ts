@@ -1,5 +1,5 @@
 import { execSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,12 +28,41 @@ export interface Panel {
   stop(): Promise<void>;
 }
 
+/** Longer than any build takes: a lock this old was left by a run that was stopped. */
+const BUILD_LOCK_MS = 180_000;
+
+/**
+ * Builds the server and copies its one file to `to`. Specs run side by side and the build empties its folders first, so
+ * they take turns, and each runs its own copy.
+ */
+async function buildServer(to: string): Promise<void> {
+  const lock = join(ROOT, "node_modules", ".mc-room-server-build.lock");
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+      if (since !== undefined && Date.now() - since > BUILD_LOCK_MS) rmSync(lock, { recursive: true, force: true });
+      else await new Promise((next) => setTimeout(next, 250));
+    }
+  }
+  try {
+    execSync('pnpm --filter "@mc/room-server..." build', { cwd: ROOT, stdio: "pipe" });
+    copyFileSync(join(ROOT, "packages/room-server/dist/room-server.mjs"), to);
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
 /** Starts one. `env`: more of its environment. It never asks GitHub for a newer version unless that says so. */
 export async function panelServer(env: Record<string, string> = {}): Promise<Panel> {
-  execSync('pnpm --filter "@mc/room-server..." build', { cwd: ROOT, stdio: "ignore" });
-  const dir = mkdtempSync(join(tmpdir(), "mc-room-admins-"));
+  const dir = mkdtempSync(join(tmpdir(), "mc-room-panel-"));
+  const file = join(dir, "room-server.mjs");
+  await buildServer(file);
   const [port, adminPort] = [await freePort(), await freePort()];
-  const server: ChildProcess = spawn(process.execPath, [join(ROOT, "packages/room-server/dist/room-server.mjs")], {
+  const server: ChildProcess = spawn(process.execPath, [file], {
     env: {
       ...process.env,
       PORT: String(port),

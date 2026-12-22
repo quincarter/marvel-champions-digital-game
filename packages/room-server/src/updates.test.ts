@@ -1,4 +1,12 @@
-import { IMAGE_READY_MS, isNewer, isRelease, LATEST_RELEASE_URL, UPDATE_CHECK_MS, UpdateCheck } from "./updates.js";
+import {
+  IMAGE_READY_MS,
+  isNewer,
+  isRelease,
+  LATEST_RELEASE_URL,
+  RETRY_MS,
+  UPDATE_CHECK_MS,
+  UpdateCheck,
+} from "./updates.js";
 
 const START = Date.UTC(2026, 11, 22);
 const release = (tag_name: string, over: object = {}) =>
@@ -56,31 +64,60 @@ describe("looking for a newer release", () => {
     expect(updates.newer).toBeNull();
   });
 
-  it("says nothing with no internet, keeps what it knew, and asks again at the next turn", async () => {
+  it("says nothing with no internet, keeps what it knew, and asks again, ever less often", async () => {
     const said = (["log", "warn", "error"] as const).map((way) => vi.spyOn(console, way).mockImplementation(() => {}));
     onTestFinished(() => void said.forEach((spy) => spy.mockRestore()));
-    const { state, ask, updates, pass } = check("1.9.0", () => Promise.reject(new TypeError("fetch failed")));
+    const { state, ask, updates, pass } = check("1.9.0", () => release("v1.10.0"));
     updates.turn(true);
     await pass(0);
-    expect(updates.newer).toBeNull();
-    state.answer = () => release("v1.10.0");
-    await pass(UPDATE_CHECK_MS);
-    expect(updates.newer?.version).toBe("1.10.0");
-    for (const answer of [
+    const failures = [
+      () => Promise.reject(new TypeError("fetch failed")),
       () => new Response("rate limited", { status: 403 }),
       () => new Response("<html>a hotel's sign-in page</html>"),
-      () => Response.json(null),
-      () => release("nightly"),
-    ]) {
-      state.answer = answer;
-      await pass(UPDATE_CHECK_MS);
+    ];
+    state.answer = failures[0]!;
+    await pass(UPDATE_CHECK_MS);
+    for (const [i, failure] of failures.entries()) {
+      state.answer = failure;
+      const asked = ask.mock.calls.length;
+      await pass(RETRY_MS * 2 ** i - 1);
+      expect(ask).toHaveBeenCalledTimes(asked);
+      await pass(1);
+      expect(ask).toHaveBeenCalledTimes(asked + 1);
       expect(updates.newer?.version).toBe("1.10.0");
     }
-    expect(ask).toHaveBeenCalledTimes(6);
+    // Never longer apart than usual.
+    await pass(UPDATE_CHECK_MS * 20);
+    const asked = ask.mock.calls.length;
+    await pass(UPDATE_CHECK_MS);
+    expect(ask).toHaveBeenCalledTimes(asked + 1);
     for (const spy of said) expect(spy).not.toHaveBeenCalled();
   });
 
-  it("gives up on an answer that never comes, and asks again 12 hours after it asked", async () => {
+  it("names the newer one minutes after a start before the network was up, then waits 12 hours again", async () => {
+    const { state, ask, updates, pass } = check("1.9.0", () => Promise.reject(new TypeError("fetch failed")));
+    updates.turn(true);
+    await pass(0);
+    state.answer = () => release("v1.10.0");
+    await pass(RETRY_MS);
+    expect(updates.newer?.version).toBe("1.10.0");
+    await pass(UPDATE_CHECK_MS - 1);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([["null", () => Response.json(null)] as const, ["another kind of tag", () => release("nightly")] as const])(
+    "takes nothing from an answer that names no release (%s)",
+    async (_what, answer) => {
+      const { updates, pass } = check("1.9.0", answer);
+      updates.turn(true);
+      await pass(0);
+      expect(updates.newer).toBeNull();
+    },
+  );
+
+  it("gives up on an answer that never comes, and asks again", async () => {
     const { ask, updates, pass } = check("1.9.0", () => release("v1.10.0"));
     ask.mockImplementationOnce(
       (_url, init) =>
@@ -94,9 +131,9 @@ describe("looking for a newer release", () => {
     });
     onTestFinished(() => void vi.restoreAllMocks());
     updates.turn(true);
-    await pass(UPDATE_CHECK_MS - 1);
+    await pass(RETRY_MS);
     expect(ask).toHaveBeenCalledTimes(1);
-    await pass(1);
+    await pass(60_000);
     expect(updates.newer?.version).toBe("1.10.0");
   });
 
@@ -129,7 +166,7 @@ describe("looking for a newer release", () => {
     expect(ask).toHaveBeenCalledTimes(2);
   });
 
-  it("ends a question under way when turned off, and goes on once when turned back on", async () => {
+  it("ends a question under way when turned off, and asks it again at once when turned back on", async () => {
     const answers: ((response: Response) => void)[] = [];
     const { ask, updates, pass } = check("1.9.0", () => new Promise((resolve) => answers.push(resolve)));
     updates.turn(true);
@@ -137,8 +174,13 @@ describe("looking for a newer release", () => {
     updates.turn(false);
     expect(ask.mock.calls[0]![1]!.signal!.aborted).toBe(true);
     updates.turn(true);
+    await pass(0);
+    expect(ask).toHaveBeenCalledTimes(2);
     answers[0]!(release("v1.9.0"));
-    await pass(UPDATE_CHECK_MS);
+    answers[1]!(release("v1.10.0"));
+    await pass(0);
+    expect(updates.newer?.version).toBe("1.10.0");
+    await pass(UPDATE_CHECK_MS - 1);
     expect(ask, "one line of questions, not two").toHaveBeenCalledTimes(2);
   });
 });
