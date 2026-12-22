@@ -29,6 +29,7 @@ import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import {
   bytesLabel,
   endMediaRestart,
+  forgetMediaChoices,
   markPartChoice,
   minutesLeft,
   missingCardPacks,
@@ -78,6 +79,11 @@ const FILE_NOTICE: Record<MediaFileResult, MessageKey> = {
   noRoom: "media.settings.file.noRoom",
   failed: "media.settings.file.failed",
 };
+
+/** The visits to Settings where "Remove all" was pressed and its question waits for an answer, and when it was asked. */
+const clearAsked = new WeakMap<object, number>();
+/** The same button answers yes, so a double press must not: nobody reads the question faster than this. */
+const CLEAR_READ_MS = 700;
 
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
 export function mediaRow(
@@ -193,6 +199,33 @@ export function mediaRow(
     };
   }
 
+  // Everything at once, for a player about to delete a game that has no uninstaller to do it (#1621): asked first.
+  const clearOpen = store.canRemoveAll && (store.presentNames.get().size > 0 || state?.files === true);
+  const asking = clearOpen && !busy && clearAsked.has(host.doors);
+  if (clearOpen) {
+    press["media:clear"] = () => {
+      const asked = clearAsked.get(host.doors);
+      if (asked === undefined) clearAsked.set(host.doors, performance.now());
+      else if (performance.now() - asked < CLEAR_READ_MS) return;
+      else {
+        clearAsked.delete(host.doors);
+        // Recorded first: a game closed as it deletes must not download it all again at the next launch.
+        const putBack = forgetMediaChoices();
+        void store.removeAll().then((result) => {
+          // Not after "partly": nothing is installed any more then, and the old choices would have the next launch
+          // download it all again.
+          if (result === "refused") putBack();
+          host.redraw();
+        });
+      }
+      host.redraw();
+    };
+    press["media:clear:link"] = () => {
+      clearAsked.delete(host.doors);
+      host.redraw();
+    };
+  }
+
   const speed = store.speed.get();
   const secs = store.secondsLeft.get();
   const minutes = secs === null ? null : minutesLeft(secs);
@@ -272,6 +305,15 @@ export function mediaRow(
           detail: t("media.settings.restartDetail"),
           disabled: busy,
           reason: busy ? busyReason : "",
+        }
+      : null,
+    clear: clearOpen
+      ? {
+          label: t(asking ? "media.settings.clear.yes" : "media.settings.clear"),
+          detail: t(asking ? "media.settings.clear.ask" : "media.settings.clear.detail"),
+          disabled: busy,
+          reason: busy ? busyReason : "",
+          ...(asking ? { link: t("media.settings.clear.no") } : {}),
         }
       : null,
   };

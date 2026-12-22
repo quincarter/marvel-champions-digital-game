@@ -93,6 +93,8 @@ pub struct MediaState {
   pub free_bytes: u64,
   /// Whether the connection is metered (mobile data). Desktop never says so.
   pub metered: bool,
+  /// The folder holds a downloaded file, whether or not a pack names it: an unfinished download, or what a removal left.
+  pub files: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -274,7 +276,19 @@ pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
     checking: CHECKING.load(Ordering::SeqCst),
     free_bytes: fs4::available_space(&root).unwrap_or(0),
     metered: false,
+    files: holds_files(&root),
   })
+}
+
+/// Whether anything but the record is in the folder. Stops at the first file.
+fn holds_files(root: &Path) -> bool {
+  fn any(dir: &Path, record: Option<&Path>) -> bool {
+    fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| match entry.file_type() {
+      Ok(kind) if kind.is_dir() => any(&entry.path(), None),
+      _ => record != Some(entry.path().as_path()),
+    })
+  }
+  any(root, Some(&root.join(INSTALLED_FILE)))
 }
 
 /// The all-media file the player last chose (`media_packs_pick`). Kept here, so the page never names a path to read.
@@ -526,6 +540,43 @@ pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), Str
   let result = remove_pack(&app, &name);
   *running().lock().unwrap() = false;
   result
+}
+
+/// Deletes every downloaded file, finished or not, and the record of them: for a player about to delete a game with no
+/// uninstaller to do it (a macOS app, an AppImage; #1621). A fetch ahead of an update stops first.
+#[tauri::command]
+pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<(), String> {
+  let root = media_root(&app)?;
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("installing".into());
+    }
+    *run = true;
+  }
+  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
+  let result = {
+    let _no_prefetch = PREFETCH.lock().await;
+    tauri::async_runtime::spawn_blocking(move || clear_root(&root)).await.map_err(|e| e.to_string())
+  };
+  *running().lock().unwrap() = false;
+  // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+  let _ = app.emit("media-packs-finished", ());
+  result?
+}
+
+/// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files. Its error
+/// then starts with `partly:`, so the page knows that nothing is installed any more; any other means nothing went.
+fn clear_root(root: &Path) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  let gone = |result: std::io::Result<()>| match result {
+    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+    _ => Ok(()),
+  };
+  gone(fs::remove_file(root.join(INSTALLED_FILE)))?;
+  gone(fs::remove_dir_all(root))
+    .and_then(|()| fs::create_dir_all(root).map_err(|e| e.to_string()))
+    .map_err(|e| format!("partly: {e}"))
 }
 
 fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
@@ -1379,6 +1430,26 @@ mod tests {
     assert!(!is_final(&fetch("0".repeat(64)).unwrap_err()));
     assert!(!part.exists());
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn clearing_leaves_an_empty_folder() {
+    let root = temp_dir("clear");
+    fs::create_dir_all(root.join(".partial")).unwrap();
+    fs::create_dir_all(root.join("music/title")).unwrap();
+    fs::write(root.join("music/title/a.mp3"), b"a").unwrap();
+    fs::write(root.join(INSTALLED_FILE), b"[]").unwrap();
+    assert!(holds_files(&root));
+    clear_root(&root).unwrap();
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    // An unfinished download counts; the record and the empty folders a removal leaves do not.
+    fs::create_dir_all(root.join(".partial")).unwrap();
+    fs::write(root.join(INSTALLED_FILE), b"[]").unwrap();
+    assert!(!holds_files(&root));
+    fs::write(root.join(".partial/a.zip"), b"a").unwrap();
+    assert!(holds_files(&root));
+    clear_root(&root).unwrap();
+    let _ = fs::remove_dir_all(&root);
   }
 
   #[test]

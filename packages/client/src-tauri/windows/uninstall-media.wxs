@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uninstalling the .msi deletes the pictures and music the game downloaded (issue #1621), for the player who
+     uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%. Windows Installer has no page to ask on
+     when it runs from Settings, so it is not asked; the game can download them again. Saves and settings stay.
+
+     Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
+     removes the .msi version before it installs, with a `keep-media` file there to say so (uninstall-media.nsh).
+     It runs as the player (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <!-- Empty: tauri.conf.json names it so that this fragment is linked in. -->
+    <ComponentGroup Id="UninstallMedia" />
+
+    <CustomAction
+      Id="SetDeleteMedia"
+      Property="DeleteMedia"
+      Value="&quot;[SystemFolder]cmd.exe&quot; /c if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; rmdir /s /q &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\media&quot;"
+    />
+    <CustomAction
+      Id="DeleteMedia"
+      BinaryKey="WixCA"
+      DllEntry="WixQuietExec"
+      Execute="commit"
+      Impersonate="yes"
+      Return="ignore"
+    />
+    <InstallExecuteSequence>
+      <Custom Action="SetDeleteMedia" Before="DeleteMedia">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="DeleteMedia" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

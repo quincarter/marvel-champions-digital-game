@@ -292,6 +292,38 @@ export function markPartChoice(part: MediaPart, wanted: boolean, storage: Storag
 }
 
 /**
+ * Settings removed everything downloaded: the player is one who has not chosen yet, so nothing is downloaded again by
+ * itself and the next launch offers the first-launch flow. Answers what puts the record back, for a removal that failed.
+ */
+export function forgetMediaChoices(storage: Storage | null = browserStorage()): () => void {
+  if (!storage) return () => {};
+  try {
+    const kept = storage.getItem(MEDIA_SETUP_KEY);
+    const { updating } = readMediaSetup(storage);
+    const next: MediaSetupRecord = {
+      updating,
+      whySeen: true,
+      finished: false,
+      parts: [],
+      playNow: false,
+      wifiOnly: false,
+      removed: [],
+    };
+    storage.setItem(MEDIA_SETUP_KEY, JSON.stringify(next));
+    return () => {
+      try {
+        if (kept !== null) storage.setItem(MEDIA_SETUP_KEY, kept);
+      } catch {
+        // A full or blocked store: the player is asked again.
+      }
+    };
+  } catch {
+    // A full or blocked store: the next launch downloads the parts again.
+    return () => {};
+  }
+}
+
+/**
  * Records that the player chose Play now with the cards still on their way: the flow is not shown again, and the
  * download resumes at the next launches with the same parts and the same Wi-Fi choice until the cards are in.
  */
