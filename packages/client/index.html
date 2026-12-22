@@ -284,8 +284,13 @@
       mc-app[data-canvas="hidden"] #game canvas {
         visibility: hidden;
       }
+      /*
+        Couch mode and a fixed resolution paint #game black for the bars beside the canvas, inline
+        (`src/ui/render-resolution.ts`), hence !important: #game is above the page, so the bars would cover all of it.
+      */
       mc-app[data-canvas="hidden"] #game {
         pointer-events: none;
+        background: transparent !important;
       }
       mc-app[data-canvas="overlay"] #mc-outlet {
         visibility: hidden;

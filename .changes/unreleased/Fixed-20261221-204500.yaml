@@ -1,0 +1,3 @@
+kind: Fixed
+body: Couch mode, or a resolution below native in Borderless and Fullscreen, no longer starts the game on a black screen; the menus had been drawn under the black bars since v1.3.0
+time: 2026-12-21T20:45:00.000000-05:00
