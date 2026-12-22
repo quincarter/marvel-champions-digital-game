@@ -43,6 +43,7 @@ import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
 import { Branding } from "./branding.js";
+import { lockDataFolder } from "./data-folder-lock.js";
 import { homeAddresses } from "./home-addresses.js";
 import { HomeFinder } from "./home-finder.js";
 import { officialService } from "./official-service.js";
@@ -85,6 +86,13 @@ if (process.argv[2] === "reset-admin") {
   process.exit(reset ? 0 : 1);
 }
 mkdirSync(dataDir, { recursive: true });
+/** Held until the process ends. */
+const dataLock = lockDataFolder(join(dataDir, "running.lock"));
+if (!dataLock) {
+  console.error(`The server did not start: one is running already with the data in ${dataDir}.`);
+  console.error("Use that one, or set DATA_DIR to another folder (and PORT and ADMIN_PORT) for a second server.");
+  process.exit(1);
+}
 
 const port = positive(env.PORT) ?? 8787;
 const host = env.HOST ?? "0.0.0.0";
@@ -124,7 +132,7 @@ const server = createRoomServer({
 
 const bound = await server.listen(port, host).catch((error: unknown) => {
   if ((error as NodeJS.ErrnoException | null)?.code !== "EADDRINUSE") throw error;
-  console.error(`The server did not start: port ${port} is in use. Is it running already? PORT sets another one.`);
+  console.error(`The server did not start: another program uses port ${port}. PORT sets another one.`);
   process.exit(1);
 });
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
@@ -165,6 +173,7 @@ const startAdmin = async (): Promise<void> => {
     settings,
     inContainer,
     canBeFound,
+    findPortTaken: () => finder.portTaken,
     settingsChanged: () => void finder.set(canBeFound && settings.findable),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
@@ -190,6 +199,7 @@ const stop = (signal: string) => {
     adminStore?.close();
     await finder.set(false);
     await server.close();
+    dataLock.release();
   };
   closing().then(
     () => process.exit(0),

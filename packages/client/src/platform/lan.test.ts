@@ -120,8 +120,12 @@ describe("watchLanRooms", () => {
     await lan.settle();
     await lan.round(at("203.0.113.5", "far-server-1", 8787));
     expect(lan.homes).toEqual([]);
+    await lan.round(at("192.168.1.7", "web-server-1", 80));
+    expect(lan.homes.at(-1), "as the room server setting keeps it").toEqual([
+      { name: "web-server-1", url: "http://192.168.1.7" },
+    ]);
     await lan.round(...[1, 2, 3].map((n) => at("192.168.1.6", `home-server-${n}`, 8780 + n)));
-    expect(lan.homes.at(-1)!.map(({ name }) => name)).toEqual(["home-server-1", "home-server-2"]);
+    expect(lan.homes.at(-1)!.map(({ name }) => name)).toEqual(["home-server-1", "home-server-2", "web-server-1"]);
   });
 
   it("lists every server's rooms with where they are, newest first", async () => {

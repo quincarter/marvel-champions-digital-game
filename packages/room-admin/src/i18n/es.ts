@@ -323,6 +323,8 @@ export const es: Text = {
         label: "Encontrar en la red de casa",
         on: "Los juegos de tu red muestran este servidor en Jugar en línea, en Partidas LAN. Sigue haciendo falta la contraseña.",
         off: "Los jugadores escriben la dirección de este servidor.",
+        portTaken:
+          "Todavía no: otro programa de este equipo usa el puerto UDP 47624, quizá una partida LAN. El servidor lo intenta de nuevo cada medio minuto.",
         docker: "Solo funciona en un servidor que se ejecuta sin Docker.",
         oneAddress: "Solo funciona si el servidor escucha en todas las redes. HOST indica una sola dirección.",
         reach: "Solo funciona con un servidor de tu red de casa. El tuyo no está configurado así.",

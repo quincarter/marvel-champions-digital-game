@@ -303,6 +303,7 @@ describe("Find on home network", () => {
       now: () => clock,
       log: () => {},
       canBeFound: true,
+      findPortTaken: () => true,
       settingsChanged: () => void heard.push(settings.findable),
     });
     const browser = await owner();
@@ -310,7 +311,11 @@ describe("Find on home network", () => {
     base = `http://127.0.0.1:${await home.listen(0)}`;
     try {
       const save = async (body: object) => (await browser.call("PATCH", "/api/settings", body)).body;
-      expect(await save({ reach: "home" })).toMatchObject({ findable: true, canBeFound: true });
+      expect(await save({ reach: "home" })).toMatchObject({
+        findable: true,
+        canBeFound: true,
+        findPortTaken: true,
+      });
       expect(await save({ findable: false })).toMatchObject({ findable: false });
       expect(await save({ findable: true })).toMatchObject({ findable: true });
       expect(heard).toEqual([true, false, true]);

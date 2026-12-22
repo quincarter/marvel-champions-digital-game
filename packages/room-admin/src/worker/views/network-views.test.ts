@@ -17,6 +17,7 @@ const settings: AdminSettings = {
   liveList: true,
   findable: false,
   canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
@@ -201,6 +202,8 @@ describe("the switches", () => {
       detail: expect.stringContaining("under LAN games"),
     });
     expect(view({ ...home, findable: false }).findable).toMatchObject({ on: false, locked: "" });
+    expect(view(home).findable.note).toBe("");
+    expect(view({ ...home, findPortTaken: true }).findable.note).toContain("47624");
     const refused = (over: Partial<AdminSettings>) => view({ ...home, ...over }).findable;
     expect(refused({ inContainer: true, canBeFound: false })).toMatchObject({
       on: false,

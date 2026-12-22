@@ -451,7 +451,7 @@ docker compose exec room-server node room-server.mjs reset-admin
 ```
 
 [Without Docker](#without-docker), stop the server and run its start file with `reset-admin` in a terminal, for example
-`./start-room-server reset-admin`, or `& ".\Start room server.cmd" reset-admin` in PowerShell.
+`./start-room-server reset-admin`, or `cmd /c "Start room server.cmd" reset-admin` on Windows.
 
 To open the panel from another computer, use a VPN or an SSH tunnel (`ssh -L 8788:localhost:8788 your-server`) rather
 than putting the port on the internet. If a reverse proxy of yours is the only way to it, set `ADMIN_TRUST_PROXY` to

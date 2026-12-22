@@ -127,7 +127,8 @@ function serversIn<Said extends LanAnnouncement>(
   for (const { address, text } of answers) {
     const said = parse(text);
     if (!said || said.protocol !== ROOM_PROTOCOL_VERSION) continue;
-    const url = `http://${address}:${said.port}`;
+    // As an address is saved: without port 80, which goes without saying.
+    const url = new URL(`http://${address}:${said.port}`).origin;
     if (!onOwnNetwork(url)) continue;
     const known = servers.get(said.id);
     if (!known) servers.set(said.id, { urls: [url], said });

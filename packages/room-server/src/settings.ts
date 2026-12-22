@@ -258,7 +258,7 @@ export class ServerSettings {
     this.#kept = kept;
   }
 
-  view(): Omit<AdminSettings, "homeAddresses" | "inContainer" | "canBeFound"> {
+  view(): Omit<AdminSettings, "homeAddresses" | "inContainer" | "canBeFound" | "findPortTaken"> {
     return {
       name: this.name,
       reach: this.#kept.reach ?? null,

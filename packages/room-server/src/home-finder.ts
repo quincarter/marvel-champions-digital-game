@@ -8,12 +8,16 @@ import { homeServerAnnouncement, LAN_DISCOVERY_PORT } from "@mc/sync-worker/lan-
 import { answerProbes } from "./probe-answers.js";
 import { SERVER_VERSION } from "./version.js";
 
+/** Another program can have the port for a while: a LAN game hosted here by a game from before the port was shared. */
+const RETRY_MS = 30_000;
+
 export interface HomeFinderOptions {
   /** Where players connect. */
   readonly port: number;
   readonly name: () => string;
   readonly discoveryPort?: number;
   readonly host?: string;
+  readonly retryMs?: number;
   readonly log: (line: string) => void;
 }
 
@@ -22,6 +26,8 @@ export class HomeFinder {
   readonly #id = randomUUID();
   #socket: Socket | null = null;
   #on = false;
+  #portTaken = false;
+  #retry: NodeJS.Timeout | undefined;
   /** One change at a time: a quick off and on again must not leave two sockets, or none. */
   #changing: Promise<void> = Promise.resolve();
 
@@ -34,7 +40,12 @@ export class HomeFinder {
     return this.#socket?.address().port ?? null;
   }
 
-  /** Turns it on or off; settles once that is so. A port that can't be had is logged, and tried again at the next call. */
+  /** It is on, but another program has the port: it is tried again until it is free. */
+  get portTaken(): boolean {
+    return this.#portTaken;
+  }
+
+  /** Turns it on or off; settles once that is so, or once the port turned out to be taken. */
   set(on: boolean): Promise<void> {
     this.#on = on;
     this.#changing = this.#changing.then(() => this.#follow());
@@ -42,17 +53,21 @@ export class HomeFinder {
   }
 
   async #follow(): Promise<void> {
+    clearTimeout(this.#retry);
     if (!this.#on) {
       this.#socket?.close();
       this.#socket = null;
+      this.#portTaken = false;
       return;
     }
     if (this.#socket) return;
-    const { port, name, discoveryPort = LAN_DISCOVERY_PORT, host = "0.0.0.0", log } = this.#options;
+    const { port, name, discoveryPort = LAN_DISCOVERY_PORT, host = "0.0.0.0", retryMs = RETRY_MS, log } = this.#options;
     const say = (): string => homeServerAnnouncement({ id: this.#id, port, version: SERVER_VERSION, name: name() });
     this.#socket = await answerProbes(say, discoveryPort, host).catch((error: unknown) => {
-      log(`Games on this network can't find the server by themselves: ${String(error)}`);
+      if (!this.#portTaken) log(`Games on this network can't find the server by themselves: ${String(error)}`);
       return null;
     });
+    this.#portTaken = this.#socket === null;
+    if (this.#portTaken) this.#retry = setTimeout(() => void this.set(this.#on), retryMs).unref();
   }
 }

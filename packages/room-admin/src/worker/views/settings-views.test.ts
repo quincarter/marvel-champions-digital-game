@@ -16,6 +16,7 @@ const settings: AdminSettings = {
   liveList: true,
   findable: false,
   canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },

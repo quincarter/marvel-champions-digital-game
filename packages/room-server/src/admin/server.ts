@@ -112,6 +112,8 @@ export interface AdminServerOptions {
   readonly inContainer?: boolean;
   /** The server can hear the games on its network (`home-finder.ts`). */
   readonly canBeFound?: boolean;
+  /** Another program has the port the games ask on. */
+  readonly findPortTaken?: () => boolean;
   /** Told whenever settings may have changed, for what the room server itself doesn't do. */
   readonly settingsChanged?: () => void;
   /** The built panel; a run from source has none, and answers only `/api`. */
@@ -588,6 +590,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     homeAddresses: options.homeAddresses?.() ?? [],
     inContainer: options.inContainer ?? false,
     canBeFound: options.canBeFound ?? false,
+    findPortTaken: options.findPortTaken?.() ?? false,
   });
 
   const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {

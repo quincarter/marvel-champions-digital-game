@@ -312,6 +312,8 @@ export const en = {
         label: "Find on home network",
         on: "Games on your network list this server in Play online, under LAN games. Players still need its password.",
         off: "Players type this server's address.",
+        portTaken:
+          "Not yet: another program on this computer uses UDP port 47624, maybe a LAN game. The server tries again every half minute.",
         docker: "It only works on a server that runs without Docker.",
         oneAddress: "It only works while the server listens on every network. HOST names one address.",
         reach: "It only works for a server on your home network. Yours is not set up as one.",

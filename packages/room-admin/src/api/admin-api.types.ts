@@ -81,6 +81,8 @@ export interface AdminSettings {
   readonly inContainer: boolean;
   /** The server hears the games on its network: not in a container, nor when it is bound to one address. */
   readonly canBeFound: boolean;
+  /** `findable` is on, but another program has the port the games ask on; the server keeps trying for it. */
+  readonly findPortTaken: boolean;
 }
 
 /** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */

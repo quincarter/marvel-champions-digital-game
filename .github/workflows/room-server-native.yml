@@ -95,10 +95,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, file: Windows-x64.zip }
-          - { name: macOS, os: macos-latest, file: macOS.tar.gz }
-          - { name: Linux, os: ubuntu-latest, file: Linux.tar.gz }
-          - { name: Linux on ARM, os: ubuntu-24.04-arm, file: Linux.tar.gz }
+          - name: Windows
+            os: windows-latest
+            file: Windows-x64.zip
+          - name: macOS
+            os: macos-latest
+            file: macOS.tar.gz
+          - name: Linux
+            os: ubuntu-latest
+            file: Linux.tar.gz
+          - name: Linux on ARM
+            os: ubuntu-24.04-arm
+            file: Linux.tar.gz
     steps:
       # For the check itself: the download brings its own.
       - uses: actions/setup-node@v7

@@ -11,8 +11,8 @@
  * A runtime with a script beside it, and not one executable: Node's own way to make one is still experimental, and it
  * breaks the signature the runtime comes with, which Windows and macOS look at.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareLicense, prepareRuntime } from "../../../scripts/lib/node-runtime.mjs";
 import { tarGz, zip } from "./archives.mjs";
@@ -35,7 +35,8 @@ If Windows says it protected your PC, choose More info, then Run anyway.`,
       START_ES: `Extrae todo el zip y haz doble clic en "Start room server".
 Si Windows dice que protegió tu PC, elige Más información y Ejecutar de todas formas.`,
       DATA: "%LOCALAPPDATA%\\Marvel Champions Room Server",
-      RESET: '".\\Start room server.cmd" reset-admin',
+      // Works in PowerShell and in cmd.
+      RESET: 'cmd /c "Start room server.cmd" reset-admin',
     },
   },
   macos: {
@@ -76,19 +77,32 @@ if (unknown) throw new Error(`No download for ${unknown}: ${Object.keys(TARGETS)
 
 /** Text from the repo, whatever line ends its checkout has. */
 const text = (path) => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
-/** The licenses of what is bundled into the server and its panel. */
-const bundledLicenses = [DIR, join(DIR, "..", "room-admin")]
-  .flatMap((dir) => {
-    const { dependencies } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    const names = Object.keys(dependencies).filter((name) => !dependencies[name].startsWith("workspace:"));
-    return names.map((name) => {
-      const from = join(dir, "node_modules", name);
-      const license = readdirSync(from).find((file) => /^licen[cs]e/i.test(file));
-      if (!license) throw new Error(`${name} has no license file to pass on`);
-      return `${name}\n${"=".repeat(name.length)}\n\n${text(join(from, license)).trim()}\n`;
-    });
-  })
-  .join("\n\n");
+const packageOf = (dir) => JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+
+/** The licenses of everything the server and its panel are made of, whatever brought it in. */
+function licensesOf(dir, found = new Map()) {
+  const { dependencies = {} } = packageOf(dir);
+  for (const name of Object.keys(dependencies)) {
+    // As Node looks for it: here, then in each folder above.
+    let above = realpathSync(dir);
+    while (!existsSync(join(above, "node_modules", name))) {
+      if (above === dirname(above)) throw new Error(`${name} is not installed`);
+      above = dirname(above);
+    }
+    const from = realpathSync(join(above, "node_modules", name));
+    if (found.has(from)) continue;
+    const file = readdirSync(from).find((entry) => /^licen[cs]e/i.test(entry));
+    const ours = name.startsWith("@mc/");
+    // A few of Lit's packages only name theirs.
+    const { license, repository } = packageOf(from);
+    if (!file && !license && !ours) throw new Error(`${name} says nothing about its license`);
+    const terms = file ? text(join(from, file)).trim() : `${license} (${repository?.url ?? repository})`;
+    found.set(from, ours ? null : `${name}\n${"=".repeat(name.length)}\n\n${terms}\n`);
+    licensesOf(from, found);
+  }
+  return found;
+}
+const bundledLicenses = [...licensesOf(DIR).values()].filter(Boolean).join("\n\n");
 const nodeLicense = join(OUT, "runtimes", "node-license.txt");
 await prepareLicense(nodeLicense);
 const server = readFileSync(join(DIR, "dist", "room-server-native.mjs"));

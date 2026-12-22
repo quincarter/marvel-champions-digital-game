@@ -66,18 +66,33 @@ describe("Find on home network", () => {
     expect(made.port).toBeNull();
   });
 
-  it("says when it can't have the port, and tries again the next time", async () => {
+  it("says when it can't have the port, once, and has it as soon as it is free", async () => {
     const holder = createSocket("udp4");
     sockets.push(holder);
     await new Promise<void>((done) => holder.bind(0, "127.0.0.1", done));
-    const { made, lines } = finder({ discoveryPort: holder.address().port });
+    const { made, lines } = finder({ discoveryPort: holder.address().port, retryMs: 20 });
     await made.set(true);
-    expect(made.port).toBeNull();
+    await new Promise((done) => setTimeout(done, 100));
+    expect([made.port, made.portTaken]).toEqual([null, true]);
     expect(lines).toEqual([expect.stringContaining("can't find the server by themselves")]);
     sockets.pop();
     await new Promise<void>((done) => holder.close(done));
+    await vi.waitFor(() => expect(made.port).not.toBeNull());
+    expect(made.portTaken).toBe(false);
+  });
+
+  it("stops trying for the port once it is turned off", async () => {
+    const holder = createSocket("udp4");
+    sockets.push(holder);
+    await new Promise<void>((done) => holder.bind(0, "127.0.0.1", done));
+    const { made } = finder({ discoveryPort: holder.address().port, retryMs: 20 });
     await made.set(true);
-    expect(made.port).not.toBeNull();
+    await made.set(false);
+    expect(made.portTaken).toBe(false);
+    sockets.pop();
+    await new Promise<void>((done) => holder.close(done));
+    await new Promise((done) => setTimeout(done, 80));
+    expect(made.port).toBeNull();
   });
 });
 

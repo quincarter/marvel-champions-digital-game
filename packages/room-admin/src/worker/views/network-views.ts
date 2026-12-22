@@ -202,7 +202,7 @@ export function networkView(
       t.find.home.label,
       settings.canBeFound && settings.findable,
       settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
-      "",
+      settings.findPortTaken ? t.find.home.portTaken : "",
       notFindable(settings, format),
     ),
     proxy: switchView(

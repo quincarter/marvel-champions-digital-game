@@ -79,6 +79,7 @@ const foundAt = () =>
 
 let output = "";
 let child;
+let second;
 let ended = false;
 try {
   mkdirSync(home);
@@ -139,7 +140,14 @@ try {
     readdirSync(folder).join(", "),
   );
 
-  await stop();
+  const twice = { ...env, PORT: String(Number(port) + 100), ADMIN_PORT: String(Number(adminPort) + 100) };
+  second = spawn(program, args, { ...how, env: twice, cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  for (const stream of [second.stdout, second.stderr]) stream.on("data", (data) => void (said += data));
+  await until("a second start to answer", () => /is running already|listening on/.test(said));
+  check("won't run twice over the same data", said.includes("one is running already"), said);
+
+  await stop(child);
   const [again, resetArgs, resetHow] = command(folder, "reset-admin");
   const reset = spawnSync(again, resetArgs, { ...resetHow, env, cwd: dir, encoding: "utf8" });
   check("makes a new one-time password", reset.stdout.includes("New one-time password for admin:"), reset.stderr);
@@ -147,14 +155,16 @@ try {
   console.error(`--- what the server printed\n${output}---`);
   throw error;
 } finally {
-  await stop();
+  await stop(second);
+  await stop(child);
   rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
-async function stop() {
-  if (!child || ended) return;
+async function stop(server) {
+  const running = () => server.exitCode === null && server.signalCode === null;
+  if (!server || !running()) return;
   // The start file waits for the server: on Windows both have to go.
-  if (windows) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
-  else child.kill("SIGTERM");
-  await until("the server to stop", () => ended);
+  if (windows) spawnSync("taskkill", ["/pid", String(server.pid), "/t", "/f"]);
+  else server.kill("SIGTERM");
+  await until("the server to stop", () => !running());
 }
