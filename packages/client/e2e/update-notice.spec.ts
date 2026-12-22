@@ -20,7 +20,14 @@ test.use({
 
 async function openAsAndroidApp(page: Page, assetUrls: readonly string[], version = "999.0.0"): Promise<void> {
   await page.addInitScript(() => {
-    const shell = window as unknown as { Capacitor: object; __opened: string[]; __viaBrowserPlugin: string[] };
+    const shell = window as unknown as {
+      Capacitor: object;
+      androidBridge: object;
+      __opened: string[];
+      __viaBrowserPlugin: string[];
+    };
+    // `@capacitor/core` rebuilds the global once a chunk loads it, and tells an Android app by this bridge.
+    shell.androidBridge = { postMessage: () => {} };
     shell.__opened = [];
     shell.__viaBrowserPlugin = [];
     // The app's native ExternalBrowser plugin (android/.../ExternalBrowserPlugin.java), as its bridge announces it.
