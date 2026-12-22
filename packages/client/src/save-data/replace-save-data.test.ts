@@ -188,9 +188,9 @@ const deps = (d: ReturnType<typeof device>, over: Partial<ReplaceSaveDataDeps> =
 });
 
 /** Text gzip can't shrink much, the same every run. */
-const noise = (seed: number) => {
+const noise = (seed: number, length = 20_000) => {
   let n = seed + 1;
-  return Array.from({ length: 20_000 }, () => (n = (n * 48271) % 2147483647).toString(36).slice(-1)).join("");
+  return Array.from({ length }, () => (n = (n * 48271) % 2147483647).toString(36).slice(-1)).join("");
 };
 
 /** A and B, both signed in and level with the account. */
@@ -655,6 +655,7 @@ describe("page counting", () => {
 });
 
 describe("replacing an account near its space cap", () => {
+  const newDeck = (i: number) => `new${String(i).padStart(3, "0")}`;
   /** An account most of the way to its cap: the new saves fit only once the old are gone. */
   async function nearlyFull() {
     const two = await twoDevices();
@@ -663,12 +664,13 @@ describe("replacing an account near its space cap", () => {
     await sync(two.b);
     two.server.maxBytes = Math.round(two.server.bytes() * 1.4);
     const file = await fileOf({
-      decks: Array.from({ length: 5 }, (_, i) => ({ id: `new${i}`, name: noise(100 + i) })),
+      // More than one batch of them: in the ordinary order the first would fill the space before the old ones go.
+      decks: Array.from({ length: 110 }, (_, i) => ({ id: newDeck(i), name: noise(100 + i, 800) })),
     });
     return { ...two, file };
   }
   const deckIds = (local: FakeLocal) => [...local.values.keys()].filter((key) => key.startsWith("db:mc-decks")).sort();
-  const NEW = Array.from({ length: 5 }, (_, i) => `db:mc-decks:decks:new${i}`);
+  const NEW = Array.from({ length: 110 }, (_, i) => `db:mc-decks:decks:${newDeck(i)}`);
 
   test("deletions go first, so it is taken", async () => {
     const { a, b, file } = await nearlyFull();
@@ -679,7 +681,8 @@ describe("replacing an account near its space cap", () => {
 
   test("a run stopped after the deletions is finished by a later one", async () => {
     const { a, b, server, file } = await nearlyFull();
-    server.failBatchNumber = server.calls.batch + 2;
+    // Refused, then the deletions, then the write that never arrives.
+    server.failBatchNumber = server.calls.batch + 3;
     expect(await replaceSaveData(file, undefined, deps(a))).toMatchObject({ ok: true, uploaded: false });
     await sync(a);
     await sync(b);
@@ -693,6 +696,151 @@ describe("replacing an account near its space cap", () => {
     expect(await replaceSaveData(file, undefined, deps(a))).toEqual({ ok: false, reason: "too-large" });
     expect(a.local.values).toEqual(before);
     expect(await replaceWouldDelete(file, deps(a))).toEqual({ ok: false, reason: "too-large" });
+  });
+});
+
+/** The ids of the games a recovery brought back beside one played since. */
+const keptCopies = (local: FakeLocal) =>
+  [...local.values.keys()].flatMap((key) => /^game:(kept-.+):meta$/.exec(key)?.[1] ?? []);
+
+describe("a recovery that runs again", () => {
+  /** The write fails and so does the undo, then the player plays on. */
+  async function failedThenPlayed() {
+    const two = await twoDevices();
+    const { a } = two;
+    const apply = a.local.apply;
+    a.local.apply = async (write, deleted) => {
+      if (write.length === 0) return apply.call(a.local, write, deleted);
+      await apply.call(a.local, write, []);
+      a.local.apply = async () => {
+        throw new Error("broken");
+      };
+      throw new Error("broken");
+    };
+    await replaceSaveData(await theFile(), undefined, deps(a));
+    a.local.apply = apply;
+    await a.local.setGame("kept", 3, { tag: "file", updatedAt: 9000 });
+    return two;
+  }
+  const start = async (a: ReturnType<typeof device>) => {
+    const next = device(a.server, { local: a.local, state: a.state, storage: a.storage, staging: a.staging });
+    await next.service.start();
+    await settleRuns();
+    return next;
+  };
+
+  test("three failed starts leave one copy, and what was played on it stays", async () => {
+    const { a } = await failedThenPlayed();
+    const setMeta = a.state.setMeta.bind(a.state);
+    a.state.setMeta = async () => {
+      throw new Error("broken");
+    };
+    await start(a);
+    const [copy] = keptCopies(a.local);
+    await a.local.setGame(copy!, 91, { updatedAt: 9500 });
+    await start(a);
+    await start(a);
+    expect(a.staging.value).not.toBeNull();
+    a.state.setMeta = setMeta;
+    await start(a);
+    expect(a.staging.value).toBeNull();
+    expect(keptCopies(a.local)).toEqual([copy]);
+    expect(a.local.gameCommands(copy!)).toHaveLength(91);
+  });
+
+  test("a game open and still as it was gets no copy", async () => {
+    const { a } = await twoDevices();
+    const before = new Map(a.local.values);
+    const apply = a.local.apply;
+    a.local.apply = async () => new Promise<never>(() => {});
+    void replaceSaveData(await theFile(), undefined, deps(a));
+    await settleRuns();
+    a.local.apply = apply;
+    a.local.open = "extra";
+    await start(a);
+    expect(a.local.values).toEqual(before);
+  });
+});
+
+describe("a removed game and what it earned", () => {
+  const KEPT = "ls:mc-retained-progress:extra";
+  const noisyDecks = (local: FakeLocal, count: number) => {
+    for (let i = 0; i < count; i++) local.setDeck(`big${i}`, noise(200 + i), 9000 + i);
+  };
+  const remove = (local: FakeLocal, row = '{"id":"extra"}') => {
+    for (const key of [...local.values.keys()]) if (key.startsWith("game:extra:")) local.values.delete(key);
+    local.values.set(KEPT, row);
+  };
+
+  /** Cuts the connection at A's first batch, then its second, and so on, until a sync gets through. */
+  async function dropAfterEachBatch(change: (a: ReturnType<typeof device>) => void) {
+    for (let nth = 1; ; nth++) {
+      const { a, b, server } = await twoDevices();
+      change(a);
+      server.failBatchNumber = server.calls.batch + nth;
+      const run = await sync(a);
+      server.failBatchNumber = null;
+      await sync(b);
+      const gone = !b.local.values.has("game:extra:meta");
+      expect({ nth, lost: gone && !b.local.values.has(KEPT) }).toEqual({ nth, lost: false });
+      if (run?.ok || (run && run.failure.kind !== "unavailable")) return { a, b, server, batches: nth - 1 };
+    }
+  }
+
+  test("an ordinary push sends the progress no later than the deletion", async () => {
+    const { b, batches } = await dropAfterEachBatch((a) => {
+      remove(a.local);
+      for (let i = 0; i < 120; i++) a.local.setDeck(`d${i}`, "d", 9000 + i);
+    });
+    expect(batches).toBeGreaterThan(1);
+    expect(b.local.values.has("game:extra:meta")).toBe(false);
+    expect(b.local.values.has(KEPT)).toBe(true);
+  });
+
+  test("so does a push into a full space, deletions first", async () => {
+    const { b, batches } = await dropAfterEachBatch((a) => {
+      a.server.maxBytes = a.server.bytes() + 200;
+      remove(a.local);
+      noisyDecks(a.local, 6);
+    });
+    expect(batches).toBeGreaterThan(1);
+    expect(b.local.values.has("game:extra:meta")).toBe(false);
+    expect(b.local.values.has(KEPT)).toBe(true);
+  });
+
+  test("where the progress does not fit, the game is not removed without it", async () => {
+    const { a, b, server } = await twoDevices();
+    server.maxBytes = server.bytes() + 200;
+    remove(a.local, noise(7));
+    expect(await sync(a)).toMatchObject({ ok: false, failure: { kind: "space-full" } });
+    await sync(b);
+    expect(b.local.values.has("game:extra:meta")).toBe(true);
+  });
+
+  test("what is left of a half-removed game still goes first", async () => {
+    const { a, server } = await twoDevices();
+    remove(a.local);
+    const meta = a.state.map.get("game:extra:meta")!;
+    a.state.map.set("game:extra:meta", { ...meta, deleted: true, hash: "", stamp: 0 });
+    server.records.set(meta.recordKey, { version: meta.version, deleted: true });
+    server.maxBytes = server.bytes() + 200;
+    noisyDecks(a.local, 6);
+    await sync(a);
+    const log = a.state.map.get("game:extra:log:0")!;
+    expect(server.records.get(log.recordKey)?.deleted).toBe(true);
+  });
+});
+
+describe("a full account with a change unsent", () => {
+  test("can still be replaced", async () => {
+    const { a, b, server } = await twoDevices();
+    server.maxBytes = server.bytes() + 2000;
+    a.local.setDeck("unsent", noise(3), 9000);
+    expect(await sync(a)).toMatchObject({ ok: false, failure: { kind: "space-full" } });
+    expect(await replaceWouldDelete(await theFile(), deps(a))).toMatchObject({ ok: true, decks: 2 });
+    expect(await replaceSaveData(await theFile(), undefined, deps(a))).toMatchObject({ ok: true, uploaded: true });
+    await sync(b);
+    expectFileSaves(b.local);
   });
 });
 
@@ -721,7 +869,7 @@ describe("a failed replace, then more play", () => {
     await next.service.start();
     await settleRuns();
     expect(next.local.gameCommands("kept")).toEqual(played);
-    expect(next.local.gameCommands("copy-1")).toEqual(Array.from({ length: 90 }, (_, i) => `c${i}`));
+    expect(next.local.gameCommands(keptCopies(next.local)[0]!)).toEqual(Array.from({ length: 90 }, (_, i) => `c${i}`));
     expect(next.local.values.has("db:mc-decks:decks:fd")).toBe(false);
     expect(a.staging.value).toBeNull();
   });

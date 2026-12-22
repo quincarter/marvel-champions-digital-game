@@ -115,6 +115,23 @@ The signed-in Account page has a "Your data" section.
   preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
   this device lacks are named, with a button to the same reinstall step Save data > Import has.
 
+### Replace my account's data
+
+It makes this device, the account and every other signed-in device hold the file's saves
+([`replace-save-data.ts`](../../packages/client/src/save-data/replace-save-data.ts)). The app syncs first, then asks,
+naming what goes and what takes its place; it asks again if the saves change before the answer.
+
+- **Deleted:** the account's games, campaigns, decks, unlocks and progress that the file doesn't have.
+- **Kept:** settings (the unlock switches and guide preferences too), installed mods, the language, and online campaign
+  copies, which don't sync. The file's copies are added up to the cap. Another device's unsent new save joins the
+  file's, and a game played on there after the replace comes back.
+- **Recovery:** the old saves are set aside before anything is written. A failure, or an app closed part way, puts them
+  back, at once or at the next start. A game played in between is left as it is, and the replaced one comes back beside
+  it. A lost connection after the write leaves this device done; the account follows at the next sync.
+- **Refused, with nothing changed:** offline; a game open here or in another tab, or a browser that can't tell; a game
+  still uploading from another device or waiting on your answer; saves only a newer version of the app can read; a file
+  from a newer version, with no games, campaigns or decks, or too big for the account's space; a full disk.
+
 ### Signing in from the installed apps (#1482)
 
 The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign

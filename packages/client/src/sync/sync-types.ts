@@ -146,7 +146,7 @@ export interface LocalSaveData {
   /** The game being played on this device right now, whose records sync must not overwrite; null when none. */
   openGameId(): string | null;
   /** Copies a game (all its records) under a new id, for "keep both". Returns the new id. */
-  copyGame(records: readonly { key: string; value: unknown }[]): Promise<string>;
+  copyGame(records: readonly { key: string; value: unknown }[], id?: string): Promise<string>;
 }
 
 /** Both devices changed one game since they last synced, and neither log extends the other. */

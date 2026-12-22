@@ -539,7 +539,9 @@ describe("join when both sides hold saves (issue #1159)", () => {
   test("undoing a failed join keeps a game played since whole, with the replaced one beside it", async () => {
     const { b, played, now } = await failedThenPlayed("g", true);
     expect(now).toEqual(played);
-    expect(b.local.gameCommands("copy-1")).toEqual(Array.from({ length: 90 }, (_, i) => `o${i}`));
+    const copies = [...b.local.values.keys()].filter((key) => /^game:kept-.+-g:meta$/.test(key));
+    expect(copies).toHaveLength(1);
+    expect(b.local.gameCommands(copies[0]!.slice(5, -5))).toEqual(Array.from({ length: 90 }, (_, i) => `o${i}`));
   });
 
   test("undoing a failed join leaves no half of a pulled game that was played since", async () => {

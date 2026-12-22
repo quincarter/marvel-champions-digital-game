@@ -1139,7 +1139,7 @@ export class SyncService {
     failure: SyncServiceFailure,
     operation: string,
   ): Promise<ServiceResult> {
-    if (await this.#rollBack(undo, previous, kept)) await this.#dropStaging(operation);
+    if (await this.#rollBack({ ...undo, operation }, previous, kept)) await this.#dropStaging(operation);
     return { ok: false, failure };
   }
 
@@ -1368,7 +1368,8 @@ export class SyncService {
     };
     const before = await inUse();
     if (before !== null) return refuse(before);
-    const notSynced = await this.#syncWhileHeld();
+    // A full space with a change unsent is no reason to refuse: the pull was whole, and the change is among what goes.
+    const notSynced = await this.#syncWhileHeld(true);
     if (notSynced !== null) {
       // A question this run had to put off ("later") is asked by the run that follows.
       this.#rerunAfterLink = true;
@@ -1495,6 +1496,7 @@ export class SyncService {
       const taken = new Set(left.map((key) => gameOfKey(key) ?? key));
       const ours = (key: string): boolean => !taken.has(gameOfKey(key) ?? key);
       const undo = {
+        operation,
         records: records.filter((record) => ours(record.key)),
         pulled: { before, writes: new Map([...writes].filter(([key]) => ours(key))) },
       };
@@ -1520,7 +1522,7 @@ export class SyncService {
    * One sync run while this change holds the tabs' lock. Null when it completed with nothing of the space left
    * unapplied here; else why it did not.
    */
-  async #syncWhileHeld(): Promise<ReplaceSavesFailure | null> {
+  async #syncWhileHeld(fullWillDo = false): Promise<ReplaceSavesFailure | null> {
     await this.#scheduler.idle();
     this.#lockHeldByReplace = true;
     let run: SyncRunResult | null;
@@ -1530,7 +1532,7 @@ export class SyncService {
       this.#lockHeldByReplace = false;
     }
     if (run === null) return "busy";
-    if (!run.ok) {
+    if (!run.ok && !(fullWillDo && run.failure.kind === "space-full")) {
       const { kind } = run.failure;
       if (kind === "unavailable") return "offline";
       return kind === "retry-later" || kind === "rate-limited" ? "busy" : "failed";
@@ -1566,6 +1568,7 @@ export class SyncService {
   async #recoverOverwrite(staged: StagedReplace): Promise<void> {
     if (!staged.committed) {
       const undone = await this.#undoReplace({
+        operation: staged.operation,
         records: staged.records,
         pulled: {
           before: new Set(staged.before),
@@ -1961,7 +1964,8 @@ export class SyncService {
       for (const [key, hash] of current) {
         const id = gameOfKey(key);
         if (id === null || !games.has(id)) continue;
-        if (id === open || (hash !== staged.get(key) && hash !== writes.get(key))) moved.add(id);
+        // Still as staged: nothing to keep apart, open or not.
+        if (hash !== staged.get(key) && (hash !== writes.get(key) || id === open)) moved.add(id);
       }
       const stays = (key: string): boolean => moved.has(gameOfKey(key) ?? "");
       const restore = records
@@ -1994,7 +1998,9 @@ export class SyncService {
       // The replaced game of each one that stayed comes back beside it, whole.
       for (const id of moved) {
         const old = records.filter((record) => gameOfKey(record.key) === id);
-        if (old.some((record) => record.key === `game:${id}:meta`)) await this.#d.local.copyGame(standalone(old));
+        // The id comes from the operation, so a recovery that runs again finds its copy made.
+        if (old.some((record) => record.key === `game:${id}:meta`))
+          await this.#d.local.copyGame(standalone(old), `kept-${undo.operation ?? "journal"}-${id}`);
       }
     } catch {
       for (const listener of [...this.#appliedListeners]) listener();
@@ -2046,6 +2052,7 @@ export class SyncService {
     const undone =
       !replace ||
       (await this.#undoReplace({
+        operation: staged.operation,
         records: staged.records,
         pulled: {
           before: new Set(staged.before),
@@ -2183,7 +2190,7 @@ export class SyncService {
     return {
       snapshot: () => local.snapshot(),
       openGameId: () => local.openGameId(),
-      copyGame: (records) => local.copyGame(records),
+      copyGame: (records, id) => local.copyGame(records, id),
       apply: async (write, deleted) => {
         const log = this.#replaceWrites;
         if (log !== null && (write.length > 0 || deleted.length > 0)) {
@@ -2344,6 +2351,8 @@ interface KeptSyncState {
  * been pulled), every key the device held before and what the first sync wrote (key to the hash of the value written).
  */
 interface ReplaceUndo {
+  /** The staging's operation (`StagedReplace.operation`); absent from one staged before it had any. */
+  readonly operation?: string | undefined;
   readonly records: readonly StagedRecord[];
   readonly pulled: { readonly before: ReadonlySet<string>; readonly writes: ReadonlyMap<string, string> } | null;
 }

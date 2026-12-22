@@ -734,16 +734,21 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     }
   }
 
-  async copyGame(records: readonly Write[]): Promise<string> {
+  async copyGame(records: readonly Write[], under?: string): Promise<string> {
     if (isCampaignGame(records)) throw new Error("a campaign game can't be kept as a second copy");
     const spec = this.#specs.find(isSavesSpec);
     if (!spec) throw new Error("no saved-games database to copy into");
-    const id = (this.#deps.newId ?? (() => crypto.randomUUID()))();
+    const id = under ?? (this.#deps.newId ?? (() => crypto.randomUUID()))();
     const db = await open(this.#deps.indexedDB, spec);
     try {
       const transaction = db.transaction(["games", "baselines", "commands"], "readwrite");
       const done = committed(transaction);
       try {
+        // Already copied under this id, and maybe played since: left as it is.
+        if (under !== undefined && (await settle(transaction.objectStore("games").get(under))) !== undefined) {
+          await done;
+          return under;
+        }
         const renamed: { parsed: GameKey; value: unknown }[] = [];
         for (const { key, value } of records) {
           const parsed = parseGameKey(key);

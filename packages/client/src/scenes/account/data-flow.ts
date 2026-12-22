@@ -407,7 +407,12 @@ export class AccountDataFlow {
     data.busy = null;
     if (data.importing) {
       // New numbers before the player presses again.
-      if (failure === "saves-changed") failure = (await this.#count(importing)) ?? failure;
+      if (failure === "saves-changed") {
+        const again = await this.#count(importing);
+        // The player left while it counted: the screen they are on says nothing of it.
+        if (again === undefined) return;
+        failure = again ?? failure;
+      }
       this.#refused(failure);
     }
     this.#changed();

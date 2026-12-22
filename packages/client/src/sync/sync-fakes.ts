@@ -243,8 +243,9 @@ export class FakeLocal implements ReplaceableLocalSaveData {
     return changed;
   }
 
-  async copyGame(records: readonly { key: string; value: unknown }[]) {
-    const id = `copy-${++this.copies}`;
+  async copyGame(records: readonly { key: string; value: unknown }[], under?: string) {
+    const id = under ?? `copy-${++this.copies}`;
+    if (under !== undefined && this.values.has(`game:${under}:meta`)) return under;
     const chunks: [string, string][] = [];
     for (const { key, value } of records) {
       const m = GAME.exec(key);
