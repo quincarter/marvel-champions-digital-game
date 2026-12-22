@@ -19,6 +19,7 @@ describe("what a download starts with", () => {
     const host = (HOST?: string) => nativeDefaults(HOST === undefined ? {} : { HOST }, "linux", "/home/ana").HOST;
     for (const other of [undefined, "", "anas-computer", "x86_64-conda-linux-gnu"]) expect(host(other)).toBe("0.0.0.0");
     for (const address of ["127.0.0.1", "192.168.1.6", "::", "localhost"]) expect(host(address)).toBe(address);
+    expect(host("127.0.0.1 "), "as cmd keeps the space before &").toBe("127.0.0.1");
   });
 
   it("turns the panel on, and leaves what the environment says", () => {

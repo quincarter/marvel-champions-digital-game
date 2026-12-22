@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { nativeDefaults } from "./native-defaults.js";
 
 const defaults = nativeDefaults(process.env, process.platform, homedir());
-if (process.env.HOST && process.env.HOST !== defaults.HOST) {
+if (process.env.HOST && process.env.HOST.trim() !== defaults.HOST) {
   console.log(`HOST is "${process.env.HOST}", which is no IP address, so the server listens on every network.`);
 }
 if (!process.env.DATA_DIR) {
