@@ -53,6 +53,7 @@ import {
   type AdminChatLine,
   type AdminChatLineRef,
   type AdminMe,
+  type AdminModsChange,
   type AdminOverview,
   type AdminRemoved,
   type AdminRoomChange,
@@ -167,8 +168,11 @@ const text = (value: unknown, max: number): string => {
 const passwordIn = (value: unknown): string => text(value, MAX_PASSWORD_LENGTH * 2);
 const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
-const isStrings = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((one) => typeof one === "string");
+const isModsChange = (value: unknown): value is AdminModsChange => {
+  if (typeof value !== "object" || value === null) return false;
+  const { add = [], remove = [] } = value as { readonly add?: unknown; readonly remove?: unknown };
+  return [add, remove].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === "string"));
+};
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
@@ -181,7 +185,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (modRule !== undefined && !isModRule(modRule)) throw new Refused(400, "bad-request");
-  if (chosenMods !== undefined && !isStrings(chosenMods)) throw new Refused(400, "bad-request");
+  if (chosenMods !== undefined && !isModsChange(chosenMods)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
   for (const on of [liveList, roomsNeedPassword, proxy])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");

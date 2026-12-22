@@ -3,6 +3,7 @@
  * campaign summary, the mods the run needs, the checks before a start, and the copy of the run sent to guests.
  * No DOM, no workers, nothing from `platform/`: the room screens and `platform/room.ts` call these.
  */
+import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
 import { MAX_LOG_BYTES, type LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import { currentNodeIdOf } from "../view/campaign-issue-pick.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -105,21 +106,35 @@ export function campaignRoomMods(
 export interface CampaignStartRoom {
   readonly role: "none" | "host" | "guest";
   readonly seats: readonly { readonly id: string; readonly holder: string | null; readonly label?: string }[];
+  /** The mods the lobby has. */
+  readonly mods: readonly { readonly id: string }[];
+  /** The only mods the server lets rooms use; null for any. */
+  readonly modsAllowed: AllowedMods;
+}
+
+/** The run's mods this server doesn't let the room use. One the lobby had before the rule stays usable. */
+export function campaignModsRefused(
+  record: Parameters<typeof campaignRoomMods>[0],
+  room: Pick<CampaignStartRoom, "mods" | "modsAllowed">,
+): string[] {
+  const usable = (id: string): boolean => modAllowed(room.modsAllowed, id) || room.mods.some((mod) => mod.id === id);
+  return campaignRoomMods(record).flatMap(({ id }) => (usable(id) ? [] : [id]));
 }
 
 export type CampaignStartBlock =
   | { readonly reason: "not-host" }
   | { readonly reason: "no-issue" }
   | { readonly reason: "seats-changed" }
+  | { readonly reason: "server-mods" }
   | { readonly reason: "unfilled"; readonly seatIds: readonly string[] };
 
 /**
  * Why the room cannot open the Briefing / start the issue yet, or null when it can. Checked in this order: only the
  * host starts; the run needs a composed issue (`record.attempt`); the room's seats are still the run's heroes (same
- * count, same ids in order); every seat is held.
+ * count, same ids in order); the server allows the run's mods; every seat is held.
  */
 export function campaignStartBlock(
-  record: Pick<CampaignRecord, "seats" | "attempt">,
+  record: Pick<CampaignRecord, "seats" | "attempt" | "pack" | "heroPacks" | "houseRulePacks">,
   room: CampaignStartRoom,
 ): CampaignStartBlock | null {
   if (room.role !== "host") return { reason: "not-host" };
@@ -128,6 +143,7 @@ export function campaignStartBlock(
     room.seats.length === record.seats.length &&
     record.seats.every((seat, index) => room.seats[index]!.id === campaignSeatId(seat.seatNumber));
   if (!sameSeats) return { reason: "seats-changed" };
+  if (campaignModsRefused(record, room).length > 0) return { reason: "server-mods" };
   const open = room.seats.filter((seat) => !seat.holder).map((seat) => seat.id);
   return open.length > 0 ? { reason: "unfilled", seatIds: open } : null;
 }

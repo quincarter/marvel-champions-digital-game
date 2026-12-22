@@ -1,7 +1,17 @@
 import { createModStore, modsOf } from "./mod-store.js";
 
-const pack = (id: string, more: object = {}) => ({ id, name: `Pack ${id}`, creator: "Ava", versions: [], ...more });
-const A = { id: "a", name: "Pack a", creator: "Ava" };
+const pack = (id: string, more: object = {}) => ({
+  id,
+  name: `Pack ${id}`,
+  creator: "Ava",
+  latest: "1.0.0",
+  versions: {},
+  ...more,
+});
+const A = { id: "a", name: "Pack a", creator: "Ava", needs: [] };
+const needing = (...packs: unknown[]) => ({
+  versions: { "1.0.0": { requires: { packs } }, "0.9.0": { requires: { packs: ["old"] } } },
+});
 
 describe("the mods in a catalog", () => {
   it("are the ones on offer, by name, without entries that are not as expected", () => {
@@ -14,11 +24,25 @@ describe("the mods in a catalog", () => {
       pack("bare", { name: 7, creator: undefined }),
     ];
     expect(modsOf({ packs })).toEqual([
-      { id: "z", name: "Alpha", creator: "Ava" },
-      { id: "bare", name: "bare", creator: "" },
+      { id: "z", name: "Alpha", creator: "Ava", needs: [] },
+      { id: "bare", name: "bare", creator: "", needs: [] },
       A,
     ]);
     expect([modsOf(null), modsOf([]), modsOf({ packs: "x" })]).toEqual([null, null, null]);
+  });
+});
+
+describe("what a mod needs", () => {
+  it("is what its newest version asks for and those ask for in turn, as far as the store has them", () => {
+    const packs = [
+      pack("campaign", needing("villain", "gone", "nowhere", 7)),
+      pack("villain", needing("cards", "campaign")),
+      pack("cards"),
+      pack("old"),
+      pack("gone", { withdrawn: true }),
+    ];
+    const needs = Object.fromEntries(modsOf({ packs })!.map((mod) => [mod.id, mod.needs]));
+    expect(needs).toEqual({ campaign: ["villain", "cards"], villain: ["cards", "campaign"], cards: [], old: [] });
   });
 });
 

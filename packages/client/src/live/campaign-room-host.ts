@@ -3,13 +3,13 @@
  * lobby, starting the composed issue, and sending the run to the room after a write. `platform/campaign-room.ts` wires
  * these to the real room, storage and engine; the tests wire them to fakes. No DOM, no imports of `platform/`.
  */
-import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
 import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
 import { isCloudRunCopy, type CampaignRecord } from "../engine/campaign-storage.js";
 import type { Words } from "../view/room-lobby-model.js";
 import type { RoomAdmission } from "./campaign-admission.js";
 import {
+  campaignModsRefused,
   campaignRoomMods,
   campaignSeatsOf,
   campaignStartBlock,
@@ -32,8 +32,6 @@ export interface CampaignRoomView extends CampaignStartRoom {
   /** The campaign summary and the allowed mods the room's settings show now. */
   readonly campaign: LobbyCampaignSummary | null;
   readonly mods: readonly { readonly id: string; readonly version: string }[];
-  /** The only mods the server lets rooms use; null for any. */
-  readonly modsAllowed: AllowedMods;
 }
 
 export type HostCampaignResult =
@@ -65,7 +63,7 @@ export interface CampaignLobbyNames {
  */
 export function campaignLobbyChange(
   record: CampaignRecord,
-  room: Pick<CampaignRoomView, "campaign" | "mods" | "seats">,
+  room: Pick<CampaignRoomView, "campaign" | "mods" | "modsAllowed" | "seats">,
   names: CampaignLobbyNames,
 ): CampaignLobbyChange | null {
   const summary = lobbyCampaignOf(record, {
@@ -74,7 +72,10 @@ export function campaignLobbyChange(
     choiceLabel: names.choiceLabel,
     ...(names.toRecord ? { toRecord: names.toRecord } : {}),
   });
-  const mods = campaignRoomMods(record);
+  // The room turns the whole change down over a mod its server doesn't allow, and the rest of it is still to be shown.
+  // The issue doesn't start with one (`campaignStartBlock`).
+  const refused = campaignModsRefused(record, room);
+  const mods = campaignRoomMods(record).filter(({ id }) => !refused.includes(id));
   const seats = campaignSeatsOf(record, names.heroName);
   const sameSeats =
     room.seats.length === seats.length &&
@@ -151,10 +152,7 @@ export async function hostCampaignRunWith(deps: HostCampaignDeps, runId: string)
   if (missingCampaignMods(campaignRoomMods(record), deps.installed()).length > 0) return { ok: false, reason: "mods" };
   const room = current()!;
   // The server's owner does not let rooms use one of them (#1454): the room would turn the run down.
-  const had = (id: string): boolean => room.mods.some((mod) => mod.id === id);
-  if (campaignRoomMods(record).some(({ id }) => !modAllowed(room.modsAllowed, id) && !had(id))) {
-    return { ok: false, reason: "server-mods" };
-  }
+  if (campaignModsRefused(record, room).length > 0) return { ok: false, reason: "server-mods" };
   const change = campaignLobbyChange(record, room, deps);
   // The lobby already shows this run as it is.
   if (!change) return { ok: true };
@@ -372,6 +370,8 @@ export function campaignStartWords(result: Exclude<CampaignIssueStart, { ok: tru
       return { key: "briefing.room.noIssue" };
     case "seats-changed":
       return { key: "briefing.room.seatsChanged" };
+    case "server-mods":
+      return { key: "room.campaign.fail.server-mods" };
     case "unfilled":
       return { key: "briefing.room.unfilled" };
     case "lobby-changed":

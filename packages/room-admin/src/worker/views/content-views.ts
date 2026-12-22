@@ -8,11 +8,23 @@ import type { Format } from "../format.js";
 /** The most mods offered at once: more are a search away. */
 const SHOWN = 6;
 
-const rowOf = ({ id, name, creator }: AdminStoreMod, format: Format): ModRowView => ({
-  id,
-  name,
-  detail: [creator && format.text.content.mods.by(creator), id].filter(Boolean).join(" · "),
-});
+/** `needs` puts into words the names of the mods it needs that are not on the list. */
+const rowOf = (
+  { id, name, creator, needs }: AdminStoreMod,
+  chosen: readonly string[],
+  store: ReadonlyMap<string, AdminStoreMod>,
+  format: Format,
+  needsWords: (names: string) => string,
+): ModRowView => {
+  const missing = needs.filter((need) => !chosen.includes(need)).map((need) => store.get(need)?.name ?? need);
+  return {
+    id,
+    name,
+    detail: [creator && format.text.content.mods.by(creator), id, missing.length > 0 && needsWords(missing.join(", "))]
+      .filter(Boolean)
+      .join(" · "),
+  };
+};
 
 function searchView(
   chosen: readonly string[],
@@ -24,7 +36,7 @@ function searchView(
   const store = mods === "away" ? [] : (mods ?? []);
   const left = store.filter(({ id }) => !chosen.includes(id));
   const words = query.trim();
-  const byId = new Map(left.map((mod) => [mod.id, mod]));
+  const byId = new Map(store.map((mod) => [mod.id, mod]));
   const matches =
     words === ""
       ? left
@@ -34,7 +46,7 @@ function searchView(
             words,
           ).map(({ id }) => byId.get(id)!)
         : [];
-  const found = matches.slice(0, SHOWN).map((mod) => rowOf(mod, format));
+  const found = matches.slice(0, SHOWN).map((mod) => rowOf(mod, chosen, byId, format, t.brings));
   const typed = words.toLowerCase();
   // A mod the store doesn't list (or a store that can't be read) is added by its exact id, after what it does list.
   if (mods !== null && isModId(typed) && !chosen.includes(typed) && !store.some(({ id }) => id === typed)) {
@@ -66,7 +78,7 @@ export function contentView(
   const store = new Map(mods === "away" ? [] : (mods ?? []).map((mod) => [mod.id, mod]));
   const chosenRow = (id: string): ModRowView => {
     const mod = store.get(id);
-    if (mod) return rowOf(mod, format);
+    if (mod) return rowOf(mod, settings.chosenMods, store, format, t.mods.lacks);
     // Only a store that was read can say a mod is not in it.
     return { id, name: id, detail: Array.isArray(mods) ? t.mods.byId : "" };
   };

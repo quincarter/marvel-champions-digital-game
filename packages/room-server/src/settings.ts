@@ -355,8 +355,10 @@ export class ServerSettings {
     }
     const welcome = change.welcome === undefined ? undefined : cleanWelcome(change.welcome);
     if (welcome && [...welcome].length > MAX_WELCOME_LENGTH) throw new SettingRefused("welcome-long");
-    if (chosenMods && !chosenMods.every(isModId)) throw new SettingRefused("bad-mod");
-    if (chosenMods && new Set(chosenMods).size > MAX_CHOSEN_MODS) throw new SettingRefused("too-many-mods");
+    const { add = [], remove = [] } = chosenMods ?? {};
+    if (!add.every(isModId)) throw new SettingRefused("bad-mod");
+    const mods = [...new Set([...before.chosenMods, ...add])].filter((id) => !remove.includes(id));
+    if (mods.length > MAX_CHOSEN_MODS) throw new SettingRefused("too-many-mods");
     const problem = password === undefined ? null : serverPasswordProblem(password);
     if (problem) throw new SettingRefused(problem);
     // What is kept already may stay: the panel sends it along with any other change.
@@ -376,7 +378,7 @@ export class ServerSettings {
         ...(roomsNeedPassword !== undefined ? { roomsNeedPassword } : {}),
         ...(welcome !== undefined ? { welcome } : {}),
         ...(modRule !== undefined ? { modRule } : {}),
-        ...(chosenMods !== undefined ? { chosenMods } : {}),
+        ...(chosenMods !== undefined ? { chosenMods: mods } : {}),
         // What a variable sets is not kept over what was kept: that counts again once the variable is taken out.
         ...Object.fromEntries(
           LIMIT_KEYS.flatMap((key) => (change[key] === undefined || before.locked[key] ? [] : [[key, change[key]]])),
@@ -401,8 +403,8 @@ export class ServerSettings {
         "proxy",
       ] as const
     ).filter((key) => after[key] !== before[key]);
-    const mods = after.chosenMods.join() === before.chosenMods.join() ? [] : (["chosenMods"] as const);
+    const listed = after.chosenMods.join() === before.chosenMods.join() ? [] : (["chosenMods"] as const);
     const limits = LIMIT_KEYS.filter((key) => after.roomLimits[key].value !== before.roomLimits[key].value);
-    return [...changed, ...mods, ...limits];
+    return [...changed, ...listed, ...limits];
   }
 }

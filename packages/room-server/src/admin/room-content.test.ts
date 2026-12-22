@@ -10,7 +10,7 @@ import { type AdminServer, createAdminServer } from "./server.js";
 import { AdminStore } from "./store.js";
 
 const GAME = "https://marvel.champions-digital-game.com";
-const MOD = { id: "pack-a", name: "Pack A", creator: "Ava" };
+const MOD = { id: "pack-a", name: "Pack A", creator: "Ava", needs: [] };
 
 let store: AdminStore;
 let rooms: RoomServer;
@@ -115,7 +115,9 @@ describe("what an owner says about the rooms on their server (#1454)", () => {
     const room = await openRoom();
     const host = await arrive(room, { name: "Kim", token: room.hostToken });
     expect(host.last("lobby")).not.toHaveProperty("modsAllowed");
-    await as("quin")("PATCH", "/api/settings", { modRule: "chosen", chosenMods: ["pack-a"] });
+    await as("quin")("PATCH", "/api/settings", { modRule: "chosen", chosenMods: { add: ["pack-a"] } });
+    // Without the host doing anything, so a mod just allowed can be turned on.
+    await vi.waitFor(() => expect(host.last("lobby")).toMatchObject({ modsAllowed: ["pack-a"] }));
     const use = (id: string) => host.send({ kind: "lobby-set", settings: { mods: [{ id, version: "1.0.0" }] } });
     use("pack-b");
     await vi.waitFor(() => expect(host.last("refused")).toMatchObject({ reason: "server-mods" }));
@@ -123,7 +125,12 @@ describe("what an owner says about the rooms on their server (#1454)", () => {
     await vi.waitFor(() =>
       expect(host.last("lobby")).toMatchObject({ modsAllowed: ["pack-a"], settings: { mods: [{ id: "pack-a" }] } }),
     );
-    expect(logged()).toEqual([["change-room-mods", "chosen"]]);
+    await as("quin")("PATCH", "/api/settings", { modRule: "any" });
+    await vi.waitFor(() => expect(host.last("lobby")).not.toHaveProperty("modsAllowed"));
+    expect(logged()).toEqual([
+      ["change-room-mods", "any"],
+      ["change-room-mods", "chosen"],
+    ]);
   });
 
   it("is for owners, who are told what is wrong with a change", async () => {
@@ -135,10 +142,12 @@ describe("what an owner says about the rooms on their server (#1454)", () => {
     expect(await refusal({ welcome: 7 })).toBe("bad-request");
     expect(await refusal({ modRule: "some" })).toBe("bad-request");
     expect(await refusal({ chosenMods: "pack-a" })).toBe("bad-request");
-    expect(await refusal({ chosenMods: ["Not an id"] })).toBe("bad-mod");
+    expect(await refusal({ chosenMods: { add: "pack-a" } })).toBe("bad-request");
+    expect(await refusal({ chosenMods: { remove: [7] } })).toBe("bad-request");
+    expect(await refusal({ chosenMods: { add: ["Not an id"] } })).toBe("bad-mod");
     // The longest list of the longest ids still fits in one request.
     const longest = Array.from({ length: 100 }, (_, i) => `${i}`.padStart(64, "0"));
-    expect(await refusal({ modRule: "chosen", chosenMods: longest })).toBeUndefined();
+    expect(await refusal({ modRule: "chosen", chosenMods: { add: longest } })).toBeUndefined();
   });
 
   it("offers an owner what is in the mod store, or says it can't be read", async () => {

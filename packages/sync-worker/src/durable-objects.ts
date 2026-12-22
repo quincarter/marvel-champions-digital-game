@@ -681,6 +681,10 @@ export class GameRoom {
     return this.room.adminRemovePerson(id);
   }
 
+  adminModsChanged(): Promise<void> {
+    return this.room.adminModsChanged();
+  }
+
   adminClose(): Promise<boolean> {
     return this.room.adminClose();
   }

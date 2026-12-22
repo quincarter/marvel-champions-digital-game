@@ -65,7 +65,7 @@ describe("the server's settings", () => {
     expect([settings.welcome, settings.roomMods]).toEqual(["", null]);
     expect(settings.change({ welcome: "  Hi!\u202e\n\n\n\nHave fun  " })).toEqual(["welcome"]);
     expect(open().welcome).toBe("Hi! Have fun");
-    expect(settings.change({ modRule: "chosen", chosenMods: ["pack-a", "pack-b", "pack-a"] })).toEqual([
+    expect(settings.change({ modRule: "chosen", chosenMods: { add: ["pack-a", "pack-b", "pack-a"] } })).toEqual([
       "modRule",
       "chosenMods",
     ]);
@@ -77,16 +77,19 @@ describe("the server's settings", () => {
     expect(open().roomMods).toBeNull();
     settings.change({ modRule: "chosen" });
     expect(open().roomMods).toEqual(["pack-a", "pack-b"]);
-    expect(settings.change({ chosenMods: ["pack-a", "pack-b"], welcome: settings.welcome }), "nothing new").toEqual([]);
+    const same = { chosenMods: { add: ["pack-a"], remove: ["pack-z"] }, welcome: settings.welcome };
+    expect(settings.change(same), "nothing new").toEqual([]);
+    settings.change({ chosenMods: { add: ["pack-c"], remove: ["pack-a"] } });
+    expect(open().roomMods, "the rest of the list stays").toEqual(["pack-b", "pack-c"]);
   });
 
   it("refuse a welcome over 280 characters, counted as a person would, and mods that are not ids or are too many", () => {
     const settings = open();
     expect(settings.change({ welcome: "\u{1F600}".repeat(MAX_WELCOME_LENGTH) })).toEqual(["welcome"]);
     expect(() => settings.change({ welcome: "x".repeat(MAX_WELCOME_LENGTH + 1) })).toThrow("welcome-long");
-    expect(() => settings.change({ modRule: "chosen", chosenMods: ["../up"] })).toThrow("bad-mod");
+    expect(() => settings.change({ modRule: "chosen", chosenMods: { add: ["../up"] } })).toThrow("bad-mod");
     const many = Array.from({ length: MAX_CHOSEN_MODS + 1 }, (_, i) => `pack-${i}`);
-    expect(() => settings.change({ modRule: "chosen", chosenMods: many })).toThrow("too-many-mods");
+    expect(() => settings.change({ modRule: "chosen", chosenMods: { add: many } })).toThrow("too-many-mods");
     expect(settings.roomMods, "nothing of a refused change is kept").toBeNull();
   });
 

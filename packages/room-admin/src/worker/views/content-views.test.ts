@@ -4,7 +4,12 @@ import { formatOf } from "../format.js";
 import { contentView } from "./content-views.js";
 
 const en = formatOf("en", textOf("en"));
-const mod = (id: string, name: string, creator = "Ava"): AdminStoreMod => ({ id, name, creator });
+const mod = (id: string, name: string, creator = "Ava", needs: string[] = []): AdminStoreMod => ({
+  id,
+  name,
+  creator,
+  needs,
+});
 const STORE = [
   mod("nino", "El Niño"),
   mod("wasp-pack", "Wasp", "Zoë"),
@@ -66,5 +71,17 @@ describe("the Content page's mods", () => {
     expect(mods({}, many).search.note).toContain("2 more mods");
     expect(mods({}, null).search.note).toBe(en.text.content.mods.loading);
     expect(mods({ chosenMods: ids(STORE) }).search.note).toBe(en.text.content.mods.all);
+  });
+
+  it("names the mods a mod needs: what adding it brings, and what its list still lacks", () => {
+    const store = [mod("saga", "Saga", "Ava", ["foe", "cards"]), mod("foe", "Foe"), mod("cards", "Saga cards")];
+    const detail = (chosen: string[]) => {
+      const { chosen: listed, search } = mods({ chosenMods: chosen }, store);
+      return [...listed, ...search.found].find(({ id }) => id === "saga")!.detail;
+    };
+    expect(detail([])).toBe("By Ava · saga · Adds what it needs too: Foe, Saga cards");
+    expect(detail(["foe"])).toBe("By Ava · saga · Adds what it needs too: Saga cards");
+    expect(detail(["saga", "foe"])).toBe("By Ava · saga · Needs mods that aren't on your list: Saga cards");
+    expect(detail(["saga", "foe", "cards"])).toBe("By Ava · saga");
   });
 });

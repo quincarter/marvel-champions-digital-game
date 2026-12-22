@@ -293,6 +293,7 @@ Owners find both under **Content** in the panel, and a change works at once.
 - **Mods in rooms**: **Any mod**, **Only mods I choose**, or **No mods**. This is what a host can turn on under **Allowed
   mods** in the lobby. A mod that isn't allowed is locked there, with the reason, and a host with an older version of the game
   gets a refusal instead. For your own list, search the game's mod store, or type the exact ID of a mod that isn't in it.
+  Some mods can't be played without others: adding one from the store adds those too, and the list says so if one is missing.
 
 Mods still download from the mod store, never from your server. A room that already had a mod when you changed the rule
 keeps it until its host turns it off. The rule covers rooms with a lobby; a game that is only shared for watching has none.

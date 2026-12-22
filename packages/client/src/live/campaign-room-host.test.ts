@@ -835,6 +835,17 @@ describe("createLobbyReconciler", () => {
     expect(change.seats.map((seat: { label: string }) => seat.label)).toEqual(["Hero a", "Hero b"]);
   });
 
+  test("a mod the server doesn't allow is left out, so the rest of the run still reaches the lobby", () => {
+    const r = rig();
+    const pack = (id: string) => ({ id, version: "1.0.0" });
+    r.setRoom({ modsAllowed: ["ok"], mods: [pack("had")] });
+    r.write(record({ heroPacks: [pack("ok"), pack("had"), pack("banned")] } as unknown as Partial<CampaignRecord>));
+    r.reconciler.reconcile();
+    const { settings } = r.setLobby.mock.calls[0]![0];
+    expect(settings.campaign.issue).toBe("Issue n1");
+    expect(settings.mods).toEqual([pack("ok"), pack("had")]);
+  });
+
   test("sends once per lobby revision, again when the room moves or the socket comes back", () => {
     const r = rig();
     r.write(record());

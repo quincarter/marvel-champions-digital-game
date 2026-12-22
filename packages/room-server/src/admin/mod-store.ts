@@ -29,15 +29,35 @@ const shown = (value: unknown): string =>
         .slice(0, MAX_TEXT)
     : "";
 
+type Entry = { readonly [key: string]: unknown };
+
+/** The ids the newest version of a mod asks for. */
+function requiredBy({ versions, latest }: Entry): string[] {
+  const newest = (versions as { readonly [version: string]: Entry | undefined } | undefined)?.[String(latest)];
+  const packs = (newest?.requires as Entry | undefined)?.packs;
+  return Array.isArray(packs) ? packs.filter(isModId) : [];
+}
+
 /** The mods a catalog offers now; null when it isn't one. A malformed entry is left out. */
 export function modsOf(catalog: unknown): AdminStoreMod[] | null {
   const packs = (catalog as { readonly packs?: unknown } | null)?.packs;
   if (!Array.isArray(packs)) return null;
-  const mods = (packs as ({ readonly [key: string]: unknown } | null)[]).flatMap((pack) =>
-    pack && isModId(pack.id) && pack.withdrawn !== true
-      ? [{ id: pack.id, name: shown(pack.name) || pack.id, creator: shown(pack.creator) }]
-      : [],
-  );
+  const offered = new Map<string, Entry>();
+  for (const pack of packs as (Entry | null)[])
+    if (pack && isModId(pack.id) && pack.withdrawn !== true) offered.set(pack.id, pack);
+  const mods = [...offered].map(([id, pack]) => {
+    const needs = new Set<string>();
+    const follow = (entry: Entry): void => {
+      for (const need of requiredBy(entry)) {
+        const other = offered.get(need);
+        if (!other || need === id || needs.has(need)) continue;
+        needs.add(need);
+        follow(other);
+      }
+    };
+    follow(pack);
+    return { id, name: shown(pack.name) || id, creator: shown(pack.creator), needs: [...needs] };
+  });
   return mods.sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 

@@ -1,12 +1,17 @@
-import type { AdminMe, AdminSettings, AdminStoreMod } from "../api/admin-api.types.js";
+import type { AdminMe, AdminSettings, AdminSettingsChange, AdminStoreMod } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, type ContentView, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
 import { AdminHost } from "./admin-host.js";
 
 const NOW = 1_800_000_000_000;
 const OWNER = { name: "admin", role: "owner", disabled: false, mustChange: false, toSetUp: false } as AdminMe;
-const STORE: AdminStoreMod[] = ["a", "b", "c"].map((id) => ({ id, name: `Pack ${id}`, creator: "Ava" }));
+const STORE: AdminStoreMod[] = ["a", "b", "c"].map((id) => ({ id, name: `Pack ${id}`, creator: "Ava", needs: [] }));
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { date: new Date(NOW).toUTCString() } });
+
+const changed = (settings: AdminSettings, { chosenMods, ...rest }: AdminSettingsChange): AdminSettings => {
+  const mods = [...new Set([...settings.chosenMods, ...(chosenMods?.add ?? [])])];
+  return { ...settings, ...rest, chosenMods: mods.filter((id) => !chosenMods?.remove?.includes(id)) } as AdminSettings;
+};
 
 /** A server that keeps the welcome message and the mods, with a mod store that can be away. */
 function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
@@ -16,6 +21,8 @@ function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
     changes: [] as unknown[],
     store: STORE as AdminStoreMod[] | null,
     refuse: "",
+    /** Reading the settings never finishes. */
+    hold: false,
   };
   const fetch = async (path: string, init: RequestInit): Promise<Response> => {
     const at = `${init.method} ${path}`;
@@ -28,11 +35,11 @@ function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
       case "GET /api/rooms":
         return json({ rooms: [] });
       case "GET /api/settings":
-        return json(state.settings);
+        return state.hold ? new Promise<Response>(() => {}) : json(state.settings);
       case "PATCH /api/settings":
         state.changes.push(JSON.parse(init.body as string));
         if (state.refuse) return json({ reason: state.refuse }, 400);
-        state.settings = { ...state.settings, ...JSON.parse(init.body as string) };
+        state.settings = changed(state.settings, JSON.parse(init.body as string));
         return json(state.settings);
       case "GET /api/mods":
         return state.store ? json({ mods: state.store }) : json({ reason: "no-store" }, 502);
@@ -89,6 +96,15 @@ describe("the content page", () => {
     expect(shown().form).toMatchObject({ field: "welcome", done: "Message removed." });
   });
 
+  it("shows the saved message at once, before the page is read again", async () => {
+    const { start, send, state, players } = setUp({ welcome: "Old" });
+    await start();
+    state.hold = true;
+    void send({ type: "save-welcome", text: "New" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(players()?.welcome).toBe("New");
+  });
+
   it("adds and removes one after another, each on the list as the server has it, another owner's change included", async () => {
     const { start, send, state, chosen } = setUp({ modRule: "chosen", chosenMods: ["a"] });
     await start();
@@ -97,12 +113,21 @@ describe("the content page", () => {
       send({ type: "choose-mod", id: "b", on: true }),
       send({ type: "choose-mod", id: "a", on: false }),
     ]);
-    expect(state.changes).toEqual([{ chosenMods: ["a", "b"] }, { chosenMods: ["b"] }]);
+    expect(state.changes).toEqual([{ chosenMods: { add: ["b"] } }, { chosenMods: { remove: ["a"] } }]);
     expect(chosen()).toEqual(["b"]);
     state.settings = { ...state.settings, chosenMods: ["b", "theirs"] };
-    await vi.advanceTimersByTimeAsync(10_000);
     await send({ type: "choose-mod", id: "c", on: true });
-    expect(chosen()).toEqual(["b", "theirs", "c"]);
+    expect(chosen(), "before this panel had read it").toEqual(["b", "theirs", "c"]);
+  });
+
+  it("adds what a mod needs along with it, and leaves that when the mod is taken off", async () => {
+    const { start, send, state, chosen } = setUp({ modRule: "chosen" });
+    state.store = [{ ...STORE[0]!, needs: ["b", "c"] }, ...STORE.slice(1)];
+    await start();
+    await send({ type: "choose-mod", id: "a", on: true });
+    expect(chosen()).toEqual(["a", "b", "c"]);
+    await send({ type: "choose-mod", id: "a", on: false });
+    expect(chosen()).toEqual(["b", "c"]);
   });
 
   it("says beside the mods that the list is full", async () => {

@@ -88,11 +88,18 @@ export interface AdminSettings {
 /** Which mods rooms may use: any, only the ones an owner chose, or none. */
 export type AdminModRule = "any" | "chosen" | "none";
 
+export interface AdminModsChange {
+  readonly add?: readonly string[];
+  readonly remove?: readonly string[];
+}
+
 /** A mod in the mod store, as the panel lists it. */
 export interface AdminStoreMod {
   readonly id: string;
   readonly name: string;
   readonly creator: string;
+  /** The ids of the other mods in the store it can't be played without, and those they need in turn. */
+  readonly needs: readonly string[];
 }
 
 /** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */
@@ -117,8 +124,8 @@ export interface AdminSettingsChange {
   readonly roomsNeedPassword?: boolean;
   readonly welcome?: string;
   readonly modRule?: AdminModRule;
-  /** The whole list, in place of the one there was. */
-  readonly chosenMods?: readonly string[];
+  /** What to add to the list and take off it, so two owners at once don't undo each other. */
+  readonly chosenMods?: AdminModsChange;
   /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
   readonly maxRoomParticipants?: number;
   readonly roomsPerIpPerDay?: number;

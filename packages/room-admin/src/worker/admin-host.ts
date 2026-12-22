@@ -870,20 +870,24 @@ export class AdminHost {
     const { content, error } = this.#format.text;
     const welcome = cleanWelcome(typed);
     if ([...welcome].length > MAX_WELCOME_LENGTH) return this.#refuse("welcome", error.welcomeLong);
-    return this.#send(async () => this.#take(await this.#api.changeSettings({ welcome })), {
-      done: welcome === "" ? content.welcome.removed : content.welcome.saved,
-      field: "welcome",
-    });
+    return this.#send(
+      async () => {
+        this.#take(await this.#api.changeSettings({ welcome }));
+        this.#draw();
+      },
+      { done: welcome === "" ? content.welcome.removed : content.welcome.saved, field: "welcome" },
+    );
   }
 
-  /** One after another, each on the list the one before it left. */
+  /** One after another. A mod that needs others to be played brings them along; taking it off leaves them. */
   #chooseMod(id: string, on: boolean): Promise<void> {
     return this.#queue(
       `mod ${id} ${on}`,
       async () => {
         const chosen = this.#settings?.chosenMods ?? [];
         if (!this.#settings || chosen.includes(id) === on) return;
-        const chosenMods = on ? [...chosen, id] : chosen.filter((other) => other !== id);
+        const mod = this.#mods === "away" ? undefined : this.#mods?.find((one) => one.id === id);
+        const chosenMods = on ? { add: [id, ...(mod?.needs ?? [])] } : { remove: [id] };
         this.#take(await this.#api.changeSettings({ chosenMods }));
         this.#draw();
       },

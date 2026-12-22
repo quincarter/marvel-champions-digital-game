@@ -3629,6 +3629,12 @@ export class GameRoomLogic {
     this.scheduleListing();
   }
 
+  /** The server's owner changed which mods rooms may use: an open lobby is told, so its switches are right at once. */
+  async adminModsChanged(): Promise<void> {
+    const lobby = await this.loadLobby();
+    if (lobby) this.broadcastLobby(lobby);
+  }
+
   /** The server's admin ends the room: as when its host does, every player keeps the game on their own device. */
   async adminClose(): Promise<boolean> {
     if (!(await this.loadMeta())) return false;

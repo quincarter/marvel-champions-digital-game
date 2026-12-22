@@ -1009,8 +1009,14 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
       env.ROOMS_NEED_PASSWORD = change.roomsNeedPassword ? "true" : "false";
     }
     if (change.welcome !== undefined) env.WELCOME_MESSAGE = change.welcome;
-    if (change.allowedMods === null) delete env.ROOM_MODS;
-    else if (change.allowedMods) env.ROOM_MODS = change.allowedMods.join(",");
+    if (change.allowedMods !== undefined) {
+      const mods = change.allowedMods?.join(",");
+      if (env.ROOM_MODS !== mods) {
+        if (mods === undefined) delete env.ROOM_MODS;
+        else env.ROOM_MODS = mods;
+        rooms.postOpen("allowed mods", (room) => room.adminModsChanged());
+      }
+    }
     if (change.roomsPerIpPerDay) roomRates.roomsPerDay = change.roomsPerIpPerDay;
     if (change.roomLookupsPerIpPerHour) roomRates.lookupsPerHour = change.roomLookupsPerIpPerHour;
     // A room object reads this when it is made, so an open one keeps its own and the next one made gets the new number.
