@@ -71,6 +71,7 @@ windows = { version = "0.101", features = [
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Power",
   "Win32_System_Variant",
   "Win32_UI_Shell",
 ] }
@@ -89,6 +90,8 @@ libpulse-simple-binding = "2.28"
 # wry uses (wry 0.58: `webkit2gtk = "3"`): a Tauri/wry bump that moves it needs this line moved too, or the two versions
 # link the same native library twice and cargo refuses to resolve them.
 webkit2gtk = { version = "3", features = ["v2_34"] }
+# Asks the desktop and logind to keep the display on during a game (src/keep_awake.rs); the plugins above use it already.
+zbus = "5"
 
 # The engine's tests run on every host (the engine itself is Linux-only in the app).
 [dev-dependencies]
