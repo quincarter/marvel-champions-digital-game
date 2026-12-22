@@ -4,17 +4,17 @@
 
 ## Small to download
 
-The Android app went from 1.3 GB to 78 MB in testing, and the other systems shrink the same way. There's one installer per system now, for English and Spanish. The first time you open it, pick your language and what to download: the cards, plus the music and art if you want them. Press Play now and start while the rest comes in. Settings ▸ More ▸ Downloaded media adds or removes a part later.
+The Android app went from 1.3 GB to 78 MB in testing, and the other systems shrink too. There's one installer per system now, for English and Spanish. The first time you open it, pick your language and what to download: the cards, plus the music and art if you want them. Press Play now to start while the rest comes in. On a computer you can even close the game and the download finishes. Settings ▸ More ▸ Downloaded media adds, removes or repairs parts, or adds everything from one file.
 
 Updating from v1.9.0? Your saves stay as they are, and the cards, music and art download again this once, about 1.4 GB. After that, updates are only the game itself.
 
 ## Tap a replay, watch it
 
-Open a .mcreplay file from your files and the replay starts in the game, whether or not it was already open. I've seen it work on Windows, so tell me how it goes on your system.
+Open a .mcreplay file and the replay starts in the game. I've seen it work on Windows, so tell me how it goes on your system.
 
 ## Your saves stay yours
 
-Signing in to a sync account on a device that already has saves now asks first: use the account's saves, add this device's, or cancel. Before, they were mixed without asking. Syncing also starts right after you sign in.
+Signing in to a sync account on a device that already has saves now asks first: use the account's saves, add this device's, or cancel. Before, they were mixed without asking.
 
 ## Back on the couch
 
@@ -39,15 +39,15 @@ Thank you @ZanVanSer, @GarethMagi and @bluefireF5ran!
 
 ## Descarga pequeña
 
-La app de Android pasó de 1,3 GB a 78 MB en las pruebas, y los demás sistemas también se reducen. Ahora hay un solo instalador por sistema, para español e inglés. La primera vez que lo abras, elige tu idioma y qué descargar: las cartas, y la música y el arte si los quieres. Pulsa Jugar ya y empieza mientras llega el resto. Opciones ▸ Más ▸ Contenido descargado añade o quita partes después.
+La app de Android pasó de 1,3 GB a 78 MB en las pruebas, y los demás sistemas también bajan. Ahora hay un solo instalador por sistema, para español e inglés. La primera vez que lo abras, elige tu idioma y qué descargar: las cartas, y la música y el arte si los quieres. Pulsa Jugar ya y empieza mientras llega el resto. En un ordenador puedes hasta cerrar el juego y la descarga termina. Opciones ▸ Más ▸ Contenido descargado añade, quita o repara partes, o lo añade todo desde un archivo.
 
 ¿Actualizas desde v1.9.0? Tus partidas guardadas siguen como estaban, y las cartas, la música y el arte se descargan otra vez solo ahora (unos 1,4 GB). Después, solo se actualiza el juego.
 
-Si tu dispositivo está en inglés, la primera página sale en inglés: elige Español ahí.
+Si la primera página sale en inglés, elige Español ahí.
 
 ## Toca una repetición y mírala
 
-Abre un archivo .mcreplay desde tus archivos y la repetición empieza en el juego, estuviera abierto o no. Lo he visto funcionar en Windows; cuéntame cómo va en tu sistema.
+Abre un archivo .mcreplay y la repetición empieza en el juego. Lo he visto funcionar en Windows; cuéntame cómo va en tu sistema.
 
 ## Tus partidas guardadas son tuyas
 
@@ -59,7 +59,7 @@ El Modo sofá vuelve a agrandar los menús y ya no empieza con la pantalla en ne
 
 ## Y más
 
-Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke. Los servidores de salas propios permiten gestionar administradores y avisan de versiones nuevas.
+Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke. Los servidores de salas propios gestionan administradores y avisan de versiones nuevas.
 
 La app de iPhone y iPad aún no se ha probado en un dispositivo real. Si la usas, ¡cuéntame!
 
