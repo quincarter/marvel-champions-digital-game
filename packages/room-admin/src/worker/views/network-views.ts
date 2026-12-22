@@ -155,6 +155,13 @@ function waysOf(settings: AdminSettings, format: Format): readonly OutsideWayVie
   ];
 }
 
+/** Why a server can't be found at home, or "" when it is up to its owner. */
+function notFindable({ canBeFound, inContainer, reach }: AdminSettings, format: Format): string {
+  const { home } = format.text.network.find;
+  if (!canBeFound) return inContainer ? home.docker : home.oneAddress;
+  return reach === "home" ? "" : home.reach;
+}
+
 export function networkView(
   settings: AdminSettings,
   state: AddressTestState | null,
@@ -180,6 +187,18 @@ export function networkView(
       undefined,
       format,
     ),
+    findable: {
+      ...switchView(
+        "findable",
+        t.find.home.label,
+        settings.canBeFound && settings.findable,
+        settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
+        settings.findPortTaken ? t.find.home.portTaken : "",
+        undefined,
+        format,
+      ),
+      locked: notFindable(settings, format),
+    },
     proxy: switchView(
       "proxy",
       t.connections.proxy,

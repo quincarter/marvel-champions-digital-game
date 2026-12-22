@@ -137,16 +137,15 @@ export function resumeStatus(input: ResumeInput): ResumeStatus {
 }
 
 /**
- * The lobby seat a device asks for again: the seat its stored copy remembers (`online.seatNumber`, the last seat it held
- * in a bound room), when that seat is still free. `seatIdOf` turns the number into the room's seat id (`campaignSeatId`).
- * `null`: nothing remembered, or the seat is taken or not in this lobby.
+ * The lobby seat a device asks for again: the hero its player last held in the run (`lastSeatOf`), when that seat is still
+ * free. `seatIdOf` turns the number into the room's seat id (`campaignSeatId`). `null`: nothing remembered, or the seat is
+ * taken or not in this lobby.
  */
 export function seatToRequest(
-  online: OnlineMark | undefined,
+  number: number | undefined,
   seats: readonly ResumeSeat[],
   seatIdOf: (seatNumber: number) => string,
 ): string | null {
-  const number = online?.seatNumber;
   if (number === undefined) return null;
   const id = seatIdOf(number);
   const seat = seats.find((s) => s.id === id);

@@ -15,6 +15,8 @@ room logic behind them), so the wire protocol is the same and the game can't tel
 | `src/branding.ts`     | The logo and background an owner uploads: two files in the data folder, served by `/branding/<picture>/<id>`.                              |
 | `src/blocks.ts`       | The addresses an admin blocked, from the server or from one room, kept in `rooms.sqlite`.                                                  |
 | `src/settings.ts`     | What an owner sets in the panel, kept in the data folder, and what the environment sets over it.                                           |
+| `src/home-finder.ts`  | Find on home network: answers games that ask the network (`@mc/sync-worker/lan-protocol`).                                                 |
+| `src/native-main.ts`  | `main.ts` for the downloads without Docker: the panel on, the data in the user's own folder.                                               |
 | `src/main.ts`         | The command line and container entry, configured by environment variables.                                                                 |
 | `src/admin/`          | The admin port: the panel, users, sign-in, sessions, the log and the rooms list, kept in `admin.sqlite`.                                   |
 
@@ -103,6 +105,12 @@ rooms, and has the server's settings, in English or Spanish. The page is [`@mc/r
   `change-live-list` and `change-proxy`. With Live now off `GET /rooms/live` answers an empty list and `/rooms/live/ws` stays
   open with one; every room's welcome carries the `no-live-list` capability, so the game shows the host's switch off. A LAN
   game's server never turns it off.
+- **Content** (owners): the welcome message (`welcome`) and the mods rooms may use (`modRule`: `any`, `chosen` or `none`,
+  with `chosenMods`) are in `settings.json` too. The room sends the message to each person who joins a lobby as a
+  `server-welcome` chat message, which is not part of the chat's history, and lists the allowed mods in the lobby
+  (`modsAllowed`). A `lobby-set` that adds another mod is refused with `server-mods`; mods a room already has stay. A LAN
+  game and the official server set neither. `GET /api/mods` lists the mod store for the panel, which may only talk to its own
+  server: the server reads the store's public catalog and keeps it for ten minutes.
 - `POST /api/network/test` (owners) tries the saved address from the server (`src/address-test.ts`): name, certificate,
   `/health`, a WebSocket carrying a one-time value that `/net-check` accepts once (so it proves the address leads to this
   server), `X-Forwarded-For` against the Behind a proxy setting, and for an internet address whether the players' port answers
@@ -135,6 +143,17 @@ the admin port: anyone who reaches the port directly could make that header up a
 `pnpm --filter @mc/room-server test` runs the server's own tests and then the Worker's room tests
 (`packages/sync-worker/src/{game-room,room-}*.test.ts`) again, with every store they make backed by SQLite
 (`test/sqlite-setup.ts`). CI runs them in the sync Worker's job.
+
+## Without Docker
+
+`node scripts/native.mjs` packs a built server into one file each for Windows, macOS and Linux, in `dist/native/`: the
+server, nodejs.org's own runtime (`scripts/lib/node-runtime.mjs` at the root, with the checksums it must have), a start
+file and a README (`native/`). Node's single executables are not used: they are still experimental, and making one breaks
+the signature the runtime comes with. Nothing here is signed by us.
+
+`node scripts/check-native.mjs <file>` runs one on the system it is for and checks it from the first start to
+`reset-admin`. `.github/workflows/room-server-native.yml` does both on pull requests, on all three systems, and attaches
+the files to each release.
 
 ## Docker
 

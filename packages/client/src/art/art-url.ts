@@ -38,7 +38,10 @@ export function shownPicture(picture: Picture | null): Picture | null {
   if (url !== null) {
     // A small copy that could not be made is the original's placeholder too (vite-roster-art.ts): never hand it on.
     const tileUrl = picture.tileUrl === undefined ? null : resolveArtUrl(picture.tileUrl);
-    const { tileUrl: _tile, ...rest } = picture;
+    const { tileUrl: _tile, ...plain } = picture;
+    // A file replaced this session (a repair) has a new URL: a new key too, so the damaged one's texture is not drawn.
+    const revision = /\?r=\d+$/.exec(url)?.[0];
+    const rest = revision === undefined ? plain : { ...plain, key: `${plain.key}${revision}` };
     return tileUrl === null ? { ...rest, url } : { ...rest, url, tileUrl };
   }
   const tile = picture.tileUrl === undefined ? null : resolveArtUrl(picture.tileUrl);

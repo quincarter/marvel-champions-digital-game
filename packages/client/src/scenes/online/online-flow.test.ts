@@ -556,6 +556,17 @@ describe("OnlineFlow and the room server (#1456)", () => {
     expect(joinRoom).toHaveBeenCalledExactlyOnceWith("ABC234", undefined, undefined);
   });
 
+  it("asks about a server found on the network, and lists its rooms once it is saved (#1454)", () => {
+    const { flow, host, serverChanged } = setup();
+    flow.heard({ type: "lan-server", url: "http://192.168.1.6:8787" });
+    const data = prompt(host)!;
+    expect(data.ask).toEqual({ kind: "use", address: "http://192.168.1.6:8787" });
+    expect(serverChanged).not.toHaveBeenCalled();
+    save(data, "http://192.168.1.6:8787");
+    expect(serverChanged).toHaveBeenCalledOnce();
+    expect(joinRoom).not.toHaveBeenCalled();
+  });
+
   it("joins nothing when the player cancels", () => {
     const { flow, host, store } = setup();
     flow.begin({ join: "ABC234", joinServer: THERE });

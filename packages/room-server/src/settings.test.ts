@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AdminSettingsChange } from "@mc/room-admin/api";
+import { MAX_CHOSEN_MODS, MAX_WELCOME_LENGTH } from "@mc/sync-worker/room-content-protocol";
 import { ServerSettings } from "./settings.js";
 import { dataFolder } from "./test-access.js";
 
@@ -28,8 +29,12 @@ describe("the server's settings", () => {
       locked: {},
       liveList: true,
       proxy: false,
+      findable: false,
       checkUpdates: true,
       roomsNeedPassword: false,
+      welcome: "",
+      modRule: "any",
+      chosenMods: [],
       roomLimits: {
         maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
         roomsPerIpPerDay: { value: 20, default: 20, min: 1, max: 10_000 },
@@ -55,6 +60,39 @@ describe("the server's settings", () => {
     }
     expect(set.view().reach, "nothing of a refused change is kept").toBeNull();
     expect(open().view()).toMatchObject({ name: "Basement", password: "friday night" });
+  });
+
+  it("keep a welcome message, tidied, and which mods rooms may use, after a restart", () => {
+    const settings = open();
+    expect([settings.welcome, settings.roomMods]).toEqual(["", null]);
+    expect(settings.change({ welcome: "  Hi!\u202e\n\n\n\nHave fun  " })).toEqual(["welcome"]);
+    expect(open().welcome).toBe("Hi! Have fun");
+    expect(settings.change({ modRule: "chosen", chosenMods: { add: ["pack-a", "pack-b", "pack-a"] } })).toEqual([
+      "modRule",
+      "chosenMods",
+    ]);
+    expect(open().roomMods).toEqual(["pack-a", "pack-b"]);
+    // The list waits for the rule to come back.
+    settings.change({ modRule: "none" });
+    expect(open().roomMods).toEqual([]);
+    settings.change({ modRule: "any" });
+    expect(open().roomMods).toBeNull();
+    settings.change({ modRule: "chosen" });
+    expect(open().roomMods).toEqual(["pack-a", "pack-b"]);
+    const same = { chosenMods: { add: ["pack-a"], remove: ["pack-z"] }, welcome: settings.welcome };
+    expect(settings.change(same), "nothing new").toEqual([]);
+    settings.change({ chosenMods: { add: ["pack-c"], remove: ["pack-a"] } });
+    expect(open().roomMods, "the rest of the list stays").toEqual(["pack-b", "pack-c"]);
+  });
+
+  it("refuse a welcome over 280 characters, counted as a person would, and mods that are not ids or are too many", () => {
+    const settings = open();
+    expect(settings.change({ welcome: "\u{1F600}".repeat(MAX_WELCOME_LENGTH) })).toEqual(["welcome"]);
+    expect(() => settings.change({ welcome: "x".repeat(MAX_WELCOME_LENGTH + 1) })).toThrow("welcome-long");
+    expect(() => settings.change({ modRule: "chosen", chosenMods: { add: ["../up"] } })).toThrow("bad-mod");
+    const many = Array.from({ length: MAX_CHOSEN_MODS + 1 }, (_, i) => `pack-${i}`);
+    expect(() => settings.change({ modRule: "chosen", chosenMods: { add: many } })).toThrow("too-many-mods");
+    expect(settings.roomMods, "nothing of a refused change is kept").toBeNull();
   });
 
   it("keep who can join, and the id the server made for itself, after a restart", () => {
@@ -244,6 +282,20 @@ describe("the server's settings", () => {
     expect(settings.view().address, "a whole address says enough").toBe("http://basement.lan");
   });
 
+  it("let games on the network find a server for the home network, unless an owner turned that off", () => {
+    const settings = open();
+    expect(settings.findable, "not set up yet").toBe(false);
+    expect(settings.change({ reach: "home" })).toEqual(["reach", "findable"]);
+    expect([settings.findable, settings.view().findable]).toEqual([true, true]);
+    expect(settings.change({ findable: false })).toEqual(["findable"]);
+    expect(settings.change({ findable: false })).toEqual([]);
+    expect(open().findable).toBe(false);
+    settings.change({ findable: true });
+    settings.change({ reach: "internet", address: "" });
+    expect(settings.change({ findable: true }), "never for a server on the internet").toEqual([]);
+    expect(open().findable).toBe(false);
+  });
+
   it("take a web address whose name starts like a home number", () => {
     const settings = open();
     settings.change({ reach: "internet", address: "10.example.com" });
@@ -255,7 +307,7 @@ describe("the server's settings", () => {
     settings.change({ reach: "home", address: "192.168.1.20:8787" });
     expect(settings.view().address).toBe("http://192.168.1.20:8787");
     expect(() => settings.change({ reach: "internet" })).toThrow("bad-address");
-    expect(settings.change({ reach: "internet", address: "" })).toEqual(["reach", "address"]);
+    expect(settings.change({ reach: "internet", address: "" })).toEqual(["reach", "address", "findable"]);
   });
 
   it("survive a damaged file, which costs only what was in it", () => {

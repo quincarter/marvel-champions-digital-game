@@ -106,11 +106,19 @@ describe("a LAN game's server", () => {
     const taken = await new Promise<number>((resolve) =>
       other.listen(0, "127.0.0.1", () => resolve((other.address() as { port: number }).port)),
     );
-    const first = await start({ port: taken });
-    expect(first.port).not.toBe(taken);
+    const holder = createSocket("udp4");
+    await new Promise<void>((done) => holder.bind(0, "127.0.0.1", done));
+    const server = await start({ port: taken, discoveryPort: holder.address().port });
+    holder.close();
+    expect(server.port).not.toBe(taken);
+    expect(server.discoveryPort).toBeNull();
+    expect((await fetch(`http://127.0.0.1:${server.port}/health`)).status).toBe(200);
+  });
+
+  it("shares the discovery port with a room server on the same computer", async () => {
+    const first = await start();
     const second = await start({ discoveryPort: first.discoveryPort! });
-    expect(second.discoveryPort).toBeNull();
-    expect((await fetch(`http://127.0.0.1:${second.port}/health`)).status).toBe(200);
+    expect(second.discoveryPort).toBe(first.discoveryPort);
   });
 });
 

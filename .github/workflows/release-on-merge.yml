@@ -580,6 +580,19 @@ jobs:
       tag: ${{ needs.check-and-cut-release.outputs.tag }}
     secrets: inherit
 
+  # The self-hosted room server for Windows, macOS and Linux without Docker (room-server-native.yml, issue #1454). Not
+  # required: finalize-release waits for the files, so SHA256SUMS.txt lists them, but publishes without them if it fails.
+  room-server-native:
+    name: Room server downloads
+    needs: check-and-cut-release
+    if: needs.check-and-cut-release.outputs.should_release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/room-server-native.yml
+    with:
+      tag: ${{ needs.check-and-cut-release.outputs.tag }}
+    secrets: inherit
+
   # The mod SDK's npm tarball, attached to the release and published to npm (mod-sdk.yml). Called from here because a
   # release this workflow publishes starts no other workflow. Not in finalize-release's needs, so an npm outage
   # never holds the game's release back.
@@ -687,8 +700,8 @@ jobs:
 
   finalize-release:
     name: Finalize Release Manifest
-    needs: [check-and-cut-release, desktop-builds, android-build, ios-build]
-    # Waits for the iOS build without requiring it (see ios-build).
+    needs: [check-and-cut-release, desktop-builds, android-build, ios-build, room-server-native]
+    # Waits for the iOS build and the room server's downloads without requiring them (see those jobs).
     if: >-
       !cancelled() && needs.check-and-cut-release.outputs.should_release == 'true' &&
       needs.desktop-builds.result == 'success' && needs.android-build.result == 'success'

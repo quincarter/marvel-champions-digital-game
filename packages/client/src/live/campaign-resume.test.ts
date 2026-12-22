@@ -132,9 +132,9 @@ describe("seat hints", () => {
   });
 
   test("seatToRequest asks only for a free remembered seat", () => {
-    expect(seatToRequest(copy, seats, id)).toBe("h3");
-    expect(seatToRequest(copy, [{ id: "h3", holder: "x" }], id)).toBeNull();
-    expect(seatToRequest(copy, [{ id: "h1", holder: null }], id)).toBeNull();
+    expect(seatToRequest(3, seats, id)).toBe("h3");
+    expect(seatToRequest(3, [{ id: "h3", holder: "x" }], id)).toBeNull();
+    expect(seatToRequest(3, [{ id: "h1", holder: null }], id)).toBeNull();
     expect(seatToRequest(undefined, seats, id)).toBeNull();
   });
 });

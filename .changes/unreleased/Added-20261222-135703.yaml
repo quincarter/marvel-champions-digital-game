@@ -1,0 +1,3 @@
+kind: Added
+body: Repair in Settings > Downloaded media checks every downloaded file and downloads the damaged or missing ones again (#1621)
+time: 2026-12-22T13:57:03.498116-05:00

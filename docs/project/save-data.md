@@ -39,6 +39,11 @@ Uninstalling the app, clearing its data (on Android, Clear storage in the app's 
 data in a browser can delete everything here. These folders are a database, not files to copy by hand: copying them
 between machines or app versions can corrupt them.
 
+The pictures and music the desktop app downloads are not saves. They sit in a `media` folder of their own
+(`%LOCALAPPDATA%\com.quincarter.marvelchampions\media` on Windows, `~/.local/share/com.quincarter.marvelchampions/media`
+on Linux, `~/Library/Application Support/com.quincarter.marvelchampions/media` on macOS), and removing them leaves your
+saves alone: see [Uninstalling](downloads.md#uninstalling).
+
 ## Keeping a copy
 
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on

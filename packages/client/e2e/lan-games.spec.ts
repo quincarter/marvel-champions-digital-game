@@ -4,7 +4,7 @@ import { startLanServer, type LanServer } from "../../room-server/src/lan-server
 import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import { trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { copiedText } from "./live-room-helpers.js";
-import { player } from "./room-server-helpers.js";
+import { desktopShell, player } from "./room-server-helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
 
 /**
@@ -40,19 +40,9 @@ class Network {
 
 async function desktopApp(browser: Browser, baseURL: string, name: string, network: Network): Promise<Page> {
   const page = await player(browser, baseURL, name);
-  await page.exposeFunction("__lan", (command: string) =>
+  await desktopShell(page, (command) =>
     command === "lan_probe" ? network.answers() : command === "lan_host_start" ? network.start() : network.stop(),
   );
-  await page.addInitScript(() => {
-    const global = window as unknown as Record<string, unknown> & { __lan: (command: string) => Promise<unknown> };
-    global.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
-    global.__TAURI_INTERNALS__ = {
-      convertFileSrc: (path: string) => path,
-      metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
-      transformCallback: () => 0,
-      invoke: async (command: string) => (command.startsWith("lan_") ? global.__lan(command) : null),
-    };
-  });
   await page.goto("/online");
   await waitForScene(page, "Online", 60_000);
   return page;
@@ -119,9 +109,15 @@ const homeAddress = (): string | undefined =>
 async function browserPage(browser: Browser, baseURL: string, allowed: boolean): Promise<Page> {
   const page = await player(browser, baseURL, "Ava");
   const context = page.context();
+  // Six at a time, as a browser asks one site: hundreds at once, and Windows refuses connections to every spec's server.
+  const lanes: Promise<unknown>[] = Array.from({ length: 6 }, () => Promise.resolve());
+  let next = 0;
   await context.route(`${SITE}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
-    await route.fulfill({ response: await context.request.get(`${baseURL}${pathname}${search}`) });
+    const lane = next++ % lanes.length;
+    const answer = lanes[lane]!.then(() => context.request.get(`${baseURL}${pathname}${search}`));
+    lanes[lane] = answer.catch(() => undefined);
+    await route.fulfill({ response: await answer });
   });
   const cdp = await browser.newBrowserCDPSession();
   const { targetInfo } = await (await context.newCDPSession(page)).send("Target.getTargetInfo");
@@ -163,7 +159,11 @@ test("a browser joins by the link once the player allows the local network, and 
     await expect(refused.locator('[data-scene="Online"]').first()).toContainText("this browser may not use it");
   } finally {
     await network.stop();
-    for (const page of [host, guest, refused]) await page.context().close();
+    for (const page of [host, guest, refused]) {
+      // Pictures can still be on their way through the route.
+      await page.context().unrouteAll({ behavior: "ignoreErrors" });
+      await page.context().close();
+    }
   }
 });
 

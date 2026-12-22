@@ -9,6 +9,9 @@
  *
  *   pnpm --filter "@mc/room-server..." build
  *
+ * dist/room-server-native.mjs is the same server for the downloads that need no Docker (src/native-main.ts), which
+ * scripts/native.mjs packs with a Node runtime.
+ *
  * It also builds dist/lan-server.mjs, what the desktop app runs when a player hosts on their own network (src/lan-main.ts).
  * `node scripts/build.mjs --lan` builds only that.
  */
@@ -77,10 +80,16 @@ const define = {
 await build({ ...shared, entryPoints: ["src/lan-main.ts"], outfile: "dist/lan-server.mjs", define });
 if (process.argv.includes("--lan")) process.exit(0);
 
-await build({
-  ...shared,
-  entryPoints: ["src/main.ts"],
-  outfile: "dist/room-server.mjs",
-  define: { ...define, __MC_ROOM_ADMIN_PANEL__: JSON.stringify(panelFiles()) },
-});
+const panel = JSON.stringify(panelFiles());
+for (const [entry, outfile] of [
+  ["src/main.ts", "dist/room-server.mjs"],
+  ["src/native-main.ts", "dist/room-server-native.mjs"],
+]) {
+  await build({
+    ...shared,
+    entryPoints: [entry],
+    outfile,
+    define: { ...define, __MC_ROOM_ADMIN_PANEL__: panel },
+  });
+}
 console.log(`room server ${version} built`);

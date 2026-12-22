@@ -8,12 +8,14 @@ import {
   cardArtGroup,
   enableLanguageDownloads,
   installedMedia,
+  packRevisions,
   mediaPacksFor,
   type MediaManifest,
 } from "./native-media.js";
 import {
   artFor,
   artLanguageNow,
+  artKeyPath,
   nativeCardArtUrl,
   refreshArtLanguage,
   setArtLanguage,
@@ -213,6 +215,28 @@ describe("a downloaded card picture's URL", () => {
     expect(nativeCardArtUrl(art, "es", "bundles/cards/01001a.png", ["en"])).toBe(
       "http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png",
     );
+  });
+
+  it("gives the files of a pack replaced this session a new URL and key, and leaves the rest alone", () => {
+    const seen = new Map();
+    const pack = (sha256: string) => ({
+      name: "card-art-core",
+      sha256,
+      dir: "assets/card-art/bundles/cards",
+      bytes: 1,
+      files: ["01002.png"],
+    });
+    expect(packRevisions([pack("aa")], seen).size).toBe(0);
+    // Found damaged: its old files stay in use until the download lands.
+    expect(packRevisions([pack("")], seen).size).toBe(0);
+    const replaced = packRevisions([pack("aa")], seen);
+    expect(replaced.get("card-art-core")).toBe(1);
+    expect(packRevisions([pack("AA")], seen).get("card-art-core")).toBe(1);
+    const { cardArt, revisions } = installedMedia({ installed: [pack("aa")] }, "http://m/", replaced);
+    const held = { base: "http://m/", files: cardArt, revisions };
+    const url = nativeCardArtUrl(held, "en", "bundles/cards/01002.png", ["en"]);
+    expect(url).toBe("http://m/assets/card-art/bundles/cards/01002.png?r=1");
+    expect(artKeyPath("art:dl:en.1:bundles/cards/01002.png")).toBe("bundles/cards/01002.png");
   });
 
   it("keeps the bundle's copy of a file not downloaded yet", () => {

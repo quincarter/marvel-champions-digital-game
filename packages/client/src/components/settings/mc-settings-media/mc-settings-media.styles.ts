@@ -65,6 +65,7 @@ export const McSettingsMediaStyles = css`
   .buttons {
     flex: 0 1 auto;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .buttons mc-hint-button {
@@ -106,8 +107,12 @@ export const McSettingsMediaStyles = css`
     min-width: 108px;
     height: 44px;
   }
+  .note,
   .free {
     font-size: var(--mc-small-11, 11px);
     opacity: 0.8;
+  }
+  .note {
+    flex: 1 0 100%;
   }
 `;

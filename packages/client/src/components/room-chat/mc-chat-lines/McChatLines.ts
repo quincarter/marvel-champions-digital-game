@@ -276,7 +276,12 @@ export class McChatLines extends LitElement {
                 lines,
                 (line) => line.id,
                 (line) =>
-                  html`<div class="line" data-id=${line.id} ?data-mine=${line.mine}>
+                  html`<div
+                    class="line"
+                    data-id=${line.id}
+                    ?data-mine=${line.mine}
+                    ?data-server=${line.server === true}
+                  >
                     <span>${line.who}: ${line.text}</span>
                   </div>`,
               )

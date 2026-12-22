@@ -15,7 +15,13 @@ const SETTINGS: AdminSettings = {
   homeAddresses: [],
   inContainer: true,
   liveList: true,
+  findable: false,
+  canBeFound: false,
+  findPortTaken: false,
   roomsNeedPassword: false,
+  welcome: "",
+  modRule: "any",
+  chosenMods: [],
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },
     roomsPerIpPerDay: { value: 50, default: 50, min: 1, max: 10_000 },
@@ -253,6 +259,16 @@ describe("the switches", () => {
     expect(state.settings.liveList).toBe(false);
     expect(network()!.liveList.on).toBe(false);
     expect(shown().form).toMatchObject({ field: "liveList", done: "Saved.", error: "", busy: false });
+  });
+
+  it("say so for Find on home network too", async () => {
+    const { start, send, network, shown, state } = setUp();
+    state.settings = { ...SETTINGS, reach: "home", findable: true, canBeFound: true };
+    await start();
+    expect(network()!.findable).toMatchObject({ on: true, locked: "" });
+    await send({ type: "save-settings", change: { findable: false } });
+    expect(network()!.findable.on).toBe(false);
+    expect(shown().form).toMatchObject({ field: "findable", done: "Saved." });
   });
 
   it("send only what is new, so nothing another owner changed goes back", async () => {
