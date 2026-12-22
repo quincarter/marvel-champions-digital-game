@@ -16,6 +16,7 @@ import {
   roomPasswordUsable,
 } from "@mc/sync-worker/room-protocol";
 import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
+import { MAX_RESTORE_BYTES } from "../api/admin-api.types.js";
 import type {
   AdminBlock,
   AdminChatLine,
@@ -29,6 +30,7 @@ import type {
   AdminSettings,
   AdminServerName,
   AdminSettingsChange,
+  AdminStorage,
   AdminUser,
 } from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
@@ -45,6 +47,7 @@ import {
   type RoomRulesSave,
   SETUP_STEPS,
   type SetupStep,
+  type StorageWork,
 } from "../protocol/admin-protocol.js";
 import type { Route } from "../shared/route.js";
 import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
@@ -55,6 +58,7 @@ import { adminsView } from "./views/admins-views.js";
 import { type Asked, dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 import { type AddressTestState, networkView } from "./views/network-views.js";
+import { contentView } from "./views/storage-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
 
 export const POLL_MS = 5_000;
@@ -73,13 +77,14 @@ const ADMIN_QUESTIONS: ReadonlySet<Asked["kind"]> = new Set([
   "remove-user",
   "turn-off-user",
   "secret",
+  "restore",
 ]);
 
 /** How a form is sent: what to say once it was taken, and which switch it came from. */
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: "liveList" | "proxy" | "roomRules" | null;
+  readonly field?: "liveList" | "proxy" | "roomRules" | "dailyBackup" | "keepBackups" | null;
 }
 
 export interface AdminHostDeps {
@@ -136,6 +141,10 @@ export class AdminHost {
   #question: Asked | null = null;
   /** Never kept for the next visit: the players' password is in them. */
   #settings: AdminSettings | null = null;
+  /** What the server stores, once the content page has asked. */
+  #storage: AdminStorage | null = null;
+  /** The backup being made or read, ended by leaving the page. */
+  #storing: AbortController | null = null;
   #step: SetupStep = SETUP_STEPS[0];
   /** What the address test came to, for the address it was started on; gone with the page, or the address. */
   #test: AddressTestState | null = null;
@@ -177,6 +186,7 @@ export class AdminHost {
         if (this.#route.page === "settings") this.#show({ pictured: null });
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
+        if (command.route.page !== "content") this.#stopStoring();
         // A one-time password is shown only once: only its own Done puts it away, never a step back or a nav link.
         if (this.#question?.kind !== "secret") this.#ask(null);
         this.#clearForm();
@@ -224,6 +234,20 @@ export class AdminHost {
         return this.#changePicture(command.picture, command.file);
       case "remove-picture":
         return this.#changePicture(command.picture, null);
+      case "back-up":
+        return this.#store("back-up", async (signal) => {
+          await this.#api.backUp(signal);
+          return this.#format.text.content.backedUp;
+        });
+      case "daily-backup":
+        return this.#send(() => this.#api.changeBackups({ daily: command.on }), {
+          done: this.#format.text.settings.saved,
+          field: "dailyBackup",
+        });
+      case "keep-backups":
+        return this.#keepBackups(command.keep);
+      case "restore-file":
+        return this.#readRestore(command.file);
       case "setup-back":
         this.#clearForm();
         this.#goToStep(-1);
@@ -319,6 +343,7 @@ export class AdminHost {
     const { page } = route;
     if (page === "more" || page === "missing") return;
     if (page === "admins") return role === "owner" ? this.#loadAdmins({ name, role }, signal) : undefined;
+    if (page === "content") return role === "owner" ? this.#loadStorage(signal) : undefined;
     if (page === "settings" || page === "network") {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
     }
@@ -343,6 +368,14 @@ export class AdminHost {
       this.#show({ serverName: overview.name });
     }
     this.#keep({ name, role });
+  }
+
+  async #loadStorage(signal: AbortSignal): Promise<void> {
+    const storage = await this.#api.storage(signal);
+    if (signal.aborted) return;
+    this.#storage = storage;
+    this.#rooms = storage.rooms;
+    this.#recalled = false;
   }
 
   async #loadAdmins(user: Pick<AdminMe, "name" | "role">, signal: AbortSignal): Promise<void> {
@@ -439,7 +472,9 @@ export class AdminHost {
       },
     });
     // These are an owner's alone, so they leave the page now and not with the next answer, which may never come.
-    if (user.role !== "owner" && (this.#log || this.#settings || this.#users)) {
+    if (user.role !== "owner" && (this.#log || this.#settings || this.#users || this.#storage)) {
+      this.#storage = null;
+      this.#stopStoring();
       this.#users = null;
       // Nor may they wait in storage for a page that never writes over them.
       void this.#keeper?.clear();
@@ -490,6 +525,8 @@ export class AdminHost {
     this.#blocks = null;
     this.#question = null;
     this.#settings = null;
+    this.#storage = null;
+    this.#stopStoring();
     this.#cancelTest();
     this.#step = SETUP_STEPS[0];
     this.#query = "";
@@ -627,6 +664,14 @@ export class AdminHost {
         return this.#refuseRange("roomsPerIpPerDay");
       case "lookups-per-hour-range":
         return this.#refuseRange("roomLookupsPerIpPerHour");
+      case "keep-range":
+        return this.#refuseKeep();
+      case "rooms-changed":
+        return this.#refuse(null, this.#format.text.content.restore.changed);
+      case "restore-over":
+        return this.#refuse(null, this.#format.text.content.restore.over);
+      case "no-space":
+        return this.#refuse(null, this.#format.text.content.problem["no-space"]);
       case "same-password":
         return this.#refuse("password", t.same);
       case "signed-out":
@@ -713,14 +758,19 @@ export class AdminHost {
   // --- what can be done in a room ---------------------------------------------------------------------------------
 
   #ask(question: Asked | null): void {
+    const before = this.#question;
     const dialog = this.#dialogOf(question);
     this.#question = dialog && question;
+    // Not restored after all: the server need not keep it ready. It would let it go by itself in a while.
+    if (before?.kind === "restore" && before !== question) {
+      void this.#api.dropRestore(before.restore.id).catch(() => {});
+    }
     this.#show({ dialog });
   }
 
   /** Null when what it is about has gone. */
   #dialogOf(question: Asked | null): DialogView | null {
-    return question && dialogView(question, this.#rooms ?? [], this.#format, this.#users ?? []);
+    return question && dialogView(question, this.#rooms ?? [], this.#format, this.#users ?? [], this.#api.serverNow());
   }
 
   async #confirm(block: RoomBlockScope | null, values: Readonly<Record<string, string>>): Promise<void> {
@@ -733,6 +783,7 @@ export class AdminHost {
       return this.#changeOwnPassword(values.current ?? "", values.password ?? "", values.again ?? "");
     }
     if (question.kind === "reset-user") return this.#resetUser(question.name);
+    if (question.kind === "restore") return this.#restore(question);
     return this.#send(async () => {
       if (question.kind === "close") await this.#api.closeRoom(question.room);
       else if (question.kind === "remove-user") await this.#api.removeUser(question.name);
@@ -889,6 +940,95 @@ export class AdminHost {
     }
   }
 
+  // --- the backups ------------------------------------------------------------------------------------------------
+
+  /**
+   * Has a backup made or read, one at a time. As with a picture it holds nothing else up; leaving the page ends it, and
+   * what it came to is then not said. `work` answers what to say.
+   */
+  async #store(what: StorageWork, work: (signal: AbortSignal) => Promise<string>): Promise<void> {
+    if (this.#storing) return;
+    const control = new AbortController();
+    this.#storing = control;
+    this.#show({ storing: what, stored: null });
+    let result = { done: "", error: "" };
+    try {
+      result = { done: await work(control.signal), error: "" };
+    } catch (error) {
+      if (!control.signal.aborted) result = { done: "", error: this.#storeError(error, what) };
+    }
+    if (control.signal.aborted) return;
+    this.#storing = null;
+    this.#show({ storing: null, stored: result });
+    await this.#refresh();
+  }
+
+  #stopStoring(): void {
+    this.#storing?.abort();
+    this.#storing = null;
+    this.#show({ storing: null, stored: null });
+  }
+
+  /** What went wrong with a backup, in words; a refusal of the session turns the person away. */
+  #storeError(error: unknown, what: StorageWork): string {
+    const { error: e, content } = this.#format.text;
+    // A server that refuses a file may close the connection before all of it is sent: not a server that is gone.
+    if (error instanceof NoAnswer) return what === "read" ? content.problem["upload-failed"] : e.offline;
+    if (!(error instanceof Refusal)) return e.server;
+    if (error.reason === "signed-out") {
+      this.#turnAway();
+      return "";
+    }
+    if (error.reason === "owners-only") return "";
+    const { problem } = content;
+    return Object.hasOwn(problem, error.reason) ? problem[error.reason as keyof typeof problem] : e.server;
+  }
+
+  async #keepBackups(typed: string): Promise<void> {
+    const known = this.#storage?.backups;
+    if (!known) return;
+    const keep = /^\d{1,4}$/.test(typed.trim()) ? Number(typed) : Number.NaN;
+    if (!(keep >= known.minKeep && keep <= known.maxKeep)) return this.#refuseKeep();
+    return this.#send(() => this.#api.changeBackups({ keep }), {
+      done: this.#format.text.settings.saved,
+      field: "keepBackups",
+    });
+  }
+
+  #refuseKeep(): void {
+    const { minKeep, maxKeep } = this.#storage?.backups ?? { minKeep: 1, maxKeep: 1 };
+    this.#refuse(
+      "keepBackups",
+      this.#format.text.error.limitRange(this.#format.number(minKeep), this.#format.number(maxKeep)),
+    );
+  }
+
+  /** Sends a picked file to the server, which reads it through; then asks before anything is replaced. */
+  #readRestore(file: Blob): Promise<void> {
+    return this.#store("read", async (signal) => {
+      if (file.size > MAX_RESTORE_BYTES) return Promise.reject(new Refusal(413, "too-large", 0));
+      const restore = await this.#api.readRestore(file, signal);
+      if (!signal.aborted) {
+        this.#clearForm();
+        this.#ask({ kind: "restore", restore });
+      }
+      return "";
+    });
+  }
+
+  /** The yes: it names the rooms the dialog did, so one opened since is never erased unseen. */
+  async #restore(question: Extract<Asked, { kind: "restore" }>): Promise<void> {
+    const { restore } = question;
+    const rooms = (this.#rooms ?? []).map(({ id }) => id);
+    return this.#send(async () => {
+      await this.#api.restore(restore.id, rooms);
+      if (this.#question !== question) return;
+      this.#question = null;
+      const when = this.#format.when(restore.at, this.#api.serverNow());
+      this.#show({ dialog: null, stored: { done: this.#format.text.content.restore.done(when), error: "" } });
+    });
+  }
+
   /** Tries the saved address from the server, once at a time. */
   async #testAddress(): Promise<void> {
     const address = this.#settings?.address ?? "";
@@ -979,6 +1119,9 @@ export class AdminHost {
     if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
     if (route.page === "network") {
       return this.#settings && networkView(this.#settings, this.#test, this.#format, this.#api.serverNow());
+    }
+    if (route.page === "content") {
+      return this.#storage && contentView(this.#storage, this.#format, this.#api.serverNow());
     }
     if (route.page === "admins") {
       const me = this.#user;

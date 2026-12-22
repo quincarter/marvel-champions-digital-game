@@ -2,6 +2,7 @@
 import { type RoomBranding, type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import {
   type AdminAddressTest,
+  type AdminBackupsChange,
   type AdminBlock,
   type AdminChatLine,
   type AdminChatLineRef,
@@ -12,6 +13,8 @@ import {
   type AdminServerName,
   type AdminMe,
   type AdminRemoval,
+  type AdminRestore,
+  type AdminStorage,
   type AdminRole,
   type AdminUser,
   type AdminSettings,
@@ -24,6 +27,9 @@ const TIMEOUT_MS = 15_000;
 const TEST_TIMEOUT_MS = 25_000;
 /** A picture of a few megabytes, from a phone on a slow connection. */
 const PICTURE_TIMEOUT_MS = 60_000;
+/** Every room there is, written to a disk that may be slow; and a backup on its way over a slow connection. */
+const BACKUP_TIMEOUT_MS = 5 * 60_000;
+const RESTORE_TIMEOUT_MS = 30 * 60_000;
 
 /** The room's id comes from the page's address, so it can be anything. */
 const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
@@ -36,9 +42,9 @@ export interface AdminOneTimePassword {
   readonly password: string;
 }
 
-/** What is sent as it is, not as JSON: a picture's bytes, with their type. */
+/** What is sent as it is, not as JSON: a picture's bytes or a file, with their type. */
 export interface RawBody {
-  readonly bytes: Uint8Array;
+  readonly bytes: Uint8Array | Blob;
   readonly type: string;
 }
 
@@ -177,6 +183,27 @@ export class AdminApi {
   async removePicture(picture: RoomPicture, signal?: AbortSignal): Promise<RoomBranding> {
     const answer = await this.#call<{ branding: unknown }>("DELETE", `/api/branding/${picture}`, signal);
     return roomBrandingOf(answer.branding);
+  }
+  storage(signal?: AbortSignal): Promise<AdminStorage> {
+    return this.#call("GET", "/api/storage", signal);
+  }
+  async backUp(signal?: AbortSignal): Promise<void> {
+    await this.#call("POST", "/api/backups", signal, undefined, BACKUP_TIMEOUT_MS);
+  }
+  async changeBackups(change: AdminBackupsChange): Promise<void> {
+    await this.#call("PATCH", "/api/backups", undefined, change);
+  }
+  /** Sends a backup to restore from. The server reads it and keeps it ready; the rooms stay as they are. */
+  readRestore(file: Blob, signal?: AbortSignal): Promise<AdminRestore> {
+    const body = { bytes: file, type: "application/octet-stream" };
+    return this.#call("PUT", "/api/restore", signal, body, RESTORE_TIMEOUT_MS);
+  }
+  /** Puts it in place of every room. `rooms`: the ones the owner was told are erased. */
+  async restore(id: string, rooms: readonly string[]): Promise<void> {
+    await this.#call("POST", `/api/restore/${id}`, undefined, { rooms }, BACKUP_TIMEOUT_MS);
+  }
+  async dropRestore(id: string): Promise<void> {
+    await this.#call("DELETE", `/api/restore/${id}`);
   }
   async users(signal?: AbortSignal): Promise<readonly AdminUser[]> {
     return (await this.#call<{ users: AdminUser[] }>("GET", "/api/users", signal)).users;

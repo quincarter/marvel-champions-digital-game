@@ -1,0 +1,117 @@
+/** The content page's stored rooms and backups, and the question before a restore. Pure. */
+import type {
+  AdminBackups,
+  AdminRestore,
+  AdminRoom,
+  AdminStorage,
+  AdminStoredRoom,
+} from "../../api/admin-api.types.js";
+import type { ContentView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
+import type { Format } from "../format.js";
+import { roomCell, roomName } from "./room-rows.js";
+
+/** The question names this many of the rooms that go; the rest are counted. */
+const ROOMS_NAMED = 10;
+
+function roomsTable(rooms: readonly AdminStoredRoom[], format: Format, now: number): TableView {
+  const t = format.text.content.rooms;
+  return {
+    caption: t.heading,
+    empty: t.none,
+    columns: [
+      { key: "room", label: format.text.rooms.room, narrow: "title" },
+      { key: "used", label: t.lastUsed, narrow: "line" },
+      { key: "size", label: t.size, narrow: "line" },
+      { key: "actions", label: t.actions, narrow: "end" },
+    ],
+    rows: rooms.map((room) => {
+      // Its button opens it, so its name is no link here.
+      const { href: _href, ...name } = roomCell(room, format);
+      return {
+        key: room.id,
+        cells: [
+          name,
+          { text: room.people.length > 0 ? t.now : format.when(room.lastHostAt, now) },
+          { text: format.bytes(room.size) },
+          { text: "", actions: [{ key: "open", label: t.open, name: t.openNamed(roomName(room, format)) }] },
+        ],
+      };
+    }),
+  };
+}
+
+function backupsTable({ backups }: AdminBackups, format: Format, now: number): TableView {
+  const t = format.text.content.backups;
+  return {
+    caption: t.heading,
+    empty: t.none,
+    columns: [
+      { key: "saved", label: t.saved, narrow: "title" },
+      { key: "size", label: format.text.content.rooms.size, narrow: "line" },
+      { key: "actions", label: format.text.content.rooms.actions, narrow: "end" },
+    ],
+    rows: backups.map(({ id, at, size }) => {
+      const when = format.when(at, now);
+      return {
+        key: id,
+        cells: [
+          { text: when },
+          { text: format.bytes(size) },
+          { text: "", actions: [{ key: "download", label: t.download, name: t.downloadNamed(when) }] },
+        ],
+      };
+    }),
+  };
+}
+
+export function storageView({ rooms, backups }: AdminStorage, format: Format, now: number): StorageView {
+  const { content } = format.text;
+  const t = content.backups;
+  const { daily, dailyAt, keep, failed } = backups;
+  return {
+    rooms: roomsTable(rooms, format, now),
+    total: rooms.length > 0 ? format.bytes(rooms.reduce((sum, { size }) => sum + size, 0)) : "",
+    daily: {
+      key: "dailyBackup",
+      label: t.daily,
+      on: daily,
+      detail: daily ? t.dailyOn(format.time(dailyAt), keep) : t.dailyOff,
+      note: "",
+      locked: "",
+    },
+    keep: { label: t.keep, detail: t.keepDetail, value: String(keep) },
+    failed: failed ? t.failed(format.when(failed.at, now), content.problem[failed.reason]) : "",
+    backups: backupsTable(backups, format, now),
+  };
+}
+
+export const contentView = (storage: AdminStorage, format: Format, now: number): ContentView => ({
+  page: "content",
+  title: format.text.content.title,
+  subtitle: format.text.content.subtitle,
+  storage: storageView(storage, format, now),
+});
+
+/** What a restore puts back, and by name what it erases: `rooms`, every room there is now. */
+export function restoreDialog(
+  { at, rooms: held }: AdminRestore,
+  rooms: readonly AdminRoom[],
+  format: Format,
+  now: number,
+): DialogView {
+  const t = format.text.content.restore;
+  const names = rooms.slice(0, ROOMS_NAMED).map((room) => roomName(room, format));
+  const more = rooms.length - names.length;
+  return {
+    title: t.title,
+    body: [
+      t.holds(format.when(at, now), held),
+      rooms.length === 0
+        ? t.erasesNone
+        : t.erases(rooms.length, format.list(more > 0 ? [...names, t.more(more)] : names)),
+      ...(rooms.length > 0 ? [t.cutOff] : []),
+    ].join(" "),
+    button: t.button,
+    blocks: null,
+  };
+}

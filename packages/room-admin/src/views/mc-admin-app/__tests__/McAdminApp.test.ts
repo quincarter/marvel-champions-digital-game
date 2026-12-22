@@ -157,7 +157,7 @@ describe("mc-admin-app", () => {
     const pages = () =>
       (shown("mc-admin-shell") as HTMLElementTagNameMap["mc-admin-shell"]).items.map(({ key }) => key);
     await say(OPEN);
-    expect(pages()).toEqual(["overview", "people", "rooms", "network", "admins", "settings", "more"]);
+    expect(pages()).toEqual(["overview", "people", "rooms", "network", "content", "admins", "settings", "more"]);
     expect(shown("mc-admin-page")).toMatchObject({ heading: "Network" });
     const network = networkView(SETTINGS, null, formatOf("en", text), 0);
     await say({ view: network });

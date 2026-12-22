@@ -79,6 +79,11 @@ export type AdminCommand =
   /** The logo or the background, as picked: the worker checks it, shrinks it and sends it. */
   | { readonly type: "set-picture"; readonly picture: RoomPicture; readonly file: Blob }
   | { readonly type: "remove-picture"; readonly picture: RoomPicture }
+  /** Backups: made now, every day or not, how many are kept (as typed), or put back from a file, which asks first. */
+  | { readonly type: "back-up" }
+  | { readonly type: "daily-backup"; readonly on: boolean }
+  | { readonly type: "keep-backups"; readonly keep: string }
+  | { readonly type: "restore-file"; readonly file: Blob }
   | { readonly type: "setup-back" }
   /** Done with the setup, or skipping the rest of it. */
   | { readonly type: "finish-setup" }
@@ -131,6 +136,8 @@ export interface FormState {
     | "liveList"
     | "proxy"
     | "roomRules"
+    | "dailyBackup"
+    | "keepBackups"
     | AdminRoomLimit
     | null;
   readonly error: string;
@@ -322,7 +329,7 @@ export interface OutsideWayView {
 
 /** A setting that is on or off. */
 export interface SwitchView {
-  readonly key: "liveList" | "proxy";
+  readonly key: "liveList" | "proxy" | "dailyBackup";
   readonly label: string;
   readonly on: boolean;
   readonly detail: string;
@@ -369,7 +376,42 @@ export interface AdminsView extends PageHead {
   readonly log: { readonly heading: string; readonly note: string; readonly table: TableView } | null;
 }
 
-export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView | AdminsView;
+/** What the server stores, and its backups: a column of the content page. */
+export interface StorageView {
+  readonly rooms: TableView;
+  /** All of them together ("4.8 MB"), or "" for none. */
+  readonly total: string;
+  readonly daily: SwitchView;
+  readonly keep: { readonly label: string; readonly detail: string; readonly value: string };
+  /** That the last daily backup failed, or "". */
+  readonly failed: string;
+  /** Rows are keyed by the backup's id. */
+  readonly backups: TableView;
+}
+
+/** Owners only. */
+export interface ContentView extends PageHead {
+  readonly page: "content";
+  readonly storage: StorageView;
+}
+
+export type PageView =
+  | OverviewView
+  | PeopleView
+  | RoomsView
+  | RoomView
+  | SettingsView
+  | NetworkView
+  | ContentView
+  | AdminsView;
+
+/** A backup being made, or a file being read to restore from. */
+export type StorageWork = "back-up" | "read";
+/** What became of the last one, or of a restore: one of the two is "". */
+export interface StorageResult {
+  readonly done: string;
+  readonly error: string;
+}
 
 /** The picture being prepared, sent or taken off. */
 export interface PictureWork {
@@ -394,6 +436,9 @@ export interface AdminSnapshot {
   readonly picturing: PictureWork | null;
   /** Cleared when a picture change starts, when the page or setup step that says it is left, and on signing out. */
   readonly pictured: PictureResult | null;
+  /** The same two for backups: set while one is made or read, and what it came to, until the page is left. */
+  readonly storing: StorageWork | null;
+  readonly stored: StorageResult | null;
   readonly user: SignedIn | null;
   readonly form: FormState;
   /** The step of the setup shown, or null while its first answer is on the way. */
@@ -419,6 +464,8 @@ export const FIRST_SNAPSHOT: AdminSnapshot = {
   branding: {},
   picturing: null,
   pictured: null,
+  storing: null,
+  stored: null,
   user: null,
   form: NO_FORM,
   setup: null,

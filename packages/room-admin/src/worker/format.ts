@@ -17,6 +17,10 @@ export interface Format {
   when(at: number, now: number): string;
   /** "4 February", the day first in English too. */
   day(at: number): string;
+  /** "9:00 AM", as the page's own clock shows it. */
+  time(at: number): string;
+  /** "2.4 kB", "340 kB", "4.8 MB". */
+  bytes(n: number): string;
   /** A count, grouped the page's way ("1,000", "1.000"). */
   number(n: number): string;
   /** "Mara, Jonas and Noor". */
@@ -36,6 +40,9 @@ export function formatOf(language: Language, text: Text): Format {
   });
   const names = new Intl.ListFormat(language);
   const numbers = new Intl.NumberFormat(language);
+  const sizeIn = (unit: string, digits: number) =>
+    new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: digits });
+  const sizes = [sizeIn("kilobyte", 1), sizeIn("kilobyte", 0), sizeIn("megabyte", 1), sizeIn("gigabyte", 1)] as const;
   return {
     language,
     text,
@@ -54,6 +61,16 @@ export function formatOf(language: Language, text: Text): Format {
       return (sameYear ? days : years).format(at);
     },
     day: (at) => days.format(at),
+    time: (at) => clock.format(at),
+    // From 999.5 kB on it would say "1,000 kB".
+    bytes: (n) =>
+      n < 9_950
+        ? sizes[0].format(Math.max(0.1, n / 1e3))
+        : n < 999_500
+          ? sizes[1].format(n / 1e3)
+          : n < 999_950_000
+            ? sizes[2].format(n / 1e6)
+            : sizes[3].format(n / 1e9),
     list: (all) => names.format(all),
     number: (n) => numbers.format(n),
   };

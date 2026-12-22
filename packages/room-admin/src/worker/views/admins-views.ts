@@ -111,7 +111,7 @@ export function adminsView(
 
 /** The page's dialogs. Null when the admin asked about is gone. */
 export function adminDialog(
-  question: Exclude<Asked, { kind: "close" | "remove" }>,
+  question: Exclude<Asked, { kind: "close" | "remove" | "restore" }>,
   users: readonly AdminUser[],
   format: Format,
 ): DialogView | null {

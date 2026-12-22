@@ -33,6 +33,8 @@ const serverName = signal(FIRST_SNAPSHOT.serverName);
 const branding = signal(FIRST_SNAPSHOT.branding);
 const picturing = signal(FIRST_SNAPSHOT.picturing);
 const pictured = signal(FIRST_SNAPSHOT.pictured);
+const storing = signal(FIRST_SNAPSHOT.storing);
+const stored = signal(FIRST_SNAPSHOT.stored);
 const user = signal(FIRST_SNAPSHOT.user);
 const form = signal(FIRST_SNAPSHOT.form);
 const setup = signal(FIRST_SNAPSHOT.setup);
@@ -47,6 +49,8 @@ const parts: { readonly [K in keyof AdminSnapshot]: { set(value: AdminSnapshot[K
   branding,
   picturing,
   pictured,
+  storing,
+  stored,
   user,
   form,
   setup,
@@ -62,6 +66,8 @@ export const adminStore = {
   branding: { get: () => branding.get() },
   picturing: { get: () => picturing.get() },
   pictured: { get: () => pictured.get() },
+  storing: { get: () => storing.get() },
+  stored: { get: () => stored.get() },
   user: { get: () => user.get() },
   form: { get: () => form.get() },
   setup: { get: () => setup.get() },

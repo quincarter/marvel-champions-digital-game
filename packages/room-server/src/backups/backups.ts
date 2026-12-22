@@ -10,7 +10,13 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import type { AdminBackup, AdminBackups, AdminBackupsChange, AdminBackupProblem } from "@mc/room-admin/api";
+import {
+  type AdminBackup,
+  type AdminBackups,
+  type AdminBackupsChange,
+  type AdminBackupProblem,
+  MAX_RESTORE_BYTES,
+} from "@mc/room-admin/api";
 import { readKept, writeKept } from "../kept-file.js";
 import { StagedRooms } from "../room-snapshot.js";
 import type { RoomServer } from "../server.js";
@@ -20,8 +26,6 @@ import { BackupUnreadable, type BadBackup, readBackup, writeBackup } from "./bac
 /** The hour of the daily backup, by the server's own clock. */
 export const DAILY_HOUR = 9;
 export const KEEP = { default: 7, min: 1, max: 30 } as const;
-/** The largest file taken to restore from. */
-export const MAX_RESTORE_BYTES = 1024 * 1024 * 1024;
 /** How long an uploaded backup waits for the owner's yes. */
 export const STAGED_MS = 15 * 60_000;
 /** A daily backup that failed is tried again after this long. */

@@ -427,8 +427,35 @@ save.
 
 ## Back up and update
 
+### Back up the rooms from the panel
+
+The panel's **Content** page (owners only) lists the rooms the server stores, with when each was last used and its size,
+and backs them up while people play.
+
+- **Back up every day** is off at first. When it is on, the server makes a backup at 09:00 by its own clock (`TZ` sets the
+  time zone in Docker), or as it starts if it was off then. A day with no room open makes none.
+- **Backups to keep** is 7 at first, from 1 to 30, and counts the daily ones and your own together. A new backup removes
+  the oldest past that number.
+- **Back up now** makes one at once, and **Download** gives you the file. Backups are kept in the `backups` folder of the data
+  volume, so download one now and then: a copy on the same disk doesn't help when the disk is lost.
+- **Restore from a file** puts every room back as it was in that backup. **It replaces every room on the server.** It first
+  names the rooms it would erase and asks, and a room opened after you were asked stops it until you have read the list
+  again. Everyone connected is cut off, and the game reconnects those whose room is in the backup. Nothing is erased
+  unless the whole backup could be put in place.
+
+A backup holds the rooms with their games and chat. A room's own password is in it as a hash only, so a locked room is
+still locked afterwards. It does not hold the panel's admins, the server's password, its settings, or who is blocked.
+Rooms whose game is over are left out. Chat stays in a backup after its room has closed, so treat the files as private.
+
+Each backup is signed with a key in `backups.json`, and a server restores only its own: one that was changed, or that
+comes from another server, is refused. To move to another machine, copy the whole data folder, as below. A backup can be up
+to 1 GB. If a reverse proxy stands in front of the panel, it has to let a body that large through (nginx:
+`client_max_body_size`).
+
+### Copy everything
+
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), the backups and the key that signs them (`backups` and `backups.json`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server

@@ -23,3 +23,11 @@ describe("when something happened", () => {
     expect(spanish.when(at(2026, 12, 2), at(2026, 12, 12))).toBe("2 de diciembre");
   });
 });
+
+it("says a size in the unit that suits it", () => {
+  const { bytes } = formatOf("en", textOf("en"));
+  const sizes = [0, 320, 2_440, 9_949, 9_950, 999_499, 999_500, 4_830_000, 999_949_999, 999_950_000];
+  const said = ["0.1 kB", "0.3 kB", "2.4 kB", "9.9 kB", "10 kB", "999 kB", "1 MB", "4.8 MB", "999.9 MB", "1 GB"];
+  expect(sizes.map(bytes)).toEqual(said);
+  expect(formatOf("es", textOf("es")).bytes(4_830_000)).toBe("4,8 MB");
+});

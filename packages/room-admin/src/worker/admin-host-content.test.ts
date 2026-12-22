@@ -1,0 +1,226 @@
+/** The content page's backups, run in the host against a stand-in for the admin port (#1454). */
+import { type AdminBackups, type AdminMe, type AdminStorage, MAX_RESTORE_BYTES } from "../api/admin-api.types.js";
+import { type AdminCommand, type AdminSnapshot, type ContentView, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
+import { AdminHost } from "./admin-host.js";
+
+const NOW = new Date(2027, 0, 15, 12).getTime();
+const OWNER: AdminMe = {
+  name: "ana",
+  role: "owner",
+  disabled: false,
+  mustChange: false,
+  toSetUp: false,
+  createdAt: NOW,
+};
+const room = (id: string, code: string, name?: string): AdminStorage["rooms"][number] => ({
+  id,
+  code,
+  ...(name ? { name } : {}),
+  locked: false,
+  createdAt: NOW - 9e6,
+  lastHostAt: NOW - 3.6e6,
+  listed: false,
+  state: "lobby",
+  seats: [],
+  people: [],
+  size: 1_400_000,
+});
+const BACKUPS: AdminBackups = {
+  daily: false,
+  keep: 7,
+  minKeep: 1,
+  maxKeep: 30,
+  dailyAt: new Date(2027, 0, 16, 9).getTime(),
+  backups: [{ id: "20270115T090000000Z", at: NOW - 1.08e7, size: 3_100_000 }],
+};
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { date: new Date(NOW).toUTCString() },
+  });
+
+function setUp(me: AdminMe = OWNER) {
+  const state = {
+    me,
+    storage: { rooms: [room("r1", "ABCDEF", "Friday"), room("r2", "GHJKLM")], backups: BACKUPS } as AdminStorage,
+    asked: [] as string[],
+    sent: [] as unknown[],
+    answers: {} as Record<string, (init: RequestInit) => Response | Promise<Response>>,
+  };
+  const fetch = async (path: string, init: RequestInit): Promise<Response> => {
+    const at = `${init.method} ${path}`;
+    state.asked.push(at);
+    if (typeof init.body === "string") state.sent.push(JSON.parse(init.body));
+    const own = state.answers[at];
+    if (own) return own(init);
+    if (at === "GET /api/server") return json({ name: "Game night" });
+    if (at === "GET /api/me") return json({ user: state.me });
+    if (at === "GET /api/storage") return json(state.storage);
+    if (at === "POST /api/backups") return json(BACKUPS.backups[0], 201);
+    if (at === "PATCH /api/backups") return json(BACKUPS);
+    if (at === "PUT /api/restore") return json({ id: "abc", at: NOW - 1.08e7, rooms: 3 });
+    if (path === "/api/restore/abc") return json(null, 204);
+    if (at === "GET /api/rooms") return json({ rooms: [] });
+    return json({ reason: "not-found" }, 404);
+  };
+  let shown: AdminSnapshot = FIRST_SNAPSHOT;
+  const host = new AdminHost({
+    fetch,
+    now: () => NOW,
+    post: ({ patch }) => (shown = { ...shown, ...structuredClone(patch) }),
+  });
+  onTestFinished(() => host.dispose());
+  const run = (command: AdminCommand) => host.handle(command);
+  return {
+    state,
+    run,
+    shown: () => shown,
+    view: () => (shown.view as ContentView).storage,
+    start: () => run({ type: "start", language: "en", route: { page: "content" }, visible: true }),
+    pick: () => run({ type: "restore-file", file: new Blob(["a backup"]) }),
+    yes: () => run({ type: "confirm", block: null }),
+  };
+}
+
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => void vi.useRealTimers());
+
+it("shows the rooms with their sizes and the backups, to an owner", async () => {
+  const { start, view, state } = setUp();
+  await start();
+  expect(state.asked).toEqual(["GET /api/server", "GET /api/me", "GET /api/storage"]);
+  expect(view().total).toBe("2.8 MB");
+  expect(view().rooms.rows[0]!.cells.map(({ text }) => text)).toEqual(["Friday", "Today, 11:00 AM", "1.4 MB", ""]);
+  expect(view().backups.rows[0]!.cells[0]!.text).toBe("Today, 9:00 AM");
+  expect(view().daily).toMatchObject({ on: false, detail: "Off. Backups are made only when you ask for one." });
+
+  const moderator = setUp({ ...OWNER, role: "moderator" });
+  await moderator.start();
+  expect(moderator.state.asked).not.toContain("GET /api/storage");
+  expect(moderator.shown().view).toBeNull();
+});
+
+it("says a room with people in it is used now, when the next backup is, and that the last one failed", async () => {
+  const { start, view, state } = setUp();
+  state.storage = {
+    rooms: [{ ...room("r1", "ABCDEF"), people: [{ id: "p1", role: "host", name: "Ana" }] }],
+    backups: { ...BACKUPS, daily: true, failed: { at: NOW - 1.08e7, reason: "no-space" } },
+  };
+  await start();
+  expect(view().rooms.rows[0]!.cells[1]!.text).toBe("Now");
+  expect(view().daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
+  expect(view().failed).toBe(
+    "The daily backup failed (Today, 9:00 AM). The server's disk is full. Make room on it and try again.",
+  );
+});
+
+it("backs up, one at a time, and says what stopped it", async () => {
+  const { start, run, shown, state } = setUp();
+  await start();
+  const first = run({ type: "back-up" });
+  expect(shown().storing).toBe("back-up");
+  await run({ type: "back-up" });
+  await first;
+  expect(state.asked.filter((at) => at === "POST /api/backups")).toHaveLength(1);
+  expect(shown()).toMatchObject({ storing: null, stored: { done: "The rooms are backed up.", error: "" } });
+  state.answers["POST /api/backups"] = () => json({ reason: "no-rooms" }, 409);
+  await run({ type: "back-up" });
+  expect(shown().stored).toEqual({ done: "", error: "No room is open, so there is nothing to back up." });
+  await run({ type: "route", route: { page: "rooms" } });
+  expect(shown().stored).toBeNull();
+});
+
+it("saves the switch and the number to keep, which is checked first", async () => {
+  const { start, run, shown, state } = setUp();
+  await start();
+  await run({ type: "daily-backup", on: true });
+  expect(shown().form).toMatchObject({ field: "dailyBackup", error: "" });
+  for (const keep of ["0", "31", "x", ""]) {
+    await run({ type: "keep-backups", keep });
+    expect(shown().form).toMatchObject({ field: "keepBackups", error: "Use a whole number from 1 to 30." });
+  }
+  await run({ type: "keep-backups", keep: " 14 " });
+  expect(shown().form).toMatchObject({ field: "keepBackups", error: "" });
+  expect(state.sent).toEqual([{ daily: true }, { keep: 14 }]);
+});
+
+it("restores only after a yes to exactly the rooms it names", async () => {
+  const { start, pick, yes, shown, state } = setUp();
+  await start();
+  await pick();
+  expect(shown().dialog).toMatchObject({ title: "Replace every room?", button: "Replace every room" });
+  expect(shown().dialog!.body).toBe(
+    "The backup (Today, 9:00 AM) holds 3 rooms. All 2 rooms now on this server are erased for good, with their games " +
+      "and chat: Friday (ABCDEF) and GHJKLM. Everyone connected is cut off, and comes back only to a room that is in the backup.",
+  );
+  expect(state.asked).not.toContain("POST /api/restore/abc");
+
+  // A room opened meanwhile: the question comes back with it named.
+  state.answers["POST /api/restore/abc"] = () => json({ reason: "rooms-changed" }, 409);
+  state.storage = { ...state.storage, rooms: [...state.storage.rooms, room("r3", "NPQRST")] };
+  await yes();
+  expect(shown().form.error).toContain("Another room has opened");
+  expect(shown().dialog!.body).toContain("NPQRST");
+  delete state.answers["POST /api/restore/abc"];
+  await yes();
+  expect(state.sent).toEqual([{ rooms: ["r1", "r2"] }, { rooms: ["r1", "r2", "r3"] }]);
+  expect(shown().dialog).toBeNull();
+  expect(shown().stored).toEqual({ done: "The rooms are back as they were (Today, 9:00 AM).", error: "" });
+  expect(state.asked).not.toContain("DELETE /api/restore/abc");
+});
+
+it("lets the server forget the file after a no, or on leaving the page", async () => {
+  const { start, pick, run, shown, state } = setUp();
+  await start();
+  await pick();
+  await run({ type: "ask", question: null });
+  expect(shown().dialog).toBeNull();
+  await pick();
+  await run({ type: "route", route: { page: "rooms" } });
+  expect(shown().dialog).toBeNull();
+  expect(state.asked.filter((at) => at === "DELETE /api/restore/abc")).toHaveLength(2);
+  expect(state.asked).not.toContain("POST /api/restore/abc");
+});
+
+it("says what is wrong with a file, and asks nothing", async () => {
+  const { start, pick, run, shown, state } = setUp();
+  await start();
+  const said = async (reason: string) => {
+    state.answers["PUT /api/restore"] = () => json({ reason }, 400);
+    await pick();
+    expect(shown().dialog).toBeNull();
+    return shown().stored!.error;
+  };
+  expect(await said("not-a-backup")).toBe("That file is not a backup of a room server.");
+  expect(await said("other-server")).toContain("from another server");
+  expect(await said("toString")).toContain("Something went wrong");
+  state.answers["PUT /api/restore"] = () => Promise.reject(new TypeError("cut off"));
+  await pick();
+  expect(shown().stored!.error).toBe("The file did not reach the server. Try again.");
+  const asked = state.asked.length;
+  await run({ type: "restore-file", file: { size: MAX_RESTORE_BYTES + 1 } as Blob });
+  expect(shown().stored!.error).toBe("That file is too large to be a backup.");
+  expect(state.asked.slice(asked)).not.toContain("PUT /api/restore");
+});
+
+it("ends an upload when the page is left, and asks nothing on the next one", async () => {
+  const { start, pick, run, shown, state } = setUp();
+  await start();
+  state.answers["PUT /api/restore"] = ({ signal }) =>
+    new Promise((_, stop) => signal!.addEventListener("abort", () => stop(new Error("ended"))));
+  const picked = pick();
+  await vi.waitFor(() => expect(state.asked).toContain("PUT /api/restore"));
+  await run({ type: "route", route: { page: "rooms" } });
+  await picked;
+  expect(shown()).toMatchObject({ storing: null, stored: null, dialog: null });
+  expect(shown().form.error).toBe("");
+});
+
+it("closes the question for someone who is no longer an owner", async () => {
+  const { start, pick, run, shown, state } = setUp();
+  await start();
+  await pick();
+  state.me = { ...OWNER, role: "moderator" };
+  await run({ type: "visible", visible: true });
+  expect(shown()).toMatchObject({ dialog: null, view: null });
+});

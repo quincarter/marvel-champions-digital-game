@@ -272,6 +272,9 @@ export interface AdminStorage {
   readonly backups: AdminBackups;
 }
 
+/** The largest file taken to restore from. */
+export const MAX_RESTORE_BYTES = 1024 * 1024 * 1024;
+
 /** `PUT /api/restore`: an uploaded backup, read and ready. Nothing changes until `POST /api/restore/<id>`. */
 export interface AdminRestore {
   readonly id: string;
