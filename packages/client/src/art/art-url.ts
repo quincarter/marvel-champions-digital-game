@@ -35,7 +35,12 @@ export function resolveArtUrl(url: string): string | null {
 export function shownPicture(picture: Picture | null): Picture | null {
   if (!picture || !isArtPlaceholder(picture.url)) return picture;
   const url = resolveArtUrl(picture.url);
-  if (url !== null) return { ...picture, url };
+  if (url !== null) {
+    // A small copy that could not be made is the original's placeholder too (vite-roster-art.ts): never hand it on.
+    const tileUrl = picture.tileUrl === undefined ? null : resolveArtUrl(picture.tileUrl);
+    const { tileUrl: _tile, ...rest } = picture;
+    return tileUrl === null ? { ...rest, url } : { ...rest, url, tileUrl };
+  }
   const tile = picture.tileUrl === undefined ? null : resolveArtUrl(picture.tileUrl);
   return tile === null ? null : { ...picture, key: `${picture.key}:tile`, url: tile };
 }

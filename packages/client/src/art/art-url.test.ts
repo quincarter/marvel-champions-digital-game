@@ -37,6 +37,14 @@ describe("full-size art placeholders", () => {
     expect(shownPicture({ ...PICTURE, tileUrl: FULL })).toBeNull();
   });
 
+  it("never hands on a placeholder as the small copy once the full picture is installed", () => {
+    setInstalledArt({ "heroes/01001a-x/hero.jpg": "u" });
+    const shown = shownPicture({ ...PICTURE, tileUrl: FULL });
+    expect(shown).toEqual({ ...PICTURE, url: "u", tileUrl: "u" });
+    expect(shownPicture({ ...PICTURE, tileUrl: "mcart:heroes/other.jpg" })).toEqual({ ...PICTURE, url: "u" });
+    expect(shownPicture({ ...PICTURE, tileUrl: "/assets/hero.webp" })?.tileUrl).toBe("/assets/hero.webp");
+  });
+
   it("is what a catalog lookup answers with", () => {
     const catalog = parseHeroArt({ "../art/heroes/01001a-x/hero.jpg": FULL });
     expect(heroArtFor(catalog, "01001a")).toBeNull();
