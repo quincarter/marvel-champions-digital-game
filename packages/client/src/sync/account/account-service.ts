@@ -99,6 +99,8 @@ export interface AccountSyncLink {
    * sign-in replaced, linked again unless another link was stored since.
    */
   unlinkAccount(token?: string, restoreCode?: string | null): Promise<void>;
+  /** The account just signed out of was deleted: nothing of this device's is proven to be in it any more. */
+  forgetLeftAccount?(): Promise<void>;
 }
 
 export interface AccountServiceDeps {
@@ -783,11 +785,16 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const done = await api.deleteAccount(this.#api(), token);
     // Answered for a session this service no longer holds (another tab's sign-in taken up): dropped.
     if (!this.#holds(token)) return;
-    if (done.ok) return this.#leave(token, { kind: "signed-out", deleted: true });
+    if (done.ok) {
+      await this.#leave(token, { kind: "signed-out", deleted: true });
+      return this.#d.sync.forgetLeftAccount?.();
+    }
     const { failure } = done;
     // Finishing a delete that the hourly retry or another device's sign-in already finished: the account is gone.
     if (failure.kind === "unauthorized") {
-      return this.#leave(token, this.#status.kind === "deleting" ? { kind: "signed-out", deleted: true } : undefined);
+      const finished = this.#status.kind === "deleting";
+      await this.#leave(token, finished ? { kind: "signed-out", deleted: true } : undefined);
+      return finished ? this.#d.sync.forgetLeftAccount?.() : undefined;
     }
     if (failure.kind === "deleting") return this.#set(this.#deletingStatus());
     if (failure.kind === "delete-unavailable") {
@@ -1128,6 +1135,16 @@ export class AccountService implements AccountController, SignInMethodsControlle
       proof.drop();
       void api.deleteSession(this.#api(), stored.token);
       return this.#set(this.#previewFailure(looked.failure));
+    }
+    // A move to another account is under way (issue #1159): the account's saves stand in for this device's, unasked.
+    if (looked.question?.mustReplace) {
+      this.#answering = true;
+      try {
+        await this.#replaceSaves({ ...signIn, question: looked.question });
+      } finally {
+        this.#answering = false;
+      }
+      return;
     }
     if (looked.question) {
       this.#askedSaves = { ...signIn, question: looked.question };

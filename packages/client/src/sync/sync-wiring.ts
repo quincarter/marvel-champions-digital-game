@@ -13,6 +13,8 @@ import { appSession } from "../session.js";
 import { setBeforeResume } from "../store/resume-hook.js";
 import { t } from "../i18n/translate.js";
 import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
+import { moveGuard, notingWhatIsLeft } from "../account-move/move-guard.js";
+import { IdbParcelStore, type ParcelStore } from "../account-move/parcel-store.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -29,6 +31,25 @@ import { SyncLockRefused, SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
 
 let service: SyncService | null = null;
+let localSaves: IdbLocalSaveData | null = null;
+let parcels: ParcelStore | null = null;
+
+/** This device's saves as sync reads and writes them. */
+export function syncLocalSaveData(): IdbLocalSaveData {
+  localSaves ??= new IdbLocalSaveData({
+    indexedDB,
+    localStorage,
+    // The game on the table is never overwritten by a sync; once the player leaves the table it is fair game again.
+    openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
+  });
+  return localSaves;
+}
+
+/** The "Move to another account" parcel (#1159). */
+export function syncParcelStore(): ParcelStore {
+  parcels ??= new IdbParcelStore();
+  return parcels;
+}
 /** Whether a game is on the table or being dealt right now (set by `main.ts`, which can see the scenes). */
 let gameOnScreen: () => boolean = () => true;
 /** The game Continue is opening, held until the table has been and gone (`sync/open-game.ts`). */
@@ -57,15 +78,13 @@ export function describeGameMeta(meta: unknown): string | null {
 
 /** The one service. Built on first use, so a player who never opens sync pays nothing for it. */
 export function syncService(): SyncService {
-  service ??= new SyncService({
+  if (service) return service;
+  const state = new IdbSyncStateStore();
+  service = new SyncService({
     storage: localStorage,
-    local: new IdbLocalSaveData({
-      indexedDB,
-      localStorage,
-      // The game on the table is never overwritten by a sync; once the player leaves the table it is fair game again.
-      openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
-    }),
-    state: new IdbSyncStateStore(),
+    local: syncLocalSaveData(),
+    state: notingWhatIsLeft(state, syncParcelStore(), localStorage),
+    move: moveGuard(syncParcelStore(), state),
     replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
