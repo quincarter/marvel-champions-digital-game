@@ -48,7 +48,7 @@ test("an owner's welcome message and mods rule reach a host's lobby", async ({ b
     await waitForScene(host, "RoomLobby", 60_000);
     // At this size the chat is behind its button, which says there is something to read.
     const chat = host.getByRole("button", { name: /^Chat/ });
-    await expect(chat).toContainText("1", { timeout: 30_000 });
+    await expect(host.locator("mc-lobby-chat-pill .badge")).toHaveText("1", { timeout: 30_000 });
     await chat.click();
     const line = host.locator("mc-chat-lines .line[data-server]");
     await expect(line).toHaveCount(1, { timeout: 30_000 });

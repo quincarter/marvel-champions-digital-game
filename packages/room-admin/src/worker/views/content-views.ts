@@ -14,13 +14,17 @@ const rowOf = (
   chosen: readonly string[],
   store: ReadonlyMap<string, AdminStoreMod>,
   format: Format,
-  needsWords: (names: readonly string[]) => string,
+  needsWords: (names: string, count: number) => string,
 ): ModRowView => {
   const missing = needs.filter((need) => !chosen.includes(need)).map((need) => store.get(need)?.name ?? need);
   return {
     id,
     name,
-    detail: [creator && format.text.content.mods.by(creator), id, missing.length > 0 && needsWords(missing)]
+    detail: [
+      creator && format.text.content.mods.by(creator),
+      id,
+      missing.length > 0 && needsWords(missing.join(", "), missing.length),
+    ]
       .filter(Boolean)
       .join(" · "),
   };
@@ -60,7 +64,7 @@ function searchView(
         ? t.away
         : more > 0
           ? t.more(more)
-          : found.length > 0
+          : found.length > 0 || chosen.includes(typed)
             ? ""
             : words === "" && store.length > 0
               ? t.all

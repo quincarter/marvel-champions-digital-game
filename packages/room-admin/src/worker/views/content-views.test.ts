@@ -71,6 +71,7 @@ describe("the Content page's mods", () => {
     expect(mods({}, many).search.note).toContain("2 more mods");
     expect(mods({}, null).search.note).toBe(en.text.content.mods.loading);
     expect(mods({ chosenMods: ids(STORE) }).search.note).toBe(en.text.content.mods.all);
+    expect(mods({ chosenMods: ["my-own"] }, STORE, "my-own").search.note, "just added by its id").toBe("");
   });
 
   it("names the mods a mod needs: what adding it brings, and what its list still lacks", () => {
