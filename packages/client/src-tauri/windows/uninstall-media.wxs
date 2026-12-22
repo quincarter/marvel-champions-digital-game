@@ -3,6 +3,9 @@
      uninstalls it: over a gigabyte that would otherwise stay in %LOCALAPPDATA%. Windows Installer has no page to ask on
      when it runs from Settings, so it is not asked; the game can download them again. Saves and settings stay.
 
+     A closed game may still be finishing a download (src/background.rs). It ends by itself within seconds of its program
+     being removed, so this waits a moment for one.
+
      Only on a real uninstall. An update removes the old version too, with UPGRADINGPRODUCTCODE set; and the -setup.exe
      removes the .msi version before it installs, with a `keep-media` file there to say so (uninstall-media.nsh).
      It runs as the player (Impersonate), once the uninstall has succeeded (commit), and a failure is ignored. -->
@@ -14,7 +17,7 @@
     <CustomAction
       Id="SetDeleteMedia"
       Property="DeleteMedia"
-      Value="&quot;[SystemFolder]cmd.exe&quot; /c if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; rmdir /s /q &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\media&quot;"
+      Value="&quot;[SystemFolder]cmd.exe&quot; /c tasklist | find &quot;marvel-champions.exe&quot; &gt;nul &amp;&amp; ping -n 7 127.0.0.1 &gt;nul &amp; if not exist &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\keep-media&quot; rmdir /s /q &quot;[LocalAppDataFolder]com.quincarter.marvelchampions\media&quot;"
     />
     <CustomAction
       Id="DeleteMedia"

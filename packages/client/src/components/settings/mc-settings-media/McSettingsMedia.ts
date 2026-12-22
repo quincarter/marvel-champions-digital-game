@@ -154,6 +154,7 @@ export class McSettingsMedia extends LitElement {
               >
                 <div class="fill"></div>
               </div>
+              ${progress.note ? html`<span class="note">${progress.note}</span>` : nothing}
               <mc-hint-button
                 class="cancel"
                 kind="secondary"

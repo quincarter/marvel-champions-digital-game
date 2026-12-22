@@ -111,6 +111,8 @@ export async function installMediaShell(page: Page, installed: readonly string[]
               running,
               freeBytes: 120e9,
               metered: false,
+              // As the installed game: a download carries on with its window closed.
+              stays: true,
               // No files: the pictures would come from the shell's own protocol, which a browser does not have.
               installed: Object.entries(shell.installed).map(([name, sha256]) => ({
                 name,

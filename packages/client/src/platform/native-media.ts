@@ -63,6 +63,8 @@ export interface MediaState {
   readonly metered: boolean;
   /** Desktop: the folder holds a downloaded file, an unfinished download or what a failed removal left included. */
   readonly files?: boolean;
+  /** Desktop: a download carries on when the player closes the game (not one started from Steam). */
+  readonly stays?: boolean;
 }
 
 export interface MediaProgress {

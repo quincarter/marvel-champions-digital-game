@@ -451,6 +451,25 @@ if [ "$uninstall" = 1 ]; then
         "$config/grid/${id}_logo.png" "$config/grid/${id}_icon.png"
     done
   done
+  # A closed game may still be finishing a download with no window (src-tauri/src/background.rs). It holds a lock on this
+  # file for as long as it lives, and ends when asked, which it must before its files go.
+  if [ -f "$STATE_DIR/downloading" ]; then
+    python3 - "$STATE_DIR" << 'PY' || true
+import fcntl, os, sys, time
+
+lock = open(os.path.join(sys.argv[1], "downloading"), "rb+")
+end = time.monotonic() + 8
+while True:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        break
+    except OSError:
+        if time.monotonic() > end:
+            break
+        open(os.path.join(sys.argv[1], "give-way"), "w").close()
+        time.sleep(0.1)
+PY
+  fi
   if [ "$owned" = 1 ]; then
     # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
     # Only when there was a game here to delete, and no installed package that uses the same files.
@@ -458,7 +477,12 @@ if [ "$uninstall" = 1 ]; then
     if [ -f "$INSTALLED" ] && ! command -v marvel-champions > /dev/null; then
       media="${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
     fi
-    rm -rf "$INSTALL_DIR" "$STATE_DIR" ${media:+"$media"}
+    # The downloads go first: a game still writing there can stop that, and with the game itself still in place, running
+    # this again finishes the job.
+    if [ -n "$media" ] && ! rm -rf "$media" 2> /dev/null; then
+      die "the pictures and music in $media could not all be deleted, as when the game is still running. Close it, then run this again."
+    fi
+    rm -rf "$INSTALL_DIR" "$STATE_DIR"
     say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR and $STATE_DIR${media:+, and the pictures and music it downloaded}. Start Steam again to see the change."
   else
     rm -rf "$STATE_DIR"

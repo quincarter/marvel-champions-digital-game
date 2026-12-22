@@ -6,7 +6,7 @@ import type {
   MediaState,
   NativeMediaBridge,
 } from "../../../../platform/native-media.js";
-import { restartMediaSetup } from "../../../../view/media-setup-model.js";
+import { MEDIA_SETUP_KEY, readMediaSetup, restartMediaSetup } from "../../../../view/media-setup-model.js";
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
@@ -564,5 +564,26 @@ describe("mc-media-setup-page", () => {
     const hints = [...step(page).shadowRoot!.querySelectorAll<HTMLElement & { glyph: unknown }>("mc-glyph-hint")];
     expect(hints.every((h) => h.glyph === undefined)).toBe(true);
     expect(inside(page, "[data-stop=back]").textContent).toBe("Back");
+  });
+
+  it("records the choice as the download starts where it outlives the game, so the next launch resumes it", async () => {
+    const choose = async (stays: boolean) => {
+      localStorage.removeItem(MEDIA_SETUP_KEY);
+      const { page, store } = setup({ stays });
+      await store.refresh();
+      document.body.append(page);
+      await settle(page);
+      inside(page, "[data-stop=next]").click();
+      await settle(page);
+      inside(page, "[data-stop=download]").click();
+      await settle(page);
+      expect(step(page).localName).toBe("mc-media-splash");
+      return readMediaSetup();
+    };
+    expect((await choose(false)).playNow).toBe(false);
+    const record = await choose(true);
+    expect(record.playNow).toBe(true);
+    expect(record.parts).toContain("cards");
+    localStorage.removeItem(MEDIA_SETUP_KEY);
   });
 });

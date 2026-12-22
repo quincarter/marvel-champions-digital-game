@@ -270,6 +270,7 @@ export function mediaRow(
           ]
             .filter(Boolean)
             .join(" · "),
+          note: store.outlivesGame ? t("media.settings.stays") : "",
           label: t("media.strip.label"),
           cancelLabel: t("media.settings.cancel"),
         }

@@ -52,7 +52,7 @@ const OWN_RUN_FINISH_MS = 5000;
 function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
-  return `${s.root}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${installed}`;
+  return `${s.root}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -530,6 +530,14 @@ export class MediaDownloadStore {
     });
     const bridge = this.#bridge;
     return this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+  }
+
+  /**
+   * The download under way carries on when the player closes the game, and the next launch would pick it up: no
+   * start queued behind it, and no run of named packs (a file, a repair), which only this page knows of.
+   */
+  get outlivesGame(): boolean {
+    return this.#state.get()?.stays === true && !this.#starting && !this.#only && this.#queued.length === 0;
   }
 
   /** The shell can delete everything at once (`removeAll`). */

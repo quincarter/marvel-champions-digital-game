@@ -32,6 +32,14 @@ The desktop, Android and iOS apps check GitHub for a newer release on launch and
 the Title screen when one exists (on iOS it links the release page: a sideloaded app is updated with the tool that
 installed it). The web app always runs the latest version.
 
+## Closing the game during a download
+
+The game downloads its pictures and music after it is installed. On Android the download is a system download and carries
+on whatever you do. On Windows, macOS and Linux you can close the game's window: the download finishes without it, with
+nothing on screen, and the game then ends by itself. Open the game again at any time and it picks the download up where it
+was. Two exceptions: a game started from Steam closes for good, so that Steam does not count it as being played, and so
+does Quit (Cmd+Q) on a Mac. Either way nothing is lost: the download carries on the next time the game runs.
+
 ## Uninstalling
 
 The game keeps the pictures and music it downloads (over a gigabyte) apart from your saves, and removing them never
@@ -41,7 +49,8 @@ touches your saves or settings:
 - **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does.
 - **Linux, `.deb` and `.rpm`**: removing the package deletes them for every user. An update never does.
 - **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
-  More → Downloaded media. It works on every desktop system.
+  More → Downloaded media. It works on every desktop system. An AppImage that the Linux Steam script installed goes with
+  its media when you run that script with `--uninstall`.
 - **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
   [make a copy first](save-data.md#keeping-a-copy).
 
