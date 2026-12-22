@@ -43,6 +43,7 @@ const fake = {
   queueLikeReal: false,
   queued: [] as unknown[],
   state: { installed: [] } as object | null,
+  removing: false,
 };
 const store = {
   get available() {
@@ -50,6 +51,7 @@ const store = {
   },
   packs: fake.packs,
   refresh: async () => {},
+  removing: { get: () => fake.removing },
   mediaState: { get: () => (stateTick.get(), fake.state) },
   installedNames: { get: () => new Set(fake.installed.filter((p) => p.sha256 === "aa").map((p) => p.name)) },
   presentNames: { get: () => new Set(fake.installed.map((p) => p.name)) },
@@ -420,5 +422,17 @@ describe("when the media flow is due", () => {
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, parts: ["music"] });
     expect(goToScreen).not.toHaveBeenCalled();
+  });
+
+  it("leaves the record alone while Remove all is deleting the cards", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: false, parts: [] }));
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    fake.removing = true;
+    try {
+      await mountMediaSetup(() => scene, router(SCENES.title) as never);
+      expect(readMediaSetup().finished).toBe(false);
+    } finally {
+      fake.removing = false;
+    }
   });
 });

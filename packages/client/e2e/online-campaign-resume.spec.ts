@@ -3,6 +3,7 @@ import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, screens, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { answerChoice, quietGuide } from "./wave6-helpers-b.js";
 import { openJoinLink, test, type RoomServer } from "./live-room-helpers.js";
+import { lobbyCode } from "./campaign-room-helpers.js";
 
 /**
  * Online campaigns, phase 3 (#1391, docs/online-campaigns.md section 6, task 9): a table that closes can be opened again from
@@ -80,16 +81,6 @@ const stopKeys = async (page: Page, scene: string): Promise<string[]> =>
 
 const seatKeys = async (page: Page): Promise<string[]> =>
   (await stopKeys(page, "RoomLobby")).filter((k) => k.startsWith("seat:"));
-
-/** The code the lobby shows ("ABC DEF"), without its space. */
-async function lobbyCode(page: Page): Promise<string> {
-  const text = await waitFor(
-    async () => (await visibleTexts(page)).find((t) => /^[A-Z0-9]{3} [A-Z0-9]{3}$/.test(t.text.trim()))?.text,
-    "the room code in the lobby",
-    30000,
-  );
-  return text.replace(/\s/g, "");
-}
 
 /** A campaign row as `mc-campaigns` keeps it, as far as this spec reads it. */
 interface Row {

@@ -19,6 +19,7 @@ import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
 import { clipHostName, createCopyKeeper, type CopyKeeper, type KeepReport } from "./campaign-copy-keeper.js";
 import { seatHintOf, seatToRequest } from "./campaign-resume.js";
 import { campaignSeatId } from "./campaign-room.js";
+import { lastSeatOf, type CampaignSeat } from "./campaign-seat-memory.js";
 import { hostIdOf } from "./campaign-resume-room.js";
 import type { RoomState } from "./room-state.js";
 
@@ -27,11 +28,24 @@ export const HAVE_GAP_MS = 2000;
 /** A storage read that failed is tried again after this, doubling to {@link HAVE_RETRY_MAX_MS}. */
 export const HAVE_RETRY_MS = 1000;
 export const HAVE_RETRY_MAX_MS = 30_000;
+/** How much longer a sync that is late may take to name the player's hero before this device goes by its own copy. */
+export const LATE_SEATS_MS = 8000;
 
 /** The part of the room's state the wiring reads. */
 export type WiringRoom = Pick<
   RoomState,
-  "role" | "connection" | "roomId" | "me" | "participants" | "seats" | "mySeats" | "settings" | "campaignCopy"
+  | "role"
+  | "connection"
+  | "lobbyStale"
+  | "roomId"
+  | "me"
+  | "participants"
+  | "seats"
+  | "mySeats"
+  | "settings"
+  | "campaignCopy"
+  | "seatMove"
+  | "buildMatches"
 >;
 
 /** What this device has stored for a run: its stamp and its online mark, or null when it holds nothing. */
@@ -95,6 +109,18 @@ export interface ResumeWiringDeps {
   readonly sendHave: (runId: string, stamp: CampaignStamp | null, seatHint?: string) => void;
   /** Asks the room for a lobby seat. */
   readonly requestSeat: (seatId: string) => void;
+  /** This device lacks a mod the room's games need: it cannot play a hero here, as the lobby's Take button says. */
+  readonly missesMods: (settings: WiringRoom["settings"]) => boolean;
+  /** The seat a device of this player last held in the run, as sync carries it (#1481); null without sync. */
+  readonly syncedSeat: (runId: string) => CampaignSeat | null;
+  /** This device holds that seat of the run: said to the player's other devices. What was kept, or null for nothing (sync off). */
+  readonly rememberSeat: (runId: string, seatNumber: number) => CampaignSeat | null;
+  /**
+   * Resolves once sync has had its chance to bring in what the player's other devices wrote (`ready`; `off`, at once, without
+   * sync),
+   * could not (`failed`), or has not managed to yet (`late`). After the last two `caughtUp` follows once it does.
+   */
+  readonly freshSeats: () => Promise<SeatLook>;
   readonly now: () => number;
   readonly after: (ms: number, run: () => void) => () => void;
   /** Overrides {@link HAVE_GAP_MS} (tests). */
@@ -106,6 +132,10 @@ export interface ResumeWiringDeps {
 export interface ResumeWiring {
   /** Feed every room state (and call once at start). */
   observe(room: WiringRoom): void;
+  /** Sync brought in another device's saves: a player still without a seat, and not yet asked for one, is looked up again. */
+  syncApplied(): void;
+  /** A sync that was late or had failed has finished, whether or not it brought anything. */
+  caughtUp(): void;
   /**
    * The host wrote the bound run: says its new stamp (throttled to the room's limit). The stamp is also what the Start gate
    * compares guests' copies against (`hostStamp`).
@@ -158,12 +188,53 @@ interface Session {
   /** Failed storage reads since the last one that answered, and the timer of the next try. */
   haveFailures: number;
   cancelHaveRetry: (() => void) | null;
-  /** The seat request was looked up for this session. */
-  requested: boolean;
+  /** The remembered seat was looked up for this session. */
+  lookedUp: boolean;
+  /** Nothing more is looked up: the remembered seat is known, or the player has held a seat here (and may have left it). */
+  seatSettled: boolean;
+  /** The look answered while nothing could be asked (`canAsk`): ask once it can. */
+  askOwed: boolean;
+  /** The timer of a look that sync is late for. */
+  cancelLate: (() => void) | null;
+  /** What `rememberSeat` last kept. */
+  remembered: CampaignSeat | null;
+  /** This device does not know what the player's other devices wrote: no look has succeeded yet. */
+  unsure: boolean;
+  /** The last look found this device on no sync identity. */
+  syncOff: boolean;
+  /** The hero asked for, until the room shows it: a request the connection swallowed is sent again. `dropped` since then. */
+  sent: { readonly seat: number; dropped: boolean } | null;
+  /**
+   * Heroes this device holds, or asked for, that the player did not choose for this run as far as it knows: asked for while
+   * unsure, or held from the start (a reload, or a run switch). Not remembered until sync agrees or they are taken by hand.
+   * True once the hero was held or the request seen: gone after that means given up or refused.
+   */
+  readonly unconfirmed: Map<number, boolean>;
   /** The seat number this device holds (the keeper's mark), or null. */
   seatNumber: number | null;
   wasConnected: boolean;
 }
+
+/** What a look at sync came to (`ResumeWiringDeps.freshSeats`). */
+export type SeatLook = "off" | "ready" | "failed" | "late";
+
+/** The seats shown are the room's as it is now, not from before a drop. */
+const seatsAreCurrent = (room: WiringRoom): boolean => room.connection === "connected" && !room.lobbyStale;
+
+/** The player's seats are with another of their devices, on the way here, or this device's own from before a drop. */
+const seatedElsewhere = ({ seatMove }: WiringRoom): boolean =>
+  seatMove.elsewhere !== null || seatMove.claiming || seatMove.kept.length > 0;
+
+const heldNumbers = (room: WiringRoom): number[] =>
+  room.mySeats.map(seatNumberOfId).filter((number) => number !== null);
+
+/** Whether a remembered seat may be asked for here: a connected guest with no seat who did not come only to watch. */
+const mayBeGivenSeat = (room: WiringRoom): boolean =>
+  room.role === "guest" &&
+  seatsAreCurrent(room) &&
+  room.mySeats.length === 0 &&
+  !seatedElsewhere(room) &&
+  !room.participants.some((p) => p.id === room.me?.id && p.watchOnly);
 
 const SEAT_ID = /^h(\d+)$/;
 
@@ -247,23 +318,112 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     );
   }
 
-  function requestRememberedSeat(current: Session): void {
-    current.requested = true;
-    void deps
+  /** Looks the remembered seat up once sync has had its chance; a look that is late gets a little longer before it is done without. */
+  function lookForSeat(current: Session): void {
+    current.lookedUp = true;
+    const ask = (): void => askForRememberedSeat(current);
+    deps.freshSeats().then((look) => {
+      if (session !== current) return;
+      // Before the seat is looked at: `syncApplied` may have asked already, not knowing the look would succeed.
+      if (look === "ready") return wiring.caughtUp();
+      current.syncOff = look === "off";
+      if (current.seatSettled) return;
+      if (look !== "late") return ask();
+      // This device's own copy may name an older hero than the one on its way: `syncApplied` decides, or this timer.
+      current.cancelLate?.();
+      current.cancelLate = deps.after(LATE_SEATS_MS, ask);
+    }, ask);
+  }
+
+  /** The room would seat this device: its seats are known, the builds match and no mod is missing. */
+  const canAsk = (room: WiringRoom): boolean =>
+    seatsAreCurrent(room) && room.buildMatches && !deps.missesMods(room.settings);
+
+  /** Asks the room for the hero the player last held, by what this device knows now. */
+  function askForRememberedSeat(current: Session): void {
+    current.cancelLate?.();
+    current.cancelLate = null;
+    current.askOwed = false;
+    deps
       .stored(current.runId)
+      // A copy that cannot be read names no hero; the synced one does not need it.
+      .catch((): StoredRun => ({ stamp: null }))
       .then((held) => {
-        if (session !== current) return;
+        if (session !== current || current.seatSettled) return;
         // The room moved on while the storage was read: ask against its seats now. A seat taken since (by this device or
-        // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent.
+        // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent. A
+        // seat the player asked the host for themselves stands, and so does a hand-over that made this device the host.
         const room = latestRoom;
-        if (room === null || room.mySeats.length > 0) return;
+        current.askOwed = room !== null && !canAsk(room);
+        if (room === null || current.askOwed || !mayBeGivenSeat(room) || room.seats.some((seat) => seat.requestedByMe))
+          return;
+        const last = lastSeatOf(held.online, deps.syncedSeat(current.runId));
+        if (last === undefined) return;
+        // Known now, free or not: a seat that opens later is not taken behind the player's back.
+        current.seatSettled = true;
+        current.sent = null;
         const seats = room.seats.map((seat) => ({ id: seat.id, holder: seat.holder }));
-        const wanted = seatToRequest(held.online, seats, campaignSeatId);
-        if (wanted !== null) deps.requestSeat(wanted);
+        const wanted = seatToRequest(last, seats, campaignSeatId);
+        if (wanted === null) return;
+        if (current.unsure) current.unconfirmed.set(last, false);
+        current.sent = { seat: last, dropped: false };
+        deps.requestSeat(wanted);
       })
-      .catch(() => {
-        // A failed read asks for nothing; the player can still take a seat by hand.
-      });
+      .catch(() => undefined);
+  }
+
+  /** A hero held from the start is the player's own once a look at sync has nothing against it. */
+  async function confirmHeld(current: Session): Promise<void> {
+    const look = await deps.freshSeats().catch(() => "failed" as const);
+    if (session !== current) return;
+    current.syncOff = look === "off";
+    if (look === "ready") wiring.caughtUp();
+  }
+
+  /** A request that was lost with the connection is owed again; one the room shows, or answered by a seat, is done. */
+  function checkSent(current: Session, room: WiringRoom): void {
+    if (current.sent === null) return;
+    if (!seatsAreCurrent(room)) {
+      current.sent.dropped = true;
+      return;
+    }
+    const seat = room.seats.find((one) => one.id === campaignSeatId(current.sent!.seat));
+    if (
+      room.mySeats.length > 0 ||
+      seatedElsewhere(room) ||
+      seat === undefined ||
+      seat.holder !== null ||
+      seat.requestedByMe
+    )
+      current.sent = null;
+    else if (current.sent.dropped) {
+      current.sent = null;
+      current.seatSettled = false;
+      current.askOwed = true;
+    }
+  }
+
+  /** An unconfirmed hero that was given up, refused or went to someone else: taking it by hand later is the player's choice. */
+  function forgetGivenUp(current: Session, room: WiringRoom): void {
+    if (!seatsAreCurrent(room) || room.seatMove.kept.length > 0) return;
+    const held = heldNumbers(room);
+    for (const [number, seen] of current.unconfirmed) {
+      const seat = room.seats.find((one) => one.id === campaignSeatId(number));
+      if (held.includes(number) || seat?.requestedByMe) current.unconfirmed.set(number, true);
+      else if (seen || seat === undefined || seat.holder !== null) current.unconfirmed.delete(number);
+    }
+  }
+
+  /**
+   * Says the held seat to the player's other devices once; tried again while nothing could be written (sync still off). An
+   * unconfirmed hero is not said: dated now, it would replace the one the player chose. Nor is a second hero, covered for
+   * someone, while the player's own is held.
+   */
+  function rememberHeldSeat(current: Session, room: WiringRoom, own = deps.syncedSeat(current.runId)?.seat): void {
+    if (!seatsAreCurrent(room)) return;
+    const held = heldNumbers(room).filter((number) => !current.unconfirmed.has(number));
+    if (held.length === 0 || (current.remembered !== null && held.includes(current.remembered.seat))) return;
+    current.remembered = deps.rememberSeat(current.runId, own !== undefined && held.includes(own) ? own : held[0]!);
   }
 
   const makeKeeper = (owner: () => Session | null): CopyKeeper =>
@@ -327,7 +487,15 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       haveEpoch: 0,
       haveFailures: 0,
       cancelHaveRetry: null,
-      requested: false,
+      lookedUp: false,
+      seatSettled: false,
+      askOwed: false,
+      cancelLate: null,
+      remembered: null,
+      unsure: true,
+      syncOff: false,
+      sent: null,
+      unconfirmed: new Map(),
       seatNumber: null,
       wasConnected: room.connection === "connected",
     };
@@ -341,6 +509,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     setVersion(null);
     dropHave();
     old?.cancelHaveRetry?.();
+    old?.cancelLate?.();
     if (!old) return;
     // Late reports of this session still say what the leave stored; they are for a run this device left, so the lobby
     // line is cleared first and the stored copy is not reported again.
@@ -356,7 +525,14 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       const key = live && runId !== null && room.me !== null ? `${room.roomId ?? ""}|${runId}` : null;
       if (session && session.key !== key) void end();
       if (key === null || runId === null || room.me === null) return;
-      if (!session) session = begin(room, key, runId);
+      if (!session) {
+        session = begin(room, key, runId);
+        // Held from the start is no choice made now: the room keeps its people in their seat ids when the host switches the
+        // run, and a reload may come back to a hero this device had only guessed. Sync says whose hero it is.
+        const kept = heldNumbers(room);
+        for (const seat of kept) session.unconfirmed.set(seat, true);
+        if (kept.length > 0) void confirmHeld(session);
+      }
       const current = session;
       const connected = room.connection === "connected";
       const reconnected = connected && !current.wasConnected;
@@ -365,7 +541,16 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       if (isHost) setVersion(null);
       const held = room.mySeats[0];
       const before = current.seatNumber;
-      current.seatNumber = isHost || held === undefined ? null : seatNumberOfId(held);
+      const holding = held === undefined ? null : seatNumberOfId(held);
+      current.seatNumber = isHost ? null : holding;
+      checkSent(current, room);
+      // A hero asked for by hand is the player's choice too, also once the host has said no; so is one on their other device.
+      if (holding !== null || seatedElsewhere(room) || room.seats.some((seat) => seat.requestedByMe)) {
+        current.seatSettled = true;
+      }
+      forgetGivenUp(current, room);
+      // The host's hero too: it may come back as a guest of the table someone else resumes.
+      rememberHeldSeat(current, room);
       // A copy that arrived before the device held a seat was not kept: offer it again once it does.
       if (before === null && current.seatNumber !== null) current.lastCopy = null;
       if (!isHost) {
@@ -383,9 +568,8 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
             // An unreadable copy is not kept; the next one replaces it.
           }
         }
-        if (!current.requested && held === undefined && room.seats.length > 0 && connected) {
-          requestRememberedSeat(current);
-        }
+        if (!current.lookedUp && room.seats.length > 0 && mayBeGivenSeat(room)) lookForSeat(current);
+        else if (current.askOwed && !current.seatSettled && canAsk(room)) askForRememberedSeat(current);
       }
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
       const holds = isHost || held !== undefined;
@@ -404,6 +588,31 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         current.haveKey = haveKey;
         sayOwnHave(current, haveKey);
       }
+    },
+    syncApplied() {
+      const current = session;
+      if (!current || latestRoom === null) return;
+      const synced = deps.syncedSeat(current.runId);
+      if (synced !== null) current.unconfirmed.delete(synced.seat);
+      // The sync that just ran may have written over a seat taken meanwhile, or the player moved to other synced saves. A later
+      // entry is another device's and stands.
+      if (current.syncOff) {
+        // Sync was turned on since the look, which nothing follows up: ask it now what it has against the heroes held.
+        current.syncOff = false;
+        void confirmHeld(current);
+      }
+      const kept = current.remembered;
+      if (kept !== null && (synced === null || synced.at < kept.at)) current.remembered = null;
+      // Sync may also have been turned on with the seat already held.
+      rememberHeldSeat(current, latestRoom, kept?.seat);
+      if (current.lookedUp && !current.seatSettled) askForRememberedSeat(current);
+    },
+    caughtUp() {
+      if (!session) return;
+      session.unsure = false;
+      // Everything the player's devices wrote is here, and none of them knows this run: the heroes held are theirs.
+      if (deps.syncedSeat(session.runId) === null) session.unconfirmed.clear();
+      wiring.syncApplied();
     },
     hostHave(runId, stamp) {
       hostStamps = { runId, stamp };

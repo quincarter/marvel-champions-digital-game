@@ -4,7 +4,7 @@
  * Custom takes an address that has to pass Check (`/health`: the server's name and version) before Save keeps it. Saved
  * through `setRoomServer`, which refuses while this device is in a room: the dialog then says to leave the room first
  * and stays open. Cancel leaves the setting as it was. With `ask` (#1456) it is a step on the way into a room or a live
- * game: it opens on the address the link named, checked at once, and its Save is "Join" or "Watch". Modeled on the online name prompt (`scenes/online-name.ts`).
+ * game, or a server found on the network (#1454): it opens on that address, checked at once, and its Save is "Join", "Watch" or "Use". Modeled on the online name prompt (`scenes/online-name.ts`).
  *
  * A server that asks for a recovery code or an account (#1454) has the player get one first, where this device has none:
  * Cloud sync opens over the dialog, which checks again once it closes; Account is a screen of its own.
@@ -55,6 +55,8 @@ import { lockInput, releaseInput } from "./overlay/silenced-input.js";
 export type RoomServerAsk =
   /** On the way into a room. `address`: the server its link named; without one, the code was not found and the player may know another server. `room`: what is being joined, to come back to from Account. */
   | { readonly kind: "join"; readonly address?: string; readonly room: string }
+  /** The player picked it from the servers on their network (#1454): saved like one they typed. */
+  | { readonly kind: "use"; readonly address: string }
   /** On the way into a live game from its watch link. */
   | { readonly kind: "watch"; readonly address: string }
   /**
@@ -92,6 +94,8 @@ function bodyKeyOf(ask: RoomServerAsk | undefined): MessageKey {
       return LOCKED_BODY[ask.waiting];
     case "join":
       return ask.address ? "online.roomServerJoinLink" : "online.roomServerJoinAsk";
+    case "use":
+      return "online.roomServerUseBody";
     case "watch":
       // The server in use already: only its password is missing.
       return ask.address === roomServerSetting() ? "online.roomServerJoinLocked" : "online.roomServerWatchLink";
@@ -101,6 +105,7 @@ function bodyKeyOf(ask: RoomServerAsk | undefined): MessageKey {
 const SAVE_LABEL = {
   join: "online.joinGo",
   watch: "online.liveWatch",
+  use: "online.homeServerUse",
   locked: "online.roomServerSave",
 } as const;
 
@@ -143,7 +148,9 @@ export class RoomServerOverlay extends OverlayScene<"mc-room-server-dialog"> {
         blocked: () => this.scene.isActive(SCENES.syncData),
       },
       // It comes up by itself over a game or a link's loading screen, where nothing under it may be pressed meanwhile.
-      ...(ask && ask.kind !== "join" ? { silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) } } : {}),
+      ...(ask && ask.kind !== "join" && ask.kind !== "use"
+        ? { silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) } }
+        : {}),
     })!;
     if (ask?.kind === "locked") this.scene.bringToTop();
     element.addEventListener("mc-room-server", (event) => {

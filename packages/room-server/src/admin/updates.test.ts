@@ -55,7 +55,7 @@ it("tells owners which newer version is out, and a moderator nothing of it", asy
   await vi.waitFor(async () =>
     expect(await owner("GET", "/api/overview")).toMatchObject({
       version: "1.9.0",
-      newer: { ...NEWER, inContainer: true },
+      newer: { ...NEWER, inContainer: true, fromDownload: false },
     }),
   );
   const { password } = await owner("POST", "/api/users", { name: "mara", role: "moderator" });

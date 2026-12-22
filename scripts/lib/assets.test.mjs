@@ -6,8 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import {
+  allMediaBundles,
   bundleOwns,
   cacheDir,
+  contentsOf,
   dependentsOf,
   derivedFiles,
   extractZip,
@@ -19,8 +21,10 @@ import {
   mapIncoming,
   parseManifest,
   placeIncoming,
+  readManifest,
   readState,
   readUnpacked,
+  readZipEntries,
   releaseUrl,
   selectBundles,
   sourcesOf,
@@ -100,6 +104,7 @@ describe("parseManifest", () => {
     assert.throws(() => parseManifest({ bundles: [{ ...b, sha256: "abc" }] }), /64 hex/);
     assert.throws(() => parseManifest({ bundles: [{ ...b, size: 3 * 1024 ** 3 }] }), /bad size/);
     assert.throws(() => parseManifest({ bundles: [{ ...b, file: "a.tar" }] }), /\.zip/);
+    assert.throws(() => parseManifest({ bundles: [{ ...b, contents: "abc" }] }), /contents must be 64 hex/);
   });
 
   it("takes optional only as a boolean", () => {
@@ -347,6 +352,22 @@ describe("zip", () => {
     assert.deepEqual(await fs.readFile(path.join(dest, "a", "c.mp3")), Buffer.alloc(70000, 7));
   });
 
+  it("digests a bundle's files by name, size and crc, as the app's shells do", async () => {
+    // The same digest is written out in the Rust, Java and Swift tests: the four must agree (issue #1621).
+    const base = await temp();
+    await writeFiles(base, { "a.mp3": "one", "sub/b.mp3": "two" });
+    const zip = path.join(await temp(), "1.zip");
+    const { contents } = await writeZip(base, ["sub/b.mp3", "a.mp3"], zip);
+    assert.equal(contents, "879b3357a149a17d13af57eec56f9b195f4dc5aec4279396dcb265f69151eb0c");
+    assert.equal(contentsOf(await readZipEntries(zip)), contents);
+  });
+
+  it("gives every packed bundle in the manifest its contents digest", async () => {
+    const { bundles } = await readManifest(path.resolve(import.meta.dirname, "../.."));
+    const without = bundles.filter((b) => b.sha256 && !b.contents).map((b) => b.name);
+    assert.deepEqual(without, [], "pack them with this version of assets:pack, or Repair cannot check them");
+  });
+
   it("refuses a corrupted file", async () => {
     const base = await temp();
     await writeFiles(base, { "x.png": "original" });
@@ -564,6 +585,20 @@ describe("incoming/", () => {
     assert.equal(errors.length, 4);
     assert.match(errors[0], /not a media file/);
     assert.match(errors[2], /new pack prefix/);
+  });
+
+  it("puts everything the app downloads for a language in its all-media file, and nothing else", async () => {
+    const real = await readManifest(path.resolve(import.meta.dirname, "..", ".."));
+    const names = (lang) => allMediaBundles(real, lang).map((b) => b.name);
+    for (const lang of ["en", "es"]) {
+      assert.ok(names(lang).includes("card-art-promos"));
+      assert.ok(names(lang).includes("music-title") && names(lang).includes("art-heroes"));
+      for (const never of ["music-soundtrack", "art-title", "artifacts"]) assert.ok(!names(lang).includes(never));
+    }
+    assert.ok(names("en").includes("card-art-core") && !names("en").some((n) => n.startsWith("card-art-es")));
+    assert.ok(!names("es").includes("card-art-core"));
+    assert.ok(names("es").includes("card-art-es") && names("es").includes("card-art-es-fill"));
+    assert.throws(() => allMediaBundles(real, "fr"));
   });
 
   it("copies a file into place without writing through a hard link", async () => {

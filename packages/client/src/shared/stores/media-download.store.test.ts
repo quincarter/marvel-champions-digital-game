@@ -19,6 +19,8 @@ function fakeBridge() {
     install: async (packs, o) => void (installs.push(packs.map((p) => p.name)), options.push(o)),
     cancel: async () => {},
     remove: async () => {},
+    check: async () => [],
+    pick: async () => null,
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),
@@ -259,6 +261,280 @@ describe("media download store", () => {
     metered = false;
     await store.start("en", new Set(["music"]), { wifiOnly: true });
     expect(installs.at(-1)).toContain("music-gameplay");
+  });
+
+  /** A shell with every pack of `packs` on disk; `mark` leaves one damaged, as the shells' check records it. */
+  function installedBridge(packs: readonly { name: string; dir: string; sha256: string }[]) {
+    const fake = fakeBridge();
+    const plain = fake.bridge.state;
+    const sums = new Map(packs.map((p) => [p.name, p.sha256]));
+    const found: string[] = [];
+    let extra = {};
+    fake.bridge.state = async () => ({
+      ...(await plain()),
+      installed: packs
+        .filter((p) => sums.has(p.name))
+        .map((p) => ({ name: p.name, sha256: sums.get(p.name)!, dir: p.dir, bytes: 1, files: [] })),
+      ...extra,
+    });
+    fake.bridge.check = async () => {
+      const damaged = found.filter((name) => sums.get(name));
+      for (const name of damaged) sums.set(name, "");
+      return damaged;
+    };
+    const land = (name: string): void => {
+      sums.set(name, packs.find((p) => p.name === name)!.sha256);
+      fake.emit({ name, phase: "done", received: 1, total: 1 });
+    };
+    return { ...fake, sums, found, land, set: (next: object) => (extra = next) };
+  }
+  const ES = { name: "card-art-es", dir: "assets/card-art-locales/es/bundles", size: 9, url: "", sha256: "ee" };
+  const ALL = [...PACKS_TWO, ES];
+
+  it("repairs only the damaged packs, of every language, over Wi-Fi only, and holds a removal while it checks", async () => {
+    const { bridge, installs, options, sums, found, land, finish } = installedBridge(ALL);
+    // Never downloaded: a repair leaves it alone.
+    sums.delete("music-title");
+    const store = new MediaDownloadStore(bridge, ALL);
+    expect(await store.repair("en")).toBe("ok");
+    expect(installs).toEqual([]);
+    found.push("music-gameplay", "card-art-es");
+    const repair = store.repair("en");
+    expect(store.checking.get()).toBe(true);
+    expect(await store.repair("en")).toBe("failed");
+    const removal = store.remove(["card-art-core"]);
+    expect(store.removing.get()).toBe(false);
+    expect(await repair).toBe("repairing");
+    await removal;
+    expect(installs).toEqual([["music-gameplay", "card-art-es"]]);
+    expect(options[0]).toMatchObject({ wifiOnly: true });
+    expect(store.checking.get()).toBe(false);
+    land("music-gameplay");
+    land("card-art-es");
+    finish();
+    await tick();
+    expect(store.running.get()).toBe(false);
+  });
+
+  it("finds a pack damaged earlier whose download failed, and says repaired only once it is in", async () => {
+    const { bridge, installs, found, land, emit, finish } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    found.push("music-gameplay");
+    await store.repair("en");
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "no network" });
+    finish();
+    await tick();
+    expect(store.repaired.get()).toBe("repairing");
+    // The shell's check skips it now (no checksum to match), so its answer is empty.
+    expect(await store.repair("en")).toBe("repairing");
+    expect(installs).toEqual([["music-gameplay"], ["music-gameplay"]]);
+    land("music-gameplay");
+    finish();
+    await tick();
+    expect(store.repaired.get()).toBe("done");
+  });
+
+  it("does not take the end of its check for the end of the download that follows", async () => {
+    const { bridge, found, set, finish } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    found.push("music-gameplay");
+    await store.repair("en");
+    set({ running: true });
+    finish();
+    await tick();
+    expect(store.running.get()).toBe(true);
+  });
+
+  it("updates an older pack the shell cannot check, in the same repair", async () => {
+    const { bridge, installs, sums } = installedBridge(ALL);
+    sums.set("card-art-es", "older");
+    expect(await new MediaDownloadStore(bridge, ALL).repair("en")).toBe("repairing");
+    expect(installs).toEqual([["card-art-es"]]);
+  });
+
+  it("downloads a waiting repair on mobile data when asked, and forgets it when the card language changes", async () => {
+    const { bridge, installs, options, found, emit, finish, set } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    const waits = async (): Promise<void> => {
+      emit({ name: "card-art-es", phase: "failed", received: 0, total: 9, error: "metered" });
+      finish();
+      await tick();
+      expect(store.waitingForWifi.get()).toBe(true);
+    };
+    found.push("card-art-es");
+    set({ metered: true });
+    await store.repair("en");
+    await waits();
+    await store.repairNow();
+    expect(installs.at(-1)).toEqual(["card-art-es"]);
+    expect(options.at(-1)).toMatchObject({ wifiOnly: false });
+    await waits();
+    store.cancelWait();
+    expect(store.repaired.get()).toBeNull();
+  });
+
+  it("adds what a chosen file has for this version, from the file, and says how it went", async () => {
+    const { bridge, installs, options, sums, emit, land, finish, set } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    const added: string[][] = [];
+    const add = (picked: readonly string[] | null) => {
+      bridge.pick = async () => picked;
+      return store.addFromFile(
+        "en",
+        { title: "Add", filterName: "Media" },
+        (p) => p.name !== "music-title",
+        (parts) => added.push([...parts]),
+      );
+    };
+    await add(null);
+    expect(store.fileAdded.get()).toBeNull();
+    // "aa" is the music this build carries itself.
+    await add(["ff", "aa"]);
+    expect(store.fileAdded.get()).toBe("wrongFile");
+    await add(["bb", "ff"]);
+    expect(store.fileAdded.get()).toBe("nothing");
+    sums.delete("card-art-core");
+    sums.delete("card-art-es");
+    set({ freeBytes: 1 });
+    await add(["bb", "ee"]);
+    expect(store.fileAdded.get()).toBe("noRoom");
+    expect(installs).toEqual([]);
+    set({});
+    // The Spanish cards are no part of an English player's: they come in, and are nobody's choice to keep current.
+    await add(["bb", "ee"]);
+    expect(installs).toEqual([["card-art-core", "card-art-es"]]);
+    expect(options[0]).toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBe("adding");
+    land("card-art-core");
+    emit({ name: "card-art-es", phase: "failed", received: 0, total: 9, error: "the file ends early" });
+    finish();
+    await tick();
+    expect(store.fileAdded.get()).toBe("failed");
+    expect(added).toEqual([]);
+    expect(store.runWifiOnly).toBe(true);
+    // Retry reads the file again, not the network.
+    await store.retry();
+    expect(installs.at(-1)).toEqual(["card-art-es"]);
+    expect(options.at(-1)).toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBe("adding");
+    land("card-art-es");
+    finish();
+    await tick();
+    expect(store.fileAdded.get()).toBe("done");
+    expect(added).toEqual([["cards"]]);
+    // An ordinary download after it goes to the network again.
+    sums.delete("music-title");
+    await store.start("en", new Set(["music"]));
+    expect(options.at(-1)).not.toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBeNull();
+    // Another download is under way by the time the dialog closes: the file is not read, and it says so.
+    land("music-title");
+    finish();
+    await tick();
+    sums.delete("card-art-core");
+    sums.delete("music-title");
+    bridge.pick = async () => {
+      await store.start("en", new Set(["music"]));
+      return ["bb"];
+    };
+    await store.addFromFile(
+      "en",
+      { title: "", filterName: "" },
+      () => true,
+      () => {},
+    );
+    expect(store.fileAdded.get()).toBe("busy");
+  });
+
+  it("starts a download once a check from before a reload is over", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, sums, set } = installedBridge(ALL);
+    sums.delete("card-art-core");
+    set({ running: true, checking: true });
+    const store = new MediaDownloadStore(bridge, ALL);
+    const started = store.start("en", new Set(["cards"]));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(installs).toEqual([]);
+    set({});
+    await vi.advanceTimersByTimeAsync(1000);
+    await started;
+    expect(installs).toEqual([["card-art-core"]]);
+  });
+
+  it("resumes a repair that waited for Wi-Fi with the same packs, also after another download went first", async () => {
+    vi.useFakeTimers();
+    for (const between of [false, true]) {
+      const { bridge, installs, sums, found, emit, land, finish, set } = installedBridge(ALL);
+      sums.delete("card-art-core");
+      sums.delete("music-title");
+      const store = new MediaDownloadStore(bridge, ALL);
+      found.push("music-gameplay", "card-art-es");
+      set({ metered: true });
+      await store.repair("en");
+      for (const name of ["music-gameplay", "card-art-es"])
+        emit({ name, phase: "failed", received: 0, total: 8, error: "metered" });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.waitingForWifi.get()).toBe(true);
+      if (between) {
+        await store.start("en", new Set(["cards"]), { wifiOnly: false });
+        expect(installs.at(-1)).toEqual(["card-art-core"]);
+        land("card-art-core");
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+      } else {
+        set({ metered: false });
+        await vi.advanceTimersByTimeAsync(10000);
+      }
+      expect(installs.at(-1)).toEqual(["music-gameplay", "card-art-es"]);
+      expect(installs).toHaveLength(between ? 3 : 2);
+    }
+  });
+
+  it("says there is no room for the damaged packs, or that the check failed, and downloads nothing", async () => {
+    const { bridge, installs, found, set } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    found.push("music-gameplay");
+    set({ freeBytes: 10 });
+    expect(await store.repair("en")).toBe("noRoom");
+    bridge.check = async () => Promise.reject(new Error("installing"));
+    expect(await store.repair("en")).toBe("failed");
+    expect(store.repaired.get()).toBe("failed");
+    expect(installs).toEqual([]);
+  });
+
+  it("says a download outlives the game only while nothing is queued behind it", async () => {
+    const { bridge } = fakeBridge();
+    const plain = bridge.state;
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    expect(store.outlivesGame).toBe(false);
+    bridge.state = async () => ({ ...(await plain()), stays: true });
+    await store.refresh();
+    expect(store.outlivesGame).toBe(true);
+    // The page holds what waits, and goes with the window.
+    expect(await store.start("en", new Set(["music"]))).toBe("queued");
+    expect(store.outlivesGame).toBe(false);
+  });
+
+  it("removes everything at once where the shell can, never over a download", async () => {
+    const { bridge, emit } = fakeBridge();
+    expect(new MediaDownloadStore(bridge, PACKS).canRemoveAll).toBe(false);
+    const clear = vi.fn(async () => {});
+    bridge.clear = clear;
+    const store = new MediaDownloadStore(bridge, PACKS);
+    expect(store.canRemoveAll).toBe(true);
+    await store.start("en", new Set(["cards"]));
+    expect(await store.removeAll()).toBe("refused");
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "cancelled" });
+    expect(await store.removeAll()).toBe("removed");
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(store.removing.get()).toBe(false);
+    clear.mockRejectedValueOnce("installing");
+    expect(await store.removeAll()).toBe("refused");
+    clear.mockRejectedValueOnce("partly: Access is denied. (os error 5)");
+    expect(await store.removeAll()).toBe("partly");
+    expect(store.removeFailed.get()).toBe(true);
   });
 
   it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {

@@ -36,6 +36,12 @@ export const en = {
   "update.ask.notNow": "Not now",
   "update.working.heading": "Downloading version {version}",
   "update.working.body": "You can close this and keep playing while it downloads.",
+  "update.media.heading": "Downloading changed media",
+  "update.media.body":
+    "Version {version} is downloaded. It has {size} MB of new pictures and music, which download first so it starts with everything in. You can close this and keep playing.",
+  "update.media.keepPlaying": "Keep playing",
+  "update.media.restart": "Restart without waiting",
+  "update.media.quit": "Quit without waiting",
   "update.ready.heading": "The game has been updated",
   "update.ready.body": "Restart to apply version {version}. The game closes, installs it and starts again.",
   "update.ready.restart": "Restart now",
@@ -1181,6 +1187,8 @@ export const en = {
   "online.lanEmpty": "No LAN games found.",
   "online.lanEmptyBody":
     "Rooms hosted on your network appear here. The host uses the desktop app and may have to let it through their firewall.",
+  "online.homeServer": "Room server on your network · Needs its password",
+  "online.homeServerUse": "Use",
   "online.lanLook": "Look for LAN games",
   "online.lanLookBody": "Your phone will ask whether the game may use your local network.",
   "online.lanSupport": "LAN games: what works where",
@@ -1246,6 +1254,8 @@ export const en = {
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
     "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this room only.",
+  "online.roomServerUseBody":
+    "This room server is on your network. Your rooms then use it until you change it on Play online. Everyone in a room must use the same server.",
   "online.roomServerWatchLink":
     "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this game only.",
   "online.roomServerJoinAsk":
@@ -1415,6 +1425,7 @@ export const en = {
   "room.start.resumeBlocked":
     "Start is blocked: a player's copy of this run is newer than yours or differs from it. See Resume above.",
   "room.start.resumeWaiting": "Start is waiting for every player's copy. See Resume above.",
+  "room.start.modServer": "This table uses a mod that whoever runs this server does not allow: {name}.",
   "room.start.modNotAllowed": "This table uses a pack the room does not allow: {name}.",
   "room.start.guestWait": "Waiting for the host to start.",
   "room.state.connecting": "Connecting…",
@@ -1472,6 +1483,7 @@ export const en = {
   "watch.link.rateLimited": "Too many tries at this room's password. Wait a minute and try again.",
   "room.lock.title": "This room has a password",
   "room.lock.body": "This room asks for a password. Type it to come in.",
+  "room.refusal.serverMods": "Whoever runs this server does not allow that mod in rooms.",
   "room.refusal.passwordRequired": "This server asks for a password in every room.",
   "room.problem.cancelled": "The room was not opened.",
   "room.create.title": "Choose a password for this room",
@@ -1525,6 +1537,8 @@ export const en = {
   "room.rule.sameName.detail": "A hero and an ally with the same name can't both be in play.",
   "room.mods.title": "Allowed mods",
   "room.mods.none": "No mods are installed on this device.",
+  "room.mods.serverNone": "Whoever runs this server does not allow mods in rooms.",
+  "room.mods.serverSome": "Whoever runs this server chose which mods rooms can use. The others are off here.",
   "room.mods.noneAllowed": "No mods are allowed.",
   "room.mods.have": "installed",
   "room.mods.missing": "Missing at this version. Get it in the Mod Store.",
@@ -1569,6 +1583,7 @@ export const en = {
   "popout.closeWindow": "Close window",
   "room.chat.empty": "No messages yet.",
   "room.chat.off": "Chat is off in this room.",
+  "room.chat.server": "Server",
   "room.chat.adminReads": "Whoever runs this server can read this chat.",
   "room.activity.scenario": "The host is picking a scenario",
   "room.activity.table": "The host is setting up the table",
@@ -2411,6 +2426,7 @@ export const en = {
   "room.campaign.pick.working": "Opening the run in the room…",
   "room.campaign.fail.not-host": "Only the host can choose a campaign run.",
   "room.campaign.fail.no-run": "That campaign could not be found on this device.",
+  "room.campaign.fail.server-mods": "This campaign needs a mod that whoever runs this server does not allow in rooms.",
   "room.campaign.fail.mods": "This campaign needs a pack that is not installed on this device.",
   "room.campaign.fail.cloud-run":
     "Your own run of this campaign is on another of your devices. Continue it there, or replace this copy from a table.",
@@ -5987,6 +6003,8 @@ export const en = {
   "media.splash.failedPart": "Did not finish",
   "media.splash.play": "Play now",
   "media.splash.playNote": "The download keeps going while you play. Its progress stays at the top.",
+  "media.splash.playNoteStays":
+    "The download keeps going while you play, and if you close the game. Its progress stays at the top.",
   "media.splash.failed": "Some parts did not download. Check your connection and try again.",
   "media.splash.waitingWifi": "Waiting for Wi-Fi. The download starts when you connect.",
   "media.splash.retry": "Try again",
@@ -6021,6 +6039,40 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.file": "Add from a file",
+  "media.settings.file.type": "Marvel Champions media",
+  "media.settings.file.get": "Get the file",
+  "media.settings.file.detail":
+    "One file has all the cards, art and music. Download it on any device, bring it here, and add it without a connection.",
+  "media.settings.file.adding": "Adding the file…",
+  "media.settings.file.done": "Added. Everything new in that file is installed.",
+  "media.settings.file.nothing": "Everything in that file is already installed.",
+  "media.settings.file.busy":
+    "Another download started meanwhile. Let it finish or cancel it, then add the file again.",
+  "media.settings.file.wrong":
+    "That file has nothing for this version of the game. Get the newest file, or update the game.",
+  "media.settings.file.noRoom": "There isn't enough free space to add that file.",
+  "media.settings.file.failed":
+    "Some of that file could not be read. Check that it finished downloading, then try again.",
+  "media.settings.repair": "Repair",
+  "media.settings.repair.checking": "Checking…",
+  "media.settings.repair.detail":
+    "Pictures or music missing or broken? This checks every downloaded file and downloads the damaged ones again.",
+  "media.settings.repair.wait": "Wait for the check to finish.",
+  "media.settings.repair.ok": "Every downloaded file is fine. Nothing to repair.",
+  "media.settings.repair.found": "Some files were damaged, missing or out of date. Downloading them again.",
+  "media.settings.repair.done": "Repaired. Those files were downloaded again.",
+  "media.settings.repair.noRoom":
+    "Some files are damaged, missing or out of date, but there is not enough free space to download them again.",
+  "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
+  "media.settings.stays": "You can close the game: the download carries on without it.",
+  "media.settings.clear": "Remove all",
+  "media.settings.clear.detail":
+    "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
+  "media.settings.clear.ask":
+    "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.yes": "Yes, remove all",
+  "media.settings.clear.no": "Keep them",
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":
     "Choose your language and what to download, as on first launch. Nothing you have is removed.",

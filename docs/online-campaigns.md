@@ -45,8 +45,8 @@ Out of scope: Epic Multiplayer and Civil War Competitive campaigns.
    the record's revision). The room's copy carries pack references, not pack contents (§4.1), so a stored copy rebuilds
    its packs from the installed ones and needs the full packs sent once before it can host a resume. Continue online from any up-to-date copy opens a new room with the run's heroes waiting;
    a stale copy is told which revision is newer. Each device counts the run for its own hero (decision 6).
-4. **Your hero comes back to you** after accounts (#1159) and seat reconnect (#886): a returning player's device takes
-   its hero's seat without the host.
+4. **Your hero comes back to you** on any device that syncs (#1481, section 7): a returning player's device takes its
+   hero's seat without the host.
 
 ## 4. Phase 1 design
 
@@ -330,8 +330,8 @@ and the room stays a relay (no new Cloudflare rows; §6.3).
 - **Heroes.** The hero count and identities are the run's (decisions 4 and 5). A copy remembers the seat its device
   held (`online.seatNumber`, the last seat it held in a bound room). A device that joins a room bound to a run it holds
   asks for that seat again if it is free (`seat-request`, an existing message). The host's lobby shows, per seat, who
-  asked and who held it last time, and can assign any seat to anyone (`seat-assign`, as in 5.5). Without accounts the
-  match is by device; #1159 and #886 replace it with the player (phase 4).
+  asked and who held it last time, and can assign any seat to anyone (`seat-assign`, as in 5.5). Without sync the
+  match is by device; with it, by player (section 7).
 - **Stats and progress (decision 6).** Counting stays derived from what the device played, never stored twice:
   - A game counts for the seats the device held (`RoomPlayRecord.mySeats`), as for any room game. Phase 3 adds an
     optional `RoomPlayRecord.campaign?: { runId, nodeId }` on the guest's finished copy of the game, for attribution
@@ -567,3 +567,32 @@ reading and writing as before.
      host's own device can still resume its game.
    - B: also merge a guest's room-game salvage (`room-continue.ts`) so a new host can resume the cut-off game. Larger;
      better suited to host migration (#884).
+
+## 7. Phase 4: your hero comes back on any device (#1481)
+
+A copy of a run stays on the device that made it (6.2), so a player who joins a resumed table from another device had to
+be given their hero by the host. A player who syncs (an account or a recovery code) now gets it back on any device.
+
+- **What is kept.** One small synced value, `mc-campaign-seats` (`live/campaign-seat-memory.ts`): for each run, the number
+  of the hero the player last held and when they last sat down with it. Sync carries it sealed, like every record. Two devices' values
+  merge run by run, the later entry winning; the 40 newest runs are kept.
+- **When it is written.** While a device on a sync identity holds a hero in a room bound to a run, host or guest. A host is
+  remembered too, because it may come back as a guest of the table someone else resumes.
+- **When it is read.** A device that joins a bound room without a seat first lets sync finish (at most 4 seconds,
+  `platform/seat-sync.ts`), then asks for the remembered hero with the ordinary `seat-request`, if it is free. A sync
+  slower than that is acted on when it finishes; until then nothing is asked for, and after 8 more seconds the device goes
+  by what it has. A hero it asked for that way is not written as the newest until sync has shown nothing later. The synced
+  hero always comes before the one of this device's own copy.
+- **When nothing is asked for.** The hero is taken: the host may hand any hero to anyone, and one that opens later is
+  not taken behind the player's back. The player has already taken, left or asked for a hero in this room. The device
+  hosts, or came only to watch. It lacks a mod the run needs or runs another build, until that is put right. The player
+  sits in this room on another of their devices (they are offered that seat instead).
+- **What the room learns.** Nothing new: no message or field was added, and the value itself is never sent to a room. As
+  before, a guest's request waits for the host where the room has guests ask to sit, or once a game is running.
+- **Without sync** nothing is written or read, and the device's own copy decides, as in phase 3.
+
+A player who held several heroes on one device is given the first of them back and takes the others by hand, as in phase 3.
+A second hero covered for someone does not replace the remembered one, nor does a hero this device picked by itself, or
+held from the start (after a reload, or when the host switches the room to another run), where sync names another. Giving
+a hero up does not forget it: the player's next device asks for it while it is free. Two people who share one synced
+device share its value too: each run remembers the hero held there last.

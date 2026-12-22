@@ -7,7 +7,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { t } from "../../i18n/translate.js";
 import { canFindLan, canHostLan } from "../../platform/lan-support.js";
-import type { LanRoom } from "../../platform/lan.js";
+import type { HomeServer, LanRoom } from "../../platform/lan.js";
 import { onlineName } from "../../platform/room.js";
 import { canMixLiveServers, mixesLiveServers } from "../../platform/live-servers.js";
 import { recentRooms, recentRoomsOfBoth } from "../../platform/recent-rooms.js";
@@ -72,6 +72,8 @@ export interface OnlineModelInput {
   readonly pings?: readonly LivePing[];
   /** The rooms found on this network (#956), listed where this device can look for them. */
   readonly lan?: readonly LanRoom[];
+  /** The self-hosted room servers found on this network (#1454), listed with them. */
+  readonly homeServers?: readonly HomeServer[];
   /** The player has not let the app use their network: the LAN list offers to look instead. */
   readonly lanAsk?: boolean;
   /** The self-hosted server wants its password: its rooms can't be listed. */
@@ -283,6 +285,20 @@ function lanRowModel(room: LanRoom, busy: boolean): OnlineLiveRowModel {
   };
 }
 
+/** A self-hosted room server on this network (#1454): no room, but where rooms can be once the player uses it. */
+function homeServerRowModel({ name, url }: HomeServer, busy: boolean): OnlineLiveRowModel {
+  return {
+    key: `lan-server:${url}`,
+    badge: ([...name][0] ?? "?").toUpperCase(),
+    title: name,
+    detail: t("online.homeServer"),
+    actionLabel: t("online.homeServerUse"),
+    target: url,
+    action: { type: "lan-server", url },
+    disabled: busy,
+  };
+}
+
 function seatModel(code: string | null): OnlineSeatModel | null {
   return code
     ? {
@@ -322,6 +338,8 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   );
   // Everything public was hidden by the player: say so, and offer to show it.
   const allHidden = rows.length === 0 && !input.locked && !filters.showHidden && hiddenCount > 0 && narrowedOut === 0;
+  // The server in use already has its rooms in Live now. One saved by a host name can't be told from its addresses.
+  const homeServers = (input.homeServers ?? []).filter(({ urls }) => !urls.includes(roomServerSetting()));
   // With nothing listed, Live now says it in its own place.
   const locked = input.locked && rows.length > 0 ? `${t("room.locked")} ${t("online.liveLockedBody")}` : null;
   return {
@@ -371,7 +389,12 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
     lan: canFindLan()
       ? {
           heading: t("online.lan").toUpperCase(),
-          rows: input.lanAsk ? [] : (input.lan ?? []).map((room) => lanRowModel(room, busy)),
+          rows: input.lanAsk
+            ? []
+            : [
+                ...(input.lan ?? []).map((room) => lanRowModel(room, busy)),
+                ...homeServers.map((server) => homeServerRowModel(server, busy)),
+              ],
           emptyTitle: t("online.lanEmpty"),
           emptyBody: t("online.lanEmptyBody"),
           ping: null,

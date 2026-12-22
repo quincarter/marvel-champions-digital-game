@@ -34,6 +34,8 @@ const record = (seatNumbers: number[], extra: Record<string, unknown> = {}): Cam
 const room = (ids: string[], held: string[], role: CampaignStartRoom["role"] = "host"): CampaignStartRoom => ({
   role,
   seats: ids.map((id) => ({ id, holder: held.includes(id) ? `u-${id}` : null })),
+  mods: [],
+  modsAllowed: null,
 });
 
 describe("campaignSeatsOf", () => {
@@ -147,6 +149,13 @@ describe("campaignStartBlock", () => {
     expect(campaignStartBlock(record([1, 2]), room(["h1"], ["h1"]))).toEqual({ reason: "seats-changed" });
     expect(campaignStartBlock(record([1, 2]), room(["h2", "h1"], ["h1", "h2"]))).toEqual({ reason: "seats-changed" });
     expect(campaignStartBlock(record([1]), room(["s1"], ["s1"]))).toEqual({ reason: "seats-changed" });
+  });
+  test("a mod the server doesn't allow, unless the lobby had it already", () => {
+    const run = record([1], { heroPacks: [pack("mod-a")] });
+    const ruled = { ...room(["h1"], ["h1"]), modsAllowed: ["mod-b"] };
+    expect(campaignStartBlock(run, ruled)).toEqual({ reason: "server-mods" });
+    expect(campaignStartBlock(run, { ...ruled, mods: [{ id: "mod-a" }] })).toBeNull();
+    expect(campaignStartBlock(run, { ...ruled, modsAllowed: ["mod-a"] })).toBeNull();
   });
   test("names unfilled seats", () => {
     expect(campaignStartBlock(record([1, 2, 3, 4]), room(["h1", "h2", "h3", "h4"], ["h1", "h3"]))).toEqual({

@@ -107,6 +107,12 @@ describe("popoutSnapshotOf", () => {
     expect(popoutSnapshotOf(room({ connection: "ended" })).ended).toBe(true);
     expect(popoutSnapshotOf(room({ settings: { chat: false } as RoomState["settings"] })).chatOn).toBe(false);
   });
+  it("marks the server's own line, which the window names in its language, through the channel and back", () => {
+    const welcome = { from: "", text: "Be kind.", at: 3, server: true, mine: false, seq: 9 } as const;
+    const message = { kind: "snapshot", snapshot: popoutSnapshotOf(room({ chat: [welcome] })) } as const;
+    expect(parseRoomToPopout(structuredClone(message))).toEqual(message);
+    expect(message.snapshot.lines).toEqual([{ name: "?", text: "Be kind.", mine: false, server: true }]);
+  });
   it("names the channel per room", () => {
     expect(popoutChannelName("a", TOKEN)).not.toBe(popoutChannelName("b", TOKEN));
     expect(popoutChannelName("a", TOKEN)).not.toBe(popoutChannelName("a", OTHER));

@@ -113,6 +113,8 @@ export async function catchUpMedia(
  */
 export function finishWhenCardsIn(store: MediaDownloadStore): () => void {
   const check = (): void => {
+    // "Remove all" forgot the choices already, and the cards it is deleting still count as in.
+    if (store.removing.get()) return;
     if (store.mediaState.get() === null || document.querySelector("mc-media-setup-route") !== null) return;
     const record = readMediaSetup();
     // A rerun from Settings ends itself (the flow's own end, Not now, or the next launch), never by this watch: the cards

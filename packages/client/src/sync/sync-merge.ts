@@ -5,6 +5,7 @@
  * pool.
  */
 import { UNLOCK_SPLASH_SEEN_KEY, mergeUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
+import { CAMPAIGN_SEATS_KEY, mergeCampaignSeats } from "../live/campaign-seat-memory.js";
 import { mergeSeatBeacons, SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { RETAINED_PROGRESS_PREFIX } from "../progression/retained-progress.js";
 
@@ -170,6 +171,7 @@ export const DEFAULT_MERGERS: Readonly<Record<string, (local: unknown, remote: u
   "ls:mc-mod-installs": mergeModInstalls,
   [`ls:${UNLOCK_SPLASH_SEEN_KEY}`]: mergeUnlockSplashSeen,
   [`ls:${SEAT_BEACON_KEY}`]: mergeSeatBeacons,
+  [`ls:${CAMPAIGN_SEATS_KEY}`]: mergeCampaignSeats,
   [`ls:${RETAINED_PROGRESS_PREFIX}${PREFIX_MARK}`]: mergeRetainedRow,
 };
 
