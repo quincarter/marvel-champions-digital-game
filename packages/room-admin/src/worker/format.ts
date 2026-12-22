@@ -15,6 +15,8 @@ export interface Format {
    * that, with the year once it is another one. By the page's own calendar days.
    */
   when(at: number, now: number): string;
+  /** `when`, with the time on every day, for what may happen more than once in one: "2 December, 9:00 AM". */
+  whenExactly(at: number, now: number): string;
   /** "4 February", the day first in English too. */
   day(at: number): string;
   /** "9:00 AM", as the page's own clock shows it. */
@@ -43,6 +45,16 @@ export function formatOf(language: Language, text: Text): Format {
   const sizeIn = (unit: string, digits: number) =>
     new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: digits });
   const sizes = [sizeIn("kilobyte", 1), sizeIn("kilobyte", 0), sizeIn("megabyte", 1), sizeIn("gigabyte", 1)] as const;
+  const when = (at: number, now: number, withTime = false): string => {
+    const then = new Date(at).toDateString();
+    const day = new Date(now);
+    if (then === day.toDateString()) return text.today(clock.format(at));
+    day.setDate(day.getDate() - 1);
+    if (then === day.toDateString()) return text.yesterday(clock.format(at));
+    const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+    const date = (sameYear ? days : years).format(at);
+    return withTime ? `${date}, ${clock.format(at)}` : date;
+  };
   return {
     language,
     text,
@@ -51,15 +63,8 @@ export function formatOf(language: Language, text: Text): Format {
       return text.duration(Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60);
     },
     moment: (at, now) => (now - at < 6 * 1440 * MINUTE ? recent : older).format(at),
-    when: (at, now) => {
-      const then = new Date(at).toDateString();
-      const day = new Date(now);
-      if (then === day.toDateString()) return text.today(clock.format(at));
-      day.setDate(day.getDate() - 1);
-      if (then === day.toDateString()) return text.yesterday(clock.format(at));
-      const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-      return (sameYear ? days : years).format(at);
-    },
+    when: (at, now) => when(at, now),
+    whenExactly: (at, now) => when(at, now, true),
     day: (at) => days.format(at),
     time: (at) => clock.format(at),
     // From 999.5 kB on it would say "1,000 kB".

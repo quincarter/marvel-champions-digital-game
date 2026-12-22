@@ -1,4 +1,5 @@
 /** What the admin port lets who do with the stored rooms and their backups (#1454). */
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { AdminRole, AdminStorage } from "@mc/room-admin/api";
@@ -180,4 +181,16 @@ it("still lists the rooms on a server that can't keep backups", async () => {
   store.close();
   await rooms.close();
   remove();
+});
+
+it("still lists the rooms when the backups folder can't be read", async () => {
+  const { as, players, dir } = await setUp();
+  const owner = as("ana", "owner");
+  const { roomId } = await createRoom(players);
+  // A file where the folder should be, which reading fails on whoever runs this.
+  rmSync(join(dir, "backups"), { recursive: true, force: true });
+  writeFileSync(join(dir, "backups"), "not a folder");
+  const res = await owner("GET", "/api/storage");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ rooms: [{ id: roomId }], backups: null });
 });

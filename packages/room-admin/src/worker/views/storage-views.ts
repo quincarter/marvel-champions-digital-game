@@ -57,7 +57,7 @@ function backupsTable({ backups }: AdminBackups, format: Format, now: number): T
       { key: "actions", label: format.text.content.rooms.actions, narrow: "end" },
     ],
     rows: backups.map(({ id, at, size }) => {
-      const when = format.when(at, now);
+      const when = format.whenExactly(at, now);
       return {
         key: id,
         cells: [
@@ -90,7 +90,7 @@ function backupsView(
       locked: "",
     },
     keep: { label: t.keep, detail: t.keepDetail, value: String(keep) },
-    failed: failed ? t.failed(format.when(failed.at, now), content.problem[failed.reason]) : "",
+    failed: failed ? t.failed(format.whenExactly(failed.at, now), content.problem[failed.reason]) : "",
     leftOut: missing.length > 0 ? t.leftOut(format.list(missing.map((room) => nameOf(room, format)))) : "",
     table: backupsTable(backups, format, now),
   };
@@ -117,7 +117,7 @@ export function restoreDialog(
   return {
     title: t.title,
     body: [
-      t.holds(format.when(at, now), held),
+      t.holds(format.whenExactly(at, now), held),
       rooms.length === 0
         ? t.erasesNone
         : t.erases(rooms.length, format.list(more > 0 ? [...names, t.more(more)] : names)),

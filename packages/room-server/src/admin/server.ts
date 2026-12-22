@@ -828,6 +828,21 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   };
 
   let sizes: { readonly at: number; readonly by: ReadonlyMap<string, number> } | null = null;
+  /** Said once: the page asks every few seconds. */
+  let folderSaid = "";
+  /** Null when the folder can't be read, so that the rooms are still listed. */
+  const backupsView = (): AdminStorage["backups"] => {
+    try {
+      const view = options.backups?.view() ?? null;
+      folderSaid = "";
+      return view;
+    } catch (error) {
+      if (folderSaid !== String(error)) log(`the backups folder can't be read: ${String(error)}`);
+      folderSaid = String(error);
+      return null;
+    }
+  };
+
   const storageView = async (call: Call): Promise<AdminStorage> => {
     let stored = await roomsFor(call);
     const seen = (id: string): boolean => stored.some((room) => room.id === id);
@@ -848,7 +863,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         ...stored.map((room) => ({ ...room, size: by.get(room.id) ?? 0 })),
         ...missing.map((id) => ({ ...UNREADABLE, id, size: by.get(id) ?? 0 })),
       ],
-      backups: options.backups?.view() ?? null,
+      backups: backupsView(),
     };
   };
 

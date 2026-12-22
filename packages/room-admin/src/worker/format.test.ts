@@ -20,6 +20,7 @@ describe("when something happened", () => {
   it("is the date before that, with the year once it is another", () => {
     expect(english.when(at(2025, 12, 30), NOW)).toBe("30 December 2025");
     expect(english.when(at(2026, 12, 2), at(2026, 12, 12))).toBe("2 December");
+    expect(english.whenExactly(new Date(2026, 11, 2, 9).getTime(), at(2026, 12, 12))).toBe("2 December, 9:00 AM");
     expect(spanish.when(at(2026, 12, 2), at(2026, 12, 12))).toBe("2 de diciembre");
   });
 });

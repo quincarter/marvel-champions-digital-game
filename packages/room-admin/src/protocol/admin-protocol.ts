@@ -417,7 +417,10 @@ export interface ContentPlayersView {
 export interface ContentView extends PageHead {
   readonly page: "content";
   readonly players: ContentPlayersView;
-  readonly storage: StorageView;
+  /** Null until it could be read once. */
+  readonly storage: StorageView | null;
+  /** That it can't be read just now, or "". The rest of the page works without it. */
+  readonly storageError: string;
 }
 
 /** What each role can do, as a small table that keeps its columns on any screen. */

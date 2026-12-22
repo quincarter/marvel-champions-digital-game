@@ -77,7 +77,7 @@ export function contentView(
   mods: readonly AdminStoreMod[] | "away" | null,
   query: string,
   format: Format,
-): Omit<ContentView, "storage"> {
+): Omit<ContentView, "storage" | "storageError"> {
   const { content: t } = format.text;
   const store = new Map(mods === "away" ? [] : (mods ?? []).map((mod) => [mod.id, mod]));
   const chosenRow = (id: string): ModRowView => {

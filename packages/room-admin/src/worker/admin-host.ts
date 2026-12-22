@@ -187,6 +187,7 @@ export class AdminHost {
   #settings: AdminSettings | null = null;
   /** What the server stores, once the content page has asked. */
   #storage: AdminStorage | null = null;
+  #storageFailed = false;
   /** The backup being made or read, ended by leaving the page. */
   #storing: AbortController | null = null;
   /** What is in the mod store: null until it was asked for, "away" while the server can't read it. */
@@ -432,10 +433,20 @@ export class AdminHost {
     this.#keep({ name, role });
   }
 
+  /** The welcome message and the mods don't need this: when it fails by itself, the page says so in its place. */
   async #loadStorage(signal: AbortSignal): Promise<void> {
-    const storage = await this.#api.storage(signal);
+    let storage: AdminStorage;
+    try {
+      storage = await this.#api.storage(signal);
+    } catch (error) {
+      // Signed out, or no longer an owner: that goes for the whole page.
+      if (signal.aborted || (error instanceof Refusal && error.status < 500)) throw error;
+      this.#storageFailed = true;
+      return;
+    }
     if (signal.aborted) return;
     this.#storage = storage;
+    this.#storageFailed = false;
     this.#rooms = storage.rooms.filter(({ unreadable }) => !unreadable);
     this.#recalled = false;
   }
@@ -558,6 +569,7 @@ export class AdminHost {
     const owners = this.#log || this.#settings || this.#users || this.#storage || this.#overview?.newer;
     if (user.role !== "owner" && owners) {
       this.#storage = null;
+      this.#storageFailed = false;
       this.#stopStoring();
       this.#users = null;
       // Nor may they wait in storage for a page that never writes over them.
@@ -614,6 +626,7 @@ export class AdminHost {
     this.#question = null;
     this.#settings = null;
     this.#storage = null;
+    this.#storageFailed = false;
     this.#stopStoring();
     this.#cancelTest();
     this.#step = SETUP_STEPS[0];
@@ -1196,7 +1209,7 @@ export class AdminHost {
       if (this.#question === question) this.#question = null;
       // Said even when the page was left and is open again by now: every room was replaced.
       if (this.#route.page !== "content") return;
-      const when = this.#format.when(restore.at, this.#api.serverNow());
+      const when = this.#format.whenExactly(restore.at, this.#api.serverNow());
       this.#show({ dialog: null, stored: { done: this.#format.text.content.restore.done(when), error: "" } });
     });
   }
@@ -1290,10 +1303,11 @@ export class AdminHost {
   #viewOf(route: Route): PageView | null {
     if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
     if (route.page === "content") {
-      if (!this.#settings || !this.#storage) return null;
+      if (!this.#settings || (!this.#storage && !this.#storageFailed)) return null;
       return {
         ...contentView(this.#settings, this.#mods, this.#modQuery, this.#format),
-        storage: storageView(this.#storage, this.#format, this.#api.serverNow()),
+        storage: this.#storage && storageView(this.#storage, this.#format, this.#api.serverNow()),
+        storageError: this.#storageFailed ? this.#format.text.content.rooms.failed : "",
       };
     }
     if (route.page === "network") {

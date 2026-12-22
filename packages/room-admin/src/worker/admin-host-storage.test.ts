@@ -94,7 +94,7 @@ function setUp(me: AdminMe = OWNER) {
     state,
     run,
     shown: () => shown,
-    view: () => (shown.view as ContentView).storage,
+    view: () => (shown.view as ContentView).storage!,
     start: () => run({ type: "start", language: "en", route: { page: "content" }, visible: true }),
     pick: () => run({ type: "restore-file", file: new Blob(["a backup"]) }),
     yes: () => run({ type: "confirm", block: null }),
@@ -354,4 +354,46 @@ it("says which rooms the last backup was made without", async () => {
   state.storage = { ...state.storage, backups: { ...BACKUPS, leftOut: ["r2", "gone"] } };
   await start();
   expect(view().backups!.leftOut).toContain("is without GHJKLM:");
+});
+
+it("keeps the welcome message and mods up when only what is stored can't be read", async () => {
+  const { start, run, shown, state } = setUp();
+  const page = () => shown().view as ContentView;
+  const refresh = () => run({ type: "visible", visible: true });
+  state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
+  await start();
+  expect(page()).toMatchObject({ players: { rule: "any" }, storage: null });
+  expect(page().storageError).toContain("can't read what it stores");
+  expect(shown().offline).toBe(false);
+  delete state.answers["GET /api/storage"];
+  await refresh();
+  expect(page().storageError).toBe("");
+  expect(page().storage!.total).toBe("2.8 MB");
+  // What was read before stays, with the line above it.
+  state.answers["GET /api/storage"] = () => json({ reason: "failed" }, 500);
+  await refresh();
+  expect(page().storageError).not.toBe("");
+  expect(page().storage!.total).toBe("2.8 MB");
+});
+
+it("tells two backups of the same earlier day apart, in the list and before a restore", async () => {
+  const { start, view, pick, shown, state } = setUp();
+  const [nine, two] = [9, 14].map((hour) => new Date(2027, 0, 12, hour).getTime()) as [number, number];
+  state.storage = {
+    ...state.storage,
+    backups: {
+      ...BACKUPS,
+      backups: [
+        { id: "b", at: two, size: 1e6 },
+        { id: "a", at: nine, size: 1e6 },
+      ],
+    },
+  };
+  state.answers["PUT /api/restore"] = () => json({ id: "abc", at: two, rooms: 3 });
+  await start();
+  const rows = view().backups!.table.rows;
+  expect(rows.map(({ cells }) => cells[0]!.text)).toEqual(["12 January, 2:00 PM", "12 January, 9:00 AM"]);
+  expect(rows[0]!.cells[2]!.actions![0]!.name).toContain("12 January, 2:00 PM");
+  await pick();
+  expect(shown().dialog!.body).toContain("12 January, 2:00 PM");
 });
