@@ -22,7 +22,7 @@ Couch mode makes the menus bigger again, not only the table, and no longer start
 
 ## And more
 
-Titanium Exoskeleton and four other cards name each of their costs instead of showing two identical buttons, and Energy is back with the basic cards in Spectrum's and Psylocke's decks. Self-hosted room servers get a page to manage their admins.
+Titanium Exoskeleton and four other cards name each of their costs instead of showing two identical buttons, and Energy is back with the basic cards in Spectrum's and Psylocke's decks. Self-hosted room servers get a page to manage their admins, and tell owners when a new version is out.
 
 The iPhone and iPad app hasn't been tried on a real device with the new first launch yet. If you use it, let me know!
 
@@ -55,13 +55,13 @@ Al iniciar sesión en una cuenta con partidas ya guardadas en el dispositivo, el
 
 ## De vuelta al sofá
 
-El Modo sofá vuelve a agrandar los menús, no solo la mesa, y ya no empieza con la pantalla en negro. Las apps mantienen la pantalla encendida. En Linux, si el juego se congeló mientras el PC dormía, se reinicia solo.
+El Modo sofá vuelve a agrandar los menús y ya no empieza con la pantalla en negro. Las apps mantienen la pantalla encendida. En Linux, si el juego se congeló mientras el PC dormía, se reinicia solo.
 
 ## Y más
 
-Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke. Los servidores de salas propios permiten gestionar sus administradores.
+Titanium Exoskeleton y otras cuatro cartas dicen qué cuesta cada opción en vez de mostrar dos botones iguales, y Energy vuelve a estar con las cartas básicas en los mazos de Spectrum y Psylocke. Los servidores de salas propios permiten gestionar administradores y avisan de versiones nuevas.
 
-La app de iPhone y iPad aún no se ha probado en un dispositivo real con el nuevo primer inicio. Si la usas, ¡cuéntame!
+La app de iPhone y iPad aún no se ha probado en un dispositivo real. Si la usas, ¡cuéntame!
 
 ## Enlaces
 
