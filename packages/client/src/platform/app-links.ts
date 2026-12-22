@@ -193,14 +193,24 @@ export const RELOAD_UNSAFE_SCENES: readonly string[] = [
   "SyncDataOverlay",
 ];
 
-/**
- * Whether starting the page again to open `fragment` loses nothing: none of `activeKeys` is a screen with unsaved work,
- * and the device isn't `inRoom`, whose game the link would take the player out of. A sign-in's code runs out, so it
- * doesn't wait for the room: Boot goes back to the room with it.
- */
-export function reloadIsSafe(activeKeys: readonly string[], inRoom = false, fragment = ""): boolean {
-  if (inRoom && !fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
+/** Whether none of `activeKeys` is a screen that a reload would lose work on. */
+export function reloadIsSafe(activeKeys: readonly string[]): boolean {
   return !activeKeys.some((key) => RELOAD_UNSAFE_SCENES.includes(key));
+}
+
+/**
+ * Whether the page may start again to open a link's fragment: on a screen that loses nothing by it, and not out of an
+ * online game. A link that arrives in a room waits until the player has left the room and its board, which stays up
+ * when the room closes under it. A sign-in's code runs out, so it doesn't wait: Boot goes back to the room with it.
+ */
+export function reloadCheck(activeKeys: () => readonly string[], inRoom: () => boolean): (fragment: string) => boolean {
+  let roomsGame = false;
+  return (fragment) => {
+    const keys = activeKeys();
+    roomsGame = inRoom() || (roomsGame && keys.includes("Board"));
+    if (roomsGame && !fragment.startsWith(ACCOUNT_FRAGMENT)) return false;
+    return reloadIsSafe(keys);
+  };
 }
 
 /** What the shells answer: the link the app started with, and a way to hear the ones that come later. */

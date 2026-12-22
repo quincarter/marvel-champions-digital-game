@@ -9,6 +9,7 @@ import {
   hasAppPlugin,
   noteAppCodeTaken,
   offersDesktopApp,
+  reloadCheck,
   reloadIsSafe,
   returnToApp,
   startAppLinks,
@@ -359,10 +360,25 @@ describe("reloadIsSafe (#862)", () => {
   });
 
   it("keeps a player in an online room until they leave it, except for a sign-in code", () => {
-    expect(reloadIsSafe(["Board"], true, "#openfile=17")).toBe(false);
-    expect(reloadIsSafe(["Board"], true, "#replay=xqfaQSjheyfI")).toBe(false);
-    expect(reloadIsSafe(["Board"], true, "#account=ABCD2345")).toBe(true);
-    expect(reloadIsSafe(["Board"], false, "#openfile=17")).toBe(true);
+    let keys = ["Board"];
+    let room = false;
+    const check = reloadCheck(
+      () => keys,
+      () => room,
+    );
+    // A game on this device alone is saved as it goes.
+    expect(check("#openfile=17")).toBe(true);
+    room = true;
+    expect(check("#openfile=17")).toBe(false);
+    expect(check("#replay=xqfaQSjheyfI")).toBe(false);
+    expect(check("#account=ABCD2345")).toBe(true);
+    // The room closed under the game: its board is still up.
+    room = false;
+    expect(check("#openfile=17")).toBe(false);
+    keys = ["Title"];
+    expect(check("#openfile=17")).toBe(true);
+    keys = ["DeckBuilder"];
+    expect(check("#openfile=17")).toBe(false);
   });
 });
 

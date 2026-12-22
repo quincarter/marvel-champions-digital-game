@@ -35,8 +35,8 @@ pub fn in_arguments(args: &[String], cwd: &Path) -> Option<PathBuf> {
 fn replay_path(arg: &str, cwd: &Path) -> Option<PathBuf> {
   let path = if arg.starts_with("file:") {
     Url::parse(arg).ok()?.to_file_path().ok()?
-  } else if arg.contains("://") {
-    // A link, whatever it ends in: a web page must not get to name a file here.
+  } else if Url::parse(arg).is_ok_and(|url| url.scheme().len() > 1) {
+    // A link, whatever it ends in: a web page must not get to name a file here. One letter is a Windows drive.
     return None;
   } else {
     cwd.join(arg)
@@ -135,6 +135,8 @@ mod tests {
   fn leaves_other_arguments_alone() {
     let other = args(&["game.mcreplay", "--flag", "marvelchampions://x/../a.mcreplay", "notes.txt", ""]);
     assert_eq!(in_arguments(&other, Path::new("")), None);
+    let link = args(&["game", r"marvelchampions:x\..\..\Downloads\a.mcreplay"]);
+    assert_eq!(in_arguments(&link, Path::new("")), None);
   }
 
   // One test: the waiting file is shared by the whole process.

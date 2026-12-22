@@ -67,7 +67,10 @@ export class BootScene extends Phaser.Scene {
     const replayLink = takeReplayLink();
     // A replay file opened from outside the installed game (`platform/opened-file.ts`), on the same loading screen.
     // Before the watch link: opened while watching a live game, it takes over from the game still named on the address.
-    const openedFile = replayLink ? null : takeOpenedFileLink();
+    const fileOnAddress = takeOpenedFileLink();
+    // One opened during an online game waits until the player leaves the room (`reloadCheck`): a reload before that goes
+    // back to the room, and the file is let go.
+    const openedFile = replayLink || roomLinkOf() ? null : fileOnAddress;
     if (openedFile) clearWatchAddress();
     // A live game's watch link (#876) opens the same way, on a replay that follows the game.
     const watchLink = replayLink || openedFile ? null : takeWatchLink();

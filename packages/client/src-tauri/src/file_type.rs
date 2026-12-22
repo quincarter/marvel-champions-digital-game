@@ -89,10 +89,10 @@ mod imp {
     let exe = tauri::utils::platform::current_exe()?;
     let system = System::new()?;
     let ours = system.data_home.join("applications").join(DESKTOP_FILE);
-    // The .deb and .rpm put the game here, and their own entries beside it. What an AppImage since deleted left for
-    // this user would still come before those.
+    // The .deb and .rpm put the game here, and their own entries beside it. An AppImage's, for this user, would come
+    // before those, and gives way to the copy played now like any other.
     if exe.starts_with("/usr") {
-      if std::fs::read_to_string(&ours).is_ok_and(|entry| !system.works(&entry)) {
+      if ours.exists() {
         std::fs::remove_file(&ours)?;
         system.run("update-desktop-database", &[system.data_home.join("applications").as_os_str()]);
       }
