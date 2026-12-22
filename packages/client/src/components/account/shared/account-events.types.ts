@@ -3,6 +3,7 @@
  * is one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the screen is not taking input.
  */
 import type { ImportChoiceKey } from "./account-models.types.js";
+import type { AccountMoveAction } from "./account-move.types.js";
 import type { AccountProfileTarget } from "../mc-account-profile-links/mc-account-profile-links.types.js";
 
 export const ACCOUNT_EVENT = "mc-account";
@@ -96,7 +97,15 @@ export type AccountEventDetail =
   /** Cancel or Close on the add panel. */
   | { readonly type: "method-cancel" }
   /** An installed app: open the website's Account page. */
-  | { readonly type: "method-open-site" };
+  | { readonly type: "method-open-site" }
+  /** A button of "Move to another account". */
+  | { readonly type: "move"; readonly action: AccountMoveAction }
+  /** An item ticked or unticked. */
+  | { readonly type: "move-toggle"; readonly key: string }
+  | { readonly type: "move-filter"; readonly group: "platform" | "device"; readonly value: string }
+  /** An "older than" preset; pressed again it clears. */
+  | { readonly type: "move-older"; readonly days: number }
+  | { readonly type: "move-day"; readonly edge: "from" | "to"; readonly day: string };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

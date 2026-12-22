@@ -135,6 +135,10 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       ensureController: ensureAccountController,
       replaceSaveData: async (file) => (await import("../../../save-data/replace-save-data.js")).replaceSaveData(file),
       readSpace: readAccountSpace,
+      move: {
+        service: async () => (await import("../../../account-move/account-move-wiring.js")).accountMoveService(),
+        nameOf: async (meta) => (await import("../../../sync/sync-wiring.js")).describeGameMeta(meta),
+      },
       ...(data.from ? { from: data.from } : {}),
       ...(data.backData ? { backData: data.backData } : {}),
     });
@@ -218,6 +222,7 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
         const key = landing.focus.find((each) => stops.order.includes(each));
         if (key) this.#focus.focus(key);
         if (landing.reveal === "methods") page.revealMethods();
+        else if (landing.reveal === "move") page.revealMove();
         else if (landing.reveal) page.revealResult();
       }
       this.#draws.drawn();

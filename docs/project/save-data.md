@@ -140,6 +140,21 @@ The signed-in Account page has a "Your data" section.
   preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
   this device lacks are named, with a button to the same reinstall step Save data > Import has.
 
+### Moving saves to another account
+
+For two people whose saves were mixed in one account. On the signed-in Account page, **Move to another account**:
+
+1. Choose games (with Past games' device, platform and date filters), campaigns and decks. They are copied into a
+   device-only parcel after a finished sync, and the device signs out. Sync, export, import and replace leave the parcel
+   alone.
+2. Sign in to the other account. This device's saves are replaced by that account's.
+3. Confirm the add. The parcel is added there, and counts as delivered only once the cloud copy is read back. A save the
+   other account already holds differently is left as it is.
+4. Back on the first account, **Remove the moved games** (never by itself, and on every device), or keep both.
+
+Campaigns and decks are copied: they stay in the first account. So does progress (unlocks, champion points and
+achievements). A device that still plays a removed game can bring it back. Cancel drops the parcel and changes no save.
+
 ### Signing in from the installed apps (#1482)
 
 The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign

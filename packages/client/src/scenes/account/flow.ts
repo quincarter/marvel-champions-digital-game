@@ -30,6 +30,7 @@ import { writeBackupFile } from "./backup-file.js";
 import { AccountDataFlow, type ReplaceSaveData } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
 import { AccountMethodsFlow } from "./methods-flow.js";
+import { AccountMoveFlow, type AccountMoveFlowDeps } from "./move-flow.js";
 import { buildAccountPage } from "./page-model.js";
 import type { ReadAccountSpace } from "./space-model.js";
 
@@ -45,6 +46,8 @@ export interface AccountFlowDeps {
   readonly replaceSaveData?: ReplaceSaveData;
   /** "Cloud space used"; with none, no line is drawn. */
   readonly readSpace?: ReadAccountSpace;
+  /** "Move to another account"; with none, nothing of it is drawn. */
+  readonly move?: AccountMoveFlowDeps;
 }
 
 export class AccountFlow {
@@ -53,25 +56,29 @@ export class AccountFlow {
   #running: object | null = null;
   readonly #data: AccountDataFlow;
   readonly #methods: AccountMethodsFlow;
+  readonly #move: AccountMoveFlow;
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
     this.#data = new AccountDataFlow(deps.store, deps.replaceSaveData);
     this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
+    this.#move = new AccountMoveFlow(deps.store, deps.move);
   }
 
   get #st() {
     return this.#deps.store.st;
   }
 
-  /** Whether a question is up: sign out, delete the account or remove a sign-in method. */
+  /** Whether a question is up: sign out, delete, remove a sign-in method or remove the moved games. */
   get confirming(): boolean {
-    return this.#st.confirmSignOut || this.#st.confirmDelete || this.#st.data.methods.removeAsk !== null;
+    const { methods, move } = this.#st.data;
+    return this.#st.confirmSignOut || this.#st.confirmDelete || methods.removeAsk !== null || move.confirmRemove;
   }
 
   /** Called after each draw: asks for what the signed-in page shows, and lands the focus on a new step. */
   follow(): void {
     this.#methods.follow(accountStatus());
+    this.#move.follow(accountStatus());
   }
 
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): AccountPageModel {
@@ -139,6 +146,7 @@ export class AccountFlow {
     if (accountStatus().kind === "existing-saves") return this.#answerExisting("cancel");
     // The checklist, then the preview, close before the page is left.
     if (accountStatus().kind === "signed-in" && this.#data.stepBack()) return;
+    if (this.#move.stepBack()) return;
     accountController()?.leavePage();
     forgetReturn();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
@@ -151,6 +159,7 @@ export class AccountFlow {
     if (kind === "existing-saves" || (kind === "signed-in" && st.data.importing)) return this.back();
     if (this.confirming) {
       st.data.methods.removeAsk = null;
+      st.data.move.confirmRemove = false;
       st.confirmSignOut = false;
       st.confirmDelete = false;
     } else if (kind === "signed-in" && this.#methods.stepBack()) return;
@@ -248,10 +257,21 @@ export class AccountFlow {
         // Not gated on `#busy`: these sit beside the controller's operations, and Cancel and typing must always land.
         if (accountStatus().kind !== "signed-in") return;
         return this.#methods.heard(detail);
+      case "move":
+      case "move-toggle":
+      case "move-filter":
+      case "move-older":
+      case "move-day":
+        // Leaving a step and cancelling the move always land.
+        if (detail.type === "move" && (detail.action === "back" || detail.action === "cancel")) {
+          return this.#move.heard(detail);
+        }
+        return this.#busy() || this.#data.locked ? undefined : this.#move.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
         return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
+        if (st.data.move.confirmRemove) return this.#move.answerRemove(detail.answer === "ok");
         if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;

@@ -9,6 +9,8 @@ import type { McAccountGamePick } from "../../../components/account/mc-account-g
 import "../../../components/account/mc-account-import/mc-account-import.js";
 import "../../../components/account/mc-account-methods/mc-account-methods.js";
 import type { McAccountMethods } from "../../../components/account/mc-account-methods/McAccountMethods.js";
+import "../../../components/account/mc-account-move-panel/mc-account-move-panel.js";
+import "../../../components/account/mc-account-move-pick/mc-account-move-pick.js";
 import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
 import "../../../components/account/mc-account-replace/mc-account-replace.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
@@ -67,6 +69,13 @@ export class McAccountPage extends LitElement {
     (methods?.step ?? methods)?.scrollIntoView?.({ block: "nearest" });
   }
 
+  /** Scrolls the move under way, or its step, into view. */
+  revealMove(): void {
+    this.renderRoot
+      .querySelector("mc-account-move-pick, mc-account-move-panel")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
+
   /** The box that scrolls: the body, or the games checklist's own list. */
   get scroller(): HTMLElement | null {
     const pick = this.renderRoot.querySelector<McAccountGamePick>("mc-account-game-pick");
@@ -85,6 +94,8 @@ export class McAccountPage extends LitElement {
     const data = m.data ? html`<mc-account-data .model=${m.data}></mc-account-data>` : nothing;
     const methods = m.methods ? html`<mc-account-methods .model=${m.methods}></mc-account-methods>` : nothing;
     const space = m.space ? html`<mc-account-space .model=${m.space}></mc-account-space>` : nothing;
+    const panel = (model: typeof m.move) =>
+      model ? html`<mc-account-move-panel .model=${model}></mc-account-move-panel>` : nothing;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}
@@ -94,7 +105,7 @@ export class McAccountPage extends LitElement {
         @mc-press=${() => this.dispatchEvent(accountEvent({ type: "back" }))}
       ></mc-top-bar>
       <div class="body" ?data-fill=${m.picking !== null}>
-        ${m.importing || m.picking || m.replacing ? nothing : html`<p class="optional">${m.optional}</p>`}
+        ${m.importing || m.picking || m.replacing || m.movePick || m.moveReview ? nothing : html`<p class="optional">${m.optional}</p>`}
         ${m.importing ? html`<mc-account-import .model=${m.importing}></mc-account-import>` : nothing}
         ${m.picking ? html`<mc-account-game-pick .model=${m.picking}></mc-account-game-pick>` : nothing}
         ${m.replacing ? html`<mc-account-replace .model=${m.replacing}></mc-account-replace>` : nothing}
@@ -156,11 +167,15 @@ export class McAccountPage extends LitElement {
               </div>`
             : nothing
         }
+        ${panel(m.move)} ${panel(m.moveReview)}
+        ${m.movePick ? html`<mc-account-move-pick .model=${m.movePick}></mc-account-move-pick>` : nothing}
         ${m.signIn ? html`<mc-account-sign-in .model=${m.signIn}></mc-account-sign-in>` : nothing}
         ${m.existing ? html`<mc-account-existing-saves .model=${m.existing}></mc-account-existing-saves>` : nothing}
         ${
           m.devices
-            ? html`<mc-account-devices .model=${m.devices}>${profile}${methods}${space}${data}</mc-account-devices>`
+            ? html`<mc-account-devices .model=${m.devices}
+                >${profile}${methods}${space}${data}${panel(m.moveEntry)}</mc-account-devices
+              >`
             : html`${profile}`
         }
       </div>
