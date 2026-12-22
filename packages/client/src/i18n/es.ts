@@ -6022,7 +6022,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.fail.nothingSelected": "Elige primero algo que mover.",
   "account.move.fail.gone": "Algo de lo que elegiste ya no está aquí. Vuelve a elegir.",
   "account.move.fail.notSynced":
-    "Algo de lo que elegiste no está en la copia en la nube de la cuenta, así que no se ha apartado nada.",
+    "Algo de este dispositivo no está en la copia en la nube de la cuenta, así que no se ha apartado nada.",
   "account.move.fail.sourceAccount": "Esta es la cuenta de la que salieron los guardados. Inicia sesión en la otra.",
   "account.move.fail.wrongAccount": "Esta no es la cuenta correcta para este traslado. Inicia sesión en la correcta.",
   "account.move.fail.notDelivered": "Todavía no han llegado a la otra cuenta, así que no se ha quitado nada.",
@@ -6036,6 +6036,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.add.again": "Reintentar el resto",
   "account.move.removeAsk.confirmed":
     "Estaban en la otra cuenta el {date}. Si esa cuenta se ha borrado desde entonces, conserva ambas.",
+  "account.move.dropAsk.title": "¿Descartar lo apartado?",
+  "account.move.dropAsk.confirm": "Descartar",
+  "account.move.dropAsk.only_one": "{count} de lo apartado no está en este dispositivo.",
+  "account.move.dropAsk.only_other": "{count} de lo apartado no están en este dispositivo.",
+  "account.move.dropAsk.deleted": "La cuenta de la que vienen se ha borrado, así que esta puede ser su única copia.",
+  "account.move.dropAsk.unlessDeleted":
+    "Deberían seguir en la cuenta de la que vienen. Si esa cuenta se ha borrado, esta puede ser su única copia.",
+  "account.move.dropAsk.backup": "Una copia de seguridad solo contiene lo que hay en este dispositivo.",
+  "account.move.fail.notSyncedNamed":
+    "«{name}» no está en la copia en la nube de la cuenta, así que no se ha apartado nada. No se puede trasladar nada hasta que se sincronice o se elimine.",
   "account.move.removeAsk.mission":
     "Entre ellas hay una misión de campaña sin terminar: su campaña se queda aquí y la volverá a repartir.",
   "account.existing.accountNoSize": "La cuenta ya tiene partidas guardadas.",
@@ -6047,7 +6057,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Estas partidas, campañas y mazos salen de este dispositivo y los de esta cuenta ocupan su lugar.",
   "account.existing.moveCancelDetail": "No has iniciado sesión. No cambia nada y el traslado queda pendiente.",
   "account.fail.moveUnproven":
-    "No se ha cambiado nada. No está confirmado que todo lo guardado aquí esté en la última cuenta que usaste, o hay una partida abierta, o este dispositivo se sincroniza con un código de recuperación. Vuelve a iniciar sesión en esa cuenta (añade lo de este dispositivo si se te pregunta), deja que sincronice, cierra sesión y vuelve a intentarlo. O cancela antes el traslado.",
+    "No se ha cambiado nada. No está confirmado que todo lo guardado aquí esté en la última cuenta que usaste, o hay una partida abierta, o este dispositivo se sincroniza con un código de recuperación. Vuelve a iniciar sesión en esa cuenta (añade lo de este dispositivo si se te pregunta), deja que sincronice, cierra sesión y vuelve a intentarlo. Si esa cuenta ya no existe, cancela antes el traslado.",
   "account.space.heading": "Espacio usado en la nube",
   "account.space.used": "{used} de {max} usados",
   "account.space.near":

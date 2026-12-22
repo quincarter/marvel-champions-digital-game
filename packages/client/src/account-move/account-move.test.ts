@@ -3,7 +3,7 @@
  * move services over an in-memory Worker and save store.
  */
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { exportSaveData, importSaveData } from "../save-data/save-data.js";
 import { SAVED_DATABASES } from "../save-data/databases.js";
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
@@ -122,7 +122,7 @@ async function world() {
       storage,
       local,
       state,
-      move: moveGuard(parcels, state),
+      move: moveGuard(parcels, state, storage),
       replaceStaging: staging,
       locks: oneTabLocks(),
       engineApi: {
@@ -310,6 +310,8 @@ async function backAtA(): Promise<World> {
 const games = (w: World) => [...w.local.values.keys()].flatMap((key) => /^game:(.+):meta$/.exec(key)?.[1] ?? []).sort();
 
 describe("move to another account", () => {
+  afterEach(() => void vi.restoreAllMocks());
+
   test("end to end: games and decks reach B, leave A only when asked, and A keeps what they earned", async () => {
     const w = await mixed();
     const listed = await w.move.movableItems();
@@ -703,7 +705,7 @@ describe("move to another account", () => {
         const w = await mixed();
         await w.move.start(SELECTION);
         // A note left by an earlier sign-out must not outlive it.
-        await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [] });
+        await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [], stamp: "old" });
         if (how === "found by sync") {
           const gone = async () => ({ ok: false as const, failure: { kind: "not-found" as const } });
           Object.assign(w.servers.a.api, { createSpace: gone, changes: gone, batch: gone });
@@ -808,7 +810,7 @@ describe("move to another account", () => {
     test("deleting the first account mid-move leaves nothing proven in it", async () => {
       const w = await mixed();
       await w.move.start(SELECTION);
-      await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [] });
+      await w.parcels.putNote({ spaceId: sessionOf("a").spaceId, hashes: [], stamp: "old" });
       await w.deleteAccount("a");
       expect(await w.parcels.note()).toBeNull();
       expect(await w.move.state()).toMatchObject({ phase: "waiting" });
@@ -1033,10 +1035,89 @@ describe("move to another account", () => {
       entries.delete("game:done:log:1");
       vi.spyOn(w.state, "entries").mockResolvedValue(entries);
       vi.spyOn(SyncEngine.prototype, "sync").mockResolvedValue(OK_RUN);
-      expect(await w.move.start(SELECTION)).toEqual({ ok: false, reason: "not-synced" });
+      expect(await w.move.start(SELECTION)).toMatchObject({ ok: false, reason: "not-synced" });
       expect(await w.move.state()).toEqual({ phase: "none" });
-      vi.restoreAllMocks();
     });
+  });
+
+  describe("the whole device must be provable", () => {
+    test("one save that never synced, picked or not, stops the move and is named", async () => {
+      const w = await mixed();
+      w.local.setDeck("huge", "Huge deck", 1000);
+      const entries = await w.state.entries();
+      vi.spyOn(w.state, "entries").mockResolvedValue(entries);
+      vi.spyOn(SyncEngine.prototype, "sync").mockResolvedValue(OK_RUN);
+      expect(await w.move.start(SELECTION)).toEqual({
+        ok: false,
+        reason: "not-synced",
+        unsynced: { kind: "deck", id: "huge", name: "Huge deck" },
+      });
+      expect(await w.move.state()).toEqual({ phase: "none" });
+    });
+
+    test("a campaign's game that is not movable does not come with it", async () => {
+      const w = await world();
+      await w.game("lesson", { campaignId: "trors" });
+      w.local.values.set("game:lesson:meta", { ...w.meta("lesson"), guided: { kind: "aspect" } });
+      w.local.values.set("db:mc-campaigns:campaigns:run", {
+        id: "run",
+        campaignId: "trors",
+        name: "Red Skull",
+        status: "active",
+        createdAt: 1,
+        updatedAt: 2,
+        history: [{ gameId: "lesson" }],
+        attempt: null,
+      });
+      await w.signIn("a");
+      expect(await w.move.start({ games: [], campaigns: ["run"], decks: [] })).toEqual({ ok: true });
+      const parcel = (await w.parcels.parcel()) as Exclude<Parcel, { phase: "finished" }>;
+      expect(parcel.items.map((item) => item.id)).toEqual(["run"]);
+    });
+  });
+
+  describe("the last sync before signing out", () => {
+    test("a change made moments ago is in the account, so B's sign-in is not refused", async () => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      // The run `start` leaves behind is over, so only the sign-out's own can carry what follows.
+      await w.sync();
+      await w.sync();
+      w.local.setDeck("late", "Made just now", 2000);
+      await w.signOut();
+      expect(await w.holds("a", "db:mc-decks:decks:late")).toBe(true);
+      expect((await w.signIn("b")).status).toBe("signed-in");
+    });
+
+    test("with no move pending, signing out runs none", async () => {
+      const w = await mixed();
+      const run = vi.spyOn(w.app.sync, "syncNow");
+      await w.signOut();
+      expect(run).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a note that could not be deleted on a dead session still proves nothing", async () => {
+    const w = await mixed();
+    await w.move.start(SELECTION);
+    await w.signOut();
+    const note = (await w.parcels.note())!;
+    vi.spyOn(w.parcels, "putNote").mockRejectedValue(new Error("disk"));
+    await w.app.sync.dropLeftAccountNote();
+    expect(await w.parcels.note()).toEqual(note);
+    await refused(w, "b");
+  });
+
+  test("what is only in the parcel is counted, and a deleted first account is named", async () => {
+    const w = await atB();
+    expect(await w.move.state()).toMatchObject({ onlyInParcel: 3 });
+    await w.move.deliver();
+    expect(await w.move.state()).not.toHaveProperty("onlyInParcel");
+    const own = await mixed();
+    await own.move.start(SELECTION);
+    expect(await own.move.state()).not.toHaveProperty("onlyInParcel");
+    await own.deleteAccount("a");
+    expect(await own.move.state()).toMatchObject({ sourceDeleted: true });
   });
 
   describe("more delivery checks", () => {
@@ -1119,7 +1200,7 @@ describe("move to another account", () => {
     test("the note is dropped once the replace is done, and by an offline sign-out", async () => {
       const w = await atB();
       expect(await w.parcels.note()).toBeNull();
-      await w.parcels.putNote({ spaceId: sessionOf("b").spaceId, hashes: [] });
+      await w.parcels.putNote({ spaceId: sessionOf("b").spaceId, hashes: [], stamp: "old" });
       w.faults.signOut = 0;
       await w.signOut();
       expect(await w.parcels.note()).toBeNull();
@@ -1128,7 +1209,7 @@ describe("move to another account", () => {
     test("a note holds only what is live and agreed in the account, and only for a move under way", async () => {
       const state = new FakeState();
       const parcels = new MemoryParcelStore();
-      const guard = moveGuard(parcels, state);
+      const guard = moveGuard(parcels, state, new MapStorage());
       const space = sessionOf("a").spaceId;
       const entry = (key: string, extra: object = {}) =>
         ({ key, recordKey: key, version: 1, hash: "h", stamp: 0, deleted: false, ...extra }) as const;
@@ -1139,7 +1220,7 @@ describe("move to another account", () => {
         entry("apart", { kept: true }),
         entry("against", { against: "x" }),
       ]);
-      await parcels.putNote({ spaceId: space, hashes: [["old", "h"]] });
+      await parcels.putNote({ spaceId: space, hashes: [["old", "h"]], stamp: "old" });
       await guard.left(space);
       expect(await parcels.note()).toBeNull();
       const account = { accountId: "a", spaceId: space };

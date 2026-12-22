@@ -84,7 +84,7 @@ export function syncService(): SyncService {
     storage: localStorage,
     local: syncLocalSaveData(),
     state,
-    move: moveGuard(syncParcelStore(), state),
+    move: moveGuard(syncParcelStore(), state, localStorage),
     replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,

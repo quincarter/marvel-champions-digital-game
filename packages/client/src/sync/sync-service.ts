@@ -1498,6 +1498,14 @@ export class SyncService {
   }
 
   /**
+   * Before the player's sign-out ends the session: while a move is pending, one run, so a change made moments ago is in
+   * the account and counts as proven. A failure only means the next sign-in refuses.
+   */
+  async syncBeforeLeaving(): Promise<void> {
+    if (await this.#d.move?.pending()) await this.syncNow();
+  }
+
+  /**
    * The player is signing out and the server has accepted the session being ended: notes what is proven to be in the
    * account, for a move under way (`MoveGuard.left`). Called before the unlink, which forgets the sync state.
    */

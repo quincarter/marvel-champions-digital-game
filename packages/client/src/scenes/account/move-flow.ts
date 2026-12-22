@@ -2,7 +2,12 @@
  * "Move to another account" (issue #1159), off `AccountFlow`: reads the parcel's state when the page's account changes,
  * keeps what is picked and makes one service call per press. The service is loaded when first needed.
  */
-import type { AccountMoveController, MoveFailure, MoveSelection } from "../../account-move/account-move.types.js";
+import type {
+  AccountMoveController,
+  MoveFailure,
+  MoveSelection,
+  UnsyncedSave,
+} from "../../account-move/account-move.types.js";
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import { accountController, type AccountStore } from "../../shared/stores/account.store.js";
 import type { AccountStatus } from "../../shared/stores/account.store.types.js";
@@ -10,7 +15,7 @@ import { noMoveFilters } from "../../shared/stores/account-move.state.js";
 import { exportStatusOf } from "../../view/save-data-model.js";
 import { dayBefore } from "../past-games/past-games-removal.js";
 import { writeBackupFile } from "./backup-file.js";
-import { itemKey, moveFailureText, pickedItems, shownItems } from "./move-model.js";
+import { itemKey, mayBeLastCopy, moveFailureText, pickedItems, shownItems } from "./move-model.js";
 
 export type MoveEvent = Extract<AccountEventDetail, { type: "move" | `move-${string}` }>;
 
@@ -19,6 +24,10 @@ export interface AccountMoveFlowDeps {
   /** A game's name from its setup; tests pass none. */
   readonly nameOf?: (meta: unknown) => Promise<string | null>;
 }
+
+/** What to call a save that isn't in the cloud copy, when there is a name for it. */
+const nameOf = (move: AccountStore["st"]["data"]["move"], save: UnsyncedSave | undefined): string | undefined =>
+  save?.name ?? (save ? move.names.get(save.id) : undefined);
 
 const STEP_FOCUS = {
   pick: ["move:select-all", "move:back"],
@@ -55,6 +64,7 @@ export class AccountMoveFlow {
       st.picked = new Set();
       st.status = null;
       st.confirmRemove = false;
+      st.confirmDrop = null;
       st.state = null;
     }
     void this.#refresh().then(() => {
@@ -103,8 +113,9 @@ export class AccountMoveFlow {
   /** Back, B or Escape: the review goes to the checklist, the checklist closes. */
   stepBack(): boolean {
     const st = this.#st;
-    if (st.confirmRemove) {
+    if (st.confirmRemove || st.confirmDrop) {
       st.confirmRemove = false;
+      st.confirmDrop = null;
     } else if (st.step === null) return false;
     // Once the saves are being set aside, it can't be left.
     else if (st.busy === "start") return true;
@@ -124,6 +135,20 @@ export class AccountMoveFlow {
     this.#st.confirmRemove = false;
     this.#store.changed();
     if (ok) void this.#act("remove", (service) => service.removeMoved());
+  }
+
+  /** The answer to "Drop what was set aside?". */
+  answerDrop(ok: boolean): void {
+    const action = this.#st.confirmDrop;
+    // As above.
+    if (ok && this.#st.busy) return;
+    this.#st.confirmDrop = null;
+    this.#store.changed();
+    if (ok && action) this.#drop(action);
+  }
+
+  #drop(action: "cancel" | "keep"): void {
+    void this.#act(action, (service) => (action === "keep" ? service.keepBoth() : service.cancel()));
   }
 
   heard(detail: MoveEvent): void {
@@ -187,9 +212,14 @@ export class AccountMoveFlow {
         st.status = null;
         return changed();
       case "keep":
-        return void this.#act("keep", (service) => service.keepBoth());
       case "cancel":
-        return void this.#act("cancel", (service) => service.cancel());
+        // Never dropped on one press when the parcel may hold the last copy of something.
+        if (mayBeLastCopy(st.state)) {
+          st.confirmDrop = detail.action;
+          st.status = null;
+          return changed();
+        }
+        return this.#drop(detail.action);
     }
   }
 
@@ -245,7 +275,9 @@ export class AccountMoveFlow {
     busy: NonNullable<AccountStore["st"]["data"]["move"]["busy"]>,
     call: (
       service: AccountMoveController,
-    ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: MoveFailure }>,
+    ) => Promise<
+      { readonly ok: true } | { readonly ok: false; readonly reason: MoveFailure; readonly unsynced?: UnsyncedSave }
+    >,
   ): Promise<boolean> {
     const st = this.#st;
     if (st.busy || !this.#deps) return false;
@@ -256,7 +288,7 @@ export class AccountMoveFlow {
     try {
       const result = await call(await this.#deps.service());
       ok = result.ok;
-      if (!result.ok) st.status = { tone: "error", text: moveFailureText(result.reason) };
+      if (!result.ok) st.status = { tone: "error", text: moveFailureText(result.reason, nameOf(st, result.unsynced)) };
     } catch {
       st.status = { tone: "error", text: moveFailureText("sync-failed") };
     }

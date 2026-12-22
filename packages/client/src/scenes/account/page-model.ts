@@ -33,6 +33,7 @@ import { accountDataParts } from "./data-model.js";
 import { methodsModel } from "./methods-model.js";
 import {
   movedGameCount,
+  dropAskBody,
   removeAskBody,
   moveEntryModel,
   movePanelModel,
@@ -261,6 +262,17 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         ],
       }
     : null;
+  const dropMoved = moveSt.confirmDrop
+    ? {
+        heading: t("account.move.dropAsk.title"),
+        body: dropAskBody(moveSt),
+        buttons: [
+          { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+          { key: "backup", label: t("account.data.replace.backup"), kind: "secondary" as const },
+          { key: "ok", label: t("account.move.dropAsk.confirm"), kind: "primary" as const },
+        ],
+      }
+    : null;
   // The account's name for "add to this account?": an address or username of one of its ways in.
   const list = input.methods?.list;
   const named =
@@ -306,7 +318,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
               { target: "past-games", label: t("title.pastGames") },
             ],
           },
-    confirm: confirm ?? deleting ?? removing ?? removeMoved,
+    confirm: confirm ?? deleting ?? removing ?? removeMoved ?? dropMoved,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":

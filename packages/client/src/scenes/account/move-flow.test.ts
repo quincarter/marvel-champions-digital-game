@@ -333,7 +333,7 @@ describe("a move under way", () => {
       "not-delivered",
       "not-proven",
     ];
-    expect(new Set(all.map(moveFailureText)).size).toBe(all.length);
+    expect(new Set(all.map((reason) => moveFailureText(reason))).size).toBe(all.length);
   });
 });
 
@@ -438,5 +438,49 @@ describe("the removal question", () => {
     expect(t.model().confirm!.body.length).toBeGreaterThan(confirm.body.length);
     t.press({ type: "confirm", answer: "ok" });
     await vi.waitFor(() => expect(t.service.removeMoved).toHaveBeenCalled());
+  });
+});
+
+describe("dropping what was set aside", () => {
+  const waiting = parcel("waiting", "signed-out") as Exclude<MoveState, { phase: "none" | "finished" }>;
+
+  it("cancels at once when nothing could be lost", async () => {
+    const t = setup(waiting);
+    await t.read();
+    await t.act("cancel");
+    expect(t.service.cancel).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["something is only in the parcel", { onlyInParcel: 2 }, /2 of the saves.*only copy/],
+    ["the first account was deleted", { sourceDeleted: true as const }, /has been deleted, so/],
+  ])("asks first, with a backup, when %s", async (_name, extra, words) => {
+    const t = setup({ ...waiting, ...extra });
+    await t.read();
+    expect(t.model().move!.lines.join(" ")).not.toMatch(/changes no save/);
+    t.press({ type: "move", action: "cancel" });
+    const confirm = t.model().confirm!;
+    expect(confirm.body).toMatch(words);
+    expect(confirm.buttons.map((b) => b.key)).toEqual(["cancel", "backup", "ok"]);
+    expect(t.service.cancel).not.toHaveBeenCalled();
+    t.press({ type: "confirm", answer: "ok" });
+    await vi.waitFor(() => expect(t.service.cancel).toHaveBeenCalled());
+  });
+
+  it("answers the question on screen when another opens after it", async () => {
+    const t = setup({ ...waiting, onlyInParcel: 1 });
+    await t.read();
+    t.press({ type: "move", action: "cancel" });
+    t.press({ type: "sign-out-this" });
+    expect(t.store.st.data.move.confirmDrop).toBeNull();
+    t.press({ type: "confirm", answer: "ok" });
+    expect(t.service.cancel).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(t.signOut).toHaveBeenCalled());
+  });
+});
+
+describe("a save that never synced", () => {
+  it("is named", () => {
+    expect(moveFailureText("not-synced", "My deck")).toMatch(/"My deck"/);
   });
 });

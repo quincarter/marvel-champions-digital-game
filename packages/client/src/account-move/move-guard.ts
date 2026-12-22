@@ -6,10 +6,14 @@
  * that ends a session (a 401, a space that is not found, a deletion, a sign-out made offline) drops it, so a later
  * sign-in can only refuse. Nothing is ever deleted without that proof, and nothing is left behind to be uploaded into
  * the other account: the answer is to replace everything or to change nothing.
+ *
+ * The note counts only while `localStorage` still holds its stamp, which every drop removes first: a database write
+ * that fails on a 401 leaves no usable note behind.
  */
 import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { keysToReplace } from "../sync/join-preview.js";
-import type { LogicalRecord, SyncStateStore } from "../sync/sync-types.js";
+import type { CodeStorage } from "../sync/sync-credentials.js";
+import type { LogicalRecord, SyncedEntry, SyncStateStore } from "../sync/sync-types.js";
 import type { ParcelStore } from "./parcel-store.js";
 
 /** This device as a sign-in finds it. */
@@ -22,7 +26,32 @@ export interface MoveDevice {
   readonly linkedByCode: boolean;
 }
 
+/** `localStorage`, under `mcsync.` so no save file or sync carries it. */
+export const LEFT_STAMP_KEY = "mcsync.leftStamp";
+
+/** What a space holds as this device does, as the sync state has it: logical key to hash. */
+export const provenOf = (entries: ReadonlyMap<string, SyncedEntry>): Map<string, string> =>
+  new Map(
+    [...entries.values()]
+      .filter((entry) => !entry.deleted && !entry.kept && !entry.against)
+      .map((entry) => [entry.key, entry.hash]),
+  );
+
+/** The records a replace would delete that `proven` does not hold as they are now. */
+export function unprovenIn(
+  records: readonly LogicalRecord[],
+  proven: ReadonlyMap<string, string>,
+  ownMods: ReadonlySet<string>,
+): readonly string[] {
+  const doomed = new Set(keysToReplace(records, null, ownMods));
+  // Where the player's online seat is (#886) is no save, and is written by playing alone.
+  doomed.delete(`ls:${SEAT_BEACON_KEY}`);
+  return records.filter(({ key, hash }) => doomed.has(key) && proven.get(key) !== hash).map((record) => record.key);
+}
+
 export interface MoveGuard {
+  /** Whether a parcel is waiting or delivered. */
+  pending(): Promise<boolean>;
   /**
    * Signing in to `space` on a device last synced with `last` (another space). Null: no move concerns this pair, so
    * the ordinary sign-in. "replace": every save here is proven to be in `last`, so the account's stand in for them.
@@ -45,8 +74,21 @@ export interface MoveGuard {
   deleted(space: string): Promise<boolean>;
 }
 
-export function moveGuard(parcels: ParcelStore, state: SyncStateStore): MoveGuard {
+export function moveGuard(parcels: ParcelStore, state: SyncStateStore, storage: CodeStorage): MoveGuard {
+  /** Voids the note at once, then deletes it. */
+  const drop = async (): Promise<void> => {
+    try {
+      storage.removeItem(LEFT_STAMP_KEY);
+    } catch {
+      // The delete below is then what voids it.
+    }
+    await parcels.putNote(null);
+  };
   return {
+    async pending() {
+      const parcel = await parcels.parcel();
+      return parcel !== null && parcel.phase !== "finished";
+    },
     async replacing(last, space, device) {
       const parcel = await parcels.parcel();
       if (!parcel || parcel.phase === "finished") return null;
@@ -58,25 +100,21 @@ export function moveGuard(parcels: ParcelStore, state: SyncStateStore): MoveGuar
       if (parcel.gone?.includes(last)) return null;
       if (device.linkedByCode || device.openGameId !== null) return "refuse";
       const note = await parcels.note();
-      const proven = new Map(note?.spaceId === last ? note.hashes : []);
-      const doomed = new Set(keysToReplace(device.records, null, device.ownMods));
-      // Where the player's online seat is (#886) is no save, and is written by playing alone.
-      doomed.delete(`ls:${SEAT_BEACON_KEY}`);
-      const unproven = device.records.some(({ key, hash }) => doomed.has(key) && proven.get(key) !== hash);
-      return unproven ? "refuse" : "replace";
+      const valid = note?.spaceId === last && note.stamp === storage.getItem(LEFT_STAMP_KEY);
+      const proven = new Map(valid ? note.hashes : []);
+      return unprovenIn(device.records, proven, device.ownMods).length > 0 ? "refuse" : "replace";
     },
     async left(space) {
-      await parcels.putNote(null);
+      await drop();
       const parcel = await parcels.parcel();
       if (!parcel || parcel.phase === "finished" || (await state.meta()).spaceId !== space) return;
-      const hashes = [...(await state.entries()).values()]
-        .filter((entry) => !entry.deleted && !entry.kept && !entry.against)
-        .map((entry) => [entry.key, entry.hash] as const);
-      await parcels.putNote({ spaceId: space, hashes });
+      const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      await parcels.putNote({ spaceId: space, hashes: [...provenOf(await state.entries())], stamp });
+      storage.setItem(LEFT_STAMP_KEY, stamp);
     },
-    forget: () => parcels.putNote(null),
+    forget: drop,
     async deleting(space) {
-      await parcels.putNote(null);
+      await drop();
       const parcel = await parcels.parcel();
       if (!parcel || parcel.phase === "finished" || parcel.target?.spaceId !== space) return;
       const items = parcel.items.map((item) => ({ ...item, delivery: "waiting" as const }));

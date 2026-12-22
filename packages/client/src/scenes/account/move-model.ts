@@ -52,7 +52,26 @@ const KEPT: Readonly<Record<KeptReason, MessageKey>> = {
   "game-open": "account.move.kept.open",
 };
 
-export const moveFailureText = (reason: MoveFailure): string => t(FAILURES[reason]);
+export const moveFailureText = (reason: MoveFailure, name?: string): string =>
+  reason === "not-synced" && name ? t("account.move.fail.notSyncedNamed", { name }) : t(FAILURES[reason]);
+
+/** Whether dropping the parcel could lose a save: something is only in it, or its first account is gone. */
+export const mayBeLastCopy = (state: MoveState | null): boolean =>
+  state !== null &&
+  (state.phase === "waiting" || state.phase === "delivered") &&
+  ((state.onlyInParcel ?? 0) > 0 || (state.phase === "waiting" && state.sourceDeleted === true));
+
+/** "Drop what was set aside?": what may be lost, and what a backup file holds. */
+export function dropAskBody(move: AccountMoveState): string {
+  const state = move.state?.phase === "waiting" || move.state?.phase === "delivered" ? move.state : null;
+  const count = state?.onlyInParcel ?? 0;
+  return [
+    ...(count ? [tPlural("account.move.dropAsk.only", count)] : []),
+    t(state?.sourceDeleted ? "account.move.dropAsk.deleted" : "account.move.dropAsk.unlessDeleted"),
+    t("account.move.dropAsk.backup"),
+    ...(move.status && move.status.tone !== "none" ? [move.status.text] : []),
+  ].join(" ");
+}
 
 /** "2 games and 1 deck": the kinds there are none of are left out. */
 function countsOf(items: readonly { readonly kind: Kind }[]): string {
@@ -298,7 +317,8 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
     } else if (state.here === "source") lines.push(t("account.move.waiting.source"));
     else if (state.here === "other") lines.push(t("account.move.waiting.other"));
     else lines.push(t("account.move.waiting.signIn"));
-    lines.push(t("account.move.cancelNote"));
+    // "Cancelling changes no save" only when nothing could be lost by it.
+    if (!mayBeLastCopy(state)) lines.push(t("account.move.cancelNote"));
     return {
       heading: t("account.move.heading"),
       lines,

@@ -49,6 +49,8 @@ export type Parcel =
 export interface LeftNote {
   readonly spaceId: string;
   readonly hashes: readonly (readonly [string, string])[];
+  /** Also kept in `localStorage`: a note whose stamp is gone from there is void, deleted or not (`move-guard.ts`). */
+  readonly stamp: string;
 }
 
 export interface ParcelStore {

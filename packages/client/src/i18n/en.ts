@@ -5908,7 +5908,8 @@ export const en = {
   "account.move.fail.noParcel": "There is no move under way any more.",
   "account.move.fail.nothingSelected": "Choose something to move first.",
   "account.move.fail.gone": "Something you chose isn't here any more. Choose again.",
-  "account.move.fail.notSynced": "Something you chose isn't in the account's cloud copy, so nothing was set aside.",
+  "account.move.fail.notSynced":
+    "Something on this device isn't in the account's cloud copy, so nothing was set aside.",
   "account.move.fail.sourceAccount": "This is the account the saves came from. Sign in to the other one.",
   "account.move.fail.wrongAccount": "This isn't the right account for this move. Sign in to the right one.",
   "account.move.fail.notDelivered": "They haven't arrived in the other account yet, so nothing was removed.",
@@ -5920,6 +5921,16 @@ export const en = {
   "account.move.add.again": "Try the rest again",
   "account.move.removeAsk.confirmed":
     "They were in the other account on {date}. If that account has been deleted since, keep both.",
+  "account.move.dropAsk.title": "Drop what was set aside?",
+  "account.move.dropAsk.confirm": "Drop it",
+  "account.move.dropAsk.only_one": "{count} of the saves set aside is not on this device.",
+  "account.move.dropAsk.only_other": "{count} of the saves set aside are not on this device.",
+  "account.move.dropAsk.deleted": "The account they came from has been deleted, so this may be their only copy.",
+  "account.move.dropAsk.unlessDeleted":
+    "They should still be in the account they came from. If that account has been deleted, this may be their only copy.",
+  "account.move.dropAsk.backup": "A backup holds only what is on this device.",
+  "account.move.fail.notSyncedNamed":
+    "\"{name}\" isn't in the account's cloud copy, so nothing was set aside. Nothing can move until it syncs or is removed.",
   "account.move.removeAsk.mission":
     "An unfinished campaign mission is among them: its campaign stays here and will deal it again.",
   "account.existing.accountNoSize": "The account already holds saves.",
@@ -5930,7 +5941,7 @@ export const en = {
     "These games, campaigns and decks leave this device, and this account's saves take their place.",
   "account.existing.moveCancelDetail": "You aren't signed in. Nothing changes, and the move waits.",
   "account.fail.moveUnproven":
-    "Nothing was changed. Not every save here is confirmed to be in the account you used last, or a game is open, or this device syncs by recovery code. Sign back in to that account (add this device's saves if asked), let it sync, sign out, then try again. Or cancel the move first.",
+    "Nothing was changed. Not every save here is confirmed to be in the account you used last, or a game is open, or this device syncs by recovery code. Sign back in to that account (add this device's saves if asked), let it sync, sign out, then try again. If that account no longer exists, cancel the move first.",
   "account.space.heading": "Cloud space used",
   "account.space.used": "{used} of {max} used",
   "account.space.near": "Your cloud space is nearly full. Remove old games under Past games to make room.",

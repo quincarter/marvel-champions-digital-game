@@ -19,6 +19,7 @@ import { isLessonSave, writtenByNewerApp, type SaveMeta } from "../engine/game-s
 import { ACHIEVEMENTS_SEEN_KEY, achievementsSeen, rememberAchievementsSeen } from "../platform/achievements-seen.js";
 import { rememberUnlockSplashSeen } from "../platform/unlock-splash-seen.js";
 import { retainProgressOf, type RetainResult } from "../progression/retained-progress.js";
+import { modsNotedHere } from "../save-data/synced-mods.js";
 import { countDeviceSaves, hasDeviceSaves } from "../sync/join-preview.js";
 import { lastSpaceOf, rememberSpace } from "../sync/last-space.js";
 import type { CodeStorage } from "../sync/sync-credentials.js";
@@ -40,7 +41,9 @@ import type {
   MoveSelection,
   MoveState,
   RemovalReport,
+  UnsyncedSave,
 } from "./account-move.types.js";
+import { provenOf, unprovenIn } from "./move-guard.js";
 import type { MoveAccount, Parcel, ParcelItem, ParcelRecord, ParcelStore } from "./parcel-store.js";
 
 export interface AccountMoveDeps {
@@ -134,6 +137,19 @@ function isUnfinishedMission(records: readonly ParcelRecord[]): boolean {
   return typeof meta?.campaignId === "string" && !(typeof meta.status === "string" && FINISHED.has(meta.status));
 }
 
+/** The save a record key belongs to, to name it to the player. */
+function saveOf(key: string, saves: Saves): UnsyncedSave {
+  const game = GAME.exec(key)?.[1];
+  if (game !== undefined) return { kind: "game", id: game };
+  for (const [id, { record, row }] of saves.campaigns) {
+    if (record.key === key) return { kind: "campaign", id, name: row.name };
+  }
+  for (const [id, record] of saves.decks) {
+    if (record.key === key) return { kind: "deck", id, name: (record.value as { name: string }).name };
+  }
+  return { kind: "other", id: key };
+}
+
 const movable = (meta: SaveMeta, openId: string | null): boolean =>
   meta.id !== openId && !isLessonSave(meta) && !writtenByNewerApp(meta, CLIENT_VERSION);
 
@@ -161,7 +177,13 @@ export class AccountMoveService implements AccountMoveController {
         : parcel.target === null || parcel.target.spaceId === account.spaceId
           ? "target"
           : "other";
+    const onDevice = new Map((await this.#d.local.snapshot()).map((record) => [record.key, record.hash]));
+    const onlyInParcel = parcel.items.filter(
+      (item) => item.delivery !== "delivered" && item.records.some((r) => onDevice.get(r.key) !== r.hash),
+    ).length;
     return {
+      ...(onlyInParcel > 0 ? { onlyInParcel } : {}),
+      ...(parcel.gone?.includes(parcel.source.spaceId) ? { sourceDeleted: true as const } : {}),
       phase: parcel.phase,
       madeAt: parcel.madeAt,
       here,
@@ -266,14 +288,12 @@ export class AccountMoveService implements AccountMoveController {
         if (!deck) return fail("gone");
         add("deck", id, null, [deck]);
       }
-      // Only what the account's cloud copy holds as it is here: removing it from A later is then removing a copy.
-      const unsynced = items.some((item) =>
-        item.records.some(({ key, hash }) => {
-          const entry = entries.get(key);
-          return !entry || entry.deleted || entry.hash !== hash;
-        }),
-      );
-      if (unsynced) return fail(run && run.ok && unfinishedRun(run) ? "sync-incomplete" : "not-synced");
+      // Everything a replace would delete, picked or not: B's sign-in asks the same, and would refuse every time.
+      const proven = provenOf(entries);
+      const [stuck] = unprovenIn(saves.records, proven, modsNotedHere(this.#d.storage));
+      // What is picked too, so removing it from A later is removing a copy.
+      const key = stuck ?? items.flatMap((item) => item.records).find((r) => proven.get(r.key) !== r.hash)?.key;
+      if (key !== undefined) return { ok: false, reason: "not-synced", unsynced: saveOf(key, saves) };
 
       const seen = achievementsSeen(this.#d.storage);
       await this.#d.parcels.putParcel({

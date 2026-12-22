@@ -39,4 +39,6 @@ export class AccountMoveState {
   status: SaveDataStatus | { readonly tone: "info"; readonly text: string } | null = null;
   /** "Remove the moved games?" is up. */
   confirmRemove = false;
+  /** "Drop what was set aside?" is up, asked for by this button. */
+  confirmDrop: "cancel" | "keep" | null = null;
 }

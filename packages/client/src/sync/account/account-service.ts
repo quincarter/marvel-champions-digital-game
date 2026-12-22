@@ -100,6 +100,8 @@ export interface AccountSyncLink {
    * sign-in replaced, linked again unless another link was stored since.
    */
   unlinkAccount(token?: string, restoreCode?: string | null): Promise<void>;
+  /** Before the player's sign-out ends the session (`SyncService`). */
+  syncBeforeLeaving?(): Promise<void>;
   /** The player's sign-out, its session just accepted by the server, before the unlink (`SyncService`). */
   noteLeftAccount?(): Promise<void>;
   /** A session ended any other way: what was noted about an account left is dropped. */
@@ -190,6 +192,8 @@ const messageOf = (error: unknown): string => {
 
 /** How long sign-out waits for the Worker's answer to the session DELETE before it goes on without it. */
 export const SIGN_OUT_WAIT_MS = 3000;
+/** How long it waits, before that, for the last sync a pending move asks for. */
+export const LEAVE_SYNC_WAIT_MS = 10_000;
 
 const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -772,6 +776,11 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const ending = token ?? own;
     // Told to the Worker first, but never waited on for long or required: offline, the device still signs out here.
     let accepted = false;
+    // Offline it can't run, and signing out never waits on it.
+    if (token === undefined && own !== undefined && this.#d.isOnline()) {
+      const last = this.#d.sync.syncBeforeLeaving?.().catch(() => undefined);
+      if (last) await within(last, LEAVE_SYNC_WAIT_MS);
+    }
     if (ending) {
       const told = api.deleteSession(this.#api(), ending).then((done) => void (accepted = done.ok));
       await within(told, SIGN_OUT_WAIT_MS);

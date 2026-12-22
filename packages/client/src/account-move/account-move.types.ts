@@ -109,6 +109,10 @@ export type MoveState =
       readonly bound: boolean;
       /** When the other account was read back and showed them. */
       readonly confirmedAt?: number;
+      /** Items not proven in the other account and not on this device as set aside: the parcel may be their last copy. */
+      readonly onlyInParcel?: number;
+      /** The account they came from was deleted here. */
+      readonly sourceDeleted?: true;
       readonly items: readonly ParcelItemState[];
     }
   | { readonly phase: "finished"; readonly report: RemovalReport };
@@ -133,7 +137,7 @@ export type MoveFailure =
   | "nothing-selected"
   /** `start`: something picked is no longer here. */
   | "gone"
-  /** `start`: something picked is not in the account's cloud copy (too big to upload, say). */
+  /** `start`: something on this device, picked or not, is not in the account's cloud copy (too big to upload, say). */
   | "not-synced"
   /** `deliver`: this is the account the saves came from. */
   | "source-account"
@@ -143,7 +147,16 @@ export type MoveFailure =
   /** `deliver`: sent, but reading B back did not show all of it. Try again. */
   | "not-proven";
 
-export type MoveResult<T = object> = ({ readonly ok: true } & T) | { readonly ok: false; readonly reason: MoveFailure };
+/** A save that is not in the account's cloud copy. `name` for a campaign or deck; a game's is the page's to make. */
+export interface UnsyncedSave {
+  readonly kind: MoveKind | "other";
+  readonly id: string;
+  readonly name?: string;
+}
+
+export type MoveResult<T = object> =
+  | ({ readonly ok: true } & T)
+  | { readonly ok: false; readonly reason: MoveFailure; readonly unsynced?: UnsyncedSave };
 
 /** What the page calls (`accountMoveService()`, `account-move-wiring.ts`). Every method is safe to call again. */
 export interface AccountMoveController {

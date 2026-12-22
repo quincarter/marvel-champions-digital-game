@@ -72,7 +72,8 @@ export class AccountFlow {
   /** Whether a question is up: sign out, delete, remove a sign-in method or remove the moved games. */
   get confirming(): boolean {
     const { methods, move } = this.#st.data;
-    return this.#st.confirmSignOut || this.#st.confirmDelete || methods.removeAsk !== null || move.confirmRemove;
+    const moveAsk = move.confirmRemove || move.confirmDrop !== null;
+    return this.#st.confirmSignOut || this.#st.confirmDelete || methods.removeAsk !== null || moveAsk;
   }
 
   /** Called after each draw: asks for what the signed-in page shows, and lands the focus on a new step. */
@@ -158,16 +159,23 @@ export class AccountFlow {
     const kind = accountStatus().kind;
     if (kind === "existing-saves" || (kind === "signed-in" && st.data.importing)) return this.back();
     if (this.confirming) {
-      st.data.methods.removeAsk = null;
-      st.data.move.confirmRemove = false;
-      st.confirmSignOut = false;
-      st.confirmDelete = false;
+      this.#clearQuestions();
     } else if (kind === "signed-in" && this.#methods.stepBack()) return;
     else if (kind === "app-waiting") this.#cancelSignIn();
     else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
     this.#deps.store.changed();
+  }
+
+  /** One question at a time: opening one closes whatever else was asked. */
+  #clearQuestions(): void {
+    const st = this.#st;
+    st.confirmSignOut = false;
+    st.confirmDelete = false;
+    st.data.methods.removeAsk = null;
+    st.data.move.confirmRemove = false;
+    st.data.move.confirmDrop = null;
   }
 
   heard(detail: AccountEventDetail): void {
@@ -222,9 +230,11 @@ export class AccountFlow {
         st.recoveryCode = controller?.recoveryCode() ?? null;
         return changed();
       case "sign-out-this":
+        this.#clearQuestions();
         st.confirmSignOut = true;
         return changed();
       case "delete-account":
+        this.#clearQuestions();
         st.confirmDelete = true;
         return changed();
       case "delete-finish":
@@ -256,6 +266,7 @@ export class AccountFlow {
       case "method-open-site":
         // Not gated on `#busy`: these sit beside the controller's operations, and Cancel and typing must always land.
         if (accountStatus().kind !== "signed-in") return;
+        if (detail.type === "method-remove") this.#clearQuestions();
         return this.#methods.heard(detail);
       case "move":
       case "move-toggle":
@@ -264,15 +275,22 @@ export class AccountFlow {
       case "move-day":
         // Leaving a step and cancelling the move always land.
         if (detail.type === "move" && (detail.action === "back" || detail.action === "cancel")) {
+          if (detail.action === "cancel") this.#clearQuestions();
           return this.#move.heard(detail);
         }
+        if (detail.type === "move" && detail.action === "remove") this.#clearQuestions();
         return this.#busy() || this.#data.locked ? undefined : this.#move.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
         return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
-        if (st.data.move.confirmRemove) return this.#move.answerRemove(detail.answer === "ok");
-        if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
+        // In the order the page shows them (`page-model.ts`), so the answer is to the question on screen.
+        if (!st.confirmSignOut && !st.confirmDelete) {
+          if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
+          if (st.data.move.confirmRemove) return this.#move.answerRemove(detail.answer === "ok");
+          if (st.data.move.confirmDrop) return this.#move.answerDrop(detail.answer === "ok");
+          return;
+        }
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
         st.confirmDelete = false;
