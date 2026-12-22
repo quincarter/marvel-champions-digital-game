@@ -18,21 +18,20 @@ const README = [
   `[![Latest release](https://img.shields.io/badge/version-v0.47.0-e8730c)](${REPO}/releases/tag/v0.47.0)`,
   `<a href="${REPO}/releases/download/v0.47.0/MarvelChampions-0.47.0-EN-Windows-x64-Setup.exe"><img></a>`,
   `<a href="${REPO}/releases/download/v0.47.0/MarvelChampions-0.47.0-EN-macOS-AppleSilicon-arm64.dmg"><img></a>`,
-  // A name from before the Spanish builds, which gains its `-EN-`.
+  // A name without a language, as every release names its installers since #1486.
   `<a href="${REPO}/releases/download/v0.30.0/MarvelChampions-0.30.0-Linux-x64.AppImage"><img></a>`,
   `<a href="${REPO}/releases/download/v0.47.0/MarvelChampions-0.47.0-ES-Android.apk"><img></a>`,
   `<a href="${REPO}/releases/download/v0.47.0/MarvelChampions-0.47.0-EN-iOS-unsigned.ipa"><img></a>`,
-  `<a href="${REPO}/releases/download/v0.47.0/MarvelChampions-0.47.0-ES-iOS-unsigned.ipa"><img></a>`,
   `<a href="${REPO}/releases">all releases</a>`,
 ].join("\n");
 
+/** Since #1486 one installer per system serves every language, named without one: a `-EN-` or `-ES-` button drops it. */
 const NAMES = [
-  "MarvelChampions-0.48.0-EN-Windows-x64-Setup.exe",
-  "MarvelChampions-0.48.0-EN-macOS-AppleSilicon-arm64.dmg",
-  "MarvelChampions-0.48.0-EN-Linux-x64.AppImage",
-  "MarvelChampions-0.48.0-ES-Android.apk",
-  "MarvelChampions-0.48.0-EN-iOS-unsigned.ipa",
-  "MarvelChampions-0.48.0-ES-iOS-unsigned.ipa",
+  "MarvelChampions-0.48.0-Windows-x64-Setup.exe",
+  "MarvelChampions-0.48.0-macOS-AppleSilicon-arm64.dmg",
+  "MarvelChampions-0.48.0-Linux-x64.AppImage",
+  "MarvelChampions-0.48.0-Android.apk",
+  "MarvelChampions-0.48.0-iOS-unsigned.ipa",
 ];
 
 describe("the README's download bump", () => {
@@ -101,7 +100,7 @@ describe("whether a release can take the README", () => {
   it("names a file the buttons link to that isn't uploaded", () => {
     const assets = published.assets.filter((asset) => !asset.name.endsWith(".apk"));
     assert.deepEqual(releaseProblems({ ...published, assets }, bumped), [
-      "v0.48.0 has no MarvelChampions-0.48.0-ES-Android.apk.",
+      "v0.48.0 has no MarvelChampions-0.48.0-Android.apk.",
     ]);
   });
 });

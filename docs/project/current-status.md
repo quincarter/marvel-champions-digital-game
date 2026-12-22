@@ -60,8 +60,8 @@ the Windows, macOS, Linux and Android apps, or sideload the iPhone and iPad app 
   adjust** under Cheats to fix the table by hand, and **local save and resume**. Adjusted games earn no stats.
 - **Your saves on every device**: send saves to another phone, tablet or computer by code or QR, export them, and keep
   saved games, decks, campaigns and unlocks in sync across devices with no login.
-- **English and Spanish**: Spanish card scans and text, Spanish builds of every release, and the menus and release
-  notes in Spanish, with more of the game following.
+- **English and Spanish**: Spanish card scans and text, one installer for both languages that downloads the cards in
+  the language you pick, and the menus and release notes in Spanish, with more of the game following.
 - **Desktop, tablet, phone, keyboard and gamepad**: one client that runs in the browser and ships as Windows, macOS,
   Linux, Android and iOS apps, with the card hover popover on desktop, a thumb-reach layout on phones, full controller
   support with button glyphs, and dark mode. Desktop apps update themselves from the update banner.
