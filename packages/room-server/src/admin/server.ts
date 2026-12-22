@@ -111,7 +111,7 @@ export interface AdminServerOptions {
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
-  /** Looks for a newer release, as the settings say; whoever made it stops it. Without one, none is ever named. */
+  /** Looks for a newer release, as the settings say, while this port is open. Without one, none is ever named. */
   readonly updates?: Pick<UpdateCheck, "newer" | "turn">;
   /** The version this server says it runs; its own unless a test says otherwise. */
   readonly version?: string;
@@ -264,7 +264,6 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const log = options.log ?? ((line: string) => console.log(line));
   const startedAt = now();
   const { updates, version = SERVER_VERSION } = options;
-  updates?.turn(settings.checkUpdates);
   const cookieName = cookieNameOf(store.serverId);
   const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
     "Set-Cookie": cookieFor(cookieName, req, token),
@@ -830,11 +829,13 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         http.once("error", reject);
         http.listen(port, host, () => {
           http.off("error", reject);
+          updates?.turn(settings.checkUpdates);
           const address = http.address();
           resolve(typeof address === "object" && address ? address.port : port);
         });
       }),
     close: async () => {
+      updates?.turn(false);
       const closed = new Promise<void>((resolve) => http.close(() => resolve()));
       http.closeAllConnections();
       await closed;

@@ -1,4 +1,6 @@
 /** The newer version as the admin port tells it: to owners, while the settings let the server look. */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createRoomServer } from "../server.js";
 import { ACCESS, newSettings } from "../test-access.js";
 import { UpdateCheck } from "../updates.js";
@@ -22,7 +24,6 @@ async function port(env: Parameters<typeof newSettings>[0] = {}, version = "1.9.
   const admin = createAdminServer({ store, rooms, settings, updates, version, inContainer: true, log: () => {} });
   const base = `http://127.0.0.1:${await admin.listen(0)}`;
   onTestFinished(async () => {
-    updates.turn(false);
     await admin.close();
     store.close();
     await rooms.close();
@@ -82,6 +83,31 @@ it("stops looking as soon as an owner turns it off, and logs it", async () => {
     { action: "change-update-check", target: "on" },
     { action: "change-update-check", target: "off" },
   ]);
+});
+
+it("asks only while the port is open", async () => {
+  const store = new AdminStore(":memory:");
+  const { settings, remove } = newSettings();
+  const rooms = createRoomServer({ access: ACCESS, database: ":memory:", log: () => {} });
+  const turn = vi.fn<UpdateCheck["turn"]>();
+  const taken = createServer();
+  const busy = await new Promise<number>((resolve) =>
+    taken.listen(0, "127.0.0.1", () => resolve((taken.address() as AddressInfo).port)),
+  );
+  onTestFinished(async () => {
+    taken.close();
+    store.close();
+    await rooms.close();
+    remove();
+  });
+  const make = () => createAdminServer({ store, rooms, settings, updates: { newer: null, turn }, log: () => {} });
+  await expect(make().listen(busy)).rejects.toThrow("EADDRINUSE");
+  expect(turn).not.toHaveBeenCalled();
+  const admin = make();
+  await admin.listen(0);
+  expect(turn.mock.calls).toEqual([[true]]);
+  await admin.close();
+  expect(turn.mock.calls).toEqual([[true], [false]]);
 });
 
 it("never asks when the environment says not to, or when it is not a release", async () => {

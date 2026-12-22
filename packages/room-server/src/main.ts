@@ -142,7 +142,6 @@ const everyInterface = host === "0.0.0.0" || host === "::";
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;
-let updates: UpdateCheck | undefined;
 
 const startAdmin = async (): Promise<void> => {
   const adminPort = positive(env.ADMIN_PORT);
@@ -155,13 +154,12 @@ const startAdmin = async (): Promise<void> => {
     console.log(`To set up this server, sign in to the admin panel as ${FIRST_ADMIN}, one-time password ${password}`);
     console.log("(Each start makes a new one until you have chosen your own. Those printed before no longer work.)");
   }
-  updates = new UpdateCheck({ version: SERVER_VERSION });
   admin = createAdminServer({
     store: adminStore,
     rooms: server,
     settings,
     inContainer,
-    updates,
+    updates: new UpdateCheck({ version: SERVER_VERSION }),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
@@ -177,7 +175,6 @@ const stop = (signal: string) => {
   if (stopping) return;
   stopping = true;
   console.log(`${signal}: closing`);
-  updates?.turn(false);
   const closing = async () => {
     if (admin?.http.listening) await admin.close();
     adminStore?.close();
