@@ -8,7 +8,7 @@ release's notes end with a "Which download do I need?" table. The download butto
 latest version and link straight to its installers; they move to a release once it is published with every installer.
 
 One installer per system serves English and Spanish. It carries no card pictures, music or full-size art, so it is
-small (about 50 MB; the Linux AppImage, which brings its own WebKit, about 200 MB). The first time the app starts, you
+small (about 75 to 120 MB; the Linux AppImage, which brings its own WebKit, about 260 MB). The first time the app starts, you
 pick a language, and it downloads that language's card pictures (about 450 MB in English, 520 MB in Spanish), the music
 (about 700 MB) and the hero, scenario and comic art (about 230 MB). Music and art are optional, and you can download or
 remove any of them later in Settings → More → Downloaded media. After that the game plays fully offline, and updates
