@@ -190,7 +190,7 @@ export class McMediaSetupRoute extends McRoutePage {
   protected override render(): TemplateResult {
     if (!this.ready) return html``;
     const glyphs = this.#glyphs;
-    const shown = glyphs ? mediaSetupGlyphsOf(glyphs, this.#page?.downloadBlocked ?? false) : NO_MEDIA_GLYPHS;
+    const shown = glyphs ? mediaSetupGlyphsOf(glyphs) : NO_MEDIA_GLYPHS;
     glyphs?.settled();
     return html`<mc-media-setup-page
       .store=${mediaDownload()}

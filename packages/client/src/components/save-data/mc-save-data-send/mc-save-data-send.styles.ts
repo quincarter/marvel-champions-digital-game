@@ -35,7 +35,7 @@ export const McSaveDataSendStyles = css`
   .code {
     margin: 0 0 14px;
     font-family: var(--mc-font-mono);
-    font-size: clamp(16px, 5vw, 30px);
+    font-size: clamp(16px, 5cqw, 30px);
     letter-spacing: 0.04em;
     overflow-wrap: anywhere;
   }

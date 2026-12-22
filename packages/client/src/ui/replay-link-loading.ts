@@ -10,7 +10,7 @@ import { caseOf, cssOf, textStyle } from "./theme.js";
 import { McButton } from "./widgets.js";
 import { TITLE_ART, coverFit, pickTitleArtFor, titleArtSizeOf, type TitleArt } from "../art/title-art.js";
 import { ensurePictureLoaded } from "../art/pictures.js";
-import { drawnDensity } from "../platform/screen-settings.js";
+import { pictureDensity } from "../platform/screen-settings.js";
 import { appSession } from "../session.js";
 import { FocusRoute, type FocusStop } from "../scenes/focus-route.js";
 import { REPLAY_LINK_SPINNER_RADIUS, replayLinkBodyWidth, replayLinkScreenLayout } from "../view/replay-link-screen.js";
@@ -78,7 +78,7 @@ export class SharedReplayLoading {
     this.#openInApp = openInApp;
     this.#route = new FocusRoute(scene, { onCancel: () => this.#back(), primary: () => ACTION_ID });
     const { width, height } = scene.scale.gameSize;
-    this.#art = pickTitleArtFor(TITLE_ART, titleArtSizeOf, { width, height }, drawnDensity());
+    this.#art = pickTitleArtFor(TITLE_ART, titleArtSizeOf, { width, height }, pictureDensity());
     // Through the shared loader, as Title does: Title may load the same picture next.
     if (this.#art) ensurePictureLoaded(scene, this.#art, () => this.draw());
     scene.scale.on("resize", this.draw, this);

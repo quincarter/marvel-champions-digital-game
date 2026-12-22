@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  remainingBytes,
   formatBytes,
   installerBytes,
   packLabel,
@@ -154,5 +155,22 @@ describe("the art part", () => {
     const done = new Map([["card-art-core", { phase: "done" as const, received: 10, total: 10 }]]);
     expect(summarize(plan, done, "en").blockingDone).toBe(true);
     expect(partProgress(plan, done, "en").map((p) => p.part)).toEqual(["cards", "art", "music"]);
+    expect(remainingBytes(packs, "en", new Set(["cards"]), new Set(["card-art-core"]))).toMatchObject({ art: 20 });
+  });
+});
+
+describe("what is left to fetch", () => {
+  const packs = [
+    pack("card-art-es", "assets/card-art-locales/es", 80),
+    pack("card-art-es-fill", "assets/card-art-locales/es/fill", 20),
+    pack("card-art-core", "assets/card-art/bundles/core", 100),
+  ];
+  const left = (picked: ("cards" | "keepEnglish")[], installed: string[] = []) =>
+    remainingBytes(packs, "es", new Set(picked), new Set(installed));
+
+  it("counts the fill-in only when the English set is neither picked nor installed", () => {
+    expect(left(["cards"])).toMatchObject({ cards: 100, keepEnglish: 100 });
+    expect(left(["cards", "keepEnglish"])).toMatchObject({ cards: 80, keepEnglish: 100 });
+    expect(left(["cards"], ["card-art-core"])).toMatchObject({ cards: 80, keepEnglish: 0 });
   });
 });

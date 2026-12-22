@@ -77,7 +77,7 @@ export function mediaRow(
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     // The installer already carries its own languages' cards, the art and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
-    const download = bundled ? null : downloadAction(part, state === null ? null : free, busy);
+    const download = bundled ? null : downloadAction(part, Number.isFinite(state?.freeBytes) ? free : null, busy);
     const remove = removeAction(part, busy);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
@@ -97,9 +97,12 @@ export function mediaRow(
     if (remove) {
       press[`media:${id}:remove`] = () => {
         if (part.part !== "otherCards") markPartChoice(part.part, false);
+        const missingBefore = new Set(
+          missingCardPacks(store.packs, lang, store.installedNames.get()).map((p) => p.name),
+        );
         void store
           .remove(part.installedPacks)
-          .then(() => refetchCardsAfterRemoval(store, lang))
+          .then(() => refetchCardsAfterRemoval(store, lang, missingBefore))
           .then(() => host.redraw());
       };
     }
@@ -217,11 +220,14 @@ function removeAction(part: MediaSettingsPart, running: boolean): SettingsMediaA
 /**
  * After a removal, fetches the cards in use that went missing with it, over Wi-Fi only: removing the English set under
  * Spanish takes the files the English fill-in would have given, and nothing else fetches it before the next launch.
+ * Only what the removal took: card packs already missing before it (a player who chose Not now) stay missing.
  */
 export async function refetchCardsAfterRemoval(
   store: Pick<MediaDownloadStore, "packs" | "installedNames" | "start">,
   lang: CardLanguage,
+  missingBefore: ReadonlySet<string>,
 ): Promise<void> {
-  if (missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) return;
-  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true });
+  const missing = missingCardPacks(store.packs, lang, store.installedNames.get());
+  if (!missing.some((p) => !missingBefore.has(p.name))) return;
+  await store.start(lang, new Set<MediaPart>(["cards"]), { wifiOnly: true, skip: missingBefore });
 }

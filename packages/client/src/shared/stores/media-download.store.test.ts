@@ -279,8 +279,80 @@ describe("media download store", () => {
     expect(installs.at(-1)).toEqual(["card-art-core"]);
     expect(options.at(-1)).toMatchObject({ wifiOnly: true });
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "boom" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
     await store.retry();
     expect(options.at(-1)).toMatchObject({ wifiOnly: true });
+  });
+
+  it("waits for its own run's finish before a new start, never following the run that is ending", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    let shellRunning = false;
+    const state = bridge.state;
+    bridge.state = async () => ({ ...(await state()), running: shellRunning });
+    const install = bridge.install;
+    bridge.install = async (packs, o) => ((shellRunning = true), install(packs, o));
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    // The last pack reports (the store's run reads ended) before the shell clears its flag and sends finished.
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "cancelled" });
+    expect(store.running.get()).toBe(false);
+    const next = store.start("en", new Set(["music"]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(installs).toEqual([["card-art-core"]]);
+    shellRunning = false;
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await next;
+    expect(installs.at(-1)).toEqual(["music-gameplay"]);
+  });
+
+  it("keeps a cancel pressed while the start is still setting up", async () => {
+    const { bridge, installs } = fakeBridge();
+    const cancels: number[] = [];
+    bridge.cancel = async () => void cancels.push(1);
+    const install = bridge.install;
+    let release: () => void = () => {};
+    bridge.install = async (packs, o) => {
+      await new Promise<void>((r) => (release = r));
+      await install(packs, o);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
+    const started = store.start("en", new Set(["cards"]));
+    await tick();
+    await tick();
+    await store.cancel();
+    release();
+    await started;
+    expect(installs).toEqual([["card-art-core"]]);
+    expect(cancels.length).toBe(2);
+  });
+
+  it("does not install at all when cancelled before the plan is made", async () => {
+    const { bridge, installs } = fakeBridge();
+    const state = bridge.state;
+    let store: MediaDownloadStore;
+    bridge.state = async () => {
+      await store.cancel();
+      return state();
+    };
+    store = new MediaDownloadStore(bridge, PACKS);
+    await store.start("en", new Set(["cards"]));
+    expect(installs).toEqual([]);
+    expect(store.cancelled.get()).toBe(true);
+  });
+
+  it("does not wait for good when the shell never says its run finished", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["cards"]));
+    emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+    const next = store.start("en", new Set(["music"]));
+    await vi.advanceTimersByTimeAsync(5000);
+    await next;
+    expect(installs.at(-1)).toEqual(["music-gameplay"]);
   });
 
   it("carries the waiting cards into a Wi-Fi only start", async () => {
@@ -306,6 +378,35 @@ describe("media download store", () => {
     const store = new MediaDownloadStore(bridge, PACKS);
     await Promise.all([store.start("en", new Set(["cards"])), store.start("en", new Set(["cards"]))]);
     expect(installs).toHaveLength(1);
+  });
+
+  it("says what a start did: started, queued behind one still starting, or nothing left to download", async () => {
+    const { bridge } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS);
+    const [first, second] = await Promise.all([
+      store.start("en", new Set(["cards"])),
+      store.start("en", new Set(["cards"])),
+    ]);
+    expect([first, second]).toEqual(["started", "queued"]);
+    expect(await new MediaDownloadStore(fakeBridge().bridge, PACKS).start("en", new Set(["music"]))).toBe("nothing");
+  });
+
+  it("counts every pack failed, with a Retry, when following the download cannot start", async () => {
+    const { bridge, installs } = fakeBridge();
+    const onProgress = bridge.onProgress;
+    let refuse = true;
+    bridge.onProgress = async (l) => {
+      if (refuse) throw new Error("no listener");
+      return onProgress(l);
+    };
+    const store = new MediaDownloadStore(bridge, PACKS);
+    expect(await store.start("en", new Set(["cards"]))).toBe("started");
+    expect(store.summary.get().failed.map((f) => f.name)).toEqual(["card-art-core"]);
+    expect(store.running.get()).toBe(false);
+    expect(installs).toEqual([]);
+    refuse = false;
+    await store.retry();
+    expect(installs).toEqual([["card-art-core"]]);
   });
 
   it("queues a start the running download does not carry, and runs it when that download ends", async () => {

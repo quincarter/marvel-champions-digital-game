@@ -64,7 +64,7 @@ export const McLobbyFooterStyles = css`
       max-width: 70%;
     }
   }
-  @media (max-height: 480px) {
+  @container mc-screen (max-height: 480px) {
     :host {
       margin: 0 16px 6px;
       padding: 6px 10px;

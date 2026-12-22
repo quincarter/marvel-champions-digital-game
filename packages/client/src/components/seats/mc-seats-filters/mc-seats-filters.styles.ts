@@ -23,7 +23,7 @@ export const McSeatsFiltersStyles = css`
   mc-seats-buttons {
     flex: 0 1 auto;
   }
-  @media (max-width: 767px) {
+  @container mc-screen (max-width: 767px) {
     .filters {
       flex: 1 1 0;
       min-width: 0;

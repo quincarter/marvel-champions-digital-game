@@ -11,6 +11,7 @@
  * (`ui/render-scale.ts`) never installs, so the scaled-up game is soft there.
  */
 import Phaser from "phaser";
+import { markFitBox } from "../dom/fit-box.js";
 import { couchFactorFor, couchSizeOf, type CouchSize } from "../view/couch-mode.js";
 
 /** The letterbox colour: the bars read as the screen's edge, not as part of the table. */
@@ -76,11 +77,12 @@ function refit(game: Phaser.Game): void {
     autoCenter: Phaser.Scale.CenterType;
   };
   const parent = scale.parent as HTMLElement | null;
-  watchParent(game, fixed === null && couch > 1 ? parent : null);
   const target = targetOf(game);
+  watchParent(game, fixed !== null || couch > 1 ? parent : null);
   const size = target?.size ?? null;
   const factor = target?.factor ?? 1;
   if (size === null) {
+    markFitBox(parent, null);
     if (scale.scaleMode === Phaser.Scale.RESIZE) {
       publish(factor);
       return;
@@ -103,8 +105,10 @@ function refit(game: Phaser.Game): void {
   scale.autoCenter = Phaser.Scale.CENTER_BOTH;
   // Phaser sets the display size's aspect mode only at boot, from the configured scale mode (RESIZE leaves it free).
   scale.displaySize.setAspectMode(Phaser.Structs.Size.FIT);
+  scale.getParentBounds();
   scale.displaySize.setParent(scale.parentSize);
   if (parent !== null) parent.style.background = BARS;
+  markFitBox(parent, size);
   scale.setGameSize(size.width, size.height);
   scale.refresh();
   publish(factor);
@@ -116,16 +120,23 @@ function publish(factor: number): void {
   usedHandler?.();
 }
 
-/** While couch mode follows the window, re-fits whenever #game changes size; stops otherwise. */
+/** While the canvas is drawn FIT, follows #game's size: couch mode re-fits to it, a fixed resolution moves its box. */
 function watchParent(game: Phaser.Game, parent: HTMLElement | null): void {
   if (watching?.parent === parent) return;
   watching?.observer.disconnect();
   watching = null;
   if (parent === null || typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(() => {
-    const size = targetOf(game)?.size;
+    const target = targetOf(game);
+    if (target === null) return;
     const now = game.scale.gameSize;
-    if (size !== undefined && (size.width !== now.width || size.height !== now.height)) refit(game);
+    // Under the cap the game's size can stay put while the factor moves (768 wide at any factor).
+    if (target.size.width !== now.width || target.size.height !== now.height || target.factor !== used) refit(game);
+    else {
+      // The canvas and the panels over it move now too: Phaser would see the resize only on its next step.
+      if (game.scale.getParentBounds()) game.scale.refresh();
+      markFitBox(parent, target.size);
+    }
   });
   observer.observe(parent);
   watching = { parent, observer };

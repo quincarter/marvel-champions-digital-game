@@ -6,7 +6,7 @@
  * It shows over routed Lit pages only (`mc-app[data-canvas="hidden"]`: the canvas is hidden, nothing Phaser draws is on
  * screen), never over the table, a canvas overlay or a DOM overlay (Settings, Rules), so it cannot cover a table control. It does not overlap the page
  * either: it reserves its height above the page outlet (`--mc-media-strip-reserve`, read by `#mc-outlet` in
- * `index.html`), so the page lays out in what is left. The strip itself takes no focus and no press.
+ * `index.html`), so the page lays out in what is left; the floating dark mode tab (`mc-chrome-layer`) moves down with it. The strip itself takes no focus and no press.
  */
 import { artLanguageNow } from "../../art/art-source.js";
 import "../../components/media-setup/mc-media-strip/mc-media-strip.js";
@@ -93,9 +93,10 @@ export function startMediaStrip(store = mediaDownload()): void {
   watch(() => [store.running.get(), store.summary.get(), store.secondsLeft.get()], update);
   const app = document.querySelector("mc-app");
   if (app) {
+    // `data-route` too: the outlet's changes in the render that swaps the page, after the flow's element has gone.
     new MutationObserver(update).observe(app, {
       attributes: true,
-      attributeFilter: ["data-canvas", "inert"],
+      attributeFilter: ["data-canvas", "data-route", "inert"],
       subtree: true,
     });
   }

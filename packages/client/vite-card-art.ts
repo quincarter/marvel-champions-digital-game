@@ -257,7 +257,14 @@ async function copyArt(outDir: string, log: (message: string) => void, warn: (me
   if (mode === "none") {
     // The backs and stand-ins still go in: a pile, a hidden card and the loading screen draw them from the first launch.
     const always = await alwaysArtPaths();
-    const { missing } = await copyPool(lang, artRoots(lang), always, target, 0, log);
+    // The backs and stand-ins are English and in git; a language's scans are not fetched for a build without art.
+    let roots: readonly string[];
+    try {
+      roots = artRoots(lang);
+    } catch {
+      roots = [ART_ROOT];
+    }
+    const { missing } = await copyPool(lang, roots, always, target, 0, log);
     if (missing.length > 0)
       warn(`card art: ${missing.length} card back or stand-in scan(s) missing: ${missing.join(", ")}`);
     log("card art: only the card backs and stand-ins (MC_CARD_ART=none); every card face draws its generated frame");

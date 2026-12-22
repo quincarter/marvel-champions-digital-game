@@ -6,6 +6,7 @@
  */
 import { composedContains, deepActiveElement } from "../../dom/element-stops.js";
 import { ROUTE_RING_ATTRIBUTE, ringStyle } from "../../dom/dom-ring.js";
+import { layoutBoxOf } from "../../dom/scroll-geometry.js";
 import { selectionRing } from "../../tokens.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";
 
@@ -63,7 +64,7 @@ export class FocusRingView {
     this.#shown = true;
     if (!this.#element.isConnected) this.#parent().append(this.#element);
     this.#follow(target);
-    const { left, top, width, height, ...look } = ringStyle(box);
+    const { left, top, width, height, ...look } = ringStyle(this.#inParent(box));
     Object.assign(this.#element.style, { left, top, width, height, display: "block" });
     Object.assign(this.#inner.style, look);
     this.#inner.style.animation =
@@ -71,6 +72,15 @@ export class FocusRingView {
         ? `mc-ring-pulse ${selectionRing.pulseMs}ms ease-in-out infinite alternate`
         : "none";
     this.#mark();
+  }
+
+  /**
+   * `box` (screen pixels) in the ring's parent's layout pixels: the panel layer is a transformed box, so the fixed ring is
+   * placed from its corner and scaled with it (couch mode, a letterboxed fixed resolution). The body is the screen itself.
+   */
+  #inParent(box: Box): Box {
+    const parent = this.#element.parentElement;
+    return parent && parent !== document.body ? layoutBoxOf(box, parent) : box;
   }
 
   hide(): void {

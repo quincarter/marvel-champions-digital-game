@@ -13,7 +13,7 @@ export const McStatsListStyles = [
       display: block;
       min-height: 0;
       min-width: 0;
-      container-type: inline-size;
+      container: stats / inline-size;
     }
     /* The list scrolls natively; each tab keeps its own place. */
     .scroller {

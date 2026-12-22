@@ -8,6 +8,7 @@ import type { CardRef } from "../../shared/card-events.js";
 import { tapped } from "../../shared/tapped.js";
 import { watchedCard } from "../../shared/watched-card.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import type { GameLogCard, GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
@@ -268,8 +269,9 @@ export class McGameLog extends LitElement {
     this.#chosen = next;
     // Scrolled by the list's own offset rather than `scrollIntoView`, which could shift the layer over the canvas.
     const box = next.getBoundingClientRect();
-    if (box.top < view.top) scroller.scrollTop -= view.top - box.top;
-    else if (box.bottom > view.bottom) scroller.scrollTop += box.bottom - view.bottom;
+    const scale = layoutScale(scroller).y;
+    if (box.top < view.top) scroller.scrollTop -= (view.top - box.top) / scale;
+    else if (box.bottom > view.bottom) scroller.scrollTop += (box.bottom - view.bottom) / scale;
     this.#markCue();
     return true;
   }
@@ -288,9 +290,10 @@ export class McGameLog extends LitElement {
     }
     const view = scroller.getBoundingClientRect();
     // A pixel of slack: a name scrolled to the edge can land a fraction past it at a fractional zoom.
+    const slack = CUE_SLACK_PX * layoutScale(scroller).y;
     const inView = links.filter((link) => {
       const box = link.getBoundingClientRect();
-      return box.top >= view.top - CUE_SLACK_PX && box.bottom <= view.bottom + CUE_SLACK_PX;
+      return box.top >= view.top - slack && box.bottom <= view.bottom + slack;
     });
     if (this.#chosen && !inView.includes(this.#chosen)) this.#chosen = null;
     (this.#chosen ?? inView.at(-1))?.setAttribute("data-cued", "");

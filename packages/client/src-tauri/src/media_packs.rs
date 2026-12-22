@@ -728,12 +728,23 @@ fn percent_decode(s: &str) -> String {
   String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The downloader's own files, which are not media: installed.json and its temp copy, `.partial/`, a file still
+/// downloading (`.mcpart`). Compared the way Windows names files: any case, trailing dots and spaces dropped.
+fn is_bookkeeping(path: &str) -> bool {
+  path.split(['/', '\\']).any(|part| {
+    let name = part.trim_end_matches(['.', ' ']).to_ascii_lowercase();
+    name.starts_with('.')
+      || name == INSTALLED_FILE
+      || name == format!("{INSTALLED_FILE}.tmp")
+      || name.ends_with(".mcpart")
+  })
+}
+
 /// The `mcmedia` protocol: a file under the media root, or 404.
 pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
   let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
   let path = percent_decode(request.uri().path().trim_start_matches('/'));
-  // The bookkeeping (installed.json, .partial/) is not media.
-  if path == INSTALLED_FILE || path.split('/').any(|part| part.starts_with('.')) {
+  if is_bookkeeping(&path) {
     return builder.status(404).body(Vec::new()).unwrap();
   }
   let found = media_root(app)
@@ -755,6 +766,25 @@ pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) ->
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_downloaders_own_files_are_not_served() {
+    for path in [
+      "installed.json",
+      "Installed.JSON",
+      "installed.json.",
+      "installed.json .",
+      "installed.json.tmp",
+      ".partial/card-art-core.zip",
+      "assets/card-art/x.png.card-art-core.mcpart",
+      "assets/card-art/X.PNG.CARD-ART-CORE.MCPART",
+    ] {
+      assert!(is_bookkeeping(path), "{path} should be hidden");
+    }
+    for path in ["assets/card-art/01001a.png", "music/title/main-title.mp3", "art/heroes/installed-json.png"] {
+      assert!(!is_bookkeeping(path), "{path} should be served");
+    }
+  }
 
   #[test]
   fn relative_paths_stay_inside_the_root() {

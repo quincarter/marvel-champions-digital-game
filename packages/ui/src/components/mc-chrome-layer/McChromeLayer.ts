@@ -106,10 +106,12 @@ export class McChromeLayer extends LitElement {
     const input = this.input;
     if (!input) return nothing;
     const theme = input.theme;
+    // Alone at the top of the page, rather than set into a screen's row of buttons.
+    const floating = !input.language && !input.music && !input.report;
     return html`${
       theme
         ? html`<mc-theme-tab
-            class="slot"
+            class=${floating ? "slot floating" : "slot"}
             style=${styleMap(place(theme.press))}
             .stop=${"chrome:theme"}
             .action=${"theme"}

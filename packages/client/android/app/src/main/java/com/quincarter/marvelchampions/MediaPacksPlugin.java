@@ -360,6 +360,9 @@ public class MediaPacksPlugin extends Plugin {
                 removePack(call);
             } finally {
                 running.set(false);
+                // An install's last worker may have ended while this removal held the flag: its service saw the
+                // install still running and stayed. Check again now that the flag is down.
+                MediaDownloadService.finished();
             }
         }, "media-remove").start();
     }

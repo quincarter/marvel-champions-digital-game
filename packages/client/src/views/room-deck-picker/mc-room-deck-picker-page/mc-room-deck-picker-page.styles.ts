@@ -51,7 +51,7 @@ export const McRoomDeckPickerPageStyles = css`
     min-height: 0;
   }
   .details {
-    flex: 0 0 clamp(360px, 30vw, 440px);
+    flex: 0 0 clamp(360px, 30cqw, 440px);
     min-width: 0;
     animation: slide-in 220ms ease-out;
   }

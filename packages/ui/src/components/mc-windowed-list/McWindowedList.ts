@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { McWindowedListStyles } from "./mc-windowed-list.styles.js";
 import type { SizeDetail, ViewportBox, WindowDetail, WindowedItem } from "./mc-windowed-list.types.js";
 
@@ -173,11 +174,13 @@ export class McWindowedList extends LitElement {
     const column = index % columns;
     const width = Math.max(1, this.clientWidth);
     const cell = (width - (columns - 1) * this.columnGap) / columns;
+    // The list's own maths are layout pixels; the answer is screen pixels, like the box it starts from.
+    const scale = layoutScale(this);
     return {
-      x: box.x + column * (cell + this.columnGap),
-      y: box.y + row * this.rowHeight - this.scrollTop,
-      width: cell,
-      height: Math.max(0, this.rowHeight - this.rowGap),
+      x: box.x + column * (cell + this.columnGap) * scale.x,
+      y: box.y + (row * this.rowHeight - this.scrollTop) * scale.y,
+      width: cell * scale.x,
+      height: Math.max(0, this.rowHeight - this.rowGap) * scale.y,
     };
   }
 

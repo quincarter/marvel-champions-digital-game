@@ -196,9 +196,17 @@ describe("the Settings media row", () => {
     const start = vi.fn(async () => {});
     const storeWith = (installed: string[]) =>
       ({ packs, installedNames: { get: () => new Set(installed) }, start }) as never;
-    await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es");
+    await refetchCardsAfterRemoval(storeWith(["card-art-es", "card-art-core"]), "es", new Set());
     expect(start).not.toHaveBeenCalled();
-    await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es");
-    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true });
+    await refetchCardsAfterRemoval(storeWith(["card-art-es"]), "es", new Set());
+    expect(start).toHaveBeenCalledWith("es", new Set(["cards"]), { wifiOnly: true, skip: new Set() });
+  });
+
+  it("fetches no cards after removing something else when the cards were never downloaded (Not now)", async () => {
+    const packs = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
+    const start = vi.fn(async () => {});
+    const store = { packs, installedNames: { get: () => new Set<string>() }, start } as never;
+    await refetchCardsAfterRemoval(store, "en", new Set(["card-art-core"]));
+    expect(start).not.toHaveBeenCalled();
   });
 });

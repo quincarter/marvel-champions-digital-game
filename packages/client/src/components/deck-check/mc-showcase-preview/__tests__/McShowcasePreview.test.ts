@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import type { McDialog } from "@mc/ui";
 import "../mc-showcase-preview.js";
-import { SHOWCASE_SIDE_QUERY, type McShowcasePreview } from "../McShowcasePreview.js";
+import { fakeScreen } from "../../../../dom/screen-watch.test-support.js";
+import type { McShowcasePreview } from "../McShowcasePreview.js";
 import type { ShowcasePreviewModel } from "../mc-showcase-preview.types.js";
 
 const model: ShowcasePreviewModel = {
@@ -27,10 +28,13 @@ const model: ShowcasePreviewModel = {
   tone: "",
 };
 
-async function mount(preview: ShowcasePreviewModel | null): Promise<McShowcasePreview> {
+async function mount(
+  preview: ShowcasePreviewModel | null,
+  parent: HTMLElement = document.body,
+): Promise<McShowcasePreview> {
   const el = document.createElement("mc-showcase-preview");
   el.preview = preview;
-  document.body.append(el);
+  parent.append(el);
   await el.updateComplete;
   return el;
 }
@@ -113,18 +117,15 @@ describe("mc-showcase-preview", () => {
   });
 
   describe("on a short, wide screen (a phone held sideways)", () => {
-    afterEach(() => vi.unstubAllGlobals());
-    const shaped = (side: boolean): void => {
-      vi.stubGlobal("matchMedia", (query: string) => ({
-        matches: side && query === SHOWCASE_SIDE_QUERY,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }));
-    };
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      document.body.replaceChildren();
+    });
+    // A phone held sideways, and the same phone upright.
+    const shaped = (side: boolean) => (side ? fakeScreen(860, 360) : fakeScreen(360, 860));
 
     it("lays the picture out beside the title and controls, with nothing in the footer", async () => {
-      shaped(true);
-      const el = await mount(model);
+      const el = await mount(model, shaped(true).host);
       expect(el.getAttribute("layout")).toBe("side");
       const row = el.shadowRoot!.querySelector(".side-by-side")!;
       expect(row.querySelector(".frame img.picture")).not.toBeNull();
@@ -142,23 +143,14 @@ describe("mc-showcase-preview", () => {
     });
 
     it("keeps focus on the same control when the phone turns and the layout changes", async () => {
-      let side = false;
-      const listeners: (() => void)[] = [];
-      vi.stubGlobal("matchMedia", (query: string) => ({
-        get matches() {
-          return side && query === SHOWCASE_SIDE_QUERY;
-        },
-        addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
-        removeEventListener: () => {},
-      }));
-      const el = await mount(model);
+      const screen = shaped(false);
+      const el = await mount(model, screen.host);
       const focusedKey = (): string | null =>
         el.shadowRoot!.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? null;
       const before = stop(el, "showcase-copy")!;
       before.focus();
       expect(focusedKey()).toBe("showcase-copy");
-      side = true;
-      for (const listener of listeners) listener();
+      screen.resize(860, 360);
       await el.updateComplete;
       await (stop(el, "showcase-copy") as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
       expect(el.getAttribute("layout")).toBe("side");
@@ -166,18 +158,17 @@ describe("mc-showcase-preview", () => {
       expect(after).not.toBe(before);
       expect(el.shadowRoot!.activeElement).toBe(after);
       // And back again.
-      side = false;
-      for (const listener of listeners) listener();
+      screen.resize(360, 860);
       await el.updateComplete;
       await (stop(el, "showcase-copy") as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
       expect(el.getAttribute("layout")).toBe("stack");
       expect(focusedKey()).toBe("showcase-copy");
       el.remove();
+      expect(screen.watchers()).toBe(0);
     });
 
     it("stacks the controls under the picture everywhere else", async () => {
-      shaped(false);
-      const el = await mount(model);
+      const el = await mount(model, shaped(false).host);
       expect(el.getAttribute("layout")).toBe("stack");
       expect(el.shadowRoot!.querySelector(".side-by-side")).toBeNull();
       expect(el.shadowRoot!.querySelector('[slot="footer"] [data-stop="showcase-close"]')).not.toBeNull();

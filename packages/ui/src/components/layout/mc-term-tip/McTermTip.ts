@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { layoutScale } from "../../../shared/layout-scale.js";
 import { AnchoredPlateController, samePlacement } from "../../../shared/anchored-plate.controller.js";
 import { tapped } from "../../../shared/tapped.js";
 import { TIP_ARROW, tipPlacement, tipWidthFor } from "../../mc-tip-plate/tip-placement.js";
@@ -52,7 +53,7 @@ export class McTermTip extends LitElement implements McTermTipProps {
     this.linkStop = "";
   }
 
-  /** Coordinates here are the viewport's, turned into offsets from this element's own corner. */
+  /** Coordinates here are the viewport's in layout pixels, turned into offsets from this element's own corner. */
   protected readonly anchored = new AnchoredPlateController(this, {
     plate: () => this.renderRoot.querySelector(".plate"),
     anchor: () => this.anchor,
@@ -71,18 +72,25 @@ export class McTermTip extends LitElement implements McTermTipProps {
       return;
     }
     const origin = this.getBoundingClientRect();
-    const screen = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    // The window and both boxes are in screen pixels; the plate is placed in the layout pixels it is drawn from.
+    const scale = layoutScale(plate);
+    const screen = { x: 0, y: 0, width: window.innerWidth / scale.x, height: window.innerHeight / scale.y };
     const width = tipWidthFor(screen.width);
     plate.style.width = `${width}px`;
     const laid = tipPlacement(
-      { x: target.x, y: target.y, width: target.width, height: target.height },
+      {
+        x: target.x / scale.x,
+        y: target.y / scale.y,
+        width: target.width / scale.x,
+        height: target.height / scale.y,
+      },
       plate.offsetHeight,
       screen,
       width,
     );
     const next: TermTipPlace = {
-      x: laid.panel.x - origin.x,
-      y: laid.panel.y - origin.y,
+      x: laid.panel.x - origin.x / scale.x,
+      y: laid.panel.y - origin.y / scale.y,
       width,
       arrowX: laid.arrowX - laid.panel.x - TIP_ARROW,
       above: laid.above,

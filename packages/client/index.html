@@ -278,6 +278,25 @@
         bottom: env(safe-area-inset-bottom, 0px);
         left: env(safe-area-inset-left, 0px);
         z-index: 0;
+        /* The size container a component's `@container mc-screen (...)` rules ask (`#mc-ui` is the other one). */
+        container: mc-screen / size;
+      }
+      /*
+        Couch mode and a fixed resolution (`src/dom/fit-box.ts` sets `data-fit` and `--mc-fit-*`): the page lays
+        out at the game's size and is drawn over the canvas's box, so the canvas, the panels over it and the page match.
+        The box is measured from the corner above; the size is given here, so `right` and `bottom` let go.
+      */
+      :root[data-fit] #mc-outlet {
+        right: auto;
+        bottom: auto;
+        width: var(--mc-fit-width);
+        height: var(--mc-fit-height);
+        transform: translate(var(--mc-fit-x), var(--mc-fit-y)) scale(var(--mc-fit-scale));
+        transform-origin: 0 0;
+      }
+      /* The bars beside a page, as #game's are beside the canvas. */
+      :root[data-fit] body {
+        background: #000;
       }
       #game {
         z-index: 1;
@@ -285,8 +304,13 @@
       mc-app[data-canvas="hidden"] #game canvas {
         visibility: hidden;
       }
+      /*
+        Couch mode and a fixed resolution paint #game black for the bars beside the canvas, inline
+        (`src/ui/render-resolution.ts`), hence !important: #game is above the page, so the bars would cover all of it.
+      */
       mc-app[data-canvas="hidden"] #game {
         pointer-events: none;
+        background: transparent !important;
       }
       mc-app[data-canvas="overlay"] #mc-outlet {
         visibility: hidden;

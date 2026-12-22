@@ -22,8 +22,8 @@ import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
   installerBytes,
-  partSizes,
   readableBox,
+  remainingBytes,
   type MediaPart,
   type PartProgress,
 } from "../../../view/media-download-model.js";
@@ -119,6 +119,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#announced = [];
   }
 
   protected override updated(): void {
@@ -135,7 +136,25 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       this.#exit("done");
     }
     this.#focusFirst();
-    // The route reads the step's controls again as the focus route's stops.
+    void this.#announceStops();
+  }
+
+  /** The step and controls last told to the route: the step's name, then each control (the element, its key, disabled). */
+  #announced: readonly unknown[] = [];
+
+  /**
+   * Tells the route to read the focus stops again, only when the step or its set of controls changed (Try again appearing
+   * on the splash, say): the splash redraws several times a second while it downloads. The step element renders after this
+   * page does, so its controls are read once it has.
+   */
+  async #announceStops(): Promise<void> {
+    const drawn = this.renderRoot.firstElementChild as LitElement | null;
+    await drawn?.updateComplete;
+    if (!drawn || !this.isConnected) return;
+    const controls = [...(drawn.shadowRoot?.querySelectorAll<HTMLElement>("[data-stop]") ?? [])];
+    const now = [this.step, ...controls.flatMap((c) => [c, c.dataset.stop, c.hasAttribute("disabled")])];
+    if (now.length === this.#announced.length && now.every((value, i) => value === this.#announced[i])) return;
+    this.#announced = now;
     this.dispatchEvent(
       new CustomEvent<MediaStepDetail>(MEDIA_STEP_EVENT, {
         detail: { step: this.step },
@@ -150,7 +169,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const store = this.store;
     if (!store) return true;
     if (missingCardPacks(store.packs, this.lang, store.installedNames.get()).length === 0) return true;
-    return store.parts.get().some((p) => p.part === "cards" && p.state === "done");
+    // Only a run for this language counts: the store may still hold an earlier run (another language's, its finish not in yet).
+    return store.runLanguage === this.lang && store.parts.get().some((p) => p.part === "cards" && p.state === "done");
   }
 
   #shownStep: MediaSetupStep | null = null;
@@ -228,9 +248,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
-    await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly });
-    // Everything asked for was installed already: nothing to wait for.
-    if (store.plan.get().length === 0) this.#exit("done");
+    // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
+    // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
+    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly })) === "nothing") this.#exit("done");
   }
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
@@ -247,19 +267,6 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   /** Words in the language chosen now (it can change under the page, before the app's own language does). */
   #t(key: MessageKey, params?: Record<string, string | number>): string {
     return t(key, params, this.lang);
-  }
-
-  /** The bytes a part still needs: its packs not installed at their version. */
-  #remaining(): Record<MediaPart, number> {
-    const store = this.store;
-    const out: Record<MediaPart, number> = { cards: 0, keepEnglish: 0, art: 0, music: 0 };
-    if (!store) return out;
-    const installed = store.installedNames.get();
-    const sizes = partSizes(store.packs, this.lang);
-    for (const part of Object.keys(out) as MediaPart[]) {
-      out[part] = sizes[part].packs.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);
-    }
-    return out;
   }
 
   #languageStep(): TemplateResult {
@@ -306,22 +313,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     ></mc-media-why>`;
   }
 
-  /** Download cannot be pressed: the total does not fit the free space. */
-  get downloadBlocked(): boolean {
-    const store = this.store;
-    if (!store || this.step !== "parts") return false;
-    const state = store.mediaState.get();
-    if (state === null || !Number.isFinite(state.freeBytes)) return false;
-    const remaining = this.#remaining();
-    let total = 0;
-    for (const part of offeredParts(this.lang)) if (this.picked.has(part)) total += remaining[part];
-    return roomShort(total, state.freeBytes);
-  }
-
   #partsStep(): TemplateResult {
     const store = this.store;
     const lang = this.lang;
-    const remaining = this.#remaining();
+    const remaining = remainingBytes(store?.packs ?? [], lang, this.picked, store?.installedNames.get() ?? new Set());
     const rows: MediaPartRow[] = [];
     let total = 0;
     for (const part of offeredParts(lang)) {
