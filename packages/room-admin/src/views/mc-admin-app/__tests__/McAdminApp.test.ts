@@ -293,6 +293,17 @@ describe("mc-admin-app", () => {
     expect(worker.sent.at(-1)).toEqual({ type: "sign-out" });
   });
 
+  it("lets any admin change their own password from More", async () => {
+    const { say, shown, worker } = await app("/more");
+    await say(OPEN);
+    const account = shown("mc-admin-account[password]") as HTMLElementTagNameMap["mc-admin-account"];
+    await account.updateComplete;
+    const buttons = [...account.shadowRoot!.querySelectorAll("mc-button")];
+    expect(buttons.map((button) => button.label)).toEqual([text.admins.changePassword, text.signOut]);
+    buttons[0]!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(worker.sent.at(-1)).toEqual({ type: "ask", question: { kind: "own-password" } });
+  });
+
   it("says so when the worker never starts", async () => {
     const { shown, drawn, worker } = await app();
     worker.onerror!(new Event("error"));

@@ -102,7 +102,7 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     }
     if (route.page === "more") {
       return html`<mc-admin-page .heading=${text.account.title} .subtitle=${text.account.subtitle}>
-        <mc-admin-panel><mc-admin-account .user=${adminStore.user.get()}></mc-admin-account></mc-admin-panel>
+        <mc-admin-panel><mc-admin-account password .user=${adminStore.user.get()}></mc-admin-account></mc-admin-panel>
         ${
           this.#mayOpen("admins")
             ? html`<mc-admin-panel><a href=${PATHS.admins}>${text.nav.admins}</a></mc-admin-panel>`
