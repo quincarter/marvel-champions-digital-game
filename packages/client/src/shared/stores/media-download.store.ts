@@ -392,11 +392,17 @@ export class MediaDownloadStore {
     if (this.waitingForWifi.get()) {
       // The whole part goes, not only its packs already in: the waiting rest of it must not come back with the Wi-Fi.
       const lang = this.#lang.get();
+      const gone = new Set<MediaPart>();
       for (const part of this.#parts) {
         const packs = planFor(this.#packs, lang, new Set([part]));
-        if (packs.some((p) => names.includes(p.name))) for (const p of packs) this.#dropped.add(p.name);
+        if (!packs.some((p) => names.includes(p.name))) continue;
+        gone.add(part);
+        for (const p of packs) this.#dropped.add(p.name);
       }
       for (const name of names) this.#dropped.add(name);
+      // The part leaves the waiting plan too: with the English set still among its parts, a resume would leave out the
+      // fill-in that now stands in for it.
+      this.#parts = new Set([...this.#parts].filter((part) => !gone.has(part)));
     }
     // A part that waited for Wi-Fi and is now queued behind another run leaves that queue too.
     this.#queued = this.#queued.flatMap((q) => {

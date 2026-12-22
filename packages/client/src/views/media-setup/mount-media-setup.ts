@@ -76,12 +76,14 @@ export async function catchUpMedia(
   if (!store.available || mediaBundled() || store.running.get()) return false;
   await store.refresh();
   const record = readMediaSetup();
-  const resuming = record.playNow && !record.finished;
+  let resuming = record.playNow && !record.finished;
   if (store.mediaState.get() === null || !(record.finished || resuming)) return false;
   const lang = artLanguageNow();
   // A Play now whose cards have come in is a finished flow from here on.
   if (resuming && missingCardPacks(store.packs, lang, store.installedNames.get()).length === 0) {
     markSetupFinished(new Set(record.parts));
+    // Finished now: what is left (the music) is a quiet catch-up, Wi-Fi only.
+    resuming = false;
   }
   const plan = catchUpPlan(
     store.packs,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaDownloadStore } from "./media-download.store.js";
-import type { MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
+import type { MediaPackRequest, MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
 
 function fakeBridge() {
   let progress: (p: MediaProgress) => void = () => {};
@@ -304,6 +304,29 @@ describe("media download store", () => {
     };
     expect(await store.remove(["music-title"])).toBe(true);
     expect(store.removeFailed.get()).toBe(false);
+  });
+
+  it("takes a part removed while waiting out of the waiting parts, so a Spanish resume plans the English fill-in", async () => {
+    vi.useFakeTimers();
+    const packs: MediaPackRequest[] = [
+      { name: "card-art-es", dir: "assets/card-art-locales/es/cards", size: 30, url: "", sha256: "a" },
+      { name: "card-art-es-fill", dir: "assets/card-art", size: 10, url: "", sha256: "b" },
+      { name: "card-art-core", dir: "assets/card-art/bundles/cards", size: 30, url: "", sha256: "c" },
+    ];
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const state = bridge.state;
+    let metered = true;
+    bridge.state = async () => ({ ...(await state()), metered });
+    const store = new MediaDownloadStore(bridge, packs);
+    await store.start("es", new Set(["cards", "keepEnglish"]), { wifiOnly: true });
+    for (const name of installs.at(-1)!) emit({ name, phase: "failed", received: 0, total: 10, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(5000);
+    await store.remove(["card-art-core"]);
+    metered = false;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(installs.at(-1)).toContain("card-art-es-fill");
+    expect(installs.at(-1)).not.toContain("card-art-core");
   });
 
   it("keeps a part removed while waiting out of a second resume", async () => {

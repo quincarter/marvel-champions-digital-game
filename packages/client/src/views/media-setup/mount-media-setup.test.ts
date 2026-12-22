@@ -391,9 +391,12 @@ describe("when the media flow is due", () => {
       { name: "card-art-core", sha256: "aa" },
       { name: "card-art-wave2", sha256: "aa" },
     ];
+    fake.started = [];
     resetMediaSetupForTests();
     await mountMediaSetup(() => scene, router(SCENES.title) as never);
     expect(JSON.parse(localStorage.getItem(MEDIA_SETUP_KEY)!)).toMatchObject({ finished: true, playNow: false });
+    // Finished now: the music left over is a quiet catch-up, Wi-Fi only, whatever Play now chose.
+    expect((fake.started.at(-1) as unknown[] | undefined)?.[2]).toEqual({ wifiOnly: true });
   });
 
   it("keeps the music a finished player chose in the flow, but not what they removed in Settings", async () => {
