@@ -79,6 +79,11 @@ const CROSSFADE_DURATION_MS = 800;
 
 export interface MusicController {
   playTitle(): void;
+  /**
+   * The catalog changed (downloaded music landed, #1486): what plays next comes from the new one. It never starts music
+   * that was not playing: a screen that stopped the music (a result with no song of its own) stays quiet.
+   */
+  catalogChanged?(): void;
   playBattle(context: {
     readonly scenarioId?: string | undefined;
     readonly campaignId?: string | undefined;
@@ -178,6 +183,12 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     // not late while its file loads and decodes (the owner, 2026-10-17: "a bit delayed").
     for (const effect of Object.keys(SOUND_EFFECT_URLS) as SoundEffect[])
       this.#fetch(`sfx:${effect}`, SOUND_EFFECT_URLS[effect]);
+  }
+
+  catalogChanged(): void {
+    // Every request reads `MUSIC_CATALOG` as it is then, so the next song is already the new catalog's. The shuffle's
+    // round still to come was drawn from the old one: draw it again, with any song the download added.
+    this.#queue = [];
   }
 
   playTitle(): void {

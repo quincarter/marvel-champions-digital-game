@@ -1,0 +1,302 @@
+/**
+ * Media packs in native storage (#1486): music and card pictures the installed app downloads after first launch,
+ * instead of carrying them in its installer.
+ *
+ * The shell does the work: Rust on desktop (`src-tauri/src/media_packs.rs`), a Java plugin on Android
+ * (`MediaPacksPlugin.java`). Each downloads up to three packs at once straight to disk, tries a failed one again,
+ * checks the checksum, unpacks and records the pack, and reports progress. The page only asks, listens, and points the
+ * game's music and card art at the installed files: `http://mcmedia.localhost/…` on Windows,
+ * `https://localhost/_capacitor_file_/…` on Android. A file not downloaded yet keeps the bundle's copy, so this works
+ * beside an installer that still carries its media.
+ *
+ * The packs are the media bundles of `assets/manifest.json` on the content repo's GitHub releases. A bundle's release
+ * is named by its checksum, so an update that changes no media downloads nothing, and a changed bundle is the only
+ * thing fetched again. Nothing here starts a download by itself: the first-launch screens ask the player first. The
+ * web build never calls any of this.
+ */
+import manifest from "../../../../assets/manifest.json";
+import { detectPlatform } from "./platform.js";
+import { refreshArtLanguage, setNativeCardArt } from "../art/art-source.js";
+import {
+  BASE_CARD_LANGUAGE,
+  isCardLanguage,
+  setInstalledCardLanguages,
+  type CardLanguage,
+} from "../art/card-language.js";
+import { announceArtChange } from "../language-change.js";
+import { MUSIC_EXTENSIONS, setInstalledMusic } from "../audio/music-catalog.js";
+import { appSession } from "../session.js";
+
+export interface MediaPackRequest {
+  readonly name: string;
+  readonly url: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly dir: string;
+}
+
+export interface InstalledMediaPack {
+  readonly name: string;
+  readonly sha256: string;
+  readonly dir: string;
+  readonly bytes: number;
+  readonly files: readonly string[];
+}
+
+export interface MediaState {
+  /** The media folder on disk. */
+  readonly root: string;
+  readonly installed: readonly InstalledMediaPack[];
+  readonly running: boolean;
+  /** Free space on the media folder's drive, in bytes. */
+  readonly freeBytes: number;
+  /** On mobile data (Android); the desktop always says no. */
+  readonly metered: boolean;
+}
+
+export interface MediaProgress {
+  readonly name: string;
+  /** `retry`: the try failed and another follows after a pause; `failed` is final (`error` says why). */
+  readonly phase: "queued" | "download" | "retry" | "verify" | "unpack" | "done" | "failed";
+  readonly received: number;
+  readonly total: number;
+  /** On `failed`, `"cancelled"` after `cancel()`, `"metered"` when a Wi-Fi-only install met mobile data. */
+  readonly error?: string | null;
+}
+
+export interface InstallOptions {
+  /** Stop when the connection turns metered (Android). */
+  readonly wifiOnly?: boolean;
+}
+
+export interface NativeMediaBridge {
+  state(): Promise<MediaState>;
+  /** Starts installing every pack not installed at its checksum, and answers at once. Rejects while one runs. */
+  install(packs: readonly MediaPackRequest[], options?: InstallOptions): Promise<void>;
+  /** Stops every download; what arrived is kept for the next install. */
+  cancel(): Promise<void>;
+  remove(name: string): Promise<void>;
+  /** The URL the media root is served at, ending in `/`. */
+  urlBase(state: MediaState): string;
+  onProgress(listener: (progress: MediaProgress) => void): Promise<() => void>;
+  onFinished(listener: () => void): Promise<() => void>;
+}
+
+function tauriBridge(): NativeMediaBridge {
+  const core = () => import("@tauri-apps/api/core");
+  const event = () => import("@tauri-apps/api/event");
+  let base = "";
+  void core().then((c) => (base = c.convertFileSrc("", "mcmedia")));
+  return {
+    state: async () => (await core()).invoke<MediaState>("media_packs_state"),
+    install: async (packs) => (await core()).invoke("media_packs_install", { packs }),
+    cancel: async () => (await core()).invoke("media_packs_cancel"),
+    remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
+    urlBase: () => (base.endsWith("/") ? base : `${base}/`),
+    onProgress: async (listener) =>
+      (await event()).listen<MediaProgress>("media-packs-progress", (e) => listener(e.payload)),
+    onFinished: async (listener) => (await event()).listen("media-packs-finished", () => listener()),
+  };
+}
+
+interface CapacitorMediaPlugin {
+  state(): Promise<MediaState>;
+  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean }): Promise<void>;
+  cancel(): Promise<void>;
+  remove(options: { name: string }): Promise<void>;
+  addListener(event: string, listener: (data: unknown) => void): Promise<{ remove(): Promise<void> }>;
+}
+
+function capacitorBridge(): NativeMediaBridge {
+  // Wrapped in an object: a Capacitor plugin proxy answers `then`, so awaiting it bare would call a native `then()`.
+  let cached: { plugin: CapacitorMediaPlugin } | undefined;
+  const holder = async () => {
+    if (!cached) {
+      const { registerPlugin } = await import("@capacitor/core");
+      cached = { plugin: registerPlugin<CapacitorMediaPlugin>("MediaPacks") };
+    }
+    return cached;
+  };
+  return {
+    state: async () => (await holder()).plugin.state(),
+    install: async (packs, options) => (await holder()).plugin.install({ packs, wifiOnly: options?.wifiOnly ?? false }),
+    cancel: async () => (await holder()).plugin.cancel(),
+    remove: async (name) => (await holder()).plugin.remove({ name }),
+    urlBase: (state) => {
+      const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
+      const url = cap?.convertFileSrc(`file://${state.root}`) ?? state.root;
+      return url.endsWith("/") ? url : `${url}/`;
+    },
+    onProgress: async (listener) => {
+      const handle = await (await holder()).plugin.addListener("progress", (data) => listener(data as MediaProgress));
+      return () => void handle.remove();
+    },
+    onFinished: async (listener) => {
+      const handle = await (await holder()).plugin.addListener("finished", () => listener());
+      return () => void handle.remove();
+    },
+  };
+}
+
+let bridge: NativeMediaBridge | null | undefined;
+
+/** The shell's media downloader, or null on the web. */
+export function nativeMediaBridge(): NativeMediaBridge | null {
+  if (bridge === undefined) {
+    const platform = detectPlatform();
+    // The Capacitor plugin is Android's only: the iOS app has no MediaPacks plugin yet, so it keeps its bundled media.
+    const android = /android/i.test(globalThis.navigator?.userAgent ?? "");
+    bridge = platform === "tauri" ? tauriBridge() : platform === "capacitor" && android ? capacitorBridge() : null;
+  }
+  return bridge;
+}
+
+export interface ManifestBundle {
+  readonly name: string;
+  readonly group: string;
+  readonly dir: string;
+  readonly tag: string;
+  readonly file: string;
+  readonly size: number;
+  readonly sha256: string;
+}
+
+export interface MediaManifest {
+  readonly repo: string;
+  readonly bundles: readonly ManifestBundle[];
+}
+
+/** The group of `lang`'s card pictures: `card-art` for English, `card-art-es` for Spanish. */
+export function cardArtGroup(lang: CardLanguage): string {
+  return lang === BASE_CARD_LANGUAGE ? "card-art" : `card-art-${lang}`;
+}
+
+/**
+ * The bundles of `groups`, as install requests. `music/soundtrack` (the players' download copy of the music, not a
+ * folder the game plays from) is never one. The game reads `card-art`, `card-art-<lang>` and `music` from downloads;
+ * `art` (hero, scenario and comic pictures) is still built into the bundle.
+ */
+export function mediaPacksFor(
+  groups: readonly string[],
+  source: MediaManifest = manifest as unknown as MediaManifest,
+): MediaPackRequest[] {
+  return source.bundles
+    .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack")
+    .map((b) => ({
+      name: b.name,
+      url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
+      size: b.size,
+      sha256: b.sha256,
+      dir: b.dir,
+    }));
+}
+
+/** The installed packs, as the game reads them: card pictures by language, and music by `music/…` path. */
+export interface InstalledMedia {
+  readonly cardArt: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
+  readonly music: Readonly<Record<string, string>>;
+}
+
+const CARD_ART_DIR = "assets/card-art/";
+const LOCALE_DIR = /^assets\/card-art-locales\/([a-z]{2})\//;
+/** The track types the bundled catalog takes: a pack's other files (a cover, a wav) never become tracks. */
+const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
+
+/** Sorts the installed packs' files into what `applyMediaState` hands the game. */
+export function installedMedia(state: Pick<MediaState, "installed">, base: string): InstalledMedia {
+  const cardArt = new Map<CardLanguage, Set<string>>();
+  const music: Record<string, string> = {};
+  const add = (lang: CardLanguage, path: string): void => {
+    let set = cardArt.get(lang);
+    if (!set) cardArt.set(lang, (set = new Set()));
+    set.add(path);
+  };
+  for (const pack of state.installed) {
+    const dir = `${pack.dir.replace(/\/+$/, "")}/`;
+    const locale = LOCALE_DIR.exec(dir);
+    for (const file of pack.files) {
+      const path = `${dir}${file}`;
+      if (path.startsWith(CARD_ART_DIR)) add(BASE_CARD_LANGUAGE, path.slice(CARD_ART_DIR.length));
+      else if (locale && isCardLanguage(locale[1]!)) add(locale[1] as CardLanguage, path.slice(locale[0].length));
+      else if (path.startsWith("music/") && MUSIC_FILE.test(path))
+        music[path] = `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
+    }
+  }
+  return { cardArt, music };
+}
+
+/** Points the card art, the card languages and the music at the installed packs, and redraws what changed. */
+/** How many downloaded tracks the last `applyMediaState` handed the music, to notice when they are all removed. */
+let appliedMusicCount = 0;
+/** The downloaded card languages the last `applyMediaState` saw, to notice when they change. */
+let appliedLanguages = "";
+
+export function applyMediaState(state: MediaState, base: string): void {
+  const { cardArt, music } = installedMedia(state, base);
+  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt } : null);
+  setInstalledCardLanguages([...cardArt.keys()]);
+  refreshArtLanguage();
+  // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.
+  const languages = [...cardArt.keys()].sort().join(",");
+  if (languages !== appliedLanguages) appSession().cardLanguagesChanged();
+  appliedLanguages = languages;
+  setInstalledMusic(music);
+  // Removals too: the shuffle's round still to come may name a track that is gone.
+  const musicCount = Object.keys(music).length;
+  if (musicCount > 0 || appliedMusicCount > 0) appSession().music?.catalogChanged?.();
+  appliedMusicCount = musicCount;
+  announceArtChange();
+}
+
+/**
+ * Reads what is installed again and points the game at it: after `remove`, which reports no progress. Installs apply
+ * by themselves.
+ */
+export async function refreshNativeMedia(): Promise<void> {
+  const media = nativeMediaBridge();
+  if (!media) return;
+  const state = await media.state();
+  applyMediaState(state, media.urlBase(state));
+}
+
+/** How long a burst of finished packs waits before the game takes them in: one redraw, not one per pack. */
+const APPLY_DELAY_MS = 1500;
+
+/**
+ * Starts native media at launch: reads what is installed and points the game at it, then follows installs as they
+ * finish. Never waits on the network, never starts a download, and never throws: with nothing installed the game runs
+ * on what its bundle carries.
+ */
+export async function startNativeMedia(): Promise<void> {
+  const media = nativeMediaBridge();
+  if (!media) return;
+  const apply = refreshNativeMedia;
+  try {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => void apply().catch((error: unknown) => console.warn("native media", error)),
+        APPLY_DELAY_MS,
+      );
+    };
+    await media.onProgress((p) => {
+      if (p.phase === "done") soon();
+    });
+    await media.onFinished(soon);
+    // Read after the listeners are up, so a pack that finishes in between (a reload mid-install) is still applied.
+    await apply();
+  } catch (error) {
+    console.warn("native media unavailable", error);
+  }
+  if (import.meta.env.DEV) {
+    // Driven from the debugger on a test device until the first-launch screens land.
+    (globalThis as { __media?: unknown }).__media = {
+      bridge: media,
+      packs: mediaPacksFor,
+      state: () => media.state(),
+      install: (groups: readonly string[] = ["card-art", "music"], options?: InstallOptions) =>
+        media.install(mediaPacksFor(groups), options),
+    };
+  }
+}

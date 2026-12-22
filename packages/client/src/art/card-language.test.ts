@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assetLanguage,
   availableCardLanguages,
+  setInstalledCardLanguages,
   cardLanguage,
   isCardLanguage,
   preferredCardLanguage,
@@ -37,6 +38,16 @@ describe("card language", () => {
 
 describe("languages this bundle carries", () => {
   it("is the build language alone under Vitest", () => {
+    expect(availableCardLanguages()).toEqual(["en"]);
+  });
+
+  it("adds the languages the installed app downloaded, after the bundle's", () => {
+    setInstalledCardLanguages(["es", "en"]);
+    try {
+      expect(availableCardLanguages()).toEqual(["en", "es"]);
+    } finally {
+      setInstalledCardLanguages([]);
+    }
     expect(availableCardLanguages()).toEqual(["en"]);
   });
 

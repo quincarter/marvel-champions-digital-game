@@ -43,6 +43,11 @@ android {
         buildTypes.debug.signingConfig = signingConfigs.shared
     }
     buildTypes {
+        // `-PmcSideBySide`: a debug build that installs beside the real game instead of over it (a test phone keeps the
+        // player's own install and saves).
+        debug {
+            if (project.hasProperty("mcSideBySide")) applicationIdSuffix ".test"
+        }
         release {
             // Off on purpose: nearly all of the APK is art and music, and a crash log from a phone stays readable.
             minifyEnabled false
@@ -58,6 +63,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    // The real org.json: Android's own is a stub in JVM unit tests (MediaPacksPluginTest records packs).
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }

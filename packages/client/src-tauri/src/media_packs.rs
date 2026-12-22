@@ -1,0 +1,1027 @@
+//! Media packs in native storage (#1486): the game's music and pictures downloaded after install instead of carried in
+//! the installer.
+//!
+//! The page hands over a list of packs (the media bundles `assets/manifest.json` names: a GitHub release asset, its
+//! size, its SHA-256 and the folder it unpacks into). Rust downloads up to three at once on background tasks, resumes a
+//! cut-off download with a Range request, checks the checksum, unpacks the zip on a blocking thread and only then
+//! records the pack as installed, so a pack is either all there or not listed. A failed pack is tried again after a
+//! pause (`RETRIES`), each try resuming where the last stopped; `media_packs_cancel` stops every download, keeping what
+//! arrived for the next install. The page only gets progress events.
+//!
+//! The files live under the app's local data folder (`%LOCALAPPDATA%\<identifier>\media` on Windows: local, never the
+//! roaming profile) and are served to the page by the `mcmedia` protocol (`http://mcmedia.localhost/<path>` on
+//! Windows, `mcmedia://localhost/<path>` elsewhere), with `Access-Control-Allow-Origin: *` so a worker's `fetch` and
+//! WebGL accept them from the page's own origin.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tauri::{Emitter, Manager};
+use tauri_plugin_http::reqwest;
+
+/// How many packs download at once.
+const PARALLEL: usize = 3;
+const PROGRESS_EVENT: &str = "media-packs-progress";
+const INSTALLED_FILE: &str = "installed.json";
+/// Tries after the first, each after a longer pause (2 s, 4 s, 8 s). A try resumes where the last stopped.
+const RETRIES: u32 = 3;
+/// A download that sends nothing for this long counts as failed (and is tried again).
+const STALL: Duration = Duration::from_secs(30);
+const CANCELLED: &str = "cancelled";
+/// A partial download no install asked for in this long is a version that went away; a younger one is a pack the
+/// player stopped and will ask for again, so it stays to resume. The Android shell uses the same rule.
+const STALE_PARTIAL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`; a test there checks it).
+const RELEASES: &str = "https://github.com/quincarter/marvel-champions-content/releases/download/";
+
+/// True for a release asset of the content repo: under `RELEASES`, as one tag and one file, with no `..`, escaped
+/// separators, query or fragment that could reach another path once the URL is resolved.
+fn from_releases(url: &str) -> bool {
+  let Some(rest) = url.strip_prefix(RELEASES) else { return false };
+  let parts: Vec<&str> = rest.split('/').collect();
+  parts.len() == 2
+    && parts.iter().all(|p| {
+      // Escapes the page writes (a space) are fine; an escaped dot, slash or backslash could reach another path.
+      let lower = p.to_ascii_lowercase();
+      !p.is_empty()
+        && *p != "."
+        && *p != ".."
+        && !p.contains(['?', '#', '\\'])
+        && !["%2e", "%2f", "%5c"].iter().any(|e| lower.contains(e))
+    })
+}
+
+/// One pack to install, as the page sends it.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PackRequest {
+  pub name: String,
+  pub url: String,
+  pub size: u64,
+  pub sha256: String,
+  /// Where its files go, under the media root (`music/scenarios`, `assets/card-art/bundles/cards`).
+  pub dir: String,
+}
+
+/// One installed pack.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct InstalledPack {
+  pub name: String,
+  pub sha256: String,
+  pub dir: String,
+  pub bytes: u64,
+  /// Every file, relative to `dir`.
+  pub files: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaState {
+  pub root: String,
+  pub installed: Vec<InstalledPack>,
+  pub running: bool,
+  /// Free space on the media folder's drive, in bytes.
+  pub free_bytes: u64,
+  /// Whether the connection is metered (mobile data). Desktop never says so.
+  pub metered: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+  name: String,
+  /// queued, download, retry, verify, unpack, done, failed
+  phase: &'static str,
+  received: u64,
+  total: u64,
+  error: Option<String>,
+}
+
+static INSTALLED_LOCK: Mutex<()> = Mutex::new(());
+/// The files packs still unpacking will write (absolute paths, counted: two packs may write one file). A pack joins
+/// installed.json only once unpacked, so a pack update removing its old version's files keeps these too: a card a
+/// manifest update moved to another pack that is unpacking alongside must not be deleted after that pack wrote it.
+/// Lock order: `INSTALLED_LOCK`, then `CLAIMED`.
+static CLAIMED: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
+
+/// One unpacking pack's hold on the files it writes: taken before the first is written, given back once the pack is
+/// recorded in installed.json (`release`, under `INSTALLED_LOCK`), or when the install fails (on drop).
+struct Claim {
+  paths: Vec<PathBuf>,
+}
+
+impl Claim {
+  fn take(paths: Vec<PathBuf>) -> Claim {
+    let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+    for path in &paths {
+      *claimed.entry(path.clone()).or_insert(0) += 1;
+    }
+    Claim { paths }
+  }
+
+  fn release(&mut self, claimed: &mut BTreeMap<PathBuf, usize>) {
+    for path in self.paths.drain(..) {
+      if let Some(n) = claimed.get_mut(&path) {
+        *n -= 1;
+        if *n == 0 {
+          claimed.remove(&path);
+        }
+      }
+    }
+  }
+}
+
+impl Drop for Claim {
+  fn drop(&mut self) {
+    if !self.paths.is_empty() {
+      let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+      self.release(&mut claimed);
+    }
+  }
+}
+/// Whether an install (or a removal) is under way. Lock order: `RUNNING` before `INSTALLED_LOCK`, never the reverse.
+static RUNNING: OnceLock<Mutex<bool>> = OnceLock::new();
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+fn running() -> &'static Mutex<bool> {
+  RUNNING.get_or_init(|| Mutex::new(false))
+}
+
+pub fn media_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("media");
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  Ok(dir)
+}
+
+fn read_installed(root: &Path) -> BTreeMap<String, InstalledPack> {
+  fs::read(root.join(INSTALLED_FILE))
+    .ok()
+    .and_then(|bytes| serde_json::from_slice::<Vec<InstalledPack>>(&bytes).ok())
+    .map(|list| list.into_iter().map(|p| (p.name.clone(), p)).collect())
+    .unwrap_or_default()
+}
+
+/// Writes the record beside itself and renames it over, so a crash never leaves half a file.
+fn write_installed(root: &Path, map: &BTreeMap<String, InstalledPack>) -> Result<(), String> {
+  let list: Vec<&InstalledPack> = map.values().collect();
+  let tmp = root.join(format!("{INSTALLED_FILE}.tmp"));
+  {
+    let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    f.write_all(&serde_json::to_vec(&list).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+  }
+  fs::rename(&tmp, root.join(INSTALLED_FILE)).map_err(|e| e.to_string())
+}
+
+/// Whether `sha` is a SHA-256 in hex: exactly 64 hex digits. It names the partial file, so nothing else may pass.
+fn valid_sha256(sha: &str) -> bool {
+  sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Deletes the partial downloads in `dir` that no pack in `wanted` names and that nothing touched for `max_age`. A
+/// download the player stopped stays, even while another pack installs, so asking for it again resumes it.
+fn prune_partials(dir: &Path, wanted: &std::collections::BTreeSet<String>, max_age: Duration) {
+  let Ok(entries) = fs::read_dir(dir) else {
+    return;
+  };
+  let now = std::time::SystemTime::now();
+  for entry in entries.flatten() {
+    if wanted.contains(&entry.file_name().to_string_lossy().into_owned()) {
+      continue;
+    }
+    let old = entry
+      .metadata()
+      .and_then(|m| m.modified())
+      .ok()
+      .and_then(|modified| now.duration_since(modified).ok())
+      .is_some_and(|age| age > max_age);
+    if old {
+      let _ = fs::remove_file(entry.path());
+    }
+  }
+}
+
+const CHECKSUM_MISMATCH: &str = "checksum mismatch";
+const SIZE_MISMATCH: &str = "size mismatch";
+
+/// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest out of
+/// step with the release), so trying again would only download the whole pack again.
+fn is_final(error: &str) -> bool {
+  error.starts_with(CHECKSUM_MISMATCH) || error.starts_with(SIZE_MISMATCH)
+}
+
+/// A mismatch over bytes that include an earlier run's partial is tried again (the partial is gone by now, so the next try
+/// downloads it all): only a mismatch over one whole fresh download is final.
+fn retryable_if(from_partial: bool, error: String) -> String {
+  if from_partial {
+    format!("damaged partial download, starting over ({error})")
+  } else {
+    error
+  }
+}
+
+/// Compares a finished download's digest with the one the page gave; on a mismatch the partial goes, so the next try
+/// starts over rather than resuming bad bytes.
+fn check_digest(part: &Path, digest: &str, expected: &str) -> Result<(), String> {
+  if digest == expected.to_ascii_lowercase() {
+    Ok(())
+  } else {
+    let _ = fs::remove_file(part);
+    Err(format!("{CHECKSUM_MISMATCH} ({digest})"))
+  }
+}
+
+/// A relative path with no `..`, root or drive in it, or None.
+fn safe_relative(path: &str) -> Option<PathBuf> {
+  let p = Path::new(path);
+  let mut out = PathBuf::new();
+  for c in p.components() {
+    match c {
+      Component::Normal(part) => out.push(part),
+      Component::CurDir => {}
+      _ => return None,
+    }
+  }
+  if out.as_os_str().is_empty() {
+    None
+  } else {
+    Some(out)
+  }
+}
+
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
+pub fn media_packs_state(app: tauri::AppHandle) -> Result<MediaState, String> {
+  let root = media_root(&app)?;
+  // Read before taking INSTALLED_LOCK: a removal holds `running` then INSTALLED_LOCK, and the two never nest the other
+  // way round.
+  let running = *running().lock().unwrap();
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  Ok(MediaState {
+    root: root.to_string_lossy().into_owned(),
+    installed: read_installed(&root).into_values().collect(),
+    running,
+    free_bytes: fs4::available_space(&root).unwrap_or(0),
+    metered: false,
+  })
+}
+
+/// Starts installing every pack not already installed at its checksum; answers at once. Progress comes as
+/// `media-packs-progress` events.
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
+pub fn media_packs_install(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
+  let root = media_root(&app)?;
+  // Packs come only from the content repo's releases (`assets/manifest.json` `repo`): the page names them, but the
+  // shell fetches nothing else, whatever it is sent.
+  if let Some(bad) = packs.iter().find(|p| !from_releases(&p.url)) {
+    return Err(format!("not a media release: {}", bad.url));
+  }
+  if let Some(bad) = packs.iter().find(|p| !valid_sha256(&p.sha256)) {
+    return Err(format!("bad checksum for {}: {}", bad.name, bad.sha256));
+  }
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("already installing".into());
+    }
+    *run = true;
+  }
+  CANCEL.store(false, Ordering::SeqCst);
+  let installed = {
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    read_installed(&root)
+  };
+  let todo: Vec<PackRequest> =
+    packs.into_iter().filter(|p| installed.get(&p.name).map(|i| i.sha256 != p.sha256).unwrap_or(true)).collect();
+  // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the player
+  // stopped and left out of this install is kept, to resume.
+  let wanted: std::collections::BTreeSet<String> = todo.iter().map(|p| format!("{}.zip", p.sha256)).collect();
+  prune_partials(&root.join(".partial"), &wanted, STALE_PARTIAL);
+  for pack in &todo {
+    emit(&app, pack, "queued", 0, None);
+  }
+  let queue = Arc::new(Mutex::new(std::collections::VecDeque::from(todo)));
+  let left = Arc::new(Mutex::new(PARALLEL));
+  for _ in 0..PARALLEL {
+    let (app, root, queue, left) = (app.clone(), root.clone(), queue.clone(), left.clone());
+    tauri::async_runtime::spawn(async move {
+      let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(20)).read_timeout(STALL).build();
+      loop {
+        if CANCEL.load(Ordering::SeqCst) {
+          // Whatever is still queued fails as cancelled, so the page sees every pack end.
+          for pack in queue.lock().unwrap().drain(..) {
+            emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
+          }
+          break;
+        }
+        // First to last, as Android does: the page orders the packs (the cards before the music, the Core Set first).
+        let next = queue.lock().unwrap().pop_front();
+        let Some(pack) = next else { break };
+        let mut attempt = 0;
+        loop {
+          let result = match &client {
+            Ok(client) => install_one(&app, client, &root, &pack).await,
+            Err(e) => Err(e.to_string()),
+          };
+          match result {
+            Ok(()) => break,
+            Err(error)
+              if error != CANCELLED && !is_final(&error) && attempt < RETRIES && !CANCEL.load(Ordering::SeqCst) =>
+            {
+              attempt += 1;
+              emit(&app, &pack, "retry", 0, Some(error));
+              // In short steps, so a cancel during the pause stops it.
+              for _ in 0..(4u32 << attempt) {
+                if CANCEL.load(Ordering::SeqCst) {
+                  break;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+              }
+              if CANCEL.load(Ordering::SeqCst) {
+                emit(&app, &pack, "failed", 0, Some(CANCELLED.into()));
+                break;
+              }
+            }
+            Err(error) => {
+              // A cancel that lands mid-read surfaces as a network error: report it as the cancel it is.
+              let reason = if CANCEL.load(Ordering::SeqCst) { CANCELLED.to_string() } else { error };
+              emit(&app, &pack, "failed", 0, Some(reason));
+              break;
+            }
+          }
+        }
+      }
+      let mut n = left.lock().unwrap();
+      *n -= 1;
+      if *n == 0 {
+        *running().lock().unwrap() = false;
+        let _ = app.emit("media-packs-finished", ());
+      }
+    });
+  }
+  Ok(())
+}
+
+/// Every file the packs in `map` hold, as paths under the media root.
+fn files_of(root: &Path, map: &BTreeMap<String, InstalledPack>) -> std::collections::BTreeSet<PathBuf> {
+  let mut out = std::collections::BTreeSet::new();
+  for pack in map.values() {
+    if let Some(dir) = safe_relative(&pack.dir) {
+      out.extend(pack.files.iter().filter_map(|f| safe_relative(f)).map(|rel| root.join(&dir).join(rel)));
+    }
+  }
+  out
+}
+
+/// Deletes `files` under `dir`, except any another pack still holds: several packs unpack into one folder.
+fn remove_files<'a>(
+  root: &Path,
+  dir: &str,
+  files: impl Iterator<Item = &'a String>,
+  keep: &std::collections::BTreeSet<PathBuf>,
+) {
+  let Some(dir) = safe_relative(dir) else {
+    return;
+  };
+  for file in files {
+    if let Some(rel) = safe_relative(file) {
+      let path = root.join(&dir).join(rel);
+      if !keep.contains(&path) {
+        let _ = fs::remove_file(path);
+      }
+    }
+  }
+}
+
+/// Stops every download; what arrived stays for the next install to resume.
+#[tauri::command]
+pub fn media_packs_cancel() {
+  CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped, unless
+/// another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are among its
+/// claims). Gives the pack's claim back once it is recorded.
+fn record_installed(root: &Path, entry: InstalledPack, claim: &mut Claim) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  // Held through the removal, so no pack claims and writes a file between the check and the delete.
+  let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+  let mut map = read_installed(root);
+  let old = map.remove(&entry.name);
+  map.insert(entry.name.clone(), entry);
+  write_installed(root, &map)?;
+  // Deleted only once the new record is saved, so a failed write never leaves the record naming deleted files.
+  if let Some(old) = old {
+    let mut keep = files_of(root, &map);
+    keep.extend(claimed.keys().cloned());
+    remove_files(root, &old.dir, old.files.iter(), &keep);
+  }
+  // Recorded: installed.json holds these files now.
+  claim.release(&mut claimed);
+  Ok(())
+}
+
+/// Removes a pack's files and its record.
+// Off the main thread: it reads or deletes thousands of files, and waits on the lock a running install holds.
+#[tauri::command(async)]
+pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), String> {
+  // Marked running for the removal, as on Android: no install starts and places files this removal then deletes, and
+  // the state reports it at once rather than waiting for it.
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("installing".into());
+    }
+    *run = true;
+  }
+  let result = remove_pack(&app, &name);
+  *running().lock().unwrap() = false;
+  result
+}
+
+fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
+  let root = media_root(app)?;
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  let mut map = read_installed(&root);
+  if let Some(pack) = map.remove(name) {
+    write_installed(&root, &map)?;
+    let shared = files_of(&root, &map);
+    remove_files(&root, &pack.dir, pack.files.iter(), &shared);
+  }
+  Ok(())
+}
+
+fn emit(app: &tauri::AppHandle, pack: &PackRequest, phase: &'static str, received: u64, error: Option<String>) {
+  let _ = app.emit(PROGRESS_EVENT, Progress { name: pack.name.clone(), phase, received, total: pack.size, error });
+}
+
+fn hex(bytes: &[u8]) -> String {
+  bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn install_one(
+  app: &tauri::AppHandle,
+  client: &reqwest::Client,
+  root: &Path,
+  pack: &PackRequest,
+) -> Result<(), String> {
+  // A bad folder fails before anything downloads.
+  safe_relative(&pack.dir).ok_or("bad folder")?;
+  let partial_dir = root.join(".partial");
+  fs::create_dir_all(&partial_dir).map_err(|e| e.to_string())?;
+  let part = partial_dir.join(format!("{}.zip", pack.sha256));
+
+  // Whatever an earlier run left: hash it first, then ask only for the rest.
+  let part_for_hash = part.clone();
+  let (mut hasher, mut have) = tauri::async_runtime::spawn_blocking(move || -> Result<(Sha256, u64), String> {
+    let mut hasher = Sha256::new();
+    let mut have: u64 = 0;
+    if let Ok(mut f) = fs::File::open(&part_for_hash) {
+      let mut buf = vec![0u8; 1 << 20];
+      loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+          break;
+        }
+        hasher.update(&buf[..n]);
+        have += n as u64;
+      }
+    }
+    Ok((hasher, have))
+  })
+  .await
+  .map_err(|e| e.to_string())??;
+  if have > pack.size {
+    let _ = fs::remove_file(&part);
+    hasher = Sha256::new();
+    have = 0;
+  }
+
+  // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a power
+  // cut mid-write), which a fresh download mends, not a bad release file.
+  let mut from_partial = have > 0;
+  if have < pack.size {
+    let mut request = client.get(&pack.url);
+    if have > 0 {
+      request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    }
+    // Polled in short slices (the same request, not a new one), so Cancel also ends a connect or a wait for headers.
+    let mut sending = std::pin::pin!(request.send());
+    let mut response = loop {
+      match tokio::time::timeout(Duration::from_millis(250), &mut sending).await {
+        Ok(sent) => break sent.map_err(|e| e.to_string())?,
+        Err(_) if CANCEL.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
+        Err(_) => {}
+      }
+    };
+    let status = response.status();
+    if have > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
+      // The server sent the whole file again: start over.
+      hasher = Sha256::new();
+      have = 0;
+      from_partial = false;
+    }
+    if !status.is_success() {
+      return Err(format!("HTTP {status}"));
+    }
+    // A response that can't add up to the pack's size fails at once, before a byte of it is read.
+    if let Some(length) = response.content_length() {
+      if have + length != pack.size {
+        let _ = fs::remove_file(&part);
+        return Err(format!("{SIZE_MISMATCH} ({} bytes, expected {})", have + length, pack.size));
+      }
+    }
+    let mut file = fs::OpenOptions::new().create(true).write(true).open(&part).map_err(|e| e.to_string())?;
+    file.set_len(have).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
+    let mut last = Instant::now();
+    emit(app, pack, "download", have, None);
+    loop {
+      // Waits for the next chunk in short slices, so Cancel stops a stalled download straight away; the client's read
+      // timeout still counts the whole stall (reqwest keeps it on the body, and a dropped `chunk()` loses no data).
+      let next = tokio::time::timeout(Duration::from_millis(250), response.chunk()).await;
+      if CANCEL.load(Ordering::SeqCst) {
+        file.flush().map_err(|e| e.to_string())?;
+        return Err(CANCELLED.into());
+      }
+      let Ok(next) = next else { continue };
+      let Some(chunk) = next.map_err(|e| e.to_string())? else { break };
+      // Never past the pack's size, whatever the server says it sends.
+      if have + chunk.len() as u64 > pack.size {
+        drop(file);
+        let _ = fs::remove_file(&part);
+        return Err(format!("{SIZE_MISMATCH} (over {} bytes)", pack.size));
+      }
+      file.write_all(&chunk).map_err(|e| e.to_string())?;
+      hasher.update(&chunk);
+      have += chunk.len() as u64;
+      if last.elapsed() > Duration::from_millis(250) {
+        last = Instant::now();
+        emit(app, pack, "download", have, None);
+      }
+    }
+    file.flush().map_err(|e| e.to_string())?;
+    // Ended cleanly but short (a dropped connection some servers close politely): kept, and the next try resumes it.
+    if have < pack.size {
+      return Err(format!("incomplete ({have} of {} bytes)", pack.size));
+    }
+  }
+
+  emit(app, pack, "verify", have, None);
+  check_digest(&part, &hex(&hasher.finalize()), &pack.sha256).map_err(|e| retryable_if(from_partial, e))?;
+
+  emit(app, pack, "unpack", have, None);
+  let part_for_unpack = part.clone();
+  let (root_for_unpack, dir_for_unpack, tag) = (root.to_path_buf(), pack.dir.clone(), pack.name.clone());
+  let (files, mut claim) =
+    tauri::async_runtime::spawn_blocking(move || unpack(&part_for_unpack, &root_for_unpack, &dir_for_unpack, &tag))
+      .await
+      .map_err(|e| e.to_string())??;
+
+  record_installed(
+    root,
+    InstalledPack {
+      name: pack.name.clone(),
+      sha256: pack.sha256.clone(),
+      dir: pack.dir.clone(),
+      bytes: pack.size,
+      files,
+    },
+    &mut claim,
+  )?;
+  let _ = fs::remove_file(&part);
+  emit(app, pack, "done", have, None);
+  Ok(())
+}
+
+/// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up to
+/// three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
+fn temp_path(out: &Path, pack: &str) -> PathBuf {
+  let tag: String =
+    pack.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+  let mut name = out.file_name().unwrap_or_default().to_os_string();
+  name.push(format!(".{tag}.mcpart"));
+  out.with_file_name(name)
+}
+
+/// Unpacks every file of the zip under `target`, each through a temporary file beside it (`temp_path`) renamed into
+/// place. Every file is claimed (`Claim`) before the first is written; the caller gives the claim back once the pack is
+/// recorded.
+fn unpack(zip_path: &Path, root: &Path, dir: &str, pack: &str) -> Result<(Vec<String>, Claim), String> {
+  let target = root.join(safe_relative(dir).ok_or("bad folder")?);
+  let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
+  let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+  let mut paths = Vec::with_capacity(archive.len());
+  for i in 0..archive.len() {
+    let entry = archive.by_index(i).map_err(|e| e.to_string())?;
+    if entry.is_dir() {
+      continue;
+    }
+    let name = entry.name().to_owned();
+    let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
+    paths.push(target.join(rel));
+  }
+  let mut claim = Claim::take(paths);
+  let mut files = Vec::with_capacity(archive.len());
+  match place_all(&mut archive, &target, pack, &mut files) {
+    Ok(()) => Ok((files, claim)),
+    Err(error) => {
+      drop_unrecorded(root, dir, &files, &mut claim);
+      Err(error)
+    }
+  }
+}
+
+/// Writes every file of the zip into place, naming each in `files` once it is there.
+fn place_all(
+  archive: &mut zip::ZipArchive<fs::File>,
+  target: &Path,
+  pack: &str,
+  files: &mut Vec<String>,
+) -> Result<(), String> {
+  for i in 0..archive.len() {
+    let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+    if entry.is_dir() {
+      continue;
+    }
+    let name = entry.name().to_owned();
+    let rel = safe_relative(&name).ok_or_else(|| format!("bad entry {name}"))?;
+    let out = target.join(&rel);
+    if let Some(parent) = out.parent() {
+      fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = temp_path(&out, pack);
+    let written = (|| -> std::io::Result<()> {
+      let mut w = fs::File::create(&tmp)?;
+      std::io::copy(&mut entry, &mut w)?;
+      // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
+      w.sync_all()?;
+      drop(w);
+      fs::rename(&tmp, &out)
+    })();
+    if let Err(e) = written {
+      let _ = fs::remove_file(&tmp);
+      return Err(e.to_string());
+    }
+    files.push(name);
+  }
+  Ok(())
+}
+
+/// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
+/// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives the
+/// claim back.
+fn drop_unrecorded(root: &Path, dir: &str, placed: &[String], claim: &mut Claim) {
+  let _guard = INSTALLED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+  let mut claimed = CLAIMED.lock().unwrap_or_else(|e| e.into_inner());
+  claim.release(&mut claimed);
+  let mut keep = files_of(root, &read_installed(root));
+  keep.extend(claimed.keys().cloned());
+  remove_files(root, dir, placed.iter(), &keep);
+}
+
+fn mime_of(path: &Path) -> &'static str {
+  match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+    Some("mp3") => "audio/mpeg",
+    Some("ogg") => "audio/ogg",
+    Some("m4a") => "audio/mp4",
+    Some("webp") => "image/webp",
+    Some("png") => "image/png",
+    Some("jpg") | Some("jpeg") => "image/jpeg",
+    Some("json") => "application/json",
+    _ => "application/octet-stream",
+  }
+}
+
+fn hex_digit(b: u8) -> Option<u8> {
+  match b {
+    b'0'..=b'9' => Some(b - b'0'),
+    b'a'..=b'f' => Some(b - b'a' + 10),
+    b'A'..=b'F' => Some(b - b'A' + 10),
+    _ => None,
+  }
+}
+
+fn percent_decode(s: &str) -> String {
+  let bytes = s.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut i = 0;
+  while i < bytes.len() {
+    if bytes[i] == b'%' && i + 2 < bytes.len() {
+      if let (Some(hi), Some(lo)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2])) {
+        out.push(hi << 4 | lo);
+        i += 3;
+        continue;
+      }
+    }
+    out.push(bytes[i]);
+    i += 1;
+  }
+  String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The downloader's own files, which are not media: installed.json and its temp copy, `.partial/`, a file still
+/// downloading (`.mcpart`). Compared the way Windows names files: any case, trailing dots and spaces dropped.
+fn is_bookkeeping(path: &str) -> bool {
+  path.split(['/', '\\']).any(|part| {
+    let name = part.trim_end_matches(['.', ' ']).to_ascii_lowercase();
+    name.starts_with('.')
+      || name == INSTALLED_FILE
+      || name == format!("{INSTALLED_FILE}.tmp")
+      || name.ends_with(".mcpart")
+  })
+}
+
+/// The `mcmedia` protocol: a file under the media root, or 404.
+pub fn serve(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+  let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+  let path = percent_decode(request.uri().path().trim_start_matches('/'));
+  if is_bookkeeping(&path) {
+    return builder.status(404).body(Vec::new()).unwrap();
+  }
+  let found = media_root(app)
+    .ok()
+    .zip(safe_relative(&path))
+    .map(|(root, rel)| root.join(rel))
+    .and_then(|file| fs::read(&file).ok().map(|bytes| (file, bytes)));
+  match found {
+    Some((file, bytes)) => builder
+      .status(200)
+      .header("Content-Type", mime_of(&file))
+      .header("Cache-Control", "no-cache")
+      .body(bytes)
+      .unwrap(),
+    None => builder.status(404).body(Vec::new()).unwrap(),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_downloaders_own_files_are_not_served() {
+    for path in [
+      "installed.json",
+      "Installed.JSON",
+      "installed.json.",
+      "installed.json .",
+      "installed.json.tmp",
+      ".partial/card-art-core.zip",
+      "assets/card-art/x.png.card-art-core.mcpart",
+      "assets/card-art/X.PNG.CARD-ART-CORE.MCPART",
+    ] {
+      assert!(is_bookkeeping(path), "{path} should be hidden");
+    }
+    for path in ["assets/card-art/01001a.png", "music/title/main-title.mp3", "art/heroes/installed-json.png"] {
+      assert!(!is_bookkeeping(path), "{path} should be served");
+    }
+  }
+
+  #[test]
+  fn relative_paths_stay_inside_the_root() {
+    assert!(safe_relative("music/scenarios/a.mp3").is_some());
+    assert!(safe_relative("../x").is_none());
+    assert!(safe_relative("/etc/passwd").is_none());
+    assert!(safe_relative("a/../../b").is_none());
+    #[cfg(windows)]
+    assert!(safe_relative("C:\\Windows").is_none());
+  }
+
+  #[test]
+  fn removing_a_pack_keeps_files_another_pack_holds() {
+    // Two packs unpack into one folder (the English cards and a language's English fill-in): a file both list stays.
+    let root = std::env::temp_dir().join(format!("mc-media-test-{}", std::process::id()));
+    let dir = root.join("assets/card-art");
+    fs::create_dir_all(&dir).unwrap();
+    for f in ["a.png", "shared.png"] {
+      fs::write(dir.join(f), b"x").unwrap();
+    }
+    let pack = |name: &str, files: &[&str]| InstalledPack {
+      name: name.into(),
+      sha256: "00".into(),
+      dir: "assets/card-art".into(),
+      bytes: 1,
+      files: files.iter().map(|f| f.to_string()).collect(),
+    };
+    let leaving = pack("card-art-core", &["a.png", "shared.png"]);
+    let mut others = BTreeMap::new();
+    others.insert("card-art-es-fill".to_string(), pack("card-art-es-fill", &["shared.png"]));
+    remove_files(&root, &leaving.dir, leaving.files.iter(), &files_of(&root, &others));
+    assert!(!dir.join("a.png").exists());
+    assert!(dir.join("shared.png").exists());
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mc-media-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+  }
+
+  /// A stored (uncompressed) zip of `entries` at `path`.
+  fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+    let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, bytes) in entries {
+      zip.start_file(*name, options).unwrap();
+      zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap();
+  }
+
+  #[test]
+  fn checksums_must_be_64_hex_digits() {
+    assert!(valid_sha256(&"a".repeat(64)));
+    assert!(valid_sha256(&"0123456789ABCDEF".repeat(4)));
+    assert!(!valid_sha256(&"a".repeat(63)));
+    assert!(!valid_sha256(&"a".repeat(65)));
+    assert!(!valid_sha256(""));
+    assert!(!valid_sha256(&format!("../{}", "a".repeat(61))));
+    assert!(!valid_sha256(&"g".repeat(64)));
+  }
+
+  #[test]
+  fn keeps_recent_and_wanted_partials() {
+    let dir = temp_dir("partials");
+    let wanted_name = format!("{}.zip", "a".repeat(64));
+    let stopped_name = format!("{}.zip", "b".repeat(64));
+    let stale_name = format!("{}.zip", "c".repeat(64));
+    for name in [&wanted_name, &stopped_name, &stale_name] {
+      fs::write(dir.join(name), b"part").unwrap();
+    }
+    // Untouched for eight days: a version the manifest dropped.
+    let eight_days_ago = std::time::SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60);
+    fs::OpenOptions::new().write(true).open(dir.join(&stale_name)).unwrap().set_modified(eight_days_ago).unwrap();
+    let wanted: std::collections::BTreeSet<String> = [wanted_name.clone()].into_iter().collect();
+    prune_partials(&dir, &wanted, STALE_PARTIAL);
+    assert!(dir.join(&wanted_name).exists());
+    // Stopped a moment ago and left out of this install (music only): kept to resume later.
+    assert!(dir.join(&stopped_name).exists());
+    assert!(!dir.join(&stale_name).exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn unpack_refuses_an_entry_that_climbs_out() {
+    let dir = temp_dir("climb");
+    let zip_path = dir.join("bad.zip");
+    write_zip(&zip_path, &[("ok.txt", b"fine"), ("../escape.txt", b"bad")]);
+    let error = unpack(&zip_path, &dir, "out", "bad").err().unwrap();
+    assert!(error.contains("bad entry"), "{error}");
+    assert!(!dir.join("escape.txt").exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn unpack_places_every_file() {
+    let dir = temp_dir("unpack");
+    let zip_path = dir.join("good.zip");
+    write_zip(&zip_path, &[("a.mp3", b"one"), ("sub/b.mp3", b"two")]);
+    let target = dir.join("out");
+    let (files, claim) = unpack(&zip_path, &dir, "out", "music-core").unwrap();
+    assert_eq!(files, vec!["a.mp3".to_string(), "sub/b.mp3".to_string()]);
+    assert_eq!(fs::read(target.join("sub/b.mp3")).unwrap(), b"two");
+    // Claimed until the pack is recorded (or dropped on a failure).
+    assert!(CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
+    drop(claim);
+    assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_failed_unpack_drops_only_the_files_nothing_else_holds() {
+    let root = temp_dir("dropped");
+    let target = root.join("music");
+    fs::create_dir_all(&target).unwrap();
+    for name in ["mine.mp3", "shared.mp3", "claimed.mp3"] {
+      fs::write(target.join(name), b"x").unwrap();
+    }
+    let mut map = BTreeMap::new();
+    map.insert(
+      "music-other".to_string(),
+      InstalledPack {
+        name: "music-other".into(),
+        sha256: "a".into(),
+        dir: "music".into(),
+        bytes: 1,
+        files: vec!["shared.mp3".into()],
+      },
+    );
+    write_installed(&root, &map).unwrap();
+    let other = Claim::take(vec![target.join("claimed.mp3")]);
+    let placed: Vec<String> = ["mine.mp3", "shared.mp3", "claimed.mp3"].iter().map(|s| s.to_string()).collect();
+    let mut claim = Claim::take(placed.iter().map(|f| target.join(f)).collect());
+    drop_unrecorded(&root, "music", &placed, &mut claim);
+    assert!(!target.join("mine.mp3").exists());
+    assert!(target.join("shared.mp3").exists());
+    assert!(target.join("claimed.mp3").exists());
+    assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("mine.mp3")));
+    drop(other);
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_mismatch_over_a_resumed_partial_is_tried_again() {
+    assert!(is_final(&retryable_if(false, "checksum mismatch (ab)".into())));
+    assert!(!is_final(&retryable_if(true, "checksum mismatch (ab)".into())));
+  }
+
+  #[test]
+  fn only_a_mismatch_is_final() {
+    assert!(is_final("checksum mismatch (ab)"));
+    assert!(is_final("size mismatch (3 bytes, expected 4)"));
+    assert!(!is_final("HTTP 503 Service Unavailable"));
+    assert!(!is_final("operation timed out"));
+  }
+
+  #[test]
+  fn temp_names_differ_per_pack_and_keep_the_whole_name() {
+    let out = Path::new("cards").join("x.png");
+    assert_eq!(temp_path(&out, "card-art-core"), Path::new("cards").join("x.png.card-art-core.mcpart"));
+    assert_ne!(temp_path(&out, "card-art-core"), temp_path(&out, "card-art-es"));
+    assert_ne!(temp_path(&out, "a"), temp_path(&Path::new("cards").join("x.webp"), "a"));
+    // A pack name is never a path.
+    assert_eq!(temp_path(&out, "../a/b"), Path::new("cards").join("x.png.___a_b.mcpart"));
+  }
+
+  #[test]
+  fn an_update_keeps_files_a_pack_still_unpacking_claims() {
+    // card-art-core's update drops moved.png, which card-art-wave1 (not recorded yet) is unpacking into the same folder.
+    let root = temp_dir("claimed");
+    let dir = root.join("assets/card-art");
+    fs::create_dir_all(&dir).unwrap();
+    for f in ["moved.png", "gone.png"] {
+      fs::write(dir.join(f), b"x").unwrap();
+    }
+    let pack = |sha: &str, files: &[&str]| InstalledPack {
+      name: "card-art-core".into(),
+      sha256: sha.into(),
+      dir: "assets/card-art".into(),
+      bytes: 1,
+      files: files.iter().map(|f| f.to_string()).collect(),
+    };
+    record_installed(&root, pack("old", &["moved.png", "gone.png"]), &mut Claim::take(vec![])).unwrap();
+    // card-art-wave1 is still unpacking moved.png when card-art-core's update, which dropped it, is recorded.
+    let claim = Claim::take(vec![dir.join("moved.png")]);
+    record_installed(&root, pack("new", &[]), &mut Claim::take(vec![])).unwrap();
+    assert!(dir.join("moved.png").exists());
+    assert!(!dir.join("gone.png").exists());
+    assert_eq!(read_installed(&root)["card-art-core"].sha256, "new");
+    // Two claims on one file: it stays claimed until both are given back.
+    let second = Claim::take(vec![dir.join("moved.png")]);
+    drop(claim);
+    assert!(CLAIMED.lock().unwrap().contains_key(&dir.join("moved.png")));
+    let mut second = second;
+    second.release(&mut CLAIMED.lock().unwrap());
+    assert!(!CLAIMED.lock().unwrap().contains_key(&dir.join("moved.png")));
+    drop(second);
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_checksum_mismatch_removes_the_partial() {
+    let dir = temp_dir("mismatch");
+    let part = dir.join("p.zip");
+    fs::write(&part, b"not the pack").unwrap();
+    let digest = hex(&Sha256::digest(b"not the pack"));
+    let error = check_digest(&part, &digest, &"0".repeat(64)).unwrap_err();
+    assert!(error.starts_with("checksum mismatch"), "{error}");
+    assert!(!part.exists());
+    // A match keeps it, whatever case the page wrote the checksum in.
+    fs::write(&part, b"not the pack").unwrap();
+    assert!(check_digest(&part, &digest, &digest.to_ascii_uppercase()).is_ok());
+    assert!(part.exists());
+    let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn takes_only_a_release_asset_of_the_content_repo() {
+    assert!(from_releases(&format!("{RELEASES}media-abc/card-art-core.zip")));
+    assert!(!from_releases(&format!("{RELEASES}../../../other/repo/x.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/%2e%2e/x.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/%2E%2E")));
+    assert!(!from_releases(&format!("{RELEASES}tag%2f..%2fx/y.zip")));
+    assert!(from_releases(&format!("{RELEASES}tag/cards%20es.zip")));
+    assert!(!from_releases(&format!("{RELEASES}tag/x.zip?y=1")));
+    assert!(!from_releases("https://example.com/x.zip"));
+  }
+
+  #[test]
+  fn decodes_percent_escapes() {
+    assert_eq!(percent_decode("music/a%20b.mp3"), "music/a b.mp3");
+    assert_eq!(percent_decode("x%"), "x%");
+    assert_eq!(percent_decode("x%2"), "x%2");
+    assert_eq!(percent_decode("%C3%A9%zz"), "é%zz");
+    // A multi-byte character after a % never splits it.
+    assert_eq!(percent_decode("%é"), "%é");
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MUSIC_CATALOG } from "../audio/music-catalog.js";
+import { MUSIC_CATALOG, setInstalledMusic } from "../audio/music-catalog.js";
 import { SAGA_VOLUMES, storyFor } from "../campaign/story.js";
 import { POOL_SCENARIOS, POOL_STARTER_DECKS } from "../content/pool.js";
 import {
@@ -224,6 +224,25 @@ describe("the catalog", () => {
     const watch = EXTRAS_ENTRIES.music.find((e) => e.title === "Saviors of the Galaxy")!;
     expect(watch.unlock.kind).toBe("any");
     expect(open({ wonCampaignIds: ["gmw"] }).isOpen(watch.unlock)).toBe(true);
+  });
+
+  it("lists the music the app downloaded after it started (#1486)", () => {
+    const key = "music:title/zz-downloaded-later.mp3";
+    expect(EXTRAS_ENTRIES.music.some((e) => e.content.kind === "track" && e.content.track.key === key)).toBe(false);
+    setInstalledMusic({
+      "music/title/zz-downloaded-later.mp3": "mcmedia://localhost/music/title/zz-downloaded-later.mp3",
+    });
+    try {
+      const entry = EXTRAS_ENTRIES.music.find((e) => e.content.kind === "track" && e.content.track.key === key);
+      expect(entry?.content).toMatchObject({
+        track: { url: "mcmedia://localhost/music/title/zz-downloaded-later.mp3" },
+      });
+      // Every reader of the extras sees it, not only the music tab.
+      expect(Object.values(EXTRAS_ENTRIES).flat()).toContain(entry);
+    } finally {
+      setInstalledMusic({});
+    }
+    expect(EXTRAS_ENTRIES.music.some((e) => e.content.kind === "track" && e.content.track.key === key)).toBe(false);
   });
 
   it("names every track the game plays, and names only tracks that exist", () => {

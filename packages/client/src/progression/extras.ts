@@ -1109,7 +1109,21 @@ export function bookEntriesOf(): ExtrasEntry[] {
   });
 }
 
-/** Every extra, by tab. Built once: the catalogs are build-time globs and the pool never changes at runtime. */
+/** The jukebox's entries for the music catalog now in use, rebuilt only when the catalog changes. */
+let musicEntries: { readonly catalog: MusicCatalog; readonly entries: readonly ExtrasEntry[] } | null = null;
+
+function currentMusicEntries(): readonly ExtrasEntry[] {
+  // `MUSIC_CATALOG` is a live binding: the installed app swaps in a new catalog when downloaded music lands (#1486).
+  if (musicEntries?.catalog !== MUSIC_CATALOG) {
+    musicEntries = { catalog: MUSIC_CATALOG, entries: musicEntriesOf(MUSIC_CATALOG) };
+  }
+  return musicEntries.entries;
+}
+
+/**
+ * Every extra, by tab. Built once from the build-time globs, except the music: the installed app downloads it after
+ * install (`setInstalledMusic`), so that tab reads the catalog in use each time a screen builds its tiles.
+ */
 export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>> = {
   stories: storyEntriesOf(),
   side: sideStoryEntriesOf(),
@@ -1117,6 +1131,11 @@ export const EXTRAS_ENTRIES: Readonly<Record<ExtrasTab, readonly ExtrasEntry[]>>
   heroes: heroEntriesOf(),
   villains: villainEntriesOf(),
   art: artEntriesOf(),
-  promos: promoEntriesOf(),
-  music: musicEntriesOf(),
+  // Read on each use, like the music: a downloaded promo pack changes where each face's picture comes from.
+  get promos(): readonly ExtrasEntry[] {
+    return promoEntriesOf();
+  },
+  get music(): readonly ExtrasEntry[] {
+    return currentMusicEntries();
+  },
 };

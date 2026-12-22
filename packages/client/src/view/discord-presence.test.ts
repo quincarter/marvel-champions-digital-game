@@ -146,6 +146,16 @@ describe("helpers", () => {
     expect(PRESENCE_SITE_URL).toBe("https://marvel.champions-digital-game.com");
     expect(publicArtUrl("https://example.com/a.png")).toBe("https://example.com/a.png");
     expect(publicArtUrl("a.png")).toBeNull();
+    // A downloaded picture, served by the installed app: the site's copy instead.
+    expect(publicArtUrl("http://mcmedia.localhost/assets/card-art/bundles/cards/01001a.png")).toBe(
+      `${PRESENCE_SITE_URL}/card-art/bundles/cards/01001a.png`,
+    );
+    expect(publicArtUrl("http://mcmedia.localhost/assets/card-art-locales/es/bundles/cards/01001a.png")).toBe(
+      `${PRESENCE_SITE_URL}/card-art-es/bundles/cards/01001a.png`,
+    );
+    expect(publicArtUrl("mcmedia://localhost/assets/card-art/bundles/cards/01001a.png")).toBe(
+      `${PRESENCE_SITE_URL}/card-art/bundles/cards/01001a.png`,
+    );
     expect(publicArtUrl(null)).toBeNull();
   });
 });

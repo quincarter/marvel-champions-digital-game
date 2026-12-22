@@ -274,8 +274,28 @@ const files = {
   }) as Record<string, string>),
 };
 
-/** Everything in `music/`. */
-export const MUSIC_CATALOG: MusicCatalog = parseMusicCatalog(files);
+/** Everything in `music/`: the bundle's, and any the installed app downloaded (`setInstalledMusic`). */
+export let MUSIC_CATALOG: MusicCatalog = parseMusicCatalog(files);
+
+/**
+ * The bundle's music files with `installed` laid over them, both keyed from `music/` on, so a track the app downloaded
+ * replaces the bundle's copy of it rather than playing twice.
+ */
+export function mergeMusicFiles(
+  bundled: Readonly<Record<string, string>>,
+  installed: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const fromMusic = (path: string): string => path.slice(path.lastIndexOf("music/"));
+  for (const [path, url] of Object.entries(bundled)) out[fromMusic(path)] = url;
+  for (const [path, url] of Object.entries(installed)) out[fromMusic(path)] = url;
+  return out;
+}
+
+/** Adds the music the installed app downloaded (`platform/native-media.ts`, #1486): `music/…` path → URL. */
+export function setInstalledMusic(installed: Readonly<Record<string, string>>): void {
+  MUSIC_CATALOG = parseMusicCatalog(mergeMusicFiles(files, installed));
+}
 
 /**
  * The campaign's Finale track (`campaigns/<campaignId>/finale`), or null when it has none — the Finale screen then

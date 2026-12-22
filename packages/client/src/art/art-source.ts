@@ -25,7 +25,13 @@
  */
 
 import type { AnyCard, ArtRef, ImageRef } from "@mc/content";
-import { availableCardLanguages, cardLanguage, type CardLanguage } from "./card-language.js";
+import {
+  BASE_CARD_LANGUAGE,
+  availableCardLanguages,
+  bundledCardLanguages,
+  cardLanguage,
+  type CardLanguage,
+} from "./card-language.js";
 import { announceArtChange, announceLanguageChange } from "../language-change.js";
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
@@ -95,10 +101,30 @@ let artLanguage: CardLanguage = cardLanguage();
  * this bundle doesn't carry (a setting synced from the web to a native install) draws the build language instead.
  */
 export function setArtLanguage(requested: CardLanguage): void {
+  requestedArtLanguage = requested;
   const lang = availableCardLanguages().includes(requested) ? requested : cardLanguage();
   if (lang === artLanguage) return;
   artLanguage = lang;
   announceLanguageChange();
+}
+
+/**
+ * Words only, for a worker that draws no cards (the settings search index): the language as the page already chose it.
+ * The worker never learns what the installed app downloaded, so `setArtLanguage` there would fall back to the build
+ * language and index Spanish rows in English (#1486). Leaves the language the player asked for alone.
+ */
+export function useTextLanguage(lang: CardLanguage): void {
+  if (lang === artLanguage) return;
+  artLanguage = lang;
+  announceLanguageChange();
+}
+
+/** The language last asked for, which `refreshArtLanguage` tries again once more languages are installed. */
+let requestedArtLanguage: CardLanguage = artLanguage;
+
+/** Applies the asked-for language again: the installed app just downloaded (or removed) a language's pictures. */
+export function refreshArtLanguage(): void {
+  setArtLanguage(requestedArtLanguage);
 }
 
 export function artLanguageNow(): CardLanguage {
@@ -180,11 +206,12 @@ export function setShownStandIns(kinds: ReadonlySet<StandIn["kind"]>): void {
 /**
  * The promo pictures this player has earned and chosen (`art/promo-art.ts`), by the normal scan each stands in for. Set
  * by `applyEarnedItems` (`progression/progression.ts`). Empty in the build, so `allArtFor` lists the normal scans.
+ * Kept as paths and resolved on each read, so a promo picture that downloads later (#1486) is drawn from the download.
  */
-let shownPromos: ReadonlyMap<string, ArtSource> = new Map();
+let shownPromos: ReadonlyMap<string, string> = new Map();
 
 export function setShownPromos(promos: ReadonlyMap<string, ArtSource>): void {
-  shownPromos = promos;
+  shownPromos = new Map([...promos].map(([scan, art]) => [scan, artKeyPath(art.key)]));
 }
 
 /**
@@ -344,7 +371,8 @@ function promoOrFace(refPath: string): ArtSource {
     const rebuilt = houseRuleFaces?.face(rule.id, scan, artLanguage, rule.version, rule);
     if (rebuilt) return rebuilt;
   }
-  return shownPromos.get(scan) ?? coreOrFace(refPath);
+  const promo = shownPromos.get(scan);
+  return promo !== undefined ? source(promo) : coreOrFace(refPath);
 }
 
 /** The scan, or its V2-style version when it is a Core Set scan and the player picked that style. */
@@ -444,7 +472,61 @@ export function defaultFaceFor(card: AnyCard | undefined): CardFace {
  */
 function source(refPath: string): ArtSource {
   const clean = refPath.replace(/^\/+/, "");
+  const local = nativeCardArtUrl(nativeCardArt, cardLanguage(), clean, bundledCardLanguages());
+  // A downloaded picture has a key of its own: the texture cache remembers a key as loaded (or missing) for good, so
+  // the bundle's copy, or its 404, never stands in for a picture that downloaded later in the session.
+  if (local !== null) return { key: `art:${downloadedKey(local, clean)}`, url: local };
   return { key: `art:${clean}`, url: `${CARD_ART_ROUTE}${clean}` };
+}
+
+/**
+ * The card pictures the installed app downloaded (`platform/native-media.ts`, #1486): the URL the media folder is
+ * served at, and the files each language's packs hold, relative to that language's folder (`bundles/cards/01001a.png`).
+ */
+export interface NativeCardArt {
+  /** Ends in `/`. */
+  readonly base: string;
+  readonly files: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
+}
+
+let nativeCardArt: NativeCardArt | null = null;
+
+/**
+ * The texture key part of a downloaded picture: `dl:<served language>:<path>`. It names the language of the file
+ * served, so a card drawn from its English download until its Spanish one lands gets a new key then.
+ */
+function downloadedKey(url: string, clean: string): string {
+  const served = /\/assets\/card-art-locales\/([a-z]{2})\//.exec(url)?.[1] ?? BASE_CARD_LANGUAGE;
+  return `dl:${served}:${clean}`;
+}
+
+export function setNativeCardArt(art: NativeCardArt | null): void {
+  nativeCardArt = art;
+}
+
+/**
+ * Where a downloaded picture of `clean` in `lang` is served, or null to use the bundle's. A language's packs hold only
+ * its own scans, so a card they lack takes its English one, as the web build's folders do, unless the bundle carries
+ * the language (its folder is already resolved). A file not downloaded yet is null too: the bundle's copy, if any.
+ */
+export function nativeCardArtUrl(
+  art: NativeCardArt | null,
+  lang: CardLanguage,
+  clean: string,
+  bundled: readonly CardLanguage[],
+): string | null {
+  if (!art) return null;
+  const at = (l: CardLanguage): string | null => {
+    if (!art.files.get(l)?.has(clean)) return null;
+    const folder = l === BASE_CARD_LANGUAGE ? "assets/card-art/" : `assets/card-art-locales/${l}/`;
+    return `${art.base}${folder}${clean.split("/").map(encodeURIComponent).join("/")}`;
+  };
+  if (lang === BASE_CARD_LANGUAGE) return at(lang);
+  // Once the language's own pictures are downloaded, a card they lack takes its downloaded English scan: an installer
+  // that ships no pictures has no resolved folder to fall back on. Until then, a bundle that carries the language
+  // keeps its own copy (already resolved to English where the language has no scan).
+  const downloaded = (art.files.get(lang)?.size ?? 0) > 0;
+  return at(lang) ?? (downloaded || !bundled.includes(lang) ? at(BASE_CARD_LANGUAGE) : null);
 }
 
 /**
@@ -454,21 +536,65 @@ function source(refPath: string): ArtSource {
 function faceSource(refPath: string): ArtSource {
   const base = source(refPath);
   if (artLanguage === cardLanguage()) return base;
-  return {
-    key: `art:${artLanguage}:${base.key.slice("art:".length)}`,
-    url: base.url.replace(CARD_ART_ROUTE, cardArtRouteFor(artLanguage)),
-  };
+  const clean = refPath.replace(/^\/+/, "");
+  const key = `art:${artLanguage}:${clean}`;
+  const bundled = bundledCardLanguages();
+  const local = nativeCardArtUrl(nativeCardArt, artLanguage, clean, bundled);
+  if (local !== null) return { key: `art:${artLanguage}:${downloadedKey(local, clean)}`, url: local };
+  // A language only the downloads carry, with no picture of this card: the build language's.
+  if (!bundled.includes(artLanguage))
+    return { key: `art:${artLanguage}:${base.key.slice("art:".length)}`, url: base.url };
+  return { key, url: `${cardArtRouteFor(artLanguage)}${clean}` };
+}
+
+/**
+ * The path under `assets/card-art/` a texture key names, whichever way it was resolved: `art:<path>`, a downloaded
+ * picture's `art:dl:<lang>:<path>`, and either one under a face language (`art:<lang>:…`).
+ */
+export function artKeyPath(key: string): string {
+  return /^art:(?:(?!dl:)[a-z]{2}:)?(?:dl:[a-z]{2}:)?(.*)$/.exec(key)?.[1] ?? key;
+}
+
+const CARD_BACK_PATHS: Readonly<Record<CardBack, string>> = {
+  player: "bundles/cards/marvel-player-back.webp",
+  encounter: "bundles/cards/marvel-encounter-back.webp",
+  villain: "bundles/cards/marvel-villain-back.webp",
+};
+
+/** The backs as last resolved, and what they were resolved against: rebuilt only when the downloads change. */
+let resolvedBacks: {
+  readonly art: NativeCardArt | null;
+  readonly lang: CardLanguage;
+  readonly backs: Record<CardBack, ArtSource>;
+} | null = null;
+
+function cardBack(back: CardBack): ArtSource {
+  const lang = cardLanguage();
+  if (resolvedBacks?.art !== nativeCardArt || resolvedBacks.lang !== lang) {
+    const backs = {} as Record<CardBack, ArtSource>;
+    for (const [name, path] of Object.entries(CARD_BACK_PATHS)) backs[name as CardBack] = source(path);
+    resolvedBacks = { art: nativeCardArt, lang, backs };
+  }
+  return resolvedBacks.backs[back];
 }
 
 /**
  * The three card backs, from `assets/card-art/` like every other scan. They are
  * not `ImageRef`s: no card names them, because in the physical game the back is
- * a property of the deck a card came from, not of the card.
+ * a property of the deck a card came from, not of the card. Resolved on each read
+ * (the same object until the downloads change), so an installer that ships no
+ * pictures draws them from the download once it lands (#1486).
  */
 export const CARD_BACKS: Readonly<Record<CardBack, ArtSource>> = {
-  player: source("bundles/cards/marvel-player-back.webp"),
-  encounter: source("bundles/cards/marvel-encounter-back.webp"),
-  villain: source("bundles/cards/marvel-villain-back.webp"),
+  get player() {
+    return cardBack("player");
+  },
+  get encounter() {
+    return cardBack("encounter");
+  },
+  get villain() {
+    return cardBack("villain");
+  },
 };
 
 /** The picture for a stand-in, from `assets/card-art/stand-ins/`. */
@@ -561,9 +687,13 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
 }
 
 /** Whether this picture is a stand-in (`StandIn`): a hidden card's picture with something to look at, worth a hover. */
+// By path, so the bundle's picture and a downloaded one both count.
 export const isStandInArt = (art: ArtSource | null): boolean =>
-  art !== null && STAND_IN_ART.some((standIn) => standIn.key === art.key);
+  art !== null && STAND_IN_ART.some((standIn) => artKeyPath(standIn.key) === artKeyPath(art.key));
 
-/** Whether this picture is a card back or a stand-in: what a hidden card draws, so no fallback may print its name. */
+/**
+ * Whether this picture is a card back or a stand-in: what a hidden card draws, so no fallback may print its name. By
+ * path, so the bundle's back and a downloaded one both count.
+ */
 export const isHiddenArt = (art: ArtSource | null): boolean =>
-  art !== null && (Object.values(CARD_BACKS).some((back) => back.key === art.key) || isStandInArt(art));
+  art !== null && (Object.values(CARD_BACK_PATHS).includes(artKeyPath(art.key)) || isStandInArt(art));

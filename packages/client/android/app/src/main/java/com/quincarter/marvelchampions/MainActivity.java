@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OpenedFilePlugin.class);
         registerPlugin(LocalNetworkPlugin.class);
         registerPlugin(LanDiscoveryPlugin.class);
+        registerPlugin(MediaPacksPlugin.class);
         super.onCreate(savedInstanceState);
         // The screen stays on while the game is in front; Android drops this by itself when it isn't.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
