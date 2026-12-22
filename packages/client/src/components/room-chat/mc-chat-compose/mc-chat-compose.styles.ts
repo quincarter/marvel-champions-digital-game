@@ -16,7 +16,7 @@ export const McChatComposeStyles = css`
     width: 96px;
     height: var(--mc-primary-height, 52px);
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     .send {
       width: 84px;
     }

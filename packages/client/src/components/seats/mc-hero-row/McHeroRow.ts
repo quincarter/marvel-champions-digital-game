@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import "../mc-seats-part/mc-seats-part.js";
 import { repeat } from "lit/directives/repeat.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroTileModel, PagingGlyphs } from "../seats.types.js";
 import "../mc-hero-tile/mc-hero-tile.js";
@@ -86,9 +87,10 @@ export class McHeroRow extends SeatsElement {
     if (!row || !this.canPage(direction)) return null;
     row.scrollLeft += direction * row.clientWidth * PAGE;
     const edge = row.getBoundingClientRect().left;
+    const slack = layoutScale(row).x;
     for (const tile of row.querySelectorAll<McHeroTile>("mc-hero-tile")) {
       // The first card fully in view, at the row's left edge (one half under the edge is not the one to land on).
-      if (tile.getBoundingClientRect().left >= edge - 1) return tile.model?.key ?? null;
+      if (tile.getBoundingClientRect().left >= edge - slack) return tile.model?.key ?? null;
     }
     return null;
   }

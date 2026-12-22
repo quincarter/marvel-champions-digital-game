@@ -75,7 +75,7 @@ export const McDeckOptionsStyles = [
     }
     /* A phone held sideways (about 375 high): the whole sheet, Back included, has to fit without scrolling, so the picture
        goes, the buttons keep the 44px touch height, the other actions sit three to a row and the pad and notes tighten. */
-    @media (max-height: 480px) {
+    @container mc-screen (max-height: 480px) {
       mc-dialog {
         --dialog-inset: 6px;
         --dialog-pad: 8px;

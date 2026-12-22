@@ -59,7 +59,7 @@ export const McPauseRulesStyles = [
       opacity: 0.5;
     }
     /* A short screen: the pane scrolls as a whole, so the grid shows every card. */
-    @media (max-height: 520px) {
+    @container mc-screen (max-height: 520px) {
       .grid {
         overflow: visible;
         flex: none;

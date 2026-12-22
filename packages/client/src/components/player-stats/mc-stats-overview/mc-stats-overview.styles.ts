@@ -16,7 +16,7 @@ export const McStatsOverviewStyles = [
   css`
     :host {
       display: block;
-      container-type: inline-size;
+      container: stats / inline-size;
     }
     .grid {
       display: grid;

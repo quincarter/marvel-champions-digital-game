@@ -32,7 +32,7 @@ export const McUnlockScenarioStyles = css`
     letter-spacing: 0.5px;
     overflow-wrap: anywhere;
   }
-  @media (max-width: 520px), (max-height: 520px) {
+  @container mc-screen ((max-width: 520px) or (max-height: 520px)) {
     .name {
       font-size: 13px;
       padding: 3px 6px;

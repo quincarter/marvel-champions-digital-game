@@ -52,7 +52,7 @@ export const McRulesScopeStyles = css`
     color: var(--mc-text-ink);
     border-color: var(--mc-fill-paper);
   }
-  @media (max-width: 480px) {
+  @container mc-screen (max-width: 480px) {
     .caption {
       display: none;
     }
