@@ -14,7 +14,12 @@ import type { AccountPageModel } from "../../views/account/mc-account-page/mc-ac
 import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
 import type { AccountState } from "../../shared/stores/account.store.js";
-import type { AccountDevice, AccountErrorCode, AccountStatus } from "../../shared/stores/account.store.types.js";
+import type {
+  AccountDevice,
+  AccountErrorCode,
+  AccountStatus,
+  SignInMethodsStatus,
+} from "../../shared/stores/account.store.types.js";
 import { formatBytes } from "../../packs/pack-state.js";
 import type { JoinPreview } from "../../sync/join-preview.js";
 import {
@@ -25,6 +30,8 @@ import {
 } from "../../view/sync-model.js";
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 import { accountDataParts } from "./data-model.js";
+import { methodsModel } from "./methods-model.js";
+import { spaceModel } from "./space-model.js";
 
 export interface AccountPageInput {
   readonly status: AccountStatus;
@@ -39,6 +46,10 @@ export interface AccountPageInput {
   readonly inApp?: boolean;
   /** The website opened by an installed app, to sign in there: the page keeps to that in every state. Default false. */
   readonly forApp?: boolean;
+  /** "Ways to sign in"; none draws no section. */
+  readonly methods?: SignInMethodsStatus;
+  /** False hides the cloud space line. Default true. */
+  readonly online?: boolean;
 }
 
 const PLATFORM_KEYS: Readonly<Record<DevicePlatform, Parameters<typeof t>[0]>> = {
@@ -187,6 +198,17 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           tone: "ink" as const,
         }
       : null;
+  const ask = status.kind === "signed-in" ? state.data.methods.removeAsk : null;
+  const removing = ask
+    ? {
+        heading: t("account.methods.removeAsk.title", { method: ask.name }),
+        body: t("account.methods.removeAsk.body"),
+        buttons: [
+          { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+          { key: "ok", label: t("account.methods.remove"), kind: "primary" as const },
+        ],
+      }
+    : null;
   const base = {
     phone,
     bar: {
@@ -203,6 +225,8 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     importing: null,
     picking: null,
     replacing: null,
+    methods: null,
+    space: null,
     // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
     // Nor under "This device already has saves": leaving to play in the middle of a sign-in is confusing.
     profile:
@@ -219,7 +243,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
               { target: "past-games", label: t("title.pastGames") },
             ],
           },
-    confirm: confirm ?? deleting,
+    confirm: confirm ?? deleting ?? removing,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":
@@ -268,6 +292,8 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
       return {
         ...base,
         ...parts,
+        methods: input.methods ? methodsModel(input.methods, state.data.methods.draft) : null,
+        space: input.online === false ? null : spaceModel(state.data.methods.space),
         devices: {
           heading: t("account.devices.heading"),
           busy: state.busy,

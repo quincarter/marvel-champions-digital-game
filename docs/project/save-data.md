@@ -100,6 +100,13 @@ session:
 
 Listing and removing need `CLERK_SECRET_KEY` (503 `methods-unavailable` without it).
 
+The signed-in Account page lists them with **Remove** (or why one can't be removed), asking first; devices already
+signed in stay signed in. It also adds one: the player first confirms with a way they already use. An installed app
+sends them to the website's Account page for that.
+
+The same page says how much cloud space the saves use, from the space's `bytes` and `maxBytes`, and from 80 percent
+says to remove old games under Past games. It says nothing when signed out, offline or unable to read it.
+
 ### Signing in on a device that already has saves
 
 When this device and the account both hold saves, signing in stops at "This device already has saves" before anything is

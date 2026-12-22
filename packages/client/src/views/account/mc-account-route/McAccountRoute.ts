@@ -13,6 +13,7 @@ import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { accountVisits, type AccountSceneData } from "../../../scenes/account.js";
 import { openedFrom } from "../../../scenes/account/kept-return.js";
 import { AccountFlow } from "../../../scenes/account/flow.js";
+import { readAccountSpace } from "../../../scenes/account/space-model.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
@@ -133,6 +134,7 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       store,
       ensureController: ensureAccountController,
       replaceSaveData: async (file) => (await import("../../../save-data/replace-save-data.js")).replaceSaveData(file),
+      readSpace: readAccountSpace,
       ...(data.from ? { from: data.from } : {}),
       ...(data.backData ? { backData: data.backData } : {}),
     });
@@ -193,6 +195,7 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
     const flow = this.#flow;
     if (!flow) return;
     this.#glyphs?.settled();
+    flow.follow();
     const turn = ++this.#wiring;
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
@@ -211,7 +214,8 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       if (landing) {
         const key = landing.focus.find((each) => stops.order.includes(each));
         if (key) this.#focus.focus(key);
-        if (landing.reveal) page.revealResult();
+        if (landing.reveal === "methods") page.revealMethods();
+        else if (landing.reveal) page.revealResult();
       }
       this.#draws.drawn();
       if (__MC_TEST_HOOKS__)

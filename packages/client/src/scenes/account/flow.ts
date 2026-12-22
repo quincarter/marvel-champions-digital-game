@@ -8,7 +8,13 @@ import type { AccountProfileTarget } from "../../components/account/mc-account-p
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import {
+  accountBusy,
+  accountController,
+  accountStatus,
+  signInMethodsStatus,
+  type AccountStore,
+} from "../../shared/stores/account.store.js";
 import { returnToApp } from "../../platform/app-links.js";
 import { leavePendingMods } from "../../save-data/pending-mods.js";
 import { isNativeShell } from "../../platform/platform.js";
@@ -23,7 +29,9 @@ import type { SyncDataSceneData } from "../sync-data.js";
 import { writeBackupFile } from "./backup-file.js";
 import { AccountDataFlow, type ReplaceSaveData } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
+import { AccountMethodsFlow } from "./methods-flow.js";
 import { buildAccountPage } from "./page-model.js";
+import type { ReadAccountSpace } from "./space-model.js";
 
 export interface AccountFlowDeps {
   readonly host: ScreenHost;
@@ -35,6 +43,8 @@ export interface AccountFlowDeps {
   readonly ensureController?: () => Promise<void>;
   /** "Replace my account's data" (imported when pressed); tests pass a fake. */
   readonly replaceSaveData?: ReplaceSaveData;
+  /** "Cloud space used"; with none, no line is drawn. */
+  readonly readSpace?: ReadAccountSpace;
 }
 
 export class AccountFlow {
@@ -42,19 +52,26 @@ export class AccountFlow {
   /** The action `st.busy` stands for. */
   #running: object | null = null;
   readonly #data: AccountDataFlow;
+  readonly #methods: AccountMethodsFlow;
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
     this.#data = new AccountDataFlow(deps.store, deps.replaceSaveData);
+    this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
   }
 
   get #st() {
     return this.#deps.store.st;
   }
 
-  /** Whether the "Sign out of this device?" or the "Delete your account?" question is up. */
+  /** Whether a question is up: sign out, delete the account or remove a sign-in method. */
   get confirming(): boolean {
-    return this.#st.confirmSignOut || this.#st.confirmDelete;
+    return this.#st.confirmSignOut || this.#st.confirmDelete || this.#st.data.methods.removeAsk !== null;
+  }
+
+  /** Called after each draw: asks for what the signed-in page shows, and lands the focus on a new step. */
+  follow(): void {
+    this.#methods.follow(accountStatus());
   }
 
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): AccountPageModel {
@@ -97,6 +114,8 @@ export class AccountFlow {
       // No controller yet: an installed app must not flash Google and Discord before it loads.
       inApp: accountController()?.inApp() ?? isNativeShell(),
       forApp: accountController()?.forApp() ?? false,
+      methods: signInMethodsStatus(),
+      online: typeof navigator === "undefined" || navigator.onLine !== false,
     });
   }
 
@@ -130,10 +149,12 @@ export class AccountFlow {
     const st = this.#st;
     const kind = accountStatus().kind;
     if (kind === "existing-saves" || (kind === "signed-in" && st.data.importing)) return this.back();
-    if (st.confirmSignOut || st.confirmDelete) {
+    if (this.confirming) {
+      st.data.methods.removeAsk = null;
       st.confirmSignOut = false;
       st.confirmDelete = false;
-    } else if (accountStatus().kind === "app-waiting") this.#cancelSignIn();
+    } else if (kind === "signed-in" && this.#methods.stepBack()) return;
+    else if (kind === "app-waiting") this.#cancelSignIn();
     else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
@@ -215,10 +236,22 @@ export class AccountFlow {
       case "replace-confirm":
       case "replace-cancel":
         return this.#heardData(detail);
+      case "methods-retry":
+      case "method-remove":
+      case "method-add":
+      case "method-confirm-with":
+      case "method-input":
+      case "method-submit":
+      case "method-new-code":
+      case "method-cancel":
+      case "method-open-site":
+        if (this.#busy() || accountStatus().kind !== "signed-in") return;
+        return this.#methods.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
         return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
+        if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
         st.confirmDelete = false;

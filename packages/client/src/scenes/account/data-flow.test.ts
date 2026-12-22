@@ -393,7 +393,7 @@ describe("Your data: replace", () => {
     expect(t.flow.takeLanding()).toEqual({ focus: ["data-import"], reveal: true });
   });
 
-  it.each(["offline", "busy", "game-open", "storage", "empty", "failed"])(
+  it.each(["offline", "busy", "game-open", "storage", "empty", "failed", "newer"])(
     "says why it did nothing (%s) and keeps the question",
     async (reason) => {
       io.replaceSaveData.mockResolvedValue({ ok: false, reason });

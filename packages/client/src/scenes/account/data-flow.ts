@@ -39,7 +39,7 @@ async function missingModsOf(file: SaveFile): Promise<readonly SavedPack[]> {
 }
 
 /** Why a replace did nothing; each is worded by the page. */
-export type ReplaceFailure = "offline" | "busy" | "game-open" | "storage" | "empty" | "failed";
+export type ReplaceFailure = "offline" | "busy" | "game-open" | "storage" | "empty" | "failed" | "newer";
 
 /** Puts the file's saves in place of the account's (`save-data/replace-save-data.ts`). */
 export type ReplaceSaveData = (file: SaveFile) => Promise<
@@ -60,6 +60,7 @@ const REPLACE_FAILURES = {
   storage: "account.data.replace.storage",
   empty: "account.data.replace.empty",
   failed: "account.data.replace.failed",
+  newer: "account.data.replace.newer",
 } as const;
 
 export class AccountDataFlow {

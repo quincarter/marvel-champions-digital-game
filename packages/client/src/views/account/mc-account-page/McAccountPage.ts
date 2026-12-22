@@ -7,9 +7,12 @@ import "../../../components/account/mc-account-existing-saves/mc-account-existin
 import "../../../components/account/mc-account-game-pick/mc-account-game-pick.js";
 import type { McAccountGamePick } from "../../../components/account/mc-account-game-pick/McAccountGamePick.js";
 import "../../../components/account/mc-account-import/mc-account-import.js";
+import "../../../components/account/mc-account-methods/mc-account-methods.js";
+import type { McAccountMethods } from "../../../components/account/mc-account-methods/McAccountMethods.js";
 import "../../../components/account/mc-account-profile-links/mc-account-profile-links.js";
 import "../../../components/account/mc-account-replace/mc-account-replace.js";
 import "../../../components/account/mc-account-sign-in/mc-account-sign-in.js";
+import "../../../components/account/mc-account-space/mc-account-space.js";
 import { accountEvent } from "../../../components/account/shared/account-events.types.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { McAccountPageStyles } from "./mc-account-page.styles.js";
@@ -58,6 +61,12 @@ export class McAccountPage extends LitElement {
     this.renderRoot.querySelector<McAccountData>("mc-account-data")?.reveal();
   }
 
+  /** Scrolls the add step under way, or "Ways to sign in" itself, into view. */
+  revealMethods(): void {
+    const methods = this.renderRoot.querySelector<McAccountMethods>("mc-account-methods");
+    (methods?.step ?? methods)?.scrollIntoView?.({ block: "nearest" });
+  }
+
   /** The box that scrolls: the body, or the games checklist's own list. */
   get scroller(): HTMLElement | null {
     const pick = this.renderRoot.querySelector<McAccountGamePick>("mc-account-game-pick");
@@ -74,6 +83,8 @@ export class McAccountPage extends LitElement {
       ? html`<mc-account-profile-links .model=${m.profile}></mc-account-profile-links>`
       : nothing;
     const data = m.data ? html`<mc-account-data .model=${m.data}></mc-account-data>` : nothing;
+    const methods = m.methods ? html`<mc-account-methods .model=${m.methods}></mc-account-methods>` : nothing;
+    const space = m.space ? html`<mc-account-space .model=${m.space}></mc-account-space>` : nothing;
     return html`<mc-top-bar
         class="bar"
         .heading=${m.bar.title}
@@ -149,7 +160,7 @@ export class McAccountPage extends LitElement {
         ${m.existing ? html`<mc-account-existing-saves .model=${m.existing}></mc-account-existing-saves>` : nothing}
         ${
           m.devices
-            ? html`<mc-account-devices .model=${m.devices}>${profile}${data}</mc-account-devices>`
+            ? html`<mc-account-devices .model=${m.devices}>${profile}${methods}${space}${data}</mc-account-devices>`
             : html`${profile}`
         }
       </div>
