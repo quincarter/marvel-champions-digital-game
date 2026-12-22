@@ -70,10 +70,16 @@ function backupsTable({ backups }: AdminBackups, format: Format, now: number): T
   };
 }
 
-function backupsView(backups: AdminBackups, format: Format, now: number): BackupsView {
+function backupsView(
+  backups: AdminBackups,
+  rooms: readonly AdminStoredRoom[],
+  format: Format,
+  now: number,
+): BackupsView {
   const { content } = format.text;
   const t = content.backups;
-  const { daily, dailyAt, keep, failed } = backups;
+  const { daily, dailyAt, keep, failed, leftOut = [] } = backups;
+  const missing = rooms.filter(({ id }) => leftOut.includes(id));
   return {
     daily: {
       key: "dailyBackup",
@@ -85,6 +91,7 @@ function backupsView(backups: AdminBackups, format: Format, now: number): Backup
     },
     keep: { label: t.keep, detail: t.keepDetail, value: String(keep) },
     failed: failed ? t.failed(format.when(failed.at, now), content.problem[failed.reason]) : "",
+    leftOut: missing.length > 0 ? t.leftOut(format.list(missing.map((room) => nameOf(room, format)))) : "",
     table: backupsTable(backups, format, now),
   };
 }
@@ -92,7 +99,7 @@ function backupsView(backups: AdminBackups, format: Format, now: number): Backup
 export const storageView = ({ rooms, backups }: AdminStorage, format: Format, now: number): StorageView => ({
   rooms: roomsTable(rooms, format, now),
   total: rooms.length > 0 ? format.bytes(rooms.reduce((sum, { size }) => sum + size, 0)) : "",
-  backups: backups && backupsView(backups, format, now),
+  backups: backups && backupsView(backups, rooms, format, now),
 });
 
 export const contentView = (storage: AdminStorage, format: Format, now: number): ContentView => ({
@@ -102,6 +109,9 @@ export const contentView = (storage: AdminStorage, format: Format, now: number):
   storage: storageView(storage, format, now),
 });
 
+const nameOf = (room: AdminStoredRoom, format: Format): string =>
+  room.unreadable ? format.text.content.restore.unreadable : roomName(room, format);
+
 /** What a restore puts back, and by name what it erases: `rooms`, of which every one just opened is named. */
 export function restoreDialog(
   { restore: { at, rooms: held }, rooms, opened = 0 }: Extract<Asked, { kind: "restore" }>,
@@ -109,9 +119,7 @@ export function restoreDialog(
   now: number,
 ): DialogView {
   const t = format.text.content.restore;
-  const names = rooms
-    .slice(0, Math.max(ROOMS_NAMED, opened))
-    .map((room) => (room.unreadable ? t.unreadable : roomName(room, format)));
+  const names = rooms.slice(0, Math.max(ROOMS_NAMED, opened)).map((room) => nameOf(room, format));
   const more = rooms.length - names.length;
   return {
     title: t.title,

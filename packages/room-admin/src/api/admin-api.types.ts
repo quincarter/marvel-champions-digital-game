@@ -56,6 +56,7 @@ export interface AdminSettings {
     readonly password?: string;
     readonly join?: string;
     readonly proxy?: string;
+    readonly checkUpdates?: string;
     /** A limit in `roomLimits`, by its name there: the variable that sets it. */
     readonly maxRoomParticipants?: string;
     readonly roomsPerIpPerDay?: string;
@@ -69,6 +70,11 @@ export interface AdminSettings {
   readonly roomsNeedPassword: boolean;
   /** The numbers in the rules for new rooms (#1454). A locked one (see `locked`) is the environment's and can't be saved. */
   readonly roomLimits: Readonly<Record<AdminRoomLimit, AdminRoomLimitSetting>>;
+  /** The server looks for a newer release of itself (#1454), and tells its owners. */
+  readonly checkUpdates: boolean;
+  /** The version it runs, and whether that is a release: anything else never looks for a newer one. */
+  readonly version: string;
+  readonly isRelease: boolean;
   /** The web pages allowed to use the server, when its environment names them; null: the game's sites and apps. */
   readonly origins: string | null;
   /** The port players' connections come in on, as the server itself sees it. */
@@ -98,6 +104,7 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly checkUpdates?: boolean;
   readonly roomsNeedPassword?: boolean;
   /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
   readonly maxRoomParticipants?: number;
@@ -178,6 +185,7 @@ export type AdminAction =
   | "change-who-can-join"
   | "change-live-list"
   | "change-proxy"
+  | "change-update-check"
   | "set-logo"
   | "set-background"
   | "remove-logo"
@@ -206,6 +214,12 @@ export interface AdminLogEntry {
   readonly target?: string;
 }
 
+/** A release newer than the one the server runs, and its page with the release notes. */
+export interface AdminNewerVersion {
+  readonly version: string;
+  readonly url: string;
+}
+
 export interface AdminOverview {
   readonly name: string;
   readonly version: string;
@@ -215,6 +229,8 @@ export interface AdminOverview {
   readonly people: number;
   /** Every open connection: people in rooms, plus those with the Live now list open. */
   readonly sockets: number;
+  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image. */
+  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean };
 }
 
 /** Someone in a room, with the address they came from. */
@@ -260,6 +276,8 @@ export interface AdminBackups {
   readonly backups: readonly AdminBackup[];
   /** The last daily one failed, and none has been made since. */
   readonly failed?: { readonly at: number; readonly reason: AdminBackupProblem };
+  /** The ids of the rooms the last backup was made without, as their data is damaged. Not known after a restart. */
+  readonly leftOut?: readonly string[];
 }
 
 /** `PATCH /api/backups`: what is left out stays as it is. */

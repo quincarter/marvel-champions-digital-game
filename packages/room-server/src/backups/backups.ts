@@ -140,6 +140,7 @@ export class Backups {
   /** The daily backup's slot that needs nothing more, as there was nothing to back up. */
   #done = 0;
   #failed: { readonly at: number; readonly reason: AdminBackupProblem } | null = null;
+  #leftOut: readonly string[] = [];
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: BackupsOptions) {
@@ -201,6 +202,7 @@ export class Backups {
       dailyAt: slot(this.#now(), 1),
       backups: this.#list(),
       ...(daily && this.#failed ? { failed: this.#failed } : {}),
+      ...(this.#leftOut.length > 0 ? { leftOut: this.#leftOut } : {}),
     };
   }
 
@@ -222,6 +224,7 @@ export class Backups {
       const snapshot = this.#options.storage.snapshot();
       const part = this.#part();
       try {
+        this.#leftOut = snapshot.damaged;
         if (snapshot.damaged.length > 0) {
           this.#log(`Left out of the backup, as their data is damaged: ${snapshot.damaged.join(", ")}`);
         }

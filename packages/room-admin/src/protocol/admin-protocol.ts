@@ -137,6 +137,7 @@ export interface FormState {
     | "join"
     | "liveList"
     | "proxy"
+    | "checkUpdates"
     | "roomRules"
     | "dailyBackup"
     | "keepBackups"
@@ -168,8 +169,21 @@ interface PageHead {
   readonly subtitle: string;
 }
 
+/** A newer release than the server runs, and how to get it. */
+export interface UpdateView {
+  readonly heading: string;
+  readonly detail: string;
+  /** To copy and run on the server's machine; "" where the server can't tell how it was started. */
+  readonly command: string;
+  readonly commandLabel: string;
+  readonly help: string;
+  readonly notes: { readonly label: string; readonly url: string };
+}
+
 export interface OverviewView extends PageHead {
   readonly page: "overview";
+  /** Owners only, while a newer release is out. */
+  readonly update: UpdateView | null;
   readonly tiles: readonly TileView[];
   readonly rooms: TableView;
   /** Owners only. */
@@ -278,6 +292,13 @@ export interface RoomView extends PageHead {
 export interface SettingsView extends PageHead {
   readonly page: "settings";
   readonly settings: AdminSettings;
+  readonly updates: {
+    readonly heading: string;
+    readonly facts: readonly { readonly label: string; readonly value: string }[];
+    /** Null for a server that isn't a release, which never looks: `note` says so. */
+    readonly check: SwitchView | null;
+    readonly note: string;
+  };
   readonly invitation: InvitationView;
 }
 
@@ -333,7 +354,7 @@ export interface OutsideWayView {
 
 /** A setting that is on or off. */
 export interface SwitchView {
-  readonly key: "liveList" | "proxy" | "dailyBackup";
+  readonly key: "liveList" | "proxy" | "checkUpdates" | "dailyBackup";
   readonly label: string;
   readonly on: boolean;
   readonly detail: string;
@@ -385,6 +406,8 @@ export interface BackupsView {
   readonly keep: { readonly label: string; readonly detail: string; readonly value: string };
   /** That the last daily backup failed, or "". */
   readonly failed: string;
+  /** Which rooms the last backup is without, or "". */
+  readonly leftOut: string;
   /** Rows are keyed by the backup's id. */
   readonly table: TableView;
 }

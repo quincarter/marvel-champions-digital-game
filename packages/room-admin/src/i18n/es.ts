@@ -409,6 +409,8 @@ export const es: Text = {
       keep: "Copias que se guardan",
       keepDetail: "Las diarias y las tuyas juntas. Una copia nueva quita las más antiguas que pasen de este número.",
       save: "Guardar",
+      leftOut: (names) =>
+        `La última copia no incluye ${names}: sus datos están dañados, así que una restauración no los recuperaría.`,
       failed: (when, why) => `La copia diaria falló (${when}). ${why}`,
       none: "Todavía no hay copias.",
       unavailable: "El servidor no puede usar su carpeta de copias. Su registro dice por qué.",
@@ -445,7 +447,8 @@ export const es: Text = {
       erasesNone: "Ahora no hay ninguna sala en este servidor, así que no se borra nada.",
       more: (rooms) => `${rooms} más`,
       unreadable: "una sala dañada",
-      cutOff: "Se corta la conexión de todos, y solo pueden volver a una sala que esté en la copia.",
+      cutOff:
+        "Se corta la conexión de todos, y solo pueden volver a una sala que esté en la copia. Una partida que el anfitrión aún tenga abierta sigue desde el punto que tenga en su dispositivo.",
       button: "Reemplazar todas las salas",
       done: (when) => `Las salas vuelven a estar como estaban (${when}).`,
       changed: "Mientras tanto se ha abierto otra sala. Vuelve a leer la lista antes de seguir.",
@@ -547,6 +550,23 @@ export const es: Text = {
   since: (when) => `Desde: ${when}`,
   today: (time) => `Hoy, ${time}`,
   yesterday: (time) => `Ayer, ${time}`,
+  updates: {
+    heading: "Actualizaciones",
+    running: "Versión en marcha",
+    check: "Avisarme cuando salga una versión nueva",
+    on: "El Resumen avisa a los propietarios cuando la hay. Nada se instala solo.",
+    off: "El servidor no busca versiones nuevas.",
+    asks: "Pregunta a GitHub cada 12 horas y no envía nada sobre tu servidor ni sus jugadores.",
+    notRelease: "Esta no es una versión publicada, así que no busca otras más nuevas.",
+    out: (version) => `Ya está la versión ${version}`,
+    runs: (version) => `Este servidor usa la ${version}.`,
+    command: "Para actualizar, ejecuta esto en la carpeta de tu docker-compose.yml",
+    commandHelp:
+      "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes. ¿Lo iniciaste con docker run? Descarga la imagen, borra el contenedor y vuelve a ejecutar tu línea de docker run.",
+    noCommand:
+      "Para actualizar, compila la versión nueva como compilaste esta y vuelve a iniciarla con la misma carpeta de datos.",
+    notes: (version) => `Novedades de la ${version}`,
+  },
   overview: {
     title: "Resumen",
     subtitle: "Todo está en marcha.",
@@ -575,6 +595,8 @@ export const es: Text = {
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-live-list": () => "Cambió la lista En vivo",
     "change-proxy": () => "Cambió Detrás de un proxy",
+    "change-update-check": (target) =>
+      target === "on" ? "Activó los avisos de actualización" : "Desactivó los avisos de actualización",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
     "change-who-can-join": () => "Cambió quién puede entrar",
     "remove-person": (target) => `Echó a ${target}`,

@@ -225,6 +225,8 @@ describe("a backup", () => {
     db.close();
     expect(await refusal(() => backups.create())).toBe("no-rooms");
     const good = await createRoom();
+    await backups.create();
+    expect(backups.view().leftOut).toEqual([room.roomId]);
     const snapshot = server.storage.snapshot();
     expect(snapshot.damaged).toEqual([room.roomId]);
     expect(new Set([...snapshot.rows()].map((row) => row.room))).toEqual(new Set([good.roomId]));

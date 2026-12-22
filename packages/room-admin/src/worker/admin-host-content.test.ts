@@ -155,7 +155,8 @@ it("restores only after a yes to exactly the rooms it names", async () => {
   expect(shown().dialog).toMatchObject({ title: "Replace every room?", button: "Replace every room" });
   expect(shown().dialog!.body).toBe(
     "The backup (Today, 9:00 AM) holds 3 rooms. All 2 rooms now on this server are erased for good, with their games " +
-      "and chat: Friday (ABCDEF) and GHJKLM. Everyone connected is cut off, and comes back only to a room that is in the backup.",
+      "and chat: Friday (ABCDEF) and GHJKLM. Everyone connected is cut off, and comes back only to a room that is in the backup. " +
+      "A game that its host still has open goes on from where the host is.",
   );
   expect(state.asked).not.toContain("POST /api/restore/abc");
 
@@ -328,4 +329,11 @@ it("names a room that has just opened, however many there are", async () => {
   state.now += REREAD_MS;
   await run({ type: "confirm", block: null, about });
   expect(state.sent).toHaveLength(1);
+});
+
+it("says which rooms the last backup was made without", async () => {
+  const { start, view, state } = setUp();
+  state.storage = { ...state.storage, backups: { ...BACKUPS, leftOut: ["r2", "gone"] } };
+  await start();
+  expect(view().backups!.leftOut).toContain("is without GHJKLM:");
 });

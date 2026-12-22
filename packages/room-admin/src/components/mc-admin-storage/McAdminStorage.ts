@@ -148,7 +148,7 @@ export class McAdminStorage extends LitElement {
         <p class="error" role="alert">${t.unavailable}</p>
       </mc-admin-panel>`;
     }
-    const { daily, failed, keep, table } = backups;
+    const { daily, failed, keep, leftOut, table } = backups;
     const { storing, stored } = this;
     const status = storing === null ? (stored?.done ?? "") : storing === "read" ? t.reading : t.making;
     return html`<mc-admin-panel class="backups" .heading=${t.heading}>
@@ -159,6 +159,7 @@ export class McAdminStorage extends LitElement {
           send({ type: "daily-backup", on: detail.value })}
       ></mc-admin-switch>
       <p class="error" role="alert">${failed}</p>
+      <p class="error left-out" role="alert">${leftOut}</p>
       ${this.#keep(keep)}
       <div class="rule" @mc-row-action=${({ detail }: CustomEvent<DataActionDetail>) => download(detail.row)}>
         ${tableTemplate(table)}

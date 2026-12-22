@@ -22,6 +22,7 @@ const VIEW: StorageView = {
     daily: { key: "dailyBackup", label: "Back up every day", on: false, detail: "", note: "", locked: "" },
     keep: { label: "Backups to keep", detail: "", value: "7" },
     failed: "",
+    leftOut: "",
     table: {
       caption: "Backups",
       empty: "",

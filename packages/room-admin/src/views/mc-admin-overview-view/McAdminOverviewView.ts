@@ -9,7 +9,7 @@ import { McAdminOverviewViewStyles } from "./mc-admin-overview-view.styles.js";
 
 /**
  * # Overview
- * The server at a glance: counts, the open rooms and, for an owner, what admins did last.
+ * The server at a glance: a newer version when there is one, counts, the open rooms and, for an owner, what admins did last.
  *
  * @element mc-admin-overview-view
  */
@@ -19,9 +19,10 @@ export class McAdminOverviewView extends LitElement {
   declare view: OverviewView;
 
   override render() {
-    const { title, subtitle, tiles, rooms, activity } = this.view;
+    const { title, subtitle, update, tiles, rooms, activity } = this.view;
     const t = text.overview;
     return html`<mc-admin-page .heading=${title} .subtitle=${subtitle}>
+      ${update ? html`<mc-admin-update .view=${update}></mc-admin-update>` : nothing}
       <div class="tiles">
         ${tiles.map(
           ({ id, label, value, detail }) =>
