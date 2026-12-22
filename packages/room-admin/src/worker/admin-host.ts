@@ -177,7 +177,8 @@ export class AdminHost {
         if (this.#route.page === "settings") this.#show({ pictured: null });
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
-        this.#ask(null);
+        // A one-time password is shown only once: only its own Done puts it away, never a step back or a nav link.
+        if (this.#question?.kind !== "secret") this.#ask(null);
         this.#clearForm();
         this.#draw();
         return this.#refresh();

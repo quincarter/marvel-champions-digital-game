@@ -96,7 +96,7 @@ it("never asks a moderator's page for the users", async () => {
 });
 
 it("adds an admin and shows their one-time password until it is put away", async () => {
-  const { start, ask, yes, names, shown, state } = setUp();
+  const { start, run, ask, yes, names, shown, state } = setUp();
   await start();
   await ask({ kind: "add-user" });
   expect(shown().dialog?.form?.fields.map(({ key }) => key)).toEqual(["userName", "userRole"]);
@@ -104,6 +104,9 @@ it("adds an admin and shows their one-time password until it is put away", async
   expect(state.sent).toEqual([{ name: "jonas", role: "moderator" }]);
   expect(names()).toContain("jonas");
   expect(shown().dialog).toMatchObject({ title: "One-time password for jonas", secret: { text: "ONE-TIME-1" } });
+  // Going back or to another page leaves it up: it is never shown again.
+  await run({ type: "route", route: { page: "overview" } });
+  expect(shown().dialog).toMatchObject({ secret: { text: "ONE-TIME-1" } });
   await ask(null);
   expect(shown().dialog).toBeNull();
 });
