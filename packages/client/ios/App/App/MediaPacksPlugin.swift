@@ -59,9 +59,13 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// How long no byte may arrive, with the app in front, before a try counts as failed.
     static let stall: TimeInterval = 30
+    /// The same once a pack has failed that way, connected or not (`shortStall`), and nothing has arrived since.
+    static let secondStall: TimeInterval = 15
     /// The same with no connection, once a pack has failed that way and nothing has arrived since: the rest must not each
     /// take as long.
     static let shortStall: TimeInterval = 5
+    /// Tries for one pack, those that brought something in included.
+    static let mostTries = 20
     static let offline = "no connection"
     static let timedOut = "the connection timed out"
     /// How long after the app comes up the page has to ask for what an earlier launch left transferring.
@@ -157,12 +161,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         // Back in front, `becameActive` starts the wait again. One started before the app was last away can end just as it
         // comes back: the page has its full time from then.
         let waited = Date().timeIntervalSince(frontSince) >= MediaPacksPlugin.leftoverTime - 1
-        if networkRun || !inFront || !waited {
+        if networkRun || !inFront {
             flags.unlock()
             return
         }
-        if running {
-            // Adding from a file, a check or a removal: look again after it.
+        if running || !waited {
+            // Also while adding from a file, a check or a removal: look again after it.
             flags.unlock()
             watchLeftovers()
             return
@@ -843,7 +847,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             let dir = MediaPacksPlugin.partialDir(root)
             var best = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
             var attempt = hasGivenUp() ? MediaPacksPlugin.retries : 0
+            // A connection or a release that never gets a pack done must end some time.
+            var tries = 0
+            var dropped = 0
             while true {
+                let began = Date()
+                tries += 1
                 do {
                     try installOne(root, pack)
                     break
@@ -851,17 +860,21 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     let message = MediaPacksPlugin.message(error)
                     // A try that brought something in does not count: a patchy connection gets there in the end.
                     let got = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
-                    if got > best {
+                    let moved = got > best || (message == MediaPacksPlugin.timedOut && transfers.lastNews() > began)
+                    if moved && tries < MediaPacksPlugin.mostTries {
                         attempt = 0
                     }
-                    // Less than before when a damaged download was dropped: what comes in from here on counts again.
+                    // Less than before when a damaged download was dropped: what comes in from here on counts again, once.
+                    if got < best {
+                        dropped += 1
+                    }
                     best = got
                     let stop = stopReason()
                     let stopped = message == MediaPacksPlugin.cancelled
                         || message == MediaPacksPlugin.meteredError
                         || stop != nil
                     // `fetch` waited for a connection already before it said there is none.
-                    if stopped || MediaPacksPlugin.isFinal(message) || message == MediaPacksPlugin.offline
+                    if stopped || MediaPacksPlugin.isFinal(message) || message == MediaPacksPlugin.offline || dropped > 1
                         || attempt >= MediaPacksPlugin.retries
                     {
                         if message == MediaPacksPlugin.offline || message == MediaPacksPlugin.timedOut {
@@ -1110,6 +1123,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         transfers.forgetFailures(pack: sha)
         let began = Date()
         var said = Date.distantPast
+        var offlineSince: Date?
         for (index, chunk) in chunks.enumerated() {
             var landed = false
             while !landed {
@@ -1140,13 +1154,22 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 if let stop = stop { throw MediaError(stop) }
                 // A background session waits for a connection for days without a word: the page hears of it here, after
                 // long enough that a short loss of signal goes unnoticed.
+                offlineSince = isOffline() ? (offlineSince ?? now) : nil
                 if let front = front {
-                    let offline = isOffline()
-                    let quiet = now.timeIntervalSince(max(transfers.lastNews(), began, front))
-                    if quiet > (offline && hasGivenUp() ? MediaPacksPlugin.shortStall : MediaPacksPlugin.stall) {
-                        if offline { throw MediaError(MediaPacksPlugin.offline) }
-                        // Connected, yet nothing comes: these may be dead connections, so the next try asks anew.
+                    let news = max(transfers.lastNews(), began, front)
+                    let gaveUp = hasGivenUp()
+                    if let since = offlineSince {
+                        let limit = gaveUp ? MediaPacksPlugin.shortStall : MediaPacksPlugin.stall
+                        if now.timeIntervalSince(max(news, since)) > limit { throw MediaError(MediaPacksPlugin.offline) }
+                    } else if now.timeIntervalSince(news) > (gaveUp ? MediaPacksPlugin.secondStall : MediaPacksPlugin.stall) {
+                        // Connected, yet nothing comes: these may be dead connections. Asked for anew at once, not at the
+                        // next try, as the app may leave the front before that.
                         transfers.cancel(pack: sha)
+                        for later in chunks[index...] {
+                            if case .missing = transfers.status(later, in: dir) {
+                                transfers.request(later, from: url, first: true)
+                            }
+                        }
                         throw MediaError(MediaPacksPlugin.timedOut)
                     }
                 }
@@ -1439,7 +1462,8 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         }
     }
 
-    func request(_ chunk: MediaChunk, from url: URL) {
+    /// `first`: ahead of what other packs have waiting, for a pack a worker is on.
+    func request(_ chunk: MediaChunk, from url: URL, first: Bool = false) {
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         // What `metered` calls mobile data. iOS holds the transfer until another connection is there.
@@ -1452,6 +1476,9 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         guard live[chunk.key] == nil else { return }
         let task = session.downloadTask(with: request)
         task.taskDescription = chunk.key
+        if first {
+            task.priority = URLSessionTask.highPriority
+        }
         // With room for the headers, as the property asks.
         task.countOfBytesClientExpectsToSend = 4096
         task.countOfBytesClientExpectsToReceive = Int64(chunk.count + 16384)
