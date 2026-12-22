@@ -278,6 +278,18 @@ for dir in "$steam_root"/userdata/*/; do
 done
 [ "${#users[@]}" -gt 0 ] || die "Steam has no signed-in user yet. Start Steam and sign in once, then run this again."
 
+# A closed game may still be finishing a download with no window. It ends when asked (src-tauri/src/background.rs).
+stop_closed_game() {
+  pgrep -x marvel-champions > /dev/null 2>&1 || return 0
+  mkdir -p "$STATE_DIR"
+  touch "$STATE_DIR/give-way"
+  for _ in 1 2 3 4 5 6 7 8; do
+    pgrep -x marvel-champions > /dev/null 2>&1 || break
+    sleep 1
+  done
+  rm -f "$STATE_DIR/give-way"
+}
+
 steam_running() { pgrep -x steam_osx > /dev/null 2>&1; }
 
 if steam_running; then
@@ -314,16 +326,7 @@ elif [ "$uninstall" = 0 ]; then
   if lookup_latest; then
     version="$latest_version"
     if [ -z "$app" ] || ! is_latest "$app"; then
-      if pgrep -x marvel-champions > /dev/null 2>&1; then
-        # Closed, but finishing a download with no window: it ends when asked (src-tauri/src/background.rs).
-        mkdir -p "$STATE_DIR"
-        touch "$STATE_DIR/give-way"
-        for _ in 1 2 3 4 5 6 7 8; do
-          pgrep -x marvel-champions > /dev/null 2>&1 || break
-          sleep 1
-        done
-        rm -f "$STATE_DIR/give-way"
-      fi
+      stop_closed_game
       if pgrep -x marvel-champions > /dev/null 2>&1; then
         die "the game is running. Close it and run this again."
       fi
@@ -436,6 +439,7 @@ if [ "$uninstall" = 1 ]; then
       while read -r file; do rm -f "$config/grid/$file"; done < <(art_names "$id")
     done
   done
+  stop_closed_game
   rm -rf "$STATE_DIR"
   say "Removed $SHORTCUT_NAME from Steam and deleted $STATE_DIR. Start Steam again to see the change."
   exit 0

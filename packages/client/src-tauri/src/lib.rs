@@ -79,6 +79,10 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
   // open and never show its own window.
   #[cfg(not(debug_assertions))]
   let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    // Its window closed as this launch began (background.rs).
+    if background::open_anew(app, args.get(1..).unwrap_or_default()) {
+      return;
+    }
     // A replay file opened while the game runs (opened_file.rs); links are the deep-link plugin's.
     if let Some(path) = opened_file::in_arguments(&args, std::path::Path::new(&cwd)) {
       opened_file::open(app, path);
@@ -204,12 +208,12 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       #[cfg(target_os = "macos")]
       match &event {
         tauri::RunEvent::Opened { urls } => {
-          if !background::open_anew(urls) {
+          if !background::open_anew(app, &urls.iter().map(|url| url.to_string()).collect::<Vec<_>>()) {
             opened_file::on_opened(app, urls);
           }
         }
         tauri::RunEvent::Reopen { .. } => {
-          background::open_anew(&[]);
+          background::open_anew(app, &[]);
         }
         _ => {}
       }

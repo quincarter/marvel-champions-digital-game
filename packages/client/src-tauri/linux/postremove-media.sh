@@ -12,9 +12,9 @@ esac
 command -v runuser > /dev/null 2>&1 || exit 0
 
 # A closed game may still be finishing a download (src/background.rs). It ends by itself once its program is gone; the
-# files it has open must not come back after this deletes them.
+# files it has open must not come back after this deletes them. (Linux keeps 15 letters of a program's name.)
 tries=0
-while [ "$tries" -lt 6 ] && pgrep -f '^/usr/bin/marvel-champions' > /dev/null 2>&1; do
+while [ "$tries" -lt 6 ] && pgrep -x marvel-champion > /dev/null 2>&1; do
   sleep 1
   tries=$((tries + 1))
 done

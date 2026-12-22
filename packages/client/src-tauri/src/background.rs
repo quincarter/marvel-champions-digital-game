@@ -15,6 +15,7 @@
 use fs4::fs_std::FileExt;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -109,23 +110,34 @@ pub fn on_last_window_closed(app: &AppHandle) -> bool {
   true
 }
 
-/// macOS opens the game that is already there instead of starting another. When that one only stayed for its download,
-/// this starts a new one, with the link or file to open, if any. True when it did.
-#[cfg(target_os = "macos")]
-pub fn open_anew(urls: &[tauri::Url]) -> bool {
+/// This game was opened again although it only stayed for its download: macOS opens the one already there instead of
+/// starting another, and elsewhere a launch can overlap the window closing. Starts a new game with `args` (a link or a file
+/// to open, if any), which then asks this one to end. False when this game still has its window.
+#[cfg_attr(all(debug_assertions, not(target_os = "macos")), allow(dead_code))]
+pub fn open_anew(app: &AppHandle, args: &[String]) -> bool {
   if STAYED.lock().unwrap().is_none() {
     return false;
   }
-  let exe = std::env::current_exe().unwrap_or_default();
-  let Some(bundle) = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app")) else {
-    eprintln!("the game could not be opened again: {} is in no app", exe.display());
-    return true;
-  };
-  let opened = std::process::Command::new("open").arg("-n").arg("-a").arg(bundle).args(urls.iter().map(|u| u.as_str())).spawn();
-  if let Err(error) = opened {
+  if let Err(error) = new_game(app).and_then(|mut game| game.args(args).spawn()) {
     eprintln!("the game could not be opened again: {error}");
   }
   true
+}
+
+/// Through the system, which is how an app hears of the link or file it is to open.
+#[cfg(target_os = "macos")]
+fn new_game(_app: &AppHandle) -> std::io::Result<Command> {
+  let exe = std::env::current_exe()?;
+  let bundle = exe.ancestors().find(|path| path.extension().is_some_and(|ext| ext == "app"));
+  let mut open = Command::new("open");
+  open.arg("-n").arg("-a").arg(bundle.ok_or(std::io::ErrorKind::NotFound)?);
+  Ok(open)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[cfg_attr(debug_assertions, allow(dead_code))]
+fn new_game(app: &AppHandle) -> std::io::Result<Command> {
+  tauri::process::current_binary(&tauri::Manager::env(app)).map(Command::new)
 }
 
 #[cfg(test)]

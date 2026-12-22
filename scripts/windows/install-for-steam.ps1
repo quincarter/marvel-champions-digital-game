@@ -411,6 +411,18 @@ function Find-Game {
   return $null
 }
 
+# A closed game may still be finishing a download with no window. It ends when asked (src-tauri/src/background.rs).
+function Stop-ClosedGame {
+  if ($null -eq (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue)) { return }
+  $ask = Join-Path $StateDir "give-way"
+  New-Item -ItemType Directory -Force $StateDir | Out-Null
+  New-Item -ItemType File -Force $ask | Out-Null
+  for ($i = 0; $i -lt 16 -and $null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue); $i++) {
+    Start-Sleep -Milliseconds 500
+  }
+  Remove-Item $ask -ErrorAction SilentlyContinue
+}
+
 # Which installer the game at $exe came from, read from what each leaves behind (as the game itself reads it,
 # src-tauri/src/self_update.rs): the per-user setup's uninstall.exe beside the game, or the .msi's Windows Installer
 # entry for the game's folder. A game that isn't installed yet gets the per-user setup, which needs no admin rights.
@@ -507,15 +519,7 @@ if ($Uninstall) {
       Write-Host "Version $($latest.Version) is already installed."
     } else {
       if ($kind -eq "unknown") { Fail "couldn't tell which installer put the game at $Path. Install the update from the release, then run this again." }
-      if ($null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue)) {
-        # Closed, but finishing a download with no window: it ends when asked (src-tauri/src/background.rs).
-        New-Item -ItemType Directory -Force $StateDir | Out-Null
-        New-Item -ItemType File -Force (Join-Path $StateDir "give-way") | Out-Null
-        for ($i = 0; $i -lt 16 -and $null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue); $i++) {
-          Start-Sleep -Milliseconds 500
-        }
-        Remove-Item (Join-Path $StateDir "give-way") -ErrorAction SilentlyContinue
-      }
+      Stop-ClosedGame
       if ($null -ne (Get-Process -Name marvel-champions -ErrorAction SilentlyContinue)) {
         Fail "the game is running. Close it and run this again."
       }
@@ -552,6 +556,7 @@ if ($Uninstall) {
       }
     }
   }
+  Stop-ClosedGame
   Remove-Item $StateDir -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host "Removed $ShortcutName from Steam and deleted $StateDir. Start Steam again to see the change."
   exit 0

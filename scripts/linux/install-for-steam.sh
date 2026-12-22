@@ -451,6 +451,16 @@ if [ "$uninstall" = 1 ]; then
         "$config/grid/${id}_logo.png" "$config/grid/${id}_icon.png"
     done
   done
+  # A closed game may still be finishing a download with no window; it ends when asked (src-tauri/src/background.rs), and
+  # must before its files go. (Linux keeps 15 letters of a program's name.)
+  if pgrep -x marvel-champion > /dev/null 2>&1; then
+    mkdir -p "$STATE_DIR"
+    touch "$STATE_DIR/give-way"
+    for _ in 1 2 3 4 5 6 7 8; do
+      pgrep -x marvel-champion > /dev/null 2>&1 || break
+      sleep 1
+    done
+  fi
   if [ "$owned" = 1 ]; then
     # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
     # Only when there was a game here to delete, and no installed package that uses the same files.
