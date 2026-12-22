@@ -5712,7 +5712,7 @@ export const en = {
     "Too many sign-ins from this network today. Try again tomorrow. Your games and recovery-code sync keep working.",
   "account.limit.requests": "Too many requests. Try again later.",
   "account.recovery.text":
-    "This device syncs with a recovery code. Use your account instead? Your saves stay; this device forgets the code.",
+    "This device syncs with a recovery code. Use your account instead? This device forgets the code. Your saves stay unless you choose otherwise next.",
   "account.recovery.use": "Use my account",
   "account.recovery.keep": "Keep the recovery code",
   "account.recovery.show": "Show the code first",
@@ -5739,6 +5739,21 @@ export const en = {
   "account.fail.syncBusy": "Device sync is busy in another tab, so the sign-in wasn't kept. Try again.",
   "account.fail.noTabLocks": "This browser can't keep sync safe across tabs; update it to use an account.",
   "account.fail.syncChanged": "Sync changed in another tab. Try again.",
+  "account.fail.existingNotReplaced":
+    "The account's saves couldn't be brought in. This device keeps its own saves and isn't signed in. Try again.",
+  "account.fail.existingNeedsUpdate":
+    "Some of the account's saves were made by a newer version of the game. Update the game, then sign in again. Nothing changed here.",
+  "account.existing.account": "The account already holds saves (about {size}).",
+  "account.existing.replace": "Use the account's saves",
+  "account.existing.replaceDetail":
+    "This device's games, campaigns and decks are removed and replaced by the account's.",
+  "account.existing.replaceDetailKept":
+    "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the account's.",
+  "account.existing.merge": "Add this device's saves",
+  "account.existing.mergeDetail": "They're added to your account, and every signed-in device gets them.",
+  "account.existing.cancelDetail": "You aren't signed in. Nothing on this device or in the account changes.",
+  "account.existing.backingUp": "Saving the backup file…",
+  "account.existing.working": "Updating your saves…",
   "account.fail.appCode": "That code didn't work or is too old. Open the sign-in page again for a new one.",
   "account.fail.browserBlocked": "Your browser couldn't be opened. Check that this device has one, then try again.",
   "account.app.intro":

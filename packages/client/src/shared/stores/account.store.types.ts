@@ -6,6 +6,8 @@
  * stored session's devices), and recovery-code sync keeps working beside it.
  */
 import type { DevicePlatform } from "@mc/sync-worker/account-protocol";
+import type { JoinPreview } from "../../sync/join-preview.js";
+import type { JoinChoice } from "../../sync/sync-service.js";
 
 /** A way in, in the order the page offers them. */
 export type SignInMethod = "google" | "discord" | "email";
@@ -57,7 +59,14 @@ export type AccountErrorCode =
   /** This browser has no Web Locks, so device sync can't keep tabs apart and no account can be linked. */
   | "no-tab-locks"
   /** Another tab changed the sync link (a join, an unlink) while this sign-in finished, so it was not kept. */
-  | "sync-changed";
+  | "sync-changed"
+  /**
+   * "Use the account's saves" could not finish (no connection, storage, a save edited meanwhile): this device kept its
+   * own saves and its old link, and is not signed in.
+   */
+  | "existing-not-replaced"
+  /** The same, because a newer version of the game wrote some of the account's saves: updating fixes it. */
+  | "existing-needs-update";
 
 export type AccountStatus =
   /** Accounts aren't offered: not configured in this build, or the service says they're off. Recovery codes still work. */
@@ -91,6 +100,11 @@ export type AccountStatus =
    * until it answers.
    */
   | { readonly kind: "recovery-link" }
+  /**
+   * Signed in with the provider, but this device and the account both hold saves. The page asks which to keep
+   * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device.
+   */
+  | { readonly kind: "existing-saves"; readonly preview: JoinPreview }
   | { readonly kind: "error"; readonly message: string; readonly code?: AccountErrorCode };
 
 /** What the Account page reads and calls. Every action resolves; failures land in `status` as `error`. */
@@ -129,6 +143,11 @@ export interface AccountController {
   leavePage(): void;
   /** Answers the `recovery-link` status: true swaps this device's recovery code for the account, false keeps the code. */
   resolveRecoveryLink(replace: boolean): Promise<void>;
+  /**
+   * Answers the `existing-saves` status: "replace" (this device's saves make way for the account's), "merge" (they are
+   * added to the account) or "cancel" (not signed in, nothing changed). Once answered it can't be cancelled.
+   */
+  resolveExistingSaves(choice: JoinChoice): Promise<void>;
   cancelSignIn(): void;
   /** The recovery code this device syncs with (ungrouped), or null without one: for "Show the code first". */
   recoveryCode(): string | null;

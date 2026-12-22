@@ -8,13 +8,21 @@ import type { DevicePlatform } from "@mc/sync-worker/account-protocol";
 import type {
   AccountAppSignInModel,
   AccountDeviceRowModel,
+  AccountExistingSavesModel,
 } from "../../components/account/shared/account-models.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
 import type { AccountState } from "../../shared/stores/account.store.js";
 import type { AccountDevice, AccountErrorCode, AccountStatus } from "../../shared/stores/account.store.types.js";
-import { recoveryCodeText } from "../../view/sync-model.js";
+import { formatBytes } from "../../packs/pack-state.js";
+import type { JoinPreview } from "../../sync/join-preview.js";
+import {
+  joinExistingBackupLabel,
+  joinExistingDeviceLine,
+  joinExistingTitle,
+  recoveryCodeText,
+} from "../../view/sync-model.js";
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 
 export interface AccountPageInput {
@@ -60,6 +68,8 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sync-busy": "account.fail.syncBusy",
   "no-tab-locks": "account.fail.noTabLocks",
   "sync-changed": "account.fail.syncChanged",
+  "existing-not-replaced": "account.fail.existingNotReplaced",
+  "existing-needs-update": "account.fail.existingNeedsUpdate",
 };
 
 /** A moment for the card language: "Dec 10, 2026, 9:41 AM". */
@@ -114,6 +124,40 @@ function appWords(state: AccountState, code: string): AccountAppSignInModel {
   };
 }
 
+/** "Save a backup file first" and the answer being carried out, in one line under the buttons. */
+function existingStatus(state: AccountState): AccountExistingSavesModel["status"] {
+  if (state.backingUp) return { tone: "info", text: t("account.existing.backingUp") };
+  if (state.busy && state.existingAnswer && state.existingAnswer !== "cancel") {
+    return { tone: "info", text: t("account.existing.working") };
+  }
+  const said = state.backupStatus;
+  if (!said || said.tone === "none") return null;
+  return said.tone === "error"
+    ? { tone: "error", text: t("saveData.problem", { text: said.text }) }
+    : { tone: "ok", text: said.text };
+}
+
+/** "This device already has saves": both sides, what each choice does, and the backup. */
+function existingSaves(preview: JoinPreview, state: AccountState): AccountExistingSavesModel {
+  return {
+    heading: joinExistingTitle(),
+    busy: state.busy || state.backingUp,
+    device: joinExistingDeviceLine(preview),
+    account: t("account.existing.account", { size: formatBytes(preview.spaceBytes) }),
+    replace: {
+      label: t("account.existing.replace"),
+      // Replace also removes the progress kept from removed games, so it says so when there is some.
+      detail: t(
+        preview.device.keptProgress > 0 ? "account.existing.replaceDetailKept" : "account.existing.replaceDetail",
+      ),
+    },
+    merge: { label: t("account.existing.merge"), detail: t("account.existing.mergeDetail") },
+    cancel: { label: t("account.cancel"), detail: t("account.existing.cancelDetail") },
+    backup: joinExistingBackupLabel(),
+    status: existingStatus(state),
+  };
+}
+
 export function buildAccountPage(input: AccountPageInput): AccountPageModel {
   const { status, state, size, forApp = false } = input;
   const { phone } = campaignFrameOf(size);
@@ -151,20 +195,23 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     notice: null,
     signIn: null,
     devices: null,
+    existing: null,
     // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
-    profile: forApp
-      ? null
-      : {
-          heading: t("account.profile.heading"),
-          busy: state.busy,
-          links: [
-            { target: "cloud-sync", label: t("account.profile.cloudSync") },
-            { target: "save-data", label: t("settings.saveData.title") },
-            { target: "stats", label: t("stats.title") },
-            { target: "trophies", label: t("title.trophyRoom") },
-            { target: "past-games", label: t("title.pastGames") },
-          ],
-        },
+    // Nor under "This device already has saves": leaving to play in the middle of a sign-in is confusing.
+    profile:
+      forApp || status.kind === "existing-saves"
+        ? null
+        : {
+            heading: t("account.profile.heading"),
+            busy: state.busy,
+            links: [
+              { target: "cloud-sync", label: t("account.profile.cloudSync") },
+              { target: "save-data", label: t("settings.saveData.title") },
+              { target: "stats", label: t("stats.title") },
+              { target: "trophies", label: t("title.trophyRoom") },
+              { target: "past-games", label: t("title.pastGames") },
+            ],
+          },
     confirm: confirm ?? deleting,
   } satisfies AccountPageModel;
   switch (status.kind) {
@@ -205,6 +252,8 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
           code: state.recoveryCode ? t("account.recovery.code", { code: recoveryCodeText(state.recoveryCode) }) : null,
         },
       };
+    case "existing-saves":
+      return { ...base, existing: existingSaves(status.preview, state) };
     case "signed-in":
       return {
         ...base,

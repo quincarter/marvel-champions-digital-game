@@ -637,15 +637,17 @@ describe("SyncService account link", () => {
       expect(t.servers[WIRE_CODE]!.liveCount()).toBe(2);
     });
 
-    test("B joins another code while A's player is answering: the account is not linked over it", async () => {
+    test("B joins another code as A's sign-in links: the account is not linked over it", async () => {
       const t = await twoTabs("code");
-      let cancelDuringLink = false;
-      // A's account service over A's sync, cancelling (when asked) while the link is out.
+      // A's account service over A's sync: B joins, and A's player cancels, while the link is out.
       const sync: AccountSyncLink = {
         hasRecoveryLink: () => t.a.hasRecoveryLink(),
         recoveryCode: () => t.a.recoveryCode(),
-        linkAccount: (c, expected) => {
-          if (cancelDuringLink) account.cancelSignIn();
+        accountJoinPreview: (c) => t.a.accountJoinPreview(c),
+        replaceWithAccount: (...args) => t.a.replaceWithAccount(...args),
+        linkAccount: async (c, expected) => {
+          expect((await t.b.join(WIRE_CODE)).ok).toBe(true);
+          account.cancelSignIn();
           return t.a.linkAccount(c, expected);
         },
         unlinkAccount: (token, restore) => t.a.unlinkAccount(token, restore),
@@ -653,8 +655,6 @@ describe("SyncService account link", () => {
       const { account, revoked } = accountOver(t.storage, sync);
       await signIn(account, false);
       expect(account.status().kind).toBe("recovery-link");
-      expect((await t.b.join(WIRE_CODE)).ok).toBe(true);
-      cancelDuringLink = true;
       await account.resolveRecoveryLink(true);
       expect(loadSyncCode(t.storage)).toBe(WIRE_CODE);
       expect(loadAccountSession(t.storage)).toBeNull();

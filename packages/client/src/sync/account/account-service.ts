@@ -26,6 +26,7 @@ import type {
   DevicePlatform,
 } from "@mc/sync-worker/account-protocol";
 import { isAppCode } from "@mc/sync-worker/account-protocol";
+import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import { normalizeCodeInput } from "@mc/sync-worker/protocol";
 import type {
   AccountController,
@@ -34,7 +35,7 @@ import type {
   AccountStatus,
 } from "../../shared/stores/account.store.types.js";
 import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
-import type { AccountLinkResult } from "../sync-service.js";
+import type { AccountLinkResult, AccountPreviewResult, JoinChoice, ServiceResult } from "../sync-service.js";
 import * as api from "./account-api.js";
 import type { AccountApiDeps, AccountFailure, AccountResult } from "./account-api.js";
 import {
@@ -72,6 +73,15 @@ export interface AccountSyncLink {
    * drops the code a `pendingReplace` session replaces. Answers whether it linked.
    */
   linkAccount(credentials: SyncCredentials, expectedCode?: string | null): Promise<AccountLinkResult>;
+  /** What linking the account would mix with this device's saves; reads only (`SyncService.accountJoinPreview`). */
+  accountJoinPreview(credentials: SyncCredentials): Promise<AccountPreviewResult>;
+  /** Links the account with its saves in place of this device's, storing `session` itself (`SyncService`). */
+  replaceWithAccount(
+    session: StoredAccountSession,
+    credentials: SyncCredentials,
+    expectedCode: string | null,
+    space: SpaceInfo,
+  ): Promise<ServiceResult>;
   /**
    * Stops syncing `token`'s session on this device. Local saves stay. `restoreCode`: the recovery code a cancelled
    * sign-in replaced, linked again unless another link was stored since.
@@ -134,6 +144,19 @@ interface SignInProof {
   /** The trade ended without using the proof up (no answer, a limit): it may still be good, so Try again can use it. */
   readonly unused?: () => void;
 }
+
+/** A sign-in the Worker has accepted, held in memory only until it is linked: nothing of it is on this device yet. */
+interface MadeSignIn {
+  readonly proof: SignInProof;
+  readonly session: AccountSession;
+  readonly stored: StoredAccountSession;
+  readonly credentials: SyncCredentials;
+  /** The recovery code the player agreed to replace (null: there was none to ask about). */
+  readonly replacing: string | null;
+}
+
+/** `MadeSignIn` while the `existing-saves` question is up, with the space the question showed. */
+type AskedSignIn = MadeSignIn & { readonly space: SpaceInfo };
 
 const messageOf = (error: unknown): string => {
   const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
@@ -211,6 +234,10 @@ export class AccountService implements AccountController {
   #awaitingRecoveryChoice = false;
   /** The sign-in the `recovery-link` question holds up. */
   #askedProof: SignInProof | null = null;
+  /** The sign-in the `existing-saves` question holds up: its session is stored nowhere until the answer. */
+  #askedSaves: AskedSignIn | null = null;
+  /** The player answered that question and the answer is being carried out: Cancel no longer applies. */
+  #answering = false;
   /** The installed app this page of the website was opened for (its challenge), or null: see `leavePage`. */
   #forApp: string | null;
   /** An installed app's code the service has not used up (no connection, a limit): Try again redeems it. */
@@ -464,11 +491,15 @@ export class AccountService implements AccountController {
   }
 
   cancelSignIn(): void {
+    // The player chose what happens to this device's saves, and it is happening: a cancel half-way would leave the two
+    // histories half mixed.
+    if (this.#answering) return;
     // `recovery-link` stays shown while "Use my account" trades the session, and Cancel ends that too.
     const { kind } = this.#status;
-    if (kind !== "signing-in" && kind !== "app-waiting" && kind !== "recovery-link" && !this.#awaitingRecoveryChoice)
-      return;
+    const asking = kind === "recovery-link" || kind === "existing-saves" || this.#awaitingRecoveryChoice;
+    if (kind !== "signing-in" && kind !== "app-waiting" && !asking) return;
     this.#awaitingRecoveryChoice = false;
+    this.#dropAsked();
     // The attempt is over: its pending answer changes nothing, so a new sign-in need not wait for it, unless it is
     // changing the sync link. That holds the fence until the link and its undo settle; a network wait alone does not.
     this.#endAttempt();
@@ -497,6 +528,57 @@ export class AccountService implements AccountController {
     const proof = this.#askedProof;
     if (!replace || !proof) return this.cancelSignIn();
     await this.#solo("signin", () => this.#exchange(proof, this.#attempt, this.#askedCode));
+  }
+
+  /**
+   * The answer to the `existing-saves` status (issue #1159). The sign-in is stored and linked only now, over the link the
+   * question was asked about: one another tab made meanwhile stands, and this sign-in is dropped (`#notLinked`).
+   */
+  async resolveExistingSaves(choice: JoinChoice): Promise<void> {
+    const asked = this.#askedSaves;
+    if (!asked || this.#answering || this.busy()) return;
+    if (choice === "cancel") return this.cancelSignIn();
+    this.#askedSaves = null;
+    this.#answering = true;
+    try {
+      await this.#solo("other", () => (choice === "replace" ? this.#replaceSaves(asked) : this.#keep(asked)));
+    } finally {
+      this.#answering = false;
+    }
+  }
+
+  /** The question is no longer up: its session, kept nowhere, is ended on the Worker. */
+  #dropAsked(): void {
+    const asked = this.#askedSaves;
+    if (!asked) return;
+    this.#askedSaves = null;
+    void api.deleteSession(this.#api(), asked.stored.token);
+  }
+
+  /** "Use the account's saves": sync stores the session itself, once this device's saves are safely set aside. */
+  async #replaceSaves(asked: AskedSignIn): Promise<void> {
+    const { proof, session, stored, credentials, replacing, space } = asked;
+    let result: ServiceResult;
+    try {
+      result = await this.#linked(() => this.#d.sync.replaceWithAccount(stored, credentials, replacing, space));
+    } catch (error) {
+      result = { ok: false, failure: { kind: "error", message: messageOf(error) } };
+    }
+    if (result.ok) {
+      this.#session = stored;
+      proof.drop();
+      return this.#set(this.#signedIn(session.devices, session.currentDeviceId));
+    }
+    const { kind } = result.failure;
+    if (kind === "link-changed") return this.#notLinked(proof, stored, "superseded");
+    if (kind === "no-locks") return this.#notLinked(proof, stored, "no-locks");
+    proof.drop();
+    await within(api.deleteSession(this.#api(), stored.token), SIGN_OUT_WAIT_MS);
+    this.#set(
+      kind === "replace-needs-update"
+        ? failed("existing-needs-update", "The account's saves need a newer version of the game.")
+        : failed("existing-not-replaced", "The account's saves could not be brought in; this device kept its own."),
+    );
   }
 
   /**
@@ -708,7 +790,7 @@ export class AccountService implements AccountController {
     // Try again, off the address: a reload of a game played meanwhile must open the game.
     if (code !== null) return this.#redeemAppCode(code);
     if (!this.#d.isOnline()) return this.#set({ kind: "offline" });
-    if (this.#status.kind === "recovery-link") return;
+    if (this.#status.kind === "recovery-link" || this.#status.kind === "existing-saves") return;
     if (waiting) return this.#set({ kind: "app-waiting" });
     this.#clearNotice();
   }
@@ -725,8 +807,9 @@ export class AccountService implements AccountController {
     const stored = loadAccountSession(this.#d.storage);
     if (stored?.token === this.#session?.token) return;
     const { kind } = this.#status;
-    if (kind === "signing-in" || kind === "app-waiting" || kind === "recovery-link" || this.#awaitingRecoveryChoice)
+    if (kind === "signing-in" || kind === "app-waiting" || kind === "recovery-link" || kind === "existing-saves")
       return;
+    if (this.#awaitingRecoveryChoice) return;
     this.#session = stored;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
@@ -813,6 +896,8 @@ export class AccountService implements AccountController {
    * not caught up with yet is still asked about, rather than replaced unasked (and refused by `linkAccount`).
    */
   async #prove(proof: SignInProof, attempt: number): Promise<void> {
+    // A new sign-in (an app's link pressed again) takes the place of one whose question was never answered.
+    this.#dropAsked();
     const code = loadSyncCode(this.#d.storage);
     if (code !== null) {
       this.#awaitingRecoveryChoice = true;
@@ -856,15 +941,7 @@ export class AccountService implements AccountController {
       if (["unavailable", "rate-limited", "disabled"].includes(made.failure.kind)) proof.unused?.();
       return this.#set(this.#tradeFailure(made.failure, proof.limit));
     }
-    // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
-    // a crash between the two is finished at the next start (`reconcileAccountTransition`), only while the code it
-    // names is still the stored one. The code is the one the player agreed to replace, put back if the sign-in is
-    // cancelled after the link (`#undoCancelled`).
-    const replaced = replacing;
-    const stored: StoredAccountSession =
-      replacing !== null
-        ? { ...storedSessionOf(made.session), pendingReplace: true, replacesCode: replacing }
-        : storedSessionOf(made.session);
+    const stored = storedSessionOf(made.session);
     let credentials: SyncCredentials;
     try {
       credentials = await accountCredentials(stored);
@@ -873,17 +950,54 @@ export class AccountService implements AccountController {
       if (!cancelled()) this.#set(failed("key-damaged", messageOf(error)));
       return;
     }
+    const signIn: MadeSignIn = { proof, session: made.session, stored, credentials, replacing };
+    // Asked before anything is stored: a stored session is a link, which another tab or the next start would sync.
+    const looked = await this.#d.sync.accountJoinPreview(credentials);
     if (cancelled()) {
       await api.deleteSession(this.#api(), stored.token);
       return;
     }
+    if (!looked.ok) {
+      proof.drop();
+      void api.deleteSession(this.#api(), stored.token);
+      const { failure } = looked;
+      return this.#set(
+        failure.kind === "error"
+          ? { kind: "error", message: failure.message }
+          : failed("unreachable", "The account service can't be reached right now."),
+      );
+    }
+    if (looked.question) {
+      this.#askedSaves = { ...signIn, space: looked.question.space };
+      return this.#set({ kind: "existing-saves", preview: looked.question.preview });
+    }
+    await this.#keep(signIn, attempt);
+  }
+
+  /**
+   * Keeps a sign-in: stored here, and sync linked to the account's space, whose first run adds this device's saves to
+   * the account's. `attempt`: the sign-in Cancel can still let go of; none once the player answered `existing-saves`.
+   */
+  async #keep(signIn: MadeSignIn, attempt?: number): Promise<void> {
+    const { proof, session, credentials, replacing: replaced } = signIn;
+    const cancelled = () => attempt !== undefined && attempt !== this.#attempt;
+    // Another tab linked this device while the question was up: its link is the player's later choice.
+    if (loadSyncCode(this.#d.storage) !== replaced || loadAccountSession(this.#d.storage) !== null) {
+      return this.#notLinked(proof, signIn.stored, "superseded");
+    }
+    // Stored marked while a recovery-code link is being replaced, and unmarked once `linkAccount` has dropped the code:
+    // a crash between the two is finished at the next start (`reconcileAccountTransition`), only while the code it
+    // names is still the stored one. The code is the one the player agreed to replace, put back if the sign-in is
+    // cancelled after the link (`#undoCancelled`).
+    const stored: StoredAccountSession =
+      replaced !== null ? { ...signIn.stored, pendingReplace: true, replacesCode: replaced } : signIn.stored;
     if (!saveAccountSession(this.#d.storage, stored)) {
       // Storage refused it: the sign-in could not be kept, so it is not left open on the server either.
       await api.deleteSession(this.#api(), stored.token);
       return this.#set(this.#storageBlocked());
     }
     this.#session = stored;
-    this.#currentDeviceId = made.session.currentDeviceId;
+    this.#currentDeviceId = session.currentDeviceId;
     const linking = (async () => {
       const result = await this.#linked(() => this.#d.sync.linkAccount(credentials, replaced));
       if (cancelled()) await this.#undoCancelled(stored, replaced);
@@ -910,7 +1024,7 @@ export class AccountService implements AccountController {
     }
     // Our own session is what the device keeps.
     proof.drop();
-    this.#set(this.#signedIn(made.session.devices, made.session.currentDeviceId));
+    this.#set(this.#signedIn(session.devices, session.currentDeviceId));
   }
 
   /** Runs a sync link or unlink after the ones before it. */

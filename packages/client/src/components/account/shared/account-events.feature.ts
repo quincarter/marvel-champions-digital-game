@@ -46,6 +46,10 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   recovery: {
     replace: ["boolean"],
   },
+  "existing-saves": {
+    choice: oneOfAt<AccountEventDetail, "existing-saves", "choice">()(["replace", "cancel", "merge"]),
+  },
+  "existing-backup": {},
   "profile-link": {
     target: oneOfAt<AccountEventDetail, "profile-link", "target">()([
       "stats",
