@@ -998,6 +998,10 @@ export const en = {
   "modStore.credits.intro": "The people who make the store's packs. Pick a name to see what they made.",
   "modStore.back.store": "◂ STORE",
   "modStore.back.title": "◂ TITLE",
+  "modStore.synced.offer_one": "Your other synced devices have {count} mod this one doesn't.",
+  "modStore.synced.offer_other": "Your other synced devices have {count} mods this one doesn't.",
+  "modStore.synced.install_one": "Install it",
+  "modStore.synced.install_other": "Install them",
   "modStore.installedCount": "{count} installed",
   "modStore.offline": "OFFLINE  ·  You are offline. Showing the last copy of the store.",
   "modStore.loading": "Loading the store...",
@@ -4137,6 +4141,9 @@ export const en = {
   "saveData.mods.title": "Mods missing on this device",
   "saveData.mods.body":
     "Your save data is in. The file lists mods this device doesn't have: reinstall them from the Mod Store, or carry on without them. Nothing installed here was removed.",
+  "saveData.mods.syncedBody":
+    "Your other synced devices have mods this device doesn't. Install them from the Mod Store, or carry on without them.",
+  "saveData.mods.install": "Install missing mods",
   "saveData.mods.offline":
     "The Mod Store couldn't be reached, so none can be reinstalled now. Try again from the Mod Store later.",
   "saveData.mods.state.missing": "In the Mod Store",

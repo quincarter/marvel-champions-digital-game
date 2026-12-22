@@ -138,4 +138,10 @@ describe("keysToReplace", () => {
       "ls:mc-unlocks",
     ]);
   });
+
+  test("settings stay, and of the mods list only what is installed here", () => {
+    const listed = ["ls:mc-setting:darkMode", "ls:mc-installed-mod:here", "ls:mc-installed-mod:elsewhere"];
+    const records = listed.map((key) => ({ key, value: "true" }));
+    expect(keysToReplace(records, null, new Set(["here"]))).toEqual(["ls:mc-installed-mod:elsewhere"]);
+  });
 });

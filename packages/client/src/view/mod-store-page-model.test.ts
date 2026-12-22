@@ -335,3 +335,19 @@ describe("browseModelOf: the featured box set", () => {
     expect(grid({ tabTiles: [tile("a")] }).featured).toBeNull();
   });
 });
+
+describe("the offer of other devices' mods", () => {
+  it("says how many in the singular and plural, over the ready list only", () => {
+    expect(browseModelOf(input({ syncedMissing: 1 })).synced).toEqual({
+      text: "Your other synced devices have 1 mod this one doesn't.",
+      actionLabel: "Install it",
+    });
+    expect(browseModelOf(input({ syncedMissing: 3 })).synced).toEqual({
+      text: "Your other synced devices have 3 mods this one doesn't.",
+      actionLabel: "Install them",
+    });
+    expect(browseModelOf(input({ syncedMissing: 0 })).synced).toBeNull();
+    expect(browseModelOf(input({ syncedMissing: 3, status: "loading" })).synced).toBeNull();
+    expect(browseModelOf(input({ syncedMissing: 3, tab: "credits" })).synced).toBeNull();
+  });
+});

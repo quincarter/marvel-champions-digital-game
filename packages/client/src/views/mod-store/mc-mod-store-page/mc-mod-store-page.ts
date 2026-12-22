@@ -1,6 +1,6 @@
 /**
  * The Mod Store, the page: only composes. The header (Back, the title with its BETA tag, About mods) over either the
- * browse view (the beta caption, the six tabs, the offline strip, the Update all bar, the search and filters, then a grid of
+ * browse view (the beta caption, the six tabs, the offline strip, the other devices' mods offer, the Update all bar, the search and filters, then a grid of
  * pack tiles or the Credits list) or one pack's page (pictures, title, text, gallery, status, buttons), with the first-run
  * heads-up about mods over the lot while it is open. Each part is its own element in `components/mod-store/`; this file
  * registers them once (shared `@mc/ui` elements are defined by the ui entry) and holds only what crosses them: the layout
@@ -114,6 +114,15 @@ export class McModStorePage extends ModStoreElement {
         .toggleOpen=${browse.toggle.open}
       ></mc-mod-tabs>
       ${browse.offline ? html`<mc-mod-message kind="offline" .text=${browse.offline}></mc-mod-message>` : nothing}
+      ${
+        browse.synced
+          ? html`<mc-mod-message
+              kind="synced"
+              .text=${browse.synced.text}
+              .actionLabel=${browse.synced.actionLabel}
+            ></mc-mod-message>`
+          : nothing
+      }
       ${browse.updateBar ? html`<mc-mod-update-bar .size=${this.size} .bar=${browse.updateBar}></mc-mod-update-bar>` : nothing}
       ${
         finders

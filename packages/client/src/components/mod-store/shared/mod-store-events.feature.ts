@@ -32,6 +32,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   "toggle-select": {
     id: ["string"],
   },
+  "synced-mods": {},
   retry: {},
   "open-pack": {
     id: ["string"],

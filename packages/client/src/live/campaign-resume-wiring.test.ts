@@ -2,11 +2,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { lineStamp, type CampaignStamp, type OnlineCopyMark } from "../campaign/campaign-stamp.js";
 import type { CampaignRecord, StoreCopyOutcome } from "../engine/campaign-storage.js";
 import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
+import type { CampaignSeat } from "./campaign-seat-memory.js";
+import { NO_SEAT_MOVE } from "./room-state.js";
 import {
   createResumeWiring,
+  LATE_SEATS_MS,
   seatNumberOfId,
   type RoomVersion,
   type RunReplacement,
+  type SeatLook,
   type StoredRun,
   type WiringRoom,
 } from "./campaign-resume-wiring.js";
@@ -29,12 +33,16 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
     mySeats: [],
     settings: { campaign: { runId: "run" } } as unknown as WiringRoom["settings"],
     campaignCopy: null,
+    seatMove: NO_SEAT_MOVE,
+    buildMatches: true,
     ...over,
   };
 }
 
 type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
 type RunCall = ReplaceCall;
+/** `off`: this device is on no sync identity, so nothing it is told to remember is kept. */
+type Synced = { seat: CampaignSeat | null; fresh?: Promise<SeatLook>; off?: boolean; missesMods?: boolean };
 
 function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
@@ -43,9 +51,12 @@ function rig(
   /** Holds a store or a replace in flight until the promise settles. */
   gates: { store?: Promise<void>; replace?: Promise<void> } = {},
   replaceRun?: (call: RunCall) => RunReplacement,
+  /** What sync says of the player's seat, read when asked, and the look it takes to be up to date. */
+  synced: Synced = { seat: null },
 ) {
   const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
   const seatsAsked: string[] = [];
+  const seatsRemembered: string[] = [];
   const marks: OnlineCopyMark[] = [];
   const replaced: ReplaceCall[] = [];
   const runsReplaced: RunCall[] = [];
@@ -69,13 +80,21 @@ function rig(
     stored: async () => (typeof stored === "function" ? stored() : stored),
     sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
     requestSeat: (id) => seatsAsked.push(id),
+    missesMods: () => synced.missesMods === true,
+    syncedSeat: (runId) => (synced.seat?.run === runId ? synced.seat : null),
+    rememberSeat: (runId, seatNumber) => {
+      if (synced.off) return null;
+      seatsRemembered.push(`${runId}:${seatNumber}`);
+      return (synced.seat = { run: runId, seat: seatNumber, at: Date.now() });
+    },
+    freshSeats: async () => (synced.off ? "off" : (synced.fresh ?? "ready")),
     now: () => Date.now(),
     after: (ms, run) => {
       const t = setTimeout(run, ms);
       return () => clearTimeout(t);
     },
   });
-  return { wiring, haves, seatsAsked, marks, replaced, runsReplaced };
+  return { wiring, haves, seatsAsked, seatsRemembered, marks, replaced, runsReplaced };
 }
 
 const flush = async (ms = 0): Promise<void> => {
@@ -629,5 +648,446 @@ describe("the room's version, offered to the original host", () => {
     await flush();
     host.wiring.observe(room({ role: "host", mySeats: [], campaignCopy: null }));
     expect(host.wiring.roomVersion()).toBeNull();
+  });
+});
+
+describe("the hero a player last held on another of their devices (#1481)", () => {
+  const seat = (number: number, run = "run"): CampaignSeat => ({ run, seat: number, at: 5 });
+  const withSync = (synced: Synced, stored: StoredRun = { stamp: null }) =>
+    rig(stored, undefined, undefined, {}, undefined, synced);
+  const taken = [
+    { id: "h1", holder: null },
+    { id: "h2", holder: "other" },
+  ] as unknown as WiringRoom["seats"];
+
+  test("a device with no copy of the run asks for it", async () => {
+    const { wiring, seatsAsked } = withSync({ seat: seat(2) });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("another run's seat asks for nothing", async () => {
+    const { wiring, seatsAsked } = withSync({ seat: seat(2, "other-run") });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("a hero the host gave to someone else is left with them, also when it opens later", async () => {
+    const { wiring, seatsAsked } = withSync({ seat: seat(2) });
+    wiring.observe(room({ seats: taken }));
+    await flush();
+    wiring.observe(room());
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("the look waits for sync, and asks for nothing once the player took or asked for a hero themselves", async () => {
+    for (const meanwhile of [
+      [room({ mySeats: ["h1"] }), room()],
+      [
+        room({
+          seats: [
+            { id: "h1", holder: null, requestedByMe: true },
+            { id: "h2", holder: null },
+          ] as never,
+        }),
+      ],
+    ]) {
+      let arrive = (_: "ready"): void => undefined;
+      const synced: Synced = { seat: null, fresh: new Promise((done) => (arrive = done)) };
+      const { wiring, seatsAsked } = withSync(synced);
+      wiring.observe(room());
+      await flush();
+      for (const state of meanwhile) wiring.observe(state);
+      synced.seat = seat(2);
+      arrive("ready");
+      await flush();
+      expect(seatsAsked).toEqual([]);
+    }
+  });
+
+  test("a sync slower than the look still brings the hero back", async () => {
+    const synced: { seat: CampaignSeat | null } = { seat: null };
+    const { wiring, seatsAsked } = withSync(synced);
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual([]);
+    synced.seat = seat(1);
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual(["h1"]);
+  });
+
+  describe("with an older copy of the run on this device, and sync late", () => {
+    const oldCopy: StoredRun = {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    };
+    const late = (): Synced => ({ seat: null, fresh: Promise.resolve("late") });
+
+    test("the hero sync brings is asked for, not the copy's", async () => {
+      const synced = late();
+      const { wiring, seatsAsked } = withSync(synced, oldCopy);
+      wiring.observe(room());
+      await flush(LATE_SEATS_MS - 1);
+      expect(seatsAsked).toEqual([]);
+      synced.seat = seat(2);
+      wiring.syncApplied();
+      await flush(LATE_SEATS_MS * 2);
+      expect(seatsAsked).toEqual(["h2"]);
+    });
+
+    test("the copy decides once sync has had long enough, unless the room was left", async () => {
+      const stays = withSync(late(), oldCopy);
+      stays.wiring.observe(room());
+      await flush(LATE_SEATS_MS);
+      expect(stays.seatsAsked).toEqual(["h1"]);
+      const leaves = withSync(late(), oldCopy);
+      leaves.wiring.observe(room());
+      await flush();
+      leaves.wiring.observe(room({ role: "none", connection: "idle" }));
+      await flush(LATE_SEATS_MS * 2);
+      expect(leaves.seatsAsked).toEqual([]);
+    });
+  });
+
+  test("a connection that is down when the look answers only delays the request", async () => {
+    let arrive = (_: "ready"): void => undefined;
+    const { wiring, seatsAsked } = withSync({ seat: seat(2), fresh: new Promise((done) => (arrive = done)) });
+    wiring.observe(room());
+    wiring.observe(room({ connection: "reconnecting" }));
+    arrive("ready");
+    await flush();
+    expect(seatsAsked).toEqual([]);
+    // Welcomed back, with the seats still those from before the drop: someone may have taken the hero meanwhile.
+    wiring.observe(room({ lobbyStale: true }));
+    await flush();
+    expect(seatsAsked).toEqual([]);
+    wiring.observe(room());
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a hero guessed from an old copy while sync fails is not the player's newest choice until sync agrees", async () => {
+    const oldCopy: StoredRun = {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    };
+    for (const [brought, kept] of [
+      [seat(2), []],
+      [null, ["run:1"]],
+    ] as const) {
+      const synced: Synced = { seat: null, fresh: Promise.resolve("failed") };
+      const { wiring, seatsAsked, seatsRemembered } = withSync(synced, oldCopy);
+      wiring.observe(room());
+      await flush();
+      expect(seatsAsked).toEqual(["h1"]);
+      wiring.observe(room({ mySeats: ["h1"] }));
+      expect(seatsRemembered).toEqual([]);
+      synced.seat = brought;
+      wiring.caughtUp();
+      wiring.observe(room({ mySeats: ["h1"] }));
+      expect(seatsRemembered).toEqual(kept);
+      // Another hero taken by hand is the player's choice.
+      wiring.observe(room({ mySeats: ["h2"] }));
+      expect(seatsRemembered).toEqual([...kept, "run:2"]);
+    }
+  });
+
+  test("a guessed hero that was given up or refused, then taken by hand, is the player's choice", async () => {
+    for (const between of [
+      [room({ mySeats: ["h2"] }), room({ connection: "reconnecting" }), room({ mySeats: ["h2"] }), room()],
+      [room({ seats: taken }), room()],
+    ]) {
+      const synced: Synced = { seat: seat(2), fresh: Promise.resolve("failed") };
+      const { wiring, seatsAsked, seatsRemembered } = withSync(synced);
+      wiring.observe(room());
+      await flush();
+      expect(seatsAsked).toEqual(["h2"]);
+      for (const state of between) wiring.observe(state);
+      expect(seatsRemembered).toEqual([]);
+      wiring.observe(room({ mySeats: ["h2"] }));
+      expect(seatsRemembered).toEqual(["run:2"]);
+    }
+  });
+
+  test("a hero kept when the host switches the room to another run does not replace the one played in that run", async () => {
+    const other = { campaign: { runId: "run-b" } } as unknown as WiringRoom["settings"];
+    const synced: Synced = { seat: null, off: true };
+    const switched = withSync(synced);
+    switched.wiring.observe(room({ mySeats: ["h2"], settings: other }));
+    synced.off = false;
+    synced.seat = seat(1);
+    switched.wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(switched.seatsRemembered).toEqual([]);
+    // Given the hero of this run, by the host or by hand.
+    switched.wiring.observe(room({ mySeats: ["h1"] }));
+    expect(switched.seatsRemembered).toEqual(["run:1"]);
+    // Nothing known of this run: the hero they sit in is the one they play.
+    const unknown = withSync({ seat: null });
+    unknown.wiring.observe(room({ settings: other }));
+    unknown.wiring.observe(room({ mySeats: ["h2"], settings: other }));
+    unknown.wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(unknown.seatsRemembered).toEqual(["run-b:2", "run:2"]);
+    // Sync is failing: what the player's other devices know of this run is still to come.
+    const later: Synced = { seat: null, fresh: Promise.resolve("failed") };
+    const behind = withSync(later);
+    behind.wiring.observe(room({ settings: other }));
+    behind.wiring.observe(room({ mySeats: ["h2"], settings: other }));
+    behind.wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(behind.seatsRemembered).toEqual(["run-b:2"]);
+    later.seat = seat(1);
+    behind.wiring.syncApplied();
+    expect(behind.seatsRemembered).toEqual(["run-b:2"]);
+  });
+
+  test("a device without the room's mods or on another build asks only once it could take the hero", async () => {
+    const synced: Synced = { seat: seat(2), missesMods: true };
+    const mods = withSync(synced);
+    mods.wiring.observe(room());
+    await flush();
+    expect(mods.seatsAsked).toEqual([]);
+    synced.missesMods = false;
+    mods.wiring.observe(room());
+    await flush();
+    expect(mods.seatsAsked).toEqual(["h2"]);
+    const build = withSync({ seat: seat(2) });
+    build.wiring.observe(room({ buildMatches: false }));
+    await flush();
+    expect(build.seatsAsked).toEqual([]);
+  });
+
+  test("a request that is owed is dropped, storage unread, once the player has a hero", async () => {
+    let reads = 0;
+    const stored = async (): Promise<StoredRun> => {
+      reads += 1;
+      return { stamp: null };
+    };
+    let arrive = (_: "ready"): void => undefined;
+    const synced: Synced = { seat: seat(2), fresh: new Promise((done) => (arrive = done)) };
+    const { wiring, seatsAsked } = rig(stored, undefined, undefined, {}, undefined, synced);
+    wiring.observe(room());
+    wiring.observe(room({ connection: "reconnecting" }));
+    arrive("ready");
+    await flush();
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    const before = reads;
+    for (let i = 0; i < 5; i += 1) wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(reads).toBe(before);
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("covering a second hero leaves the player's own remembered", async () => {
+    const { wiring, seatsRemembered } = withSync({ seat: null });
+    wiring.observe(room({ role: "host" }));
+    wiring.observe(room({ role: "host", mySeats: ["h2"] }));
+    wiring.observe(room({ role: "host", mySeats: ["h1", "h2"] }));
+    expect(seatsRemembered).toEqual(["run:2"]);
+    const back = withSync({ seat: seat(2) });
+    back.wiring.observe(room({ role: "host", mySeats: ["h1", "h2"] }));
+    await flush();
+    expect(back.seatsRemembered).toEqual(["run:2"]);
+  });
+
+  test("nothing is asked for while the player sits in this room on another of their devices", async () => {
+    const { wiring, seatsAsked } = withSync({ seat: seat(1) });
+    wiring.observe(room({ seatMove: { ...NO_SEAT_MOVE, elsewhere: { seats: ["h2"] } } }));
+    wiring.observe(room());
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("a remembered hero that a sync wrote over or took away is said again, a later one is left alone", async () => {
+    const synced: Synced = { seat: null };
+    const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room());
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual(["run:2"]);
+    synced.seat = seat(1);
+    wiring.syncApplied();
+    expect(seatsRemembered).toEqual(["run:2", "run:2"]);
+    synced.seat = null;
+    wiring.syncApplied();
+    expect(seatsRemembered).toHaveLength(3);
+    synced.seat = { run: "run", seat: 1, at: Date.now() + 1 };
+    wiring.syncApplied();
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toHaveLength(3);
+  });
+
+  test("a hero the player asked for and was refused is not followed by a request for another", async () => {
+    const synced: Synced = { seat: null, fresh: Promise.resolve("late") };
+    const { wiring, seatsAsked } = withSync(synced);
+    wiring.observe(room());
+    await flush();
+    const asked = [
+      { id: "h1", holder: null, requestedByMe: true },
+      { id: "h2", holder: null },
+    ];
+    wiring.observe(room({ seats: asked as never }));
+    wiring.observe(room());
+    synced.seat = seat(2);
+    wiring.syncApplied();
+    await flush(LATE_SEATS_MS * 2);
+    expect(seatsAsked).toEqual([]);
+  });
+
+  test("nothing is asked for by a device that became the host meanwhile, or that only watches", async () => {
+    let arrive = (_: "ready"): void => undefined;
+    const promoted = withSync({ seat: seat(2), fresh: new Promise((done) => (arrive = done)) });
+    promoted.wiring.observe(room());
+    promoted.wiring.observe(room({ role: "host" }));
+    arrive("ready");
+    await flush();
+    expect(promoted.seatsAsked).toEqual([]);
+    const watcher = withSync({ seat: seat(2) });
+    watcher.wiring.observe(room({ participants: [{ id: "me", name: "Me", role: "guest", watchOnly: true }] as never }));
+    watcher.wiring.syncApplied();
+    await flush();
+    expect(watcher.seatsAsked).toEqual([]);
+  });
+
+  test("a reload does not make a guessed hero the player's own; one that sync names or knows nothing against is", async () => {
+    for (const [known, fresh, kept] of [
+      [null, "failed", []],
+      [seat(1), "ready", []],
+      [seat(2), "ready", ["run:2"]],
+      [null, "ready", ["run:2"]],
+    ] as const) {
+      const { wiring, seatsRemembered } = withSync({ seat: known, fresh: Promise.resolve(fresh) });
+      wiring.observe(room({ mySeats: ["h2"] }));
+      await flush();
+      wiring.observe(room({ mySeats: ["h2"] }));
+      expect(seatsRemembered).toEqual(kept);
+    }
+  });
+
+  test("a hero this device picked while sync was off is not written when sync is turned on", async () => {
+    const synced: Synced = { seat: null, off: true };
+    const { wiring, seatsAsked, seatsRemembered } = withSync(synced, {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h1"]);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    synced.off = false;
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h1"] }));
+    synced.seat = seat(2);
+    wiring.syncApplied();
+    await flush();
+    expect(seatsRemembered).toEqual([]);
+  });
+
+  test("a hero held since before sync was turned on is written once sync turns out to know nothing of the run", async () => {
+    const synced: Synced = { seat: null, off: true };
+    const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    synced.off = false;
+    wiring.syncApplied();
+    await flush();
+    expect(seatsRemembered).toEqual(["run:1"]);
+  });
+
+  test("a hero asked for by a sync's own news is confirmed by the look that follows it", async () => {
+    let arrive = (_: "ready"): void => undefined;
+    const synced: Synced = { seat: null, fresh: new Promise((done) => (arrive = done)) };
+    const { wiring, seatsAsked, seatsRemembered } = withSync(synced, {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    });
+    wiring.observe(room());
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual(["h1"]);
+    wiring.observe(room({ mySeats: ["h1"] }));
+    expect(seatsRemembered).toEqual([]);
+    arrive("ready");
+    await flush();
+    expect(seatsAsked).toEqual(["h1"]);
+    expect(seatsRemembered).toEqual(["run:1"]);
+  });
+
+  test("the synced hero is asked for when this device's own copy cannot be read", async () => {
+    const { wiring, seatsAsked } = rig(() => Promise.reject(new Error("idb")), undefined, undefined, {}, undefined, {
+      seat: seat(2),
+    });
+    wiring.observe(room());
+    await flush();
+    expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a request lost with the connection is sent again, one the room answered is not", async () => {
+    const lost = withSync({ seat: seat(2) });
+    lost.wiring.observe(room());
+    await flush();
+    lost.wiring.observe(room());
+    await flush();
+    expect(lost.seatsAsked).toEqual(["h2"]);
+    lost.wiring.observe(room({ connection: "reconnecting" }));
+    lost.wiring.observe(room());
+    await flush();
+    expect(lost.seatsAsked).toEqual(["h2", "h2"]);
+    const answered = withSync({ seat: seat(2) });
+    answered.wiring.observe(room());
+    await flush();
+    answered.wiring.observe(room({ mySeats: ["h2"] }));
+    answered.wiring.observe(room());
+    answered.wiring.observe(room({ connection: "reconnecting" }));
+    answered.wiring.observe(room());
+    await flush();
+    expect(answered.seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a hero held before the player turned sync on is remembered once it is on", async () => {
+    const synced: Synced = { seat: null, off: true };
+    const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room());
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual([]);
+    synced.off = false;
+    wiring.syncApplied();
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual(["run:2"]);
+  });
+
+  test("a held hero is remembered once, for the host and a guest alike, and again when it changes", async () => {
+    for (const role of ["guest", "host"] as const) {
+      const { wiring, seatsRemembered } = withSync({ seat: null });
+      wiring.observe(room({ role }));
+      wiring.observe(room({ role, mySeats: ["h2"] }));
+      wiring.observe(room({ role, mySeats: ["h2"] }));
+      wiring.observe(room({ role, mySeats: ["h1"] }));
+      wiring.observe(room({ role }));
+      await flush();
+      expect(seatsRemembered).toEqual(["run:2", "run:1"]);
+    }
+  });
+
+  test("a hosting device never asks for a hero by itself", async () => {
+    const { wiring, seatsAsked } = withSync({ seat: seat(2) });
+    wiring.observe(room({ role: "host" }));
+    await flush();
+    wiring.syncApplied();
+    await flush();
+    expect(seatsAsked).toEqual([]);
   });
 });
