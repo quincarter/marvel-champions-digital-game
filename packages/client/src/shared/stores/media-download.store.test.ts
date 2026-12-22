@@ -388,6 +388,18 @@ describe("media download store", () => {
     expect(options.at(-1)).toMatchObject({ wifiOnly: true });
   });
 
+  it("lets the first-launch flow's Download replace a plan waiting for Wi-Fi, not join it", async () => {
+    vi.useFakeTimers();
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    await store.start("en", new Set(["music"]), { wifiOnly: true });
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.start("en", new Set(["cards"]), { wifiOnly: true, replace: true });
+    expect(installs.at(-1)).toEqual(["card-art-core"]);
+  });
+
   it("carries the waiting cards into a Wi-Fi only start", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();

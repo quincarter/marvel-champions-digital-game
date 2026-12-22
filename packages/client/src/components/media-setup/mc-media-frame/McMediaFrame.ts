@@ -3,6 +3,17 @@ import { BaseStyles, onThemeTabChange, themeTab } from "@mc/ui";
 import { McMediaFrameStyles } from "./mc-media-frame.styles.js";
 
 /**
+ * The element the dark mode tab's box is measured from (`themeTab`): the panel layer, or the routed page's outlet, which
+ * covers the same box.
+ */
+function screenOf(from: Node): HTMLElement | null {
+  for (let node: Node | null = from; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null) {
+    if (node instanceof HTMLElement && (node.hasAttribute("data-mc-layer") || node.id === "mc-outlet")) return node;
+  }
+  return null;
+}
+
+/**
  * # Media setup frame
  * The ground every first-launch step stands on: the ink title bar, then the panel (full width on a phone, a boxed panel
  * on a tablet or desktop). The body scrolls where it does not fit; the foot never does.
@@ -60,9 +71,16 @@ export class McMediaFrame extends LitElement {
     const title = this.renderRoot.querySelector<HTMLElement>(".title");
     if (!title) return;
     const tab = themeTab();
+    // The tab is in the screen's own px from its top-left; the rects are the window's, and scaled in couch mode.
+    const screen = screenOf(this);
+    const base = screen?.getBoundingClientRect();
+    const scale = (screen && base && base.width / (screen.offsetWidth || 1)) || 1;
+    const left = base?.left ?? 0;
     const box = title.getBoundingClientRect();
-    const overlaps = tab !== null && box.right > tab.left - 6 && box.left < tab.right + 6;
-    const drop = overlaps ? Math.ceil(tab.bottom) : 0;
+    const overlaps =
+      tab !== null && (box.right - left) / scale > tab.left - 6 && (box.left - left) / scale < tab.right + 6;
+    const top = (this.getBoundingClientRect().top - (base?.top ?? 0)) / scale;
+    const drop = overlaps ? Math.max(0, Math.ceil(tab.bottom - top)) : 0;
     const value = `${drop}px`;
     if (this.style.getPropertyValue("--mc-media-drop") !== value) this.style.setProperty("--mc-media-drop", value);
   };

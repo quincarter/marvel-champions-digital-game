@@ -1,11 +1,14 @@
 import { css } from "lit";
 
-/** The strip's height is `--mc-media-strip-height` on the host, which the mounting code also reserves above the page. */
+/**
+ * The strip's height is `--mc-media-strip-height`, and the host takes it from the strip, which the mounting code reserves
+ * above the page. The strip is mounted on `body`, outside the client's `mc-screen` containers, so its host is that
+ * container for its own words: the screen it is drawn across is its own width.
+ */
 export const McMediaStripStyles = css`
   :host {
     display: block;
-    box-sizing: border-box;
-    height: var(--mc-media-strip-height, 48px);
+    container: mc-screen / inline-size;
     pointer-events: none;
     user-select: none;
   }
@@ -26,7 +29,7 @@ export const McMediaStripStyles = css`
     align-items: center;
     gap: 12px;
     box-sizing: border-box;
-    height: 100%;
+    height: var(--mc-media-strip-height, 48px);
     padding: 0 16px;
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
@@ -68,9 +71,9 @@ export const McMediaStripStyles = css`
     width: var(--mc-strip-done, 0%);
     background: var(--mc-fill-red);
   }
-  @media (max-width: 480px) {
-    :host {
-      --mc-media-strip-height: 44px;
+  @container mc-screen (max-width: 480px) {
+    .strip {
+      height: var(--mc-media-strip-height, 44px);
     }
   }
 `;

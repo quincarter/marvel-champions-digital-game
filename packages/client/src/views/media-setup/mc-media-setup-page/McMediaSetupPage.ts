@@ -47,6 +47,14 @@ import { McMediaSetupPageStyles } from "./mc-media-setup-page.styles.js";
 
 export type MediaSetupStep = "language" | "why" | "parts" | "splash";
 
+/** "225 / 450 MB"; both units are written when they differ ("500 MB / 1.2 GB"). */
+function soFarLabel(doneBytes: number, bytes: number, lang: CardLanguage): string {
+  const done = bytesLabel(doneBytes, lang);
+  const all = bytesLabel(bytes, lang);
+  const unit = all.slice(all.lastIndexOf(" "));
+  return `${done.endsWith(unit) ? done.slice(0, -unit.length) : done} / ${all}`;
+}
+
 /** How the flow ended: the cards are in, the player left the splash early, or chose Not now. */
 export type MediaSetupExit = "done" | "play" | "later";
 
@@ -250,7 +258,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#wifiOnly = detail.wifiOnly;
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
-    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly })) === "nothing") this.#exit("done");
+    if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")
+      this.#exit("done");
   }
 
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
@@ -395,10 +404,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
             : p.state === "active"
               ? this.#t(p.part === "music" ? "media.splash.packs" : "media.splash.boxes", counts)
               : this.#t(p.part === "music" ? "media.splash.next" : "media.splash.waiting");
-      const size =
-        p.state === "active"
-          ? `${bytesLabel(p.doneBytes, lang).replace(/ (MB|GB)$/, "")} / ${bytesLabel(p.bytes, lang)}`
-          : bytesLabel(p.bytes, lang);
+      const size = p.state === "active" ? soFarLabel(p.doneBytes, p.bytes, lang) : bytesLabel(p.bytes, lang);
       return { name, state, size, status: p.state };
     });
   }
