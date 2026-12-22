@@ -8,6 +8,7 @@ import { after, describe, it } from "node:test";
 import {
   bundleOwns,
   cacheDir,
+  contentsOf,
   dependentsOf,
   derivedFiles,
   extractZip,
@@ -19,8 +20,10 @@ import {
   mapIncoming,
   parseManifest,
   placeIncoming,
+  readManifest,
   readState,
   readUnpacked,
+  readZipEntries,
   releaseUrl,
   selectBundles,
   sourcesOf,
@@ -100,6 +103,7 @@ describe("parseManifest", () => {
     assert.throws(() => parseManifest({ bundles: [{ ...b, sha256: "abc" }] }), /64 hex/);
     assert.throws(() => parseManifest({ bundles: [{ ...b, size: 3 * 1024 ** 3 }] }), /bad size/);
     assert.throws(() => parseManifest({ bundles: [{ ...b, file: "a.tar" }] }), /\.zip/);
+    assert.throws(() => parseManifest({ bundles: [{ ...b, contents: "abc" }] }), /contents must be 64 hex/);
   });
 
   it("takes optional only as a boolean", () => {
@@ -345,6 +349,22 @@ describe("zip", () => {
     assert.deepEqual(await extractZip(path.join(out, "1.zip"), dest), ["a/c.mp3", "b.png", "empty.png"]);
     assert.equal(await fs.readFile(path.join(dest, "b.png"), "utf8"), "bee");
     assert.deepEqual(await fs.readFile(path.join(dest, "a", "c.mp3")), Buffer.alloc(70000, 7));
+  });
+
+  it("digests a bundle's files by name, size and crc, as the app's shells do", async () => {
+    // The same digest is written out in the Rust, Java and Swift tests: the four must agree (issue #1621).
+    const base = await temp();
+    await writeFiles(base, { "a.mp3": "one", "sub/b.mp3": "two" });
+    const zip = path.join(await temp(), "1.zip");
+    const { contents } = await writeZip(base, ["sub/b.mp3", "a.mp3"], zip);
+    assert.equal(contents, "879b3357a149a17d13af57eec56f9b195f4dc5aec4279396dcb265f69151eb0c");
+    assert.equal(contentsOf(await readZipEntries(zip)), contents);
+  });
+
+  it("gives every packed bundle in the manifest its contents digest", async () => {
+    const { bundles } = await readManifest(path.resolve(import.meta.dirname, "../.."));
+    const without = bundles.filter((b) => b.sha256 && !b.contents).map((b) => b.name);
+    assert.deepEqual(without, [], "pack them with this version of assets:pack, or Repair cannot check them");
   });
 
   it("refuses a corrupted file", async () => {

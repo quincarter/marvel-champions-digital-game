@@ -96,6 +96,8 @@ export function parseManifest(json) {
       if (typeof b.tag !== "string" || !b.tag) fail(`${at}: a packed bundle needs its release tag`);
       if (typeof b.file !== "string" || !/^[\w.-]+\.zip$/.test(b.file)) fail(`${at}: file must be a .zip name`);
       if (!Number.isInteger(b.size) || b.size <= 0 || b.size > MAX_BUNDLE_BYTES) fail(`${at}: bad size ${b.size}`);
+      if (b.contents !== undefined && (typeof b.contents !== "string" || !SHA256.test(b.contents)))
+        fail(`${at}: contents must be 64 hex digits`);
     }
     return {
       ...b,
@@ -271,7 +273,7 @@ const UTF8_FLAG = 0x0800;
 
 /**
  * Writes `files` (paths relative to `baseDir`) into a STORE zip at `out`, in sorted order with a fixed timestamp.
- * Returns the zip's size and sha256.
+ * Returns the zip's size, its sha256 and its files' `contents` digest.
  */
 export async function writeZip(baseDir, files, out) {
   const names = [...files].sort(compareNames);
@@ -285,12 +287,14 @@ export async function writeZip(baseDir, files, out) {
     offset += buffer.length;
   };
   const central = [];
+  const contents = createContents();
   try {
     for (const name of names) {
       if (!isSafeRelative(name)) throw new Error(`unsafe path in bundle: ${name}`);
       const data = await fs.readFile(path.join(baseDir, name));
       const nameBytes = Buffer.from(name, "utf8");
       const crc = zlib.crc32(data);
+      contents.add(name, data.length, crc);
       const local = Buffer.alloc(30);
       local.writeUInt32LE(0x04034b50, 0);
       local.writeUInt16LE(20, 4);
@@ -336,7 +340,27 @@ export async function writeZip(baseDir, files, out) {
   } finally {
     await handle.close();
   }
-  return { size: offset, sha256: hash.digest("hex"), files: names.length };
+  return { size: offset, sha256: hash.digest("hex"), contents: contents.digest(), files: names.length };
+}
+
+/**
+ * What a bundle's unpacked files add up to, so the installed app can check them on disk without the zip (Settings >
+ * Downloaded media > Repair, issue #1621): a SHA-256 over `<name>\n<size>\n<crc32, 8 hex>\n` for each file, in the zip's
+ * order. The app's three shells compute the same (media_packs.rs, MediaPacksPlugin.java, MediaPacksPlugin.swift).
+ */
+function createContents() {
+  const hash = createHash("sha256");
+  return {
+    add: (name, size, crc) => void hash.update(`${name}\n${size}\n${crc.toString(16).padStart(8, "0")}\n`, "utf8"),
+    digest: () => hash.digest("hex"),
+  };
+}
+
+/** The `contents` digest of a zip's entries (`readZipEntries`), in the order they come. */
+export function contentsOf(entries) {
+  const contents = createContents();
+  for (const { name, size, crc } of entries) contents.add(name, size, crc);
+  return contents.digest();
 }
 
 /** The entries of a zip written by `writeZip`: name, data offset, size and crc. */

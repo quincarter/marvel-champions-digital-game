@@ -19,6 +19,7 @@ function fakeBridge() {
     install: async (packs, o) => void (installs.push(packs.map((p) => p.name)), options.push(o)),
     cancel: async () => {},
     remove: async () => {},
+    check: async () => [],
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),
@@ -259,6 +260,52 @@ describe("media download store", () => {
     metered = false;
     await store.start("en", new Set(["music"]), { wifiOnly: true });
     expect(installs.at(-1)).toContain("music-gameplay");
+  });
+
+  it("repairs only the damaged packs, over Wi-Fi only, and holds a start while it checks", async () => {
+    const { bridge, installs, options } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    expect(await store.repair("en")).toBe("ok");
+    expect(installs).toEqual([]);
+    let answer: (names: string[]) => void = () => {};
+    bridge.check = () => new Promise((resolve) => (answer = resolve));
+    const repair = store.repair("en");
+    expect(store.checking.get()).toBe(true);
+    // A second press, and a start, while the shell reads the files.
+    expect(await store.repair("en")).toBe("failed");
+    const removal = store.remove(["music-title"]);
+    await tick();
+    expect(store.removing.get()).toBe(false);
+    // The core cards are not installed either, but they were never downloaded: a repair leaves them.
+    answer(["music-gameplay"]);
+    expect(await repair).toBe("repairing");
+    await removal;
+    expect(installs).toEqual([["music-gameplay"]]);
+    expect(options[0]).toMatchObject({ wifiOnly: true });
+    expect(store.checking.get()).toBe(false);
+  });
+
+  it("repairs the cards of a language that is not in use, after those of the one that is", async () => {
+    const { bridge, installs, emit, finish } = fakeBridge();
+    const es = { name: "card-art-es", dir: "assets/card-art-locales/es/bundles", size: 9, url: "", sha256: "ee" };
+    const store = new MediaDownloadStore(bridge, [...PACKS_TWO, es]);
+    bridge.check = async () => ["card-art-es", "music-gameplay"];
+    expect(await store.repair("en")).toBe("repairing");
+    expect(installs).toEqual([["music-gameplay"]]);
+    emit({ name: "music-gameplay", phase: "done", received: 8, total: 8 });
+    finish();
+    await tick();
+    await tick();
+    expect(installs).toEqual([["music-gameplay"], ["card-art-es"]]);
+  });
+
+  it("says a check the shell refused failed, and downloads nothing", async () => {
+    const { bridge, installs } = fakeBridge();
+    bridge.check = async () => Promise.reject(new Error("installing"));
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    expect(await store.repair("en")).toBe("failed");
+    expect(store.repaired.get()).toBe("failed");
+    expect(installs).toEqual([]);
   });
 
   it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {

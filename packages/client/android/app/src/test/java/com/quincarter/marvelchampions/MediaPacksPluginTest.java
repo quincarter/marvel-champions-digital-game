@@ -10,6 +10,8 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 
 /** The downloader's guards that run without a device (#1486); the Rust shell tests the same rules. */
@@ -38,6 +40,35 @@ public class MediaPacksPluginTest {
         assertTrue(wanted.exists());
         assertTrue(stopped.exists());
         assertFalse(stale.exists());
+    }
+
+    @Test
+    public void aCheckFindsChangedAndMissingFilesAndMarksTheirPacksDue() throws Exception {
+        // The digest of a.mp3 = "one", sub/b.mp3 = "two": the same in assets.test.mjs and media_packs.rs.
+        String contents = "879b3357a149a17d13af57eec56f9b195f4dc5aec4279396dcb265f69151eb0c";
+        File root = Files.createTempDirectory("mc-check").toFile();
+        JSONArray installed = new JSONArray();
+        JSONArray ask = new JSONArray();
+        for (String name : new String[] {"sound", "changed", "missing", "older"}) {
+            File sub = new File(new File(root, name), "sub");
+            assertTrue(sub.mkdirs());
+            Files.write(new File(root, name + "/a.mp3").toPath(), "one".getBytes());
+            Files.write(new File(sub, "b.mp3").toPath(), "two".getBytes());
+            installed.put(new JSONObject().put("name", name).put("sha256", name.equals("older") ? "old" : "aa")
+                    .put("dir", name).put("bytes", 6).put("files", new JSONArray().put("a.mp3").put("sub/b.mp3")));
+            ask.put(new JSONObject().put("name", name).put("sha256", "AA").put("contents", contents));
+        }
+        Files.write(new File(root, "installed.json").toPath(), installed.toString().getBytes());
+        // The same size, so only its bytes tell.
+        Files.write(new File(root, "changed/a.mp3").toPath(), "onE".getBytes());
+        assertTrue(new File(root, "missing/sub/b.mp3").delete());
+        assertTrue(new File(root, "older/a.mp3").delete());
+        assertEquals("[\"changed\",\"missing\"]", MediaPacksPlugin.checkPacks(root, ask).toString());
+        JSONArray after = MediaPacksPlugin.readInstalled(root);
+        assertEquals("aa", after.getJSONObject(0).getString("sha256"));
+        assertEquals("", after.getJSONObject(1).getString("sha256"));
+        assertEquals(2, after.getJSONObject(1).getJSONArray("files").length());
+        assertEquals("old", after.getJSONObject(3).getString("sha256"));
     }
 
     @Test

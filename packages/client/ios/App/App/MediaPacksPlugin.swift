@@ -3,6 +3,7 @@ import Capacitor
 import UIKit
 import CryptoKit
 import Network
+import zlib
 
 /// Media packs in native storage (#1486): the iOS side of `src/platform/native-media.ts`, the twin of the Android
 /// `MediaPacksPlugin.java` and the desktop's `src-tauri/src/media_packs.rs`.
@@ -25,6 +26,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "install", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "check", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
     ]
@@ -220,6 +222,97 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject(MediaPacksPlugin.message(error))
             }
         }
+    }
+
+    /// Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
+    /// names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's
+    /// next install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works.
+    @objc func check(_ call: CAPPluginCall) {
+        // Held for the check, so no install or removal changes the files while they are read.
+        flags.lock()
+        if running {
+            flags.unlock()
+            call.reject("installing")
+            return
+        }
+        running = true
+        flags.unlock()
+        let packs = (call.options?["packs"] as? [[String: Any]]) ?? []
+        DispatchQueue.global(qos: .utility).async {
+            // Running is cleared before the answer, so the page's download of what is damaged is not refused.
+            do {
+                let damaged = try self.checkPacks(packs)
+                self.setRunning(false)
+                call.resolve(["damaged": damaged])
+            } catch {
+                self.setRunning(false)
+                call.reject(MediaPacksPlugin.message(error))
+            }
+        }
+    }
+
+    private func checkPacks(_ packs: [[String: Any]]) throws -> [String] {
+        let root = try self.root().path
+        store.lock()
+        let installed = MediaPacksPlugin.readInstalled(root)
+        store.unlock()
+        var damaged: [String] = []
+        for want in packs {
+            guard let name = want["name"] as? String, let sha = want["sha256"] as? String else { continue }
+            // A pack at another version is due for a download already.
+            guard let have = installed.first(where: { record in
+                (record["name"] as? String) == name
+                    && ((record["sha256"] as? String) ?? "").lowercased() == sha.lowercased()
+            }) else { continue }
+            if !MediaPacksPlugin.isSound(root, have, contents: want["contents"] as? String) {
+                damaged.append(name)
+            }
+        }
+        if damaged.isEmpty { return damaged }
+        store.lock()
+        defer { store.unlock() }
+        let list = MediaPacksPlugin.readInstalled(root).map { record -> [String: Any] in
+            guard let name = record["name"] as? String, damaged.contains(name) else { return record }
+            var due = record
+            due["sha256"] = ""
+            return due
+        }
+        try MediaPacksPlugin.writeInstalled(root, list)
+        return damaged
+    }
+
+    /// Whether every file of `pack` is on disk and, where the page knows what they add up to, whole: a SHA-256 over
+    /// `<name>\n<size>\n<crc32>\n` for each file in the zip's order, as `scripts/lib/assets.mjs` `contentsOf` writes it.
+    static func isSound(_ root: String, _ pack: [String: Any], contents: String?) -> Bool {
+        guard let dir = pack["dir"] as? String, let dirPath = try? safeChild(root, dir) else { return false }
+        var digest = SHA256()
+        for name in (pack["files"] as? [String]) ?? [] {
+            guard let path = try? safeChild(dirPath, name) else { return false }
+            guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return false }
+            defer { try? handle.close() }
+            if contents == nil { continue }
+            var crc: uLong = crc32(0, nil, 0)
+            var size = 0
+            var ended = false
+            while !ended {
+                // A pool per chunk: a gigabyte of autoreleased reads would otherwise pile up until the check ends.
+                let read: Bool = autoreleasepool {
+                    guard let chunk = try? handle.read(upToCount: 1 << 18), !chunk.isEmpty else { return false }
+                    chunk.withUnsafeBytes { bytes in
+                        crc = crc32(crc, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(chunk.count))
+                    }
+                    size += chunk.count
+                    return true
+                }
+                // The end, or a read that failed: what is missing then shows in the digest.
+                ended = !read
+            }
+            let hex = String(UInt32(truncatingIfNeeded: crc), radix: 16)
+            let padded = String(repeating: "0", count: 8 - hex.count) + hex
+            digest.update(data: Data("\(name)\n\(size)\n\(padded)\n".utf8))
+        }
+        guard let contents = contents else { return true }
+        return digest.finalize().map { String(format: "%02x", $0) }.joined() == contents.lowercased()
     }
 
     // MARK: - Running state

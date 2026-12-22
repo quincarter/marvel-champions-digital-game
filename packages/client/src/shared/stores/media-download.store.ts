@@ -6,7 +6,7 @@
  * One store for the app (`mediaDownload()`): the download outlives any screen. On the web there is no bridge, and every
  * signal stays at its empty value (`available` false).
  */
-import type { CardLanguage } from "../../art/card-language.js";
+import { CARD_LANGUAGES, type CardLanguage } from "../../art/card-language.js";
 import {
   mediaPacksFor,
   nativeMediaBridge,
@@ -26,6 +26,7 @@ import {
   smoothedSpeed,
   summarize,
   type DownloadSummary,
+  partOf,
   type MediaPart,
   type PartProgress,
   type PackProgress,
@@ -74,6 +75,9 @@ function browserOnline(): boolean {
  */
 export type MediaStartResult = "started" | "queued" | "nothing";
 
+/** What the last `repair` found: `ok` nothing wrong, `repairing` damaged packs coming down again, `failed` it could not check. */
+export type MediaRepairResult = "ok" | "repairing" | "failed";
+
 export class MediaDownloadStore {
   readonly #bridge: NativeMediaBridge | null;
   readonly #packs: readonly MediaPackRequest[];
@@ -100,7 +104,10 @@ export class MediaDownloadStore {
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
   readonly #removeFailed = state(false);
-  #removal: Promise<boolean> | null = null;
+  readonly #checking = state(false);
+  readonly #repaired = state<MediaRepairResult | null>(null);
+  /** A removal, or a repair's check, holds the shell: a start or another removal waits for it. */
+  #removal: Promise<unknown> | null = null;
   /**
    * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
    * reads false) a moment before the shell clears its own running flag: a start in that gap waits for the finish rather
@@ -151,6 +158,10 @@ export class MediaDownloadStore {
   readonly removing = computed(() => this.#removing.get());
   /** The last removal left some of its packs on disk (the shell refused or a file would not go): Settings says so. */
   readonly removeFailed = computed(() => this.#removeFailed.get());
+  /** A repair is reading the installed files: nothing can be downloaded or removed meanwhile. */
+  readonly checking = computed(() => this.#checking.get());
+  /** What the last repair found, until the next download or removal. */
+  readonly repaired = computed(() => this.#repaired.get());
   readonly running = computed(() => this.#plan.get().length > 0 && !this.summary.get().finished);
 
   /** Names of the packs installed at the manifest's version. */
@@ -185,6 +196,7 @@ export class MediaDownloadStore {
   ): Promise<MediaStartResult> {
     const bridge = this.#bridge;
     if (!bridge) return "nothing";
+    this.#repaired.set(null);
     const cancelsAtEntry = this.#cancels;
     // Cards that waited for Wi-Fi for another language are not wanted once a start names a new one.
     this.#queued = this.#queued.filter((q) => !q.waited || q.lang === lang);
@@ -415,6 +427,7 @@ export class MediaDownloadStore {
       return kept.size === 0 ? [] : [{ ...q, parts: kept }];
     });
     const bridge = this.#bridge;
+    this.#repaired.set(null);
     while (this.#removal) await this.#removal;
     const done = (async () => {
       this.#removing.set(true);
@@ -444,6 +457,61 @@ export class MediaDownloadStore {
       this.#removal = null;
       this.#removing.set(false);
     }
+  }
+
+  /**
+   * Checks every installed file and downloads the packs with one missing or changed again (#1621), whichever card
+   * language they are for, and nothing else. Over Wi-Fi only: how much there is to fetch is known after the press, so on
+   * mobile data the packs wait and Settings offers to download them now. Refused while a download or removal is under way.
+   */
+  async repair(lang: CardLanguage): Promise<MediaRepairResult> {
+    const bridge = this.#bridge;
+    if (!bridge) return "failed";
+    const settle = (result: MediaRepairResult): MediaRepairResult => {
+      this.#repaired.set(result);
+      return result;
+    };
+    this.#repaired.set(null);
+    if (this.running.get() || this.#starting || this.#removal) return settle("failed");
+    this.#checking.set(true);
+    this.#removeFailed.set(false);
+    const check = (async () => {
+      try {
+        return await bridge.check(this.#packs);
+      } catch (error) {
+        this.#error.set(String(error));
+        return null;
+      } finally {
+        await this.refresh();
+      }
+    })();
+    this.#removal = check;
+    let damaged: ReadonlySet<string> | null;
+    try {
+      const names = await check;
+      damaged = names && new Set(names);
+    } finally {
+      this.#removal = null;
+      this.#checking.set(false);
+    }
+    if (!damaged) return settle("failed");
+    if (damaged.size === 0) return settle("ok");
+    // What waits for Wi-Fi keeps its place in the plan this start joins; every other pack that is not damaged stays out.
+    const waiting = new Set(this.waitingForWifi.get() ? this.#plan.get().map((p) => p.name) : []);
+    const skip = new Set(this.#packs.map((p) => p.name).filter((name) => !damaged.has(name) && !waiting.has(name)));
+    const left = new Set(damaged);
+    // The language in use first, then the cards of any other language that are installed.
+    for (const of of [lang, ...CARD_LANGUAGES.filter((other) => other !== lang)]) {
+      const parts = new Set<MediaPart>();
+      for (const pack of this.#packs) {
+        const part = left.has(pack.name) ? partOf(pack, of) : null;
+        if (!part) continue;
+        parts.add(part);
+        left.delete(pack.name);
+      }
+      if (parts.size > 0) await this.start(of, parts, { wifiOnly: true, skip });
+    }
+    return settle("repairing");
   }
 
   /**

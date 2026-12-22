@@ -458,6 +458,95 @@ fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
   Ok(())
 }
 
+/// One pack to check, as the page sends it: the version it should be, and what its files add up to
+/// (`assets/manifest.json` `contents`; a bundle packed before that existed has none).
+#[derive(Clone, Debug, Deserialize)]
+pub struct PackCheck {
+  pub name: String,
+  pub sha256: String,
+  pub contents: Option<String>,
+}
+
+/// Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
+/// names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's next
+/// install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works of them.
+// Off the main thread: it reads up to a gigabyte.
+#[tauri::command(async)]
+pub fn media_packs_check(app: tauri::AppHandle, packs: Vec<PackCheck>) -> Result<Vec<String>, String> {
+  // Marked running, as for a removal: no install or removal changes the files while they are read.
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("installing".into());
+    }
+    *run = true;
+  }
+  let result = media_root(&app).and_then(|root| check_packs(&root, &packs));
+  *running().lock().unwrap() = false;
+  result
+}
+
+fn check_packs(root: &Path, packs: &[PackCheck]) -> Result<Vec<String>, String> {
+  let installed = {
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    read_installed(root)
+  };
+  let damaged: Vec<String> = packs
+    .iter()
+    .filter(|want| {
+      // A pack at another version is due for a download already.
+      installed
+        .get(&want.name)
+        .is_some_and(|have| have.sha256.eq_ignore_ascii_case(&want.sha256) && !is_sound(root, have, want.contents.as_deref()))
+    })
+    .map(|want| want.name.clone())
+    .collect();
+  if !damaged.is_empty() {
+    let _guard = INSTALLED_LOCK.lock().unwrap();
+    let mut map = read_installed(root);
+    for name in &damaged {
+      if let Some(pack) = map.get_mut(name) {
+        pack.sha256.clear();
+      }
+    }
+    write_installed(root, &map)?;
+  }
+  Ok(damaged)
+}
+
+/// Whether every file of `pack` is on disk and, where the page knows what they add up to, whole: a SHA-256 over
+/// `<name>\n<size>\n<crc32>\n` for each file in the zip's order, as `scripts/lib/assets.mjs` `contentsOf` writes it.
+fn is_sound(root: &Path, pack: &InstalledPack, contents: Option<&str>) -> bool {
+  let Some(dir) = safe_relative(&pack.dir).map(|dir| root.join(dir)) else { return false };
+  let mut digest = Sha256::new();
+  let mut buf = vec![0u8; 1 << 20];
+  for name in &pack.files {
+    let Some(path) = safe_relative(name).map(|rel| dir.join(rel)) else { return false };
+    if contents.is_none() {
+      if !path.is_file() {
+        return false;
+      }
+      continue;
+    }
+    let Ok(mut file) = fs::File::open(path) else { return false };
+    let mut crc = crc32fast::Hasher::new();
+    let mut size: u64 = 0;
+    loop {
+      match file.read(&mut buf) {
+        Ok(0) => break,
+        Ok(n) => {
+          crc.update(&buf[..n]);
+          size += n as u64;
+        }
+        // A bad sector is damage too.
+        Err(_) => return false,
+      }
+    }
+    digest.update(format!("{name}\n{size}\n{:08x}\n", crc.finalize()).as_bytes());
+  }
+  contents.is_none_or(|want| hex(&digest.finalize()).eq_ignore_ascii_case(want))
+}
+
 fn emit(app: &tauri::AppHandle, pack: &PackRequest, phase: &'static str, received: u64, error: Option<String>) {
   let _ = app.emit(PROGRESS_EVENT, Progress { name: pack.name.clone(), phase, received, total: pack.size, error });
 }
@@ -896,6 +985,59 @@ mod tests {
     drop(claim);
     assert!(!CLAIMED.lock().unwrap().contains_key(&target.join("sub/b.mp3")));
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_check_finds_changed_and_missing_files_and_marks_their_packs_due() {
+    // The digest of a.mp3 = "one", sub/b.mp3 = "two": the same in assets.test.mjs and MediaPacksPluginTest.java.
+    const CONTENTS: &str = "879b3357a149a17d13af57eec56f9b195f4dc5aec4279396dcb265f69151eb0c";
+    let root = temp_dir("check");
+    let mut map = BTreeMap::new();
+    for name in ["sound", "changed", "missing", "older", "unknown"] {
+      let dir = root.join(name).join("sub");
+      fs::create_dir_all(&dir).unwrap();
+      fs::write(root.join(name).join("a.mp3"), b"one").unwrap();
+      fs::write(dir.join("b.mp3"), b"two").unwrap();
+      map.insert(
+        name.to_string(),
+        InstalledPack {
+          name: name.into(),
+          sha256: if name == "older" { "old".into() } else { "AA".into() },
+          dir: name.into(),
+          bytes: 6,
+          files: vec!["a.mp3".into(), "sub/b.mp3".into()],
+        },
+      );
+    }
+    write_installed(&root, &map).unwrap();
+    // The same size, so only its bytes tell.
+    fs::write(root.join("changed/a.mp3"), b"onE").unwrap();
+    fs::remove_file(root.join("missing/sub/b.mp3")).unwrap();
+    fs::remove_file(root.join("older/a.mp3")).unwrap();
+    let ask = |name: &str, contents: Option<&str>| PackCheck {
+      name: name.into(),
+      sha256: "aa".into(),
+      contents: contents.map(Into::into),
+    };
+    let packs = [
+      ask("sound", Some(CONTENTS)),
+      ask("changed", Some(CONTENTS)),
+      ask("missing", Some(CONTENTS)),
+      ask("older", Some(CONTENTS)),
+      ask("unknown", None),
+      ask("not-installed", Some(CONTENTS)),
+    ];
+    assert_eq!(check_packs(&root, &packs).unwrap(), vec!["changed", "missing"]);
+    let after = read_installed(&root);
+    // Due for a download, their files still listed so the game keeps using them and a removal finds them.
+    assert_eq!(after["changed"].sha256, "");
+    assert_eq!(after["changed"].files.len(), 2);
+    assert_eq!(after["sound"].sha256, "AA");
+    assert_eq!(after["older"].sha256, "old");
+    // A bundle with no digest is checked for missing files only.
+    fs::remove_file(root.join("unknown/a.mp3")).unwrap();
+    assert_eq!(check_packs(&root, &packs[4..5]).unwrap(), vec!["unknown"]);
+    let _ = fs::remove_dir_all(&root);
   }
 
   #[test]

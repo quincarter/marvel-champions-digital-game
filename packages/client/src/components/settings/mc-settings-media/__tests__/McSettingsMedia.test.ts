@@ -83,6 +83,17 @@ describe("mc-settings-media", () => {
     expect(el.shadowRoot!.querySelector("[data-stop='row:media:cards:wifi']")).toBeNull();
   });
 
+  it("draws Repair when offered, and presses it", async () => {
+    expect((await mount(INPUT)).shadowRoot!.querySelector("[data-stop='row:media:repair']")).toBeNull();
+    const el = await mount({ ...INPUT, repair: { label: "Repair", detail: "Checks.", disabled: false, reason: "" } });
+    const heard: SettingsEventDetail[] = [];
+    el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
+    el.shadowRoot!.querySelector("[data-stop='row:media:repair']")!.dispatchEvent(
+      new CustomEvent("mc-press", { bubbles: true }),
+    );
+    expect(heard).toEqual([{ type: "press", key: "media:repair" }]);
+  });
+
   it("draws Run first launch again only when offered, says why it is off, and presses it", async () => {
     expect((await mount(INPUT)).shadowRoot!.querySelector("[data-stop='row:media:restart']")).toBeNull();
     const restart = { label: "Run first launch again", detail: "As on first launch.", disabled: false, reason: "" };

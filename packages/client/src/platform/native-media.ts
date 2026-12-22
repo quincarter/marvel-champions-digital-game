@@ -38,6 +38,8 @@ export interface MediaPackRequest {
   readonly size: number;
   readonly sha256: string;
   readonly dir: string;
+  /** What the pack's unpacked files add up to (`assets/manifest.json` `contents`), for `check`; a bundle may have none. */
+  readonly contents?: string;
 }
 
 export interface InstalledMediaPack {
@@ -81,6 +83,11 @@ export interface NativeMediaBridge {
   /** Stops every download; what arrived is kept for the next install. */
   cancel(): Promise<void>;
   remove(name: string): Promise<void>;
+  /**
+   * Reads the files of the installed packs among `packs` and answers the names of those with one missing or changed. The
+   * shell marks them due (their record's `sha256` is empty), so the next install downloads them. Rejects while one runs.
+   */
+  check(packs: readonly MediaPackRequest[]): Promise<readonly string[]>;
   /** The URL the media root is served at, ending in `/`. */
   urlBase(state: MediaState): string;
   onProgress(listener: (progress: MediaProgress) => void): Promise<() => void>;
@@ -97,6 +104,7 @@ function tauriBridge(): NativeMediaBridge {
     install: async (packs) => (await core()).invoke("media_packs_install", { packs }),
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
+    check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
     urlBase: () => (base.endsWith("/") ? base : `${base}/`),
     onProgress: async (listener) =>
       (await event()).listen<MediaProgress>("media-packs-progress", (e) => listener(e.payload)),
@@ -109,6 +117,7 @@ interface CapacitorMediaPlugin {
   install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean }): Promise<void>;
   cancel(): Promise<void>;
   remove(options: { name: string }): Promise<void>;
+  check(options: { packs: readonly MediaPackRequest[] }): Promise<{ damaged: readonly string[] }>;
   addListener(event: string, listener: (data: unknown) => void): Promise<{ remove(): Promise<void> }>;
 }
 
@@ -127,6 +136,7 @@ function capacitorBridge(): NativeMediaBridge {
     install: async (packs, options) => (await holder()).plugin.install({ packs, wifiOnly: options?.wifiOnly ?? false }),
     cancel: async () => (await holder()).plugin.cancel(),
     remove: async (name) => (await holder()).plugin.remove({ name }),
+    check: async (packs) => (await (await holder()).plugin.check({ packs })).damaged,
     urlBase: (state) => {
       const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
       return capacitorMediaBase(state.root, (path) => cap?.convertFileSrc(path) ?? path);
@@ -172,6 +182,7 @@ export interface ManifestBundle {
   readonly file: string;
   readonly size: number;
   readonly sha256: string;
+  readonly contents?: string;
 }
 
 export interface MediaManifest {
@@ -207,6 +218,7 @@ export function mediaPacksFor(
         size: b.size,
         sha256: b.sha256,
         dir: b.dir,
+        ...(b.contents === undefined ? {} : { contents: b.contents }),
       }))
   );
 }

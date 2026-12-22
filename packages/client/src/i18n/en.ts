@@ -5921,6 +5921,15 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.repair": "Repair",
+  "media.settings.repair.checking": "Checking…",
+  "media.settings.repair.detail":
+    "Pictures or music missing or broken? This checks every downloaded file and downloads the damaged ones again.",
+  "media.settings.repair.wait": "Wait for the check to finish.",
+  "media.settings.repair.ok": "Every downloaded file is fine. Nothing to repair.",
+  "media.settings.repair.found": "Some files were damaged or missing. Downloading them again.",
+  "media.settings.repair.done": "Repaired. The damaged files were downloaded again.",
+  "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":
     "Choose your language and what to download, as on first launch. Nothing you have is removed.",

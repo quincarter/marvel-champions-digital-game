@@ -26,8 +26,10 @@ function fakeStore(over: {
   removeFailed?: boolean;
   shellRunning?: boolean;
   installed?: string[];
+  checking?: boolean;
+  repaired?: "ok" | "repairing" | "failed";
 }) {
-  const calls: { start: unknown[][]; cancel: number } = { start: [], cancel: 0 };
+  const calls: { start: unknown[][]; cancel: number; repair: unknown[] } = { start: [], cancel: 0, repair: [] };
   const installed = new Set(over.installed ?? []);
   const store = {
     available: true,
@@ -43,6 +45,9 @@ function fakeStore(over: {
     summary: { get: () => ({ ...IDLE, ...over.summary }) },
     running: { get: () => over.running === true },
     removing: { get: () => false },
+    checking: { get: () => over.checking === true },
+    repaired: { get: () => over.repaired ?? null },
+    repair: async (lang: unknown) => void calls.repair.push(lang),
     removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
@@ -127,6 +132,24 @@ describe("the Settings media row", () => {
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
     await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("offers Repair once something is installed, holds everything while it checks, and says what it found", () => {
+    expect(rowOf({}).media.repair).toBeNull();
+    const { item, media, calls } = rowOf({ installed: ["music-title"] });
+    expect(media.repair).toMatchObject({ label: t("media.settings.repair"), disabled: false });
+    item.press!["media:repair"]!();
+    expect(calls.repair).toEqual(["en"]);
+    const checking = rowOf({ installed: ["music-title"], checking: true }).media;
+    expect(checking.repair).toMatchObject({ label: t("media.settings.repair.checking"), disabled: true, reason: "" });
+    expect(checking.parts.find((p) => p.id === "music")!.remove?.disabled).toBe(true);
+    const noticeOf = (over: Parameters<typeof rowOf>[0]) => rowOf({ installed: ["music-title"], ...over }).media.notice;
+    expect(noticeOf({ repaired: "ok" })).toBe(t("media.settings.repair.ok"));
+    expect(noticeOf({ repaired: "repairing", running: true })).toBe(t("media.settings.repair.found"));
+    expect(noticeOf({ repaired: "repairing" })).toBe(t("media.settings.repair.done"));
+    // The repair's own download stopped: why it stopped comes first.
+    const stopped = { failed: [{ name: "music-title", error: "no network" }] };
+    expect(noticeOf({ repaired: "repairing", summary: stopped })).toBe(t("media.splash.failed"));
   });
 
   it("says when a removal left some files, and holds Download and Remove while the shell runs a download of its own", () => {
