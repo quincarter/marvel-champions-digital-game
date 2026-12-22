@@ -11,6 +11,7 @@
  * (`ui/render-scale.ts`) never installs, so the scaled-up game is soft there.
  */
 import Phaser from "phaser";
+import { markFitBox } from "../dom/fit-box.js";
 import { couchFactorFor, couchSizeOf, type CouchSize } from "../view/couch-mode.js";
 
 /** The letterbox colour: the bars read as the screen's edge, not as part of the table. */
@@ -81,7 +82,7 @@ function refit(game: Phaser.Game): void {
   const size = target?.size ?? null;
   const factor = target?.factor ?? 1;
   if (size === null) {
-    markDocument(parent, null);
+    markFitBox(parent, null);
     if (scale.scaleMode === Phaser.Scale.RESIZE) {
       publish(factor);
       return;
@@ -107,7 +108,7 @@ function refit(game: Phaser.Game): void {
   scale.getParentBounds();
   scale.displaySize.setParent(scale.parentSize);
   if (parent !== null) parent.style.background = BARS;
-  markDocument(parent, size);
+  markFitBox(parent, size);
   scale.setGameSize(size.width, size.height);
   scale.refresh();
   publish(factor);
@@ -117,30 +118,6 @@ function publish(factor: number): void {
   if (factor === used) return;
   used = factor;
   usedHandler?.();
-}
-
-/**
- * Tells the page's own styles the box FIT draws the canvas in, for what Phaser does not scale: `index.html` lays
- * #mc-outlet (the routed Lit page) out at the game's size and draws it over the canvas's box, so a page, the panels over
- * it and the table are always the same size in the same place, bars included. Absent in RESIZE: no transform then.
- * Worked out as Phaser does (centred, whole pixels) rather than read from it, as its loop may be asleep under a page.
- */
-function markDocument(parent: HTMLElement | null, size: Size | null): void {
-  const root = globalThis.document?.documentElement;
-  if (root === undefined) return;
-  if (size === null || parent === null || parent.clientWidth <= 0 || parent.clientHeight <= 0) {
-    root.removeAttribute("data-fit");
-    for (const name of ["x", "y", "width", "height", "scale"]) root.style.removeProperty(`--mc-fit-${name}`);
-    return;
-  }
-  const scale = Math.min(parent.clientWidth / size.width, parent.clientHeight / size.height);
-  const margin = (room: number, drawn: number): number => Math.max(0, Math.floor((room - drawn * scale) / 2));
-  root.style.setProperty("--mc-fit-x", `${margin(parent.clientWidth, size.width)}px`);
-  root.style.setProperty("--mc-fit-y", `${margin(parent.clientHeight, size.height)}px`);
-  root.style.setProperty("--mc-fit-width", `${size.width}px`);
-  root.style.setProperty("--mc-fit-height", `${size.height}px`);
-  root.style.setProperty("--mc-fit-scale", String(scale));
-  root.setAttribute("data-fit", "");
 }
 
 /** While the canvas is drawn FIT, follows #game's size: couch mode re-fits to it, a fixed resolution moves its box. */
@@ -158,7 +135,7 @@ function watchParent(game: Phaser.Game, parent: HTMLElement | null): void {
     else {
       // The canvas and the panels over it move now too: Phaser would see the resize only on its next step.
       if (game.scale.getParentBounds()) game.scale.refresh();
-      markDocument(parent, target.size);
+      markFitBox(parent, target.size);
     }
   });
   observer.observe(parent);

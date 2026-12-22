@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing, unsafeCSS, type PropertyDeclarations } from "lit";
 import { decodedBakedPicture } from "../../../art/picture-bake-client.js";
+import { FIT_SCALE_EVENT } from "../../../dom/fit-box.js";
 import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { dotGrid, surface } from "../../../tokens.js";
 
@@ -76,17 +77,21 @@ export class McTitleArt extends LitElement {
     this.canvas = null;
   }
 
+  readonly #redecode = (): void => void this.#decode();
+
   override connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener(FIT_SCALE_EVENT, this.#redecode);
     // A resize to a very different size decodes again at that size, so a large window is not stretched from a thumbnail.
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => void this.#decode());
+      this.#resize = new ResizeObserver(this.#redecode);
       this.#resize.observe(this);
     }
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.removeEventListener(FIT_SCALE_EVENT, this.#redecode);
     this.#resize?.disconnect();
     this.#resize = null;
     this.#generation++;

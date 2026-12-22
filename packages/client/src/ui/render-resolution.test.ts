@@ -11,6 +11,7 @@ vi.mock("phaser", () => ({
 
 import { applyCouchMode, applyRenderSize, couchFactorInUse, setCouchFactorHandler } from "./render-resolution.js";
 import type Phaser from "phaser";
+import { FIT_SCALE_EVENT, fitScale } from "../dom/fit-box.js";
 
 let observers: { observed: unknown[]; disconnected: boolean; fire: () => void }[] = [];
 
@@ -138,7 +139,11 @@ describe("the canvas's box on the document", () => {
     parent.clientWidth = 1024;
     parent.clientHeight = 1000;
     scale.refresh.mockClear();
+    const moved = vi.fn();
+    window.addEventListener(FIT_SCALE_EVENT, moved, { once: true });
     observers.at(-1)!.fire();
+    expect(moved).toHaveBeenCalledOnce();
+    expect(fitScale()).toBe(1);
     expect(scale.refresh).toHaveBeenCalled();
     expect(box()).toEqual({ x: 0, y: 116, width: 1024, height: 768, scale: 1 });
     applyRenderSize(game, null);

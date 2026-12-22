@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./mc-title-art.js";
+import { FIT_SCALE_EVENT } from "../../../dom/fit-box.js";
 import type { McTitleArt } from "./McTitleArt.js";
 
 const bake = vi.hoisted(() => ({
@@ -72,6 +73,11 @@ describe("mc-title-art", () => {
     const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(800);
     await mount("/art/title/wallpaper-1.jpg");
     expect(bake.calls.map((c) => c.slot)).toEqual([{ width: 1000, height: 2000 }]);
+    // The window fills a bigger screen: the layout size stays, so only the scale's event tells.
+    drawn.mockReturnValue(new DOMRect(0, 0, 1600, 3200));
+    window.dispatchEvent(new Event(FIT_SCALE_EVENT));
+    await flush();
+    expect(bake.calls.at(-1)!.slot).toEqual({ width: 1600, height: 3200 });
     for (const spy of [drawn, width, height]) spy.mockRestore();
   });
 
