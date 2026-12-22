@@ -1177,6 +1177,8 @@ export const en = {
   "online.lanEmpty": "No LAN games found.",
   "online.lanEmptyBody":
     "Rooms hosted on your network appear here. The host uses the desktop app and may have to let it through their firewall.",
+  "online.homeServer": "Room server on your network · Needs its password",
+  "online.homeServerUse": "Use",
   "online.lanLook": "Look for LAN games",
   "online.lanLookBody": "Your phone will ask whether the game may use your local network.",
   "online.lanSupport": "LAN games: what works where",
@@ -1242,6 +1244,8 @@ export const en = {
   "online.roomServerElsewhere": "Try another server",
   "online.roomServerJoinLink":
     "This room is on someone's own server. Join only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this room only.",
+  "online.roomServerUseBody":
+    "This room server is on your network. Your rooms then use it until you change it on Play online. Everyone in a room must use the same server.",
   "online.roomServerWatchLink":
     "This live game is on someone's own server. Watch only if you know who sent the link. Your rooms then use this server until you change it on Play online. A LAN game's server is used for this game only.",
   "online.roomServerJoinAsk":

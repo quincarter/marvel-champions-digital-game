@@ -5,10 +5,14 @@
  * other, on that server. Other games find it by asking the network (`@mc/sync-worker/lan-protocol`): the desktop app and
  * the Android app can. A browser page and the iPhone app can't: they join by the room's link or QR code. The saved room
  * server never moves.
+ *
+ * The same question finds a self-hosted room server on the network (#1454, "Find on home network" in its admin panel).
+ * It is no LAN game: it has a password, and using it is the player's room server setting.
  */
 import {
   LAN_DISCOVERY_PORT,
   LAN_PROBE,
+  parseHomeServerAnnouncement,
   parseLanAnnouncement,
   type LanAnnouncement,
 } from "@mc/sync-worker/lan-protocol";
@@ -23,6 +27,12 @@ import { onRoomState } from "./room.js";
 
 /** A room on this network, and the server it is on. */
 export interface LanRoom extends LiveRoomEntry {
+  readonly url: string;
+}
+
+/** A self-hosted room server on this network. */
+export interface HomeServer {
+  readonly name: string;
   readonly url: string;
 }
 
@@ -96,16 +106,26 @@ const defaultWatchDeps: LanWatchDeps = {
 
 interface Found {
   readonly url: string;
-  readonly source: LiveRoomsPoll;
-  rooms: LiveRoomEntry[];
   misses: number;
 }
 
+interface FoundGames extends Found {
+  readonly source: LiveRoomsPoll;
+  rooms: LiveRoomEntry[];
+}
+
+interface FoundHome extends Found {
+  name: string;
+}
+
 /** One address per server: this computer's own server answers on `127.0.0.1` too, which is no use in a link. */
-function serversIn(answers: readonly LanAnswer[]): Map<string, { readonly urls: string[] }> {
-  const servers = new Map<string, { readonly urls: string[]; readonly said: LanAnnouncement }>();
+function serversIn<Said extends LanAnnouncement>(
+  answers: readonly LanAnswer[],
+  parse: (text: string) => Said | null,
+): Map<string, { readonly urls: string[]; readonly said: Said }> {
+  const servers = new Map<string, { readonly urls: string[]; readonly said: Said }>();
   for (const { address, text } of answers) {
-    const said = parseLanAnnouncement(text);
+    const said = parse(text);
     if (!said || said.protocol !== ROOM_PROTOCOL_VERSION) continue;
     const url = `http://${address}:${said.port}`;
     if (!onOwnNetwork(url)) continue;
@@ -117,12 +137,43 @@ function serversIn(answers: readonly LanAnswer[]): Map<string, { readonly urls: 
   return servers;
 }
 
-/** Looks for LAN games until stopped, and says every room on every server found, each time that changes. */
+/** Takes one round of answers: drops the servers that are gone (true when there were any) and adds the new ones. */
+function follow<Said extends LanAnnouncement>(
+  found: ReadonlyMap<string, Found>,
+  servers: ReturnType<typeof serversIn<Said>>,
+  add: (id: string, url: string, said: Said) => void,
+  drop: (id: string) => void,
+): boolean {
+  let gone = false;
+  for (const [id, server] of found) {
+    const urls = servers.get(id)?.urls;
+    if (urls?.includes(server.url)) server.misses = 0;
+    else if (++server.misses >= LAN_MISSES) {
+      // Silent, or now only at another address (the network changed): that one is taken up again below.
+      drop(id);
+      gone = true;
+    }
+  }
+  for (const [id, { urls, said }] of servers) {
+    if (found.has(id) || found.size >= LAN_SERVERS_MAX) continue;
+    const { hostname } = new URL(urls[0]!);
+    const there = [...found.values()].filter(({ url }) => new URL(url).hostname === hostname).length;
+    if (there < LAN_SERVERS_PER_ADDRESS) add(id, urls[0]!, said);
+  }
+  return gone;
+}
+
+/**
+ * Looks for LAN games until stopped, and says every room on every server found, each time that changes. `onHomes` hears
+ * of the self-hosted servers there in the same way.
+ */
 export function watchLanRooms(
   onRooms: (rooms: LanRoom[]) => void,
+  onHomes: (servers: HomeServer[]) => void,
   deps: LanWatchDeps = defaultWatchDeps,
 ): LiveRoomsPoll {
-  const found = new Map<string, Found>();
+  const found = new Map<string, FoundGames>();
+  const homes = new Map<string, FoundHome>();
   let stopped = false;
   let asking = false;
   let timer: unknown = null;
@@ -146,24 +197,25 @@ export function watchLanRooms(
     found.set(id, { url, source: rooms, rooms: [], misses: 0 });
   };
   const heard = (answers: readonly LanAnswer[]): void => {
-    const servers = serversIn(answers);
-    let gone = false;
-    for (const [id, server] of found) {
-      const urls = servers.get(id)?.urls;
-      if (urls?.includes(server.url)) server.misses = 0;
-      else if (++server.misses >= LAN_MISSES) {
-        // Silent, or now only at another address (the network changed): that one is taken up again below.
-        drop(id);
-        gone = true;
-      }
+    if (follow(found, serversIn(answers, parseLanAnnouncement), add, drop)) tell();
+    hearHomes(answers);
+  };
+  const hearHomes = (answers: readonly LanAnswer[]): void => {
+    const servers = serversIn(answers, parseHomeServerAnnouncement);
+    let changed = false;
+    const added = (id: string, url: string, { name }: { readonly name: string }): void => {
+      homes.set(id, { url, name, misses: 0 });
+      changed = true;
+    };
+    if (follow(homes, servers, added, (id) => void homes.delete(id))) changed = true;
+    for (const [id, home] of homes) {
+      const name = servers.get(id)?.said.name ?? home.name;
+      if (name === home.name) continue;
+      home.name = name;
+      changed = true;
     }
-    for (const [id, { urls }] of servers) {
-      if (found.has(id) || found.size >= LAN_SERVERS_MAX) continue;
-      const { hostname } = new URL(urls[0]!);
-      const there = [...found.values()].filter(({ url }) => new URL(url).hostname === hostname).length;
-      if (there < LAN_SERVERS_PER_ADDRESS) add(id, urls[0]!);
-    }
-    if (gone) tell();
+    if (changed)
+      onHomes([...homes.values()].map(({ name, url }) => ({ name, url })).sort((a, b) => a.name.localeCompare(b.name)));
   };
   const ask = async (): Promise<void> => {
     timer = null;

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ find: true, host: true }));
+const world = vi.hoisted(() => ({ find: true, host: true, server: "" }));
 vi.mock("../../platform/lan-support.js", () => ({ canFindLan: () => world.find, canHostLan: () => world.host }));
 vi.mock("../../platform/live-servers.js", () => ({ mixesLiveServers: () => false, canMixLiveServers: () => false }));
 vi.mock("../../platform/recent-rooms.js", () => ({ recentRooms: () => [], recentRoomsOfBoth: () => [] }));
 vi.mock("../../platform/room.js", () => ({ onlineName: () => "Gareth" }));
-vi.mock("../../platform/room-server.js", () => ({ roomServerSetting: () => "" }));
+vi.mock("../../platform/room-server.js", () => ({ roomServerSetting: () => world.server }));
 vi.mock("../../view/settings-rows.js", () => ({ roomServerHostOf: () => "" }));
 vi.mock("../../ui/art-backdrop.js", () => ({ backdropUrl: () => null }));
 vi.mock("../../ui/campaign-chrome.js", () => ({
@@ -42,6 +42,7 @@ const room = (over = {}) => ({
 beforeEach(() => {
   world.find = true;
   world.host = true;
+  world.server = "";
 });
 
 describe("buildOnlineModel LAN", () => {
@@ -61,6 +62,28 @@ describe("buildOnlineModel LAN", () => {
     ]);
     expect(m.lan!.rows[0]).toMatchObject({ badge: "G", target: "ABC234", url: "http://192.168.1.5:8787" });
     expect(m.lan!.look).toBeNull();
+  });
+
+  it("lists the self-hosted servers on the network after the rooms, but not the one in use", () => {
+    const homeServers = [
+      { name: "attic", url: "http://192.168.1.7:8787" },
+      { name: "Basement", url: "http://192.168.1.6:8787" },
+    ];
+    world.server = "http://192.168.1.6:8787";
+    const m = buildOnlineModel(input({ lan: [room()], homeServers, busy: "join" }));
+    expect(m.lan!.rows.map((row) => row.key)).toEqual([
+      "lan:ABC234:join:http://192.168.1.5:8787",
+      "lan-server:http://192.168.1.7:8787",
+    ]);
+    expect(m.lan!.rows[1]).toMatchObject({
+      badge: "A",
+      title: "attic",
+      actionLabel: "Use",
+      action: { type: "lan-server", url: "http://192.168.1.7:8787" },
+      disabled: true,
+    });
+    world.find = false;
+    expect(buildOnlineModel(input({ homeServers })).lan).toBeNull();
   });
 
   it("offers to look instead of the rows when the player has not allowed the network", () => {

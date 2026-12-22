@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
+import { homeServerAnnouncement, lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 
 interface RoomNow {
@@ -28,7 +28,7 @@ vi.mock("./recent-rooms.js", () => ({ hostsRoomOn: (url: string) => mocks.hosted
 vi.mock("./live-rooms-socket.js", () => ({}));
 vi.mock("./local-network.js", () => ({}));
 
-import { followLanHost, LAN_STOP_DELAY_MS, startLanHost, watchLanRooms, type LanRoom } from "./lan.js";
+import { followLanHost, LAN_STOP_DELAY_MS, startLanHost, watchLanRooms, type HomeServer, type LanRoom } from "./lan.js";
 
 const room = (code: string, updatedAt = 1): LiveRoomEntry => ({
   code,
@@ -50,21 +50,28 @@ function setup() {
   let hidden = false;
   const probe = vi.fn(async () => answers);
   const seen: LanRoom[][] = [];
-  const watch = watchLanRooms((rooms) => seen.push(rooms), {
+  const homes: HomeServer[][] = [];
+  const deps = {
     probe,
-    watchRooms: (url, rooms) => {
+    watchRooms: (url: string, rooms: (rooms: LiveRoomEntry[]) => void) => {
       const source = { rooms, stop: vi.fn(() => void sources.delete(url)), refresh: vi.fn() };
       sources.set(url, source);
       return source;
     },
     hidden: () => hidden,
-    setTimer: (run) => ((next = run), 1),
+    setTimer: (run: () => void) => ((next = run), 1),
     clearTimer: () => (next = null),
-  });
+  };
+  const watch = watchLanRooms(
+    (rooms) => seen.push(rooms),
+    (servers) => homes.push(servers),
+    deps,
+  );
   const settle = () => new Promise((done) => setTimeout(done, 0));
   return {
     sources,
     seen,
+    homes,
     watch,
     probe,
     settle,
@@ -83,6 +90,40 @@ function setup() {
 }
 
 describe("watchLanRooms", () => {
+  it("lists a self-hosted server by its name, apart from the LAN games, and opens nothing to it", async () => {
+    const home = (name: string) => homeServerAnnouncement({ id: BEN, port: 8787, version: "1.11.0", name });
+    const lan = setup();
+    await lan.settle();
+    const answers = [
+      { address: "192.168.1.5", text: says(ANN) },
+      { address: "192.168.1.6", text: home("Basement") },
+    ];
+    await lan.round(...answers);
+    await lan.round(...answers);
+    expect(lan.homes).toEqual([[{ name: "Basement", url: "http://192.168.1.6:8787" }]]);
+    expect([...lan.sources.keys()]).toEqual(["http://192.168.1.5:8790"]);
+    await lan.round(answers[0]!, { address: "192.168.1.6", text: home("Attic") });
+    expect(lan.homes.at(-1)).toEqual([{ name: "Attic", url: "http://192.168.1.6:8787" }]);
+    await lan.round();
+    await lan.round();
+    expect(lan.homes, "two lost answers").toHaveLength(2);
+    await lan.round();
+    expect(lan.homes.at(-1)).toEqual([]);
+  });
+
+  it("takes no self-hosted server from outside the home network, and only two from one computer", async () => {
+    const at = (address: string, id: string, port: number) => ({
+      address,
+      text: homeServerAnnouncement({ id, port, version: "1", name: id }),
+    });
+    const lan = setup();
+    await lan.settle();
+    await lan.round(at("203.0.113.5", "far-server-1", 8787));
+    expect(lan.homes).toEqual([]);
+    await lan.round(...[1, 2, 3].map((n) => at("192.168.1.6", `home-server-${n}`, 8780 + n)));
+    expect(lan.homes.at(-1)!.map(({ name }) => name)).toEqual(["home-server-1", "home-server-2"]);
+  });
+
   it("lists every server's rooms with where they are, newest first", async () => {
     const lan = setup();
     await lan.settle();

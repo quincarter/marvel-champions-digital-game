@@ -127,6 +127,16 @@ describe("mc-online-live", () => {
     });
   });
 
+  it("says a row's own action where it has one: a room server found on the network", async () => {
+    const m = model();
+    const action = { type: "lan-server" as const, url: "http://192.168.1.6:8787" };
+    const el = await mount({ ...m, rows: [{ ...m.rows[1]!, key: `lan-server:${action.url}`, action }] });
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chips(el)[0]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith(action);
+  });
+
   it("offers to look in place of the rows, as the lan-look stop", async () => {
     const el = await mount(
       model({ look: { body: "Your phone will ask.", label: "Look for LAN games", disabled: false } }),

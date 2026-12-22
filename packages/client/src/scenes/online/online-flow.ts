@@ -159,6 +159,8 @@ export class OnlineFlow {
         return this.#hostLan();
       case "lan":
         return this.startJoin(detail.target, null, detail.url);
+      case "lan-server":
+        return this.#askServer({ kind: "use", address: detail.url });
       case "lan-look":
         return this.#d.lanLook();
       case "join":

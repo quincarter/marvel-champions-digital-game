@@ -1195,6 +1195,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.lanEmpty": "No se han encontrado partidas LAN.",
   "online.lanEmptyBody":
     "Las salas creadas en tu red aparecen aquí. El anfitrión usa la aplicación de escritorio y quizá tenga que permitirla en su cortafuegos.",
+  "online.homeServer": "Servidor de salas en tu red · Pide su contraseña",
+  "online.homeServerUse": "Usar",
   "online.lanLook": "Buscar partidas LAN",
   "online.lanLookBody": "El teléfono te preguntará si el juego puede usar tu red local.",
   "online.lanSupport": "Partidas LAN: qué funciona dónde",
@@ -1262,6 +1264,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "online.roomServerElsewhere": "Probar otro servidor",
   "online.roomServerJoinLink":
     "Esta sala está en el servidor de otra persona. Únete solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta sala.",
+  "online.roomServerUseBody":
+    "Este servidor de salas está en tu red. Tus salas lo usarán hasta que lo cambies en Jugar en línea. Todos los jugadores de una sala deben usar el mismo servidor.",
   "online.roomServerWatchLink":
     "Esta partida en directo está en el servidor de otra persona. Mírala solo si sabes quién te ha enviado el enlace. Tus salas usarán este servidor hasta que lo cambies en Jugar en línea. El servidor de una partida LAN se usa solo para esta partida.",
   "online.roomServerJoinAsk":

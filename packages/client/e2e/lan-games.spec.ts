@@ -4,7 +4,7 @@ import { startLanServer, type LanServer } from "../../room-server/src/lan-server
 import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import { trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { copiedText } from "./live-room-helpers.js";
-import { player } from "./room-server-helpers.js";
+import { desktopShell, player } from "./room-server-helpers.js";
 import { clickStop, installWave6Helpers, routeStops, waitForScene } from "./wave6-helpers-a.js";
 
 /**
@@ -40,19 +40,9 @@ class Network {
 
 async function desktopApp(browser: Browser, baseURL: string, name: string, network: Network): Promise<Page> {
   const page = await player(browser, baseURL, name);
-  await page.exposeFunction("__lan", (command: string) =>
+  await desktopShell(page, (command) =>
     command === "lan_probe" ? network.answers() : command === "lan_host_start" ? network.start() : network.stop(),
   );
-  await page.addInitScript(() => {
-    const global = window as unknown as Record<string, unknown> & { __lan: (command: string) => Promise<unknown> };
-    global.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
-    global.__TAURI_INTERNALS__ = {
-      convertFileSrc: (path: string) => path,
-      metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
-      transformCallback: () => 0,
-      invoke: async (command: string) => (command.startsWith("lan_") ? global.__lan(command) : null),
-    };
-  });
   await page.goto("/online");
   await waitForScene(page, "Online", 60_000);
   return page;
