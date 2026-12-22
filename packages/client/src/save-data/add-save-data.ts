@@ -24,15 +24,15 @@ import { SAVED_DATABASES } from "./databases.js";
 import { browserSaveDataDeps, committed, open, settle, type KeyValueStorage, type SaveDataDeps } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
 
-type Row = Readonly<Record<string, unknown>>;
+export type Row = Readonly<Record<string, unknown>>;
 
-const rowsOf = (file: SaveFile, database: string, store: string): readonly Row[] =>
+export const rowsOf = (file: SaveFile, database: string, store: string): readonly Row[] =>
   (file.databases[database]?.stores[store] ?? []) as readonly Row[];
 
 const specOf = (name: string) => SAVED_DATABASES.find((spec) => spec.name === name)!;
 
 /** An id the file holds twice counts once (the first). */
-const uniqueById = (rows: readonly Row[]): readonly Row[] => [
+export const uniqueById = (rows: readonly Row[]): readonly Row[] => [
   ...new Map([...rows].reverse().map((row) => [row.id, row])).values(),
 ];
 
@@ -180,9 +180,9 @@ async function addCampaigns(
   }
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
-function jsonObject(text: string | null): Json | null {
+export function jsonObject(text: string | null): Json | null {
   try {
     const value: unknown = text === null ? null : JSON.parse(text);
     return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Json) : null;
@@ -191,7 +191,7 @@ function jsonObject(text: string | null): Json | null {
   }
 }
 
-const strings = (value: unknown): string[] =>
+export const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
 
 function stringList(text: string | null): string[] | null {
@@ -204,7 +204,7 @@ function stringList(text: string | null): string[] | null {
 }
 
 /** What a stored value says, whatever its order: empty lists and the format's version say nothing. */
-function meaningOf(text: string | null): string {
+export function meaningOf(text: string | null): string {
   const normal = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map((one) => JSON.stringify(normal(one))).sort();
     if (typeof value !== "object" || value === null) return value;
@@ -223,7 +223,7 @@ function meaningOf(text: string | null): string {
 /** The player's choices in `mc-unlocks`, as opposed to what was earned: an old file never changes them. */
 const UNLOCK_CHOICES = ["unlockAll", "officialPrintAndPlay", "freePicks", "freePicksAt"] as const;
 
-function keepChoices(merged: string, mine: string): string {
+export function keepChoices(merged: string, mine: string): string {
   const out = jsonObject(merged);
   const own = jsonObject(mine);
   if (!out || !own) return merged;

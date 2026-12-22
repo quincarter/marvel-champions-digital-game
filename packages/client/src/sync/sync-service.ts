@@ -49,6 +49,11 @@
  * old space and takes up the stored link (PR #1423 review). A sign-in on a device that has saves asks what a join asks
  * (`accountJoinPreview`, issue #1159): "add" links as above, "replace" (`replaceWithAccount`) is a join's replace with an
  * account as the new link, staged and undone the same way.
+ *
+ * "Import a save file: replace the account's data" (`replaceSyncedSaves`) keeps the link and the sync state: a sync
+ * completes first, this device's records are then overwritten, staged in the same journal (`OVERWRITE_PREFIX`), and the
+ * next run pushes the difference, changed records and deletions, as any change. Until the local write is committed, a
+ * failure or a closed app puts the device's records and sync state back (`#recoverOverwrite`).
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
 import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
@@ -381,6 +386,38 @@ export interface PendingConflict {
   /** Answers once; later calls are ignored. "keep-both" on a campaign game is refused (`conflict.campaign`). */
   readonly answer: (choice: ConflictChoice) => void;
 }
+
+/** Why `replaceSyncedSaves` changed nothing. */
+export type ReplaceSavesFailure = "offline" | "busy" | "game-open" | "storage" | "failed";
+
+/** What `replaceSyncedSaves` writes; the service owns the order, the journal and the sync. */
+export interface ReplaceSavesWork<T> {
+  /** Whether another page of the game is open: it holds saves in memory and would write them back. */
+  readonly otherPagesOpen: () => Promise<boolean>;
+  /**
+   * The records to write and delete, given this device's records as they are after a completed sync. Campaign rows
+   * carry no local token, and a game's meta its `logHash`, as a snapshot reads them.
+   */
+  readonly plan: (current: readonly LogicalRecord[]) => Promise<{
+    readonly write: readonly { readonly key: string; readonly value: unknown }[];
+    readonly deleted: readonly string[];
+  }>;
+  /** Writes what sync does not carry (online copies), once the rest is committed. Must not throw. */
+  readonly finish: () => Promise<T>;
+}
+
+export type ReplaceSavesResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly reason: ReplaceSavesFailure };
+
+/**
+ * Marks a journal of `replaceSyncedSaves` (`StagedReplace.next`, before the link it was made under): the link does not
+ * change, so none of a join's recovery rules apply to it.
+ */
+const OVERWRITE_PREFIX = "overwrite:";
+
+/** A hash no value has: the entry reads as changed here, so this device's record (or its absence) is pushed. */
+const REPLACED_HASH = "replaced";
 
 type Unsubscribe = () => void;
 
@@ -1201,6 +1238,173 @@ export class SyncService {
     }
   }
 
+  /**
+   * Makes this device's synced records, and so the account's, what `work.plan` says (issue #1159, "Replace the
+   * account's data"). Account links only: a recovery code's space has no such action, and is refused (`failed`).
+   *
+   * Under the tabs' lock, so no other tab syncs or changes the link meanwhile, and with this tab's other runs skipped:
+   *  1. A sync must complete with nothing left over, so every record of the account is known here and its deletion
+   *     will be pushed. Offline or failing: refused, nothing changed.
+   *  2. The records about to change and the sync state are staged durably, with the hash of everything to be written.
+   *  3. The records are written and the staging committed. A failure here, or a start that finds the staging
+   *     uncommitted, puts both back (`#undoReplace`: never over a value changed since).
+   *  4. A sync pushes the difference. The sync state was kept, so a record gone here is a deletion there. If it fails,
+   *     the replace stands and a later run carries on.
+   *
+   * Another device's writes merge as ever: its new records arrive here, its edit of a record deleted here brings the
+   * record back (an edit beats a delete), and a game played on there since is asked about.
+   */
+  replaceSyncedSaves<T>(work: ReplaceSavesWork<T>): Promise<ReplaceSavesResult<T>> {
+    this.#answerQuestionsLater();
+    return this.#exclusiveLink<ReplaceSavesResult<T>>(
+      () => this.#replaceSyncedSaves(work),
+      true,
+      () => ({ ok: false, reason: this.#noLocks ? "failed" : "busy" }),
+    );
+  }
+
+  async #replaceSyncedSaves<T>(work: ReplaceSavesWork<T>): Promise<ReplaceSavesResult<T>> {
+    const refuse = (reason: ReplaceSavesFailure) => ({ ok: false, reason }) as const;
+    if (this.#recoveryPending) return refuse("storage");
+    const account = this.#account;
+    if (account === null) return refuse("failed");
+    const link = linkKeyOf(account);
+    const gameOpen = async (): Promise<boolean> => this.#d.local.openGameId() !== null || (await work.otherPagesOpen());
+    if (await gameOpen()) return refuse("game-open");
+    const notSynced = await this.#syncWhileHeld();
+    if (notSynced !== null) {
+      // A question this run had to put off ("later") is asked by the run that follows.
+      this.#rerunAfterLink = true;
+      return refuse(notSynced);
+    }
+    // The run may have found the link gone (signed out elsewhere), and the player may have opened a game meanwhile.
+    if (storedLinkKey(this.#d.storage) !== link) return refuse("failed");
+    if (await gameOpen()) return refuse("game-open");
+
+    let current: readonly LogicalRecord[];
+    let changes: Awaited<ReturnType<ReplaceSavesWork<T>["plan"]>>;
+    try {
+      current = await this.#d.local.snapshot();
+      changes = await work.plan(current);
+    } catch {
+      return refuse("failed");
+    }
+    const kept = await this.#readState();
+    if (kept === null) return refuse("storage");
+
+    const operation = newOperationId();
+    const touched = new Set([...changes.deleted, ...changes.write.map((w) => w.key)]);
+    const records = current.filter(({ key }) => touched.has(key)).map(({ key, value, hash }) => ({ key, value, hash }));
+    const writes = new Map<string, string>(changes.deleted.map((key) => [key, DELETED_HASH]));
+    try {
+      for (const { key, value } of changes.write) writes.set(key, await hashValue(value));
+      await this.#staging.write({
+        operation,
+        mode: "replace",
+        previous: null,
+        next: `${OVERWRITE_PREFIX}${link}`,
+        records,
+        before: current.map((record) => record.key),
+        kept,
+      });
+      await this.#staging.recordWrites(
+        [...writes].map(([key, hash]) => ({ key, hash })),
+        operation,
+      );
+    } catch {
+      await this.#dropStaging(operation);
+      return refuse("storage");
+    }
+
+    try {
+      await this.#d.local.apply(changes.write, changes.deleted);
+      await this.#releaseHeldRuns();
+      if (!(await this.#commitStaging(operation))) throw new Error("the replace could not be committed");
+    } catch {
+      const undo = { records, pulled: { before: new Set(current.map((record) => record.key)), writes } };
+      if ((await this.#undoReplace(undo)) && (await this.#restoreState(kept))) await this.#dropStaging(operation);
+      else {
+        // The staging stays for the next start; nothing syncs a half-written device meanwhile.
+        await this.#quiesce();
+        this.#holdForRecovery();
+      }
+      return refuse("storage");
+    }
+
+    const value = await work.finish();
+    for (const listener of [...this.#appliedListeners]) listener();
+    // Pushed now; whatever does not get through goes with a later run, as any change does.
+    await this.#syncWhileHeld();
+    this.#rerunAfterLink = true;
+    return { ok: true, value };
+  }
+
+  /**
+   * One sync run while this change holds the tabs' lock. Null when it completed with nothing of the space left
+   * unapplied here; else why it did not.
+   */
+  async #syncWhileHeld(): Promise<ReplaceSavesFailure | null> {
+    await this.#scheduler.idle();
+    this.#lockHeldByReplace = true;
+    let run: SyncRunResult | null;
+    try {
+      run = await this.#scheduler.syncNow();
+    } finally {
+      this.#lockHeldByReplace = false;
+    }
+    if (run === null) return "busy";
+    if (!run.ok) {
+      const { kind } = run.failure;
+      if (kind === "unavailable") return "offline";
+      return kind === "retry-later" || kind === "rate-limited" ? "busy" : "failed";
+    }
+    // Records this build cannot read or use would stay in the account beside the file's.
+    if ((run.heldNewer ?? 0) > 0 || (run.unreadable ?? 0) > 0) return "failed";
+    // A game waiting on the player's answer, or half uploaded by another device.
+    return run.waiting > 0 || (run.incomplete ?? 0) > 0 ? "busy" : null;
+  }
+
+  /**
+   * A campaign run sync holds apart from the account's (`SyncedEntry.kept`, `against`) would outlive a replace, or be
+   * overwritten by the account's: its entry becomes an ordinary changed one, so what this device holds now is pushed.
+   */
+  async #releaseHeldRuns(): Promise<void> {
+    const held = [...(await this.#d.state.entries()).values()].filter((entry) => entry.kept || entry.against);
+    await this.#d.state.putEntries(
+      held.map(({ key, recordKey, version }) => ({
+        key,
+        recordKey,
+        version,
+        hash: REPLACED_HASH,
+        stamp: 0,
+        deleted: false,
+      })),
+    );
+  }
+
+  /**
+   * A `replaceSyncedSaves` the app never committed: this device's records and sync state go back as staged. The link
+   * is not touched. Under another link meanwhile (signed out), the state is the other link's business and is cleared.
+   */
+  async #recoverOverwrite(staged: StagedReplace): Promise<void> {
+    if (!staged.committed) {
+      const undone = await this.#undoReplace({
+        records: staged.records,
+        pulled: {
+          before: new Set(staged.before),
+          writes: new Map((staged.writes ?? []).map((write) => [write.key, write.hash])),
+        },
+      });
+      const sameLink = staged.next === `${OVERWRITE_PREFIX}${storedLinkKey(this.#d.storage)}`;
+      if (undone && !(sameLink && staged.kept)) await this.#clearState();
+      else if (!undone || !(await this.#restoreState(staged.kept!))) {
+        this.#holdForRecovery();
+        return;
+      }
+    }
+    await this.#dropStaging(staged.operation);
+  }
+
   /** Deletes the cloud copy for every device, then unlinks this one. On failure nothing changes. */
   deleteCloudData(): Promise<ServiceResult> {
     this.#answerQuestionsLater();
@@ -1633,6 +1837,7 @@ export class SyncService {
       return;
     }
     if (!staged) return;
+    if (staged.next.startsWith(OVERWRITE_PREFIX)) return this.#recoverOverwrite(staged);
     const storage = this.#d.storage;
     const replace = staged.mode !== "merge";
     const saved = loadSyncCode(storage);
