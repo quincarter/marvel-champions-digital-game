@@ -11,7 +11,7 @@ import { SHOT } from "./x-men-helpers.js";
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
-/** The share of the window's pixels that are pure black, as the player sees it. */
+/** The share of the window's pixels that are black or the page's own near-black ground, as the player sees it. */
 async function blackShare(page: Page): Promise<number> {
   const png = (await page.screenshot()).toString("base64");
   return page.evaluate(async (data) => {
@@ -20,7 +20,7 @@ async function blackShare(page: Page): Promise<number> {
     context.drawImage(bitmap, 0, 0);
     const { data: px } = context.getImageData(0, 0, bitmap.width, bitmap.height);
     let black = 0;
-    for (let i = 0; i < px.length; i += 4) if (px[i] === 0 && px[i + 1] === 0 && px[i + 2] === 0) black += 1;
+    for (let i = 0; i < px.length; i += 4) if (Math.max(px[i]!, px[i + 1]!, px[i + 2]!) <= 16) black += 1;
     return black / (px.length / 4);
   }, png);
 }
@@ -40,10 +40,17 @@ for (const darkMode of [false, true]) {
     // Couch mode is on: the bars' colour is on #game, and the canvas under the page is hidden.
     const game = page.locator("#game");
     expect(await game.evaluate((el) => (el as HTMLElement).style.background)).not.toBe("");
+    const ground = () => game.evaluate((el) => getComputedStyle(el).backgroundColor);
     await expect(page.locator("mc-app")).toHaveAttribute("data-canvas", "hidden");
+    await expect(page.locator("#mc-boot-loader")).toHaveCount(0);
     if (SHOT)
       await page.screenshot({ path: `${SHOT}/couch-title-${darkMode ? "dark" : "light"}-${info.project.name}.png` });
     expect(await blackShare(page)).toBeLessThan(0.5);
+    expect(await ground()).toBe("rgba(0, 0, 0, 0)");
+
+    // While the canvas shows, its bars are black again.
+    await page.evaluate(() => document.querySelector("mc-app")!.removeAttribute("data-canvas"));
+    expect(await ground()).toBe("rgb(0, 0, 0)");
     expect(errors).toEqual([]);
   });
 }
