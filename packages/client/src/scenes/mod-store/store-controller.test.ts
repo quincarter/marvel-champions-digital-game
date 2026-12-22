@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackIndexEntry } from "@mc/content";
 import { ScrollMemory } from "../../dom/scroll-memory.js";
+import { SYNCED_MOD_PREFIX } from "../../save-data/synced-mods.js";
+import { newRecoveryCode, SYNC_CODE_STORAGE_KEY } from "../../sync/sync-credentials.js";
 import { ModStoreController } from "./store-controller.js";
 
 // The catalog, the pack store and the install worker reach the network, IndexedDB and workers; nothing here uses them.
@@ -421,5 +423,56 @@ describe("ModStoreController: a removal that fails", () => {
     expect(ctl.removeErrorFor("a")).not.toBeNull();
     ctl.begin({ packId: "a" });
     expect(ctl.removeErrorFor("a")).toBeNull();
+  });
+});
+
+describe("ModStoreController.syncedMissing", () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    vi.stubGlobal("localStorage", {
+      get length() {
+        return stored.size;
+      },
+      key: (i: number) => [...stored.keys()][i] ?? null,
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+  });
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const list = (id: string, fromStore = true): void =>
+    void stored.set(
+      SYNCED_MOD_PREFIX + id,
+      JSON.stringify({ id, version: "1.0.0", name: id, kind: "hero", fromStore }),
+    );
+  const link = (): void => void stored.set(SYNC_CODE_STORAGE_KEY, newRecoveryCode());
+
+  it("counts the listed mods this device lacks, once it is linked and the installed list is read", async () => {
+    list("here");
+    list("elsewhere");
+    link();
+    expect(new ModStoreController().syncedMissing()).toBe(0);
+    const ctl = await loaded([entry("here"), entry("elsewhere")], ["here"]);
+    expect(ctl.syncedMissing()).toBe(1);
+    // Installed by the Save data overlay: a second read takes the offer away.
+    mocks.installed = ["here", "elsewhere"];
+    await ctl.rereadInstalled();
+    expect(ctl.syncedMissing()).toBe(0);
+  });
+
+  it("leaves out what the store can't install: the player's own file, and a mod it no longer has", async () => {
+    list("own", false);
+    list("gone");
+    link();
+    const ctl = await loaded([entry("own"), entry("here")], ["here"]);
+    expect(ctl.syncedMissing()).toBe(0);
+  });
+
+  it("offers nothing on a device that is not linked for sync", async () => {
+    list("elsewhere");
+    const ctl = await loaded([entry("elsewhere")], []);
+    expect(ctl.syncedMissing()).toBe(0);
   });
 });

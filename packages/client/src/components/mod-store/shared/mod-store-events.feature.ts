@@ -33,6 +33,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
     id: ["string"],
   },
   retry: {},
+  "synced-mods": {},
   "open-pack": {
     id: ["string"],
     from: ["string", "undefined"],
