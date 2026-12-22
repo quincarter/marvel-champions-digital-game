@@ -138,6 +138,16 @@ pub fn lan_host_stop(after_ms: u64) {
   });
 }
 
+/// The window closed but the game stays for a download (background.rs): a server still starting, which `on_exit` leaves
+/// alone, stops as soon as it has started.
+pub fn stop_soon() {
+  std::thread::spawn(|| {
+    if let Some(current) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+      end(current.child);
+    }
+  });
+}
+
 /// The server goes with the game. One still starting is left to notice by
 /// itself that its stdin has ended: closing the game never waits for it.
 pub fn on_exit() {

@@ -748,7 +748,7 @@ export const TRACK_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** "music:scenarios/rhino/battle.mp3" → "scenarios/rhino/battle.mp3". */
-const trackPath = (track: Track): string => track.key.replace(/^music:/, "");
+const trackPath = (track: Track): string => track.key.replace(/^music:|\?r=\d+$/g, "");
 
 /** A title for a track the table above doesn't name yet: "Rhino — Battle". */
 function fallbackTitle(path: string): string {
