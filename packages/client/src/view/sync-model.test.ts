@@ -229,10 +229,10 @@ describe("the join prompt (issue #1159)", () => {
 
   test("replace's detail names removed games' kept progress only when this device holds some", () => {
     expect(joinExistingButtons({ device: device(), spaceBytes: 1 })[0]!.detail).toBe(
-      "This device's games, campaigns and decks are removed and replaced by the synced ones.",
+      "This device's games, campaigns, decks and unlocks are removed and replaced by the synced ones.",
     );
     expect(joinExistingButtons({ device: device({ keptProgress: 2 }), spaceBytes: 1 })[0]!.detail).toBe(
-      "This device's games, campaigns, decks and progress kept from removed games are removed and replaced by the synced ones.",
+      "This device's games, campaigns, decks, unlocks and progress kept from removed games are removed and replaced by the synced ones.",
     );
   });
 

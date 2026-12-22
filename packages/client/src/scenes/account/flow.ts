@@ -11,7 +11,11 @@ import type { ScreenHost } from "../../services/screen-host.js";
 import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
 import { returnToApp } from "../../platform/app-links.js";
 import { isNativeShell } from "../../platform/platform.js";
+import { deliverSaveFile } from "../../save-data/file-transfer.js";
+import { exportSaveData } from "../../save-data/save-data.js";
+import type { SaveFile } from "../../save-data/save-file.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
+import { exportStatusOf } from "../../view/save-data-model.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { SCENES } from "../keys.js";
 import type { PastGamesSceneData } from "../past-games.js";
@@ -62,6 +66,11 @@ export class AccountFlow {
     if (status.kind !== "app-waiting") st.appCode = "";
     // The recovery code shows only while the question that asked for it is up (never kept past it).
     if (status.kind !== "recovery-link") st.recoveryCode = null;
+    // The existing-saves question's own state goes with it. `backingUp` stays until the export settles.
+    if (status.kind !== "existing-saves") {
+      st.existingAnswer = null;
+      st.backupStatus = null;
+    }
     // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
     if (status.kind !== "signed-in" && status.kind !== "error") {
       st.renaming = null;
@@ -89,6 +98,8 @@ export class AccountFlow {
   }
 
   back(): void {
+    // On "This device already has saves", Back (and its B or Escape) answers Cancel and stays on the page.
+    if (accountStatus().kind === "existing-saves") return this.#answerExisting("cancel");
     accountController()?.leavePage();
     forgetReturn();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
@@ -97,6 +108,7 @@ export class AccountFlow {
   /** B or Escape: the question, a rename, or the email step closes first, then the page is left. */
   cancel(): void {
     const st = this.#st;
+    if (accountStatus().kind === "existing-saves") return this.back();
     if (st.confirmSignOut || st.confirmDelete) {
       st.confirmSignOut = false;
       st.confirmDelete = false;
@@ -166,6 +178,10 @@ export class AccountFlow {
         return changed();
       case "delete-finish":
         return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
+      case "existing-saves":
+        return this.#answerExisting(detail.choice);
+      case "existing-backup":
+        return void this.#backup();
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
         return this.#busy() ? undefined : this.#openProfile(detail.target);
@@ -223,6 +239,36 @@ export class AccountFlow {
       case "sign-out-others":
         return void this.#run(() => controller.signOutOthers());
     }
+  }
+
+  /** Ignored while an answer or the backup is out: once answered, the question can't be cancelled. */
+  #answerExisting(choice: "replace" | "merge" | "cancel"): void {
+    const controller = accountController();
+    const st = this.#st;
+    if (!controller || this.#busy() || st.backingUp || accountStatus().kind !== "existing-saves") return;
+    st.existingAnswer = choice;
+    st.backupStatus = null;
+    void this.#run(() => controller.resolveExistingSaves(choice));
+  }
+
+  /** The same export as Settings > Save data. The question stays up; one at a time. */
+  async #backup(): Promise<void> {
+    const st = this.#st;
+    if (st.backingUp || this.#busy() || accountStatus().kind !== "existing-saves") return;
+    st.backingUp = true;
+    st.backupStatus = null;
+    this.#deps.store.changed();
+    let error: unknown;
+    let file: SaveFile | null = null;
+    try {
+      file = await exportSaveData();
+      await deliverSaveFile(file);
+    } catch (caught) {
+      error = caught ?? new Error("unknown error");
+    }
+    st.backingUp = false;
+    if (accountStatus().kind === "existing-saves") st.backupStatus = exportStatusOf(error, file);
+    this.#deps.store.changed();
   }
 
   /**
