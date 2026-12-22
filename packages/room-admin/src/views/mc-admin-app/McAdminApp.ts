@@ -153,9 +153,10 @@ export class McAdminApp extends SignalWatcher(LitElement) {
     const view = adminStore.dialog.get();
     if (!view) return nothing;
     const { busy, error } = adminStore.form.get();
-    // A new one for each question, so it takes the focus afresh when a form gives way to what it made.
+    // A new one when a question gives way to what it made (a form or a yes to a one-time password), so it takes the
+    // focus afresh; never for a newer view of the same question, whose ticks and focus stay as they are.
     return keyed(
-      view.title,
+      view.secret ? "secret" : view.form ? "form" : "ask",
       html`<mc-admin-dialog
         .view=${view}
         .busy=${busy}

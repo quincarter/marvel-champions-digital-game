@@ -271,6 +271,13 @@ describe("mc-admin-app", () => {
     expect(await press(row("room"))).toEqual(["false", "false"]);
     await press(yes);
     expect(worker.sent.at(-1)).toEqual({ type: "confirm", block: null });
+    await press(row("server"));
+    await say({ dialog: { ...dialog, title: "Remove Samwise?" }, form: NO_FORM });
+    expect(shown("mc-admin-dialog"), "a newer view of the same question keeps its dialog").toBe(element);
+    expect([row("room").getAttribute("aria-checked"), row("server").getAttribute("aria-checked")]).toEqual([
+      "true",
+      "true",
+    ]);
     inside
       .querySelector("mc-dialog")!
       .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
