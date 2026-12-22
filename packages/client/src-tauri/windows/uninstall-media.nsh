@@ -6,11 +6,25 @@
 ; The text follows Windows' own language, as the installer itself is only in English. Accents are written as ${U+....}
 ; so the file reads the same whatever charset makensis takes it for.
 ; The setup removes an installed .msi version first, and that uninstall deletes the files without asking
-; (uninstall-media.wxs). This tells it, through an environment variable msiexec inherits, that the game is staying.
-!define MUI_CUSTOMFUNCTION_GUIINIT KeepMediaForThisInstall
-Function KeepMediaForThisInstall
-  System::Call 'kernel32::SetEnvironmentVariable(t "MARVEL_CHAMPIONS_KEEP_MEDIA", t "1")'
+; (uninstall-media.wxs). A `keep-media` file beside them, there while this setup is open, tells it that the game is staying.
+; One left by a setup that crashed only means the files stay. (BUNDLEID is not defined yet where this file is included.)
+!define MUI_CUSTOMFUNCTION_GUIINIT KeepMedia
+!define MUI_CUSTOMFUNCTION_ABORT KeepMediaNoLonger
+Function KeepMedia
+  Push $0
+  ClearErrors
+  FileOpen $0 "$LOCALAPPDATA\com.quincarter.marvelchampions\keep-media" w
+  IfErrors +2
+    FileClose $0
+  ClearErrors
+  Pop $0
 FunctionEnd
+Function KeepMediaNoLonger
+  Delete "$LOCALAPPDATA\com.quincarter.marvelchampions\keep-media"
+FunctionEnd
+!macro NSIS_HOOK_POSTINSTALL
+  Call KeepMediaNoLonger
+!macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
