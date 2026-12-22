@@ -21,6 +21,8 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>
 export interface HeartbeatDeps {
   readonly invoke: Invoke;
   readonly isHidden: () => boolean;
+  /** Still starting: it can keep its thread busy for long, so the shell waits longer. */
+  readonly isStarting: () => boolean;
   readonly setInterval: (fn: () => void, ms: number) => unknown;
   readonly clearInterval: (handle: unknown) => void;
   /** Subscribes to visibility changes; returns the unsubscribe. */
@@ -32,7 +34,7 @@ export function startHeartbeat(deps: HeartbeatDeps): () => void {
   let stopped = false;
   const beat = (): void => {
     if (stopped) return;
-    deps.invoke<boolean>("hang_watchdog_beat", { hidden: deps.isHidden() }).then(
+    deps.invoke<boolean>("hang_watchdog_beat", { hidden: deps.isHidden(), starting: deps.isStarting() }).then(
       (on) => {
         if (on !== true) stop();
       },
@@ -68,8 +70,8 @@ export function startHangWatchdogHeartbeat(): void {
     ({ invoke }) =>
       startHeartbeat({
         invoke: invoke as Invoke,
-        // A starting page can keep its thread busy for long: it asks for the hidden page's longer limit until it's up.
-        isHidden: () => !pageStarted || document.visibilityState === "hidden",
+        isHidden: () => document.visibilityState === "hidden",
+        isStarting: () => !pageStarted,
         setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
         clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
         onVisibilityChange: (fn) => {
