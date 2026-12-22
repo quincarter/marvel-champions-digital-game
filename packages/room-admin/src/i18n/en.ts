@@ -384,6 +384,8 @@ export const en = {
       actions: "Actions",
       open: "Open",
       openNamed: (room: string) => `Open ${room}`,
+      unreadable: "Damaged room",
+      unreadableHelp: "Its data can't be read, so it is in no backup.",
       note: "A room is erased from this server when it closes.",
     },
     backups: {
@@ -397,6 +399,7 @@ export const en = {
       save: "Save",
       failed: (when: string, why: string) => `The daily backup failed (${when}). ${why}`,
       none: "No backups yet.",
+      unavailable: "The server can't use its backups folder. Its log says why.",
       saved: "Saved",
       download: "Download",
       downloadNamed: (when: string) => `Download the backup from ${when}`,
@@ -417,7 +420,6 @@ export const en = {
       "newer-backup": "That backup is from a newer version of the server. Update this one first.",
       "other-server": "That backup is from another server. Only this server's own can be restored here.",
       damaged: "That backup is damaged, was changed, or was made before this server's data folder was replaced.",
-      "too-large": "That file is too large to be a backup.",
       "upload-failed": "The file did not reach the server. Try again.",
     },
     restore: {
@@ -429,6 +431,7 @@ export const en = {
           : `All ${rooms} rooms now on this server are erased for good, with their games and chat: ${names}.`,
       erasesNone: "There are no rooms on this server now, so nothing is erased.",
       more: (rooms: number) => `${rooms} more`,
+      unreadable: "a damaged room",
       cutOff: "Everyone connected is cut off, and comes back only to a room that is in the backup.",
       button: "Replace every room",
       done: (when: string) => `The rooms are back as they were (${when}).`,

@@ -1,5 +1,5 @@
 /** The content page's backups, run in the host against a stand-in for the admin port (#1454). */
-import { type AdminBackups, type AdminMe, type AdminStorage, MAX_RESTORE_BYTES } from "../api/admin-api.types.js";
+import type { AdminBackups, AdminMe, AdminStorage } from "../api/admin-api.types.js";
 import { type AdminCommand, type AdminSnapshot, type ContentView, FIRST_SNAPSHOT } from "../protocol/admin-protocol.js";
 import { AdminHost } from "./admin-host.js";
 
@@ -57,7 +57,7 @@ function setUp(me: AdminMe = OWNER) {
     if (at === "GET /api/me") return json({ user: state.me });
     if (at === "GET /api/storage") return json(state.storage);
     if (at === "POST /api/backups") return json(BACKUPS.backups[0], 201);
-    if (at === "PATCH /api/backups") return json(BACKUPS);
+    if (at === "PATCH /api/backups") return json({ ...BACKUPS, ...JSON.parse(String(init.body)) });
     if (at === "PUT /api/restore") return json({ id: "abc", at: NOW - 1.08e7, rooms: 3 });
     if (path === "/api/restore/abc") return json(null, 204);
     if (at === "GET /api/rooms") return json({ rooms: [] });
@@ -91,8 +91,11 @@ it("shows the rooms with their sizes and the backups, to an owner", async () => 
   expect(state.asked).toEqual(["GET /api/server", "GET /api/me", "GET /api/storage"]);
   expect(view().total).toBe("2.8 MB");
   expect(view().rooms.rows[0]!.cells.map(({ text }) => text)).toEqual(["Friday", "Today, 11:00 AM", "1.4 MB", ""]);
-  expect(view().backups.rows[0]!.cells[0]!.text).toBe("Today, 9:00 AM");
-  expect(view().daily).toMatchObject({ on: false, detail: "Off. Backups are made only when you ask for one." });
+  expect(view().backups!.table.rows[0]!.cells[0]!.text).toBe("Today, 9:00 AM");
+  expect(view().backups!.daily).toMatchObject({
+    on: false,
+    detail: "Off. Backups are made only when you ask for one.",
+  });
 
   const moderator = setUp({ ...OWNER, role: "moderator" });
   await moderator.start();
@@ -108,8 +111,8 @@ it("says a room with people in it is used now, when the next backup is, and that
   };
   await start();
   expect(view().rooms.rows[0]!.cells[1]!.text).toBe("Now");
-  expect(view().daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
-  expect(view().failed).toBe(
+  expect(view().backups!.daily.detail).toBe("At 9:00 AM, when a room is open. The last 7 are kept.");
+  expect(view().backups!.failed).toBe(
     "The daily backup failed (Today, 9:00 AM). The server's disk is full. Make room on it and try again.",
   );
 });
@@ -145,7 +148,7 @@ it("saves the switch and the number to keep, which is checked first", async () =
 });
 
 it("restores only after a yes to exactly the rooms it names", async () => {
-  const { start, pick, yes, shown, state } = setUp();
+  const { start, run, view, pick, yes, shown, state } = setUp();
   await start();
   await pick();
   expect(shown().dialog).toMatchObject({ title: "Replace every room?", button: "Replace every room" });
@@ -155,9 +158,13 @@ it("restores only after a yes to exactly the rooms it names", async () => {
   );
   expect(state.asked).not.toContain("POST /api/restore/abc");
 
-  // A room opened meanwhile: the question comes back with it named.
+  // A room opens meanwhile: the question stays as it was read, and the yes is about those rooms only. The server then
+  // refuses, and it is asked again with the new one named.
   state.answers["POST /api/restore/abc"] = () => json({ reason: "rooms-changed" }, 409);
   state.storage = { ...state.storage, rooms: [...state.storage.rooms, room("r3", "NPQRST")] };
+  await run({ type: "visible", visible: true });
+  expect(view().rooms.rows).toHaveLength(3);
+  expect(shown().dialog!.body).not.toContain("NPQRST");
   await yes();
   expect(shown().form.error).toContain("Another room has opened");
   expect(shown().dialog!.body).toContain("NPQRST");
@@ -183,7 +190,7 @@ it("lets the server forget the file after a no, or on leaving the page", async (
 });
 
 it("says what is wrong with a file, and asks nothing", async () => {
-  const { start, pick, run, shown, state } = setUp();
+  const { start, pick, shown, state } = setUp();
   await start();
   const said = async (reason: string) => {
     state.answers["PUT /api/restore"] = () => json({ reason }, 400);
@@ -197,10 +204,6 @@ it("says what is wrong with a file, and asks nothing", async () => {
   state.answers["PUT /api/restore"] = () => Promise.reject(new TypeError("cut off"));
   await pick();
   expect(shown().stored!.error).toBe("The file did not reach the server. Try again.");
-  const asked = state.asked.length;
-  await run({ type: "restore-file", file: { size: MAX_RESTORE_BYTES + 1 } as Blob });
-  expect(shown().stored!.error).toBe("That file is too large to be a backup.");
-  expect(state.asked.slice(asked)).not.toContain("PUT /api/restore");
 });
 
 it("ends an upload when the page is left, and asks nothing on the next one", async () => {
@@ -223,4 +226,37 @@ it("closes the question for someone who is no longer an owner", async () => {
   state.me = { ...OWNER, role: "moderator" };
   await run({ type: "visible", visible: true });
   expect(shown()).toMatchObject({ dialog: null, view: null });
+});
+
+it("shows what was saved as soon as it says so, without waiting for the next answer", async () => {
+  const { start, run, shown, view, state } = setUp();
+  await start();
+  state.answers["GET /api/storage"] = () => Promise.reject(new TypeError("slow"));
+  await run({ type: "daily-backup", on: true });
+  expect(shown().form).toMatchObject({ field: "dailyBackup", error: "" });
+  expect(view().backups!.daily.on).toBe(true);
+  await run({ type: "keep-backups", keep: "14" });
+  expect(view().backups!.keep.value).toBe("14");
+});
+
+it("lists a damaged room, names it before a restore, and keeps it off the other pages", async () => {
+  const { start, run, pick, yes, view, shown, state } = setUp();
+  state.storage = { ...state.storage, rooms: [room("r1", "ABCDEF"), { ...room("r9", ""), unreadable: true }] };
+  await start();
+  expect(view().rooms.rows[1]!.cells.map(({ text }) => text)).toEqual(["Damaged room", "", "1.4 MB", ""]);
+  await pick();
+  expect(shown().dialog!.body).toContain("ABCDEF and a damaged room");
+  await yes();
+  expect(state.sent).toEqual([{ rooms: ["r1", "r9"] }]);
+  state.answers["GET /api/rooms"] = () => Promise.reject(new TypeError("slow"));
+  await run({ type: "route", route: { page: "rooms" } });
+  expect(JSON.stringify(shown().view)).not.toContain("r9");
+});
+
+it("shows the rooms when the server can't make backups", async () => {
+  const { start, view, state } = setUp();
+  state.storage = { ...state.storage, backups: null };
+  await start();
+  expect(view().rooms.rows).toHaveLength(2);
+  expect(view().backups).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { BaseStyles, BlockStyles, type DataActionDetail, InkTextStyles, type McInputDetail } from "@mc/ui/panel";
 import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
 import {
+  type BackupsView,
   type FormState,
   NO_FORM,
   type StorageResult,
@@ -60,7 +61,7 @@ export class McAdminStorage extends LitElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("view") && this.typed === this.view.keep.value) this.typed = null;
+    if (changed.has("view") && this.typed === this.view.backups?.keep.value) this.typed = null;
     const before = changed.get("state") as FormState | undefined;
     const { attempt, field, error } = this.state;
     if (before && before.attempt !== attempt && field === "keepBackups" && error === "") this.typed = null;
@@ -75,7 +76,7 @@ export class McAdminStorage extends LitElement {
   }
 
   #type = ({ detail }: CustomEvent<McInputDetail>): void => {
-    this.typed = detail.value === this.view.keep.value ? null : detail.value;
+    this.typed = detail.value === this.view.backups?.keep.value ? null : detail.value;
   };
 
   #save = (): void => {
@@ -105,8 +106,7 @@ export class McAdminStorage extends LitElement {
     </mc-admin-panel>`;
   }
 
-  #keep() {
-    const { label, detail, value } = this.view.keep;
+  #keep({ label, detail, value }: BackupsView["keep"]) {
     const { busy, field, error, done } = this.state;
     const mine = field === "keepBackups";
     const refused = mine ? error : "";
@@ -141,8 +141,14 @@ export class McAdminStorage extends LitElement {
   }
 
   #backups() {
-    const { daily, failed, backups } = this.view;
     const t = text.content.backups;
+    const { backups } = this.view;
+    if (!backups) {
+      return html`<mc-admin-panel class="backups" .heading=${t.heading}>
+        <p class="error" role="alert">${t.unavailable}</p>
+      </mc-admin-panel>`;
+    }
+    const { daily, failed, keep, table } = backups;
     const { storing, stored } = this;
     const status = storing === null ? (stored?.done ?? "") : storing === "read" ? t.reading : t.making;
     return html`<mc-admin-panel class="backups" .heading=${t.heading}>
@@ -153,9 +159,9 @@ export class McAdminStorage extends LitElement {
           send({ type: "daily-backup", on: detail.value })}
       ></mc-admin-switch>
       <p class="error" role="alert">${failed}</p>
-      ${this.#keep()}
+      ${this.#keep(keep)}
       <div class="rule" @mc-row-action=${({ detail }: CustomEvent<DataActionDetail>) => download(detail.row)}>
-        ${tableTemplate(backups)}
+        ${tableTemplate(table)}
       </div>
       <div class="actions">
         <mc-button

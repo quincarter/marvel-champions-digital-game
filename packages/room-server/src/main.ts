@@ -154,24 +154,30 @@ const startAdmin = async (): Promise<void> => {
     console.log(`To set up this server, sign in to the admin panel as ${FIRST_ADMIN}, one-time password ${password}`);
     console.log("(Each start makes a new one until you have chosen your own. Those printed before no longer work.)");
   }
-  const log = adminStore;
-  backups = new Backups({ dataDir, serverId: settings.id, storage: server.storage });
   admin = createAdminServer({
     store: adminStore,
     rooms: server,
     settings,
-    backups,
+    ...(backups ? { backups } : {}),
     inContainer,
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
   console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
-  backups.start(() => log.log("server", "back-up", Date.now()));
 };
+// Turned on in the panel, the daily backup goes on without it.
+if (env.ADMIN_PORT || existsSync(join(dataDir, "backups.json"))) {
+  try {
+    backups = new Backups({ dataDir, serverId: settings.id, storage: server.storage });
+  } catch (error) {
+    console.error("Backups are not available:", String(error));
+  }
+}
 if (env.ADMIN_PORT) {
   // Whatever is wrong with the admin port, the rooms stay open.
   await startAdmin().catch((error: unknown) => console.error("The admin port did not start:", String(error)));
 }
+backups?.start(() => adminStore?.log("server", "back-up", Date.now()));
 
 let stopping = false;
 const stop = (signal: string) => {

@@ -32,6 +32,8 @@ export interface RoomRow {
 export interface RoomSnapshot {
   /** How many rooms it holds. */
   readonly rooms: number;
+  /** The rooms left out because their data is damaged. */
+  readonly damaged: readonly string[];
   /** Their rows, as they all were at the same moment, whatever is written meanwhile. */
   rows(): Generator<RoomRow>;
   close(): void;
@@ -48,13 +50,21 @@ export function openSnapshot(file: string): RoomSnapshot {
       value: Uint8Array;
     }[];
     // A room whose game is over closes within minutes: there is nothing in it to come back to.
-    const open = metas.filter(({ value }) => {
-      const meta = deserialize(value) as Meta;
-      return !meta.ended && meta.roomEndedAt === undefined;
+    const damaged: string[] = [];
+    const open = metas.filter(({ name, value }) => {
+      try {
+        const meta = deserialize(value) as Meta;
+        return !meta.ended && meta.roomEndedAt === undefined;
+      } catch {
+        // One room that can't be read must not keep the others from being backed up.
+        damaged.push(name);
+        return false;
+      }
     });
     const rowsOf = db.prepare("SELECT key, value FROM kv WHERE ns = ? AND name = ?");
     return {
       rooms: open.length,
+      damaged,
       *rows() {
         for (const { name } of open) {
           for (const row of rowsOf.iterate(ROOMS, name)) {

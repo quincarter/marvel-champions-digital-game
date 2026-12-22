@@ -1,5 +1,6 @@
 /** What the admin port lets who do with the stored rooms and their backups (#1454). */
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { AdminRole, AdminStorage } from "@mc/room-admin/api";
 import type { RoomCreated } from "@mc/sync-worker/room-protocol";
 import { Backups } from "../backups/backups.js";
@@ -37,7 +38,7 @@ async function setUp() {
       });
   };
   const logged = () => store.logPage(Date.now()).map(({ actor, action, target }) => [actor, action, target ?? null]);
-  return { store, rooms, players, as, logged };
+  return { store, rooms, players, as, logged, dir };
 }
 
 async function createRoom(players: string): Promise<RoomCreated> {
@@ -129,7 +130,23 @@ it("is for owners only, and takes a file only as one from this page", async () =
   expect((await owner("POST", "/api/restore/abc", `{}`)).status).toBe(400);
 });
 
-it("does not offer them for rooms kept in memory", async () => {
+it("lists a room whose data is damaged, as a restore has to name it", async () => {
+  const { as, players, dir } = await setUp();
+  const owner = as("ana", "owner");
+  const room = await createRoom(players);
+  const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+  db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', 'zzzzzzzzzzzz', 'meta', ?)").run(
+    Buffer.from("x"),
+  );
+  db.close();
+  const { rooms } = (await (await owner("GET", "/api/storage")).json()) as AdminStorage;
+  expect(rooms).toHaveLength(2);
+  expect(rooms[0]).toMatchObject({ id: room.roomId });
+  expect(rooms[0]).not.toHaveProperty("unreadable");
+  expect(rooms[1]).toMatchObject({ id: "zzzzzzzzzzzz", unreadable: true, size: 5 });
+});
+
+it("still lists the rooms on a server that can't keep backups", async () => {
   const { settings, remove } = newSettings();
   const store = new AdminStore(":memory:");
   const rooms: RoomServer = createRoomServer({ access: ACCESS, database: ":memory:", log: () => {} });
@@ -138,7 +155,12 @@ it("does not offer them for rooms kept in memory", async () => {
   store.addUser("ana", "owner", "a hash", Date.now());
   store.setPassword("ana", "a hash", false);
   const Cookie = `mc_room_admin_${store.serverId}=${store.startSession("ana", Date.now())}`;
-  expect((await fetch(`${base}/api/storage`, { headers: { Cookie } })).status).toBe(404);
+  expect(await (await fetch(`${base}/api/storage`, { headers: { Cookie } })).json()).toEqual({
+    rooms: [],
+    backups: null,
+  });
+  const headers = { Cookie, "Content-Type": "application/json" };
+  expect((await fetch(`${base}/api/backups`, { method: "POST", headers })).status).toBe(404);
   await admin.close();
   store.close();
   await rooms.close();

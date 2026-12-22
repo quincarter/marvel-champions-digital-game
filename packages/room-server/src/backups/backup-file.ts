@@ -9,7 +9,7 @@
  * into a room. So a file is read past its first line only once the HMAC says that this server wrote every byte of it.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import { open } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -71,6 +71,11 @@ async function* recordsOf(snapshot: RoomSnapshot): AsyncGenerator<Buffer> {
   yield Buffer.concat(batch);
 }
 
+/** Until a file being written is closed, which may be after the pipeline to it failed: only then can it be removed. */
+export async function closed(file: WriteStream): Promise<void> {
+  if (!file.closed) await new Promise<void>((done) => file.once("close", () => done()));
+}
+
 /** Writes a backup to `file`, down to the disk. */
 export async function writeBackup(
   file: string,
@@ -81,6 +86,7 @@ export async function writeBackup(
 ): Promise<void> {
   const header: BackupHeader = { kind: KIND, format: FORMAT, ...about, rooms: snapshot.rooms };
   const mac = createHmac("sha256", key);
+  const written = createWriteStream(file, { mode: 0o600, flush: true });
   await pipeline(
     Readable.from(recordsOf(snapshot)),
     createGzip(),
@@ -94,9 +100,9 @@ export async function writeBackup(
       }
       yield mac.digest();
     },
-    createWriteStream(file, { mode: 0o600, flush: true }),
+    written,
     { signal },
-  );
+  ).finally(() => closed(written));
 }
 
 function headerIn(start: Buffer): { readonly header: BackupHeader; readonly length: number } {
@@ -112,8 +118,9 @@ function headerIn(start: Buffer): { readonly header: BackupHeader; readonly leng
 }
 
 /**
- * Reads a backup of the server `server` and gathers its rooms in `into`. Throws `BackupUnreadable`, before anything of
- * the rooms is read, when the file is not one this server wrote.
+ * Reads a backup signed with `key` and gathers its rooms in `into`. Throws `BackupUnreadable`, before anything of the
+ * rooms is read, when the file is not one this server wrote. The signature alone decides that: `server` only tells a
+ * backup from elsewhere from a damaged one, as a server that lost its settings has a new id and still its key.
  */
 export async function readBackup(
   file: string,
@@ -133,7 +140,6 @@ export async function readBackup(
     found = headerIn(start.subarray(0, bytesRead));
     const { header, length } = found;
     if (header.format > FORMAT) throw new BackupUnreadable("newer-backup");
-    if (header.server !== server) throw new BackupUnreadable("other-server");
     if (size < length + MAC_BYTES) throw new BackupUnreadable("damaged");
     await handle.read(mac, 0, MAC_BYTES, size - MAC_BYTES);
   } finally {
@@ -148,7 +154,9 @@ export async function readBackup(
     },
     { signal },
   );
-  if (!timingSafeEqual(signed.digest(), mac)) throw new BackupUnreadable("damaged");
+  if (!timingSafeEqual(signed.digest(), mac)) {
+    throw new BackupUnreadable(found.header.server === server ? "damaged" : "other-server");
+  }
 
   await pipeline(
     createReadStream(file, { start: found.length, end: size - MAC_BYTES - 1 }),

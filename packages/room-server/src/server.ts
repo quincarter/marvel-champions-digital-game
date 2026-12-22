@@ -50,7 +50,7 @@ import { Blocks } from "./blocks.js";
 import { Branding } from "./branding.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
-import { HostedSocket, ObjectNamespace } from "./object-host.js";
+import { HostedSocket, ObjectNamespace, stubsFor } from "./object-host.js";
 import type { ServerPasses } from "./server-passes.js";
 import { openSnapshot, replaceRooms, type RoomSnapshot, roomSizes } from "./room-snapshot.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
@@ -395,7 +395,19 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ...(options.maxRoomMessageBytes ? { MAX_ROOM_MESSAGE_BYTES: String(options.maxRoomMessageBytes) } : {}),
     ...(options.maxRoomLogBytes ? { MAX_ROOM_LOG_BYTES: String(options.maxRoomLogBytes) } : {}),
   } as Env & Record<string, unknown>;
-  const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
+  const rooms = new ObjectNamespace(
+    store,
+    "GAME_ROOM",
+    (state) => {
+      // Everything else is read from the env itself, whose limits and rules change while the server runs.
+      const own = Object.create(env, {
+        ROOM_CODE: { value: stubsFor(state, codes) },
+        ROOM_DIRECTORY: { value: stubsFor(state, directory) },
+      }) as typeof env;
+      return new GameRoom(state, own);
+    },
+    hostOptions,
+  );
   const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
   const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state, env), hostOptions);
   // Read by the rate limiter at each take, so the panel can change them while the server runs.

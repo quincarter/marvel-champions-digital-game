@@ -396,6 +396,8 @@ export const es: Text = {
       actions: "Acciones",
       open: "Abrir",
       openNamed: (room) => `Abrir ${room}`,
+      unreadable: "Sala dañada",
+      unreadableHelp: "Sus datos no se pueden leer, así que no está en ninguna copia.",
       note: "Una sala se borra de este servidor cuando se cierra.",
     },
     backups: {
@@ -409,6 +411,7 @@ export const es: Text = {
       save: "Guardar",
       failed: (when, why) => `La copia diaria falló (${when}). ${why}`,
       none: "Todavía no hay copias.",
+      unavailable: "El servidor no puede usar su carpeta de copias. Su registro dice por qué.",
       saved: "Guardada",
       download: "Descargar",
       downloadNamed: (when) => `Descargar la copia (${when})`,
@@ -430,7 +433,6 @@ export const es: Text = {
       "other-server": "Esa copia es de otro servidor. Aquí solo se pueden restaurar las de este.",
       damaged:
         "Esa copia está dañada, se ha modificado o es de antes de que se cambiara la carpeta de datos de este servidor.",
-      "too-large": "Ese archivo es demasiado grande para ser una copia.",
       "upload-failed": "El archivo no llegó al servidor. Prueba otra vez.",
     },
     restore: {
@@ -442,6 +444,7 @@ export const es: Text = {
           : `Las ${rooms} salas que hay ahora en este servidor se borran para siempre, con sus partidas y su chat: ${names}.`,
       erasesNone: "Ahora no hay ninguna sala en este servidor, así que no se borra nada.",
       more: (rooms) => `${rooms} más`,
+      unreadable: "una sala dañada",
       cutOff: "Se corta la conexión de todos, y solo pueden volver a una sala que esté en la copia.",
       button: "Reemplazar todas las salas",
       done: (when) => `Las salas vuelven a estar como estaban (${when}).`,

@@ -2,6 +2,7 @@
 import { type RoomBranding, type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
 import {
   type AdminAddressTest,
+  type AdminBackups,
   type AdminBackupsChange,
   type AdminBlock,
   type AdminChatLine,
@@ -29,7 +30,7 @@ const TEST_TIMEOUT_MS = 25_000;
 const PICTURE_TIMEOUT_MS = 60_000;
 /** Every room there is, written to a disk that may be slow; and a backup on its way over a slow connection. */
 const BACKUP_TIMEOUT_MS = 5 * 60_000;
-const RESTORE_TIMEOUT_MS = 30 * 60_000;
+const RESTORE_TIMEOUT_MS = 60 * 60_000;
 
 /** The room's id comes from the page's address, so it can be anything. */
 const roomPath = (room: string): string => `/api/rooms/${encodeURIComponent(room)}`;
@@ -190,8 +191,8 @@ export class AdminApi {
   async backUp(signal?: AbortSignal): Promise<void> {
     await this.#call("POST", "/api/backups", signal, undefined, BACKUP_TIMEOUT_MS);
   }
-  async changeBackups(change: AdminBackupsChange): Promise<void> {
-    await this.#call("PATCH", "/api/backups", undefined, change);
+  changeBackups(change: AdminBackupsChange): Promise<AdminBackups> {
+    return this.#call("PATCH", "/api/backups", undefined, change);
   }
   /** Sends a backup to restore from. The server reads it and keeps it ready; the rooms stay as they are. */
   readRestore(file: Blob, signal?: AbortSignal): Promise<AdminRestore> {

@@ -1,6 +1,6 @@
 /** The question before something that can't be undone: what will happen, and to whom else. Pure. */
 import { clientKey } from "@mc/sync-worker/client-key";
-import type { AdminPerson, AdminRestore, AdminRoom, AdminUser } from "../../api/admin-api.types.js";
+import type { AdminPerson, AdminRestore, AdminRoom, AdminStoredRoom, AdminUser } from "../../api/admin-api.types.js";
 import type { DialogView, Question } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import { adminDialog } from "./admins-views.js";
@@ -14,7 +14,8 @@ import { awayFrom, peopleIn, roomName, seatOf } from "./room-rows.js";
 export type Asked =
   | Question
   | { readonly kind: "secret"; readonly name: string; readonly password: string; readonly added: boolean }
-  | { readonly kind: "restore"; readonly restore: AdminRestore };
+  /** `rooms`: every room there was when it was asked, which is what a yes is about. */
+  | { readonly kind: "restore"; readonly restore: AdminRestore; readonly rooms: readonly AdminStoredRoom[] };
 
 /** Null when the room, the person or the admin isn't there any more. */
 export function dialogView(
@@ -24,7 +25,7 @@ export function dialogView(
   users: readonly AdminUser[] = [],
   now = 0,
 ): DialogView | null {
-  if (question.kind === "restore") return restoreDialog(question.restore, rooms, format, now);
+  if (question.kind === "restore") return restoreDialog(question.restore, question.rooms, format, now);
   if (question.kind !== "close" && question.kind !== "remove") return adminDialog(question, users, format);
   const { dialog: t, people } = format.text;
   const room = rooms.find(({ id }) => id === question.room);

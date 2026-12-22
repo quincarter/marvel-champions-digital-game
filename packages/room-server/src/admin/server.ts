@@ -37,7 +37,7 @@
  *   GET    /api/backups/<id>                    200 the file, as a download
  *   PUT    /api/restore                         200 AdminRestore: the body is a backup (application/octet-stream), which is read
  *                                               and kept ready; 400 not-a-backup, newer-backup, other-server, damaged; 409
- *                                               busy; 413 too-large; 507 no-space
+ *                                               busy; 507 no-space
  *   POST   /api/restore/<id> AdminRestoreYes    204, every room is replaced by the backup's; 409 rooms-changed when one is open
  *                                               that the body doesn't name, restore-over when the backup is no longer ready
  *   DELETE /api/restore/<id>                    204, the backup is not restored after all
@@ -73,6 +73,7 @@ import {
   type AdminSettings,
   type AdminSettingsChange,
   type AdminStorage,
+  type AdminStoredRoom,
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
@@ -126,10 +127,25 @@ const BACKUP_REFUSED: Record<BackupProblem, number> = {
   "newer-backup": 400,
   "other-server": 400,
   damaged: 400,
-  "too-large": 413,
   "restore-over": 409,
   "rooms-changed": 409,
 };
+/** What stands for a room whose data is damaged: a restore has to name every room it erases. */
+const UNREADABLE: Omit<AdminStoredRoom, "id" | "size"> = {
+  createdAt: 0,
+  locked: false,
+  lastHostAt: 0,
+  listed: false,
+  state: "ended",
+  seats: [],
+  people: [],
+  unreadable: true,
+};
+/** The longest a whole request may take to arrive: Node's own default, but for a backup sent over a slow connection. */
+const REQUEST_MS = 5 * 60_000;
+const UPLOAD_MS = 60 * 60_000;
+/** An upload that sends nothing for this long is over. */
+const UPLOAD_IDLE_MS = 60_000;
 /** Room ids are 12 characters, so this names some thousands of rooms. */
 const MAX_RESTORE_YES_BYTES = 256 * 1024;
 const MAX_BODY_BYTES = 8 * 1024;
@@ -741,14 +757,26 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
 
   let sizes: { readonly at: number; readonly by: ReadonlyMap<string, number> } | null = null;
   const storageView = async (call: Call): Promise<AdminStorage> => {
-    const stored = await roomsFor(call);
+    let stored = await roomsFor(call);
+    const seen = (id: string): boolean => stored.some((room) => room.id === id);
+    let missing = rooms.storage.ids().filter((id) => !seen(id));
+    if (missing.length > 0) {
+      // Opened since that look, or its data is damaged: a look that began after it was there tells them apart.
+      look = null;
+      stored = await roomsFor(call);
+      const now = new Set(rooms.storage.ids());
+      missing = missing.filter((id) => !seen(id) && now.has(id));
+    }
     if (!sizes || now() - sizes.at >= SIZES_FRESH_MS || stored.some(({ id }) => !sizes?.by.has(id))) {
       sizes = { at: now(), by: rooms.storage.sizes() };
     }
     const { by } = sizes;
     return {
-      rooms: stored.map((room) => ({ ...room, size: by.get(room.id) ?? 0 })),
-      backups: await withBackups((backups) => backups.view()),
+      rooms: [
+        ...stored.map((room) => ({ ...room, size: by.get(room.id) ?? 0 })),
+        ...missing.map((id) => ({ ...UNREADABLE, id, size: by.get(id) ?? 0 })),
+      ],
+      backups: options.backups?.view() ?? null,
     };
   };
 
@@ -791,7 +819,11 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const uploadBackup = async (call: Call, actor: AdminUser): Promise<Answer> => {
     asOwner(call, actor, () => ({}));
     return withBackups(async (backups) => {
-      const staged = await backups.stage(call.req);
+      const { req } = call;
+      req.setTimeout(UPLOAD_IDLE_MS, () => req.destroy());
+      // From then on the wait is for the server, which is reading the file.
+      req.once("end", () => req.setTimeout(0));
+      const staged = await backups.stage(req);
       try {
         return asOwner(call, actor, () => ({ body: staged satisfies AdminRestore }));
       } catch (error) {
@@ -936,7 +968,12 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     }
   };
 
-  const http = createServer((req, res) => {
+  const http = createServer({ requestTimeout: UPLOAD_MS }, (req, res) => {
+    if (req.url !== "/api/restore") {
+      const late = setTimeout(() => void (req.complete || req.destroy()), REQUEST_MS);
+      late.unref();
+      req.once("close", () => clearTimeout(late));
+    }
     const file = panelAnswer(panel, req);
     if (file) {
       res.writeHead(file.status, file.headers);

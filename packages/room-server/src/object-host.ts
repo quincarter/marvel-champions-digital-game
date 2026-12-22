@@ -34,6 +34,20 @@ export interface HostedState {
   setWebSocketAutoResponse(pair: unknown): void;
 }
 
+/** Another kind of object, as the object of `state` may call it: not once that one was replaced, from a timer, say. */
+export const stubsFor = (state: HostedState, ns: DurableObjectNamespaceLike): DurableObjectNamespaceLike => ({
+  idFromName: (name) => ns.idFromName(name),
+  get: (id) => {
+    const stub = ns.get(id);
+    return {
+      fetch: async (request) => {
+        if (state.storage.retired) throw new Error("this object was replaced");
+        return stub.fetch(request);
+      },
+    };
+  },
+});
+
 /** A real socket's slice the host needs: send, close, and a way to hear its events. */
 export interface RawSocket {
   send(text: string): void;

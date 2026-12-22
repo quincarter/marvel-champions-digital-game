@@ -376,17 +376,22 @@ export interface AdminsView extends PageHead {
   readonly log: { readonly heading: string; readonly note: string; readonly table: TableView } | null;
 }
 
-/** What the server stores, and its backups: a column of the content page. */
-export interface StorageView {
-  readonly rooms: TableView;
-  /** All of them together ("4.8 MB"), or "" for none. */
-  readonly total: string;
+export interface BackupsView {
   readonly daily: SwitchView;
   readonly keep: { readonly label: string; readonly detail: string; readonly value: string };
   /** That the last daily backup failed, or "". */
   readonly failed: string;
   /** Rows are keyed by the backup's id. */
-  readonly backups: TableView;
+  readonly table: TableView;
+}
+
+/** What the server stores, and its backups: a column of the content page. */
+export interface StorageView {
+  readonly rooms: TableView;
+  /** All of them together ("4.8 MB"), or "" for none. */
+  readonly total: string;
+  /** Null when the server can't make any. */
+  readonly backups: BackupsView | null;
 }
 
 /** Owners only. */

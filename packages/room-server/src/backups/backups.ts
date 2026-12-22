@@ -8,6 +8,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
@@ -15,13 +16,12 @@ import {
   type AdminBackups,
   type AdminBackupsChange,
   type AdminBackupProblem,
-  MAX_RESTORE_BYTES,
 } from "@mc/room-admin/api";
 import { readKept, writeKept } from "../kept-file.js";
 import { StagedRooms } from "../room-snapshot.js";
 import type { RoomServer } from "../server.js";
 import { SERVER_VERSION } from "../version.js";
-import { BackupUnreadable, type BadBackup, readBackup, writeBackup } from "./backup-file.js";
+import { BackupUnreadable, type BadBackup, closed, readBackup, writeBackup } from "./backup-file.js";
 
 /** The hour of the daily backup, by the server's own clock. */
 export const DAILY_HOUR = 9;
@@ -31,6 +31,9 @@ export const STAGED_MS = 15 * 60_000;
 /** A daily backup that failed is tried again after this long. */
 export const RETRY_MS = 60 * 60_000;
 const TICK_MS = 60_000;
+/** An upload stops before it leaves the rooms on the same disk less than this. It is looked at once every so much. */
+export const DISK_LEFT_BYTES = 256 * 1024 * 1024;
+const DISK_LOOK_BYTES = 16 * 1024 * 1024;
 
 const FILE = ".mcrooms";
 /** A backup's id is when it was made, in UTC: 20261222T140000000Z. */
@@ -45,7 +48,6 @@ export type BackupProblem =
   | BadBackup
   /** One is being made or read already. */
   | "busy"
-  | "too-large"
   /** The uploaded backup is gone: too long ago, or another took its place. */
   | "restore-over"
   /** A room is open that the owner was not told would be erased. */
@@ -79,6 +81,8 @@ export interface BackupsOptions {
   readonly serverId: string;
   readonly storage: RoomServer["storage"];
   readonly now?: () => number;
+  /** The bytes free on the disk of a folder. */
+  readonly free?: (dir: string) => Promise<number>;
   readonly log?: (line: string) => void;
 }
 
@@ -113,6 +117,11 @@ const isFull = (error: unknown): boolean => {
   return code === "ENOSPC" || code === "EDQUOT" || errcode === 13;
 };
 
+const freeOn = async (dir: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(dir);
+  return bavail * bsize;
+};
+
 export class Backups {
   readonly #dir: string;
   readonly #settings: string;
@@ -135,7 +144,7 @@ export class Backups {
     this.#log = options.log ?? ((line) => console.log(line));
     this.#dir = join(options.dataDir, "backups");
     this.#settings = join(options.dataDir, "backups.json");
-    mkdirSync(this.#dir, { recursive: true });
+    this.#ensureDir();
     for (const name of readdirSync(this.#dir)) if (name.startsWith(PART)) this.#remove(join(this.#dir, name));
     const kept = readKept(this.#settings);
     if (isKept(kept)) this.#kept = kept;
@@ -191,9 +200,13 @@ export class Backups {
   /** Makes a backup now, and removes the oldest past the number kept. */
   create(): Promise<AdminBackup> {
     return this.#alone(async () => {
+      this.#ensureDir();
       const snapshot = this.#options.storage.snapshot();
       const part = this.#part();
       try {
+        if (snapshot.damaged.length > 0) {
+          this.#log(`Left out of the backup, as their data is damaged: ${snapshot.damaged.join(", ")}`);
+        }
         if (snapshot.rooms === 0) throw new BackupRefused("no-rooms");
         const at = this.#now();
         const about = { server: this.#options.serverId, at, version: SERVER_VERSION };
@@ -201,7 +214,9 @@ export class Backups {
         const id = idOf(at);
         renameSync(part, this.#fileOf(id));
         this.#failed = null;
-        for (const old of this.#list().slice(this.#kept.keep)) this.#remove(this.#fileOf(old.id));
+        // Never the new one, which isn't the newest by name when the clock was once ahead.
+        const others = this.#list().filter((one) => one.id !== id);
+        for (const old of others.slice(this.#kept.keep - 1)) this.#remove(this.#fileOf(old.id));
         return { id, at, size: statSync(this.#fileOf(id)).size };
       } finally {
         snapshot.close();
@@ -216,9 +231,10 @@ export class Backups {
     const now = this.#now();
     const due = slot(now, 0);
     if (!daily || this.#work || due <= since || this.#done === due) return false;
-    if ((this.#list()[0]?.at ?? 0) >= due) return false;
     if (this.#failed && this.#failed.at >= due && now - this.#failed.at < RETRY_MS) return false;
     try {
+      // One from a time the clock was ahead says nothing about today.
+      if (this.#list().some(({ at }) => at >= due && at <= now)) return false;
       await this.create();
       return true;
     } catch (error) {
@@ -245,23 +261,30 @@ export class Backups {
   stage(body: AsyncIterable<Buffer>): Promise<{ readonly id: string; readonly at: number; readonly rooms: number }> {
     return this.#alone(async () => {
       this.#drop();
+      this.#ensureDir();
+      const free = this.#options.free ?? freeOn;
+      const dir = this.#dir;
       const [upload, file] = [this.#part(), this.#part()];
+      const received = createWriteStream(upload, { mode: 0o600 });
       let ready = false;
       let rooms: StagedRooms | null = null;
       try {
         await pipeline(
           body,
           async function* (chunks: AsyncIterable<Buffer>) {
-            let size = 0;
+            let unseen = 0;
             for await (const chunk of chunks) {
-              size += chunk.length;
-              if (size > MAX_RESTORE_BYTES) throw new BackupRefused("too-large");
+              unseen += chunk.length;
+              if (unseen >= DISK_LOOK_BYTES) {
+                unseen = 0;
+                if ((await free(dir)) < DISK_LEFT_BYTES) throw new BackupRefused("no-space");
+              }
               yield chunk;
             }
           },
-          createWriteStream(upload, { mode: 0o600 }),
+          received,
           { signal: this.#stop.signal },
-        );
+        ).finally(() => closed(received));
         rooms = new StagedRooms(file);
         const key = Buffer.from(this.#kept.key, "hex");
         const header = await readBackup(upload, this.#options.serverId, key, rooms, this.#stop.signal);
@@ -319,6 +342,21 @@ export class Backups {
     }
   }
 
+  /** Also after someone cleared it away by hand while the server ran. */
+  #ensureDir(): void {
+    mkdirSync(this.#dir, { recursive: true });
+  }
+
+  /** The names in the folder: none when it was cleared away. */
+  #names(): string[] {
+    try {
+      return readdirSync(this.#dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+
   #drop(): void {
     if (!this.#staged) return;
     clearTimeout(this.#staged.timer);
@@ -344,7 +382,7 @@ export class Backups {
 
   /** The newest first. */
   #list(): AdminBackup[] {
-    return readdirSync(this.#dir)
+    return this.#names()
       .filter((name) => name.endsWith(FILE) && ID.test(name.slice(0, -FILE.length)))
       .sort()
       .reverse()

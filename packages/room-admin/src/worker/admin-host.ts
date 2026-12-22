@@ -16,8 +16,8 @@ import {
   roomPasswordUsable,
 } from "@mc/sync-worker/room-protocol";
 import { type RoomPicture, roomBrandingOf } from "@mc/sync-worker/room-branding";
-import { MAX_RESTORE_BYTES } from "../api/admin-api.types.js";
 import type {
+  AdminBackupsChange,
   AdminBlock,
   AdminChatLine,
   AdminLogEntry,
@@ -240,10 +240,7 @@ export class AdminHost {
           return this.#format.text.content.backedUp;
         });
       case "daily-backup":
-        return this.#send(() => this.#api.changeBackups({ daily: command.on }), {
-          done: this.#format.text.settings.saved,
-          field: "dailyBackup",
-        });
+        return this.#changeBackups({ daily: command.on }, "dailyBackup");
       case "keep-backups":
         return this.#keepBackups(command.keep);
       case "restore-file":
@@ -374,7 +371,7 @@ export class AdminHost {
     const storage = await this.#api.storage(signal);
     if (signal.aborted) return;
     this.#storage = storage;
-    this.#rooms = storage.rooms;
+    this.#rooms = storage.rooms.filter(({ unreadable }) => !unreadable);
     this.#recalled = false;
   }
 
@@ -762,7 +759,7 @@ export class AdminHost {
     const dialog = this.#dialogOf(question);
     this.#question = dialog && question;
     // Not restored after all: the server need not keep it ready. It would let it go by itself in a while.
-    if (before?.kind === "restore" && before !== question) {
+    if (before?.kind === "restore" && !(question?.kind === "restore" && question.restore.id === before.restore.id)) {
       void this.#api.dropRestore(before.restore.id).catch(() => {});
     }
     this.#show({ dialog });
@@ -989,10 +986,19 @@ export class AdminHost {
     if (!known) return;
     const keep = /^\d{1,4}$/.test(typed.trim()) ? Number(typed) : Number.NaN;
     if (!(keep >= known.minKeep && keep <= known.maxKeep)) return this.#refuseKeep();
-    return this.#send(() => this.#api.changeBackups({ keep }), {
-      done: this.#format.text.settings.saved,
-      field: "keepBackups",
-    });
+    return this.#changeBackups({ keep }, "keepBackups");
+  }
+
+  #changeBackups(change: AdminBackupsChange, field: "dailyBackup" | "keepBackups"): Promise<void> {
+    return this.#send(
+      async () => {
+        const backups = await this.#api.changeBackups(change);
+        // Shown before the form is answered, or what was there would come back for a moment.
+        if (this.#storage) this.#storage = { ...this.#storage, backups };
+        this.#draw();
+      },
+      { done: this.#format.text.settings.saved, field },
+    );
   }
 
   #refuseKeep(): void {
@@ -1006,22 +1012,37 @@ export class AdminHost {
   /** Sends a picked file to the server, which reads it through; then asks before anything is replaced. */
   #readRestore(file: Blob): Promise<void> {
     return this.#store("read", async (signal) => {
-      if (file.size > MAX_RESTORE_BYTES) return Promise.reject(new Refusal(413, "too-large", 0));
       const restore = await this.#api.readRestore(file, signal);
       if (!signal.aborted) {
         this.#clearForm();
-        this.#ask({ kind: "restore", restore });
+        this.#ask({ kind: "restore", restore, rooms: this.#storage?.rooms ?? [] });
       }
       return "";
     });
   }
 
-  /** The yes: it names the rooms the dialog did, so one opened since is never erased unseen. */
+  /**
+   * The yes: it names the rooms the question did when it was asked, so one opened since is never erased unseen. The server
+   * then refuses, and the question is asked again about the rooms there are now.
+   */
   async #restore(question: Extract<Asked, { kind: "restore" }>): Promise<void> {
-    const { restore } = question;
-    const rooms = (this.#rooms ?? []).map(({ id }) => id);
+    const { restore, rooms } = question;
     return this.#send(async () => {
-      await this.#api.restore(restore.id, rooms);
+      try {
+        await this.#api.restore(
+          restore.id,
+          rooms.map(({ id }) => id),
+        );
+      } catch (error) {
+        if (error instanceof Refusal && error.reason === "rooms-changed") {
+          const storage = await this.#api.storage();
+          if (this.#question === question) {
+            this.#storage = storage;
+            this.#ask({ ...question, rooms: storage.rooms });
+          }
+        }
+        throw error;
+      }
       if (this.#question !== question) return;
       this.#question = null;
       const when = this.#format.when(restore.at, this.#api.serverNow());

@@ -1,12 +1,13 @@
 /** Backups and restores against a running room server with its rooms in a file, players connected (#1454). */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
 import { WebSocket } from "ws";
 import { StagedRooms } from "../room-snapshot.js";
 import { createRoomServer, type RoomServer } from "../server.js";
 import { ACCESS, dataFolder, ENTERED, PROTOCOLS } from "../test-access.js";
-import { Backups, type BackupProblem, BackupRefused, RETRY_MS, STAGED_MS } from "./backups.js";
+import { Backups, type BackupProblem, BackupRefused, DISK_LEFT_BYTES, RETRY_MS, STAGED_MS } from "./backups.js";
 
 const ORIGIN = "https://marvel.champions-digital-game.com";
 const BUILD = { appVersion: "1.10.0", contentVersion: "c1" };
@@ -40,8 +41,15 @@ beforeEach(async () => {
   });
 });
 
-const backupsIn = (dataDir: string, serverId = "server-1") =>
-  new Backups({ dataDir, serverId, storage: server.storage, now: () => clock, log: () => {} });
+const backupsIn = (dataDir: string, serverId = "server-1", free?: () => Promise<number>) =>
+  new Backups({
+    dataDir,
+    serverId,
+    storage: server.storage,
+    now: () => clock,
+    log: () => {},
+    ...(free ? { free } : {}),
+  });
 
 const call = (path: string, init: RequestInit = {}) =>
   fetch(`${base}${path}`, { ...init, headers: { ...ENTERED, Origin: ORIGIN } });
@@ -174,6 +182,45 @@ describe("a backup", () => {
     expect(kept()).toHaveLength(2);
   });
 
+  it("leaves out a damaged room, which a restore still replaces", async () => {
+    const room = await createRoom();
+    const broken = "zzzzzzzzzzzz";
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, 'meta', ?)").run(
+      broken,
+      Buffer.from("x"),
+    );
+    db.close();
+    const staged = await upload(bytesOf((await backups.create()).id));
+    expect(staged.rooms).toBe(1);
+    backups.restore(staged.id, [room.roomId, broken]);
+    expect(server.storage.ids()).toEqual([room.roomId]);
+  });
+
+  it("outlives a clock that was ahead: the new one is kept, and the daily one still made", async () => {
+    await createRoom();
+    clock += 365 * DAY;
+    await backups.create();
+    clock -= 365 * DAY;
+    backups.change({ keep: 1, daily: true });
+    const made = await backups.create();
+    expect(backups.view().backups.map(({ id }) => id)).toEqual([made.id]);
+    clock += 365 * DAY;
+    await backups.create();
+    clock -= 364 * DAY;
+    expect(await backups.daily()).toBe(true);
+  });
+
+  it("starts a new folder when somebody cleared it away", async () => {
+    await createRoom();
+    rmSync(join(dir, "backups"), { recursive: true });
+    expect(backups.view().backups).toEqual([]);
+    const { id } = await backups.create();
+    const good = bytesOf(id);
+    rmSync(join(dir, "backups"), { recursive: true });
+    expect((await upload(good)).rooms).toBe(1);
+  });
+
   it("is made one at a time", async () => {
     await createRoom();
     const first = backups.create();
@@ -221,6 +268,23 @@ describe("a restore that can't be done", () => {
     const again = backupsIn(dir);
     expect(await refusal(() => upload(good, again))).toBe("damaged");
     await again.close();
+  });
+
+  it("takes this server's own after its settings were lost, and it has another id", async () => {
+    const room = await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    const again = backupsIn(dir, "server-2");
+    const staged = await upload(good, again);
+    again.restore(staged.id, [room.roomId]);
+    expect(await opens(room)).toBe(200);
+    await again.close();
+  });
+
+  it("stops an upload that would fill the disk", async () => {
+    const small = backupsIn(dir, "server-1", async () => DISK_LEFT_BYTES - 1);
+    expect(await refusal(() => upload(Buffer.alloc(17 * 1024 * 1024), small))).toBe("no-space");
+    expect(kept()).toEqual([]);
+    await small.close();
   });
 
   it("changes nothing when it fails part way: every room stays, and nobody is cut off", async () => {

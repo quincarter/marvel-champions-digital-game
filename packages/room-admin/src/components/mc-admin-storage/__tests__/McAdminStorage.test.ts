@@ -18,25 +18,27 @@ const VIEW: StorageView = {
     ],
   },
   total: "1.4 MB",
-  daily: { key: "dailyBackup", label: "Back up every day", on: false, detail: "", note: "", locked: "" },
-  keep: { label: "Backups to keep", detail: "", value: "7" },
-  failed: "",
   backups: {
-    caption: "Backups",
-    empty: "",
-    columns: [
-      { key: "saved", label: "Saved", narrow: "title" },
-      { key: "actions", label: "Actions", narrow: "end" },
-    ],
-    rows: [
-      {
-        key: "20270115T090000000Z",
-        cells: [
-          { text: "Today" },
-          { text: "", actions: [{ key: "download", label: "Download", name: "Download it" }] },
-        ],
-      },
-    ],
+    daily: { key: "dailyBackup", label: "Back up every day", on: false, detail: "", note: "", locked: "" },
+    keep: { label: "Backups to keep", detail: "", value: "7" },
+    failed: "",
+    table: {
+      caption: "Backups",
+      empty: "",
+      columns: [
+        { key: "saved", label: "Saved", narrow: "title" },
+        { key: "actions", label: "Actions", narrow: "end" },
+      ],
+      rows: [
+        {
+          key: "20270115T090000000Z",
+          cells: [
+            { text: "Today" },
+            { text: "", actions: [{ key: "download", label: "Download", name: "Download it" }] },
+          ],
+        },
+      ],
+    },
   },
 };
 
@@ -109,4 +111,13 @@ it("sends a picked file once, and waits while a backup is made or read", async (
   element.stored = { done: "", error: "That file is not a backup." };
   await element.updateComplete;
   expect(element.renderRoot.textContent).toContain("That file is not a backup.");
+});
+
+it("still shows the rooms when the server can't make backups", async () => {
+  const { element, find } = await mount();
+  element.view = { ...VIEW, backups: null };
+  await element.updateComplete;
+  expect(find(".rooms mc-data-table")).not.toBeNull();
+  expect(find(".backups").textContent).toContain("Its log says why");
+  expect(find("mc-button")).toBeNull();
 });

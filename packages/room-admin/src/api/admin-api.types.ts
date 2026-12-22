@@ -233,6 +233,8 @@ export interface AdminRoom extends Omit<RoomAdminView, "people"> {
 /** A room with the bytes it takes up on the server. */
 export interface AdminStoredRoom extends AdminRoom {
   readonly size: number;
+  /** Its data is damaged: only its id and size are known, and the rest is empty. A restore erases it like any other. */
+  readonly unreadable?: true;
 }
 
 /** A backup of the rooms the server keeps. `id` is also in its address, `/api/backups/<id>`. */
@@ -269,11 +271,9 @@ export interface AdminBackupsChange {
 /** `GET /api/storage`: what the server stores. */
 export interface AdminStorage {
   readonly rooms: readonly AdminStoredRoom[];
-  readonly backups: AdminBackups;
+  /** Null when the server can't use its backups folder: its log says why. */
+  readonly backups: AdminBackups | null;
 }
-
-/** The largest file taken to restore from. */
-export const MAX_RESTORE_BYTES = 1024 * 1024 * 1024;
 
 /** `PUT /api/restore`: an uploaded backup, read and ready. Nothing changes until `POST /api/restore/<id>`. */
 export interface AdminRestore {

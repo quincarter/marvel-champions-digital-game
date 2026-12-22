@@ -434,6 +434,7 @@ and backs them up while people play.
 
 - **Back up every day** is off at first. When it is on, the server makes a backup at 09:00 by its own clock (`TZ` sets the
   time zone in Docker), or as it starts if it was off then. A day with no room open makes none.
+  Once on, it goes on even when the server is started without `ADMIN_PORT`.
 - **Backups to keep** is 7 at first, from 1 to 30, and counts the daily ones and your own together. A new backup removes
   the oldest past that number.
 - **Back up now** makes one at once, and **Download** gives you the file. Backups are kept in the `backups` folder of the data
@@ -445,12 +446,12 @@ and backs them up while people play.
 
 A backup holds the rooms with their games and chat. A room's own password is in it as a hash only, so a locked room is
 still locked afterwards. It does not hold the panel's admins, the server's password, its settings, or who is blocked.
-Rooms whose game is over are left out. Chat stays in a backup after its room has closed, so treat the files as private.
+Rooms whose game is over, and rooms whose data is damaged, are left out. Chat stays in a backup after its room has closed, so treat the files as private.
 
 Each backup is signed with a key in `backups.json`, and a server restores only its own: one that was changed, or that
-comes from another server, is refused. To move to another machine, copy the whole data folder, as below. A backup can be up
-to 1 GB. If a reverse proxy stands in front of the panel, it has to let a body that large through (nginx:
-`client_max_body_size`).
+comes from another server, is refused. To move to another machine, copy the whole data folder, as below. If a
+reverse proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
+`client_max_body_size`). An upload is given an hour, and is refused when it would fill the server's disk.
 
 ### Copy everything
 

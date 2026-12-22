@@ -1,12 +1,6 @@
 /** The content page's stored rooms and backups, and the question before a restore. Pure. */
-import type {
-  AdminBackups,
-  AdminRestore,
-  AdminRoom,
-  AdminStorage,
-  AdminStoredRoom,
-} from "../../api/admin-api.types.js";
-import type { ContentView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
+import type { AdminBackups, AdminRestore, AdminStorage, AdminStoredRoom } from "../../api/admin-api.types.js";
+import type { BackupsView, ContentView, DialogView, StorageView, TableView } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
 import { roomCell, roomName } from "./room-rows.js";
 
@@ -25,6 +19,17 @@ function roomsTable(rooms: readonly AdminStoredRoom[], format: Format, now: numb
       { key: "actions", label: t.actions, narrow: "end" },
     ],
     rows: rooms.map((room) => {
+      if (room.unreadable) {
+        return {
+          key: room.id,
+          cells: [
+            { text: t.unreadable, detail: t.unreadableHelp },
+            { text: "" },
+            { text: format.bytes(room.size) },
+            { text: "" },
+          ],
+        };
+      }
       // Its button opens it, so its name is no link here.
       const { href: _href, ...name } = roomCell(room, format);
       return {
@@ -64,13 +69,11 @@ function backupsTable({ backups }: AdminBackups, format: Format, now: number): T
   };
 }
 
-export function storageView({ rooms, backups }: AdminStorage, format: Format, now: number): StorageView {
+function backupsView(backups: AdminBackups, format: Format, now: number): BackupsView {
   const { content } = format.text;
   const t = content.backups;
   const { daily, dailyAt, keep, failed } = backups;
   return {
-    rooms: roomsTable(rooms, format, now),
-    total: rooms.length > 0 ? format.bytes(rooms.reduce((sum, { size }) => sum + size, 0)) : "",
     daily: {
       key: "dailyBackup",
       label: t.daily,
@@ -81,9 +84,15 @@ export function storageView({ rooms, backups }: AdminStorage, format: Format, no
     },
     keep: { label: t.keep, detail: t.keepDetail, value: String(keep) },
     failed: failed ? t.failed(format.when(failed.at, now), content.problem[failed.reason]) : "",
-    backups: backupsTable(backups, format, now),
+    table: backupsTable(backups, format, now),
   };
 }
+
+export const storageView = ({ rooms, backups }: AdminStorage, format: Format, now: number): StorageView => ({
+  rooms: roomsTable(rooms, format, now),
+  total: rooms.length > 0 ? format.bytes(rooms.reduce((sum, { size }) => sum + size, 0)) : "",
+  backups: backups && backupsView(backups, format, now),
+});
 
 export const contentView = (storage: AdminStorage, format: Format, now: number): ContentView => ({
   page: "content",
@@ -92,15 +101,15 @@ export const contentView = (storage: AdminStorage, format: Format, now: number):
   storage: storageView(storage, format, now),
 });
 
-/** What a restore puts back, and by name what it erases: `rooms`, every room there is now. */
+/** What a restore puts back, and by name what it erases: `rooms`. */
 export function restoreDialog(
   { at, rooms: held }: AdminRestore,
-  rooms: readonly AdminRoom[],
+  rooms: readonly AdminStoredRoom[],
   format: Format,
   now: number,
 ): DialogView {
   const t = format.text.content.restore;
-  const names = rooms.slice(0, ROOMS_NAMED).map((room) => roomName(room, format));
+  const names = rooms.slice(0, ROOMS_NAMED).map((room) => (room.unreadable ? t.unreadable : roomName(room, format)));
   const more = rooms.length - names.length;
   return {
     title: t.title,
