@@ -27,7 +27,7 @@ import { appSession } from "../session.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { musicBundled } from "../platform/media-bundled.js";
-import { mediaStoreNow } from "../shared/stores/media-store-loader.js";
+import { loadMediaStore, mediaStoreNow } from "../shared/stores/media-store-loader.js";
 import { watch } from "../shared/stores/signals.js";
 import { musicDownloadOffer, pressMusicDownload } from "../view/music-download-offer.js";
 import type { FocusStop } from "./focus-route.js";
@@ -77,14 +77,27 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     const offPause = appSession().music?.onPauseChange(() => this.#redrawSoon());
     // The one shared volume (it follows the Windows mixer while anyone is showing a slider).
     volume = musicVolume.subscribe(() => this.#draw());
-    // The download offer follows the store: progress, done, a removal in Settings.
-    const offDownload = watch(
-      () => JSON.stringify(musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled())),
-      () => this.#draw(),
-    );
+    // The download offer follows the store: progress, done, a removal in Settings. The store is a plain module value,
+    // not a signal, so a player opened before it has loaded watches again once it has.
+    const watchOffer = (): (() => void) =>
+      watch(
+        () => JSON.stringify(musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled())),
+        () => this.#draw(),
+      );
+    let offDownload = watchOffer();
+    let closed = false;
+    if (!mediaStoreNow()) {
+      void loadMediaStore().then((store) => {
+        if (closed || !store) return;
+        offDownload();
+        offDownload = watchOffer();
+        this.#draw();
+      });
+    }
     this.#unsubscribe = () => {
       offTrack?.();
       offPause?.();
+      closed = true;
       offDownload();
       volume?.close();
     };

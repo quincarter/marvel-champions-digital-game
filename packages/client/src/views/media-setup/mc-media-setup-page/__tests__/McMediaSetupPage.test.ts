@@ -240,7 +240,7 @@ describe("mc-media-setup-page", () => {
 
   it("says a failure with Try again, and Play now leaves early", async () => {
     localStorage.removeItem("mc-media-setup");
-    const { page, exits, emit, installs } = setup();
+    const { page, exits, emit, installs, finish } = setup();
     document.body.append(page);
     await settle(page);
     inside(page, "[data-stop=next]").click();
@@ -252,6 +252,7 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, ".failure")).not.toBeNull();
     // A Retry waits until nothing else is downloading (the shell refuses a second install while one runs).
     emit({ name: "music-title", phase: "done", received: 696e6, total: 696e6 });
+    finish();
     await settle(page);
     inside(page, "[data-stop=retry]").click();
     await settle(page);
@@ -313,6 +314,70 @@ describe("mc-media-setup-page", () => {
     expect(steps.at(-1)).toBe("parts");
   });
 
+  it("takes Start's glyph off a blocked Download, and puts it back when a part turned off makes room", async () => {
+    const { page } = setup({ freeBytes: 1.5e9 });
+    page.confirmGlyph = {
+      specs: [{ kind: "key" as const, label: "A" }],
+      width: 20,
+      height: 20,
+      ground: "ink" as const,
+      openness: 1,
+    };
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const glyph = () => (step(page) as HTMLElement & { confirmGlyph: unknown }).confirmGlyph;
+    expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
+    expect(glyph()).toBeUndefined();
+    inside(page, "[data-stop='part:music']").click();
+    await settle(page);
+    expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(false);
+    expect(glyph()).toBe(page.confirmGlyph);
+  });
+
+  it("tells its route again only when the controls change, not on each progress tick", async () => {
+    const { page, emit } = setup();
+    let told = 0;
+    page.addEventListener("mc-media-step", () => told++);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    const onSplash = told;
+    for (const received of [1e6, 100e6, 200e6]) {
+      emit({ name: "card-art-core", phase: "download", received, total: 450e6 });
+      await settle(page);
+    }
+    expect(told).toBe(onSplash);
+    // Try again appears: the route must read it as a stop.
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "network" });
+    emit({ name: "music-title", phase: "done", received: 696e6, total: 696e6 });
+    await settle(page);
+    expect(inside(page, "[data-stop=retry]")).not.toBeNull();
+    expect(told).toBe(onSplash + 1);
+  });
+
+  it("tells its route when the mobile data button appears", async () => {
+    const { page, emit } = setup();
+    const seen: (string | undefined)[] = [];
+    page.addEventListener("mc-media-step", () =>
+      seen.push(step(page).shadowRoot!.querySelector<HTMLElement>("[data-stop=mobile]")?.dataset.stop),
+    );
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    await settle(page);
+    expect(seen.at(-1)).toBe("mobile");
+  });
+
   it("blocks a download when the free space is 0 or under twice its size", async () => {
     const { page } = setup({ freeBytes: 0 });
     document.body.append(page);
@@ -323,7 +388,7 @@ describe("mc-media-setup-page", () => {
   });
 
   it("waits for Wi-Fi with a mobile data button, which starts the download without the Wi-Fi stop", async () => {
-    const { page, installs, emit } = setup();
+    const { page, installs, emit, finish } = setup();
     document.body.append(page);
     await settle(page);
     inside(page, "[data-stop=next]").click();
@@ -332,6 +397,7 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
     emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    finish();
     await settle(page);
     expect(inside(page, "[data-stop=retry]")).toBeNull();
     inside(page, "[data-stop=mobile]").click();

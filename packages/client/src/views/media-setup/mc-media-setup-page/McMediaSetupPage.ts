@@ -119,6 +119,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#announced = [];
   }
 
   protected override updated(): void {
@@ -135,7 +136,25 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       this.#exit("done");
     }
     this.#focusFirst();
-    // The route reads the step's controls again as the focus route's stops.
+    void this.#announceStops();
+  }
+
+  /** The step and controls last told to the route: the step's name, then each control (the element, its key, disabled). */
+  #announced: readonly unknown[] = [];
+
+  /**
+   * Tells the route to read the focus stops again, only when the step or its set of controls changed (Try again appearing
+   * on the splash, say): the splash redraws several times a second while it downloads. The step element renders after this
+   * page does, so its controls are read once it has.
+   */
+  async #announceStops(): Promise<void> {
+    const drawn = this.renderRoot.firstElementChild as LitElement | null;
+    await drawn?.updateComplete;
+    if (!drawn || !this.isConnected) return;
+    const controls = [...(drawn.shadowRoot?.querySelectorAll<HTMLElement>("[data-stop]") ?? [])];
+    const now = [this.step, ...controls.flatMap((c) => [c, c.dataset.stop, c.hasAttribute("disabled")])];
+    if (now.length === this.#announced.length && now.every((value, i) => value === this.#announced[i])) return;
+    this.#announced = now;
     this.dispatchEvent(
       new CustomEvent<MediaStepDetail>(MEDIA_STEP_EVENT, {
         detail: { step: this.step },
@@ -304,18 +323,6 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       @mc-media-back=${() => this.goBack()}
       @mc-media-next=${() => this.#afterWhy()}
     ></mc-media-why>`;
-  }
-
-  /** Download cannot be pressed: the total does not fit the free space. */
-  get downloadBlocked(): boolean {
-    const store = this.store;
-    if (!store || this.step !== "parts") return false;
-    const state = store.mediaState.get();
-    if (state === null || !Number.isFinite(state.freeBytes)) return false;
-    const remaining = this.#remaining();
-    let total = 0;
-    for (const part of offeredParts(this.lang)) if (this.picked.has(part)) total += remaining[part];
-    return roomShort(total, state.freeBytes);
   }
 
   #partsStep(): TemplateResult {

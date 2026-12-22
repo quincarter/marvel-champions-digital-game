@@ -95,9 +95,10 @@ export function startMediaStrip(store = mediaDownload()): void {
   watch(() => [store.running.get(), store.summary.get(), store.secondsLeft.get()], update);
   const app = document.querySelector("mc-app");
   if (app) {
+    // `data-route` too: the outlet's changes in the render that swaps the page, after the flow's element has gone.
     new MutationObserver(update).observe(app, {
       attributes: true,
-      attributeFilter: ["data-canvas", "inert"],
+      attributeFilter: ["data-canvas", "data-route", "inert"],
       subtree: true,
     });
   }

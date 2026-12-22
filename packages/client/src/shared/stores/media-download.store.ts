@@ -43,6 +43,8 @@ const WIFI_CHECK_MAX_MS = 30000;
 /** The shell refused an install as "already installing": how long to wait before asking again, and how many times. */
 const INSTALL_RETRY_MS = 1000;
 const INSTALL_RETRIES = 10;
+/** How long a start waits for the shell to finish the run whose last pack has already reported. */
+const OWN_RUN_FINISH_MS = 5000;
 
 /** What a state read changes for the screens (a poll that finds the same thing must not re-notify them). */
 function stateKey(s: MediaState | null): string {
@@ -94,6 +96,12 @@ export class MediaDownloadStore {
   readonly #dropped = new Set<string>();
   readonly #removing = state(false);
   #removal: Promise<void> | null = null;
+  /**
+   * The run this store started, until the shell says it finished. Its last pack can report done or failed (so `running`
+   * reads false) a moment before the shell clears its own running flag: a start in that gap waits for the finish rather
+   * than follow the ending run, whose packs would then settle as interrupted.
+   */
+  #ownRun: { readonly ended: Promise<void>; readonly end: () => void } | null = null;
   /**
    * Starts asked for while another run was under way (or setting up) that does not carry their packs: each starts, in
    * order and with its own options, once the run before it ends.
@@ -170,6 +178,11 @@ export class MediaDownloadStore {
     if (!bridge) return "nothing";
     // The shell holds its running flag during a removal: a download starts once the removal ends, never follows it.
     while (this.#removal) await this.#removal;
+    if (this.#ownRun && !this.running.get()) {
+      // A finish that never comes (the shell's worker died) must not hold every later start for good.
+      await Promise.race([this.#ownRun.ended, new Promise((resolve) => setTimeout(resolve, OWN_RUN_FINISH_MS))]);
+      this.#endOwnRun();
+    }
     // A download already under way (a Retry pressed while another pack still runs, or the app reopened while Android's
     // download carried on): follow it, never re-plan over it, since the shell refuses a second install.
     if (this.running.get()) {
@@ -266,6 +279,7 @@ export class MediaDownloadStore {
     try {
       if (listenError !== null) throw listenError;
       await this.#install(bridge, plan, options);
+      this.#openOwnRun();
     } catch (error) {
       // The install never started: count every pack failed, so the screens show it with a Retry.
       const failed = new Map<string, PackProgress>(
@@ -438,11 +452,25 @@ export class MediaDownloadStore {
     });
     await bridge.onFinished(() => {
       void this.refresh().then(() => {
+        this.#endOwnRun();
         this.#settle();
         this.#watchWifi();
         this.#runQueued();
       });
     });
+  }
+
+  #openOwnRun(): void {
+    this.#endOwnRun();
+    let end: () => void = () => {};
+    const ended = new Promise<void>((resolve) => (end = resolve));
+    this.#ownRun = { ended, end };
+  }
+
+  #endOwnRun(): void {
+    const run = this.#ownRun;
+    this.#ownRun = null;
+    run?.end();
   }
 
   /**

@@ -21,7 +21,7 @@ describe("media setup glyphs", () => {
 
   it("draws none on a keyboard or touch (Start reads Esc there, and Esc is Back)", () => {
     const { glyphs, asked } = fake();
-    expect(mediaSetupGlyphsOf(glyphs, false)).toBe(NO_MEDIA_GLYPHS);
+    expect(mediaSetupGlyphsOf(glyphs)).toBe(NO_MEDIA_GLYPHS);
     // Still asked for, so a pad picked up later redraws the page with them.
     expect(asked).toEqual(["confirm", "confirm-quiet", "back"]);
   });
@@ -29,16 +29,9 @@ describe("media setup glyphs", () => {
   it("draws Start and B for a pad", () => {
     pad.shown = true;
     const { glyphs } = fake();
-    const out = mediaSetupGlyphsOf(glyphs, false);
+    const out = mediaSetupGlyphsOf(glyphs);
     expect(out.confirm).toBeDefined();
     expect(out.confirmQuiet).toBeDefined();
-    expect(out.back).toBeDefined();
-  });
-
-  it("leaves Start off a blocked Download", () => {
-    pad.shown = true;
-    const out = mediaSetupGlyphsOf(fake().glyphs, true);
-    expect(out.confirm).toBeUndefined();
     expect(out.back).toBeDefined();
   });
 });
