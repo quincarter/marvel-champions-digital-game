@@ -9,6 +9,8 @@
 // The three families, bundled rather than linked from Google Fonts, so a
 // packaged app (Tauri/Capacitor) draws in its own faces offline and never races
 // a CDN. Exactly the faces `WEB_FONTS` (tokens.ts) waits for.
+// First, so it reads the stored settings before this launch writes any (the first-launch media flow, #1486).
+import "./platform/older-data-at-boot.js";
 import "@mc/ui";
 import "@mc/ui/tokens.css";
 import "@fontsource/bangers/400.css";
@@ -64,6 +66,7 @@ import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
 import { onFirstScreen } from "./first-screen.js";
+import { loadMediaStore } from "./shared/stores/media-store-loader.js";
 import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
@@ -170,13 +173,21 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 // falls back to if the shell cannot reach the audio server.
 void startNativeAudio(inTauri, navigator.userAgent);
 // Downloaded music and card pictures, when the installed app has them (#1486).
-// Loaded on demand: the web build never needs it, nor the media list it carries.
+// Loaded on demand, and never on the web: it does not need it, nor the media list it carries. Once the first screen is
+// up, a player whose cards are not downloaded yet is sent to the first-launch flow (`views/media-setup/`, a routed page),
+// then back to Title.
 const nativeMedia =
   detectPlatform() === "web"
     ? null
     : import("./platform/native-media.js")
-        .then((media) => media.startNativeMedia())
-        .catch((error: unknown) => console.warn("native media", error));
+        .then(async (media) => {
+          await media.startNativeMedia();
+          if (media.nativeMediaBridge() === null) return false;
+          // Settings reads the store through the loader, so the web build never carries it.
+          await loadMediaStore();
+          return true;
+        })
+        .catch((error: unknown) => (console.warn("native media", error), false));
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
 await startAppLinks(undefined, undefined, undefined, undefined, undefined, (fragment) =>
@@ -300,6 +311,11 @@ setStartupPacksLoad(import("./packs/active-packs.js").then((m) => m.refreshActiv
 /** After Title's first frame, how long the stats backfill waits, so the first screens load first. */
 const BACKFILL_DELAY_MS = 8000;
 const startAppWork = (): void => {
+  // Only where the app can download: the installed apps, never the web.
+  void nativeMedia
+    ?.then((available) => (available ? import("./views/media-setup/mount-media-setup.js") : null))
+    .then((setup) => setup?.mountMediaSetup(() => game.scene.getScene(appRouter().current.scene)))
+    .catch((error: unknown) => console.warn("media setup", error));
   startIdlePreload(sceneLoader);
   // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
   // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).

@@ -452,6 +452,8 @@ export class FocusRoute {
    * guesses, and read which controls exist right now (a disabled button has no stop, or one marked `disabled`).
    */
   #publishForE2e(): void {
+    // Guarded here too, so a shipped build drops the body even when the bundler keeps the method.
+    if (!__MC_TEST_HOOKS__) return;
     const w = window as unknown as {
       __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect; disabled?: true }[]>;
     };

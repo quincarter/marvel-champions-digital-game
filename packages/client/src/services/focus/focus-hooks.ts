@@ -20,6 +20,8 @@ export function installFocusHooks(
   sceneKey: string,
   probe: { focused(): string | null; routes(): { key: string; rect: Box }[]; reveal?(key: string): void },
 ): void {
+  // A shipped build keeps no hook, whichever chunk this module lands in.
+  if (!__MC_TEST_HOOKS__) return;
   const hooks = window as unknown as {
     __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean }>;
     __mcFocusRoutes?: Record<string, () => { key: string; rect: Box }[]>;

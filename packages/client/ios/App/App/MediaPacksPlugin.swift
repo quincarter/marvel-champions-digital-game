@@ -1,0 +1,1005 @@
+import Foundation
+import Capacitor
+import UIKit
+import CryptoKit
+import Network
+
+/// Media packs in native storage (#1486): the iOS side of `src/platform/native-media.ts`, the twin of the Android
+/// `MediaPacksPlugin.java` and the desktop's `src-tauri/src/media_packs.rs`.
+///
+/// Up to three packs download at once on background threads, straight to disk, resuming a cut-off download with a
+/// Range request. Each is checked against its SHA-256, unpacked, and only then recorded as installed, so a pack is all
+/// there or not listed. A failed pack is tried again after 2, 4 and 8 seconds, each try resuming where the last
+/// stopped. `cancel` stops every download at once and keeps what arrived; `install({ wifiOnly: true })` stops by
+/// itself when the connection turns expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with
+/// "metered". The page gets `progress` and `finished` events and never handles the bytes.
+///
+/// The files go under Application Support/media, kept out of iCloud backups, and the page reads them through
+/// Capacitor's own `/_capacitor_file_/` route on the game's origin (`capacitor://localhost`), which WebGL needs.
+///
+/// Registered by `AppViewController.capacitorDidLoad()` in CapacitorView.swift.
+@objc(MediaPacksPlugin)
+public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "MediaPacksPlugin"
+    public let jsName = "MediaPacks"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "install", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
+    ]
+
+    static let parallel = 3
+    /// Tries after the first, after 2, 4 and 8 seconds.
+    static let retries = 3
+    static let cancelled = "cancelled"
+    static let meteredError = "metered"
+    static let checksumMismatch = "checksum mismatch"
+    static let sizeMismatch = "size mismatch"
+
+    /// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
+    /// out of step with the release), so trying again would only download the whole pack again.
+    static func isFinal(_ message: String) -> Bool {
+        message.hasPrefix(checksumMismatch) || message.hasPrefix(sizeMismatch)
+    }
+    /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`).
+    static let releases = "https://github.com/quincarter/marvel-champions-content/releases/download/"
+    static let installedFile = "installed.json"
+    /// A partial download no install asked for in this long is a version that went away; a younger one is a pack the
+    /// player stopped and will ask for again, so it stays to resume. The other shells use the same rule.
+    static let stalePartial: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft` and `tasks`.
+    private let flags = NSLock()
+    private var running = false
+    private var cancelRequested = false
+    private var wifiOnly = false
+    private var workersLeft = 0
+    /// Asks iOS for time to finish while the player is in another app (Android keeps a foreground service instead).
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// The downloads' open tasks, cancelled by `cancel`: a stalled read would otherwise wait for its timeout.
+    private var tasks: [ObjectIdentifier: URLSessionTask] = [:]
+
+    /// Guards installed.json and `claimed`.
+    private let store = NSLock()
+    /// The files packs still unpacking will write (absolute paths, counted: two packs may write one file). A pack joins
+    /// installed.json only once unpacked, so a pack update removing its old version's files keeps these too.
+    private var claimed: [String: Int] = [:]
+
+    private let monitor = NWPathMonitor()
+    private let monitorQueue = DispatchQueue(label: "media-packs.network")
+
+    override public func load() {
+        monitor.pathUpdateHandler = { [weak self] _ in
+            self?.networkChanged()
+        }
+        monitor.start(queue: monitorQueue)
+    }
+
+    deinit {
+        monitor.cancel()
+    }
+
+    // MARK: - Plugin methods
+
+    @objc func state(_ call: CAPPluginCall) {
+        // Off the plugin queue: it may wait on the lock an install holds while it records a pack.
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let root = try self.root()
+                self.store.lock()
+                let installed = MediaPacksPlugin.readInstalled(root.path)
+                self.store.unlock()
+                let values = try? root.resourceValues(
+                    forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+                // Unknown is null, never 0: the page reads 0 as a full disk and would refuse every download.
+                let bytes: Int? = values?.volumeAvailableCapacityForImportantUsage.map { Int($0) }
+                    ?? values?.volumeAvailableCapacity
+                let free: Any = bytes.map { $0 as Any } ?? NSNull()
+                call.resolve([
+                    "root": root.path,
+                    "installed": installed,
+                    "running": self.isRunning(),
+                    "freeBytes": free,
+                    "metered": self.metered()
+                ])
+            } catch {
+                call.reject(MediaPacksPlugin.message(error))
+            }
+        }
+    }
+
+    @objc func cancel(_ call: CAPPluginCall) {
+        flags.lock()
+        cancelRequested = true
+        let open = Array(tasks.values)
+        flags.unlock()
+        for task in open {
+            task.cancel()
+        }
+        call.resolve()
+    }
+
+    @objc func install(_ call: CAPPluginCall) {
+        flags.lock()
+        if running {
+            flags.unlock()
+            call.reject("already installing")
+            return
+        }
+        running = true
+        cancelRequested = false
+        wifiOnly = call.getBool("wifiOnly") ?? false
+        flags.unlock()
+
+        let fail: (String) -> Void = { message in
+            self.setRunning(false)
+            call.reject(message)
+        }
+        let raw = (call.options?["packs"] as? [[String: Any]]) ?? []
+        // Every pack is checked before any starts.
+        var packs: [Pack] = []
+        for object in raw {
+            let pack = Pack(object)
+            if !MediaPacksPlugin.fromReleases(pack.url) {
+                fail("not a media release: \(pack.url)")
+                return
+            }
+            if !MediaPacksPlugin.validSha256(pack.sha256) {
+                fail("bad checksum for \(pack.name): \(pack.sha256)")
+                return
+            }
+            packs.append(pack)
+        }
+        let root: URL
+        do {
+            root = try self.root()
+        } catch {
+            fail(MediaPacksPlugin.message(error))
+            return
+        }
+        store.lock()
+        let installed = MediaPacksPlugin.readInstalled(root.path)
+        store.unlock()
+        let todo = packs.filter { pack in
+            !installed.contains { record in
+                (record["name"] as? String) == pack.name
+                    && ((record["sha256"] as? String) ?? "").lowercased() == pack.sha256.lowercased()
+            }
+        }
+        for pack in todo {
+            emit(pack, "queued", 0, nil)
+        }
+        // Partial downloads of versions no longer asked for would stay forever; a pack the player stopped and left out
+        // of this install is kept, to resume.
+        let wanted = Set(todo.map { $0.sha256.lowercased() + ".zip" })
+        MediaPacksPlugin.prunePartials(
+            root.appendingPathComponent(".partial", isDirectory: true),
+            wanted: wanted,
+            now: Date(),
+            maxAge: MediaPacksPlugin.stalePartial
+        )
+
+        let work = WorkQueue(todo)
+        flags.lock()
+        workersLeft = MediaPacksPlugin.parallel
+        flags.unlock()
+        beginBackgroundTime()
+        for index in 0..<MediaPacksPlugin.parallel {
+            let thread = Thread { [self] in
+                self.runWorker(root, work)
+                self.workerDone()
+            }
+            thread.name = "media-pack-\(index)"
+            thread.qualityOfService = .utility
+            thread.start()
+        }
+        call.resolve()
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        // Held for the removal, so no install starts and places files this removal then deletes.
+        flags.lock()
+        if running {
+            flags.unlock()
+            call.reject("installing")
+            return
+        }
+        running = true
+        flags.unlock()
+        let name = call.getString("name") ?? ""
+        // Off the plugin queue: thousands of files to delete would hold every other plugin's calls.
+        DispatchQueue.global(qos: .utility).async {
+            // Running is cleared before the answer, so the page's next removal (a part of several packs) is not refused.
+            do {
+                try self.removePack(name)
+                self.setRunning(false)
+                call.resolve()
+            } catch {
+                self.setRunning(false)
+                call.reject(MediaPacksPlugin.message(error))
+            }
+        }
+    }
+
+    // MARK: - Running state
+
+    private func isRunning() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return running
+    }
+
+    private func setRunning(_ value: Bool) {
+        flags.lock()
+        running = value
+        flags.unlock()
+    }
+
+    private func workerDone() {
+        flags.lock()
+        workersLeft -= 1
+        let last = workersLeft == 0
+        if last {
+            running = false
+        }
+        flags.unlock()
+        if last {
+            send("finished", [:])
+            endBackgroundTime()
+        }
+    }
+
+    /// Keeps the run going for the time iOS grants an app that leaves the screen. When it runs out, the downloads are
+    /// suspended with the app; each resumes from what arrived when the player is back and the page asks again.
+    private func beginBackgroundTime() {
+        DispatchQueue.main.async {
+            guard self.backgroundTask == .invalid else { return }
+            self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "media-packs") { [weak self] in
+                // Already on main: iOS wants the task ended before this handler returns, not on a later turn.
+                guard let self = self, self.backgroundTask != .invalid else { return }
+                UIApplication.shared.endBackgroundTask(self.backgroundTask)
+                self.backgroundTask = .invalid
+            }
+        }
+    }
+
+    private func endBackgroundTime() {
+        DispatchQueue.main.async {
+            guard self.backgroundTask != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(self.backgroundTask)
+            self.backgroundTask = .invalid
+        }
+    }
+
+    /// Sends an event on the bridge's queue, where the page adds and removes its listeners: Capacitor's listener list has
+    /// no lock of its own, and the downloads report from their own threads.
+    private func send(_ event: String, _ data: [String: Any]) {
+        let queue = (bridge as? CapacitorBridge)?.dispatchQueue ?? DispatchQueue.main
+        queue.async { [weak self] in
+            self?.notifyListeners(event, data: data)
+        }
+    }
+
+    /// Mobile data (or a phone's hotspot): what iOS calls an expensive path. Low Data Mode on Wi-Fi is still Wi-Fi, so it
+    /// does not count. No network at all is not metered: a short drop while the phone changes access points is left to
+    /// the download's own retries, rather than stopping a Wi-Fi-only install.
+    private func metered() -> Bool {
+        let path = monitor.currentPath
+        return path.status == .satisfied && path.isExpensive
+    }
+
+    /// Why downloads should stop now, or nil.
+    private func stopReason() -> String? {
+        flags.lock()
+        let cancelNow = cancelRequested
+        let onlyWifi = wifiOnly
+        flags.unlock()
+        if cancelNow {
+            return MediaPacksPlugin.cancelled
+        }
+        if onlyWifi && metered() {
+            return MediaPacksPlugin.meteredError
+        }
+        return nil
+    }
+
+    /// A Wi-Fi-only install stops as soon as the connection turns metered, not at the next chunk.
+    private func networkChanged() {
+        guard stopReason() == MediaPacksPlugin.meteredError else { return }
+        flags.lock()
+        let open = Array(tasks.values)
+        flags.unlock()
+        for task in open {
+            task.cancel()
+        }
+    }
+
+    // MARK: - Storage
+
+    private func root() throws -> URL {
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        var dir = support.appendingPathComponent("media", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        // A gigabyte of re-downloadable media has no place in the player's iCloud backup.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
+    }
+
+    static func readInstalled(_ root: String) -> [[String: Any]] {
+        let url = URL(fileURLWithPath: root).appendingPathComponent(installedFile)
+        guard let data = try? Data(contentsOf: url),
+              let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+            return []
+        }
+        return list
+    }
+
+    /// Writes the list to a temporary file, on disk, then replaces installed.json with it in one step.
+    static func writeInstalled(_ root: String, _ list: [[String: Any]]) throws {
+        let data = try JSONSerialization.data(withJSONObject: list)
+        let tmp = root + "/" + installedFile + ".tmp"
+        try writeSynced(data, to: tmp)
+        if rename(tmp, root + "/" + installedFile) != 0 {
+            throw MediaError("could not write \(installedFile)")
+        }
+    }
+
+    private static func writeSynced(_ data: Data, to path: String) throws {
+        guard FileManager.default.createFile(atPath: path, contents: nil) else {
+            throw MediaError("could not create \(path)")
+        }
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+    }
+
+    /// Every file the packs in `list` hold, as absolute paths: several packs unpack into one folder.
+    static func filesOf(_ root: String, _ list: [[String: Any]]) -> Set<String> {
+        var out = Set<String>()
+        for pack in list {
+            guard let dir = pack["dir"] as? String, let dirPath = try? safeChild(root, dir) else { continue }
+            for file in (pack["files"] as? [String]) ?? [] {
+                if let path = try? safeChild(dirPath, file) {
+                    out.insert(path)
+                }
+            }
+        }
+        return out
+    }
+
+    /// Deletes `pack`'s files, except any in `keep`.
+    static func removeFiles(_ root: String, _ pack: [String: Any], keep: Set<String>) {
+        guard let dir = pack["dir"] as? String, let dirPath = try? safeChild(root, dir) else { return }
+        for file in (pack["files"] as? [String]) ?? [] {
+            guard let path = try? safeChild(dirPath, file), !keep.contains(path) else { continue }
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    private func removePack(_ name: String) throws {
+        let root = try self.root().path
+        store.lock()
+        defer { store.unlock() }
+        var kept: [[String: Any]] = []
+        var gone: [String: Any]?
+        for pack in MediaPacksPlugin.readInstalled(root) {
+            if (pack["name"] as? String) == name {
+                gone = pack
+            } else {
+                kept.append(pack)
+            }
+        }
+        try MediaPacksPlugin.writeInstalled(root, kept)
+        if let gone = gone {
+            MediaPacksPlugin.removeFiles(root, gone, keep: MediaPacksPlugin.filesOf(root, kept))
+        }
+    }
+
+    /// Claims `paths` for a pack about to write them (see `claimed`).
+    private func claim(_ paths: [String]) {
+        store.lock()
+        for path in paths {
+            claimed[path, default: 0] += 1
+        }
+        store.unlock()
+    }
+
+    /// Gives back a claim; the caller holds `store`.
+    private func releaseLocked(_ paths: [String]) {
+        for path in paths {
+            if let count = claimed[path] {
+                claimed[path] = count > 1 ? count - 1 : nil
+            }
+        }
+    }
+
+    private func release(_ paths: [String]) {
+        store.lock()
+        releaseLocked(paths)
+        store.unlock()
+    }
+
+    /// Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped,
+    /// unless another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are
+    /// among its claims). Gives the pack's claim back once it is recorded, or if recording fails, under the same lock
+    /// the removals take, so no removal finds a file in neither place.
+    /// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
+    /// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives
+    /// the claim back.
+    private func dropUnrecorded(_ root: String, placed: [String], claimed paths: [String]) {
+        store.lock()
+        defer { store.unlock() }
+        releaseLocked(paths)
+        var keep = MediaPacksPlugin.filesOf(root, MediaPacksPlugin.readInstalled(root))
+        keep.formUnion(self.claimed.keys)
+        for path in placed where !keep.contains(path) {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    private func recordInstalled(_ root: String, _ record: [String: Any], claimed paths: [String]) throws {
+        store.lock()
+        defer { store.unlock() }
+        defer { releaseLocked(paths) }
+        let name = record["name"] as? String
+        var kept: [[String: Any]] = []
+        var old: [String: Any]?
+        for pack in MediaPacksPlugin.readInstalled(root) {
+            if (pack["name"] as? String) == name {
+                old = pack
+            } else {
+                kept.append(pack)
+            }
+        }
+        kept.append(record)
+        try MediaPacksPlugin.writeInstalled(root, kept)
+        if let old = old {
+            var keep = MediaPacksPlugin.filesOf(root, kept)
+            keep.formUnion(self.claimed.keys)
+            MediaPacksPlugin.removeFiles(root, old, keep: keep)
+        }
+    }
+
+    /// Deletes the partial downloads in `dir` that no pack in `wanted` names and that nothing touched for `maxAge`.
+    static func prunePartials(_ dir: URL, wanted: Set<String>, now: Date, maxAge: TimeInterval) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else {
+            return
+        }
+        for file in files where !wanted.contains(file.lastPathComponent) {
+            let modified = (try? file.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? now
+            if now.timeIntervalSince(modified) > maxAge {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    // MARK: - Rules
+
+    /// True for a release asset of the content repo: under `releases`, as one tag and one file, with no `..`, escaped
+    /// separators, query or fragment that could reach another path once the URL is resolved.
+    static func fromReleases(_ url: String) -> Bool {
+        guard url.hasPrefix(releases) else { return false }
+        let parts = url.dropFirst(releases.count).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return false }
+        for part in parts {
+            if part.isEmpty || part == "." || part == ".." { return false }
+            if part.contains("?") || part.contains("#") || part.contains("\\") { return false }
+            // Escapes the page writes are fine; an escaped dot, slash or backslash could still reach another path.
+            let lower = part.lowercased()
+            if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") { return false }
+        }
+        return true
+    }
+
+    /// A SHA-256 in ASCII hex. It names the partial file, so nothing else may pass.
+    static func validSha256(_ sha: String) -> Bool {
+        let bytes = Array(sha.utf8)
+        return bytes.count == 64 && bytes.allSatisfy { byte in
+            (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
+        }
+    }
+
+    /// The parts of a relative path, with no `..`, root, backslash or NUL in it, or nil.
+    static func safeComponents(_ rel: String) -> [String]? {
+        if rel.hasPrefix("/") || rel.contains("\\") || rel.contains("\u{0}") { return nil }
+        var out: [String] = []
+        for part in rel.split(separator: "/", omittingEmptySubsequences: true) {
+            if part == "." { continue }
+            if part == ".." { return nil }
+            out.append(String(part))
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// `rel` under `parent`, refusing anything that climbs out of it.
+    static func safeChild(_ parent: String, _ rel: String) throws -> String {
+        guard let parts = safeComponents(rel) else { throw MediaError("bad path \(rel)") }
+        return parent + "/" + parts.joined(separator: "/")
+    }
+
+    /// The temporary file `out` is written to before it is renamed into place: its whole name plus the pack's, since up
+    /// to three packs unpack into one folder at once (and `x.png` and `x.webp` must not share one either).
+    static func tempFile(_ out: String, _ pack: String) -> String {
+        let tag = String(pack.unicodeScalars.map { scalar -> Character in
+            let v = scalar.value
+            let ok = (v >= 48 && v <= 57) || (v >= 65 && v <= 90) || (v >= 97 && v <= 122) || v == 95 || v == 45
+            return ok ? Character(scalar) : "_"
+        })
+        return out + "." + tag + ".mcpart"
+    }
+
+    static func message(_ error: Error) -> String {
+        if let media = error as? MediaError {
+            return media.message
+        }
+        return error.localizedDescription
+    }
+
+    // MARK: - Installing
+
+    private func emit(_ pack: Pack, _ phase: String, _ received: Int, _ error: String?) {
+        var data: [String: Any] = ["name": pack.name, "phase": phase, "received": received, "total": pack.size]
+        if let error = error {
+            data["error"] = error
+        }
+        send("progress", data)
+    }
+
+    private func runWorker(_ root: URL, _ work: WorkQueue) {
+        while let pack = work.next() {
+            if let stop = stopReason() {
+                emit(pack, "failed", 0, stop)
+                continue
+            }
+            var attempt = 0
+            while true {
+                do {
+                    try installOne(root, pack)
+                    break
+                } catch {
+                    let message = MediaPacksPlugin.message(error)
+                    let stop = stopReason()
+                    let stopped = message == MediaPacksPlugin.cancelled
+                        || message == MediaPacksPlugin.meteredError
+                        || stop != nil
+                    if stopped || MediaPacksPlugin.isFinal(message) || attempt >= MediaPacksPlugin.retries {
+                        emit(pack, "failed", 0, stop ?? message)
+                        break
+                    }
+                    emit(pack, "retry", 0, message)
+                    let until = Date().addingTimeInterval(TimeInterval(2 << attempt))
+                    while Date() < until && stopReason() == nil {
+                        Thread.sleep(forTimeInterval: 0.25)
+                    }
+                    if let after = stopReason() {
+                        emit(pack, "failed", 0, after)
+                        break
+                    }
+                    attempt += 1
+                }
+            }
+        }
+    }
+
+    private func installOne(_ root: URL, _ pack: Pack) throws {
+        let fm = FileManager.default
+        let sha = pack.sha256.lowercased()
+        let target = try MediaPacksPlugin.safeChild(root.path, pack.dir)
+        let partialDir = root.appendingPathComponent(".partial", isDirectory: true)
+        try fm.createDirectory(at: partialDir, withIntermediateDirectories: true)
+        let part = partialDir.appendingPathComponent(sha + ".zip")
+
+        var hasher = SHA256()
+        var have = 0
+        if fm.fileExists(atPath: part.path) {
+            if MediaPacksPlugin.fileSize(part.path) > pack.size {
+                try? fm.removeItem(at: part)
+            } else {
+                let reader = try FileHandle(forReadingFrom: part)
+                defer { try? reader.close() }
+                while let chunk = try reader.read(upToCount: 1 << 16), !chunk.isEmpty {
+                    hasher.update(data: chunk)
+                    have += chunk.count
+                }
+            }
+        }
+
+        // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
+        // power cut mid-write), which a fresh download mends, not a bad release file.
+        var fromPartial = have > 0
+        if have < pack.size {
+            do {
+                let result = try download(pack, to: part, have: have, hasher: hasher)
+                hasher = result.hasher
+                have = result.have
+                if result.restarted {
+                    fromPartial = false
+                }
+                // Ended cleanly but short: kept, and the next try resumes it.
+                if have < pack.size {
+                    throw MediaError("incomplete (\(have) of \(pack.size) bytes)")
+                }
+            } catch {
+                if MediaPacksPlugin.message(error).hasPrefix(MediaPacksPlugin.sizeMismatch) {
+                    try? fm.removeItem(at: part)
+                }
+                throw error
+            }
+        }
+
+        emit(pack, "verify", have, nil)
+        let got = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        if got != sha {
+            try? fm.removeItem(at: part)
+            let mismatch = "\(MediaPacksPlugin.checksumMismatch) (\(got))"
+            // Only a mismatch over one whole fresh download is final; over a resumed partial, the next try starts over.
+            throw MediaError(fromPartial ? "damaged partial download, starting over (\(mismatch))" : mismatch)
+        }
+
+        emit(pack, "unpack", have, nil)
+        let (files, paths) = try unpack(part, root: root.path, into: target, pack: pack.name)
+
+        let record: [String: Any] = [
+            "name": pack.name,
+            "sha256": sha,
+            "dir": pack.dir,
+            "bytes": pack.size,
+            "files": files
+        ]
+        do {
+            try recordInstalled(root.path, record, claimed: paths)
+        } catch {
+            // Unpacked but not recorded (installed.json could not be written, a full disk most likely): nothing lists these
+            // files, so nothing could ever remove them. Drop them as a failed unpack does; the claim is already given back.
+            dropUnrecorded(root.path, placed: paths, claimed: [])
+            throw error
+        }
+        try? fm.removeItem(at: part)
+        emit(pack, "done", have, nil)
+    }
+
+    /// Downloads the rest of `pack` into `part` from byte `have` (all of it if the server ignores the Range).
+    private func download(_ pack: Pack, to part: URL, have: Int, hasher: SHA256) throws -> (have: Int, hasher: SHA256, restarted: Bool) {
+        guard let url = URL(string: pack.url) else { throw MediaError("bad url \(pack.url)") }
+        if !FileManager.default.fileExists(atPath: part.path) {
+            guard FileManager.default.createFile(atPath: part.path, contents: nil) else {
+                throw MediaError("could not create \(part.lastPathComponent)")
+            }
+        }
+        let out = try FileHandle(forWritingTo: part)
+        defer { try? out.close() }
+        try out.truncate(atOffset: UInt64(have))
+
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if have > 0 {
+            request.setValue("bytes=\(have)-", forHTTPHeaderField: "Range")
+        }
+        let config = URLSessionConfiguration.default
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 30
+        config.waitsForConnectivity = false
+        let delegateQueue = OperationQueue()
+        delegateQueue.maxConcurrentOperationCount = 1
+        let receiver = Download(file: out, hasher: hasher, have: have, size: pack.size) { [weak self] received in
+            guard let self = self else { return MediaPacksPlugin.cancelled }
+            self.emit(pack, "download", received, nil)
+            return self.stopReason()
+        }
+        let session = URLSession(configuration: config, delegate: receiver, delegateQueue: delegateQueue)
+        let task = session.dataTask(with: request)
+        let key = ObjectIdentifier(task)
+
+        // Joined before it starts, so Cancel also ends a connect or a wait for headers.
+        flags.lock()
+        if cancelRequested {
+            flags.unlock()
+            session.invalidateAndCancel()
+            throw MediaError(MediaPacksPlugin.cancelled)
+        }
+        tasks[key] = task
+        flags.unlock()
+        emit(pack, "download", have, nil)
+        task.resume()
+        receiver.done.wait()
+        flags.lock()
+        tasks[key] = nil
+        flags.unlock()
+        session.finishTasksAndInvalidate()
+
+        if let error = receiver.error {
+            throw MediaError(error)
+        }
+        try out.synchronize()
+        return (receiver.have, receiver.hasher, receiver.restarted)
+    }
+
+    /// Unpacks every file of the zip under `target`, each through a temporary file beside it renamed into place. Every
+    /// file is claimed before the first is written; the claim is given back once the pack is recorded (or here, if
+    /// unpacking fails). Returns the entry names and the claimed paths.
+    private func unpack(_ zipURL: URL, root: String, into target: String, pack: String) throws -> ([String], [String]) {
+        let fm = FileManager.default
+        let reader = try FileHandle(forReadingFrom: zipURL)
+        defer { try? reader.close() }
+        let entries = try StoreZip.entries(reader, fileSize: UInt64(MediaPacksPlugin.fileSize(zipURL.path)))
+        let paths = try entries.map { try MediaPacksPlugin.safeChild(target, $0.name) }
+        claim(paths)
+        var files: [String] = []
+        var placed: [String] = []
+        do {
+            for (entry, outPath) in zip(entries, paths) {
+                let parent = (outPath as NSString).deletingLastPathComponent
+                try fm.createDirectory(atPath: parent, withIntermediateDirectories: true)
+                let tmp = MediaPacksPlugin.tempFile(outPath, pack)
+                do {
+                    try StoreZip.copy(entry, from: reader, to: tmp)
+                } catch {
+                    try? fm.removeItem(atPath: tmp)
+                    throw error
+                }
+                if rename(tmp, outPath) != 0 {
+                    try? fm.removeItem(atPath: tmp)
+                    throw MediaError("could not place \(entry.name)")
+                }
+                placed.append(outPath)
+                files.append(entry.name)
+            }
+        } catch {
+            dropUnrecorded(root, placed: placed, claimed: paths)
+            throw error
+        }
+        return (files, paths)
+    }
+
+    static func fileSize(_ path: String) -> Int {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        return (attributes?[.size] as? NSNumber)?.intValue ?? 0
+    }
+}
+
+// MARK: - Helpers
+
+struct MediaError: Error {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+}
+
+/// One pack the page asked for.
+struct Pack {
+    let name: String
+    let url: String
+    let sha256: String
+    let dir: String
+    let size: Int
+
+    init(_ object: [String: Any]) {
+        name = (object["name"] as? String) ?? ""
+        url = (object["url"] as? String) ?? ""
+        sha256 = (object["sha256"] as? String) ?? ""
+        dir = (object["dir"] as? String) ?? ""
+        size = (object["size"] as? NSNumber)?.intValue ?? 0
+    }
+}
+
+/// The packs left to install, in the page's order, shared by the workers.
+final class WorkQueue {
+    private let lock = NSLock()
+    private var packs: [Pack]
+    private var index = 0
+
+    init(_ packs: [Pack]) {
+        self.packs = packs
+    }
+
+    func next() -> Pack? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard index < packs.count else { return nil }
+        let pack = packs[index]
+        index += 1
+        return pack
+    }
+}
+
+/// One download's bytes, written to the partial file and hashed as they arrive. Its callbacks run on the session's
+/// serial delegate queue; the worker reads the results after `done`.
+final class Download: NSObject, URLSessionDataDelegate {
+    let file: FileHandle
+    var hasher: SHA256
+    var have: Int
+    /// The pack's size: a response that can't add up to it, or runs past it, fails at once.
+    let size: Int
+    /// The server sent the whole file rather than the rest: the partial was dropped.
+    var restarted = false
+    var error: String?
+    let done = DispatchSemaphore(value: 0)
+    /// Reports progress; answers why to stop, or nil.
+    private let report: (Int) -> String?
+    private var last = Date()
+
+    init(file: FileHandle, hasher: SHA256, have: Int, size: Int, report: @escaping (Int) -> String?) {
+        self.file = file
+        self.hasher = hasher
+        self.have = have
+        self.size = size
+        self.report = report
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status / 100 != 2 {
+            error = "HTTP \(status)"
+            completionHandler(.cancel)
+            return
+        }
+        if have > 0 && status != 206 {
+            // The server sent the whole file: start again from the first byte.
+            do {
+                try file.truncate(atOffset: 0)
+            } catch {
+                self.error = error.localizedDescription
+                completionHandler(.cancel)
+                return
+            }
+            hasher = SHA256()
+            have = 0
+            restarted = true
+        }
+        let length = response.expectedContentLength
+        if length >= 0 && have + Int(length) != size {
+            error = "\(MediaPacksPlugin.sizeMismatch) (\(have + Int(length)) bytes, expected \(size))"
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if error != nil { return }
+        if have + data.count > size {
+            error = "\(MediaPacksPlugin.sizeMismatch) (over \(size) bytes)"
+            dataTask.cancel()
+            return
+        }
+        do {
+            try file.write(contentsOf: data)
+        } catch {
+            self.error = error.localizedDescription
+            dataTask.cancel()
+            return
+        }
+        hasher.update(data: data)
+        have += data.count
+        let now = Date()
+        if now.timeIntervalSince(last) > 0.25 {
+            last = now
+            if let stop = report(have) {
+                error = stop
+                dataTask.cancel()
+            }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if self.error == nil, let error = error {
+            self.error = error.localizedDescription
+        }
+        done.signal()
+    }
+}
+
+/// A reader for the media bundles' zips (`scripts/lib/assets.mjs` `writeZip`): STORE only, UTF-8 names, no zip64, no
+/// encryption. Anything else is refused rather than half read.
+enum StoreZip {
+    struct Entry {
+        let name: String
+        /// Where the file's bytes start in the zip.
+        let offset: UInt64
+        let size: Int
+    }
+
+    private static func u16(_ b: [UInt8], _ i: Int) -> Int {
+        return Int(b[i]) | (Int(b[i + 1]) << 8)
+    }
+
+    private static func u32(_ b: [UInt8], _ i: Int) -> Int {
+        return Int(b[i]) | (Int(b[i + 1]) << 8) | (Int(b[i + 2]) << 16) | (Int(b[i + 3]) << 24)
+    }
+
+    private static func read(_ handle: FileHandle, at offset: UInt64, count: Int) throws -> [UInt8] {
+        try handle.seek(toOffset: offset)
+        let data = try handle.read(upToCount: count) ?? Data()
+        guard data.count == count else { throw MediaError("zip ends early") }
+        return [UInt8](data)
+    }
+
+    /// The zip's files (folder entries left out), from its central directory and each file's local header.
+    static func entries(_ handle: FileHandle, fileSize: UInt64) throws -> [Entry] {
+        guard fileSize >= 22 else { throw MediaError("not a zip file") }
+        let tailLength = Int(min(fileSize, UInt64(22 + 0xffff)))
+        let tail = try read(handle, at: fileSize - UInt64(tailLength), count: tailLength)
+        var eocd = -1
+        var i = tailLength - 22
+        while i >= 0 {
+            if tail[i] == 0x50 && tail[i + 1] == 0x4b && tail[i + 2] == 0x05 && tail[i + 3] == 0x06 {
+                eocd = i
+                break
+            }
+            i -= 1
+        }
+        guard eocd >= 0 else { throw MediaError("not a zip file") }
+        let count = u16(tail, eocd + 10)
+        let cdSize = u32(tail, eocd + 12)
+        let cdOffset = u32(tail, eocd + 16)
+        guard UInt64(cdOffset) + UInt64(cdSize) <= fileSize else { throw MediaError("broken zip directory") }
+        let cd = try read(handle, at: UInt64(cdOffset), count: cdSize)
+
+        var out: [Entry] = []
+        var at = 0
+        for _ in 0..<count {
+            guard at + 46 <= cd.count, u32(cd, at) == 0x02014b50 else { throw MediaError("broken zip directory") }
+            let flags = u16(cd, at + 8)
+            let method = u16(cd, at + 10)
+            let compressed = u32(cd, at + 20)
+            let length = u32(cd, at + 24)
+            let nameLength = u16(cd, at + 28)
+            let extraLength = u16(cd, at + 30)
+            let commentLength = u16(cd, at + 32)
+            let localOffset = u32(cd, at + 42)
+            guard at + 46 + nameLength <= cd.count,
+                  let name = String(bytes: cd[(at + 46)..<(at + 46 + nameLength)], encoding: .utf8) else {
+                throw MediaError("bad zip entry name")
+            }
+            at += 46 + nameLength + extraLength + commentLength
+            if name.hasSuffix("/") { continue }
+            if flags & 0x1 != 0 { throw MediaError("\(name) is encrypted") }
+            if method != 0 || compressed != length { throw MediaError("\(name) is compressed; bundles are STORE") }
+            if length == 0xffff_ffff || localOffset == 0xffff_ffff { throw MediaError("\(name) needs zip64") }
+            guard MediaPacksPlugin.safeComponents(name) != nil else { throw MediaError("bad entry \(name)") }
+            let local = try read(handle, at: UInt64(localOffset), count: 30)
+            guard u32(local, 0) == 0x04034b50 else { throw MediaError("broken local header for \(name)") }
+            let dataOffset = UInt64(localOffset + 30 + u16(local, 26) + u16(local, 28))
+            guard dataOffset + UInt64(length) <= fileSize else { throw MediaError("\(name) runs past the zip") }
+            out.append(Entry(name: name, offset: dataOffset, size: length))
+        }
+        return out
+    }
+
+    /// Writes `entry`'s bytes to a new file at `path`, on disk before it returns.
+    static func copy(_ entry: Entry, from handle: FileHandle, to path: String) throws {
+        guard FileManager.default.createFile(atPath: path, contents: nil) else {
+            throw MediaError("could not create \(path)")
+        }
+        let writer = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        defer { try? writer.close() }
+        try handle.seek(toOffset: entry.offset)
+        var left = entry.size
+        while left > 0 {
+            guard let chunk = try handle.read(upToCount: min(left, 1 << 16)), !chunk.isEmpty else {
+                throw MediaError("\(entry.name) ends early")
+            }
+            try writer.write(contentsOf: chunk)
+            left -= chunk.count
+        }
+        // On disk before installed.json lists it: a power cut must not leave a listed pack with empty files.
+        try writer.synchronize()
+    }
+}

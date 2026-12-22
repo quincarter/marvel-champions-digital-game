@@ -8,7 +8,8 @@
  * screenshot from the phone says why. Evidence is any of:
  *  - an uncaught error or rejection before the first screen after Boot (Phaser's own "WebGL unsupported" included);
  *  - the WebGL context lost and not restored within `RESTORE_GRACE_MS`;
- *  - no frame rendered at all `FIRST_FRAME_MS` after the page started.
+ *  - no frame rendered at all `FIRST_FRAME_MS` after the page started, or after a routed Lit page over the hidden canvas
+ *    went (Phaser's loop sleeps under one, which is not a failed start: the installed app's first launch, #1486).
  *
  * It reads and reports; it never changes the game. Errors also go to `recordError`, so Ctrl+Shift+D carries them.
  *
@@ -22,6 +23,7 @@ import { SCENES } from "../scenes/keys.js";
 import { recordError } from "./error-log.js";
 import { t } from "../i18n/translate.js";
 import { webglHelpText } from "../view/webgl-help.js";
+import { canvasHidden } from "../dom/canvas-hidden.js";
 
 const FIRST_FRAME_MS = 20_000;
 const RESTORE_GRACE_MS = 3_000;
@@ -221,14 +223,53 @@ export function installStartupWatchdog(): (game: Phaser.Game) => void {
   window.addEventListener("error", (event) => onError(event.error ?? event.message, "window error"));
   window.addEventListener("unhandledrejection", (event) => onError(event.reason, "unhandled rejection"));
 
-  const firstFrame = window.setTimeout(() => {
-    if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
-  }, FIRST_FRAME_MS);
+  // A routed Lit page over the hidden canvas, once Boot is done, is a screen for `index.html`'s watchdog, and Phaser's loop
+  // sleeps under it: the first-frame wait pauses there and starts over, in full, once the canvas shows again. Until Boot is
+  // done (the game not made yet, or Boot still loading under a page a reload restored) a page proves nothing: the wait runs
+  // on and a hang is still reported. An error on the page once Boot is done is not a failed start.
+  const armFirstFrame = (): number =>
+    window.setTimeout(() => {
+      if (!rendered) show(`nothing was drawn in the first ${FIRST_FRAME_MS / 1000} seconds`);
+    }, FIRST_FRAME_MS);
+  let firstFrame: number | undefined = armFirstFrame();
+  let paused = false;
+  let booted: Phaser.Game | null = null;
+  const onCanvas = (): void => {
+    const page = canvasHidden() && booted !== null && !booted.scene.isActive(SCENES.boot);
+    if (page) {
+      reach("screen");
+      started = true;
+    }
+    if (rendered) {
+      if (bootRecord()?.stage === "screen") canvasWatch.disconnect();
+      return;
+    }
+    if (page && !paused) {
+      paused = true;
+      window.clearTimeout(firstFrame);
+    } else if (!page && paused) {
+      paused = false;
+      firstFrame = armFirstFrame();
+    }
+  };
+  const canvasWatch = new MutationObserver(onCanvas);
+  canvasWatch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-canvas"] });
+  onCanvas();
 
   return (game) => {
     reach("game");
+    booted = game;
+    // A page already up counts once Boot is done: now, or at the first step after it.
+    onCanvas();
+    const afterBoot = (): void => {
+      if (game.scene.isActive(SCENES.boot)) return;
+      game.events.off("poststep", afterBoot);
+      onCanvas();
+    };
+    game.events.on("poststep", afterBoot);
     game.events.once("postrender", () => {
-      reach("frame");
+      // A page shown first already moved the stage to its end.
+      if (bootRecord()?.stage !== "screen") reach("frame");
       rendered = true;
       window.clearTimeout(firstFrame);
     });

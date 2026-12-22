@@ -40,6 +40,7 @@ import { SessionStore } from "./store/session-store.js";
 import { defaultSettings, type Settings } from "./settings.js";
 import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
 import { setArtLanguage, setCoreArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
+import type { CardLanguage } from "./art/card-language.js";
 import { bringInCardText } from "./view/card-text.js";
 import { setCardCorners } from "./art/card-corners.js";
 import { BalancedArtGate } from "./art/balanced-art.js";
@@ -66,6 +67,8 @@ export interface AppSession {
    * the device's preferred language among them, with its pictures and card text.
    */
   cardLanguagesChanged(): void;
+  /** Keeps `lang` as the player's own card language, even when it is the default now (the first-launch pick). */
+  chooseCardLanguage(lang: CardLanguage): void;
   /**
    * The current game's log, for any scene that needs its history rather than
    * just the latest command's `lastEvents` — Pause's "Jump to a moment"
@@ -203,6 +206,13 @@ export function appSession(): AppSession {
         setColorScheme(colorSchemeOf(next.darkMode));
         // Custom content moved or unlocked: the shelves and locks follow on the next draw.
         setCustomContentPrefs(customContentPrefsOf(next));
+      },
+      chooseCardLanguage(lang: CardLanguage): void {
+        const before = settingsStore.current.cardLanguage;
+        settingsStore.set({ ...settingsStore.current, cardLanguage: lang }, ["cardLanguage"]);
+        if (lang === before) return;
+        setArtLanguage(lang);
+        bringInCardText(lang);
       },
       cardLanguagesChanged(): void {
         const before = settingsStore.current.cardLanguage;

@@ -276,10 +276,15 @@ export class SettingsStore {
     return this.#current;
   }
 
-  set(next: Settings): void {
+  /**
+   * Keeps `next`: each field that differs from now becomes the player's own choice. `pin` names fields to keep as their
+   * choice even when they equal now (a pick that happens to match the default must not follow it later).
+   */
+  set(next: Settings, pin: readonly (keyof Settings)[] = []): void {
     const overrides: { -readonly [K in keyof Settings]?: Settings[K] } = { ...this.#overrides };
     for (const key of Object.keys(next) as (keyof Settings)[]) {
-      if (next[key] !== this.#current[key]) (overrides as Record<string, unknown>)[key] = next[key];
+      if (next[key] !== this.#current[key] || pin.includes(key))
+        (overrides as Record<string, unknown>)[key] = next[key];
     }
     this.#overrides = overrides;
     // Fields the player never set follow the defaults for what they have set now (a new couch mode moves text).

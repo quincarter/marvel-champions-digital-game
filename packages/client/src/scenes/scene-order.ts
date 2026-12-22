@@ -41,6 +41,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.campaignDeckEdit,
   SCENES.campaignFrozenDeck,
   SCENES.extras,
+  SCENES.mediaSetup,
   SCENES.extrasReader,
   SCENES.sideStoryReader,
   SCENES.trophyRoom,

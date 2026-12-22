@@ -8,10 +8,14 @@ import { after, describe, it } from "node:test";
 import {
   bundleOwns,
   cacheDir,
+  dependentsOf,
+  derivedFiles,
   extractZip,
   installBundle,
   isCurrent,
   isDefaultBundle,
+  isDerived,
+  listFiles,
   mapIncoming,
   parseManifest,
   placeIncoming,
@@ -19,6 +23,7 @@ import {
   readUnpacked,
   releaseUrl,
   selectBundles,
+  sourcesOf,
   sameFile,
   sha256File,
   tagFor,
@@ -139,6 +144,126 @@ describe("optional bundles (pack-art)", () => {
     assert.ok(!bundleOwns(a, "abilities/index.ts"));
     assert.ok(!bundleOwns(a, "fetch-art.sh"));
     assert.ok(!bundleOwns(a, "CREDITS.md"));
+  });
+});
+
+describe("derived bundles (card-art-es-fill, #1486)", () => {
+  const ES = "assets/card-art-locales/es/bundles/cards";
+  const fill = { name: "card-art-es-fill", group: "card-art-es", dir: CARDS, missingFrom: ES, optional: true };
+  const bundles = [
+    { name: "card-art-core", group: "card-art", dir: CARDS, prefixes: ["01"] },
+    { name: "card-art-wave1", group: "card-art", dir: CARDS, prefixes: ["02", "03"] },
+    { name: "card-art-es", group: "card-art-es", dir: ES },
+    fill,
+    { name: "music-title", group: "music", dir: "music/title" },
+  ];
+  const m = parseManifest({ bundles });
+  const names = (list) => list.map((b) => b.name);
+
+  it("may share its folder with the bundles it repeats", () => {
+    const parsed = m.bundles.find((b) => b.name === "card-art-es-fill");
+    assert.equal(isDerived(parsed), true);
+    assert.equal(parsed.missingFrom, ES);
+    assert.deepEqual(names(sourcesOf(m, parsed)), ["card-art-core", "card-art-wave1", "card-art-es"]);
+  });
+
+  it("must be an optional media bundle without prefixes, from two folders other bundles own", () => {
+    const without = bundles.filter((b) => b !== fill);
+    const bad = (change, message) =>
+      assert.throws(() => parseManifest({ bundles: [...without, { ...fill, ...change }] }), message);
+    bad({ optional: undefined }, /must be optional/);
+    bad({ optional: false }, /must be optional/);
+    bad({ prefixes: ["01"] }, /takes no prefixes/);
+    bad({ kind: "archive" }, /only a media bundle/);
+    bad({ missingFrom: CARDS }, /another folder than dir/);
+    bad({ missingFrom: "../es" }, /missingFrom must be a relative path/);
+    bad({ missingFrom: 3 }, /missingFrom must be a relative path/);
+    bad({ missingFrom: "assets/card-art-locales/fr/bundles/cards" }, /no bundle owns its missingFrom/);
+    bad({ dir: "assets/card-art/elsewhere" }, /no bundle owns its dir/);
+    // Two derived bundles never count as owning a folder for each other.
+    assert.throws(
+      () =>
+        parseManifest({
+          bundles: [...without, { ...fill, name: "x", dir: "assets/card-art/elsewhere", missingFrom: CARDS }],
+        }),
+      /no bundle owns its dir/,
+    );
+  });
+
+  it("is never fetched: not by all, not by its group, and naming it says what to fetch", () => {
+    assert.equal(names(selectBundles(m, undefined)).includes("card-art-es-fill"), false);
+    assert.equal(names(selectBundles(m, "all card-art-es")).includes("card-art-es-fill"), false);
+    assert.deepEqual(names(selectBundles(m, "card-art-es")), ["card-art-es"]);
+    assert.throws(() => selectBundles(m, "card-art-es-fill"), /never fetched; fetch card-art-core card-art-wave1/);
+  });
+
+  it("takes no incoming file, so a scan of an unlisted pack is still an error", () => {
+    const { files, errors } = mapIncoming(m, [`${CARDS}/01001a.png`, `${CARDS}/99001a.png`, `${ES}/01001a.png`]);
+    assert.deepEqual(
+      files.map((f) => f.bundle.name),
+      ["card-art-core", "card-art-es"],
+    );
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /99001a\.png: no bundle/);
+  });
+
+  it("is repacked when a bundle of either folder is", () => {
+    assert.deepEqual(names(dependentsOf(m, ["card-art-es"])), ["card-art-es-fill"]);
+    assert.deepEqual(names(dependentsOf(m, ["card-art-wave1"])), ["card-art-es-fill"]);
+    assert.deepEqual(names(dependentsOf(m, ["music-title"])), []);
+  });
+
+  it("holds the English scans whose path the Spanish set lacks, Balanced and V2 scans included", () => {
+    const parsed = m.bundles.find((b) => b.name === "card-art-es-fill");
+    const english = [
+      "01001a.png",
+      "01001a-v2.png", // no Spanish V2 scan: the web build serves this English one, not the Spanish normal scan
+      "01002.png",
+      "02001.png",
+      "02001-balanced.png",
+      "03005.jpg",
+      "99001.png", // no bundle ships it, so the app never has it
+      "README.md", // not media
+    ];
+    const spanish = [
+      "01001a.png",
+      "02001-balanced.png",
+      "03005.png", // another file than 03005.jpg: the card record names one path, served per path
+      "SOURCE.md",
+    ];
+    assert.deepEqual(derivedFiles(m, parsed, english, spanish), [
+      "01001a-v2.png",
+      "01002.png",
+      "02001.png",
+      "03005.jpg",
+    ]);
+    assert.deepEqual(derivedFiles(m, parsed, ["01001a.png"], ["01001a.png"]), []);
+  });
+
+  it("packs the same files to the same bytes", async () => {
+    const parsed = m.bundles.find((b) => b.name === "card-art-es-fill");
+    const root = await temp();
+    await writeFiles(path.join(root, CARDS), { "01001a.png": "en 1", "02001.png": "en 2", "03001.png": "en 3" });
+    await writeFiles(path.join(root, ES), { "02001.png": "es 2" });
+    const pack = async (out) => {
+      const files = derivedFiles(
+        m,
+        parsed,
+        await listFiles(path.join(root, CARDS)),
+        await listFiles(path.join(root, ES)),
+      );
+      return writeZip(path.join(root, CARDS), files, path.join(root, out));
+    };
+    const first = await pack("a.zip");
+    const second = await pack("b.zip");
+    assert.equal(first.files, 2);
+    assert.equal(first.sha256, second.sha256);
+    assert.deepEqual(await extractZip(path.join(root, "a.zip"), path.join(root, "out")), ["01001a.png", "03001.png"]);
+    // Spanish gains a scan: the fill-in shrinks, so its sha256 (and its release tag) changes.
+    await writeFiles(path.join(root, ES), { "03001.png": "es 3" });
+    const shrunk = await pack("c.zip");
+    assert.equal(shrunk.files, 1);
+    assert.notEqual(shrunk.sha256, first.sha256);
   });
 });
 

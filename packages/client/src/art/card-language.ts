@@ -50,21 +50,50 @@ export function setInstalledCardLanguages(languages: readonly CardLanguage[]): v
 }
 
 /**
- * Every language cards can be drawn in: the bundle's (`bundledCardLanguages`), then any the installed app downloaded,
- * in `CARD_LANGUAGES` order.
+ * Set by an installed app that can download card pictures (`platform/native-media.ts`): every language is then on
+ * offer, its menus at once and its cards as they download (a card not downloaded yet draws in the build language).
+ */
+let downloadable = false;
+
+export function setCardLanguagesDownloadable(value: boolean): void {
+  downloadable = value;
+}
+
+/**
+ * Every language cards can be drawn in: the bundle's (`bundledCardLanguages`), then any the installed app downloaded
+ * or can download, in `CARD_LANGUAGES` order.
  */
 export function availableCardLanguages(): readonly CardLanguage[] {
+  const bundled = bundledCardLanguages();
+  const more = (lang: CardLanguage): boolean => downloadable || installedLanguages.includes(lang);
+  return [...bundled, ...CARD_LANGUAGES.filter((lang) => !bundled.includes(lang) && more(lang))];
+}
+
+/**
+ * The languages whose cards are on the device now: the bundle's, then the ones downloaded. A language that could be
+ * downloaded but is not yet is on offer in the menus (`availableCardLanguages`), never a default.
+ */
+export function drawnCardLanguages(): readonly CardLanguage[] {
   const bundled = bundledCardLanguages();
   return [...bundled, ...CARD_LANGUAGES.filter((lang) => !bundled.includes(lang) && installedLanguages.includes(lang))];
 }
 
+/** The first of the browser's languages the game has cards in, or null when none is (a French or German device). */
+export function deviceCardLanguage(browserLanguages: readonly string[]): CardLanguage | null {
+  for (const tag of browserLanguages) {
+    const lang = tag.toLowerCase().split("-")[0] ?? "";
+    if (isCardLanguage(lang)) return lang;
+  }
+  return null;
+}
+
 /**
  * The language a player who never picked one starts in: the first of the browser's languages (`navigator.languages`,
- * `es-MX` counts as `es`) that this bundle carries, else the build language.
+ * `es-MX` counts as `es`) whose cards are on the device, else the build language.
  */
 export function preferredCardLanguage(
   browserLanguages: readonly string[],
-  available: readonly CardLanguage[] = availableCardLanguages(),
+  available: readonly CardLanguage[] = drawnCardLanguages(),
 ): CardLanguage {
   for (const tag of browserLanguages) {
     const lang = tag.toLowerCase().split("-")[0] ?? "";

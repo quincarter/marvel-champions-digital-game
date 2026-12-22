@@ -30,6 +30,16 @@ describe("mc-chrome-layer", () => {
     expect(root.querySelector("mc-icon-button[icon=bug]")).not.toBeNull();
   });
 
+  it("marks the theme tab floating only while no row button is up, so it drops below the download strip", async () => {
+    const theme = { slot: box(10), press: box(10), icon: "moon" as const, name: "Dark mode" };
+    const alone = await layer({ theme, language: null, music: null, report: null });
+    expect(alone.shadowRoot!.querySelector("mc-theme-tab")!.classList.contains("floating")).toBe(true);
+    const inRow = await layer({ theme, language: null, music: { slot: box(60), name: "M", lit: false }, report: null });
+    expect(inRow.shadowRoot!.querySelector("mc-theme-tab")!.classList.contains("floating")).toBe(false);
+    const css = String((customElements.get("mc-chrome-layer") as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/\.floating\s*\{\s*translate: 0 var\(--mc-media-strip-reserve, 0px\)/);
+  });
+
   it("places a button at its box and lights it while its pop-up is open", async () => {
     const el = await layer({
       theme: null,

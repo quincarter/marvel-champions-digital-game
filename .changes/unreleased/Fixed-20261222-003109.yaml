@@ -1,0 +1,3 @@
+kind: Fixed
+body: A Cancel pressed just as one download hands over to the next is no longer lost, and the setup screen no longer ends early on an older download that held only some of your cards (#1486).
+time: 2026-12-22T00:31:09.4051314-05:00

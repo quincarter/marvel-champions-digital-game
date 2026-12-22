@@ -1,0 +1,3 @@
+kind: Fixed
+body: Removing a part while a download waits for Wi-Fi removes all of it, asking for it again brings it back, and in couch mode the download strip no longer pushes a page's bottom off screen (#1486).
+time: 2026-12-21T23:27:52.8762226-05:00

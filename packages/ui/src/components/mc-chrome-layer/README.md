@@ -14,3 +14,6 @@ layer.addEventListener("mc-pressed", (e) => open(e.detail.action)); // "theme" |
 ```
 
 Each button is a focus stop, `chrome:<key>`.
+
+A theme tab with no other button up floats at the top of the page: it moves down by `--mc-media-strip-reserve` (the height
+the client's download strip takes above its pages, 0 without it).

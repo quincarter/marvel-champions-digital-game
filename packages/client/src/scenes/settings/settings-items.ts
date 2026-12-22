@@ -13,6 +13,7 @@ import { applyEarnedItems } from "../../progression/progression.js";
 import { nextSettingsAfterToggle } from "../../view/settings-rows.js";
 import type { SettingsDoors } from "./settings-doors.js";
 import { windowRows } from "./settings-window-rows.js";
+import { mediaRow } from "./settings-media-rows.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { applyScreenSettings, knownRefreshInfo } from "../../platform/screen-settings.js";
@@ -388,6 +389,7 @@ export class SettingsItems {
       });
     }
     if (hasDesktopWindow()) windowRows(this.#host, settings, items, choice, (next) => this.#setWindow(next));
+    mediaRow(host, items);
 
     const villain = villainRowInfoOf(settings);
     choice("villain-auto", villain.autoAdvance, (v) => this.#setVillain("villain-auto", v), true);
