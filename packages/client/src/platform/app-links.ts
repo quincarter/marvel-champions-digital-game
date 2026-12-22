@@ -7,6 +7,8 @@
  * `save-data/receive-link.ts`), or `#account=`, the way back from signing in on the website (#1482), which the Account
  * page reads (`router/routes.ts` opens it).
  *
+ * A replay file opened from outside the game travels the same way, as `#openfile=` (`platform/opened-file.ts`).
+ *
  * A link the app was started with is put on the address before the game starts (`takeLaunchLink`, `main.ts`). A link
  * that arrives while it runs (the desktop's single instance forwards it, Android hands it to the open app) reloads the
  * page with it: games in progress are saved as they go, and Boot is the one place that knows how to open a link.
@@ -14,6 +16,15 @@
 import { detectPlatform, type Platform } from "./platform.js";
 import { buildChannel, type BuildChannel } from "./build-channel.js";
 import { GAME_URL } from "../site/site-urls.js";
+import {
+  androidOpenedFiles,
+  hasOpenedFilePlugin,
+  isFileAddress,
+  openedFileFragmentOf,
+  openedFileLinkOf,
+  tauriOpenedFiles,
+  type OpenedFiles,
+} from "./opened-file.js";
 
 /** The desktop app's link scheme (`src-tauri/tauri.conf.json`, `plugins.deep-link`). */
 export const APP_LINK_SCHEME = "marvelchampions";
@@ -24,9 +35,12 @@ const GAME_HOST = new URL(GAME_URL).host;
 /**
  * The game fragment a link carries (`#replay=<id>`), or null for a link that names nothing the game opens:
  *  - `marvelchampions://replay/<id>` (and `watch`, `receive`, `link`, `account`), or `marvelchampions://open#replay=<id>`;
- *  - the game's own address with a game fragment (`https://marvel.champions-digital-game.com/#replay=<id>`).
+ *  - the game's own address with a game fragment (`https://marvel.champions-digital-game.com/#replay=<id>`);
+ *  - a replay file the shell was handed (`openedFileLinkOf`), as `#openfile=<token>`.
  */
 export function gameFragmentOf(link: string): string | null {
+  const openedFile = openedFileFragmentOf(link);
+  if (openedFile) return openedFile;
   let url: URL;
   try {
     url = new URL(link.trim());
@@ -190,23 +204,42 @@ export interface AppLinkSource {
   readonly listen: (onLink: (link: string) => void) => void;
 }
 
+/** `source` with the replay files the shell is handed among its links. A file waiting to be read comes first. */
+export function withOpenedFiles(source: AppLinkSource, files: OpenedFiles): AppLinkSource {
+  return {
+    launchLinks: async () => {
+      const [file, links] = await Promise.all([files.pending().catch(() => null), source.launchLinks()]);
+      return file === null ? links : [openedFileLinkOf(file), ...links];
+    },
+    listen: (onLink) => {
+      source.listen(onLink);
+      void files.listen((token) => onLink(openedFileLinkOf(token))).catch(() => undefined);
+    },
+  };
+}
+
 async function tauriSource(): Promise<AppLinkSource> {
   const { getCurrent, onOpenUrl } = await import("@tauri-apps/plugin-deep-link");
-  return {
+  const links: AppLinkSource = {
     launchLinks: async () => (await getCurrent()) ?? [],
     listen: (onLink) => void onOpenUrl((urls) => urls.forEach(onLink)),
   };
+  return withOpenedFiles(links, await tauriOpenedFiles());
 }
 
 async function capacitorSource(): Promise<AppLinkSource> {
   const { App } = await import("@capacitor/app");
-  return {
+  const android = hasOpenedFilePlugin();
+  // iOS reports an opened file as a link to it; Android's own plugin hands over its files.
+  const linkOf = (url: string): string => (!android && isFileAddress(url) ? openedFileLinkOf(url) : url);
+  const links: AppLinkSource = {
     launchLinks: async () => {
       const launch = await App.getLaunchUrl();
-      return launch?.url ? [launch.url] : [];
+      return launch?.url ? [linkOf(launch.url)] : [];
     },
-    listen: (onLink) => void App.addListener("appUrlOpen", (event) => onLink(event.url)),
+    listen: (onLink) => void App.addListener("appUrlOpen", (event) => onLink(linkOf(event.url))),
   };
+  return android ? withOpenedFiles(links, await androidOpenedFiles()) : links;
 }
 
 /**

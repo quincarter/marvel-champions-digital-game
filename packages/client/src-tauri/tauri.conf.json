@@ -37,6 +37,20 @@
     "category": "CardGame",
     "shortDescription": "A fan-made digital edition of Marvel Champions: The Card Game",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["mcreplay"],
+        "name": "Marvel Champions Replay",
+        "description": "Marvel Champions Replay",
+        "role": "Viewer",
+        "rank": "Owner",
+        "mimeType": "application/x-mcreplay",
+        "exportedType": {
+          "identifier": "com.quincarter.marvelchampions.replay",
+          "conformsTo": ["public.data"]
+        }
+      }
+    ],
     "externalBin": ["binaries/marvel-champions-node"],
     "resources": {
       "../../room-server/dist/lan-server.mjs": "lan-server.mjs",
@@ -44,8 +58,15 @@
     },
     "macOS": { "entitlements": "entitlements.plist" },
     "linux": {
-      "deb": { "depends": ["libpulse0"] },
-      "rpm": { "compression": { "type": "none" }, "depends": ["pulseaudio-libs"] },
+      "deb": {
+        "depends": ["libpulse0"],
+        "files": { "/usr/share/mime/packages/marvel-champions.xml": "linux/mcreplay-mime.xml" }
+      },
+      "rpm": {
+        "compression": { "type": "none" },
+        "depends": ["pulseaudio-libs"],
+        "files": { "/usr/share/mime/packages/marvel-champions.xml": "linux/mcreplay-mime.xml" }
+      },
       "appimage": { "bundleMediaFramework": true }
     },
     "windows": {

@@ -50,7 +50,9 @@ describe("the shells take the links (#1482)", () => {
   });
 
   it("leaves the website's Account page to the browser on Android: only the front page is the app's", () => {
-    const claims = read("android/app/src/main/AndroidManifest.xml").match(/<data [^>]*android:host=[^>]*>/g);
+    const claims = read("android/app/src/main/AndroidManifest.xml").match(
+      /<data [^>]*"https"[^>]*android:host=[^>]*>/g,
+    );
     expect(claims).toEqual([
       '<data android:scheme="https" android:host="marvel.champions-digital-game.com" android:path="/" />',
     ]);

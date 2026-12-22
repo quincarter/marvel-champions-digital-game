@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-mcreplay">
+    <comment>Marvel Champions replay</comment>
+    <comment xml:lang="es">Repetición de Marvel Champions</comment>
+    <glob pattern="*.mcreplay"/>
+  </mime-type>
+</mime-info>

@@ -70,6 +70,8 @@ windows = { version = "0.101", features = [
   "Win32_System_Variant",
   "Win32_UI_Shell",
 ] }
+# The `.mcreplay` file type of a game no installer registered (src/file_type.rs); the deep-link plugin uses it already.
+windows-registry = "0.6"
 
 # Native gamepads on Linux (src/gamepad_bridge.rs): WebKitGTK's Gamepad API misreads common pads, so gilrs reads them
 # through evdev with SDL_GameControllerDB mappings. Needs libudev-dev to build (libudev-sys).
