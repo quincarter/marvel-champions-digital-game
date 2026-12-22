@@ -5,11 +5,15 @@ import Capacitor
 struct CapacitorApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    /// Counts what was opened, so a file that was slow to arrive gives way to one opened after it.
+    @State private var opened = 0
+
     var body: some Scene {
         WindowGroup {
             CapacitorView()
                 .ignoresSafeArea()
                 .onOpenURL { url in
+                    opened += 1
                     if url.isFileURL {
                         openFile(url)
                     } else {
@@ -26,16 +30,18 @@ struct CapacitorApp: App {
     /// read, so the page is given a copy (src/platform/opened-file.ts). Each copy has a name of its own: the page
     /// takes a repeated address for a file it has already opened.
     private func openFile(_ url: URL) {
+        let turn = opened
         // Off the main thread: a file in iCloud Drive may have to download first.
         DispatchQueue.global(qos: .userInitiated).async {
-            let opened = copyOf(url) ?? url
+            let file = Self.copyOf(url) ?? url
             DispatchQueue.main.async {
-                SceneDelegateProxy.shared.handle(openURL: opened)
+                guard turn == opened else { return }
+                SceneDelegateProxy.shared.handle(openURL: file)
             }
         }
     }
 
-    private func copyOf(_ url: URL) -> URL? {
+    private nonisolated static func copyOf(_ url: URL) -> URL? {
         let lent = url.startAccessingSecurityScopedResource()
         defer { if lent { url.stopAccessingSecurityScopedResource() } }
         let copy = FileManager.default.temporaryDirectory

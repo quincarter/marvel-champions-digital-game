@@ -106,7 +106,8 @@ mod imp {
       return Ok(());
     }
 
-    let app_dir = std::env::var_os("APPDIR").map(PathBuf::from);
+    // Resolved, as the game's own path is: the home folder is itself a link on some systems (Bazzite).
+    let app_dir = std::env::var_os("APPDIR").map(|dir| std::fs::canonicalize(&dir).unwrap_or(dir.into()));
     // Another AppImage that started this game leaves its own APPIMAGE and APPDIR behind: only believed about a game
     // inside that APPDIR.
     let game = match std::env::var_os("APPIMAGE") {
@@ -281,7 +282,15 @@ fn desktop_entry(game: &str, unpacked: bool) -> String {
 fn program_of_entry(entry: &str) -> Option<String> {
   let exec = entry.lines().find_map(|line| line.strip_prefix("Exec="))?;
   // The string value's own escape first, then the quoted argument's.
-  let exec = exec.strip_prefix(UNPACK).unwrap_or(exec).replace(r"\\", r"\");
+  let mut exec = exec;
+  if let Some(mut rest) = exec.strip_prefix("env ") {
+    // `env NAME=value … program`: ours (`UNPACK`), or an AppImage manager's.
+    while let Some((_, after)) = rest.split_once(' ').filter(|(word, _)| !word.starts_with('"') && word.contains('=')) {
+      rest = after;
+    }
+    exec = rest;
+  }
+  let exec = exec.replace(r"\\", r"\");
   let mut program = String::new();
   let quoted = exec.starts_with('"');
   let mut chars = exec.chars().skip(usize::from(quoted));
@@ -332,6 +341,8 @@ mod tests {
     let installed = "[Desktop Entry]\nName=Marvel Champions\nExec=marvel-champions %F\n";
     assert_eq!(program_of_entry(installed).as_deref(), Some("marvel-champions"));
     assert_eq!(program_of_entry("[Desktop Entry]\nExec=\n"), None);
+    let managed = "[Desktop Entry]\nExec=env A=1 B=x=y /home/me/old.AppImage %U\n";
+    assert_eq!(program_of_entry(managed).as_deref(), Some("/home/me/old.AppImage"));
   }
 
   #[cfg(windows)]
