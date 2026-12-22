@@ -32,8 +32,8 @@ import {
 } from "../../view/media-download-model.js";
 import { computed, state } from "./signals.js";
 
-/** The media groups the parts are drawn from: every card language's pictures, and the music. */
-export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "music"];
+/** The media groups the parts are drawn from: every card language's pictures, the art, and the music. */
+export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "art", "music"];
 
 export { CANCELLED, INTERRUPTED, METERED };
 /** How soon a download waiting for Wi-Fi first asks whether the connection changed; each ask doubles the pause. */

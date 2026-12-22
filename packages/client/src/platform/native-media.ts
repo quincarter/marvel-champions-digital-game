@@ -1,11 +1,11 @@
 /**
- * Media packs in native storage (#1486): music and card pictures the installed app downloads after first launch,
+ * Media packs in native storage (#1486): music, card pictures and `art/` pictures the installed app downloads after first launch,
  * instead of carrying them in its installer.
  *
  * The shell does the work: Rust on desktop (`src-tauri/src/media_packs.rs`), a Java plugin on Android
  * (`MediaPacksPlugin.java`) and a Swift one on iOS (`ios/App/App/MediaPacksPlugin.swift`). Each downloads up to three
  * packs at once straight to disk, tries a failed one again, checks the checksum, unpacks and records the pack, and
- * reports progress. The page only asks, listens, and points the game's music and card art at the installed files:
+ * reports progress. The page only asks, listens, and points the game's music, card art and art at the installed files:
  * `http://mcmedia.localhost/…` on Windows, `https://localhost/_capacitor_file_/…` on Android and
  * `capacitor://localhost/_capacitor_file_/…` on iOS. A file not downloaded yet keeps the bundle's copy, so this works
  * beside an installer that still carries its media.
@@ -26,6 +26,8 @@ import {
   setInstalledCardLanguages,
   type CardLanguage,
 } from "../art/card-language.js";
+import { setInstalledArt } from "../art/art-url.js";
+import { PICTURE_EXTENSIONS } from "../art/pictures.js";
 import { announceArtChange } from "../language-change.js";
 import { MUSIC_EXTENSIONS, setInstalledMusic } from "../audio/music-catalog.js";
 import { appSession } from "../session.js";
@@ -177,6 +179,9 @@ export interface MediaManifest {
   readonly bundles: readonly ManifestBundle[];
 }
 
+/** Bundle folders the app never downloads. */
+const NEVER_DOWNLOADED: ReadonlySet<string> = new Set(["music/soundtrack", "art/title"]);
+
 /** The group of `lang`'s card pictures: `card-art` for English, `card-art-es` for Spanish. */
 export function cardArtGroup(lang: CardLanguage): string {
   return lang === BASE_CARD_LANGUAGE ? "card-art" : `card-art-${lang}`;
@@ -184,8 +189,9 @@ export function cardArtGroup(lang: CardLanguage): string {
 
 /**
  * The bundles of `groups`, as install requests. `music/soundtrack` (the players' download copy of the music, not a
- * folder the game plays from) is never one. The game reads `card-art`, `card-art-<lang>` and `music` from downloads;
- * `art` (hero, scenario and comic pictures) is still built into the bundle.
+ * folder the game plays from) is never one, nor is `art/title` (the title pictures are drawn before anything can be
+ * downloaded, so they are always built in). The game reads `card-art`, `card-art-<lang>`, `art` and `music` from
+ * downloads.
  */
 export function mediaPacksFor(
   groups: readonly string[],
@@ -194,7 +200,7 @@ export function mediaPacksFor(
   return (
     source.bundles
       // A bundle with no checksum yet is declared but not uploaded (a new derived bundle before its first pack).
-      .filter((b) => groups.includes(b.group) && b.dir !== "music/soundtrack" && typeof b.sha256 === "string")
+      .filter((b) => groups.includes(b.group) && !NEVER_DOWNLOADED.has(b.dir) && typeof b.sha256 === "string")
       .map((b) => ({
         name: b.name,
         url: `https://github.com/${source.repo}/releases/download/${encodeURIComponent(b.tag)}/${encodeURIComponent(b.file)}`,
@@ -205,13 +211,16 @@ export function mediaPacksFor(
   );
 }
 
-/** The installed packs, as the game reads them: card pictures by language, and music by `music/…` path. */
+/** The installed packs, as the game reads them: card pictures by language, `art/` pictures by path under `art/`, and music. */
 export interface InstalledMedia {
   readonly cardArt: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
   readonly music: Readonly<Record<string, string>>;
+  readonly art: Readonly<Record<string, string>>;
 }
 
 const CARD_ART_DIR = "assets/card-art/";
+const ART_DIR = "art/";
+const PICTURE_FILE = new RegExp(`\\.(?:${PICTURE_EXTENSIONS.join("|")})$`, "i");
 const LOCALE_DIR = /^assets\/card-art-locales\/([a-z]{2})\//;
 /** The track types the bundled catalog takes: a pack's other files (a cover, a wav) never become tracks. */
 const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
@@ -220,6 +229,8 @@ const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
 export function installedMedia(state: Pick<MediaState, "installed">, base: string): InstalledMedia {
   const cardArt = new Map<CardLanguage, Set<string>>();
   const music: Record<string, string> = {};
+  const art: Record<string, string> = {};
+  const urlOf = (path: string): string => `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
   const add = (lang: CardLanguage, path: string): void => {
     let set = cardArt.get(lang);
     if (!set) cardArt.set(lang, (set = new Set()));
@@ -232,21 +243,22 @@ export function installedMedia(state: Pick<MediaState, "installed">, base: strin
       const path = `${dir}${file}`;
       if (path.startsWith(CARD_ART_DIR)) add(BASE_CARD_LANGUAGE, path.slice(CARD_ART_DIR.length));
       else if (locale && isCardLanguage(locale[1]!)) add(locale[1] as CardLanguage, path.slice(locale[0].length));
-      else if (path.startsWith("music/") && MUSIC_FILE.test(path))
-        music[path] = `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
+      else if (path.startsWith("music/") && MUSIC_FILE.test(path)) music[path] = urlOf(path);
+      else if (path.startsWith(ART_DIR) && PICTURE_FILE.test(path)) art[path.slice(ART_DIR.length)] = urlOf(path);
     }
   }
-  return { cardArt, music };
+  return { cardArt, music, art };
 }
 
-/** Points the card art, the card languages and the music at the installed packs, and redraws what changed. */
 /** How many downloaded tracks the last `applyMediaState` handed the music, to notice when they are all removed. */
 let appliedMusicCount = 0;
 /** The downloaded card languages the last `applyMediaState` saw, to notice when they change. */
 let appliedLanguages = "";
 
+/** Points the card art, the card languages, the art and the music at the installed packs, and redraws what changed. */
 export function applyMediaState(state: MediaState, base: string): void {
-  const { cardArt, music } = installedMedia(state, base);
+  const { cardArt, music, art } = installedMedia(state, base);
+  setInstalledArt(art);
   setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();

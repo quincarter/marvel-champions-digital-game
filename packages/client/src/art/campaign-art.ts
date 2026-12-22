@@ -22,6 +22,7 @@
  *
  * Pure over a path → URL map, like `hero-art.ts`, so it is tested without the glob.
  */
+import { shownPicture } from "./art-url.js";
 import { pickPicture, type Picture } from "./pictures.js";
 
 export interface CampaignArtCatalog {
@@ -95,18 +96,19 @@ export function campaignArtboardFor(
   name: string,
   random: () => number = Math.random,
 ): Picture | null {
-  return pickPicture(catalog.artboards.get(`${campaignId}/${name}`) ?? [], null, random);
+  return shownPicture(pickPicture(catalog.artboards.get(`${campaignId}/${name}`) ?? [], null, random));
 }
 
 /** A box's `cover.<ext>`, or null when it hasn't shipped one yet — the Cover screen's existing fallback applies. */
 export function campaignCoverFor(catalog: CampaignArtCatalog, campaignId: string): Picture | null {
-  return catalog.covers.get(campaignId) ?? null;
+  return shownPicture(catalog.covers.get(campaignId) ?? null);
 }
 
 /** A comic page by its story-file name (`ComicPage.file`), or null while the scan hasn't landed yet (or no file exists). */
 export function campaignPageFor(catalog: CampaignArtCatalog, campaignId: string, file: string): Picture | null {
   // An artboard page (`ComicPage.artboard`) is a clean single picture under `artboards/`, found by the same name.
-  return catalog.pages.get(`${campaignId}/${file}`) ?? catalog.artboards.get(`${campaignId}/${file}`)?.[0] ?? null;
+  const slot = `${campaignId}/${file}`;
+  return shownPicture(catalog.pages.get(slot) ?? catalog.artboards.get(slot)?.[0] ?? null);
 }
 
 /** `page_NNN`, zero-padded to match the file `extract-artboards` writes (`page_8` on disk is always `page_008`). */
@@ -119,7 +121,7 @@ const rulebookSlot = (campaignId: string, page: number): string =>
  * `art/scenarios/<id>/intro.*` (`scenario-art.ts`), and the reader keeps the page's text note.
  */
 export function campaignRulebookPageFor(catalog: CampaignArtCatalog, campaignId: string, page: number): Picture | null {
-  return catalog.rulebookPages.get(rulebookSlot(campaignId, page)) ?? null;
+  return shownPicture(catalog.rulebookPages.get(rulebookSlot(campaignId, page)) ?? null);
 }
 
 // Only the folders a screen reads.

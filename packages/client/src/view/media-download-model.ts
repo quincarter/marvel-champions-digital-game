@@ -14,14 +14,16 @@ export const CANCELLED = "cancelled";
 export const INTERRUPTED = "interrupted";
 
 /** The parts a player picks on the What to download screen, in the order they download. */
-export type MediaPart = "cards" | "keepEnglish" | "music";
+export type MediaPart = "cards" | "keepEnglish" | "art" | "music";
 
-/** The parts the game needs before it feels whole (Quin, 2026-12-17): the splash waits for these, music does not. */
+/** The parts the game needs before it feels whole (Quin, 2026-12-17): the splash waits for these, art and music not. */
 export const BLOCKING_PARTS: readonly MediaPart[] = ["cards", "keepEnglish"];
 
 /** Which part a pack belongs to, for a player in `lang`. Null for a pack no part asks for. */
 export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardLanguage): MediaPart | null {
   if (pack.dir.startsWith("music/")) return "music";
+  // Hero, scenario and comic pictures, the same in every language. The title pictures are built in.
+  if (pack.dir.startsWith("art/")) return pack.dir === "art/title" ? null : "art";
   // A language's English fill-in (`card-art-<lang>-fill`, Quin's call A, 2026-12-17): the English scans of the cards the
   // language lacks, unpacked into the English folder, so a card falls back per file. Part of that language's cards.
   const fill = /^card-art-([a-z]{2})-fill$/.exec(pack.name)?.[1];
@@ -36,7 +38,7 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
 
 /**
  * What an installer used to carry for a player in `lang`, for the "why it downloads" screen's before bar: that language's
- * cards (with the English set under Spanish) and the music, never another language's cards nor a fill-in it never had.
+ * cards (with the English set under Spanish), the art and the music, never another language's cards nor a fill-in it never had.
  */
 export function installerBytes(
   packs: readonly Pick<MediaPackRequest, "name" | "dir" | "size">[],
@@ -74,6 +76,7 @@ export function partSizes(
   const out: Record<MediaPart, { packs: MediaPackRequest[]; bytes: number }> = {
     cards: { packs: [], bytes: 0 },
     keepEnglish: { packs: [], bytes: 0 },
+    art: { packs: [], bytes: 0 },
     music: { packs: [], bytes: 0 },
   };
   for (const pack of packs) {
@@ -91,7 +94,7 @@ export function planFor(
   lang: CardLanguage,
   picked: ReadonlySet<MediaPart>,
 ): MediaPackRequest[] {
-  const order: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+  const order: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
   const sizes = partSizes(packs, lang);
   // The whole English set carries every file of the fill-in, so with it the fill-in would only come down twice.
   const wholeEnglish = picked.has("keepEnglish") && sizes.keepEnglish.packs.length > 0;
@@ -173,7 +176,7 @@ export function partProgress(
   progress: ReadonlyMap<string, PackProgress>,
   lang: CardLanguage,
 ): PartProgress[] {
-  const order: readonly MediaPart[] = ["cards", "keepEnglish", "music"];
+  const order: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
   const out: PartProgress[] = [];
   for (const part of order) {
     const packs = plan.filter((pack) => partOf(pack, lang) === part);
@@ -229,8 +232,12 @@ const BOX_ALIASES: Readonly<Record<string, string>> = { "civil-war": "cw", promo
  * What a pack is, for "Downloading now": its part and, for card pictures, the box (`unlock.name.<box>`). A language's
  * pack (`card-art-es`) and its English fill-in (`card-art-es-fill`) are the language's cards, with no box.
  */
-export function packLabel(name: string): { readonly kind: "cards" | "music" | "other"; readonly box: string | null } {
+export function packLabel(name: string): {
+  readonly kind: "cards" | "art" | "music" | "other";
+  readonly box: string | null;
+} {
   if (name.startsWith("music-")) return { kind: "music", box: null };
+  if (name.startsWith("art-")) return { kind: "art", box: null };
   const box = /^card-art-(.+)$/.exec(name)?.[1] ?? null;
   if (box !== null) {
     if ((CARD_LANGUAGES as readonly string[]).includes(box.replace(/-fill$/, ""))) return { kind: "cards", box: null };

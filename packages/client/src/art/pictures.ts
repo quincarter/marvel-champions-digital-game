@@ -16,6 +16,7 @@
  * shim for one function).
  */
 import type Phaser from "phaser";
+import { resolveArtUrl } from "./art-url.js";
 import { canvasOf } from "./bitmap-canvas.js";
 import { decodedBakedPicture } from "./picture-bake-client.js";
 import { GRAY_BUCKETS, grayKeyOf, scaledKeyOf, type Size } from "./grayscale.js";
@@ -101,7 +102,9 @@ export function isPictureSettled(scene: Phaser.Scene, key: string): boolean {
 }
 
 export function ensurePictureLoaded(scene: Phaser.Scene, picture: Picture, onReady: () => void): string | null {
-  return ensureTextureLoaded(scene, picture.key, () => decodedPicture(picture.url), onReady);
+  const url = resolveArtUrl(picture.url);
+  if (url === null) return null;
+  return ensureTextureLoaded(scene, picture.key, () => decodedPicture(url), onReady);
 }
 
 /**
@@ -125,7 +128,9 @@ export function ensureBakedPictureLoaded(
     const loaded = loadedCopyCovering(scene, picture, slot, gray);
     if (loaded) return loaded;
   }
-  return ensureTextureLoaded(scene, exact, () => decodedBakedPicture(picture.url, slot, gray), onReady);
+  const url = resolveArtUrl(picture.url);
+  if (url === null) return null;
+  return ensureTextureLoaded(scene, exact, () => decodedBakedPicture(url, slot, gray), onReady);
 }
 
 /** The key of a copy of `picture` already loaded that covers `slot`: a larger bucket's, or (in color) the original. */

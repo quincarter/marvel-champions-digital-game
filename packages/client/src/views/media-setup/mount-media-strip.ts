@@ -41,9 +41,7 @@ export function stripWords(store: MediaDownloadStore): {
   const lang = artLanguageNow();
   const summary = store.summary.get();
   const kind = stripKind(summary);
-  const heading = t(
-    kind === "cards" ? "media.strip.cards" : kind === "music" ? "media.strip.music" : "media.strip.other",
-  );
+  const heading = t(`media.strip.${kind}`);
   const box = stripBox(summary.current);
   const boxKey = box === null ? null : `unlock.name.${box}`;
   const boxName =

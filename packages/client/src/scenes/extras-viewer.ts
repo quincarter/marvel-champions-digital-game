@@ -23,6 +23,7 @@ import { addPressShield } from "../ui/press-shield.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { EXTRAS_ENTRIES, unlockHint, type ExtrasEntry } from "../progression/extras.js";
 import { applyEarnedItems, extras } from "../progression/progression.js";
+import { shownPicture } from "../art/art-url.js";
 import { withPromoToggled } from "../art/promo-art.js";
 import { appSession } from "../session.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -197,13 +198,14 @@ export class ExtrasViewerScene extends Phaser.Scene {
     const slides = this.#slides();
     this.#slide = Math.min(this.#slide, Math.max(0, slides.length - 1));
     const slide = slides[this.#slide];
+    const picture = shownPicture(slide?.picture ?? null);
     const { promoArt, promoArtOn } = appSession().settings;
     return {
       compact: width < PHONE_WIDTH,
       wide: width >= SIDE_BY_SIDE_MIN && hasText,
       header: { title: entry.title.toUpperCase(), closeLabel: t("common.close") },
       slide: {
-        picture: slide ? { src: slide.picture.url } : null,
+        picture: picture ? { src: picture.url } : null,
         caption: slide
           ? slides.length > 1
             ? `${slide.caption} · ${this.#slide + 1} / ${slides.length}`

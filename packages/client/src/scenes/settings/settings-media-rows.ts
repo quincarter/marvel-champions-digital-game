@@ -1,6 +1,6 @@
 /**
  * The installed app's Downloaded media row (#1486): the parts it can have (the card language's cards, the English cards
- * beside another language, the music), each with Download and Remove, and a running download with Cancel. Words and numbers
+ * beside another language, the art, the music), each with Download and Remove, and a running download with Cancel. Words and numbers
  * only here; the store does the work (`shared/stores/media-download.store.ts`), and the page redraws as its signals change
  * (`settings-watch.ts`).
  */
@@ -11,7 +11,13 @@ import type {
   SettingsMediaInput,
   SettingsMediaPartInput,
 } from "../../components/settings/settings.types.js";
-import { anyMediaDownloadable, mediaBundled, musicBundled, partBundled } from "../../platform/media-bundled.js";
+import {
+  anyMediaDownloadable,
+  artBundled,
+  mediaBundled,
+  musicBundled,
+  partBundled,
+} from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
@@ -34,12 +40,14 @@ const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   keepEnglish: () => "media.parts.cards.en.name",
+  art: () => "media.parts.art.name",
   music: () => "media.parts.music.name",
 };
 const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   otherCards: () => "media.settings.otherSub",
   cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
   keepEnglish: () => "media.parts.keepEnglish.sub",
+  art: () => "media.parts.art.sub",
   music: () => "media.parts.music.sub",
 };
 
@@ -58,16 +66,16 @@ export function mediaRow(
   const busy = running || store.removing.get();
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
-  // What the build carries is not listed: its cards (and every other language's, which it does not offer) and its music.
+  // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
   const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned).filter((part) =>
-    part.part === "music" ? !musicBundled() : !mediaBundled(),
+    part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled(),
   );
 
   // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
   const metered = state?.metered === true;
   const press: Record<string, () => void> = {};
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
-    // The installer already carries its own languages' cards and the music: only the other languages are offered.
+    // The installer already carries its own languages' cards, the art and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
     const download = bundled ? null : downloadAction(part, state === null ? null : free, busy);
     const remove = removeAction(part, busy);
