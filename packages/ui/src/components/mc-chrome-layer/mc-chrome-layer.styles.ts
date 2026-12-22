@@ -13,4 +13,11 @@ export const McChromeLayerStyles = css`
     position: absolute;
     pointer-events: auto;
   }
+  /*
+    The client's download strip (#1486) takes the top of a routed page and moves the page down by this much: the
+    floating tab goes down with it. Buttons in a page's own row were measured off the moved page already.
+  */
+  .floating {
+    translate: 0 var(--mc-media-strip-reserve, 0px);
+  }
 `;

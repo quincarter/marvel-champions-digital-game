@@ -22,8 +22,8 @@ import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
   installerBytes,
-  partSizes,
   readableBox,
+  remainingBytes,
   type MediaPart,
   type PartProgress,
 } from "../../../view/media-download-model.js";
@@ -268,19 +268,6 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     return t(key, params, this.lang);
   }
 
-  /** The bytes a part still needs: its packs not installed at their version. */
-  #remaining(): Record<MediaPart, number> {
-    const store = this.store;
-    const out: Record<MediaPart, number> = { cards: 0, keepEnglish: 0, music: 0 };
-    if (!store) return out;
-    const installed = store.installedNames.get();
-    const sizes = partSizes(store.packs, this.lang);
-    for (const part of Object.keys(out) as MediaPart[]) {
-      out[part] = sizes[part].packs.filter((p) => !installed.has(p.name)).reduce((sum, p) => sum + p.size, 0);
-    }
-    return out;
-  }
-
   #languageStep(): TemplateResult {
     // Only a real match: on a French device no language "matches your device".
     const device = deviceCardLanguage(globalThis.navigator?.languages ?? []);
@@ -328,7 +315,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #partsStep(): TemplateResult {
     const store = this.store;
     const lang = this.lang;
-    const remaining = this.#remaining();
+    const remaining = remainingBytes(store?.packs ?? [], lang, this.picked, store?.installedNames.get() ?? new Set());
     const rows: MediaPartRow[] = [];
     let total = 0;
     for (const part of offeredParts(lang)) {

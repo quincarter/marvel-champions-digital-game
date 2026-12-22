@@ -19,7 +19,7 @@ const PACKS: MediaPackRequest[] = [
   { name: "music-title", dir: "music/title", size: 696e6, url: "", sha256: "dd" },
 ];
 
-function setup(state: Partial<MediaState> = {}) {
+function setup(state: Partial<MediaState> = {}, packs: MediaPackRequest[] = PACKS) {
   let progress: (p: MediaProgress) => void = () => {};
   let finished: () => void = () => {};
   const installs: { names: string[]; wifiOnly: boolean | undefined }[] = [];
@@ -33,7 +33,7 @@ function setup(state: Partial<MediaState> = {}) {
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),
   };
-  const store = new MediaDownloadStore(bridge, PACKS);
+  const store = new MediaDownloadStore(bridge, packs);
   const languages: string[] = [];
   const exits: MediaSetupExit[] = [];
   const page = document.createElement("mc-media-setup-page") as McMediaSetupPage;
@@ -123,6 +123,31 @@ describe("mc-media-setup-page", () => {
     keep.click();
     await settle(page);
     expect(inside(page, ".amount").textContent).toBe("1,7 GB");
+  });
+
+  it("counts the English fill-in only while the download would fetch it", async () => {
+    const fill = {
+      name: "card-art-es-fill",
+      dir: "assets/card-art-locales/es/fill",
+      size: 100e6,
+      url: "",
+      sha256: "ee",
+    };
+    // Room for the Spanish cards, English and music, but not with the fill-in on top.
+    const { page } = setup({ freeBytes: 3.4e9 }, [...PACKS, fill]);
+    page.lang = "es";
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const download = () => inside(page, "[data-stop=download]");
+    const without = download().textContent;
+    inside(page, "[data-stop='part:keepEnglish']").click();
+    await settle(page);
+    // 525 + 450 + 696 MB, not 100 MB more: under twice the free space, so Download is open.
+    expect(download().textContent).not.toBe(without);
+    expect(download().textContent).toContain("1,7 GB");
+    expect(download().hasAttribute("disabled")).toBe(false);
   });
 
   it("starts the download Wi-Fi only on Wi-Fi and moves to the splash", async () => {

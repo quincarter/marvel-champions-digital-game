@@ -101,6 +101,25 @@ export function planFor(
     .filter((pack) => !(wholeEnglish && isEnglishFill(pack.name)));
 }
 
+/**
+ * The bytes each part still has to fetch with the parts in `picked`, counted as the store plans a download (`planFor`
+ * less what is installed or covered): the English fill-in is left out when the English set is picked or installed. A part
+ * not picked is counted as if it were turned on.
+ */
+export function remainingBytes(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  picked: ReadonlySet<MediaPart>,
+  installed: ReadonlySet<string>,
+): Record<MediaPart, number> {
+  const covered = coveredFills(packs, lang, installed);
+  const bytes = (part: MediaPart): number =>
+    planFor(packs, lang, new Set([...picked, part]))
+      .filter((p) => partOf(p, lang) === part && !installed.has(p.name) && !covered.has(p.name))
+      .reduce((sum, p) => sum + p.size, 0);
+  return { cards: bytes("cards"), keepEnglish: bytes("keepEnglish"), music: bytes("music") };
+}
+
 export interface PackProgress {
   readonly phase: MediaProgress["phase"];
   readonly received: number;

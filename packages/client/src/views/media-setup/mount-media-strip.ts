@@ -6,7 +6,7 @@
  * It shows over routed Lit pages only (`mc-app[data-canvas="hidden"]`: the canvas is hidden, nothing Phaser draws is on
  * screen), never over the table, a canvas overlay or a DOM overlay (Settings, Rules), so it cannot cover a table control. It does not overlap the page
  * either: it reserves its height above the page outlet (`--mc-media-strip-reserve`, read by `#mc-outlet` in
- * `index.html`), so the page lays out in what is left. The strip itself takes no focus and no press.
+ * `index.html`), so the page lays out in what is left; the floating dark mode tab (`mc-chrome-layer`) moves down with it. The strip itself takes no focus and no press.
  */
 import { artLanguageNow } from "../../art/art-source.js";
 import "../../components/media-setup/mc-media-strip/mc-media-strip.js";
