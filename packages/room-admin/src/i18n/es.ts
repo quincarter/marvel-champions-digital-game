@@ -40,6 +40,9 @@ export const es: Text = {
     lost: "¿Has perdido la contraseña?",
     lostHelp:
       "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
+    inWindows: "Con la descarga para Windows",
+    inUnix: "Con la descarga para macOS o Linux",
+    downloadHelp: "En una terminal, en la carpeta desde la que inicias el servidor.",
     inDocker: "Con Docker Compose",
     inNode: "Con Node",
     nodeHelp: "Usa la misma ruta a room-server.mjs y el mismo DATA_DIR que al iniciar el servidor.",

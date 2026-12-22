@@ -17,6 +17,7 @@ afterEach(async () => {
 function finder(over: Partial<ConstructorParameters<typeof HomeFinder>[0]> = {}) {
   const lines: string[] = [];
   const made = new HomeFinder({
+    id: "basement-server",
     port: 8787,
     name: () => "Basement",
     discoveryPort: 0,

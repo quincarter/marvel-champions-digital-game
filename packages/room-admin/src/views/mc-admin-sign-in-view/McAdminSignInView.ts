@@ -13,6 +13,8 @@ const FIELDS: readonly AdminFormField[] = [
 ];
 const RESET = "node room-server.mjs reset-admin";
 const RESETS = [
+  { where: t.inWindows, help: t.downloadHelp, command: 'cmd /c "Start room server.cmd" reset-admin' },
+  { where: t.inUnix, help: t.downloadHelp, command: "./start-room-server reset-admin" },
   { where: t.inDocker, help: "", command: `docker compose exec room-server ${RESET}` },
   { where: t.inNode, help: t.nodeHelp, command: RESET },
 ];

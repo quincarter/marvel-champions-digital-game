@@ -2,7 +2,6 @@
  * Find on home network (#1454): while it is on, this server says where it is to games that ask the network, which list it
  * in Play online beside the LAN games. It still has its password.
  */
-import { randomUUID } from "node:crypto";
 import type { Socket } from "node:dgram";
 import { homeServerAnnouncement, LAN_DISCOVERY_PORT } from "@mc/sync-worker/lan-protocol";
 import { answerProbes } from "./probe-answers.js";
@@ -12,6 +11,8 @@ import { SERVER_VERSION } from "./version.js";
 const RETRY_MS = 30_000;
 
 export interface HomeFinderOptions {
+  /** The same at every start, so games that have the list open don't list it twice after a restart. */
+  readonly id: string;
   /** Where players connect. */
   readonly port: number;
   readonly name: () => string;
@@ -23,7 +24,6 @@ export interface HomeFinderOptions {
 
 export class HomeFinder {
   readonly #options: HomeFinderOptions;
-  readonly #id = randomUUID();
   #socket: Socket | null = null;
   #on = false;
   #portTaken = false;
@@ -62,7 +62,8 @@ export class HomeFinder {
     }
     if (this.#socket) return;
     const { port, name, discoveryPort = LAN_DISCOVERY_PORT, host = "0.0.0.0", retryMs = RETRY_MS, log } = this.#options;
-    const say = (): string => homeServerAnnouncement({ id: this.#id, port, version: SERVER_VERSION, name: name() });
+    const say = (): string =>
+      homeServerAnnouncement({ id: this.#options.id, port, version: SERVER_VERSION, name: name() });
     this.#socket = await answerProbes(say, discoveryPort, host).catch((error: unknown) => {
       if (!this.#portTaken) log(`Games on this network can't find the server by themselves: ${String(error)}`);
       return null;

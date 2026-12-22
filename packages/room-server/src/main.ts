@@ -35,6 +35,7 @@
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join, resolve } from "node:path";
@@ -150,7 +151,14 @@ if (settings.access.made) {
 const everyInterface = host === "0.0.0.0" || host === "::";
 /** Games' questions are broadcasts, which reach neither a container nor a server that listens on one address. */
 const canBeFound = everyInterface && !inContainer;
-const finder = new HomeFinder({ port: bound, name: () => settings.name, log: (line) => console.log(line) });
+/** Of the server's own id, which stays between it and the official service. */
+const finderId = createHash("sha256").update(settings.id).digest("hex").slice(0, 32);
+const finder = new HomeFinder({
+  id: finderId,
+  port: bound,
+  name: () => settings.name,
+  log: (line) => console.log(line),
+});
 await finder.set(canBeFound && settings.findable);
 
 let admin: AdminServer | undefined;
