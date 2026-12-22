@@ -53,8 +53,8 @@ body:
     attributes:
       label: Card language
       description: >-
-        Which cards you were playing with: an English or Spanish (-ES-) download, or the language picked with the globe
-        button on the web.
+        Which cards you were playing with: the language picked on the app's first launch or in Settings (or, up to
+        v1.9.0, an English or Spanish -ES- download), or the language picked with the globe button on the web.
       options:
         - English
         - Español (Spanish)

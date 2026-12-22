@@ -280,6 +280,7 @@ function drawWays(stats: DownloadStats): void {
           html: other
             ? t("lang.text", {
                 since: stats.languages.since,
+                until: stats.languages.until,
                 share: percent(counts[other]!, all),
                 language: name(other),
               })

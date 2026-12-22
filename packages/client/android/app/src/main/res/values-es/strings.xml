@@ -4,6 +4,6 @@
     <string name="media_download_channel">Descargas</string>
     <string name="media_download_cards">Descargando imágenes de cartas</string>
     <string name="media_download_music">Descargando música</string>
-    <string name="media_download_art">Descargando ilustraciones de héroes, escenarios y cómics</string>
+    <string name="media_download_art">Descargando arte</string>
     <string name="media_download_cancel">Cancelar</string>
 </resources>

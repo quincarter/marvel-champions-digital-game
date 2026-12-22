@@ -1,12 +1,12 @@
 ## Which download do I need? · ¿Qué descarga necesito?
 
 One download for every language. The first time the game starts, you pick English or Spanish and it downloads the card
-pictures, music and art in that language (about 1.4 GB, once; music and art are optional). After that it plays fully offline. Updates are small and
-keep what you downloaded.
+pictures in that language, the music and the art (about 1.4 GB, once; music and art are optional). After that it plays
+fully offline. Updates are small and keep what you downloaded.
 
 Una sola descarga para todos los idiomas. La primera vez que abres el juego eliges inglés o español y descarga las
-imágenes de las cartas, la música y las ilustraciones en ese idioma (unos 1,4 GB, una sola vez; la música y las ilustraciones son opcionales). Después se
-juega sin conexión. Las actualizaciones son pequeñas y conservan lo que descargaste.
+imágenes de las cartas en ese idioma, la música y el arte (unos 1,4 GB, una sola vez; la música y el arte son
+opcionales). Después se juega sin conexión. Las actualizaciones son pequeñas y conservan lo que descargaste.
 
 | Your device · Tu dispositivo                                 | Download · Descarga                                                                                                                                  |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -115,11 +115,26 @@ describe("summarizeDownloads", () => {
   });
 
   it("splits card languages from the first release that names them", () => {
-    expect(stats.languages).toEqual({ since: "v0.39.0", counts: { en: 61, es: 26 } });
+    expect(stats.languages).toEqual({ since: "v0.39.0", until: "v0.39.0", counts: { en: 61, es: 26 } });
   });
 
   it("ranks the releases with the most installer downloads", () => {
     expect(stats.top.map((release) => release.version)).toEqual(["v0.39.0", "v0.19.0"]);
+  });
+
+  it("leaves releases with one installer for every language, and their -EN-/-ES- copies, out of the split (#1486)", () => {
+    const next: GitHubRelease = {
+      tag_name: "v2.0.0",
+      assets: [
+        asset("MarvelChampions-2.0.0-Android.apk", 40),
+        asset("MarvelChampions-2.0.0-EN-Android.apk", 7),
+        asset("MarvelChampions-2.0.0-ES-Android.apk", 3),
+      ],
+    };
+    const withNext = summarizeDownloads([...RELEASES, next], "v0.19.0", "");
+    expect(withNext.languages).toEqual({ since: "v0.39.0", until: "v0.39.0", counts: { en: 61, es: 26 } });
+    // The copies are still downloads of the game, by older versions' updaters.
+    expect(withNext.releases[0]).toMatchObject({ version: "v2.0.0", installers: 50 });
   });
 
   it("has no language split before any release named one", () => {

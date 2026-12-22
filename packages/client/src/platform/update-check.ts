@@ -144,6 +144,9 @@ function isRepoUrl(url: unknown): url is string {
   return typeof url === "string" && url.startsWith(`${REPO_URL}/`);
 }
 
+/** An installer named without a language: `MarvelChampions-2.0.0-Android.apk`, not `MarvelChampions-2.0.0-EN-Android.apk`. */
+const LANGUAGE_NEUTRAL = /^MarvelChampions-\d+\.\d+\.\d+-(?:Windows|macOS|Linux|Android|iOS)[-.]/;
+
 /**
  * The update to offer, or null: not newer, or published without an installer for the target's platform. A release's
  * installers have no language in their names since they stopped carrying card pictures (#1486): one serves every
@@ -151,9 +154,6 @@ function isRepoUrl(url: unknown): url is string {
  * language whenever the release has one for its platform. Releases from #337 to v1.9.0 only had language-tagged
  * installers, so for those only this app's card language counts (`assetLanguage`).
  */
-/** An installer named without a language: `MarvelChampions-2.0.0-Android.apk`, not `MarvelChampions-2.0.0-EN-Android.apk`. */
-const LANGUAGE_NEUTRAL = /^MarvelChampions-\d+\.\d+\.\d+-(?:Windows|macOS|Linux|Android|iOS)[-.]/;
-
 export function updateFor(
   release: LatestRelease,
   currentVersion: string,

@@ -471,10 +471,24 @@ newest_appimage() {
 version_of() { basename "$1" | sed -n 's/^MarvelChampions-\([0-9][0-9.]*\)-.*/\1/p'; }
 language_of() { basename "$1" | sed -n 's/^MarvelChampions-[0-9.]*-\([A-Za-z][A-Za-z]\)-Linux-.*/\1/p' | tr '[:upper:]' '[:lower:]'; }
 
+newest_plain_appimage() {
+  # The newest AppImage named without a language (MarvelChampions-<version>-Linux-x64.AppImage), one installer for every
+  # language since #1486.
+  [ -d "$1" ] || return 0
+  find "$1" -maxdepth 1 -type f -name "MarvelChampions-*-Linux-*.AppImage" 2> /dev/null |
+    grep -E '/MarvelChampions-[0-9.]+-Linux-[^/]*\.AppImage$' | sort -V | tail -n 1 || true
+}
+
 on_disk() {
-  local found
-  found="$(newest_appimage "$SCRIPT_DIR" "$1")"
-  [ -n "$found" ] || found="$(newest_appimage "$HOME/Downloads" "$1")"
+  # The newest of the plain and the language-named AppImages, next to this script first, then in ~/Downloads.
+  local dir found=""
+  for dir in "$SCRIPT_DIR" "$HOME/Downloads"; do
+    found="$({
+      newest_appimage "$dir" "$1"
+      newest_plain_appimage "$dir"
+    } | sed '/^$/d' | sort -V | tail -n 1)"
+    [ -n "$found" ] && break
+  done
   printf '%s' "$found"
 }
 

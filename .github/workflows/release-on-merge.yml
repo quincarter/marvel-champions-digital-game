@@ -115,7 +115,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm fmt:check
       # A compile check: the media (#495) isn't fetched here, so skip the card art copy rather than warn about
-      # every scan. The desktop and Android jobs build with it.
+      # every scan. The installers build with MC_CARD_ART=none as well, since the apps download their media (#1486).
       - run: pnpm build
         env:
           MC_CARD_ART: none
