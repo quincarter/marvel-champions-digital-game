@@ -4,6 +4,7 @@
  * sync identity (no import, no request). What it brings in comes back through `onSyncApplied` too, for a look that took
  * longer than this waits. The request itself is the sync service's: this never fetches.
  */
+import type { SeatLook } from "../live/campaign-resume-wiring.js";
 import type { SyncStatusStore } from "../sync/sync-status.js";
 import { hasSyncIdentity } from "./seat-identity.js";
 
@@ -11,29 +12,30 @@ import { hasSyncIdentity } from "./seat-identity.js";
 export const SEAT_LOOK_FRESH_MS = 30_000;
 
 /**
- * `ready` once this device is as up to date as it will get now (no sync identity, synced, or the sync failed). `late` when sync
- * is not up yet or took longer than the few seconds the sync service gives it: what it brings may still come, and `onCaughtUp`
- * is called once a sync has finished, also when it brought nothing. Never rejects.
+ * `ready` once this device is up to date (or has no sync identity), `failed` when the sync did not go through, `late` when sync
+ * is not up yet or took longer than the few seconds the sync service gives it. After the last two, what it brings may still
+ * come: `onCaughtUp` is called once a sync has finished, also when it brought nothing. Never rejects.
  */
-export async function askSyncForSeat(now: () => number = Date.now, onCaughtUp?: () => void): Promise<"ready" | "late"> {
+export async function askSyncForSeat(now: () => number = Date.now, onCaughtUp?: () => void): Promise<SeatLook> {
   if (!hasSyncIdentity()) return "ready";
   try {
     const { syncService } = await import("../sync/sync-wiring.js");
     const service = syncService();
     const askedAt = now();
-    const late = (): "late" => {
+    const behind = (look: "failed" | "late"): SeatLook => {
       if (onCaughtUp) whenSynced(service.status, askedAt, onCaughtUp);
-      return "late";
+      return look;
     };
-    if (!service.isOn()) return late();
+    if (!service.isOn()) return behind("late");
     const { state, lastSyncedAt } = service.status.get();
     // A run already going is joined, not repeated.
     if (state !== "syncing" && lastSyncedAt !== null && askedAt - lastSyncedAt < SEAT_LOOK_FRESH_MS) return "ready";
     const result = await service.syncBeforeResume("");
-    return result === "timeout" || result === "off" ? late() : "ready";
+    if (result === "synced") return "ready";
+    return behind(result === "failed" ? "failed" : "late");
   } catch {
     // The look is a courtesy: what it is for arrives with the next sync of its own.
-    return "ready";
+    return "failed";
   }
 }
 

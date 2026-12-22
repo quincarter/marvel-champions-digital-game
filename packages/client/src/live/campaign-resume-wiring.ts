@@ -34,7 +34,16 @@ export const LATE_SEATS_MS = 8000;
 /** The part of the room's state the wiring reads. */
 export type WiringRoom = Pick<
   RoomState,
-  "role" | "connection" | "roomId" | "me" | "participants" | "seats" | "mySeats" | "settings" | "campaignCopy"
+  | "role"
+  | "connection"
+  | "lobbyStale"
+  | "roomId"
+  | "me"
+  | "participants"
+  | "seats"
+  | "mySeats"
+  | "settings"
+  | "campaignCopy"
 >;
 
 /** What this device has stored for a run: its stamp and its online mark, or null when it holds nothing. */
@@ -100,13 +109,13 @@ export interface ResumeWiringDeps {
   readonly requestSeat: (seatId: string) => void;
   /** The seat a device of this player last held in the run, as sync carries it (#1481); null without sync. */
   readonly syncedSeat: (runId: string) => CampaignSeat | null;
-  /** This device holds that seat of the run: said to the player's other devices. False when nothing was kept (sync off). */
-  readonly rememberSeat: (runId: string, seatNumber: number) => boolean;
+  /** This device holds that seat of the run: said to the player's other devices. What was kept, or null for nothing (sync off). */
+  readonly rememberSeat: (runId: string, seatNumber: number) => CampaignSeat | null;
   /**
    * Resolves once sync has had its chance to bring in what the player's other devices wrote (`ready`, at once without sync),
-   * or has not managed to yet (`late`: `syncApplied` follows if it does).
+   * could not (`failed`), or has not managed to yet (`late`). After the last two `syncApplied` follows once it does.
    */
-  readonly freshSeats: () => Promise<"ready" | "late">;
+  readonly freshSeats: () => Promise<SeatLook>;
   readonly now: () => number;
   readonly after: (ms: number, run: () => void) => () => void;
   /** Overrides {@link HAVE_GAP_MS} (tests). */
@@ -176,21 +185,31 @@ interface Session {
   lookedUp: boolean;
   /** Nothing more is looked up: the remembered seat is known, or the player has held a seat here (and may have left it). */
   seatSettled: boolean;
-  /** The look answered while the connection was down: ask once it is back. */
+  /** The look answered while the connection was down, or before the room said its seats again: ask once it has. */
   askOwed: boolean;
   /** The timer of a look that sync is late for. */
   cancelLate: (() => void) | null;
-  /** The seat `rememberSeat` last kept. */
-  remembered: number | null;
+  /** What `rememberSeat` last kept. */
+  remembered: CampaignSeat | null;
+  /** This device asks without knowing what the player's other devices wrote: its look failed or is late. */
+  unsure: boolean;
+  /** The hero asked for while unsure, and the copy that named it: not the player's choice until sync says nothing newer. */
+  guess: { readonly seat: number; readonly online: OnlineMark | undefined } | null;
   /** The seat number this device holds (the keeper's mark), or null. */
   seatNumber: number | null;
   wasConnected: boolean;
 }
 
+/** What a look at sync came to (`ResumeWiringDeps.freshSeats`). */
+export type SeatLook = "ready" | "failed" | "late";
+
+/** The seats shown are the room's as it is now, not from before a drop. */
+const seatsAreCurrent = (room: WiringRoom): boolean => room.connection === "connected" && !room.lobbyStale;
+
 /** Whether a remembered seat may be asked for here: a connected guest with no seat who did not come only to watch. */
 const mayBeGivenSeat = (room: WiringRoom): boolean =>
   room.role === "guest" &&
-  room.connection === "connected" &&
+  seatsAreCurrent(room) &&
   room.mySeats.length === 0 &&
   !room.participants.some((p) => p.id === room.me?.id && p.watchOnly);
 
@@ -282,7 +301,8 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     const ask = (): void => askForRememberedSeat(current);
     deps.freshSeats().then((look) => {
       if (session !== current || current.seatSettled) return;
-      if (look === "ready") return ask();
+      current.unsure = look !== "ready";
+      if (look !== "late") return ask();
       // This device's own copy may name an older hero than the one on its way: `syncApplied` decides, or this timer.
       current.cancelLate?.();
       current.cancelLate = deps.after(LATE_SEATS_MS, ask);
@@ -300,7 +320,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent. A
         // seat the player asked the host for themselves stands, and so does a hand-over that made this device the host.
         const room = latestRoom;
-        current.askOwed = room !== null && room.connection !== "connected";
+        current.askOwed = room !== null && !seatsAreCurrent(room);
         if (room === null || !mayBeGivenSeat(room) || room.seats.some((seat) => seat.requestedByMe)) return;
         const last = lastSeatOf(held.online, deps.syncedSeat(current.runId));
         if (last === undefined) return;
@@ -308,7 +328,9 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         current.seatSettled = true;
         const seats = room.seats.map((seat) => ({ id: seat.id, holder: seat.holder }));
         const wanted = seatToRequest(last, seats, campaignSeatId);
-        if (wanted !== null) deps.requestSeat(wanted);
+        if (wanted === null) return;
+        if (current.unsure) current.guess = { seat: last, online: held.online };
+        deps.requestSeat(wanted);
       },
       () => {
         // A failed read asks for nothing; the player can still take a seat by hand.
@@ -316,12 +338,17 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     );
   }
 
-  /** Says the held seat to the player's other devices once; tried again while nothing could be written (sync still off). */
+  /**
+   * Says the held seat to the player's other devices once; tried again while nothing could be written (sync still off). A
+   * guess is not said: dated now, it would replace the later hero that sync has yet to bring.
+   */
   function rememberHeldSeat(current: Session, room: WiringRoom): void {
     const held = room.mySeats[0];
     const holding = held === undefined ? null : seatNumberOfId(held);
-    if (holding === null || room.connection !== "connected" || current.remembered === holding) return;
-    if (deps.rememberSeat(current.runId, holding)) current.remembered = holding;
+    if (holding === null || room.connection !== "connected" || current.remembered?.seat === holding) return;
+    if (current.guess?.seat === holding) return;
+    current.guess = null;
+    current.remembered = deps.rememberSeat(current.runId, holding);
   }
 
   const makeKeeper = (owner: () => Session | null): CopyKeeper =>
@@ -390,6 +417,8 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       askOwed: false,
       cancelLate: null,
       remembered: null,
+      unsure: false,
+      guess: null,
       seatNumber: null,
       wasConnected: room.connection === "connected",
     };
@@ -452,7 +481,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
           }
         }
         if (!current.lookedUp && room.seats.length > 0 && mayBeGivenSeat(room)) lookForSeat(current);
-        else if (current.askOwed && connected) askForRememberedSeat(current);
+        else if (current.askOwed && seatsAreCurrent(room)) askForRememberedSeat(current);
       }
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
       const holds = isHost || held !== undefined;
@@ -475,7 +504,15 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     syncApplied() {
       const current = session;
       if (!current || latestRoom === null) return;
-      // Sync may have been turned on with the seat already held.
+      const synced = deps.syncedSeat(current.runId);
+      current.unsure = false;
+      if (current.guess !== null && lastSeatOf(current.guess.online, synced) === current.guess.seat)
+        current.guess = null;
+      // The sync that just ran may have written over a seat taken meanwhile, or the player moved to other synced saves. A later
+      // entry is another device's and stands.
+      if (current.remembered !== null && (synced === null || synced.at < current.remembered.at))
+        current.remembered = null;
+      // Sync may also have been turned on with the seat already held.
       rememberHeldSeat(current, latestRoom);
       if (current.lookedUp && !current.seatSettled) askForRememberedSeat(current);
     },

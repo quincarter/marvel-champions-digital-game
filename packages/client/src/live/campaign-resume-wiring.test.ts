@@ -9,6 +9,7 @@ import {
   seatNumberOfId,
   type RoomVersion,
   type RunReplacement,
+  type SeatLook,
   type StoredRun,
   type WiringRoom,
 } from "./campaign-resume-wiring.js";
@@ -38,7 +39,7 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
 type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
 type RunCall = ReplaceCall;
 /** `off`: this device is on no sync identity, so nothing it is told to remember is kept. */
-type Synced = { seat: CampaignSeat | null; fresh?: Promise<"ready" | "late">; off?: boolean };
+type Synced = { seat: CampaignSeat | null; fresh?: Promise<SeatLook>; off?: boolean };
 
 function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
@@ -77,7 +78,11 @@ function rig(
     sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
     requestSeat: (id) => seatsAsked.push(id),
     syncedSeat: (runId) => (synced.seat?.run === runId ? synced.seat : null),
-    rememberSeat: (runId, seatNumber) => !synced.off && seatsRemembered.push(`${runId}:${seatNumber}`) > 0,
+    rememberSeat: (runId, seatNumber) => {
+      if (synced.off) return null;
+      seatsRemembered.push(`${runId}:${seatNumber}`);
+      return (synced.seat = { run: runId, seat: seatNumber, at: Date.now() });
+    },
     freshSeats: async () => synced.fresh ?? "ready",
     now: () => Date.now(),
     after: (ms, run) => {
@@ -756,10 +761,58 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     arrive("ready");
     await flush();
     expect(seatsAsked).toEqual([]);
+    // Welcomed back, with the seats still those from before the drop: someone may have taken the hero meanwhile.
+    wiring.observe(room({ lobbyStale: true }));
+    await flush();
+    expect(seatsAsked).toEqual([]);
     wiring.observe(room());
     wiring.observe(room());
     await flush();
     expect(seatsAsked).toEqual(["h2"]);
+  });
+
+  test("a hero guessed from an old copy while sync fails is not the player's newest choice until sync agrees", async () => {
+    const oldCopy: StoredRun = {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    };
+    for (const [brought, kept] of [
+      [seat(2), []],
+      [null, ["run:1"]],
+    ] as const) {
+      const synced: Synced = { seat: null, fresh: Promise.resolve("failed") };
+      const { wiring, seatsAsked, seatsRemembered } = withSync(synced, oldCopy);
+      wiring.observe(room());
+      await flush();
+      expect(seatsAsked).toEqual(["h1"]);
+      wiring.observe(room({ mySeats: ["h1"] }));
+      expect(seatsRemembered).toEqual([]);
+      synced.seat = brought;
+      wiring.syncApplied();
+      wiring.observe(room({ mySeats: ["h1"] }));
+      expect(seatsRemembered).toEqual(kept);
+      // Another hero taken by hand is the player's choice.
+      wiring.observe(room({ mySeats: ["h2"] }));
+      expect(seatsRemembered).toEqual([...kept, "run:2"]);
+    }
+  });
+
+  test("a remembered hero that a sync wrote over or took away is said again, a later one is left alone", async () => {
+    const synced: Synced = { seat: null };
+    const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual(["run:2"]);
+    synced.seat = seat(1);
+    wiring.syncApplied();
+    expect(seatsRemembered).toEqual(["run:2", "run:2"]);
+    synced.seat = null;
+    wiring.syncApplied();
+    expect(seatsRemembered).toHaveLength(3);
+    synced.seat = { run: "run", seat: 1, at: Date.now() + 1 };
+    wiring.syncApplied();
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toHaveLength(3);
   });
 
   test("a hero the player asked for and was refused is not followed by a request for another", async () => {

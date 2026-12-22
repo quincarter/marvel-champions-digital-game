@@ -51,7 +51,7 @@ function setup() {
     sendHave: (_runId, stamp) => haves.push(stamp),
     requestSeat: () => undefined,
     syncedSeat: () => null,
-    rememberSeat: () => false,
+    rememberSeat: () => null,
     freshSeats: async () => "ready",
     now: () => Date.now(),
     after: (ms, run) => {

@@ -22,17 +22,17 @@ export function syncedCampaignSeat(runId: string): CampaignSeat | null {
   }
 }
 
-/** This device holds hero `seatNumber` of `runId` now. False when nothing was kept: no sync identity, or no storage. */
-export function rememberCampaignSeat(runId: string, seatNumber: number, now = Date.now()): boolean {
-  if (!hasSyncIdentity()) return false;
+/** This device holds hero `seatNumber` of `runId` now. What was kept, or null: no sync identity, or no storage. */
+export function rememberCampaignSeat(runId: string, seatNumber: number, now = Date.now()): CampaignSeat | null {
+  if (!hasSyncIdentity()) return null;
   try {
     const next = nextCampaignSeats(localStorage.getItem(CAMPAIGN_SEATS_KEY), runId, seatNumber, now);
-    if (next === null) return false;
+    if (next === null) return null;
     localStorage.setItem(CAMPAIGN_SEATS_KEY, next);
     notifySaveDataChanged("progress");
-    return true;
+    return campaignSeatIn(next, runId);
   } catch {
     // Storage full or blocked: the player takes the hero by hand on the other device.
-    return false;
+    return null;
   }
 }

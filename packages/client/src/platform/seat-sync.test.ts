@@ -56,17 +56,17 @@ it("joins a sync in progress, however fresh the last one", async () => {
   expect(sync.look).toHaveBeenCalledOnce();
 });
 
-it("is late when sync is not up yet or outlasts the wait, and not when it failed", async () => {
+it("is late when sync is not up yet or outlasts the wait, and says when it failed", async () => {
   for (const [result, look] of [
     ["timeout", "late"],
     ["off", "late"],
-    ["failed", "ready"],
+    ["failed", "failed"],
   ] as const) {
     sync.look.mockResolvedValueOnce(result);
     expect(await ask()).toBe(look);
   }
   sync.look.mockRejectedValueOnce(new Error("offline"));
-  expect(await ask()).toBe("ready");
+  expect(await ask()).toBe("failed");
   sync.on = false;
   expect(await ask()).toBe("late");
 });
