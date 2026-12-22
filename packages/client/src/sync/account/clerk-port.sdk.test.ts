@@ -57,6 +57,16 @@ beforeAll(() => {
       });
     }
     if (method === "DELETE") server.signedIn = false;
+    if (url.pathname.endsWith("/sign_ins")) {
+      const verification = { status: "unverified", external_verification_redirect_url: "https://provider.test/go" };
+      const signIn = {
+        object: "sign_in",
+        id: "sia_1",
+        status: "needs_first_factor",
+        first_factor_verification: verification,
+      };
+      return Response.json({ response: signIn, client: null });
+    }
     if (url.pathname.includes("/tokens")) return Response.json({ object: "token", jwt: "a.b.c" });
     return Response.json({ response: client(), client: null });
   });
@@ -89,6 +99,15 @@ describe("signOut against the real SDK", { timeout: 30_000 }, () => {
     await clerk.signOut();
     expect(calls).toContain(DELETE);
     expect(server.signedIn).toBe(false);
+  });
+
+  it("can start a provider sign-in again at once, on the same copy", async () => {
+    server.signedIn = true;
+    const clerk = await load();
+    await clerk.signOut();
+    await expect(clerk.startOAuth("oauth_discord", "https://game.test/account")).resolves.toBe(
+      "https://provider.test/go",
+    );
   });
 
   it("does not resolve with a session left when the client request failed during load", async () => {

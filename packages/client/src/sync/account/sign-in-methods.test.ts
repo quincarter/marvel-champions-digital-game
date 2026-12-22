@@ -637,6 +637,20 @@ async function nextPersonSignsIn(w: World) {
 }
 
 describe("a Clerk session left from adding a method", () => {
+  it("is never traded when a confirm was abandoned at the provider and no mark is left", async () => {
+    const w = world();
+    const p = page(w);
+    await p.service.addMethod("discord");
+    await p.service.confirmWith("google");
+    // Clerk made the session at the provider, the tab was closed there, and another tab had cleared the mark.
+    w.clerk.browser.user = "user_a";
+    w.storage.removeItem(CLERK_SIGN_OUT_STORAGE_KEY);
+    const next = await nextPersonSignsIn(w);
+    expect(w.requests).not.toContain("POST /auth/session");
+    expect(w.clerk.browser.user).toBeNull();
+    expect(next.goTo).toHaveBeenCalledWith("https://provider/discord");
+  });
+
   it("is marked before a confirm starts, and unmarked only by a sign-out that worked", async () => {
     const w = world();
     const p = page(w);

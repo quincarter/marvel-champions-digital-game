@@ -497,20 +497,35 @@ export class AccountService implements AccountController, SignInMethodsControlle
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
-      const provider = await clerk.startOAuth(
-        method === "google" ? "oauth_google" : "oauth_discord",
-        withCallbackMarker(base),
+      const provider = await this.#startFresh(clerk, attempt, () =>
+        clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base)),
       );
       if (attempt !== this.#attempt) return;
       this.#providerLoading = false;
-      this.#d.goTo(provider);
+      if (provider !== null) this.#d.goTo(provider);
     } catch (error) {
       if (attempt !== this.#attempt) return;
       this.#providerLoading = false;
-      // Clerk still holds a session from an earlier press: trade that one instead of starting over.
-      if (alreadySignedIn(error, clerk)) return this.#complete(clerk, attempt);
       this.#fail(error);
     }
+  }
+
+  /**
+   * Starts a provider or email sign-in. A session Clerk already holds was not proved in this attempt (someone here
+   * before, or a sign-in cut short before our server), so it is never traded: it is ended and the same sign-in started
+   * once more. Null when it couldn't be ended (the status says so) or the attempt was let go of meanwhile.
+   */
+  async #startFresh<T>(clerk: ClerkPort, attempt: number, start: () => Promise<T>): Promise<T | null> {
+    try {
+      return await start();
+    } catch (error) {
+      if (attempt !== this.#attempt || !alreadySignedIn(error, clerk)) throw error;
+    }
+    const ended = await this.#leftover.signOut(clerk);
+    if (attempt !== this.#attempt) return null;
+    if (ended) return start();
+    this.#set(leftoverStands());
+    return null;
   }
 
   emailStart(address: string): Promise<void> {
@@ -527,8 +542,8 @@ export class AccountService implements AccountController, SignInMethodsControlle
     const to = address.trim();
     this.#set({ kind: "signing-in", method: "email" });
     try {
-      await clerk.emailStart(to);
-      if (attempt === this.#attempt) this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
+      const sent = await this.#startFresh(clerk, attempt, () => clerk.emailStart(to).then(() => true));
+      if (sent && attempt === this.#attempt) this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
     } catch (error) {
       if (attempt === this.#attempt) this.#fail(error);
     }
