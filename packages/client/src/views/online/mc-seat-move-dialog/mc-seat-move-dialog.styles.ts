@@ -44,7 +44,7 @@ export const McSeatMoveDialogStyles = css`
   .code {
     margin: 0;
     font-family: var(--mc-font-mono);
-    font-size: clamp(26px, 9vw, 40px);
+    font-size: clamp(26px, 9cqw, 40px);
     letter-spacing: 0.06em;
     text-align: center;
     overflow-wrap: anywhere;
@@ -67,7 +67,7 @@ export const McSeatMoveDialogStyles = css`
     height: var(--mc-target-height, 44px);
     --mc-button-size: 13px;
   }
-  @media (max-height: 420px) {
+  @container mc-screen (max-height: 420px) {
     mc-qr-code {
       flex-basis: 120px;
       --qr-size: 120px;

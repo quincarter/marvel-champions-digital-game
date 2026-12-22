@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { watchScreen, type ScreenSize, type ScreenWatch } from "../../../dom/screen-watch.js";
 import { DeckCheckElement } from "../shared/DeckCheckElement.js";
 import { McShowcasePreviewStyles } from "./mc-showcase-preview.styles.js";
 import type {
@@ -12,7 +13,7 @@ import type {
  * A short, wide screen (a phone held sideways): the picture would get a sliver of height over the stacked controls, so
  * it takes the full height on the left and the title, the switch and the buttons stack on its right.
  */
-export const SHOWCASE_SIDE_QUERY = "(orientation: landscape) and (max-height: 500px)";
+export const isShowcaseSideScreen = ({ width, height }: ScreenSize): boolean => width > height && height <= 500;
 
 /**
  * # Showcase preview
@@ -22,7 +23,7 @@ export const SHOWCASE_SIDE_QUERY = "(orientation: landscape) and (max-height: 50
  * role, focus entry and restore. Deck check's focus route keeps Tab; each control is a focus stop
  * (`showcase-usage`, `showcase-save`, `showcase-copy`, `showcase-share`, `showcase-retry`, `showcase-close`).
  *
- * On a short, wide screen (`SHOWCASE_SIDE_QUERY`) it lays out side by side (`layout="side"`): the picture on the left at
+ * On a short, wide screen (`isShowcaseSideScreen`) it lays out side by side (`layout="side"`): the picture on the left at
  * the full height, the title and controls on the right. Elsewhere (`layout="stack"`) the controls sit under it.
  *
  * @element mc-showcase-preview
@@ -39,7 +40,7 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
 
   declare preview: ShowcasePreviewModel | null;
   declare layout: "stack" | "side";
-  #query: MediaQueryList | null = null;
+  #screen: ScreenWatch | null = null;
 
   constructor() {
     super();
@@ -51,7 +52,7 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
   #refocus: string | null = null;
 
   #onShape = (): void => {
-    const layout = this.#query?.matches ? "side" : "stack";
+    const layout = this.#screen?.matches ? "side" : "stack";
     if (layout === this.layout) return;
     // Each layout draws its own controls: the focused one is replaced, so its key is kept to focus the new one.
     this.#refocus = this.shadowRoot?.activeElement?.closest("[data-key]")?.getAttribute("data-key") ?? null;
@@ -60,15 +61,14 @@ export class McShowcasePreview extends DeckCheckElement implements McShowcasePre
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.#query = typeof matchMedia === "function" ? matchMedia(SHOWCASE_SIDE_QUERY) : null;
-    this.#query?.addEventListener?.("change", this.#onShape);
+    this.#screen = watchScreen(this, isShowcaseSideScreen, this.#onShape);
     this.#onShape();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#query?.removeEventListener?.("change", this.#onShape);
-    this.#query = null;
+    this.#screen?.stop();
+    this.#screen = null;
   }
 
   protected override updated(): void {

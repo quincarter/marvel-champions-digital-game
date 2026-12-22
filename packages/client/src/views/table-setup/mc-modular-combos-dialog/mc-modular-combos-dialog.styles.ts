@@ -72,7 +72,7 @@ export const McModularCombosDialogStyles = css`
   .buttons.one {
     grid-template-columns: 1fr;
   }
-  @media (max-width: 520px) {
+  @container mc-screen (max-width: 520px) {
     .row {
       grid-template-columns: minmax(0, 1fr);
     }

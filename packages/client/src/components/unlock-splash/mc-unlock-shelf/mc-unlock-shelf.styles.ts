@@ -102,7 +102,7 @@ export const McUnlockShelfStyles = css`
   ::slotted(:nth-child(n + 17)) {
     transition-delay: 1400ms;
   }
-  @media (min-width: 1200px) and (min-height: 1000px) {
+  @container mc-screen (min-width: 1200px) and (min-height: 1000px) {
     :host {
       --tile-min: 132px;
     }
@@ -110,7 +110,7 @@ export const McUnlockShelfStyles = css`
       --tile-min: 210px;
     }
   }
-  @media (max-width: 1180px) {
+  @container mc-screen (max-width: 1180px) {
     :host {
       --tile-min: 100px;
     }
@@ -118,7 +118,7 @@ export const McUnlockShelfStyles = css`
       --tile-min: 150px;
     }
   }
-  @media (max-width: 520px) {
+  @container mc-screen (max-width: 520px) {
     :host {
       --tile-min: 92px;
     }
@@ -129,7 +129,7 @@ export const McUnlockShelfStyles = css`
       gap: 14px 10px;
     }
   }
-  @media (max-height: 520px) {
+  @container mc-screen (max-height: 520px) {
     :host {
       --tile-min: 88px;
     }

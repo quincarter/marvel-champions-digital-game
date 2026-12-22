@@ -354,6 +354,11 @@ installIosLaunchRefit(game, (check) => {
 // The desktop app's saved window mode and resolution (Settings > Display > Window); nothing off desktop. A Steam
 // Deck or Bazzite starts in Fullscreen until the player picks a window mode of their own.
 setRenderSizeHandler((size) => applyRenderSize(game, size));
+// A browser has no such setting: the e2e build puts a fixed resolution on the running game through this.
+if (__MC_TEST_HOOKS__)
+  (globalThis as { __mcRenderSize?: (size: { width: number; height: number } | null) => void }).__mcRenderSize = (
+    size,
+  ) => applyRenderSize(game, size);
 void desktopLaunchSettings(settings, storedSettingsOverrides().displayMode !== undefined).then((launch) => {
   if (launch !== settings) appSession().settings = launch;
   applyDesktopWindowOnLaunch(launch);

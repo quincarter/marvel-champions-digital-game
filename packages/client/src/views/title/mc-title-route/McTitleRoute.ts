@@ -14,7 +14,7 @@ import type { SaveMeta } from "../../../engine/game-storage.js";
 import { setGuideRunLevelOverride } from "../../../guide/guide-store.js";
 import { t } from "../../../i18n/translate.js";
 import { lastRankSeen, rememberRankSeen } from "../../../platform/rank-seen.js";
-import { drawnDensity } from "../../../platform/screen-settings.js";
+import { pictureDensity } from "../../../platform/screen-settings.js";
 import { steamAdd } from "../../../platform/steam-add.js";
 import {
   earnedAchievementIds,
@@ -225,7 +225,7 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     // Not every engine has a font set to listen to.
     if (typeof fonts?.addEventListener === "function") visit.listen(fonts, "loadingdone", () => this.#watch());
     visit.setTimeout(
-      () => artVisits.preloadNext(artPanelOf(this.size.width, this.size.height), drawnDensity()),
+      () => artVisits.preloadNext(artPanelOf(this.size.width, this.size.height), pictureDensity()),
       NEXT_ART_PRELOAD_MS,
     );
     if (screen.data.replayProblem) this.#replayProblem(t(screen.data.replayProblem));
@@ -281,7 +281,7 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
 
   #choose(): void {
     const box = artPanelOf(this.size.width || window.innerWidth, this.size.height || window.innerHeight);
-    const art = artVisits.choose(box, drawnDensity());
+    const art = artVisits.choose(box, pictureDensity());
     this.#art = art ? { url: art.url } : null;
   }
 

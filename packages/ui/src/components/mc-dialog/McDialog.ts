@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { tapped } from "../../shared/tapped.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { SWIPE_SLOP, swipeOutcome } from "./dialog-swipe.js";
 import { McDialogStyles } from "./mc-dialog.styles.js";
 
@@ -280,7 +281,8 @@ export class McDialog extends LitElement {
     }
     if (event.timeStamp - drag.last.t >= 50) drag.prev = drag.last;
     drag.last = { y: event.clientY, t: event.timeStamp };
-    this.#offset(Math.max(0, dy), box);
+    // The finger moves in screen pixels, the box is offset in its own layout pixels.
+    this.#offset(Math.max(0, dy) / layoutScale(box).y, box);
     event.preventDefault();
   };
 
@@ -297,9 +299,10 @@ export class McDialog extends LitElement {
     this.#drag = null;
     this.removeAttribute("dragging");
     if (!drag.dragging || !box) return;
-    const dy = Math.max(0, event.clientY - drag.y0);
+    const scale = layoutScale(box).y;
+    const dy = Math.max(0, event.clientY - drag.y0) / scale;
     const dt = drag.last.t - drag.prev.t;
-    const velocity = dt > 0 ? (drag.last.y - drag.prev.y) / dt : 0;
+    const velocity = dt > 0 ? (drag.last.y - drag.prev.y) / scale / dt : 0;
     if (event.type === "pointerup" && swipeOutcome({ dy, boxHeight: box.offsetHeight, velocity }) === "dismiss") {
       this.#dismiss();
       // The dismissal may change nothing (a host that is leaving or covered by another modal takes no answer, a locked

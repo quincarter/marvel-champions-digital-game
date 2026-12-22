@@ -69,6 +69,30 @@ describe("installPageServices", () => {
     vi.useRealTimers();
   });
 
+  it("draws the page's card popover at the scale couch mode draws the page", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const { app, outlet } = shell();
+    Object.defineProperty(outlet, "offsetWidth", { value: 1280 });
+    Object.defineProperty(outlet, "offsetHeight", { value: 720 });
+    outlet.getBoundingClientRect = () => new DOMRect(0, 0, 1920, 1080);
+    const services = installPageServices(app);
+    // 270px tall on screen, 180px on the page: small enough there to be worth enlarging.
+    outlet.dispatchEvent(
+      new CustomEvent("mc-card-hover", { detail: { cardId: "01001a", rect: new DOMRect(150, 150, 190, 270) } }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    const popover = document.querySelector<HTMLElement>(".mc-hover-popover")!;
+    popover.querySelector("img")!.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(services.hover.shownFor).toBe("01001a");
+    expect(popover.style.transform).toBe("scale(1.5)");
+    services.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it("opens a DOM popover for an overlay's card picture only while the canvas is hidden (#1149)", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("innerWidth", 1920);

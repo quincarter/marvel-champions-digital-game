@@ -1,5 +1,7 @@
 import { css, html, LitElement, nothing, unsafeCSS, type PropertyDeclarations } from "lit";
 import { decodedBakedPicture } from "../../../art/picture-bake-client.js";
+import { FIT_SCALE_EVENT } from "../../../dom/fit-box.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { dotGrid, surface } from "../../../tokens.js";
 
 const hex = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
@@ -75,17 +77,21 @@ export class McTitleArt extends LitElement {
     this.canvas = null;
   }
 
+  readonly #redecode = (): void => void this.#decode();
+
   override connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener(FIT_SCALE_EVENT, this.#redecode);
     // A resize to a very different size decodes again at that size, so a large window is not stretched from a thumbnail.
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => void this.#decode());
+      this.#resize = new ResizeObserver(this.#redecode);
       this.#resize.observe(this);
     }
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.removeEventListener(FIT_SCALE_EVENT, this.#redecode);
     this.#resize?.disconnect();
     this.#resize = null;
     this.#generation++;
@@ -97,9 +103,11 @@ export class McTitleArt extends LitElement {
 
   async #decode(): Promise<void> {
     const src = this.src;
+    // The size it is drawn at: couch mode and a fixed resolution scale the page up from a smaller layout.
+    const scale = layoutScale(this);
     const box = {
-      width: Math.max(1, Math.round(this.clientWidth)),
-      height: Math.max(1, Math.round(this.clientHeight)),
+      width: Math.max(1, Math.round(this.clientWidth * scale.x)),
+      height: Math.max(1, Math.round(this.clientHeight * scale.y)),
     };
     const signature = `${src}@${box.width}x${box.height}`;
     if (signature === this.#decodedFor) return;

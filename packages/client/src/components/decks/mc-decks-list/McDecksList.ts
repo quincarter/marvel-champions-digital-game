@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { KeyedScroll } from "../../../dom/keyed-scroll.js";
+import { layoutScale } from "../../../dom/scroll-geometry.js";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
 import type { DecksListModel } from "../decks.types.js";
@@ -86,7 +87,7 @@ export class McDecksList extends DecksElement {
     // The box draws its new field after this section's own update: measure once it has.
     void box.updateComplete.then(() => {
       const below = box.getBoundingClientRect().bottom - this.getBoundingClientRect().bottom;
-      if (below > 0) this.scrollTop += below;
+      if (below > 0) this.scrollTop += below / layoutScale(this).y;
     });
   }
 
