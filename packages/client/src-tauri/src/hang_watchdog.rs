@@ -12,7 +12,7 @@
 //! held for at least `FOCUS_GRACE` this time (a healthy page catches up within moments of focus coming back), and the
 //! window visible and not minimized. Focused time adds up across switches of window: a player facing a frozen game
 //! switches away and back, and each switch once started the wait over (the owner, 2026-12-22). It
-never acts before the page's first beat, so a slow first load is never mistaken for a hang. Then it
+//! never acts before the page's first beat, so a slow first load is never mistaken for a hang. Then it
 //! kills the web process and loads the page again, at most once per `MIN_RECOVERY_GAP`, and waits for the new page's
 //! first beat before judging again, so it cannot loop. Every move in the game is already in IndexedDB
 //! (`engine/game-storage.ts`), so the reloaded page opens on Title with the game under "Continue".
@@ -67,8 +67,12 @@ impl Watch {
 
   pub fn focus(&mut self, now: Instant, focused: bool) {
     if self.focused != Some(focused) {
-      if self.focused.is_none() && focused {
-        // Nobody had reported focus, and now it comes: the window didn't have it until here.
+      // Nobody had reported focus, and now it comes: the window didn't have it until here.
+      let first_gain = self.focused.is_none() && focused;
+      // A page that said it was hidden in the turn now ending may be slow by right: its silence doesn't carry over to
+      // the shorter limit it is judged by once focus comes back.
+      let was_hidden = self.last_beat.is_some_and(|(at, hidden)| hidden && at >= self.focus_since);
+      if first_gain || was_hidden {
         self.silent_before = Duration::ZERO;
       } else {
         self.silent_before = self.focused_silence(now);
@@ -344,6 +348,23 @@ mod tests {
       watch.beat(at + secs(6), false);
       assert_eq!(watch.stalled(at + secs(10)), None);
     }
+  }
+
+  #[test]
+  fn silence_while_hidden_does_not_count_against_the_page_on_its_return() {
+    let t0 = Instant::now();
+    let mut watch = steady(t0);
+    // The screen goes off with the window focused, and the lock screen takes focus and gives it back.
+    watch.beat(t0 + secs(2), true);
+    watch.focus(t0 + secs(17), false);
+    let back = t0 + secs(20);
+    watch.focus(back, true);
+    assert_eq!(watch.stalled(back + STALL_VISIBLE - Duration::from_millis(1)), None);
+    assert!(watch.stalled(back + STALL_VISIBLE).is_some());
+    // From there, switching doesn't start the wait over either.
+    watch.focus(back + secs(8), false);
+    watch.focus(back + secs(9), true);
+    assert!(watch.stalled(back + secs(9) + FOCUS_GRACE).is_some());
   }
 
   #[test]
