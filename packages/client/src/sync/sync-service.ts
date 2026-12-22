@@ -251,6 +251,12 @@ export interface AccountJoinQuestion {
   readonly preview: JoinPreview;
   /** Null: the account's space is not made yet. */
   readonly space: SpaceInfo | null;
+  /**
+   * The account holds no game, campaign, deck or kept progress (no space yet, or one with settings or deletions only),
+   * so "replace" leaves this device with no saves. Proven, never guessed from the space's size: absent when it holds
+   * some, or could not be told.
+   */
+  readonly accountEmpty?: true;
   /** A move to another account is under way (`MoveGuard`): there is nothing to ask, only "replace" applies. */
   readonly mustReplace?: true;
   /** This device's saves then (`savesFingerprint`). */
@@ -625,15 +631,21 @@ export class SyncService {
     const found = await twice(() => this.#api.spaceInfo(creds));
     if (!found.ok && found.failure.kind !== "not-found") return found;
     const space = found.ok ? found.info : null;
-    if (!move && !switched) {
-      if (space === null || space.cursor === 0) return { ok: true, question: null };
+    let accountEmpty = space === null || space.cursor === 0;
+    if (!move && !accountEmpty) {
       const holds = await this.#spaceHoldsSaves(creds);
-      if (!holds.ok) return holds;
-      if (!holds.saves) return { ok: true, question: null };
+      // A switch of accounts asks either way: unread, the space counts as holding saves.
+      if (!holds.ok && !switched) return holds;
+      accountEmpty = holds.ok && !holds.saves;
     }
+    if (!move && !switched && accountEmpty) return { ok: true, question: null };
     const preview = joinPreviewOf(local.records, space ?? { bytes: 0 });
     const saves = savesFingerprint(local.records);
-    return { ok: true, question: { preview, space, saves, ...(move ? { mustReplace: true as const } : {}) } };
+    const flags = {
+      ...(accountEmpty ? { accountEmpty: true as const } : {}),
+      ...(move ? { mustReplace: true as const } : {}),
+    };
+    return { ok: true, question: { preview, space, saves, ...flags } };
   }
 
   /** Whether a space holds a game, campaign, deck or kept progress; a record that can't be opened counts as one. */

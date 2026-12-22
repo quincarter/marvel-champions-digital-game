@@ -153,9 +153,8 @@ function existingStatus(state: AccountState): AccountExistingSavesModel["status"
 }
 
 /** "This device already has saves": both sides, what each choice does, and the backup. */
-function existingSaves(preview: JoinPreview, state: AccountState): AccountExistingSavesModel {
-  // An account whose space was never made or holds nothing: using "its saves" leaves this device with none.
-  const empty = preview.spaceBytes === 0;
+function existingSaves(preview: JoinPreview, empty: boolean, state: AccountState): AccountExistingSavesModel {
+  // `empty`: the account is known to hold no saves, so using "its saves" leaves this device with none.
   return {
     heading: joinExistingTitle(),
     busy: state.busy || state.backingUp,
@@ -318,7 +317,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         },
       };
     case "existing-saves":
-      return { ...base, existing: existingSaves(status.preview, state) };
+      return { ...base, existing: existingSaves(status.preview, status.accountEmpty === true, state) };
     case "signed-in": {
       const parts = accountDataParts(state.data, state.busy);
       // A picked save file takes the page until it is added or cancelled.

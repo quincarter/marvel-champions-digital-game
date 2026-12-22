@@ -1178,7 +1178,8 @@ export class AccountService implements AccountController, SignInMethodsControlle
       this.#askedSaves = { ...signIn, question: looked.question };
       // Traded already: a restart with the question up must not wait for a code that is spent.
       proof.drop();
-      return this.#set({ kind: "existing-saves", preview: looked.question.preview });
+      const { preview, accountEmpty } = looked.question;
+      return this.#set({ kind: "existing-saves", preview, ...(accountEmpty ? { accountEmpty } : {}) });
     }
     await this.#keep(signIn, attempt);
   }

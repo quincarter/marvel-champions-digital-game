@@ -105,10 +105,12 @@ export type AccountStatus =
    */
   | { readonly kind: "recovery-link" }
   /**
-   * Signed in with the provider, but this device and the account both hold saves. The page asks which to keep
-   * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device.
+   * Signed in with the provider, but this device holds saves that must not be mixed into the account unasked: the
+   * account holds saves too, or this device last synced with another account. The page asks which to keep
+   * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device. `accountEmpty`: the
+   * account is known to hold no saves (`AccountJoinQuestion.accountEmpty`); never guess that from `preview.spaceBytes`.
    */
-  | { readonly kind: "existing-saves"; readonly preview: JoinPreview }
+  | { readonly kind: "existing-saves"; readonly preview: JoinPreview; readonly accountEmpty?: true }
   | { readonly kind: "error"; readonly message: string; readonly code?: AccountErrorCode };
 
 /**

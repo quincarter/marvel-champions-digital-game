@@ -176,12 +176,17 @@ async function world() {
   };
 
   /** Signs in as a player does, answering the question about this device's saves with `choice`. */
+  /** What the last question said about the account. */
+  const shown: { accountEmpty?: boolean } = {};
+
   const signIn = async (who: Who, choice: "merge" | "replace" | typeof NOT_ANSWERED = NOT_ANSWERED) => {
     const service = accountFor(who);
     await service.open();
     await service.emailStart("me@example.com");
     await service.emailVerify("123456");
-    const asked = service.status().kind === "existing-saves";
+    const status = service.status();
+    const asked = status.kind === "existing-saves";
+    if (status.kind === "existing-saves") shown.accountEmpty = status.accountEmpty === true;
     if (asked && choice !== NOT_ANSWERED) await service.resolveExistingSaves(choice);
     await sync();
     return { asked, status: service.status().kind };
@@ -218,6 +223,7 @@ async function world() {
     servers,
     faults,
     signIn,
+    shown,
     signOut,
     sync,
     game,
@@ -532,12 +538,25 @@ describe("move to another account", () => {
     const w = await mixed();
     await w.signOut();
     expect(await w.signIn("b")).toEqual({ asked: true, status: "existing-saves" });
+    expect(w.shown.accountEmpty).toBe(true);
     expect(w.servers.b.liveCount()).toBe(0);
     await w.restart();
     // "Use the account's saves" works for an account with no space yet.
     expect(await w.signIn("b", "replace")).toEqual({ asked: true, status: "signed-in" });
     expect(games(w)).toEqual([]);
     expect(w.servers.b.liveCount()).toBe(0);
+  });
+
+  test.each([
+    ["only settings", "ls:mc-guide", "{}", true],
+    ["a deck", "db:mc-decks:decks:theirs", { id: "theirs", name: "Theirs" }, false],
+  ])("the question says whether the other account holds saves: %s", async (_name, key, value, empty) => {
+    const w = await mixed();
+    await w.signOut();
+    const creds = await accountCredentials(sessionOf("b"));
+    await w.servers.b.foreignWrite(creds, key, value, 1000);
+    expect(await w.signIn("b")).toEqual({ asked: true, status: "existing-saves" });
+    expect(w.shown.accountEmpty).toBe(empty);
   });
 
   test("a first-ever sign-in with saves still uploads them without a question", async () => {
