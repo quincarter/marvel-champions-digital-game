@@ -215,6 +215,22 @@ describe("a backup", () => {
     expect(kept()).toHaveLength(2);
   });
 
+  it("leaves out a room when any of its rows is damaged, and is refused when there is no other", async () => {
+    const room = await createRoom();
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    db.prepare("INSERT OR REPLACE INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, 'lobby', ?)").run(
+      room.roomId,
+      Buffer.from("x"),
+    );
+    db.close();
+    expect(await refusal(() => backups.create())).toBe("no-rooms");
+    const good = await createRoom();
+    const snapshot = server.storage.snapshot();
+    expect(snapshot.damaged).toEqual([room.roomId]);
+    expect(new Set([...snapshot.rows()].map((row) => row.room))).toEqual(new Set([good.roomId]));
+    snapshot.close();
+  });
+
   it("leaves out a damaged room, which a restore still replaces", async () => {
     const room = await createRoom();
     const broken = "zzzzzzzzzzzz";

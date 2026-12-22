@@ -80,17 +80,20 @@ export function openSnapshot(file: string): RoomSnapshot {
     }[];
     // A room whose game is over closes within minutes: there is nothing in it to come back to.
     const damaged: string[] = [];
+    const rowsOf = db.prepare("SELECT key, value FROM kv WHERE ns = ? AND name = ?");
     const open = metas.filter(({ name, value }) => {
       try {
         const meta = deserialize(value) as Meta;
-        return !meta.ended && meta.roomEndedAt === undefined;
+        if (meta.ended || meta.roomEndedAt !== undefined) return false;
+        // Any row of it: a room that can't be opened never closes, and would fill the daily backups all by itself.
+        for (const row of rowsOf.iterate(ROOMS, name)) deserialize(row.value as Uint8Array);
+        return true;
       } catch {
         // One room that can't be read must not keep the others from being backed up.
         damaged.push(name);
         return false;
       }
     });
-    const rowsOf = db.prepare("SELECT key, value FROM kv WHERE ns = ? AND name = ?");
     return {
       rooms: open.length,
       damaged,
