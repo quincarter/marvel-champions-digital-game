@@ -68,6 +68,7 @@ export function buildModStorePage(input: ModStorePageInput): ModStorePageBuild {
           filter: ctl.filter,
           tabTiles: ctl.tilesOf(ctl.tab),
           updateBar: ctl.storeBar(),
+          syncedMissing: ctl.syncedMissing(),
           select: ctl.selecting ? { picked: ctl.pickedIds() } : null,
           failedIds: ctl.failedIds(),
           scrollFrom: ctl.scrollFrom,

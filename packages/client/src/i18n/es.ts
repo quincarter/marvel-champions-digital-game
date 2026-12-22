@@ -1012,6 +1012,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "modStore.credits.intro": "Quienes crean los paquetes de la tienda. Elige un nombre para ver lo que ha hecho.",
   "modStore.back.store": "◂ TIENDA",
   "modStore.back.title": "◂ TÍTULO",
+  "modStore.synced.offer_one": "Tus otros dispositivos sincronizados tienen {count} mod que este no tiene.",
+  "modStore.synced.offer_other": "Tus otros dispositivos sincronizados tienen {count} mods que este no tiene.",
+  "modStore.synced.install_one": "Instalarlo",
+  "modStore.synced.install_other": "Instalarlos",
   "modStore.installedCount": "{count} instalados",
   "modStore.offline": "SIN CONEXIÓN  ·  No hay conexión. Se muestra la última copia de la tienda.",
   "modStore.loading": "Cargando la tienda...",
@@ -4205,6 +4209,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saveData.mods.title": "Faltan mods en este dispositivo",
   "saveData.mods.body":
     "Tus datos guardados ya están aquí. El archivo incluye mods que este dispositivo no tiene: vuelve a instalarlos desde la Tienda de mods o sigue sin ellos. No se ha quitado nada de lo instalado aquí.",
+  "saveData.mods.syncedBody":
+    "Tus otros dispositivos sincronizados tienen mods que este no tiene. Instálalos desde la Tienda de mods o sigue sin ellos.",
+  "saveData.mods.install": "Instalar los mods que faltan",
   "saveData.mods.offline":
     "No se pudo conectar con la Tienda de mods, así que ahora no se puede reinstalar ninguno. Vuelve a intentarlo más tarde desde la Tienda de mods.",
   "saveData.mods.state.missing": "En la Tienda de mods",

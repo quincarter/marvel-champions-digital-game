@@ -21,6 +21,18 @@ describe("mc-mod-message", () => {
     el.remove();
   });
 
+  it("offers the other devices' mods, its button raising synced-mods", async () => {
+    const el = await mount<McModMessage>("mc-mod-message", {
+      kind: "synced",
+      text: "Your other synced devices have 3 mods this one doesn't.",
+      actionLabel: "Install them",
+    });
+    const heard = hear(el);
+    press(stop(el, "synced-mods"));
+    expect(heard).toEqual([{ type: "synced-mods" }]);
+    el.remove();
+  });
+
   it("is an ink strip as the offline banner", async () => {
     const el = await mount<McModMessage>("mc-mod-message", { kind: "offline", text: "OFFLINE" });
     expect(el.getAttribute("kind")).toBe("offline");
