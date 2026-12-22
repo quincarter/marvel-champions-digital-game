@@ -178,6 +178,7 @@ describe("the server's settings", () => {
     expect(open().checkUpdates, "the panel's own counts again").toBe(false);
     open().change({ checkUpdates: true });
     // Whatever else it says was meant to keep the server from asking.
+    for (const set of ["true", "on", "1", "Yes"]) expect(open({ CHECK_FOR_UPDATES: set }).checkUpdates).toBe(true);
     for (const set of ["false", "off", "0", "no"]) expect(open({ CHECK_FOR_UPDATES: set }).checkUpdates).toBe(false);
   });
 

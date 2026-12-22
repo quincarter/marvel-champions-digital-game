@@ -128,12 +128,12 @@ function proxyFrom(set: string | undefined): boolean | undefined {
 }
 
 /**
- * What `CHECK_FOR_UPDATES` says, or undefined when it is not set. Whoever sets it to anything but "true" means to keep the
- * server from asking, so that is off.
+ * What `CHECK_FOR_UPDATES` says, or undefined when it is not set. Any way of writing "on" is on, and anything else set
+ * means to keep the server from asking.
  */
 function checkUpdatesFrom(set: string | undefined): boolean | undefined {
   const value = set?.trim().toLowerCase();
-  return value ? value === "true" : undefined;
+  return value ? ["true", "1", "yes", "on"].includes(value) : undefined;
 }
 
 /** A change that was refused; nothing of it was kept. */

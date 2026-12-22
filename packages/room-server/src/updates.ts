@@ -1,7 +1,7 @@
 /**
  * Looks for a newer release of the game than the one this server was built from (#1454), for the admin panel to tell its
  * owners. Only a server with an admin port has one, and only a release asks: a run from source ("dev") or a pre-release
- * (`1.9.0-dev`) has nothing to compare.
+ * (`1.9.0-dev`) has nothing to compare. A build made by hand counts as the release its package.json names.
  *
  * It asks GitHub for the latest release at the start and every 12 hours, and sends nothing about the server or its
  * players. Nothing depends on the answer, so a server with no internet runs as it always does: a question that fails
