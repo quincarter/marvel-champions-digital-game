@@ -19,7 +19,7 @@ import {
   partBundled,
 } from "../../platform/media-bundled.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
-import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
+import type { MediaDownloadStore, MediaRepairResult } from "../../shared/stores/media-download.store.js";
 import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
 import {
   bytesLabel,
@@ -51,6 +51,14 @@ const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   music: () => "media.parts.music.sub",
 };
 
+const REPAIR_NOTICE: Record<MediaRepairResult, MessageKey> = {
+  ok: "media.settings.repair.ok",
+  repairing: "media.settings.repair.found",
+  done: "media.settings.repair.done",
+  noRoom: "media.settings.repair.noRoom",
+  failed: "media.settings.repair.failed",
+};
+
 /** Adds the media row to `items` where the app can download media; nothing on the web (no store is loaded there). */
 export function mediaRow(
   host: SettingsHost,
@@ -65,7 +73,8 @@ export function mediaRow(
   // A removal holds the shell like a download does: no Download or Remove meanwhile. So does a download the shell runs that
   // this store did not start (Android's service carrying on after the page reloaded).
   const shellBusy = state?.running === true;
-  const busy = running || store.removing.get() || shellBusy;
+  const checking = store.checking.get();
+  const busy = running || store.removing.get() || checking || shellBusy;
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
@@ -130,12 +139,17 @@ export function mediaRow(
     };
   });
   press["media:cancel"] = () => void store.cancel();
+  // Repair reads what is installed and downloads again what is damaged (#1621): offered once anything is installed.
+  const repairOpen = parts.some((part) => part.installedPacks.length > 0);
+  // The damaged packs wait for Wi-Fi: the same button now offers mobile data, the only way to them for a language not in use.
+  const repairWaits = metered && !busy && store.repaired.get() === "repairing";
+  if (repairOpen) press["media:repair"] = () => void (repairWaits ? store.repairNow() : store.repair(lang));
   // The first-launch flow again, from Title's Settings only; it waits for a running download or removal (the flow's own
   // download would queue behind it).
   const restartOpen = host.doors.canOpenMediaSetup();
   if (restartOpen) {
     press["media:restart"] = () => {
-      if (store.running.get() || store.removing.get()) return;
+      if (store.running.get() || store.removing.get() || store.checking.get()) return;
       void host.doors.openMediaSetup(restartMediaSetup, endMediaRestart);
     };
   }
@@ -146,15 +160,26 @@ export function mediaRow(
   const failed = !running && summary.failed.length > 0;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
+  const repaired = store.repaired.get();
+  const stopped = failed ? noticeAfterStop(summary.failed.map((f) => f.error)) : "";
+  // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
+  const repairStatus = !repaired ? "" : (repaired === "repairing" && stopped) || t(REPAIR_NOTICE[repaired]);
   const notice = store.removeFailed.get()
     ? t("media.settings.removeFailed")
     : failed
-      ? noticeAfterStop(summary.failed.map((f) => f.error))
+      ? stopped
       : metered && canDownload
         ? t("media.parts.metered")
         : cardsMissing && !running
           ? t("media.settings.cardsMissing")
           : "";
+  const busyReason = t(
+    checking
+      ? "media.settings.repair.wait"
+      : store.removing.get()
+        ? "media.settings.restartRemoving"
+        : "media.settings.restartBusy",
+  );
   const media: SettingsMediaInput = {
     // The section's own heading already says it (the search still finds the row by `title`).
     title: "",
@@ -177,12 +202,27 @@ export function mediaRow(
       : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
+    repair: repairOpen
+      ? {
+          label: t(
+            checking
+              ? "media.settings.repair.checking"
+              : repairWaits
+                ? "media.splash.mobileNow"
+                : "media.settings.repair",
+          ),
+          detail: t("media.settings.repair.detail"),
+          disabled: busy,
+          reason: busy && !checking && !repairStatus ? busyReason : "",
+          status: repairStatus,
+        }
+      : null,
     restart: restartOpen
       ? {
           label: t("media.settings.restart"),
           detail: t("media.settings.restartDetail"),
           disabled: busy,
-          reason: busy ? t(running || shellBusy ? "media.settings.restartBusy" : "media.settings.restartRemoving") : "",
+          reason: busy ? busyReason : "",
         }
       : null,
   };

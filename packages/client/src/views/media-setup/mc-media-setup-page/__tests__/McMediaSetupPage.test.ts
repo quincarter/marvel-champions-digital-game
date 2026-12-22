@@ -29,6 +29,7 @@ function setup(state: Partial<MediaState> = {}, packs: MediaPackRequest[] = PACK
       void installs.push({ names: packs.map((p) => p.name), wifiOnly: options?.wifiOnly }),
     cancel: async () => {},
     remove: async () => {},
+    check: async () => [],
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),

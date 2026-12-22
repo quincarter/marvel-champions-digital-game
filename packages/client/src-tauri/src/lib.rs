@@ -135,6 +135,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       lan::lan_probe,
       media_packs::media_packs_state,
       media_packs::media_packs_install,
+      media_packs::media_packs_check,
       media_packs::media_packs_remove,
       media_packs::media_packs_cancel,
       native_audio::native_audio_available,

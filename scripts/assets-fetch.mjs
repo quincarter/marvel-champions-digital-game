@@ -28,6 +28,7 @@ import {
   INCOMING_DIR,
   cacheDir,
   bundleOwns,
+  contentsOf,
   installBundle,
   isCurrent,
   isDerived,
@@ -37,6 +38,7 @@ import {
   readManifest,
   readState,
   readUnpacked,
+  readZipEntries,
   releaseUrl,
   selectBundles,
   sha256File,
@@ -177,8 +179,14 @@ if (prune) await pruneCache();
 /** The bundle's files in the shared cache, downloading and unpacking it first if it isn't there yet. */
 async function unpackedBundle(bundle) {
   const dir = path.join(cache, "unpacked", bundle.sha256);
-  const files = (await readUnpacked(dir)) ?? (await unpackInto(await cachedZip(bundle), dir));
-  return { dir, files };
+  const unpacked = await readUnpacked(dir);
+  if (unpacked) return { dir, files: unpacked };
+  const zip = await cachedZip(bundle);
+  // The installed app repairs its files by this digest: a wrong one in the manifest would call every pack damaged.
+  const contents = contentsOf(await readZipEntries(zip));
+  if (bundle.contents !== undefined && contents !== bundle.contents)
+    throw new Error(`${bundle.name}: the zip's contents are ${contents}, the manifest says ${bundle.contents}`);
+  return { dir, files: await unpackInto(zip, dir) };
 }
 
 async function cachedZip(bundle) {

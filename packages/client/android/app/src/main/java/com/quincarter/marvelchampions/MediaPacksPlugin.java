@@ -36,6 +36,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import org.json.JSONArray;
@@ -90,6 +91,8 @@ public class MediaPacksPlugin extends Plugin {
     // Static, like LOCK: the worker threads outlive the activity, and a plugin made for a reopened activity in the same
     // process must see the install still running.
     private static final AtomicBoolean running = new AtomicBoolean(false);
+    /** What runs is a check: it downloads nothing. */
+    private static final AtomicBoolean checking = new AtomicBoolean(false);
     private static final AtomicBoolean cancel = new AtomicBoolean(false);
     private static volatile boolean wifiOnly = false;
     /** The plugin of the activity now open: the workers report through it, so a reopened page hears them. */
@@ -177,6 +180,7 @@ public class MediaPacksPlugin extends Plugin {
             ret.put("installed", readInstalled(root));
         }
         ret.put("running", running.get());
+        ret.put("checking", checking.get());
         ret.put("freeBytes", new StatFs(root.getAbsolutePath()).getAvailableBytes());
         ret.put("metered", metered());
         call.resolve(ret);
@@ -387,6 +391,104 @@ public class MediaPacksPlugin extends Plugin {
         } catch (Exception e) {
             call.reject(e.getMessage());
         }
+    }
+
+    /**
+     * Settings > Downloaded media > Repair (#1621): reads every file of the installed packs among `packs` and answers the
+     * names of those with a file missing or changed. Their record loses its checksum, so they count as due: the page's
+     * next install (or the next launch's catch-up) downloads them again, and until then the game keeps what still works.
+     */
+    @PluginMethod
+    public void check(PluginCall call) {
+        // Held for the check, so no install or removal changes the files while they are read.
+        if (!running.compareAndSet(false, true)) {
+            call.reject("installing");
+            return;
+        }
+        checking.set(true);
+        new Thread(() -> {
+            JSObject ret = new JSObject();
+            String error = null;
+            try {
+                ret.put("damaged", checkPacks(root(), call.getArray("packs", new JSArray())));
+            } catch (Exception e) {
+                error = String.valueOf(e.getMessage());
+            } finally {
+                running.set(false);
+                checking.set(false);
+                // As after a removal: an install's last worker may have left its service up while the flag was held.
+                MediaDownloadService.finished();
+            }
+            // Answered once the flag is down, so the page's download of what is damaged is not refused.
+            if (error == null) call.resolve(ret);
+            else call.reject(error);
+            // For a page that reloaded meanwhile: it read "running" and waits to hear the end.
+            send("finished", new JSObject());
+        }, "media-check").start();
+    }
+
+    static JSONArray checkPacks(File root, JSONArray packs) throws Exception {
+        JSONArray installed;
+        synchronized (LOCK) {
+            installed = readInstalled(root);
+        }
+        JSONArray damaged = new JSONArray();
+        Set<String> names = new HashSet<>();
+        for (int i = 0; i < packs.length(); i++) {
+            JSONObject want = packs.getJSONObject(i);
+            for (int j = 0; j < installed.length(); j++) {
+                JSONObject have = installed.getJSONObject(j);
+                // A pack at another version is due for a download already.
+                if (!want.getString("name").equals(have.optString("name"))
+                        || !want.getString("sha256").equalsIgnoreCase(have.optString("sha256"))) continue;
+                if (!isSound(root, have, want.isNull("contents") ? null : want.getString("contents"))) {
+                    names.add(have.getString("name"));
+                    damaged.put(have.getString("name"));
+                }
+            }
+        }
+        if (names.isEmpty()) return damaged;
+        synchronized (LOCK) {
+            JSONArray list = readInstalled(root);
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject p = list.getJSONObject(i);
+                if (names.contains(p.optString("name"))) p.put("sha256", "");
+            }
+            writeInstalled(root, list);
+        }
+        return damaged;
+    }
+
+    /**
+     * Whether every file of `pack` is on disk and, where the page knows what they add up to, whole: a SHA-256 over
+     * `<name>\n<size>\n<crc32>\n` for each file in the zip's order, as `scripts/lib/assets.mjs` `contentsOf` writes it.
+     */
+    private static boolean isSound(File root, JSONObject pack, String contents) throws Exception {
+        File dir = safeChild(root, pack.getString("dir"));
+        JSONArray files = pack.getJSONArray("files");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] buf = new byte[1 << 16];
+        for (int i = 0; i < files.length(); i++) {
+            String name = files.getString(i);
+            File file = safeChild(dir, name);
+            if (!file.isFile()) return false;
+            if (contents == null) continue;
+            CRC32 crc = new CRC32();
+            long size = 0;
+            try (InputStream in = new FileInputStream(file)) {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    crc.update(buf, 0, n);
+                    size += n;
+                }
+            } catch (java.io.IOException e) {
+                // A file that can't be read is damage too.
+                return false;
+            }
+            String line = name + "\n" + size + "\n" + String.format(java.util.Locale.ROOT, "%08x", crc.getValue()) + "\n";
+            digest.update(line.getBytes(StandardCharsets.UTF_8));
+        }
+        return contents == null || hex(digest.digest()).equalsIgnoreCase(contents);
     }
 
     /** Every file the packs in `list` hold, as canonical paths: several packs unpack into one folder. */
