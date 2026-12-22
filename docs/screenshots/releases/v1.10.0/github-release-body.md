@@ -6,27 +6,27 @@ The installers got small: the Android app went from 1.3 GB to 78 MB on a test bu
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.10.0/index.es.html)**
 
-![The numbers: the Android app at 78 MB, 53 changes and one installer per system](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-01-the-numbers.jpg)
+![The numbers: the Android app at 78 MB, 53 changes and one installer per system](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-01-the-numbers.jpg)
 
-![Small to download: picking what to download on first launch, the progress bar over the Title, sizes before and after, and what updating from v1.9.0 means](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-02-small-to-download.jpg)
+![Small to download: picking what to download on first launch, the progress bar over the Title, sizes before and after, and what updating from v1.9.0 means](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-02-small-to-download.jpg)
 
-![Downloads on your terms: closing the game during a download, updates that bring their media first, Repair, Add from a file and Remove all](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-03-downloads-on-your-terms.jpg)
+![Downloads on your terms: closing the game during a download, updates that bring their media first, Repair, Add from a file and Remove all](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-03-downloads-on-your-terms.jpg)
 
-![Tap a replay, watch it: a replay file opens on its versus screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-04-tap-a-replay-watch-it.jpg)
+![Tap a replay, watch it: a replay file opens on its versus screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-04-tap-a-replay-watch-it.jpg)
 
-![Your saves stay yours: signing in asks whether to use the account's saves, add this device's or cancel, and settings, mods and your campaign hero follow you](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-05-your-saves-stay-yours.jpg)
+![Your saves stay yours: signing in asks whether to use the account's saves, add this device's or cancel, and settings, mods and your campaign hero follow you](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-05-your-saves-stay-yours.jpg)
 
-![Your server, your rules: a room server without Docker, listed on your home network, with a welcome message and a choice of mods](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-06-your-server-your-rules.jpg)
+![Your server, your rules: a room server without Docker, listed on your home network, with a welcome message and a choice of mods](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-06-your-server-your-rules.jpg)
 
-![Back on the couch: six screens in Couch mode, and a card preview at 200%](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-07-back-on-the-couch.jpg)
+![Back on the couch: six screens in Couch mode, and a card preview at 200%](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-07-back-on-the-couch.jpg)
 
-![You asked, we fixed: Titanium Exoskeleton's named costs, and Energy among Spectrum's basic cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-08-you-asked-we-fixed.jpg)
+![You asked, we fixed: Titanium Exoskeleton's named costs, and Energy among Spectrum's basic cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-08-you-asked-we-fixed.jpg)
 
-![Also in v1.10.0: music in the player, one download button per system, old update names and the community pack tests](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-09-also-in-v1-10-0.jpg)
+![Also in v1.10.0: music in the player, one download button per system, old update names and the community pack tests](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-09-also-in-v1-10-0.jpg)
 
-![Thank you to @ZanVanSer, @GarethMagi and @bluefireF5ran](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-10-thank-you.jpg)
+![Thank you to @ZanVanSer, @GarethMagi and @bluefireF5ran](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.9.0: 27 pull requests, 600 files, 30,038 lines added and 1,322 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/0000000000000000000000000000000000000000/docs/screenshots/releases/v1.10.0/v1-10-0-release-11-code-shipped.jpg)
+![Code shipped since v1.9.0: 28 pull requests, 773 files, 37,603 lines added and 1,724 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/3a73d3e578e4607f2d3e50e49c0e99485c364ec6/docs/screenshots/releases/v1.10.0/v1-10-0-release-11-code-shipped.jpg)
 
 ---
 
