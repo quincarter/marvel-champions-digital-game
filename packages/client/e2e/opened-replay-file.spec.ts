@@ -20,6 +20,7 @@ async function installShell(page: Page): Promise<void> {
     const waiting = (): { token: string; base64: string } | null => JSON.parse(sessionStorage.getItem(key) ?? "null");
     shell.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
     shell.__TAURI_INTERNALS__ = {
+      convertFileSrc: (path: string) => path,
       metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
       transformCallback: (callback: (event: unknown) => void) => {
         callbacks.set(callbacks.size + 1, callback);

@@ -58,8 +58,11 @@ function soFarLabel(doneBytes: number, bytes: number, lang: CardLanguage): strin
 /** How the flow ended: the cards are in, the player left the splash early, or chose Not now. */
 export type MediaSetupExit = "done" | "play" | "later";
 
-/** The "after" bar of the why step: an update that changes no media still ships about this much (Quin's mockup, ~40 MB). */
-export const UPDATE_AFTER_BYTES = 40e6;
+/**
+ * The "after" bar of the why step: an update that changes no media is one new installer. The first builds without media
+ * came out at about 75 MB (Android, iOS) and 116 MB (macOS); only the Linux AppImage, with its own WebKit, is larger.
+ */
+export const UPDATE_AFTER_BYTES = 120e6;
 
 /**
  * # Media setup (page)
