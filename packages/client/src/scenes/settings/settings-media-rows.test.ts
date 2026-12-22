@@ -27,9 +27,15 @@ function fakeStore(over: {
   shellRunning?: boolean;
   installed?: string[];
   checking?: boolean;
+  fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
+  fromFile?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
-  const calls: { start: unknown[][]; cancel: number; repair: unknown[] } = { start: [], cancel: 0, repair: [] };
+  const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[] } = {
+    start: [],
+    cancel: 0,
+    repair: [],
+  };
   const installed = new Set(over.installed ?? []);
   const store = {
     available: true,
@@ -47,6 +53,9 @@ function fakeStore(over: {
     removing: { get: () => false },
     checking: { get: () => over.checking === true },
     repaired: { get: () => over.repaired ?? null },
+    fileAdded: { get: () => over.fileAdded ?? null },
+    runFromFile: over.fromFile === true,
+    addFromFile: async (...args: unknown[]) => void (calls.file = args),
     repairNow: async () => void calls.repair.push("now"),
     repair: async (lang: unknown) => void calls.repair.push(lang),
     removeFailed: { get: () => over.removeFailed === true },
@@ -133,6 +142,28 @@ describe("the Settings media row", () => {
     rowOf({ installed: ["music-title"] }).item.press!["media:music:remove"]!();
     await new Promise((r) => setTimeout(r, 0));
     expect(readMediaSetup()).toMatchObject({ parts: ["cards"], removed: ["music"] });
+  });
+
+  it("adds from a file, keeps those parts current from then on, and says a bad file is not the connection", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: [], removed: ["music"] }));
+    const { item, media, calls } = rowOf({});
+    expect(media.file).toMatchObject({ disabled: false, status: "", link: t("media.settings.file.get") });
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    item.press!["media:file"]!();
+    const [, , takes, onDone] = calls.file as [
+      unknown,
+      unknown,
+      (p: { dir: string }) => boolean,
+      (parts: Set<string>) => void,
+    ];
+    expect([takes({ dir: "music/title" }), takes({ dir: "art/heroes" })]).toEqual([false, true]);
+    expect(readMediaSetup()).toMatchObject({ parts: [], removed: ["music"] });
+    onDone(new Set(["cards", "music"]));
+    expect(readMediaSetup()).toMatchObject({ parts: ["cards", "music"], removed: [] });
+    const failed = { failed: [{ name: "music-title", error: "the file ends early" }] };
+    const bad = rowOf({ summary: failed, fileAdded: "failed", fromFile: true }).media;
+    expect(bad.file?.status).toBe(t("media.settings.file.failed"));
+    expect(bad.notice).not.toBe(t("media.splash.failed"));
   });
 
   it("offers Repair once something is installed, holds everything while it checks, and says what it found", () => {

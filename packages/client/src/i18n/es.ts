@@ -6044,6 +6044,21 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.cancelled": "Descarga detenida. Puedes empezarla de nuevo cuando quieras.",
   "media.settings.cardsMissing": "Las cartas de tu idioma aún no se han descargado. Descárgalas para ver su arte.",
   "media.settings.title": "Contenido descargado",
+  "media.settings.file": "Añadir desde un archivo",
+  "media.settings.file.type": "Contenido de Marvel Champions",
+  "media.settings.file.get": "Obtener el archivo",
+  "media.settings.file.detail":
+    "Un solo archivo con todas las cartas, el arte y la música. Descárgalo en cualquier dispositivo, tráelo aquí y añádelo sin conexión.",
+  "media.settings.file.adding": "Añadiendo el archivo…",
+  "media.settings.file.done": "Añadido. Todo lo nuevo de ese archivo está instalado.",
+  "media.settings.file.nothing": "Todo lo de ese archivo ya está instalado.",
+  "media.settings.file.busy":
+    "Mientras tanto empezó otra descarga. Deja que termine o cancélala y vuelve a añadir el archivo.",
+  "media.settings.file.wrong":
+    "Ese archivo no tiene nada para esta versión del juego. Consigue el archivo más reciente o actualiza el juego.",
+  "media.settings.file.noRoom": "No hay espacio libre suficiente para añadir ese archivo.",
+  "media.settings.file.failed":
+    "No se ha podido leer parte de ese archivo. Comprueba que se descargó entero e inténtalo de nuevo.",
   "media.settings.repair": "Reparar",
   "media.settings.repair.checking": "Comprobando…",
   "media.settings.repair.detail":

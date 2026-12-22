@@ -76,6 +76,8 @@ export interface MediaProgress {
 export interface InstallOptions {
   /** Stop when the connection turns metered (Android and iOS). */
   readonly wifiOnly?: boolean;
+  /** Read the packs from the file `pick` chose, not the network. */
+  readonly fromFile?: boolean;
 }
 
 export interface NativeMediaBridge {
@@ -90,6 +92,12 @@ export interface NativeMediaBridge {
    * shell marks them due (their record's `sha256` is empty), so the next install downloads them. Rejects while one runs.
    */
   check(packs: readonly MediaPackRequest[]): Promise<readonly string[]>;
+  /**
+   * The system's Open dialog for an all-media file (#1621, `scripts/assets-all-media.mjs`): the checksums of the packs in
+   * the chosen file, none when it is another kind of file, or null when the player closed the dialog. The shell keeps the
+   * choice for `install({ fromFile: true })`.
+   */
+  pick(title: string, filterName: string): Promise<readonly string[] | null>;
   /** The URL the media root is served at, ending in `/`. */
   urlBase(state: MediaState): string;
   onProgress(listener: (progress: MediaProgress) => void): Promise<() => void>;
@@ -103,10 +111,13 @@ function tauriBridge(): NativeMediaBridge {
   void core().then((c) => (base = c.convertFileSrc("", "mcmedia")));
   return {
     state: async () => (await core()).invoke<MediaState>("media_packs_state"),
-    install: async (packs) => (await core()).invoke("media_packs_install", { packs }),
+    install: async (packs, options) =>
+      (await core()).invoke("media_packs_install", { packs, fromFile: options?.fromFile ?? false }),
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
     check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
+    pick: async (title, filterName) =>
+      (await core()).invoke<string[] | null>("media_packs_pick", { title, filterName }),
     urlBase: () => (base.endsWith("/") ? base : `${base}/`),
     onProgress: async (listener) =>
       (await event()).listen<MediaProgress>("media-packs-progress", (e) => listener(e.payload)),
@@ -116,7 +127,8 @@ function tauriBridge(): NativeMediaBridge {
 
 interface CapacitorMediaPlugin {
   state(): Promise<MediaState>;
-  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean }): Promise<void>;
+  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean; fromFile: boolean }): Promise<void>;
+  pick(): Promise<{ packs: readonly string[] | null }>;
   cancel(): Promise<void>;
   remove(options: { name: string }): Promise<void>;
   check(options: { packs: readonly MediaPackRequest[] }): Promise<{ damaged: readonly string[] }>;
@@ -135,10 +147,17 @@ function capacitorBridge(): NativeMediaBridge {
   };
   return {
     state: async () => (await holder()).plugin.state(),
-    install: async (packs, options) => (await holder()).plugin.install({ packs, wifiOnly: options?.wifiOnly ?? false }),
+    install: async (packs, options) =>
+      (await holder()).plugin.install({
+        packs,
+        wifiOnly: options?.wifiOnly ?? false,
+        fromFile: options?.fromFile ?? false,
+      }),
     cancel: async () => (await holder()).plugin.cancel(),
     remove: async (name) => (await holder()).plugin.remove({ name }),
     check: async (packs) => (await (await holder()).plugin.check({ packs })).damaged,
+    // The phones' pickers have no title or filter of their own.
+    pick: async () => (await (await holder()).plugin.pick()).packs,
     urlBase: (state) => {
       const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
       return capacitorMediaBase(state.root, (path) => cap?.convertFileSrc(path) ?? path);

@@ -94,9 +94,11 @@ export interface SettingsMediaLineInput {
   readonly reason: string;
   /** What the last press did, or "". */
   readonly status?: string;
+  /** A second button that opens a web page (`media:<line>:link`): its label. */
+  readonly link?: string;
 }
 
-/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:repair`, `media:restart`, `media:cancel`. */
+/** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`, `media:cancel`. */
 export interface SettingsMediaInput {
   readonly title: string;
   readonly detail: string;
@@ -106,6 +108,8 @@ export interface SettingsMediaInput {
   readonly free: string;
   /** A notice (a failed download, cards missing for the language), or "". */
   readonly notice: string;
+  /** Install the parts from one file the player downloaded by hand. */
+  readonly file?: SettingsMediaLineInput | null;
   /** Check the installed files and download damaged ones again, where anything is installed. */
   readonly repair?: SettingsMediaLineInput | null;
   /** The first-launch flow again, where Settings can open it; absent elsewhere. */

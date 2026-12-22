@@ -33,10 +33,12 @@
 // the same files always give the same bytes and the same sha256.
 
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 
 export const MANIFEST_PATH = "assets/manifest.json";
@@ -204,6 +206,29 @@ export function bundleOwns(bundle, relative) {
 
 export function releaseUrl(repo, bundle) {
   return `https://github.com/${repo}/releases/download/${encodeURIComponent(bundle.tag)}/${encodeURIComponent(bundle.file)}`;
+}
+
+/**
+ * The bundles in `lang`'s all-media file (scripts/assets-all-media.mjs): what the installed app downloads for a player who
+ * takes every part, as `partOf` in packages/client/src/view/media-download-model.ts sorts them. The language's cards with
+ * the English promos (and, for another language, the English scans it lacks), the art and the music. Not the music's
+ * download copy nor the title pictures, which the app never downloads.
+ */
+export function allMediaBundles(manifest, lang) {
+  const cards = lang === "en" ? "card-art" : `card-art-${lang}`;
+  const bundles = manifest.bundles.filter(
+    (b) =>
+      b.sha256 &&
+      b.dir !== "music/soundtrack" &&
+      b.dir !== "art/title" &&
+      (["art", "music", cards].includes(b.group) || b.name === "card-art-promos"),
+  );
+  if (!bundles.some((b) => b.group === cards)) throw new Error(`no card pictures for "${lang}"`);
+  return bundles;
+}
+
+export function allMediaName(lang) {
+  return `marvel-champions-media-${lang}.mcmedia`;
 }
 
 export function tagFor(name, sha256) {
@@ -529,6 +554,52 @@ export async function installBundle({
     }
   }
   return { record, counts };
+}
+
+/** Passes bytes through, hashing them on the way to disk. */
+class TransformHash extends Transform {
+  constructor(hash) {
+    super();
+    this.hash = hash;
+  }
+  _transform(chunk, _encoding, callback) {
+    this.hash.update(chunk);
+    callback(null, chunk);
+  }
+}
+
+/** The bundle's zip in the shared cache, downloaded and checked first if it isn't there yet. */
+export async function cachedZip(manifest, bundle, cache = cacheDir()) {
+  const zip = path.join(cache, "zips", `${bundle.sha256}.zip`);
+  try {
+    if ((await fs.stat(zip)).size === bundle.size && (await sha256File(zip)) === bundle.sha256) return zip;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  await fs.mkdir(path.dirname(zip), { recursive: true });
+  const url = releaseUrl(manifest.repo, bundle);
+  const part = `${zip}.part-${unique()}`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      console.log(`[assets] ${bundle.name}: downloading ${(bundle.size / 2 ** 20).toFixed(1)} MB`);
+      // A ceiling for a stalled download; the largest bundle takes a few minutes on a slow line.
+      const response = await fetch(url, { signal: AbortSignal.timeout(30 * 60 * 1000) });
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`);
+      const hash = createHash("sha256");
+      const hashing = new TransformHash(hash);
+      await pipeline(Readable.fromWeb(response.body), hashing, createWriteStream(part));
+      const sha = hash.digest("hex");
+      if (sha !== bundle.sha256) throw new Error(`${bundle.file}: sha256 ${sha}, the manifest says ${bundle.sha256}`);
+      await fs.rename(part, zip);
+      return zip;
+    } catch (error) {
+      await fs.rm(part, { force: true });
+      if (attempt >= 4) throw error;
+      const wait = 2 ** attempt * 1000;
+      console.warn(`[assets] ${bundle.name}: ${error.message}; retrying in ${wait / 1000}s`);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /** A suffix no other process or call is using. */

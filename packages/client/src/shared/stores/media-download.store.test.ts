@@ -20,6 +20,7 @@ function fakeBridge() {
     cancel: async () => {},
     remove: async () => {},
     check: async () => [],
+    pick: async () => null,
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),
@@ -370,6 +371,79 @@ describe("media download store", () => {
     await waits();
     store.cancelWait();
     expect(store.repaired.get()).toBeNull();
+  });
+
+  it("adds what a chosen file has for this version, from the file, and says how it went", async () => {
+    const { bridge, installs, options, sums, emit, land, finish, set } = installedBridge(ALL);
+    const store = new MediaDownloadStore(bridge, ALL);
+    const added: string[][] = [];
+    const add = (picked: readonly string[] | null) => {
+      bridge.pick = async () => picked;
+      return store.addFromFile(
+        "en",
+        { title: "Add", filterName: "Media" },
+        (p) => p.name !== "music-title",
+        (parts) => added.push([...parts]),
+      );
+    };
+    await add(null);
+    expect(store.fileAdded.get()).toBeNull();
+    // "aa" is the music this build carries itself.
+    await add(["ff", "aa"]);
+    expect(store.fileAdded.get()).toBe("wrongFile");
+    await add(["bb", "ff"]);
+    expect(store.fileAdded.get()).toBe("nothing");
+    sums.delete("card-art-core");
+    sums.delete("card-art-es");
+    set({ freeBytes: 1 });
+    await add(["bb", "ee"]);
+    expect(store.fileAdded.get()).toBe("noRoom");
+    expect(installs).toEqual([]);
+    set({});
+    // The Spanish cards are no part of an English player's: they come in, and are nobody's choice to keep current.
+    await add(["bb", "ee"]);
+    expect(installs).toEqual([["card-art-core", "card-art-es"]]);
+    expect(options[0]).toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBe("adding");
+    land("card-art-core");
+    emit({ name: "card-art-es", phase: "failed", received: 0, total: 9, error: "the file ends early" });
+    finish();
+    await tick();
+    expect(store.fileAdded.get()).toBe("failed");
+    expect(added).toEqual([]);
+    expect(store.runWifiOnly).toBe(true);
+    // Retry reads the file again, not the network.
+    await store.retry();
+    expect(installs.at(-1)).toEqual(["card-art-es"]);
+    expect(options.at(-1)).toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBe("adding");
+    land("card-art-es");
+    finish();
+    await tick();
+    expect(store.fileAdded.get()).toBe("done");
+    expect(added).toEqual([["cards"]]);
+    // An ordinary download after it goes to the network again.
+    sums.delete("music-title");
+    await store.start("en", new Set(["music"]));
+    expect(options.at(-1)).not.toMatchObject({ fromFile: true });
+    expect(store.fileAdded.get()).toBeNull();
+    // Another download is under way by the time the dialog closes: the file is not read, and it says so.
+    land("music-title");
+    finish();
+    await tick();
+    sums.delete("card-art-core");
+    sums.delete("music-title");
+    bridge.pick = async () => {
+      await store.start("en", new Set(["music"]));
+      return ["bb"];
+    };
+    await store.addFromFile(
+      "en",
+      { title: "", filterName: "" },
+      () => true,
+      () => {},
+    );
+    expect(store.fileAdded.get()).toBe("busy");
   });
 
   it("starts a download once a check from before a reload is over", async () => {

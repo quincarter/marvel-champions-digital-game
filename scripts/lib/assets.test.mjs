@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import {
+  allMediaBundles,
   bundleOwns,
   cacheDir,
   contentsOf,
@@ -584,6 +585,20 @@ describe("incoming/", () => {
     assert.equal(errors.length, 4);
     assert.match(errors[0], /not a media file/);
     assert.match(errors[2], /new pack prefix/);
+  });
+
+  it("puts everything the app downloads for a language in its all-media file, and nothing else", async () => {
+    const real = await readManifest(path.resolve(import.meta.dirname, "..", ".."));
+    const names = (lang) => allMediaBundles(real, lang).map((b) => b.name);
+    for (const lang of ["en", "es"]) {
+      assert.ok(names(lang).includes("card-art-promos"));
+      assert.ok(names(lang).includes("music-title") && names(lang).includes("art-heroes"));
+      for (const never of ["music-soundtrack", "art-title", "artifacts"]) assert.ok(!names(lang).includes(never));
+    }
+    assert.ok(names("en").includes("card-art-core") && !names("en").some((n) => n.startsWith("card-art-es")));
+    assert.ok(!names("es").includes("card-art-core"));
+    assert.ok(names("es").includes("card-art-es") && names("es").includes("card-art-es-fill"));
+    assert.throws(() => allMediaBundles(real, "fr"));
   });
 
   it("copies a file into place without writing through a hard link", async () => {

@@ -5940,6 +5940,21 @@ export const en = {
   "media.settings.cancelled": "Download stopped. You can start it again any time.",
   "media.settings.cardsMissing": "The cards in your language are not downloaded yet. Download them to see their art.",
   "media.settings.title": "Downloaded media",
+  "media.settings.file": "Add from a file",
+  "media.settings.file.type": "Marvel Champions media",
+  "media.settings.file.get": "Get the file",
+  "media.settings.file.detail":
+    "One file has all the cards, art and music. Download it on any device, bring it here, and add it without a connection.",
+  "media.settings.file.adding": "Adding the file…",
+  "media.settings.file.done": "Added. Everything new in that file is installed.",
+  "media.settings.file.nothing": "Everything in that file is already installed.",
+  "media.settings.file.busy":
+    "Another download started meanwhile. Let it finish or cancel it, then add the file again.",
+  "media.settings.file.wrong":
+    "That file has nothing for this version of the game. Get the newest file, or update the game.",
+  "media.settings.file.noRoom": "There isn't enough free space to add that file.",
+  "media.settings.file.failed":
+    "Some of that file could not be read. Check that it finished downloading, then try again.",
   "media.settings.repair": "Repair",
   "media.settings.repair.checking": "Checking…",
   "media.settings.repair.detail":

@@ -30,6 +30,7 @@ function setup(state: Partial<MediaState> = {}, packs: MediaPackRequest[] = PACK
     cancel: async () => {},
     remove: async () => {},
     check: async () => [],
+    pick: async () => null,
     urlBase: () => "/",
     onProgress: async (l) => ((progress = l), () => {}),
     onFinished: async (l) => ((finished = l), () => {}),
