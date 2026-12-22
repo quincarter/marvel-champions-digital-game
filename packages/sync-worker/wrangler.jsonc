@@ -216,6 +216,10 @@
 // production: without it the route answers 503 `delete-unavailable` and touches nothing. An account whose delete
 // began and then failed finishes on its own through an Account object alarm (1 hour after the last try) or the
 // player's next sign-in.
+// Sign-in methods (/auth/methods, issue #1159) are one rate-limited /auth-read plus the account object (reads only, no
+// row written) and Clerk Backend API calls: 1 to list; 3 to remove (read, delete, read again). `/auth/methods/check`
+// also counts against the 30 sign-ins a day. Without CLERK_SECRET_KEY listing and removing answer 503
+// `methods-unavailable`.
 // Owner setup: `wrangler secret put ACCOUNT_KEY_SECRET` (32+ random characters; `--env staging` for staging), set
 // CLERK_ISSUER to the Clerk Frontend API URL (the token's `iss`) and CLERK_AUTHORIZED_PARTIES to the game's origins
 // (required: accounts stay off while it is empty; `*` wildcards work as in ALLOWED_ORIGINS, so a Netlify preview can

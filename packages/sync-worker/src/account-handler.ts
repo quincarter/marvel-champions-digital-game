@@ -10,6 +10,7 @@
  */
 
 import { clerkSecretOf, removeAccountData } from "./account-delete.js";
+import { listMethods } from "./account-methods.js";
 import type { DeletePlan } from "./account.js";
 import {
   ACCOUNT_ID_PATTERN,
@@ -18,6 +19,7 @@ import {
   APP_VERIFIER_PATTERN,
   MIN_ACCOUNT_SECRET_LENGTH,
   appChallengeOf,
+  isMethodId,
   cleanDeviceInfo,
   cleanDeviceName,
   isAppCode,
@@ -25,6 +27,7 @@ import {
   type AccountDeleted,
   type AccountError,
   type AccountErrorReason,
+  type AccountMethodList,
   type AppGrantIssued,
   type DeviceInfo,
 } from "./account-protocol.js";
@@ -39,8 +42,11 @@ import { readCappedText } from "./read-capped.js";
 import { generateRoomCode } from "./room-code.js";
 import { turnstileOk } from "./turnstile.js";
 
-/** `/auth/session`, `/auth/app-grant`, `/auth/devices`, `/auth/devices/<id>`, `/auth/account`; group 1 is the first segment, group 2 the device id. */
-export const AUTH_PATH = /^\/auth\/(session|app-grant|devices|account)(?:\/([^/]+))?$/;
+/**
+ * `/auth/session`, `/auth/app-grant`, `/auth/devices[/<id>]`, `/auth/account`, `/auth/methods[/<id>|/check]`; group 1 is
+ * the first segment, group 2 the second.
+ */
+export const AUTH_PATH = /^\/auth\/(session|app-grant|devices|account|methods)(?:\/([^/]+))?$/;
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A Clerk session token is a few hundred characters; this leaves room for custom claims. */
@@ -59,6 +65,10 @@ const MESSAGES: Record<AccountErrorReason, string> = {
   deleting: "This account is being deleted. Try deleting it again.",
   deleted: "This account was deleted. Sign in again to start a new one.",
   "delete-unavailable": "Deleting accounts is not available right now.",
+  "last-method": "This is your only sure way to sign in. Add another one first.",
+  "method-refused": "The sign-in service would not remove that way of signing in.",
+  "other-account": "That sign-in belongs to a different account.",
+  "methods-unavailable": "Managing ways to sign in is not available right now.",
 };
 
 const STATUS: Record<AccountErrorReason, number> = {
@@ -74,10 +84,19 @@ const STATUS: Record<AccountErrorReason, number> = {
   deleting: 409,
   deleted: 410,
   "delete-unavailable": 503,
+  "last-method": 409,
+  "method-refused": 409,
+  "other-account": 409,
+  "methods-unavailable": 503,
 };
 
-function fail(reason: AccountErrorReason, headers: Record<string, string>, retryAfterMs?: number): Response {
-  const body: AccountError = { reason, error: MESSAGES[reason] };
+function fail(
+  reason: AccountErrorReason,
+  headers: Record<string, string>,
+  retryAfterMs?: number,
+  message = MESSAGES[reason],
+): Response {
+  const body: AccountError = { reason, error: message };
   const extra =
     retryAfterMs === undefined ? {} : { "Retry-After": String(Math.max(1, Math.ceil(retryAfterMs / 1000))) };
   return Response.json(body, {
@@ -168,6 +187,9 @@ export async function handleAuth(
       if (!allowance.ok) return fail("server", cors);
       return await deleteAccount(env, deps, cors, token, session.accountId, now);
     }
+    if (first === "methods") {
+      return await signInMethods(request, env, deps, cors, ip, now, limiter, deviceId);
+    }
     const route =
       first === "devices" && deviceId === undefined && request.method === "GET"
         ? { path: "/devices", method: "GET" }
@@ -218,6 +240,87 @@ export async function handleAuth(
   } catch {
     return fail("server", cors);
   }
+}
+
+const METHODS_UPSTREAM = "The sign-in service could not be reached about your ways to sign in. Try again.";
+
+/** The refusals the Account object's method removal may answer with. */
+const REMOVAL_REFUSALS = [
+  "unauthorized",
+  "deleting",
+  "not-found",
+  "last-method",
+  "method-refused",
+  "upstream",
+  "methods-unavailable",
+] as const satisfies readonly AccountErrorReason[];
+
+/**
+ * `GET /auth/methods`, `DELETE /auth/methods/<id>` and `POST /auth/methods/check` (see `account-protocol.ts`). The
+ * Account object validates the session and hands over its identities, which stay inside the Worker.
+ */
+async function signInMethods(
+  request: Request,
+  env: Env,
+  deps: HandlerDeps,
+  cors: Record<string, string>,
+  ip: string,
+  now: number,
+  limiter: Limiter,
+  second: string | undefined,
+): Promise<Response> {
+  const action =
+    second === undefined && request.method === "GET"
+      ? "list"
+      : second === "check" && request.method === "POST"
+        ? "check"
+        : isMethodId(second) && request.method === "DELETE"
+          ? "remove"
+          : null;
+  if (!action) return fail("not-found", cors);
+  const token = bearerOf(request);
+  const session = parseSessionToken(token);
+  if (!session) return fail("unauthorized", cors);
+  const secret = clerkSecretOf(env);
+  if (action !== "check" && !secret) return fail("methods-unavailable", cors);
+  const allowance = await limiter("/auth-read");
+  if (allowance.status === 429) return fail("rate-limited", cors, await retryAfterOf(allowance));
+  if (!allowance.ok) return fail("server", cors);
+
+  const account = stubFor(env.ACCOUNT!, session.accountId);
+  const headers = { Authorization: `Bearer ${token}`, "X-Account-Id": session.accountId, "X-Now": String(now) };
+  const answerWith = (body: AccountMethodList) =>
+    Response.json(body, { status: 200, headers: { ...cors, "Cache-Control": "no-store" } });
+
+  if (action === "remove") {
+    const removed = await account.fetch(
+      new Request(`https://account/methods/${second}`, { method: "DELETE", headers }),
+    );
+    if (removed.ok) return answerWith((await removed.json()) as AccountMethodList);
+    if (removed.status !== 409) return fail("server", cors);
+    const { reason } = (await removed.json()) as { reason?: string };
+    const known = REMOVAL_REFUSALS.find((r) => r === reason);
+    if (!known) return fail("server", cors);
+    return fail(known, cors, undefined, known === "upstream" ? METHODS_UPSTREAM : MESSAGES[known]);
+  }
+
+  const found = await account.fetch(new Request("https://account/identities", { headers }));
+  if (found.status === 401) return fail("unauthorized", cors);
+  if (found.status === 409) return fail("deleting", cors);
+  if (!found.ok) return fail("server", cors);
+  const { identities } = (await found.json()) as { identities: string[] };
+
+  if (action === "list") {
+    const methods = await listMethods(deps.fetch, secret, identities);
+    return methods ? answerWith({ methods }) : fail("upstream", cors, undefined, METHODS_UPSTREAM);
+  }
+
+  const body = await readSignInBody(request);
+  if (!body || !isClerkToken(body.clerkToken)) return fail("bad-request", cors);
+  const identity = await clerkIdentity(request, body.clerkToken, env, deps, cors, ip, now, limiter);
+  if (typeof identity !== "string") return identity;
+  if (!identities.includes(identity)) return fail("other-account", cors);
+  return new Response(null, { status: 204, headers: { ...cors, "Cache-Control": "no-store" } });
 }
 
 /**

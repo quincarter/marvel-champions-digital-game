@@ -16,6 +16,12 @@
  *   DELETE /auth/devices?others=1  sign every other device out, keeping this one -> { devices, currentDeviceId }
  *   DELETE /auth/session       sign this device out -> 204
  *   DELETE /auth/account       delete the whole account -> AccountDeleted (200); retry after a 502, 500 or 409
+ *   GET    /auth/methods       -> AccountMethodList (200): the verified sign-in methods
+ *   DELETE /auth/methods/:id   remove a sign-in method -> AccountMethodList (200). 404 not on this account, 409
+ *                              `last-method` or `method-refused`
+ *   POST   /auth/methods/check { clerkToken } -> 204 when that Clerk sign-in is this account's, else 409
+ *                              `other-account`. Creates nothing; counts as a sign-in for the per-IP allowance
+ * The two other `/auth/methods` routes need CLERK_SECRET_KEY (503 `methods-unavailable`); 502 `upstream` when Clerk fails.
  * All but the sign-in routes (the first three) carry `Authorization: Bearer <sessionToken>`. A device session also authenticates
  * `/sync/<spaceId>...` for its account's own space, in place of a recovery-code token.
  */
@@ -132,6 +138,35 @@ export interface AccountDeleted {
   readonly deleted: true;
 }
 
+export type AccountMethodKind = "google" | "discord" | "email" | "other";
+
+export interface AccountMethod {
+  /** Opaque (Clerk's id); passes `isMethodId`. */
+  readonly id: string;
+  readonly kind: AccountMethodKind;
+  /** The email address, else the provider's username, else "". */
+  readonly label: string;
+  /** False when removing it would leave no other way in that is sure to work (409 `last-method`). */
+  readonly removable: boolean;
+}
+
+export interface AccountMethodList {
+  readonly methods: readonly AccountMethod[];
+}
+
+/**
+ * `POST /auth/methods/check`, asked before the player adds a method through Clerk, so it is never added to a different
+ * Clerk user than the one this account signs in with.
+ */
+export interface MethodCheckRequest {
+  readonly clerkToken: string;
+}
+
+export const METHOD_ID_PATTERN = /^[a-z]{2,8}_[A-Za-z0-9]{1,100}$/;
+
+export const isMethodId = (value: unknown): value is string =>
+  typeof value === "string" && METHOD_ID_PATTERN.test(value);
+
 export interface DeviceList {
   readonly devices: readonly AccountDevice[];
   readonly currentDeviceId: string;
@@ -144,14 +179,25 @@ export type AccountErrorReason =
       "disabled" | "origin" | "bad-request" | "rate-limited" | "turnstile" | "not-found" | "server"
     >
   | "unauthorized"
-  /** 502: Clerk refused or failed the user deletion; nothing else was removed past the sync space, so retry. */
+  /**
+   * 502: Clerk refused or failed. On `DELETE /auth/account` nothing was removed past the sync space; on the methods
+   * routes nothing is known to have changed. Retry.
+   */
   | "upstream"
   /** 409: the account is being deleted; retry `DELETE /auth/account` (a sign-in finishes it too). */
   | "deleting"
   /** 410: the sign-in's account was being deleted and now is gone; sign in again for a fresh account. */
   | "deleted"
   /** 503: `DELETE /auth/account` needs CLERK_SECRET_KEY, which this Worker lacks. */
-  | "delete-unavailable";
+  | "delete-unavailable"
+  /** 409: removing this method would leave the account without a sure way in. */
+  | "last-method"
+  /** 409: Clerk would not remove this method. */
+  | "method-refused"
+  /** 409: the checked Clerk sign-in belongs to another account, or to none. */
+  | "other-account"
+  /** 503: listing and removing methods needs CLERK_SECRET_KEY, which this Worker lacks. */
+  | "methods-unavailable";
 
 export interface AccountError {
   readonly reason: AccountErrorReason;

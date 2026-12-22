@@ -289,6 +289,13 @@ export class AccountLogic {
     return { meta, device };
   }
 
+  /** The linked sign-in identities, for the Worker's own use (never sent to a client). */
+  async identities(accountId: string, token: string, now: number): Promise<string[] | null | "deleting"> {
+    const auth = await this.authenticate(accountId, token, now);
+    if (!auth || auth === "deleting") return auth;
+    return auth.meta.identities;
+  }
+
   async list(accountId: string, token: string, now: number): Promise<DeviceList | null | "deleting"> {
     const auth = await this.authenticate(accountId, token, now);
     if (!auth || auth === "deleting") return auth;
