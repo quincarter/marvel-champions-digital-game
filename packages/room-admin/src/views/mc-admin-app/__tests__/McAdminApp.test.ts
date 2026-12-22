@@ -53,6 +53,9 @@ const SETTINGS: AdminSettings = {
   proxy: false,
   origins: null,
   port: 8787,
+  checkUpdates: true,
+  version: "1.9.0",
+  isRelease: true,
 };
 const rooms = {
   page: "rooms",
@@ -179,6 +182,7 @@ describe("mc-admin-app", () => {
       title: "Settings",
       subtitle: "",
       settings: SETTINGS,
+      updates: { heading: "Updates", facts: [], check: null, note: "" },
       invitation: { message: "Join me", note: "" },
     } as unknown as PageView;
     await say({ ...OPEN, view: settings });

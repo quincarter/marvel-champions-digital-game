@@ -7,9 +7,9 @@ import type {
   NetworkView,
   OutsideWay,
   OutsideWayView,
-  SwitchView,
 } from "../../protocol/admin-protocol.js";
 import type { Format } from "../format.js";
+import { switchView } from "./switch-view.js";
 
 /** What the worker knows of the address test. No state at all: none was asked for, or the address changed since. */
 export type AddressTestState =
@@ -155,17 +155,6 @@ function waysOf(settings: AdminSettings, format: Format): readonly OutsideWayVie
   ];
 }
 
-function switchView(
-  key: SwitchView["key"],
-  label: string,
-  on: boolean,
-  detail: string,
-  note: string,
-  locked: string,
-): SwitchView {
-  return { key, label, on, detail, note, locked };
-}
-
 /** Why a server can't be found at home, or "" when it is up to its owner. */
 function notFindable({ canBeFound, inContainer, reach }: AdminSettings, format: Format): string {
   const { home } = format.text.network.find;
@@ -195,23 +184,29 @@ export function networkView(
       settings.liveList,
       settings.liveList ? t.find.on : t.find.off,
       t.find.official,
-      "",
+      undefined,
+      format,
     ),
-    findable: switchView(
-      "findable",
-      t.find.home.label,
-      settings.canBeFound && settings.findable,
-      settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
-      settings.findPortTaken ? t.find.home.portTaken : "",
-      notFindable(settings, format),
-    ),
+    findable: {
+      ...switchView(
+        "findable",
+        t.find.home.label,
+        settings.canBeFound && settings.findable,
+        settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
+        settings.findPortTaken ? t.find.home.portTaken : "",
+        undefined,
+        format,
+      ),
+      locked: notFindable(settings, format),
+    },
     proxy: switchView(
       "proxy",
       t.connections.proxy,
       settings.proxy,
       t.connections.proxyHelp,
       "",
-      settings.locked.proxy === undefined ? "" : format.text.settings.locked(settings.locked.proxy),
+      settings.locked.proxy,
+      format,
     ),
     facts: [
       {

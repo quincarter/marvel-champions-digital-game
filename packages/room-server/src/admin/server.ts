@@ -15,7 +15,7 @@
  *   POST   /api/sign-out                        204
  *   GET    /api/me                              200 {user: AdminMe}
  *   POST   /api/password {next, current?}       200 {user: AdminMe}; `current` is needed unless the password is a one-time one
- *   GET    /api/overview                        200 AdminOverview
+ *   GET    /api/overview                        200 AdminOverview; `newer` for owners only
  *   GET    /api/rooms                           200 {rooms}: each with its seats and who is in it
  *   PATCH  /api/rooms/<id> AdminRoomChange      204, a new name and/or password for a room with a code; null takes it away;
  *                                               400 bad-request, 409 no-code (a watch room)
@@ -82,6 +82,7 @@ import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { isReach, ROOM_LIMITS, type ServerSettings, SettingRefused } from "../settings.js";
 
 const ROOM_LIMIT_KEYS = Object.keys(ROOM_LIMITS) as (keyof typeof ROOM_LIMITS)[];
+import { isRelease, type UpdateCheck } from "../updates.js";
 import { SERVER_VERSION } from "../version.js";
 import { deviceSuffixOf, type DeviceUser, knownDevice, makeDevice } from "./known-device.js";
 import { PANEL, type PanelFiles, panelAnswer } from "./panel.js";
@@ -110,12 +111,18 @@ export interface AdminServerOptions {
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
+  /** One of the downloads (`native-main.ts`): that is how it is updated. */
+  readonly fromDownload?: boolean;
   /** The server can hear the games on its network (`home-finder.ts`). */
   readonly canBeFound?: boolean;
   /** Another program has the port the games ask on. */
   readonly findPortTaken?: () => boolean;
   /** Told whenever settings may have changed, for what the room server itself doesn't do; the answer waits for it. */
   readonly settingsChanged?: () => void | Promise<void>;
+  /** Looks for a newer release, as the settings say, while this port is open. Without one, none is ever named. */
+  readonly updates?: Pick<UpdateCheck, "newer" | "turn">;
+  /** The version this server says it runs; its own unless a test says otherwise. */
+  readonly version?: string;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -170,7 +177,7 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, roomsNeedPassword, proxy, findable } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, proxy, findable, checkUpdates } = body;
   // A number that is not a whole number is a bad request; one outside the range is refused by the settings, by name.
   for (const key of ROOM_LIMIT_KEYS)
     if (body[key] !== undefined && !Number.isInteger(body[key])) throw new Refused(400, "bad-request");
@@ -179,7 +186,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, roomsNeedPassword, proxy, findable])
+  for (const on of [liveList, roomsNeedPassword, proxy, findable, checkUpdates])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -190,6 +197,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
     ...(typeof findable === "boolean" ? { findable } : {}),
+    ...(typeof checkUpdates === "boolean" ? { checkUpdates } : {}),
     ...Object.fromEntries(ROOM_LIMIT_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
   };
 };
@@ -264,6 +272,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
   const now = options.now ?? Date.now;
   const log = options.log ?? ((line: string) => console.log(line));
   const startedAt = now();
+  const { updates, version = SERVER_VERSION } = options;
   const cookieName = cookieNameOf(store.serverId);
   const sessionCookie = (req: IncomingMessage, token: string | null): Record<string, string> => ({
     "Set-Cookie": cookieFor(cookieName, req, token),
@@ -578,11 +587,24 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return { status: 204 };
   };
 
-  const overview = async (call: Call): Promise<AdminOverview> => {
+  const overview = async (call: Call, { role }: AdminUser): Promise<AdminOverview> => {
     const { name, sockets } = rooms.health();
     const all = await roomsFor(call);
     const people = all.reduce((sum, room) => sum + room.people.length, 0);
-    return { name, version: SERVER_VERSION, startedAt, rooms: all.length, people, sockets };
+    const newer = role === "owner" ? updates?.newer : null;
+    return {
+      name,
+      version,
+      startedAt,
+      rooms: all.length,
+      people,
+      sockets,
+      ...(newer
+        ? {
+            newer: { ...newer, inContainer: options.inContainer ?? false, fromDownload: options.fromDownload ?? false },
+          }
+        : {}),
+    };
   };
 
   const settingsView = (): AdminSettings => ({
@@ -591,6 +613,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     inContainer: options.inContainer ?? false,
     canBeFound: options.canBeFound ?? false,
     findPortTaken: options.findPortTaken?.() ?? false,
+    version,
+    isRelease: isRelease(version),
   });
 
   const changeSettings = ({ body }: Call, actor: AdminUser): void => {
@@ -615,6 +639,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         done("change-room-rules", limits.map((key) => `${key}=${settings.limit(key)}`).join(" "));
       }
       if (changed.includes("proxy")) done("change-proxy", settings.proxy ? "on" : "off");
+      if (changed.includes("checkUpdates")) done("change-update-check", settings.checkUpdates ? "on" : "off");
     } catch (error) {
       throw error instanceof SettingRefused ? new Refused(400, error.reason) : error;
     } finally {
@@ -630,6 +655,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
+      updates?.turn(settings.checkUpdates);
     }
   };
 
@@ -730,7 +756,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/me") return { body: { user: me(user) } };
     if (at === "POST /api/password") return changePassword(call, user);
     if (user.mustChange) throw new Refused(403, "change-password");
-    if (at === "GET /api/overview") return { body: await overview(call) };
+    if (at === "GET /api/overview") return { body: await overview(call, user) };
     if (at === "GET /api/rooms") return { body: { rooms: await roomsFor(call) } };
 
     const room = /^\/api\/rooms\/([A-Za-z0-9_-]+)(\/people\/remove|\/chat|\/chat\/remove)?$/.exec(url.pathname);
@@ -831,11 +857,13 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         http.once("error", reject);
         http.listen(port, host, () => {
           http.off("error", reject);
+          updates?.turn(settings.checkUpdates);
           const address = http.address();
           resolve(typeof address === "object" && address ? address.port : port);
         });
       }),
     close: async () => {
+      updates?.turn(false);
       const closed = new Promise<void>((resolve) => http.close(() => resolve()));
       http.closeAllConnections();
       await closed;

@@ -3086,6 +3086,26 @@ describe("conflicts", () => {
     expect(b.local.gameCommands("g1")).toEqual(before);
   });
 
+  test("signing in to an account with a question waiting answers it later, rather than waiting for it", async () => {
+    // Real exclusion: the run that asks holds the lock until it is answered.
+    let tail: Promise<unknown> = Promise.resolve();
+    const locks: LinkLocks = {
+      request: (_name, _options, callback) => {
+        const held = tail.then(() => callback(true));
+        tail = held.catch(() => undefined);
+        return held;
+      },
+    };
+    const { a, b } = await conflictSetup(undefined, { locks });
+    await a.service.syncNow();
+    const run = b.service.syncNow();
+    await settle();
+    expect(b.service.pendingConflicts()).toHaveLength(1);
+    expect((await b.service.accountJoinPreview(await deriveCredentials(CODE))).ok).toBe(true);
+    await run;
+    expect(b.service.pendingConflicts()).toHaveLength(0);
+  });
+
   test("keep-both on a campaign game is refused", async () => {
     const { a, b } = await conflictSetup("c");
     await a.service.syncNow();

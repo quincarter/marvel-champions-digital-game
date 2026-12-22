@@ -12,5 +12,5 @@ if (!process.env.DATA_DIR) {
   mkdirSync(defaults.DATA_DIR, { recursive: true, mode: 0o700 });
   chmodSync(defaults.DATA_DIR, 0o700);
 }
-Object.assign(process.env, defaults);
+Object.assign(process.env, defaults, { FROM_DOWNLOAD: "true" });
 await import("./main.js");

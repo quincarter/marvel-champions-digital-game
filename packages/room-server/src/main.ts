@@ -25,11 +25,15 @@
  *   ADMIN_PORT              port for the admin panel (src/admin/server.ts); off unless set
  *   ADMIN_HOST              address the admin port binds (default 127.0.0.1, this machine only)
  *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
+ *   CHECK_FOR_UPDATES       "false" to never ask GitHub whether a newer release is out, "true" to always; either one locks
+ *                           the switch in the admin panel (default: the panel's setting, on). Only with ADMIN_PORT, and
+ *                           only a release asks (src/updates.ts)
  *   IN_CONTAINER            "true" in the image (Dockerfile); Docker's and Podman's own marks are looked for too
+ *   FROM_DOWNLOAD           "true" in the Windows, macOS and Linux downloads (native-main.ts): how an update is told to be had
  *
- * The admin panel's own settings (name, password, who can join, Live now, Find on home network, Behind a proxy, the
- * public address) are kept in DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The
- * panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner uploads are the
+ * The admin panel's own settings (name, password, who can join, Live now, Find on home network, Behind a proxy,
+ * update notices, the public address) are kept in DATA_DIR/settings.json; what the environment sets wins and is shown
+ * there as locked. The panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner uploads are the
  * files branding-logo and branding-background in DATA_DIR (`branding.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
@@ -51,6 +55,7 @@ import { officialService } from "./official-service.js";
 import { createRoomServer } from "./server.js";
 import { ServerPasses } from "./server-passes.js";
 import { ServerSettings } from "./settings.js";
+import { UpdateCheck } from "./updates.js";
 import { SERVER_VERSION } from "./version.js";
 
 const positive = (value: string | undefined): number | undefined => {
@@ -181,9 +186,11 @@ const startAdmin = async (): Promise<void> => {
     rooms: server,
     settings,
     inContainer,
+    fromDownload: env.FROM_DOWNLOAD === "true",
     canBeFound,
     findPortTaken: () => finder.portTaken,
     settingsChanged: () => finder.set(canBeFound && settings.findable),
+    updates: new UpdateCheck({ version: SERVER_VERSION }),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
