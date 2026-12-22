@@ -54,9 +54,12 @@
  * completes first, this device's records are then overwritten, staged in the same journal (`OVERWRITE_PREFIX`), and the
  * next run pushes the difference, changed records and deletions, as any change. Until the local write is committed, a
  * failure or a closed app puts the device's records and sync state back (`#recoverOverwrite`).
+ *
+ * Every undo treats a saved game as one unit (`#undoReplace`): a game changed since the staging is left whole, and the
+ * one it replaced comes back whole under a new id, so no log is ever made of two games' records.
  */
 import { parseRecoveryCode } from "@mc/sync-worker/sync-protocol";
-import type { SpaceInfo } from "@mc/sync-worker/sync-protocol";
+import { MAX_RECORD_BYTES, RECORD_ROW_OVERHEAD_BYTES, type SpaceInfo } from "@mc/sync-worker/sync-protocol";
 import type { TransferFailure } from "../save-data/transfer-client.js";
 import {
   clearAccountSession,
@@ -75,11 +78,13 @@ import {
   type JoinPreview,
 } from "./join-preview.js";
 import { modsNotedHere } from "../save-data/synced-mods.js";
+import { SAVED_DATABASES } from "../save-data/databases.js";
 import { dropSettingsOf } from "../save-data/synced-settings.js";
+import { CLIENT_VERSION } from "../version.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
-import { openRecord } from "./sync-records.js";
+import { openRecord, sealRecord } from "./sync-records.js";
 import {
   clearSyncCode,
   deriveCredentials,
@@ -387,28 +392,91 @@ export interface PendingConflict {
   readonly answer: (choice: ConflictChoice) => void;
 }
 
-/** Why `replaceSyncedSaves` changed nothing. */
-export type ReplaceSavesFailure = "offline" | "busy" | "game-open" | "storage" | "failed";
+/**
+ * Why `replaceSyncedSaves` or `previewSyncedReplace` did not go through. Nothing was changed, except with
+ * `recovery-pending`: a failed write could not be undone at once, and the next start of the app restores the saves.
+ */
+export type ReplaceSavesFailure =
+  | "offline"
+  | "busy"
+  | "game-open"
+  /** Nothing can tell whether another page of the game is open. */
+  | "unknown-pages"
+  /** The saves are no longer those the player was shown, or changed while the replace was writing. */
+  | "saves-changed"
+  /** The result would not fit the account's space. */
+  | "too-large"
+  | "storage"
+  | "recovery-pending"
+  | "failed";
 
-/** What `replaceSyncedSaves` writes; the service owns the order, the journal and the sync. */
+/** What a replace writes; the service owns the order, the journal and the sync. */
 export interface ReplaceSavesWork<T> {
-  /** Whether another page of the game is open: it holds saves in memory and would write them back. */
-  readonly otherPagesOpen: () => Promise<boolean>;
+  /**
+   * Whether another page of the game is open: it holds saves in memory and would write them back. Null where nothing
+   * can tell.
+   */
+  readonly otherPagesOpen: () => Promise<boolean | null>;
   /**
    * The records to write and delete, given this device's records as they are after a completed sync. Campaign rows
    * carry no local token, and a game's meta its `logHash`, as a snapshot reads them.
    */
-  readonly plan: (current: readonly LogicalRecord[]) => Promise<{
-    readonly write: readonly { readonly key: string; readonly value: unknown }[];
-    readonly deleted: readonly string[];
-  }>;
+  readonly plan: (current: readonly LogicalRecord[]) => Promise<ReplaceChanges>;
   /** Writes what sync does not carry (online copies), once the rest is committed. Must not throw. */
   readonly finish: () => Promise<T>;
 }
 
-export type ReplaceSavesResult<T> =
-  | { readonly ok: true; readonly value: T }
+export interface ReplaceChanges {
+  readonly write: readonly { readonly key: string; readonly value: unknown }[];
+  readonly deleted: readonly string[];
+}
+
+/** What a replace would start from, for the question the player answers. */
+export type ReplacePreview =
+  | {
+      readonly ok: true;
+      /** This device's records after a completed sync: what the account holds, online copies aside. */
+      readonly records: readonly LogicalRecord[];
+      /** Campaign runs of the account held here only as an online copy (`SyncedEntry.kept`): a replace deletes them. */
+      readonly heldRuns: number;
+      /** What the player is being shown, for `replaceSyncedSaves` to check it against. */
+      readonly shown: string;
+    }
   | { readonly ok: false; readonly reason: ReplaceSavesFailure };
+
+export type ReplaceSavesResult<T> =
+  | {
+      readonly ok: true;
+      readonly value: T;
+      /** The account has it all too. False: this device is done, and a later sync sends the rest. */
+      readonly uploaded: boolean;
+    }
+  | { readonly ok: false; readonly reason: ReplaceSavesFailure };
+
+/** What a replace found once it was sure of the account (`#readyToReplace`). */
+interface ReplaceReady {
+  readonly ok: true;
+  readonly link: string;
+  readonly current: readonly LogicalRecord[];
+  readonly changes: ReplaceChanges;
+  readonly heldRuns: number;
+  readonly shown: string;
+}
+
+/** A journal record holding an online copy a replace puts the file's own run over (`ReplaceableLocalSaveData`). */
+const COPY_PREFIX = "copy:";
+
+const GAME_RECORD = /^game:(.+):(?:meta|baseline|log:\d+)$/;
+const gameOfKey = (key: string): string | null => GAME_RECORD.exec(key)?.[1] ?? null;
+
+/** A replaced game brought back beside the one that changed since: a game of its own, in no campaign. */
+function standalone(records: readonly { readonly key: string; readonly value: unknown }[]) {
+  return records.map(({ key, value }) =>
+    key.endsWith(":meta")
+      ? { key, value: { ...(value as object), campaignId: null, campaignNodeId: null } }
+      : { key, value },
+  );
+}
 
 /**
  * Marks a journal of `replaceSyncedSaves` (`StagedReplace.next`, before the link it was made under): the link does not
@@ -1239,38 +1307,67 @@ export class SyncService {
   }
 
   /**
-   * Makes this device's synced records, and so the account's, what `work.plan` says (issue #1159, "Replace the
-   * account's data"). Account links only: a recovery code's space has no such action, and is refused (`failed`).
-   *
-   * Under the tabs' lock, so no other tab syncs or changes the link meanwhile, and with this tab's other runs skipped:
-   *  1. A sync must complete with nothing left over, so every record of the account is known here and its deletion
-   *     will be pushed. Offline or failing: refused, nothing changed.
-   *  2. The records about to change and the sync state are staged durably, with the hash of everything to be written.
-   *  3. The records are written and the staging committed. A failure here, or a start that finds the staging
-   *     uncommitted, puts both back (`#undoReplace`: never over a value changed since).
-   *  4. A sync pushes the difference. The sync state was kept, so a record gone here is a deletion there. If it fails,
-   *     the replace stands and a later run carries on.
-   *
-   * Another device's writes merge as ever: its new records arrive here, its edit of a record deleted here brings the
-   * record back (an edit beats a delete), and a game played on there since is asked about.
+   * Syncs, then says what a replace of the account's saves would start from (issue #1159). Changes nothing of the
+   * saves. The same refusals as `replaceSyncedSaves`, so the player is not asked about what cannot be done.
    */
-  replaceSyncedSaves<T>(work: ReplaceSavesWork<T>): Promise<ReplaceSavesResult<T>> {
+  previewSyncedReplace(work: ReplaceSavesWork<unknown>): Promise<ReplacePreview> {
     this.#answerQuestionsLater();
-    return this.#exclusiveLink<ReplaceSavesResult<T>>(
-      () => this.#replaceSyncedSaves(work),
+    return this.#exclusiveLink<ReplacePreview>(
+      async () => {
+        const ready = await this.#readyToReplace(work);
+        if (!ready.ok) return ready;
+        const { current: records, heldRuns, shown } = ready;
+        return { ok: true, records, heldRuns, shown };
+      },
       true,
       () => ({ ok: false, reason: this.#noLocks ? "failed" : "busy" }),
     );
   }
 
-  async #replaceSyncedSaves<T>(work: ReplaceSavesWork<T>): Promise<ReplaceSavesResult<T>> {
+  /**
+   * Makes this device's synced records, and so the account's, what `work.plan` says (issue #1159, "Replace the
+   * account's data"). Account links only: a recovery code's space has no such action, and is refused (`failed`).
+   *
+   * Under the tabs' lock, so no other tab syncs or changes the link meanwhile, and with this tab's other runs skipped:
+   *  1. A sync must complete with nothing left over, so every record of the account is known here and its deletion
+   *     will be pushed. Offline or failing: refused, nothing changed. So is an account whose saves are no longer
+   *     `shown`, the ones the player agreed to lose, and a result too big for the account's space.
+   *  2. The records about to change and the sync state are staged durably, with the hash of everything to be written.
+   *     A game that changes at all is staged, deleted and written whole.
+   *  3. The old records are deleted, each only if it is still as read (`saves-changed` otherwise), the new ones written
+   *     and the staging committed. A failure here, or a start that finds the staging uncommitted, puts records and
+   *     state back (`#undoReplace`: never over a value changed since).
+   *  4. A sync pushes the difference. The sync state was kept, so a record gone here is a deletion there. If it does
+   *     not finish (`uploaded`), the replace stands and a later run carries on.
+   *
+   * Another device's writes merge as ever: its new records arrive here, its edit of a record deleted here brings the
+   * record back (an edit beats a delete), and a game played on there since is asked about.
+   */
+  replaceSyncedSaves<T>(work: ReplaceSavesWork<T>, shown?: string): Promise<ReplaceSavesResult<T>> {
+    this.#answerQuestionsLater();
+    return this.#exclusiveLink<ReplaceSavesResult<T>>(
+      () => this.#replaceSyncedSaves(work, shown),
+      true,
+      () => ({ ok: false, reason: this.#noLocks ? "failed" : "busy" }),
+    );
+  }
+
+  /** Every check before a replace may write, run under the tabs' lock. */
+  async #readyToReplace(
+    work: ReplaceSavesWork<unknown>,
+  ): Promise<ReplaceReady | { readonly ok: false; readonly reason: ReplaceSavesFailure }> {
     const refuse = (reason: ReplaceSavesFailure) => ({ ok: false, reason }) as const;
-    if (this.#recoveryPending) return refuse("storage");
+    if (this.#recoveryPending) return refuse("recovery-pending");
     const account = this.#account;
     if (account === null) return refuse("failed");
     const link = linkKeyOf(account);
-    const gameOpen = async (): Promise<boolean> => this.#d.local.openGameId() !== null || (await work.otherPagesOpen());
-    if (await gameOpen()) return refuse("game-open");
+    const inUse = async (): Promise<ReplaceSavesFailure | null> => {
+      if (this.#d.local.openGameId() !== null) return "game-open";
+      const other = await work.otherPagesOpen();
+      return other === null ? "unknown-pages" : other ? "game-open" : null;
+    };
+    const before = await inUse();
+    if (before !== null) return refuse(before);
     const notSynced = await this.#syncWhileHeld();
     if (notSynced !== null) {
       // A question this run had to put off ("later") is asked by the run that follows.
@@ -1279,25 +1376,87 @@ export class SyncService {
     }
     // The run may have found the link gone (signed out elsewhere), and the player may have opened a game meanwhile.
     if (storedLinkKey(this.#d.storage) !== link) return refuse("failed");
-    if (await gameOpen()) return refuse("game-open");
-
-    let current: readonly LogicalRecord[];
-    let changes: Awaited<ReturnType<ReplaceSavesWork<T>["plan"]>>;
+    const after = await inUse();
+    if (after !== null) return refuse(after);
     try {
-      current = await this.#d.local.snapshot();
-      changes = await work.plan(current);
+      const current = await this.#d.local.snapshot();
+      const changes = await work.plan(current);
+      const here = new Set(current.map((record) => record.key));
+      const held = [...(await this.#d.state.entries()).values()]
+        .filter((entry) => entry.kept && !here.has(entry.key))
+        .map((entry) => entry.key)
+        .sort();
+      const tooBig = await this.#wouldNotFit(account, current, changes);
+      if (tooBig !== null) return refuse(tooBig);
+      const shown = [savesFingerprint(current), ...held].join("\n");
+      return { ok: true, link, current, changes, heldRuns: held.length, shown };
     } catch {
       return refuse("failed");
     }
+  }
+
+  /**
+   * Whether what the space would hold once `changes` are pushed is over its cap: every synced record as sealed, and a
+   * bare row for every deletion, this one's and earlier ones (`RECORD_ROW_OVERHEAD_BYTES`).
+   */
+  async #wouldNotFit(
+    creds: SyncCredentials,
+    current: readonly LogicalRecord[],
+    changes: ReplaceChanges,
+  ): Promise<ReplaceSavesFailure | null> {
+    const found = await this.#api.spaceInfo(creds);
+    if (!found.ok) return found.failure.kind === "unavailable" ? "offline" : "failed";
+    const after = new Map<string, unknown>(current.map((record) => [record.key, record.value]));
+    for (const key of changes.deleted) after.delete(key);
+    for (const { key, value } of changes.write) after.set(key, value);
+    let bytes = 0;
+    for (const [key, value] of after) {
+      if (!isSyncedKey(key)) continue;
+      const database = /^db:([^:]+):/.exec(key)?.[1];
+      const version = SAVED_DATABASES.find((spec) => spec.name === database)?.version;
+      const { data } = await sealRecord(creds, key, value, Date.now(), {
+        writer: { app: CLIENT_VERSION, content: this.#d.contentVersion ?? "" },
+        ...(version === undefined ? {} : { db: version }),
+      });
+      // A record over the record cap is never sent (`SyncEngine`).
+      if (Math.floor((data.length * 3) / 4) <= MAX_RECORD_BYTES) bytes += data.length + RECORD_ROW_OVERHEAD_BYTES;
+    }
+    const known = [...(await this.#d.state.entries()).keys()].filter((key) => !key.startsWith("~"));
+    const gone = new Set([...known, ...current.map((record) => record.key)]);
+    for (const key of gone) if (!after.has(key) && isSyncedKey(key)) bytes += RECORD_ROW_OVERHEAD_BYTES;
+    return bytes > found.info.maxBytes ? "too-large" : null;
+  }
+
+  async #replaceSyncedSaves<T>(work: ReplaceSavesWork<T>, shown?: string): Promise<ReplaceSavesResult<T>> {
+    const refuse = (reason: ReplaceSavesFailure) => ({ ok: false, reason }) as const;
+    const ready = await this.#readyToReplace(work);
+    if (!ready.ok) return ready;
+    if (shown !== undefined && shown !== ready.shown) return refuse("saves-changed");
+    const { link, current, changes } = ready;
     const kept = await this.#readState();
     if (kept === null) return refuse("storage");
 
-    const operation = newOperationId();
+    // A game is one unit: any change to it takes all of its records out and writes all of its new ones.
     const touched = new Set([...changes.deleted, ...changes.write.map((w) => w.key)]);
-    const records = current.filter(({ key }) => touched.has(key)).map(({ key, value, hash }) => ({ key, value, hash }));
+    const games = new Set([...touched].map(gameOfKey).filter((id) => id !== null));
+    const write = [...changes.write];
+    const written = new Set(write.map((w) => w.key));
+    const gone = new Set(changes.deleted);
+    for (const { key, value } of current) {
+      const game = gameOfKey(key);
+      if (game === null || !games.has(game)) continue;
+      touched.add(key);
+      if (!written.has(key) && !gone.has(key)) write.push({ key, value });
+    }
+    const doomed = current.filter(({ key }) => touched.has(key)).map(({ key, value, hash }) => ({ key, value, hash }));
+    const operation = newOperationId();
     const writes = new Map<string, string>(changes.deleted.map((key) => [key, DELETED_HASH]));
+    let copies: readonly { readonly key: string; readonly value: unknown }[];
+    let records: StagedRecord[];
     try {
-      for (const { key, value } of changes.write) writes.set(key, await hashValue(value));
+      for (const { key, value } of write) writes.set(key, await hashValue(value));
+      copies = (await this.#d.local.copiesAt?.(write.map((w) => w.key))) ?? [];
+      records = [...doomed, ...copies.map(({ key, value }) => ({ key: COPY_PREFIX + key, value }))];
       await this.#staging.write({
         operation,
         mode: "replace",
@@ -1311,32 +1470,50 @@ export class SyncService {
         [...writes].map(([key, hash]) => ({ key, hash })),
         operation,
       );
-    } catch {
+    } catch (error) {
       await this.#dropStaging(operation);
-      return refuse("storage");
+      return refuse(writeFailure(error));
     }
 
+    const before = new Set(current.map((record) => record.key));
+    /** Keys a save made since the snapshot took back: left as they are, and no part of the undo. */
+    let left: readonly string[] = [];
+    let failure: ReplaceSavesFailure | null = null;
     try {
-      await this.#d.local.apply(changes.write, changes.deleted);
-      await this.#releaseHeldRuns();
-      if (!(await this.#commitStaging(operation))) throw new Error("the replace could not be committed");
-    } catch {
-      const undo = { records, pulled: { before: new Set(current.map((record) => record.key)), writes } };
-      if ((await this.#undoReplace(undo)) && (await this.#restoreState(kept))) await this.#dropStaging(operation);
+      left = await this.#d.local.deleteUnchanged(doomed.map(({ key, value }) => ({ key, value })));
+      if (left.length > 0) failure = "saves-changed";
       else {
-        // The staging stays for the next start; nothing syncs a half-written device meanwhile.
-        await this.#quiesce();
-        this.#holdForRecovery();
+        if (copies.length > 0) await this.#d.local.removeCopies?.(copies.map((copy) => copy.key));
+        await this.#d.local.apply(write, []);
+        await this.#releaseHeldRuns();
+        if (!(await this.#commitStaging(operation))) failure = "storage";
       }
-      return refuse("storage");
+    } catch (error) {
+      failure = writeFailure(error);
+    }
+    if (failure !== null) {
+      const taken = new Set(left.map((key) => gameOfKey(key) ?? key));
+      const ours = (key: string): boolean => !taken.has(gameOfKey(key) ?? key);
+      const undo = {
+        records: records.filter((record) => ours(record.key)),
+        pulled: { before, writes: new Map([...writes].filter(([key]) => ours(key))) },
+      };
+      if ((await this.#undoReplace(undo)) && (await this.#restoreState(kept))) {
+        await this.#dropStaging(operation);
+        return refuse(failure);
+      }
+      // The staging stays for the next start; nothing syncs a half-written device meanwhile.
+      await this.#quiesce();
+      this.#holdForRecovery();
+      return refuse("recovery-pending");
     }
 
     const value = await work.finish();
     for (const listener of [...this.#appliedListeners]) listener();
     // Pushed now; whatever does not get through goes with a later run, as any change does.
-    await this.#syncWhileHeld();
+    const uploaded = (await this.#syncWhileHeld()) === null;
     this.#rerunAfterLink = true;
-    return { ok: true, value };
+    return { ok: true, value, uploaded };
   }
 
   /**
@@ -1769,14 +1946,29 @@ export class SyncService {
    */
   async #undoReplace(undo: ReplaceUndo): Promise<boolean> {
     const writes: ReadonlyMap<string, string> = undo.pulled?.writes ?? new Map();
+    const copies = undo.records
+      .filter((record) => record.key.startsWith(COPY_PREFIX))
+      .map(({ key, value }) => ({ key: key.slice(COPY_PREFIX.length), value }));
+    const records = undo.records.filter((record) => !record.key.startsWith(COPY_PREFIX));
     try {
       if (undo.records.length === 0 && writes.size === 0) return true;
       const current = new Map((await this.#d.local.snapshot()).map((record) => [record.key, record.hash]));
-      const restore = undo.records
+      const open = this.#d.local.openGameId();
+      // A game changed since (or open now) stays whole as it is; records put back one by one would splice two games.
+      const staged = new Map(records.map((record) => [record.key, record.hash]));
+      const games = new Set([...staged.keys(), ...writes.keys()].map(gameOfKey).filter((id) => id !== null));
+      const moved = new Set<string>();
+      for (const [key, hash] of current) {
+        const id = gameOfKey(key);
+        if (id === null || !games.has(id)) continue;
+        if (id === open || (hash !== staged.get(key) && hash !== writes.get(key))) moved.add(id);
+      }
+      const stays = (key: string): boolean => moved.has(gameOfKey(key) ?? "");
+      const restore = records
         .filter((record) => {
           // Staged by a version that still synced it (the app was updated before this recovery): it is this device's own now,
           // and refused by `apply`, which would keep every other record from coming back.
-          if (!isSyncedKey(record.key)) return false;
+          if (!isSyncedKey(record.key) || stays(record.key)) return false;
           const now = current.get(record.key);
           const wrote = writes.get(record.key);
           // A protected record was never deleted by the replace: gone, it is put back only if the sync deleted it.
@@ -1787,21 +1979,23 @@ export class SyncService {
       let gone: string[] = [];
       if (undo.pulled !== null && writes.size > 0) {
         const before = undo.pulled.before;
-        const open = this.#d.local.openGameId();
-        const openPrefix = open === null ? null : `game:${open}:`;
         gone = [...current]
-          .filter(
-            ([key, hash]) =>
-              !before.has(key) && writes.get(key) === hash && (openPrefix === null || !key.startsWith(openPrefix)),
-          )
+          .filter(([key, hash]) => !before.has(key) && writes.get(key) === hash && !stays(key))
           .map(([key]) => key);
       }
-      if (restore.length === 0 && gone.length === 0) return true;
-      dropSettingsOf(
-        gone.filter((key) => key.startsWith("ls:")).map((key) => key.slice(3)),
-        this.#d.storage,
-      );
-      await this.#d.local.apply(restore, gone);
+      if (restore.length > 0 || gone.length > 0) {
+        dropSettingsOf(
+          gone.filter((key) => key.startsWith("ls:")).map((key) => key.slice(3)),
+          this.#d.storage,
+        );
+        await this.#d.local.apply(restore, gone);
+      }
+      if (copies.length > 0) await this.#d.local.restoreCopies?.(copies);
+      // The replaced game of each one that stayed comes back beside it, whole.
+      for (const id of moved) {
+        const old = records.filter((record) => gameOfKey(record.key) === id);
+        if (old.some((record) => record.key === `game:${id}:meta`)) await this.#d.local.copyGame(standalone(old));
+      }
     } catch {
       for (const listener of [...this.#appliedListeners]) listener();
       return false;
@@ -2183,6 +2377,10 @@ function newOperationId(): string {
 }
 
 const STORAGE: SyncServiceFailure = { kind: "storage" };
+
+/** Only a full disk is called one. */
+const writeFailure = (error: unknown): "storage" | "failed" =>
+  (error as { name?: unknown } | null)?.name === "QuotaExceededError" ? "storage" : "failed";
 
 /** The tabs' lock could not be requested: a link change answers this and changes nothing (fail closed). */
 const UNAVAILABLE: { readonly ok: false; readonly failure: SyncServiceFailure } = {

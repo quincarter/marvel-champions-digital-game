@@ -41,9 +41,17 @@ import {
 } from "./add-save-data.js";
 import { SAVED_DATABASES, type StoreSpec } from "./databases.js";
 import { openGamePages } from "./open-tabs.js";
+import { countDeviceSaves } from "../sync/join-preview.js";
 import { committed, open, settle } from "./save-data.js";
 import type { SaveFile } from "./save-file.js";
 import { SESSION_LOCK } from "./session-gate.js";
+
+/**
+ * `empty`: the file has no game, deck or campaign of the player's own. `newer`: it holds a game a newer version of the
+ * app wrote, which this one cannot send to the account. The rest are `ReplaceSavesFailure`'s: nothing was changed, but
+ * for `recovery-pending`, where the next start of the app restores the saves.
+ */
+export type ReplaceSaveDataFailure = ReplaceSavesFailure | "empty" | "newer";
 
 export type ReplaceSaveDataResult =
   | {
@@ -53,22 +61,31 @@ export type ReplaceSaveDataResult =
       readonly decks: number;
       /** Online campaign copies left in the file: this device is at its cap (`MAX_ONLINE_COPIES`). */
       readonly copiesSkipped: number;
+      /** The account has it all too. False: this device is done, and a later sync sends the rest. */
+      readonly uploaded: boolean;
     }
-  /**
-   * `empty`: the file has no game, deck or campaign of the player's own. `newer`: it holds a game a newer version of the
-   * app wrote, which this one cannot send to the account.
-   */
-  | { readonly ok: false; readonly reason: ReplaceSavesFailure | "empty" | "newer" };
+  | { readonly ok: false; readonly reason: ReplaceSaveDataFailure };
+
+/** What a replace would delete, and the token that says the player was shown exactly this. */
+export type ReplaceWouldDeleteResult =
+  | {
+      readonly ok: true;
+      readonly games: number;
+      readonly campaigns: number;
+      readonly decks: number;
+      readonly shown: string;
+    }
+  | { readonly ok: false; readonly reason: ReplaceSaveDataFailure };
 
 export interface ReplaceSaveDataDeps {
   /**
    * The app's sync service. Its `onApplied` listeners are told once the replace is in, which is how the app reads the
    * saves again (`rereadSavedData`, wired in `startDeviceSync`): the caller does not.
    */
-  readonly sync: () => Promise<Pick<SyncService, "replaceSyncedSaves">>;
+  readonly sync: () => Promise<Pick<SyncService, "previewSyncedReplace" | "replaceSyncedSaves">>;
   readonly indexedDB: IDBFactory;
-  /** Whether another page of the game is open. */
-  readonly otherPagesOpen: () => Promise<boolean>;
+  /** Whether another page of the game is open; null where nothing can tell. */
+  readonly otherPagesOpen: () => Promise<boolean | null>;
 }
 
 const CAMPAIGNS_DB = "mc-campaigns";
@@ -103,17 +120,18 @@ type Records = Map<string, unknown>;
 async function gameRecords(file: SaveFile, into: Records): Promise<number> {
   const games = uniqueById(rowsOf(file, "mc-saves", "games"));
   const baselines = new Map(rowsOf(file, "mc-saves", "baselines").map((row) => [row.gameId, row]));
-  const logs = new Map<unknown, Row[]>();
+  // Two rows of one command keep the last, as writing them to the store would (`add-save-data.ts`).
+  const logs = new Map<unknown, Map<number, Row>>();
   for (const row of rowsOf(file, "mc-saves", "commands")) {
-    const log = logs.get(row.gameId) ?? [];
-    log.push(row);
+    const log = logs.get(row.gameId) ?? new Map<number, Row>();
+    log.set(Number(row.seq), row);
     logs.set(row.gameId, log);
   }
   for (const game of games) {
     const id = game.id as string;
     const chunks = new Map<number, unknown[]>();
-    for (const row of (logs.get(id) ?? []).sort((a, b) => Number(a.seq) - Number(b.seq))) {
-      const n = Math.floor(Number(row.seq) / LOG_CHUNK);
+    for (const [seq, row] of [...(logs.get(id) ?? [])].sort(([a], [b]) => a - b)) {
+      const n = Math.floor(seq / LOG_CHUNK);
       const chunk = chunks.get(n) ?? [];
       chunk.push(row.command);
       chunks.set(n, chunk);
@@ -207,11 +225,11 @@ async function planOf(file: SaveFile, target: Records, current: readonly Logical
 }
 
 /**
- * The online copies, which no snapshot holds: the file's are stored as an import stores them, and a copy standing where
- * the file has the player's own run gives way to it (sync's apply would keep the copy). Answers what went in.
+ * The file's online copies, which no snapshot holds and sync never carries, stored as an import stores them. The file's
+ * own runs are written with the rest, inside the replace's journal. Answers what went in.
  */
 async function writeCopies(factory: IDBFactory, file: SaveFile): Promise<{ campaigns: number; skipped: number }> {
-  const rows = uniqueById(rowsOf(file, CAMPAIGNS_DB, "campaigns"));
+  const rows = uniqueById(rowsOf(file, CAMPAIGNS_DB, "campaigns")).filter((row) => isOnlineCopy(row));
   const out = { campaigns: 0, skipped: 0 };
   if (rows.length === 0) return out;
   const spec = SAVED_DATABASES.find((one) => one.name === CAMPAIGNS_DB)!;
@@ -221,22 +239,14 @@ async function writeCopies(factory: IDBFactory, file: SaveFile): Promise<{ campa
     const done = committed(transaction);
     const store = transaction.objectStore("campaigns");
     const held = new Map(((await settle(store.getAll())) as CampaignRecord[]).map((row) => [row.id as string, row]));
-    const inFile = new Map(rows.map((row) => [row.id as string, row]));
-    let copies = [...held.values()].filter(
-      (row) => isOnlineCopy(row) && !(inFile.has(row.id as string) && !isOnlineCopy(inFile.get(row.id as string)!)),
-    ).length;
+    let copies = [...held.values()].filter((row) => isOnlineCopy(row)).length;
     for (const row of rows) {
       const existing = held.get(row.id as string);
-      const copy = existing && isOnlineCopy(existing) ? existing : undefined;
-      if (!isOnlineCopy(row)) {
-        if (copy) store.put(stampedWrite(row, copy));
-        continue;
-      }
-      const verdict = decideStoreCopy(copy, row.online as OnlineCopyMark, copies, MAX_ONLINE_COPIES);
+      const verdict = decideStoreCopy(existing, row.online as OnlineCopyMark, copies, MAX_ONLINE_COPIES);
       if (verdict === "cap") out.skipped++;
       if (verdict !== "store") continue;
-      if (!copy) copies++;
-      store.put(stampedWrite(withoutCloudRun(row), copy ?? null));
+      if (!existing) copies++;
+      store.put(stampedWrite(withoutCloudRun(row), existing ?? null));
       out.campaigns++;
     }
     await done;
@@ -246,93 +256,117 @@ async function writeCopies(factory: IDBFactory, file: SaveFile): Promise<{ campa
   }
 }
 
+/** The browser's parts of `otherPagesOpen`, injectable for tests. */
+export interface PageCount {
+  readonly native: boolean;
+  readonly locks: Pick<LockManager, "query"> | undefined;
+  readonly pages: () => Promise<number | null>;
+}
+
 /**
  * Other tabs and windows of the game: each holds saves in memory and writes them back. Every session holds
  * `SESSION_LOCK` (`session-gate.ts`); a tab of a version from before it is found by counting pages. The apps have one.
+ * Null where either cannot be asked: the caller refuses, as an import does (`session-gate.ts`).
  */
-async function otherPagesOpen(): Promise<boolean> {
-  if (isNativeShell()) return false;
-  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
-  const state = await locks?.query();
-  const sessions = state?.held?.filter((lock) => lock.name === SESSION_LOCK).length ?? 0;
-  return sessions > 1 || ((await openGamePages()) ?? 1) > 1;
+export async function otherPagesOpen(
+  env: PageCount = {
+    native: isNativeShell(),
+    locks: (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks,
+    pages: () => openGamePages(),
+  },
+): Promise<boolean | null> {
+  if (env.native) return false;
+  if (!env.locks) return null;
+  const state = await env.locks.query();
+  if ((state.held?.filter((lock) => lock.name === SESSION_LOCK).length ?? 0) > 1) return true;
+  const pages = await env.pages();
+  return pages === null ? null : pages > 1;
 }
 
 const browserDeps = (): ReplaceSaveDataDeps => ({
   sync: async () => (await import("../sync/sync-wiring.js")).syncService(),
   indexedDB: globalThis.indexedDB,
-  otherPagesOpen,
+  otherPagesOpen: () => otherPagesOpen(),
 });
 
+/** The file as records, or why it can't stand in for the account's saves. */
+async function read(file: SaveFile) {
+  const target: Records = new Map();
+  const games = await gameRecords(file, target);
+  const { decks, campaigns } = rowRecords(file, target);
+  // Kept progress alone (or settings, mods, unlocks, online copies) never empties an account of its saves.
+  if (games + decks + campaigns === 0) return { ok: false, reason: "empty" } as const;
+  // This build never sends a game a newer one wrote, so the account would not get it.
+  const newer = rowsOf(file, "mc-saves", "games").some((game) =>
+    isNewerVersion((game.lastPlayedOn as { appVersion?: string } | undefined)?.appVersion, CLIENT_VERSION),
+  );
+  if (newer) return { ok: false, reason: "newer" } as const;
+  return { ok: true, target, games, decks, campaigns } as const;
+}
+
+function workOf(file: SaveFile, target: Records, deps: ReplaceSaveDataDeps) {
+  return {
+    otherPagesOpen: deps.otherPagesOpen,
+    plan: (current: readonly LogicalRecord[]) => planOf(file, target, current),
+    finish: async () => {
+      try {
+        return await writeCopies(deps.indexedDB, file);
+      } catch {
+        // The replace stands; the file's copies can still be added from it.
+        const copies = rowsOf(file, CAMPAIGNS_DB, "campaigns").filter((row) => isOnlineCopy(row)).length;
+        return { campaigns: 0, skipped: copies };
+      }
+    },
+  };
+}
+
 /**
- * Replaces the signed-in account's saves, and this device's, with `file`'s. `file` must come from `parseSaveFile`, and
- * the player must have agreed: the games, campaigns and decks the file lacks are deleted on every device. A failure
- * changes nothing. Success means this device holds the file's; a push still pending goes with a later sync.
+ * Syncs, then counts what a replace with `file` would delete: this device's games, decks and campaigns, which are the
+ * account's after the sync, online copies aside (they stay). Ask the player with these, and pass `shown` back to
+ * `replaceSaveData`. Changes no save.
  */
-export async function replaceSaveData(
+export async function replaceWouldDelete(
   file: SaveFile,
   deps: ReplaceSaveDataDeps = browserDeps(),
-): Promise<ReplaceSaveDataResult> {
+): Promise<ReplaceWouldDeleteResult> {
   try {
-    const target: Records = new Map();
-    const games = await gameRecords(file, target);
-    const { decks, campaigns } = rowRecords(file, target);
-    // Kept progress alone (or settings, mods, unlocks, online copies) never empties an account of its saves.
-    if (games + decks + campaigns === 0) return { ok: false, reason: "empty" };
-    // This build never sends a game a newer one wrote, so the account would not get it.
-    const newer = rowsOf(file, "mc-saves", "games").some((game) =>
-      isNewerVersion((game.lastPlayedOn as { appVersion?: string } | undefined)?.appVersion, CLIENT_VERSION),
-    );
-    if (newer) return { ok: false, reason: "newer" };
-
+    const parsed = await read(file);
+    if (!parsed.ok) return parsed;
     const sync = await deps.sync();
-    const result = await sync.replaceSyncedSaves({
-      otherPagesOpen: deps.otherPagesOpen,
-      plan: (current) => planOf(file, target, current),
-      finish: async () => {
-        try {
-          return await writeCopies(deps.indexedDB, file);
-        } catch {
-          // The replace stands; the file's copies can still be added from it.
-          const copies = rowsOf(file, CAMPAIGNS_DB, "campaigns").filter((row) => isOnlineCopy(row)).length;
-          return { campaigns: 0, skipped: copies };
-        }
-      },
-    });
-    if (!result.ok) return result;
-    return {
-      ok: true,
-      games,
-      decks,
-      campaigns: campaigns + result.value.campaigns,
-      copiesSkipped: result.value.skipped,
-    };
+    const preview = await sync.previewSyncedReplace(workOf(file, parsed.target, deps));
+    if (!preview.ok) return preview;
+    const { games, campaigns, decks } = countDeviceSaves(preview.records);
+    return { ok: true, games, campaigns: campaigns + preview.heldRuns, decks, shown: preview.shown };
   } catch {
     return { ok: false, reason: "failed" };
   }
 }
 
 /**
- * What a replace deletes of this device's saves, for the confirm: every game, deck and campaign here but the online
- * copies, which stay (`writeCopies`).
+ * Replaces the signed-in account's saves, and this device's, with `file`'s. `file` must come from `parseSaveFile`, and
+ * the player must have agreed to what `replaceWouldDelete` said (`shown`): the games, campaigns and decks the file
+ * lacks are deleted on every device.
  */
-export async function replaceWouldDelete(
-  factory: IDBFactory = globalThis.indexedDB,
-): Promise<{ games: number; campaigns: number; decks: number }> {
-  const rowsIn = async (database: string, store: string): Promise<object[]> => {
-    const db = await open(
-      factory,
-      SAVED_DATABASES.find((spec) => spec.name === database)!,
-    );
-    try {
-      return await settle(db.transaction(store, "readonly").objectStore(store).getAll());
-    } finally {
-      db.close();
-    }
-  };
-  return {
-    games: (await rowsIn("mc-saves", "games")).length,
-    campaigns: (await rowsIn(CAMPAIGNS_DB, "campaigns")).filter((row) => !isOnlineCopy(row)).length,
-    decks: (await rowsIn("mc-decks", "decks")).length,
-  };
+export async function replaceSaveData(
+  file: SaveFile,
+  shown?: string,
+  deps: ReplaceSaveDataDeps = browserDeps(),
+): Promise<ReplaceSaveDataResult> {
+  try {
+    const parsed = await read(file);
+    if (!parsed.ok) return parsed;
+    const sync = await deps.sync();
+    const result = await sync.replaceSyncedSaves(workOf(file, parsed.target, deps), shown);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      games: parsed.games,
+      decks: parsed.decks,
+      campaigns: parsed.campaigns + result.value.campaigns,
+      copiesSkipped: result.value.skipped,
+      uploaded: result.uploaded,
+    };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
 }

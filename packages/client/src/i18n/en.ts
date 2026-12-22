@@ -5778,11 +5778,24 @@ export const en = {
   "account.data.replace.done": "Replaced. Your account now holds {what}.",
   "account.data.replace.offline": "You're offline, so nothing was changed. Connect and try again.",
   "account.data.replace.busy": "Device sync is busy, so nothing was changed. Try again in a moment.",
-  "account.data.replace.gameOpen": "A game is open, so nothing was changed. Leave the game and try again.",
+  "account.data.replace.gameOpen":
+    "A game is open, here or in another tab, so nothing was changed. Close it and try again.",
   "account.data.replace.storage":
     "This device is out of storage space, so nothing was changed. Free some and try again.",
   "account.data.replace.empty": "The file holds no games, campaigns or decks, so nothing was changed.",
   "account.data.replace.failed": "Your data couldn't be replaced, so nothing was changed. Try again.",
+  "account.data.replace.newer":
+    "The file holds games from a newer version of the app, so nothing was changed. Update the app first.",
+  "account.data.replace.checking": "Checking your account…",
+  "account.data.replace.savesChanged":
+    "Your saves changed since you were asked, so nothing was changed. Check the numbers and press again.",
+  "account.data.replace.tooLarge": "The file is too big for your account's space, so nothing was changed.",
+  "account.data.replace.unknownPages":
+    "This browser can't tell whether the game is open in another tab, so nothing was changed. Try a normal window, not a private one.",
+  "account.data.replace.recoveryPending":
+    "The replace failed and some saves aren't back yet. Close the game completely and open it again to restore them.",
+  "account.data.replace.donePending":
+    "Replaced on this device, which now holds {what}. Your account and other devices follow at the next sync.",
   "account.data.addedProgress": "Added unlocks and progress.",
   "account.data.nothingNew": "There was nothing new to add.",
   "account.data.copiesSkipped_one":

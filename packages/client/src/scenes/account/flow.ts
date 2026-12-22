@@ -21,7 +21,7 @@ import type { PlayerStatsData } from "../player-stats-state.js";
 import type { SaveDataSceneData } from "../save-data.js";
 import type { SyncDataSceneData } from "../sync-data.js";
 import { writeBackupFile } from "./backup-file.js";
-import { AccountDataFlow, type ReplaceSaveData } from "./data-flow.js";
+import { AccountDataFlow, type ReplaceSaveData, type ReplaceWouldDelete } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
 import { buildAccountPage } from "./page-model.js";
 
@@ -35,6 +35,7 @@ export interface AccountFlowDeps {
   readonly ensureController?: () => Promise<void>;
   /** "Replace my account's data" (imported when pressed); tests pass a fake. */
   readonly replaceSaveData?: ReplaceSaveData;
+  readonly replaceWouldDelete?: ReplaceWouldDelete;
 }
 
 export class AccountFlow {
@@ -45,7 +46,7 @@ export class AccountFlow {
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
-    this.#data = new AccountDataFlow(deps.store, deps.replaceSaveData);
+    this.#data = new AccountDataFlow(deps.store, deps);
   }
 
   get #st() {
