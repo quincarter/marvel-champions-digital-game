@@ -120,7 +120,8 @@ function publish(factor: number): void {
 /**
  * Tells the page's own styles the factor in use, for what Phaser does not scale: `index.html` lays #mc-outlet (the
  * routed Lit page) out at its area over `--mc-couch` and scales it back up. Both are absent at 1, so without couch mode
- * (a fixed resolution included) the page has no transform.
+ * (a fixed resolution included) the page has no transform. With both, the pages take the couch factor alone: they are
+ * drawn at the screen's own resolution, so the canvas's further stretch up to the screen is not theirs.
  */
 function markDocument(factor: number): void {
   const root = globalThis.document?.documentElement;

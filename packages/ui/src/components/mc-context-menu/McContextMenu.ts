@@ -173,8 +173,9 @@ export class McContextMenu extends LitElement {
     const box = menu.getBoundingClientRect();
     const left = Math.max(EDGE, Math.min(model.x, window.innerWidth - box.width - EDGE));
     const top = Math.max(EDGE, Math.min(model.y, window.innerHeight - box.height - EDGE));
-    // Screen pixels to the layer's own: the top layer starts at the window's corner, the fallback box at its ancestor's.
-    const origin = this.#popover || scale === 1 ? null : layer.getBoundingClientRect();
+    // Screen pixels to the layer's own: the top layer starts at the window's corner, the fallback box at its ancestor's
+    // (a scaled one, or one an engine makes the containing block because it is a size container).
+    const origin = this.#popover ? null : layer.getBoundingClientRect();
     menu.style.setProperty("--menu-x", `${(left - (origin?.left ?? 0)) / scale}px`);
     menu.style.setProperty("--menu-y", `${(top - (origin?.top ?? 0)) / scale}px`);
   }

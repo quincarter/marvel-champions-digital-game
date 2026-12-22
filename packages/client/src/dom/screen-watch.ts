@@ -3,8 +3,8 @@
  * out smaller than the window and scales them up, so the size a page has to fit is the host's, not the window's. Styles
  * ask with `@container mc-screen (...)`; this is the same question for the few elements that change their markup.
  *
- * The host is the nearest `#mc-outlet` or `#mc-ui` above the element, through shadow roots; outside both (the chat
- * pop-out) it is the window. Its layout size is read (`clientWidth` / `clientHeight`): a bounding rect would include the
+ * The host is the nearest `#mc-outlet` or `#mc-ui` above the element, through shadow roots; outside both it is the
+ * window. Its layout size is read (`clientWidth` / `clientHeight`): a bounding rect would include the
  * scale. A host not laid out yet (0 by 0) reads as the window.
  */
 export interface ScreenSize {

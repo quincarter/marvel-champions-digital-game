@@ -240,7 +240,7 @@ describe.each([1, 2.5])("elements drawn at %s", (scale) => {
 
     it("without popover is placed inside the scaled ancestor", async () => {
       const { at, layer } = await open(140 * scale, 70 * scale, false, { left: 40, top: 20 });
-      expect(at).toEqual(scale === 1 ? ["140px", "70px"] : ["100px", "50px"]);
+      expect(at).toEqual(["100px", "50px"]);
       expect(layer.style.transform).toBe("");
     });
   });
