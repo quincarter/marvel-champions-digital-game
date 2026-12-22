@@ -1,5 +1,5 @@
 import { networkInterfaces } from "node:os";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Browser, type Page } from "@playwright/test";
 import { startLanServer, type LanServer } from "../../room-server/src/lan-server.js";
 import { lanAnnouncement } from "@mc/sync-worker/lan-protocol";
 import { trackPageErrors, waitFor, waitForText } from "./helpers.js";
@@ -111,7 +111,14 @@ async function browserPage(browser: Browser, baseURL: string, allowed: boolean):
   const context = page.context();
   await context.route(`${SITE}/**`, async (route) => {
     const { pathname, search } = new URL(route.request().url());
-    await route.fulfill({ response: await context.request.get(`${baseURL}${pathname}${search}`) });
+    // With the whole suite asking at once, Windows refuses some of a page's many connections: ask again.
+    const get = (tries: number): Promise<APIResponse> =>
+      context.request.get(`${baseURL}${pathname}${search}`).catch(async (error: unknown) => {
+        if (tries === 0 || !String(error).includes("ECONNREFUSED")) throw error;
+        await new Promise((done) => setTimeout(done, 200));
+        return get(tries - 1);
+      });
+    await route.fulfill({ response: await get(10) });
   });
   const cdp = await browser.newBrowserCDPSession();
   const { targetInfo } = await (await context.newCDPSession(page)).send("Target.getTargetInfo");
