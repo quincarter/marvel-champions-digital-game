@@ -583,13 +583,15 @@ be given their hero by the host. A player who syncs (an account or a recovery co
   slower than that is acted on when it finishes; until then nothing is asked for, and after 8 more seconds the device goes
   by what it has. A hero it asked for that way is not written as the newest until sync has shown nothing later. The synced
   hero always comes before the one of this device's own copy.
-- **When nothing is asked for.** The hero is taken: the host may hand any hero to anyone, and one that opens later is not
-  taken behind the player's back. The player has already taken, left or asked for a hero in this room. The device hosts, or
-  came only to watch. The player sits in this room on another of their devices (they are offered that seat instead).
+- **When nothing is asked for.** The hero is taken: the host may hand any hero to anyone, and one that opens later is
+  not taken behind the player's back. The player has already taken, left or asked for a hero in this room. The device
+  hosts, or came only to watch. It lacks a mod the run needs or runs another build, until that is put right. The player
+  sits in this room on another of their devices (they are offered that seat instead).
 - **What the room learns.** Nothing new: no message or field was added, and the value itself is never sent to a room. As
   before, a guest's request waits for the host where the room has guests ask to sit, or once a game is running.
 - **Without sync** nothing is written or read, and the device's own copy decides, as in phase 3.
 
 A player who held several heroes on one device is given the first of them back and takes the others by hand, as in phase 3.
-A second hero covered for someone, or a seat the room keeps when its host switches it to another run, does not replace the
-remembered one. Two people who share one synced device share its value too: each run remembers the hero held there last.
+A second hero covered for someone, or a seat the room keeps when its host switches it to another run, does not replace
+the remembered one. Giving a hero up does not forget it: the player's next device asks for it while it is free. Two
+people who share one synced device share its value too: each run remembers the hero held there last.

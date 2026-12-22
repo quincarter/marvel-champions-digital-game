@@ -45,6 +45,7 @@ export type WiringRoom = Pick<
   | "settings"
   | "campaignCopy"
   | "seatMove"
+  | "buildMatches"
 >;
 
 /** What this device has stored for a run: its stamp and its online mark, or null when it holds nothing. */
@@ -108,6 +109,8 @@ export interface ResumeWiringDeps {
   readonly sendHave: (runId: string, stamp: CampaignStamp | null, seatHint?: string) => void;
   /** Asks the room for a lobby seat. */
   readonly requestSeat: (seatId: string) => void;
+  /** This device lacks a mod the room's games need: it cannot play a hero here, as the lobby's Take button says. */
+  readonly missesMods: (settings: WiringRoom["settings"]) => boolean;
   /** The seat a device of this player last held in the run, as sync carries it (#1481); null without sync. */
   readonly syncedSeat: (runId: string) => CampaignSeat | null;
   /** This device holds that seat of the run: said to the player's other devices. What was kept, or null for nothing (sync off). */
@@ -186,7 +189,7 @@ interface Session {
   lookedUp: boolean;
   /** Nothing more is looked up: the remembered seat is known, or the player has held a seat here (and may have left it). */
   seatSettled: boolean;
-  /** The look answered while the connection was down, or before the room said its seats again: ask once it has. */
+  /** The look answered while nothing could be asked (`canAsk`): ask once it can. */
   askOwed: boolean;
   /** The timer of a look that sync is late for. */
   cancelLate: (() => void) | null;
@@ -325,10 +328,15 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
     }, ask);
   }
 
+  /** The room would seat this device: its seats are known, the builds match and no mod is missing. */
+  const canAsk = (room: WiringRoom): boolean =>
+    seatsAreCurrent(room) && room.buildMatches && !deps.missesMods(room.settings);
+
   /** Asks the room for the hero the player last held, by what this device knows now. */
   function askForRememberedSeat(current: Session): void {
     current.cancelLate?.();
     current.cancelLate = null;
+    current.askOwed = false;
     deps.stored(current.runId).then(
       (held) => {
         if (session !== current || current.seatSettled) return;
@@ -336,8 +344,9 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
         // anyone) means no request, so no refusal banner for a click the player never made and no claim cooldown spent. A
         // seat the player asked the host for themselves stands, and so does a hand-over that made this device the host.
         const room = latestRoom;
-        current.askOwed = room !== null && !seatsAreCurrent(room);
-        if (room === null || !mayBeGivenSeat(room) || room.seats.some((seat) => seat.requestedByMe)) return;
+        current.askOwed = room !== null && !canAsk(room);
+        if (room === null || current.askOwed || !mayBeGivenSeat(room) || room.seats.some((seat) => seat.requestedByMe))
+          return;
         const last = lastSeatOf(held.online, deps.syncedSeat(current.runId));
         if (last === undefined) return;
         // Known now, free or not: a seat that opens later is not taken behind the player's back.
@@ -480,10 +489,17 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
       if (!session) {
         session = begin(room, key, runId);
         const kept = seated !== null && seated.roomId === room.roomId && seated.runId !== runId ? seated.seats : [];
-        const synced = kept.length > 0 ? deps.syncedSeat(runId) : null;
-        // Every run has the same seat ids, so the room keeps its people in them: that is no choice of a hero in this run.
-        if (synced !== null) {
-          for (const seat of kept) if (seat !== synced.seat) session.unconfirmed.set(seat, true);
+        // Every run has the same seat ids, so the room keeps its people in them: that is no choice of a hero in this run
+        // where the player has played another. Sync says so; a look that is late or fails is followed by `syncApplied`.
+        for (const seat of kept) session.unconfirmed.set(seat, true);
+        if (kept.length > 0) {
+          const made = session;
+          deps.freshSeats().then(
+            (look) => {
+              if (look === "ready" && session === made) wiring.syncApplied();
+            },
+            () => undefined,
+          );
         }
       }
       const current = session;
@@ -522,7 +538,7 @@ export function createResumeWiring(deps: ResumeWiringDeps): ResumeWiring {
           }
         }
         if (!current.lookedUp && room.seats.length > 0 && mayBeGivenSeat(room)) lookForSeat(current);
-        else if (current.askOwed && seatsAreCurrent(room)) askForRememberedSeat(current);
+        else if (current.askOwed && !current.seatSettled && canAsk(room)) askForRememberedSeat(current);
       }
       // Say which copy this device holds: the host always, a guest once it holds a seat (the room refuses a watcher).
       const holds = isHost || held !== undefined;

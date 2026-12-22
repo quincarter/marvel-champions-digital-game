@@ -51,6 +51,7 @@ function setup() {
     },
     sendHave: (_runId, stamp) => haves.push(stamp),
     requestSeat: () => undefined,
+    missesMods: () => false,
     syncedSeat: () => null,
     rememberSeat: () => null,
     freshSeats: async () => "ready",
@@ -71,6 +72,7 @@ const roomWith = (mine: CampaignStamp): WiringRoom => ({
   participants: [{ id: "host", name: "Hosty", role: "host" }] as unknown as WiringRoom["participants"],
   seats: [{ id: "h1", holder: null }] as unknown as WiringRoom["seats"],
   seatMove: NO_SEAT_MOVE,
+  buildMatches: true,
   mySeats: ["h1"],
   settings: { campaign: { runId: "run" } } as unknown as WiringRoom["settings"],
   campaignCopy: {

@@ -35,6 +35,7 @@ import {
 } from "../live/campaign-room-host.js";
 import { syncBetweenHost } from "./campaign-between-room.js";
 import { campaignRecordCanHost } from "../view/campaign-list-model.js";
+import { missingMods } from "../view/room-lobby-model.js";
 import { campaignCopyFits, campaignCopyOf, campaignRevOf, hydrateCampaignRecord } from "../live/campaign-room.js";
 import {
   betweenResumeOf,
@@ -150,6 +151,7 @@ const resumeWiring = createResumeWiring({
   },
   sendHave: sendCampaignHave,
   requestSeat,
+  missesMods: (settings) => missingMods(settings?.mods ?? [], loadedPacks()).length > 0,
   syncedSeat: syncedCampaignSeat,
   rememberSeat: (runId, seatNumber) => rememberCampaignSeat(runId, seatNumber),
   freshSeats: () => askSyncForSeat(Date.now, () => resumeWiring.syncApplied()),

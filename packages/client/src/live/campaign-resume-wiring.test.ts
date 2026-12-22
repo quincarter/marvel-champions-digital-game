@@ -34,6 +34,7 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
     settings: { campaign: { runId: "run" } } as unknown as WiringRoom["settings"],
     campaignCopy: null,
     seatMove: NO_SEAT_MOVE,
+    buildMatches: true,
     ...over,
   };
 }
@@ -41,7 +42,7 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
 type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
 type RunCall = ReplaceCall;
 /** `off`: this device is on no sync identity, so nothing it is told to remember is kept. */
-type Synced = { seat: CampaignSeat | null; fresh?: Promise<SeatLook>; off?: boolean };
+type Synced = { seat: CampaignSeat | null; fresh?: Promise<SeatLook>; off?: boolean; missesMods?: boolean };
 
 function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
@@ -79,6 +80,7 @@ function rig(
     stored: async () => (typeof stored === "function" ? stored() : stored),
     sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
     requestSeat: (id) => seatsAsked.push(id),
+    missesMods: () => synced.missesMods === true,
     syncedSeat: (runId) => (synced.seat?.run === runId ? synced.seat : null),
     rememberSeat: (runId, seatNumber) => {
       if (synced.off) return null;
@@ -824,7 +826,7 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     synced.off = false;
     synced.seat = seat(1);
     switched.wiring.observe(room({ mySeats: ["h2"] }));
-    switched.wiring.syncApplied();
+    await flush();
     expect(switched.seatsRemembered).toEqual([]);
     // Given the hero of this run, by the host or by hand.
     switched.wiring.observe(room({ mySeats: ["h1"] }));
@@ -833,7 +835,56 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     const unknown = withSync({ seat: null });
     unknown.wiring.observe(room({ mySeats: ["h2"], settings: other }));
     unknown.wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
     expect(unknown.seatsRemembered).toEqual(["run-b:2", "run:2"]);
+    // Sync is failing: what the player's other devices know of this run is still to come.
+    const later: Synced = { seat: null, fresh: Promise.resolve("failed") };
+    const behind = withSync(later);
+    behind.wiring.observe(room({ mySeats: ["h2"], settings: other }));
+    behind.wiring.observe(room({ mySeats: ["h2"] }));
+    await flush();
+    expect(behind.seatsRemembered).toEqual(["run-b:2"]);
+    later.seat = seat(1);
+    behind.wiring.syncApplied();
+    expect(behind.seatsRemembered).toEqual(["run-b:2"]);
+  });
+
+  test("a device without the room's mods or on another build asks only once it could take the hero", async () => {
+    const synced: Synced = { seat: seat(2), missesMods: true };
+    const mods = withSync(synced);
+    mods.wiring.observe(room());
+    await flush();
+    expect(mods.seatsAsked).toEqual([]);
+    synced.missesMods = false;
+    mods.wiring.observe(room());
+    await flush();
+    expect(mods.seatsAsked).toEqual(["h2"]);
+    const build = withSync({ seat: seat(2) });
+    build.wiring.observe(room({ buildMatches: false }));
+    await flush();
+    expect(build.seatsAsked).toEqual([]);
+  });
+
+  test("a request that is owed is dropped, storage unread, once the player has a hero", async () => {
+    let reads = 0;
+    const stored = async (): Promise<StoredRun> => {
+      reads += 1;
+      return { stamp: null };
+    };
+    let arrive = (_: "ready"): void => undefined;
+    const synced: Synced = { seat: seat(2), fresh: new Promise((done) => (arrive = done)) };
+    const { wiring, seatsAsked } = rig(stored, undefined, undefined, {}, undefined, synced);
+    wiring.observe(room());
+    wiring.observe(room({ connection: "reconnecting" }));
+    arrive("ready");
+    await flush();
+    wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    const before = reads;
+    for (let i = 0; i < 5; i += 1) wiring.observe(room({ mySeats: ["h1"] }));
+    await flush();
+    expect(reads).toBe(before);
+    expect(seatsAsked).toEqual([]);
   });
 
   test("covering a second hero leaves the player's own remembered", async () => {
