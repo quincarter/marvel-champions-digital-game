@@ -46,6 +46,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "update.ask.notNow": "Ahora no",
   "update.working.heading": "Descargando la versión {version}",
   "update.working.body": "Puedes cerrar esto y seguir jugando mientras se descarga.",
+  "update.media.heading": "Descargando los archivos nuevos",
+  "update.media.body":
+    "La versión {version} ya está descargada. Trae {size} MB de imágenes y música nuevas, que se descargan antes para que empiece con todo. Puedes cerrar esto y seguir jugando.",
+  "update.media.keepPlaying": "Seguir jugando",
+  "update.media.restart": "Reiniciar sin esperar",
+  "update.media.quit": "Salir sin esperar",
   "update.ready.heading": "El juego se ha actualizado",
   "update.ready.body": "Reinicia para aplicar la versión {version}. El juego se cierra, la instala y vuelve a abrirse.",
   "update.ready.restart": "Reiniciar ahora",

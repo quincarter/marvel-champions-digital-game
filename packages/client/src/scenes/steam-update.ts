@@ -14,6 +14,7 @@ import { openExternal } from "../platform/platform.js";
 import { startSelfUpdate } from "../platform/self-update.js";
 import { startSteamAdd, steamAddDone } from "../platform/steam-add.js";
 import { quitForSteamUpdate, startSteamUpdate, steamUpdateStatus } from "../platform/steam-install.js";
+import { fetchUpdateMedia, updateMediaStatus } from "../platform/update-media.js";
 import { t } from "../i18n/translate.js";
 import { hit, signal, surface, typeRole } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
@@ -29,7 +30,9 @@ import {
   type SteamUpdateView,
   type UpdateMode,
   jobOf,
+  readyVersionOf,
   STEAM_UPDATE_CLOSED,
+  withUpdateMedia,
 } from "../view/steam-update.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { PressGuard } from "./press-guard.js";
@@ -133,7 +136,8 @@ export class SteamUpdateOverlay extends Phaser.Scene {
     if (this.#startError !== null) {
       return { phase: "failed", heading: "The update didn't start", body: this.#startError, percent: null };
     }
-    return steamUpdateViewOf(this.#status, this.#started, this.#data.version, this.#data.mode ?? "steam");
+    const view = steamUpdateViewOf(this.#status, this.#started, this.#data.version, this.#data.mode ?? "steam");
+    return withUpdateMedia(view, updateMediaStatus(), readyVersionOf(this.#status));
   }
 
   async #start(): Promise<void> {
@@ -148,6 +152,8 @@ export class SteamUpdateOverlay extends Phaser.Scene {
         await startSelfUpdate(installerUrl, version, installerDigest);
       } else throw new Error("There's no installer to download for this update.");
       this.#started = true;
+      // The media that version changed comes down beside it, to be in before the restart.
+      if (mode !== "add-steam" && version !== null) fetchUpdateMedia(version);
       await this.#poll();
     } catch (error) {
       this.#startError = String(error);
@@ -160,6 +166,9 @@ export class SteamUpdateOverlay extends Phaser.Scene {
     const status = await steamUpdateStatus().catch(() => null);
     if (status === null || !this.sys.isActive()) return;
     this.#status = status;
+    // From Settings the version is only known now; and an update found under way (a reload) may not have started it.
+    const ready = readyVersionOf(status);
+    if (ready !== null) fetchUpdateMedia(ready);
     this.#draw(false);
   }
 
@@ -207,7 +216,7 @@ export class SteamUpdateOverlay extends Phaser.Scene {
       .setLineSpacing(3);
 
     const actions = this.#actionsOf(view.phase);
-    const showBar = view.phase === "working";
+    const showBar = view.phase === "working" || view.phase === "media";
     const contentHeight =
       title.height + 10 + body.height + 16 + (showBar ? BAR_HEIGHT + 16 : 0) + actions.length * (hit.primary + 8) - 8;
     const panelHeight = contentHeight + PAD * 2;
@@ -286,6 +295,12 @@ export class SteamUpdateOverlay extends Phaser.Scene {
         return [
           { id: "start", label: installer ? t("update.ask.start") : "Update now", onClick: () => void this.#start() },
           { ...close, label: installer ? t("update.ask.notNow") : "Not now" },
+        ];
+      case "media":
+        // The restart is there for a player who won't wait: the new version downloads the rest itself.
+        return [
+          { ...close, label: t("update.media.keepPlaying") },
+          { ...quit, label: t(installer ? "update.media.restart" : "update.media.quit") },
         ];
       case "ready":
         // The game's own updater starts the game again once it has installed (`self_update.rs`).

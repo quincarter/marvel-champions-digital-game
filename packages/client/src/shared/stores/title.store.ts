@@ -14,6 +14,7 @@ import { oldSaveNoticeWanted } from "../../platform/old-save-notice.js";
 import { detectPlatform } from "../../platform/platform.js";
 import { lastUpdateFailed, readyUpdateVersion, selfUpdateInfo, type SelfUpdate } from "../../platform/self-update.js";
 import { onSteamInstallChange, steamInstall, type SteamInstall } from "../../platform/steam-install.js";
+import { fetchUpdateMedia, updateMediaStatus } from "../../platform/update-media.js";
 import { checkForUpdate, latestReleaseVersion, type AvailableUpdate } from "../../platform/update-check.js";
 import { dismissedUpdateVersion, isUpdateDismissed } from "../../platform/update-dismissal.js";
 import { appSession } from "../../session.js";
@@ -243,7 +244,10 @@ export class TitleStore {
 
   /** Asks whether a downloaded update is waiting, and shows the banner for it (on arrival, and when the panel closes). */
   checkReady(): void {
-    void readyUpdateVersion().then((ready) => {
+    void readyUpdateVersion().then((downloaded) => {
+      // The new version's media comes first (`platform/update-media.ts`): the banner asks for the restart once it is in.
+      if (downloaded !== null) fetchUpdateMedia(downloaded);
+      const ready = updateMediaStatus() === null ? downloaded : null;
       // A version closed this visit stays closed; a newer one that becomes ready shows.
       const version = ready === this.readyDismissed ? null : ready;
       if (version === this.readyVersion || !this.#live()) return;

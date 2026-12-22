@@ -673,104 +673,10 @@ async fn install_one(
     .map_err(|e| e.to_string())??;
   }
 
-  // Whatever an earlier run left: hash it first, then ask only for the rest.
-  let part_for_hash = part.clone();
-  let (mut hasher, mut have) = tauri::async_runtime::spawn_blocking(move || -> Result<(Sha256, u64), String> {
-    let mut hasher = Sha256::new();
-    let mut have: u64 = 0;
-    if let Ok(mut f) = fs::File::open(&part_for_hash) {
-      let mut buf = vec![0u8; 1 << 20];
-      loop {
-        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-          break;
-        }
-        hasher.update(&buf[..n]);
-        have += n as u64;
-      }
-    }
-    Ok((hasher, have))
+  let have = fetch_to_partial(client, pack, &part, source.is_none(), &CANCEL, &|phase, have| {
+    emit(app, pack, phase, have, None);
   })
-  .await
-  .map_err(|e| e.to_string())??;
-  if have > pack.size {
-    let _ = fs::remove_file(&part);
-    hasher = Sha256::new();
-    have = 0;
-  }
-
-  // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a power
-  // cut mid-write), which a fresh download mends, not a bad release file.
-  let mut from_partial = have > 0 && source.is_none();
-  if have < pack.size {
-    let mut request = client.get(&pack.url);
-    if have > 0 {
-      request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
-    }
-    // Polled in short slices (the same request, not a new one), so Cancel also ends a connect or a wait for headers.
-    let mut sending = std::pin::pin!(request.send());
-    let mut response = loop {
-      match tokio::time::timeout(Duration::from_millis(250), &mut sending).await {
-        Ok(sent) => break sent.map_err(|e| e.to_string())?,
-        Err(_) if CANCEL.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
-        Err(_) => {}
-      }
-    };
-    let status = response.status();
-    if have > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
-      // The server sent the whole file again: start over.
-      hasher = Sha256::new();
-      have = 0;
-      from_partial = false;
-    }
-    if !status.is_success() {
-      return Err(format!("HTTP {status}"));
-    }
-    // A response that can't add up to the pack's size fails at once, before a byte of it is read.
-    if let Some(length) = response.content_length() {
-      if have + length != pack.size {
-        let _ = fs::remove_file(&part);
-        return Err(format!("{SIZE_MISMATCH} ({} bytes, expected {})", have + length, pack.size));
-      }
-    }
-    let mut file = fs::OpenOptions::new().create(true).write(true).open(&part).map_err(|e| e.to_string())?;
-    file.set_len(have).map_err(|e| e.to_string())?;
-    file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
-    let mut last = Instant::now();
-    emit(app, pack, "download", have, None);
-    loop {
-      // Waits for the next chunk in short slices, so Cancel stops a stalled download straight away; the client's read
-      // timeout still counts the whole stall (reqwest keeps it on the body, and a dropped `chunk()` loses no data).
-      let next = tokio::time::timeout(Duration::from_millis(250), response.chunk()).await;
-      if CANCEL.load(Ordering::SeqCst) {
-        file.flush().map_err(|e| e.to_string())?;
-        return Err(CANCELLED.into());
-      }
-      let Ok(next) = next else { continue };
-      let Some(chunk) = next.map_err(|e| e.to_string())? else { break };
-      // Never past the pack's size, whatever the server says it sends.
-      if have + chunk.len() as u64 > pack.size {
-        drop(file);
-        let _ = fs::remove_file(&part);
-        return Err(format!("{SIZE_MISMATCH} (over {} bytes)", pack.size));
-      }
-      file.write_all(&chunk).map_err(|e| e.to_string())?;
-      hasher.update(&chunk);
-      have += chunk.len() as u64;
-      if last.elapsed() > Duration::from_millis(250) {
-        last = Instant::now();
-        emit(app, pack, "download", have, None);
-      }
-    }
-    file.flush().map_err(|e| e.to_string())?;
-    // Ended cleanly but short (a dropped connection some servers close politely): kept, and the next try resumes it.
-    if have < pack.size {
-      return Err(format!("incomplete ({have} of {} bytes)", pack.size));
-    }
-  }
-
-  emit(app, pack, "verify", have, None);
-  check_digest(&part, &hex(&hasher.finalize()), &pack.sha256).map_err(|e| retryable_if(from_partial, e))?;
+  .await?;
 
   emit(app, pack, "unpack", have, None);
   let part_for_unpack = part.clone();
@@ -793,6 +699,160 @@ async fn install_one(
   )?;
   let _ = fs::remove_file(&part);
   emit(app, pack, "done", have, None);
+  Ok(())
+}
+
+/// Downloads what `part` lacks of `pack` and checks the whole against its checksum, so `part` ends complete and sound.
+/// Nothing is asked of the network when it already is. `resuming` is false when the bytes there were just copied from
+/// the player's file, not left by an earlier download. `report` hears the phase and the bytes so far.
+async fn fetch_to_partial(
+  client: &reqwest::Client,
+  pack: &PackRequest,
+  part: &Path,
+  resuming: bool,
+  cancel: &AtomicBool,
+  report: &(dyn Fn(&'static str, u64) + Send + Sync),
+) -> Result<u64, String> {
+  // Whatever an earlier run left: hash it first, then ask only for the rest.
+  let part_for_hash = part.to_path_buf();
+  let (mut hasher, mut have) = tauri::async_runtime::spawn_blocking(move || -> Result<(Sha256, u64), String> {
+    let mut hasher = Sha256::new();
+    let mut have: u64 = 0;
+    if let Ok(mut f) = fs::File::open(&part_for_hash) {
+      let mut buf = vec![0u8; 1 << 20];
+      loop {
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+          break;
+        }
+        hasher.update(&buf[..n]);
+        have += n as u64;
+      }
+    }
+    Ok((hasher, have))
+  })
+  .await
+  .map_err(|e| e.to_string())??;
+  if have > pack.size {
+    let _ = fs::remove_file(part);
+    hasher = Sha256::new();
+    have = 0;
+  }
+
+  // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a power
+  // cut mid-write), which a fresh download mends, not a bad release file.
+  let mut from_partial = have > 0 && resuming;
+  if have < pack.size {
+    let mut request = client.get(&pack.url);
+    if have > 0 {
+      request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    }
+    // Polled in short slices (the same request, not a new one), so Cancel also ends a connect or a wait for headers.
+    let mut sending = std::pin::pin!(request.send());
+    let mut response = loop {
+      match tokio::time::timeout(Duration::from_millis(250), &mut sending).await {
+        Ok(sent) => break sent.map_err(|e| e.to_string())?,
+        Err(_) if cancel.load(Ordering::SeqCst) => return Err(CANCELLED.into()),
+        Err(_) => {}
+      }
+    };
+    let status = response.status();
+    if have > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
+      // The server sent the whole file again: start over.
+      hasher = Sha256::new();
+      have = 0;
+      from_partial = false;
+    }
+    if !status.is_success() {
+      return Err(format!("HTTP {status}"));
+    }
+    // A response that can't add up to the pack's size fails at once, before a byte of it is read.
+    if let Some(length) = response.content_length() {
+      if have + length != pack.size {
+        let _ = fs::remove_file(part);
+        return Err(format!("{SIZE_MISMATCH} ({} bytes, expected {})", have + length, pack.size));
+      }
+    }
+    let mut file = fs::OpenOptions::new().create(true).write(true).open(part).map_err(|e| e.to_string())?;
+    file.set_len(have).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(have)).map_err(|e| e.to_string())?;
+    let mut last = Instant::now();
+    report("download", have);
+    loop {
+      // Waits for the next chunk in short slices, so Cancel stops a stalled download straight away; the client's read
+      // timeout still counts the whole stall (reqwest keeps it on the body, and a dropped `chunk()` loses no data).
+      let next = tokio::time::timeout(Duration::from_millis(250), response.chunk()).await;
+      if cancel.load(Ordering::SeqCst) {
+        file.flush().map_err(|e| e.to_string())?;
+        return Err(CANCELLED.into());
+      }
+      let Ok(next) = next else { continue };
+      let Some(chunk) = next.map_err(|e| e.to_string())? else { break };
+      // Never past the pack's size, whatever the server says it sends.
+      if have + chunk.len() as u64 > pack.size {
+        drop(file);
+        let _ = fs::remove_file(part);
+        return Err(format!("{SIZE_MISMATCH} (over {} bytes)", pack.size));
+      }
+      file.write_all(&chunk).map_err(|e| e.to_string())?;
+      hasher.update(&chunk);
+      have += chunk.len() as u64;
+      if last.elapsed() > Duration::from_millis(250) {
+        last = Instant::now();
+        report("download", have);
+      }
+    }
+    file.flush().map_err(|e| e.to_string())?;
+    // Ended cleanly but short (a dropped connection some servers close politely): kept, and the next try resumes it.
+    if have < pack.size {
+      return Err(format!("incomplete ({have} of {} bytes)", pack.size));
+    }
+  }
+
+  report("verify", have);
+  check_digest(part, &hex(&hasher.finalize()), &pack.sha256).map_err(|e| retryable_if(from_partial, e))?;
+  Ok(have)
+}
+
+const PREFETCH_EVENT: &str = "media-prefetch-progress";
+/// One fetch ahead at a time: a second call (the page reloaded) waits, then finds the packs complete.
+static PREFETCH: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+/// Never set: a fetch ahead ends by itself or with the game.
+static PREFETCH_CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Downloads the packs the next version of the game will want, before the restart that installs it (#1621), and answers
+/// once they are all here. They stay under `.partial`, checked but not unpacked: this version still plays from the files
+/// of its own packs, and the next one's catch-up unpacks them with no network. The page sends only packs whose checksum
+/// this version does not use, so nothing here writes a file an install under way does, and neither waits for the other.
+#[tauri::command]
+pub async fn media_packs_prefetch(app: tauri::AppHandle, packs: Vec<PackRequest>) -> Result<(), String> {
+  if let Some(bad) = packs.iter().find(|p| !from_releases(&p.url) || !valid_sha256(&p.sha256)) {
+    return Err(format!("not a media release: {} {}", bad.url, bad.sha256));
+  }
+  let _one = PREFETCH.lock().await;
+  let dir = media_root(&app)?.join(".partial");
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let client = reqwest::Client::builder()
+    .connect_timeout(Duration::from_secs(20))
+    .read_timeout(STALL)
+    .build()
+    .map_err(|e| e.to_string())?;
+  let mut before = 0;
+  for pack in &packs {
+    let part = dir.join(format!("{}.zip", pack.sha256));
+    let report = |_: &'static str, have: u64| {
+      let _ = app.emit(PREFETCH_EVENT, before + have);
+    };
+    let mut attempt = 0;
+    while let Err(error) = fetch_to_partial(&client, pack, &part, true, &PREFETCH_CANCEL, &report).await {
+      if is_final(&error) || attempt >= RETRIES {
+        return Err(format!("{}: {error}", pack.name));
+      }
+      attempt += 1;
+      tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
+    }
+    before += pack.size;
+  }
   Ok(())
 }
 
@@ -1265,6 +1325,30 @@ mod tests {
     assert!(!CLAIMED.lock().unwrap().contains_key(&dir.join("moved.png")));
     drop(second);
     let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn a_pack_fetched_ahead_needs_no_network_and_a_damaged_one_starts_over() {
+    let dir = temp_dir("fetched-ahead");
+    let part = dir.join("pack.zip");
+    fs::write(&part, b"pack").unwrap();
+    let pack = |sha256: String| PackRequest {
+      name: "x".into(),
+      // Nothing listens there: any request fails.
+      url: "http://127.0.0.1:9/x.zip".into(),
+      size: 4,
+      sha256,
+      dir: "music".into(),
+    };
+    let fetch = |sha256: String| {
+      let (client, never) = (reqwest::Client::new(), AtomicBool::new(false));
+      tauri::async_runtime::block_on(fetch_to_partial(&client, &pack(sha256), &part, true, &never, &|_, _| {}))
+    };
+    assert_eq!(fetch(hex(&Sha256::digest(b"pack"))), Ok(4));
+    assert!(part.exists());
+    assert!(!is_final(&fetch("0".repeat(64)).unwrap_err()));
+    assert!(!part.exists());
+    let _ = fs::remove_dir_all(&dir);
   }
 
   #[test]

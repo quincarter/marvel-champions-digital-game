@@ -36,6 +36,12 @@ export const en = {
   "update.ask.notNow": "Not now",
   "update.working.heading": "Downloading version {version}",
   "update.working.body": "You can close this and keep playing while it downloads.",
+  "update.media.heading": "Downloading changed media",
+  "update.media.body":
+    "Version {version} is downloaded. It has {size} MB of new pictures and music, which download first so it starts with everything in. You can close this and keep playing.",
+  "update.media.keepPlaying": "Keep playing",
+  "update.media.restart": "Restart without waiting",
+  "update.media.quit": "Quit without waiting",
   "update.ready.heading": "The game has been updated",
   "update.ready.body": "Restart to apply version {version}. The game closes, installs it and starts again.",
   "update.ready.restart": "Restart now",
