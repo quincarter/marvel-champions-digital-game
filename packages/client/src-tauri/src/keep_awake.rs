@@ -18,8 +18,9 @@ use std::time::Duration;
 /// How long after the start a window that has reported no focus change is asked for its focus instead.
 const SETTLE: Duration = Duration::from_secs(5);
 /// How often a hold is looked at again, to ask for what the system didn't give or has lost since (the desktop's service
-/// may start after the game, or restart under it).
-const CHECK_EVERY: Duration = Duration::from_secs(60);
+/// may start after the game, or restart under it). On Windows it is also how soon a change of window is noticed at the
+/// latest; the shortest display timeout there is a minute.
+const CHECK_EVERY: Duration = Duration::from_secs(if cfg!(windows) { 15 } else { 60 });
 
 /// The game's windows that have focus: the game's own and the chat pop-out's.
 #[derive(Default)]
@@ -72,20 +73,31 @@ pub fn on_focus(label: &str, focused: bool) {
   }
 }
 
-/// Starts holding: the game opens in front. One that opened behind another window reports no focus change, so the window
-/// is asked once it has settled.
+/// Starts holding: the game opens in front. One that opened behind another window may report no focus change, so the
+/// window is asked once it has settled; on Windows the thread asks at every look instead.
 pub fn start(app: &tauri::AppHandle) {
   let (wanted, asked) = channel::<bool>();
+  let window = app.clone();
   let spawned = std::thread::Builder::new().name("keep-awake".into()).spawn(move || {
+    let mut want = true;
     let mut held: Option<system::Hold> = None;
     loop {
-      let next = match held {
-        Some(_) => asked.recv_timeout(CHECK_EVERY),
-        None => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
+      if cfg!(windows) {
+        want = in_front(&window).unwrap_or(want);
+      }
+      if want {
+        held.get_or_insert_with(Default::default).ensure();
+      } else {
+        held = None;
+      }
+      let next = if cfg!(windows) || want {
+        asked.recv_timeout(CHECK_EVERY)
+      } else {
+        asked.recv().map_err(|_| RecvTimeoutError::Disconnected)
       };
       match next {
-        Ok(false) => held = None,
-        Ok(true) | Err(RecvTimeoutError::Timeout) => held.get_or_insert_with(Default::default).ensure(),
+        Ok(asked) => want = asked,
+        Err(RecvTimeoutError::Timeout) => {}
         Err(RecvTimeoutError::Disconnected) => return,
       }
     }
@@ -94,15 +106,13 @@ pub fn start(app: &tauri::AppHandle) {
     eprintln!("keep awake: could not start: {error}");
     return;
   }
-  let _ = wanted.send(true);
   *KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Keeper { focus: Focus::at_start(), wanted });
-  ask_window_once_settled(app.clone());
+  if !cfg!(windows) && !in_game_mode() {
+    ask_window_once_settled(app.clone());
+  }
 }
 
 fn ask_window_once_settled(app: tauri::AppHandle) {
-  if in_game_mode() {
-    return;
-  }
   let _ = std::thread::Builder::new().name("keep-awake-settle".into()).spawn(move || {
     std::thread::sleep(SETTLE);
     if in_front(&app) != Some(false) {
@@ -110,10 +120,7 @@ fn ask_window_once_settled(app: tauri::AppHandle) {
     }
     // Decided and recorded under one lock: a focus change that landed while the window was asked wins.
     if let Some(keeper) = KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_mut() {
-      // Creating the webview on Windows reports focus even behind another window, so there the answer is Windows' own,
-      // asked again under the lock. Elsewhere asking takes the main thread, which may be waiting for this lock.
-      let behind = if cfg!(windows) { in_front(&app) == Some(false) } else { !keeper.focus.heard };
-      if behind {
+      if !keeper.focus.heard {
         let want = keeper.focus.set("main", false);
         let _ = keeper.wanted.send(want);
       }
@@ -127,7 +134,8 @@ fn in_front(app: &tauri::AppHandle) -> Option<bool> {
   tauri::Manager::get_webview_window(app, "main")?.is_focused().ok()
 }
 
-/// Asked of Windows itself: the window's own flag goes false once WebView2's child window takes the keyboard.
+/// Asked of Windows itself, any window of the game's. The focus events can't be relied on there: creating a webview
+/// reports focus even behind another window, and the real focus after that is then dropped as a repeat.
 #[cfg(windows)]
 fn in_front(_app: &tauri::AppHandle) -> Option<bool> {
   use windows_sys::Win32::System::Threading::GetCurrentProcessId;
