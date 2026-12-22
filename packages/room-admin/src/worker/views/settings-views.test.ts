@@ -34,6 +34,8 @@ describe.each(["en", "es"] as const)("the updates section (%s)", (lang) => {
 
   it("shows the running version and the switch, which the environment can lock", () => {
     expect(updates()).toMatchObject({ facts: [{ value: "1.9.0" }], check: { on: true, locked: "" }, note: "" });
+    expect(updates().check!.note).toContain("GitHub");
+    expect(updates({ checkUpdates: false }).check).toMatchObject({ on: false, note: "" });
     expect(updates({ checkUpdates: false }).check!.detail).not.toBe(updates().check!.detail);
     expect(updates({ locked: { checkUpdates: "CHECK_FOR_UPDATES" } }).check!.locked).toContain("CHECK_FOR_UPDATES");
   });

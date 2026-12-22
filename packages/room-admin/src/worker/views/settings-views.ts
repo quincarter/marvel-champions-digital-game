@@ -18,7 +18,7 @@ function updatesOf(settings: AdminSettings, format: Format): SettingsView["updat
     heading: t.heading,
     facts: [{ label: t.running, value: version }],
     check: isRelease
-      ? switchView("checkUpdates", t.check, on, on ? t.on : t.off, t.asks, locked.checkUpdates, format)
+      ? switchView("checkUpdates", t.check, on, on ? t.on : t.off, on ? t.asks : "", locked.checkUpdates, format)
       : null,
     note: isRelease ? "" : t.notRelease,
   };

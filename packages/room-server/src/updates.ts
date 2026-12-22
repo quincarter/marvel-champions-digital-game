@@ -15,7 +15,7 @@ export const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPOSITORY}/re
 export const UPDATE_CHECK_MS = 12 * 60 * 60 * 1000;
 /** The first wait after a question that failed, as when the machine starts before its network; each one doubles it. */
 export const RETRY_MS = 5 * 60 * 1000;
-/** A release's image is built after the release is published, so a newer one than this waits for the next check. */
+/** A release's image is built after the release is published, so one this new is asked about again once the time is up. */
 export const IMAGE_READY_MS = 60 * 60 * 1000;
 const ANSWER_MS = 15_000;
 
@@ -93,32 +93,36 @@ export class UpdateCheck {
   async #ask(): Promise<void> {
     const asking = new AbortController();
     this.#asking = asking;
-    let answered = false;
+    /** How long until the next question; null while this one has no answer. */
+    let wait: number | null = null;
     try {
       const answer = await this.#fetch(LATEST_RELEASE_URL, {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "mc-room-server" },
         signal: AbortSignal.any([asking.signal, AbortSignal.timeout(ANSWER_MS)]),
       });
       if (answer.ok) {
-        this.#take(await answer.json());
-        answered = true;
+        wait = this.#take(await answer.json());
       } else await answer.body?.cancel();
     } catch {
       // No internet, or GitHub is not answering: what was known stays.
     }
     if (this.#asking !== asking) return;
     this.#asking = null;
-    this.#failures = answered ? 0 : this.#failures + 1;
-    this.#dueAt =
-      this.#now() + (answered ? UPDATE_CHECK_MS : Math.min(RETRY_MS * 2 ** (this.#failures - 1), UPDATE_CHECK_MS));
+    this.#failures = wait === null ? this.#failures + 1 : 0;
+    this.#dueAt = this.#now() + (wait ?? Math.min(RETRY_MS * 2 ** (this.#failures - 1), UPDATE_CHECK_MS));
     this.#schedule();
   }
 
-  #take(answer: unknown): void {
+  /** Keeps the release an answer names, and says how long until the next question. */
+  #take(answer: unknown): number {
     const { tag_name, draft, prerelease, published_at } = (answer ?? {}) as Record<string, unknown>;
-    if (typeof tag_name !== "string" || !isRelease(tag_name) || draft === true || prerelease === true) return;
+    if (typeof tag_name !== "string" || !isRelease(tag_name) || draft === true || prerelease === true)
+      return UPDATE_CHECK_MS;
     const published = typeof published_at === "string" ? Date.parse(published_at) : Number.NaN;
-    if (this.#now() - published < IMAGE_READY_MS) return;
+    const age = this.#now() - published;
+    // One from the future means this machine's clock is behind, which says nothing about the image.
+    if (age >= 0 && age < IMAGE_READY_MS) return IMAGE_READY_MS - age;
     this.#latest = tag_name.replace(/^v/, "");
+    return UPDATE_CHECK_MS;
   }
 }

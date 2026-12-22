@@ -140,12 +140,29 @@ describe("looking for a newer release", () => {
   it.each([
     ["a pre-release", { prerelease: true }],
     ["a draft", { draft: true }],
-    ["one whose image may not be there yet", { published_at: new Date(START - IMAGE_READY_MS + 1).toISOString() }],
   ])("does not name %s", async (_what, over) => {
     const { updates, pass } = check("1.9.0", () => release("v1.10.0", over));
     updates.turn(true);
     await pass(0);
     expect(updates.newer).toBeNull();
+  });
+
+  it("holds back one whose image may not be there yet, and names it once the hour is up", async () => {
+    const published_at = new Date(START - IMAGE_READY_MS / 2).toISOString();
+    const { updates, pass } = check("1.9.0", () => release("v1.10.0", { published_at }));
+    updates.turn(true);
+    await pass(IMAGE_READY_MS / 2 - 1);
+    expect(updates.newer).toBeNull();
+    await pass(1);
+    expect(updates.newer?.version).toBe("1.10.0");
+  });
+
+  it("names a release that seems to be from the future, since the machine's clock is behind", async () => {
+    const published_at = new Date(START + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const { updates, pass } = check("1.9.0", () => release("v1.10.0", { published_at }));
+    updates.turn(true);
+    await pass(0);
+    expect(updates.newer?.version).toBe("1.10.0");
   });
 
   it("stops when turned off, says nothing then, and does not ask again early when turned on", async () => {
