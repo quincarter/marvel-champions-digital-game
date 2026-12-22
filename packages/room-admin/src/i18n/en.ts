@@ -467,6 +467,23 @@ export const en = {
   since: (when: string) => `Since ${when}`,
   today: (time: string) => `Today, ${time}`,
   yesterday: (time: string) => `Yesterday, ${time}`,
+  updates: {
+    heading: "Updates",
+    running: "Running version",
+    check: "Tell me when a new version is out",
+    on: "The Overview tells owners when there is one. Nothing is installed by itself.",
+    off: "The server doesn't look for new versions.",
+    asks: "It asks GitHub every 12 hours, and sends nothing about your server or its players.",
+    notRelease: "This is not a released version, so it doesn't look for newer ones.",
+    out: (version: string) => `Version ${version} is out`,
+    runs: (version: string) => `This server runs ${version}.`,
+    command: "To update, run this in the folder with your docker-compose.yml",
+    commandHelp:
+      "Rooms are kept, and players reconnect. If your file names a version instead of latest, change it there first. Started it with docker run? Pull the image, remove the container and run your docker run line again.",
+    noCommand:
+      "To update, build the new version the way you built this one, then start it again with the same data folder.",
+    notes: (version: string) => `What's new in ${version}`,
+  },
   overview: {
     title: "Overview",
     subtitle: "Everything is running.",
@@ -495,6 +512,8 @@ export const en = {
     "change-network": () => "Changed how players reach the server",
     "change-live-list": () => "Changed the Live now list",
     "change-proxy": () => "Changed Behind a proxy",
+    "change-update-check": (target): string =>
+      target === "on" ? "Turned on update notices" : "Turned off update notices",
     "change-join-password": () => "Changed the password for players",
     "change-who-can-join": () => "Changed who can join",
     "remove-person": (target) => `Removed ${target}`,
