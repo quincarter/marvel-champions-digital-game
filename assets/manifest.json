@@ -170,7 +170,12 @@
       "group": "card-art-es",
       "dir": "assets/card-art/bundles/cards",
       "missingFrom": "assets/card-art-locales/es/bundles/cards",
-      "optional": true
+      "optional": true,
+      "tag": "card-art-es-fill-31054298d2c7",
+      "file": "card-art-es-fill.zip",
+      "size": 27308990,
+      "sha256": "31054298d2c742ed753c7227594b4e9d37bd1944536d08ca899d7ba30a0a422d",
+      "files": 357
     },
     {
       "name": "music-soundtrack",
