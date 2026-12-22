@@ -129,6 +129,17 @@ describe("outcomeArtFor", () => {
       expect(outcomeArtFor(downloads, "klaw", "loss", first)?.url).toBe("/installed/defeat.avif");
       setInstalledArt({ "outcomes/defeat.avif": "/d.avif", "scenarios/klaw/villain-wins.jpg": "/kw.jpg" });
       expect(outcomeArtFor(downloads, "klaw", "loss", first)?.url).toBe("/kw.jpg");
+      // A chosen villain's scene that isn't installed falls back to the scenario's own, as one with none does.
+      const chosen = parseArtCatalog({
+        "../../art/scenarios/klaw/villain-wins.jpg": "mcart:scenarios/klaw/villain-wins.jpg",
+        "../../art/villains/typhoid_mary/villain-wins.jpg": "mcart:villains/typhoid_mary/villain-wins.jpg",
+      });
+      expect(outcomeArtFor(chosen, "klaw", "loss", first, "typhoid_mary")?.url).toBe("/kw.jpg");
+      setInstalledArt({
+        "scenarios/klaw/villain-wins.jpg": "/kw.jpg",
+        "villains/typhoid_mary/villain-wins.jpg": "/tm.jpg",
+      });
+      expect(outcomeArtFor(chosen, "klaw", "loss", first, "typhoid_mary")?.url).toBe("/tm.jpg");
     } finally {
       setInstalledArt({});
     }

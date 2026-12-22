@@ -214,11 +214,12 @@ export function outcomeArtFor(
     : [];
   const villain = slot && villainSetId ? catalog.villains.get(villainSetId)?.[slot] : undefined;
   const scenario = catalog.scenarios.get(scenarioId);
-  const own = villain && villain.length > 0 ? villain : slot ? scenario?.[slot] : undefined;
+  const own = slot ? scenario?.[slot] : undefined;
   const generic = catalog.outcomes[result === "win" ? "victory" : "defeat"];
   // Each tier falls through to the next when none of its pictures can be drawn yet: an app that downloads its art (#1486)
   // may have one pack of it and not another.
-  for (const tier of [forHero, own ?? [], generic]) {
+  // A chosen villain's scene not downloaded yet falls back as one with none does: to the scenario's own.
+  for (const tier of [forHero, villain ?? [], own ?? [], generic]) {
     const shown = tier.map((picture) => shownPicture(picture)).filter((picture) => picture !== null);
     if (shown.length > 0) return pickPicture(shown, null, random);
   }
