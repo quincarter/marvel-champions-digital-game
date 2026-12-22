@@ -1,0 +1,65 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+const sync = vi.hoisted(() => ({
+  identity: true,
+  on: true,
+  status: { state: "idle", lastSyncedAt: null as number | null },
+  look: vi.fn<(gameId: string) => Promise<string>>(),
+  loaded: vi.fn(),
+}));
+vi.mock("./seat-identity.js", () => ({ hasSyncIdentity: () => sync.identity }));
+vi.mock("../sync/sync-wiring.js", () => ({
+  syncService: () => {
+    sync.loaded();
+    return { isOn: () => sync.on, status: { get: () => sync.status }, syncBeforeResume: sync.look };
+  },
+}));
+
+import { askSyncForSeat, SEAT_LOOK_FRESH_MS } from "./seat-sync.js";
+
+const NOW = 1_000_000;
+const ask = () => askSyncForSeat(() => NOW);
+
+beforeEach(() => {
+  sync.identity = true;
+  sync.on = true;
+  sync.status = { state: "idle", lastSyncedAt: null };
+  sync.look.mockReset().mockResolvedValue("synced");
+  sync.loaded.mockClear();
+});
+
+it("never reaches for sync on a device with no sync identity", async () => {
+  sync.identity = false;
+  expect(await ask()).toBe("ready");
+  expect(sync.loaded).not.toHaveBeenCalled();
+});
+
+it("looks once the last sync is no longer fresh", async () => {
+  sync.status.lastSyncedAt = NOW - SEAT_LOOK_FRESH_MS + 1;
+  expect(await ask()).toBe("ready");
+  expect(sync.look).not.toHaveBeenCalled();
+  sync.status.lastSyncedAt = NOW - SEAT_LOOK_FRESH_MS;
+  expect(await ask()).toBe("ready");
+  expect(sync.look).toHaveBeenCalledExactlyOnceWith("");
+});
+
+it("joins a sync in progress, however fresh the last one", async () => {
+  sync.status = { state: "syncing", lastSyncedAt: NOW };
+  await ask();
+  expect(sync.look).toHaveBeenCalledOnce();
+});
+
+it("is late when sync is not up yet or outlasts the wait, and not when it failed", async () => {
+  for (const [result, look] of [
+    ["timeout", "late"],
+    ["off", "late"],
+    ["failed", "ready"],
+  ] as const) {
+    sync.look.mockResolvedValueOnce(result);
+    expect(await ask()).toBe(look);
+  }
+  sync.look.mockRejectedValueOnce(new Error("offline"));
+  expect(await ask()).toBe("ready");
+  sync.on = false;
+  expect(await ask()).toBe("late");
+});

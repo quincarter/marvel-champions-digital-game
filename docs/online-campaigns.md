@@ -574,18 +574,20 @@ A copy of a run stays on the device that made it (6.2), so a player who joins a 
 be given their hero by the host. A player who syncs (an account or a recovery code) now gets it back on any device.
 
 - **What is kept.** One small synced value, `mc-campaign-seats` (`live/campaign-seat-memory.ts`): for each run, the number
-  of the hero the player last held and when they took it. Sync carries it sealed, like every record. Two devices' values
+  of the hero the player last held and when they last sat down with it. Sync carries it sealed, like every record. Two devices' values
   merge run by run, the later entry winning; the 40 newest runs are kept.
 - **When it is written.** While a device on a sync identity holds a hero in a room bound to a run, host or guest. A host is
   remembered too, because it may come back as a guest of the table someone else resumes.
 - **When it is read.** A device that joins a bound room without a seat first lets sync finish (at most 4 seconds,
   `platform/seat-sync.ts`), then asks for the remembered hero with the ordinary `seat-request`, if it is free. A sync
-  slower than that is acted on when it arrives. Where this device's own copy was kept later with another hero (played while
+  slower than that is acted on when it arrives; until then nothing is asked for, and after 8 more seconds the device goes
+  by what it has. Where this device's own copy was kept later with another hero (played while
   it was not syncing), the copy decides.
 - **When nothing is asked for.** The hero is taken: the host may hand any hero to anyone, and one that opens later is not
-  taken behind the player's back. The player has already taken, left or asked for a hero in this room. The device hosts.
+  taken behind the player's back. The player has already taken, left or asked for a hero in this room. The device hosts, or came only to watch.
 - **What the room learns.** Nothing new: no message or field was added, and the value itself is never sent to a room. As
   before, a guest's request waits for the host where the room has guests ask to sit, or once a game is running.
 - **Without sync** nothing is written or read, and the device's own copy decides, as in phase 3.
 
 A player who held several heroes on one device is given the first of them back and takes the others by hand, as in phase 3.
+Two people who share one synced device share its value too: each run remembers the hero held there last.

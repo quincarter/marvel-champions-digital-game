@@ -5,6 +5,7 @@ import type { ReplaceCopyResult } from "../campaign/campaign-service.js";
 import type { CampaignSeat } from "./campaign-seat-memory.js";
 import {
   createResumeWiring,
+  LATE_SEATS_MS,
   seatNumberOfId,
   type RoomVersion,
   type RunReplacement,
@@ -36,6 +37,8 @@ function room(over: Partial<WiringRoom> = {}): WiringRoom {
 
 type ReplaceCall = { runId: string; expected: CampaignStamp; record: CampaignRecord; mark: OnlineCopyMark };
 type RunCall = ReplaceCall;
+/** `off`: this device is on no sync identity, so nothing it is told to remember is kept. */
+type Synced = { seat: CampaignSeat | null; fresh?: Promise<"ready" | "late">; off?: boolean };
 
 function rig(
   stored: StoredRun | (() => Promise<StoredRun>) = { stamp: null },
@@ -45,7 +48,7 @@ function rig(
   gates: { store?: Promise<void>; replace?: Promise<void> } = {},
   replaceRun?: (call: RunCall) => RunReplacement,
   /** What sync says of the player's seat, read when asked, and the look it takes to be up to date. */
-  synced: { seat: CampaignSeat | null; fresh?: Promise<void> } = { seat: null },
+  synced: Synced = { seat: null },
 ) {
   const haves: { runId: string; stamp: CampaignStamp | null; hint?: string }[] = [];
   const seatsAsked: string[] = [];
@@ -74,8 +77,8 @@ function rig(
     sendHave: (runId, s, hint) => haves.push({ runId, stamp: s, ...(hint === undefined ? {} : { hint }) }),
     requestSeat: (id) => seatsAsked.push(id),
     syncedSeat: (runId) => (synced.seat?.run === runId ? synced.seat : null),
-    rememberSeat: (runId, seatNumber) => seatsRemembered.push(`${runId}:${seatNumber}`),
-    freshSeats: async () => synced.fresh,
+    rememberSeat: (runId, seatNumber) => !synced.off && seatsRemembered.push(`${runId}:${seatNumber}`) > 0,
+    freshSeats: async () => synced.fresh ?? "ready",
     now: () => Date.now(),
     after: (ms, run) => {
       const t = setTimeout(run, ms);
@@ -641,8 +644,8 @@ describe("the room's version, offered to the original host", () => {
 
 describe("the hero a player last held on another of their devices (#1481)", () => {
   const seat = (number: number, run = "run"): CampaignSeat => ({ run, seat: number, at: 5 });
-  const withSync = (synced: { seat: CampaignSeat | null; fresh?: Promise<void> }) =>
-    rig({ stamp: null }, undefined, undefined, {}, undefined, synced);
+  const withSync = (synced: Synced, stored: StoredRun = { stamp: null }) =>
+    rig(stored, undefined, undefined, {}, undefined, synced);
   const taken = [
     { id: "h1", holder: null },
     { id: "h2", holder: "other" },
@@ -687,14 +690,14 @@ describe("the hero a player last held on another of their devices (#1481)", () =
         }),
       ],
     ]) {
-      let arrive = (): void => undefined;
-      const synced = { seat: null as CampaignSeat | null, fresh: new Promise<void>((done) => (arrive = done)) };
+      let arrive = (_: "ready"): void => undefined;
+      const synced: Synced = { seat: null, fresh: new Promise((done) => (arrive = done)) };
       const { wiring, seatsAsked } = withSync(synced);
       wiring.observe(room());
       await flush();
       for (const state of meanwhile) wiring.observe(state);
       synced.seat = seat(2);
-      arrive();
+      arrive("ready");
       await flush();
       expect(seatsAsked).toEqual([]);
     }
@@ -710,6 +713,66 @@ describe("the hero a player last held on another of their devices (#1481)", () =
     wiring.syncApplied();
     await flush();
     expect(seatsAsked).toEqual(["h1"]);
+  });
+
+  describe("with an older copy of the run on this device, and sync late", () => {
+    const oldCopy: StoredRun = {
+      stamp: stamp(3),
+      online: { role: "copy", stamp: stamp(3), runId: "run", receivedAt: 1, seatNumber: 1 },
+    };
+    const late = (): Synced => ({ seat: null, fresh: Promise.resolve("late") });
+
+    test("the hero sync brings is asked for, not the copy's", async () => {
+      const synced = late();
+      const { wiring, seatsAsked } = withSync(synced, oldCopy);
+      wiring.observe(room());
+      await flush(LATE_SEATS_MS - 1);
+      expect(seatsAsked).toEqual([]);
+      synced.seat = seat(2);
+      wiring.syncApplied();
+      await flush(LATE_SEATS_MS * 2);
+      expect(seatsAsked).toEqual(["h2"]);
+    });
+
+    test("the copy decides once sync has had long enough, unless the room was left", async () => {
+      const stays = withSync(late(), oldCopy);
+      stays.wiring.observe(room());
+      await flush(LATE_SEATS_MS);
+      expect(stays.seatsAsked).toEqual(["h1"]);
+      const leaves = withSync(late(), oldCopy);
+      leaves.wiring.observe(room());
+      await flush();
+      leaves.wiring.observe(room({ role: "none", connection: "idle" }));
+      await flush(LATE_SEATS_MS * 2);
+      expect(leaves.seatsAsked).toEqual([]);
+    });
+  });
+
+  test("nothing is asked for by a device that became the host meanwhile, or that only watches", async () => {
+    let arrive = (_: "ready"): void => undefined;
+    const promoted = withSync({ seat: seat(2), fresh: new Promise((done) => (arrive = done)) });
+    promoted.wiring.observe(room());
+    promoted.wiring.observe(room({ role: "host" }));
+    arrive("ready");
+    await flush();
+    expect(promoted.seatsAsked).toEqual([]);
+    const watcher = withSync({ seat: seat(2) });
+    watcher.wiring.observe(room({ participants: [{ id: "me", name: "Me", role: "guest", watchOnly: true }] as never }));
+    watcher.wiring.syncApplied();
+    await flush();
+    expect(watcher.seatsAsked).toEqual([]);
+  });
+
+  test("a hero held before the player turned sync on is remembered once it is on", async () => {
+    const synced: Synced = { seat: null, off: true };
+    const { wiring, seatsRemembered } = withSync(synced);
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual([]);
+    synced.off = false;
+    wiring.syncApplied();
+    wiring.syncApplied();
+    wiring.observe(room({ mySeats: ["h2"] }));
+    expect(seatsRemembered).toEqual(["run:2"]);
   });
 
   test("a held hero is remembered once, for the host and a guest alike, and again when it changes", async () => {

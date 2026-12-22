@@ -51,8 +51,8 @@ function setup() {
     sendHave: (_runId, stamp) => haves.push(stamp),
     requestSeat: () => undefined,
     syncedSeat: () => null,
-    rememberSeat: () => undefined,
-    freshSeats: async () => undefined,
+    rememberSeat: () => false,
+    freshSeats: async () => "ready",
     now: () => Date.now(),
     after: (ms, run) => {
       const t = setTimeout(run, ms);

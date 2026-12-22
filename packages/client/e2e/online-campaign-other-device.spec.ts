@@ -65,6 +65,14 @@ test("a synced player's campaign hero is theirs again on their other device", as
       30000,
     );
   };
+  /** The heroes this device holds, by its own room state. */
+  const holds = (page: Page): Promise<readonly string[]> =>
+    page.evaluate(async () => {
+      const room = (await import("/src/platform/room.ts" as string)) as typeof import("../src/platform/room.js");
+      return room.roomState().mySeats;
+    });
+  const inHero = (page: Page, seat: string, what: string): Promise<true> =>
+    waitFor(async () => ((await holds(page)).join() === seat ? true : null), what, 15000);
   const asked = () => server.sent.filter((m) => m.kind === "seat-request" && !m.host).map((m) => m["seat"]);
 
   const host = await device(browser, "Hosty", false);
@@ -86,6 +94,7 @@ test("a synced player's campaign hero is theirs again on their other device", as
     await clickStop(first, seats[1]!, "RoomLobby");
     await waitFor(() => Promise.resolve(asked().length === 1 ? true : null), "hero 2 taken", 15000);
     expect(asked()).toEqual(["h2"]);
+    await inHero(first, "h2", "the first device in hero 2");
     // It reaches the player's cloud, sealed, with the next push.
     const record = await recordKeyOf(creds, `ls:${CAMPAIGN_SEATS_KEY}`);
     await waitFor(
@@ -108,10 +117,13 @@ test("a synced player's campaign hero is theirs again on their other device", as
     );
     await settle(guest);
     expect(asked()).toEqual(["h2"]);
+    expect(await holds(guest)).toEqual([]);
 
     await inLobby(second, code);
     await waitFor(() => Promise.resolve(asked().length === 2 ? true : null), "the second device in its hero", 30000);
     expect(asked()).toEqual(["h2", "h2"]);
+    await inHero(second, "h2", "the second device in hero 2");
+    expect(await holds(guest)).toEqual([]);
     await waitFor(
       async () => ((await visibleTexts(host)).some((t) => /\bAva\b/.test(t.text)) ? true : null),
       "Ava in the host's lobby",

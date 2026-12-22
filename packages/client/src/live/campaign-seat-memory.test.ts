@@ -25,11 +25,11 @@ describe("the synced campaign seats (#1481)", () => {
     ]);
   });
 
-  it("is written when a hero is taken or changed, and not again for the same one", () => {
+  it("is written when a hero is taken, changed or played again", () => {
     const first = nextCampaignSeats(null, "a", 2, 10)!;
     expect(campaignSeatIn(first, "a")).toEqual(seat("a", 2, 10));
     expect(campaignSeatIn(first, "b")).toBeNull();
-    expect(nextCampaignSeats(first, "a", 2, 99)).toBeNull();
+    expect(campaignSeatIn(nextCampaignSeats(first, "a", 2, 99), "a")).toEqual(seat("a", 2, 99));
     const both = nextCampaignSeats(first, "b", 1, 20)!;
     expect(parseCampaignSeats(both)).toEqual([seat("b", 1, 20), seat("a", 2, 10)]);
     expect(campaignSeatIn(nextCampaignSeats(both, "a", 3, 30), "a")).toEqual(seat("a", 3, 30));

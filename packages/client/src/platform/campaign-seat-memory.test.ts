@@ -20,17 +20,17 @@ beforeEach(() => {
   mocks.changed.mockClear();
 });
 
-it("keeps the seat for the player's other devices, and tells sync only when it changed", () => {
+it("keeps the seat for the player's other devices, dated by the last time it was held, and tells sync", () => {
   saveSyncCode(storage, newRecoveryCode());
-  rememberCampaignSeat("run", 2, 10);
-  rememberCampaignSeat("run", 2, 20);
-  expect(syncedCampaignSeat("run")).toEqual({ run: "run", seat: 2, at: 10 });
-  expect(syncedCampaignSeat("other")).toBeNull();
+  expect(rememberCampaignSeat("run", 2, 10)).toBe(true);
   expect(mocks.changed).toHaveBeenCalledExactlyOnceWith("progress");
+  expect(rememberCampaignSeat("run", 2, 20)).toBe(true);
+  expect(syncedCampaignSeat("run")).toEqual({ run: "run", seat: 2, at: 20 });
+  expect(syncedCampaignSeat("other")).toBeNull();
 });
 
 it("writes and reads nothing without a sync identity", () => {
-  rememberCampaignSeat("run", 2, 10);
+  expect(rememberCampaignSeat("run", 2, 10)).toBe(false);
   expect(kept.has(CAMPAIGN_SEATS_KEY)).toBe(false);
   saveSyncCode(storage, newRecoveryCode());
   rememberCampaignSeat("run", 2, 10);

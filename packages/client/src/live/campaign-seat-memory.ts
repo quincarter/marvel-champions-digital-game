@@ -63,11 +63,10 @@ export const campaignSeatIn = (raw: unknown, run: string): CampaignSeat | null =
 export const mergeCampaignSeats = (a: unknown, b: unknown): string =>
   JSON.stringify(settled([...parseCampaignSeats(a), ...parseCampaignSeats(b)]));
 
-/** The value to write once this player holds `seat` in `run`, or null when it already says so. */
+/** The value to write once this player holds `seat` in `run`, dated now even for the same hero: it was played again. Null for a seat that is none. */
 export function nextCampaignSeats(raw: unknown, run: string, seat: number, now: number): string | null {
   const entries = parseCampaignSeats(raw);
   const stored = entries.find((entry) => entry.run === run);
-  if (stored?.seat === seat) return null;
   // Later than what it replaces even where the other device's clock runs ahead, or the merge would undo it.
   const next: CampaignSeat = { run, seat, at: stored ? Math.max(now, stored.at + 1) : now };
   return isSeat(next) ? JSON.stringify(settled([next, ...entries])) : null;
