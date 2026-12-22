@@ -52,7 +52,7 @@ const OWN_RUN_FINISH_MS = 5000;
 function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
-  return `${s.root}|${s.running}|${s.freeBytes}|${s.metered}|${installed}`;
+  return `${s.root}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
