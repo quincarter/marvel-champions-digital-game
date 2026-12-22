@@ -65,6 +65,7 @@ export const McSettingsMediaStyles = css`
   .buttons {
     flex: 0 1 auto;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .buttons mc-hint-button {
