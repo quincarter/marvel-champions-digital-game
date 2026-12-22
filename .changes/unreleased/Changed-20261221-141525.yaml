@@ -1,0 +1,3 @@
+kind: Changed
+body: The community packs are pinned at the mods registry's main, and the pack tests build packs that import the published SDK name or require other packs (#1552)
+time: 2026-12-21T14:15:25.034216-05:00

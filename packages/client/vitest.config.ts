@@ -3,6 +3,11 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   // The dev and test hooks are in, as on the dev server (`src/build-info.d.ts`).
   define: { __MC_TEST_HOOKS__: "true" },
+  resolve: {
+    // Community packs import the SDK by its published npm name (mod-sdk's scripts/build-npm.mjs), as a creator's repo
+    // installs it; the store tests build them from source here (src/packs/community-packs-start.test.ts).
+    alias: { "@champions-digital-game/mod-sdk": "@mc/mod-sdk" },
+  },
   test: {
     globals: true,
     include: ["src/**/*.test.ts"],

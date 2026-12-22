@@ -4,14 +4,16 @@ import { PLAYABLE_DEPS } from "@mc/cards";
 import { CORE_SCENARIOS } from "@mc/content";
 import type { EngineDeps } from "@mc/engine";
 import { builtCommunityPack, COMMUNITY_DIR, communityPackNames } from "./fixtures/community-pack.js";
-import { gameDepsWithPack, packModularSetChoices } from "./game.js";
+import { gameDepsWithPacks, packModularSetChoices } from "./game.js";
+import { requiredPackConflicts } from "./required-packs.js";
 import { playCampaign, playSmokeGame, smokeSchedule, type SmokeGame, type SmokePlan } from "./smoke.js";
 import { publishIssues, validatePack } from "./validate.js";
 
 /**
  * Every community pack in content-packs/community (a folder per pack, the SDK's source layout): build it, validate
  * the built output, then play 3 seeds of each of its decks and each of its modular sets, on the real engine with the
- * pack's cards and abilities read back from the built JSON (what `mc-pack test` plays).
+ * pack's cards and abilities read back from the built JSON (what `mc-pack test` plays). A pack that requires other
+ * packs (issue #1222) is validated against them and played with them installed, as `mc-pack test` does.
  *
  * Each smoke game is a test of its own (`smokeSchedule` lists them), so a pack with many decks and sets (Mephisto
  * plays 18 games) is many short tests rather than one that runs past the timeout on a busy runner. The packs are built
@@ -49,10 +51,11 @@ describe("community packs", () => {
         });
         return;
       }
-      const { pack, hasArt } = build.value;
-      const schedule = smokeSchedule(pack, { games: SEEDS });
+      const { pack, hasArt, required, validateOptions } = build.value;
+      const requiredPacks = required.all;
+      const schedule = smokeSchedule(pack, { games: SEEDS, requiredPacks });
       let deps: EngineDeps | undefined;
-      const depsOf = (): EngineDeps => (deps ??= gameDepsWithPack(PLAYABLE_DEPS, pack));
+      const depsOf = (): EngineDeps => (deps ??= gameDepsWithPacks(PLAYABLE_DEPS, [...requiredPacks, pack]));
 
       it("has the credits and the creator's permission", () => {
         const source = join(COMMUNITY_DIR, name);
@@ -70,7 +73,7 @@ describe("community packs", () => {
       });
 
       it("validates as built, every ability scripted", () => {
-        expect(validatePack(pack)).toEqual([]);
+        expect([...validatePack(pack, validateOptions), ...requiredPackConflicts(pack, requiredPacks)]).toEqual([]);
       });
 
       it("has a picture for every card face in each language, when the art is present", () => {
@@ -105,7 +108,9 @@ describe("community packs", () => {
       for (const plan of schedule.plans) {
         for (let seed = 1; seed <= SEEDS; seed++) {
           it(`plays ${label(plan)}, seed ${seed}, to an outcome, and replays`, () => {
-            expect(failures([playSmokeGame(pack, depsOf(), plan, seed, schedule.maxCommands)])).toEqual([]);
+            expect(failures([playSmokeGame(pack, depsOf(), plan, seed, schedule.maxCommands, requiredPacks)])).toEqual(
+              [],
+            );
           });
         }
       }
@@ -113,7 +118,7 @@ describe("community packs", () => {
       for (const campaign of schedule.campaigns) {
         for (let seed = 1; seed <= SEEDS; seed++) {
           it(`plays campaign ${campaign.id}, seed ${seed}, through every node`, () => {
-            const run = playCampaign(pack, campaign, seed, depsOf(), schedule.maxCommands);
+            const run = playCampaign(pack, campaign, seed, depsOf(), schedule.maxCommands, requiredPacks);
             expect(failures(run.games)).toEqual([]);
           });
         }
