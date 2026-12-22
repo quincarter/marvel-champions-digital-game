@@ -64,7 +64,7 @@ vi.mock("../../../../i18n/translate.js", () => ({
   },
 }));
 vi.mock("../../../../platform/rank-seen.js", () => ({ lastRankSeen: () => 0, rememberRankSeen: () => undefined }));
-vi.mock("../../../../platform/screen-settings.js", () => ({ drawnDensity: () => 1 }));
+vi.mock("../../../../platform/screen-settings.js", () => ({ pictureDensity: () => 1 }));
 vi.mock("../../../../platform/steam-add.js", () => ({ steamAdd: () => Promise.resolve() }));
 vi.mock("../../../../progression/progression.js", () => ({
   earnedAchievementIds: () => null,

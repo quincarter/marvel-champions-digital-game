@@ -1,5 +1,17 @@
 import { css } from "lit";
 
+/** The finger-sized targets: a touch pointer, or a screen narrower than a desktop's. */
+const touchSizes = css`
+  .buttons .ctl,
+  .go .ctl,
+  .link {
+    height: 44px;
+  }
+  .description {
+    font-size: 11px;
+  }
+`;
+
 export const McDecksImportBoxStyles = css`
   .box {
     display: flex;
@@ -42,14 +54,10 @@ export const McDecksImportBoxStyles = css`
   .link {
     height: 28px;
   }
-  @media (pointer: coarse), (max-width: 1279px) {
-    .buttons .ctl,
-    .go .ctl,
-    .link {
-      height: 44px;
-    }
-    .description {
-      font-size: 11px;
-    }
+  @media (pointer: coarse) {
+    ${touchSizes}
+  }
+  @container mc-screen (max-width: 1279px) {
+    ${touchSizes}
   }
 `;

@@ -323,3 +323,54 @@ describe("HoverService", () => {
     expect(document.querySelector(".mc-hover-popover")).toBeNull();
   });
 });
+
+describe("HoverService over a page couch mode scales up", () => {
+  /** The popover open for a picture drawn at `rect` on screen, with the page at `pageScale`. */
+  const openAt = async (rect: typeof small, pageScale: number) => {
+    service.destroy();
+    service = new HoverService({
+      cardOf: () => undefined,
+      scale: () => scale,
+      viewport: () => view,
+      pageScale: () => pageScale,
+    });
+    service.attach(root);
+    hover(root, rect);
+    await vi.advanceTimersByTimeAsync(1000);
+    await loaded();
+    const { display, left, top, width, height, transform } = popover().style;
+    return {
+      display,
+      transform,
+      left: parseFloat(left),
+      top: parseFloat(top),
+      w: parseFloat(width),
+      h: parseFloat(height),
+    };
+  };
+  const times = (rect: typeof small, by: number) => ({
+    left: rect.left * by,
+    top: rect.top * by,
+    width: rect.width * by,
+    height: rect.height * by,
+  });
+
+  it("opens for a card whose picture only the scale makes large", async () => {
+    // 180px tall on the page, 270px on screen: over the limit for a card already large enough to read.
+    const tall = { left: 100, top: 100, width: 129, height: 180 };
+    expect((await openAt(times(tall, 1.5), 1.5)).display).toBe("block");
+    expect((await openAt(times(tall, 1.5), 1)).display).toBe("none");
+  });
+
+  it("is as much larger as the page, and stays on screen", async () => {
+    const plain = await openAt(small, 1);
+    const scaled = await openAt(times(small, 2), 2);
+    expect(plain.transform).toBe("");
+    expect(scaled.transform).toBe("scale(2)");
+    expect([scaled.w, scaled.h]).toEqual([plain.w, plain.h]);
+    expect(scaled.left).toBeGreaterThanOrEqual(0);
+    expect(scaled.top).toBeGreaterThanOrEqual(0);
+    expect(scaled.left + scaled.w * 2).toBeLessThanOrEqual(view.width);
+    expect(scaled.top + scaled.h * 2).toBeLessThanOrEqual(view.height);
+  });
+});

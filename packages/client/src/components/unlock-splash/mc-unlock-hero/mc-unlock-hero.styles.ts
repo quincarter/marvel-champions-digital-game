@@ -56,7 +56,7 @@ export const McUnlockHeroStyles = css`
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
-  @media (max-width: 520px), (max-height: 520px) {
+  @container mc-screen ((max-width: 520px) or (max-height: 520px)) {
     .name {
       font-size: 15px;
     }

@@ -14,7 +14,7 @@ export const McSeatsButtonsStyles = css`
     --mc-button-size: 11px;
   }
   /* A phone's row: the three buttons share the width, their words wrap inside them. */
-  @media (max-width: 767px) {
+  @container mc-screen (max-width: 767px) {
     :host {
       flex: 1 1 100%;
       flex-wrap: nowrap;

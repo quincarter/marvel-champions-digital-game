@@ -46,7 +46,7 @@ export const McLobbySeatBannerStyles = css`
     flex: 1 1 160px;
   }
   /* A phone held sideways has no height to spare: the words on the left, the buttons beside them, one smaller banner. */
-  @media (max-height: 480px) {
+  @container mc-screen (max-height: 480px) {
     .banner {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;

@@ -1,3 +1,6 @@
+/** The air left above a heading scrolled to the top, px. */
+export const TIER_AIR = 12;
+
 /**
  * Where a "jump to price" scrolls the stall to. The stall's scrollport ends at the action bar, so a tier's cards are on screen exactly
  * when they end above the scrollport's bottom. The heading goes to the top (with a little air) when the whole tier fits; a tier taller
@@ -14,7 +17,7 @@ export function tierScrollDelta(input: {
   readonly portHeight: number;
   readonly air?: number;
 }): number {
-  const air = input.air ?? 12;
+  const air = input.air ?? TIER_AIR;
   const toHeading = input.headingTop - input.portTop - air;
   const portBottom = input.portTop + input.portHeight;
   // Scrolling by `toHeading` moves the tier's bottom to `tierBottom - toHeading`: it must still end above the scrollport's bottom.

@@ -1,5 +1,12 @@
 import { css } from "lit";
 
+/** The finger-sized targets: a touch pointer, or a screen narrower than a desktop's. */
+const touchSizes = css`
+  .new {
+    height: 44px;
+  }
+`;
+
 export const McDecksListStyles = css`
   :host {
     display: flex;
@@ -10,7 +17,7 @@ export const McDecksListStyles = css`
   }
   /* A short screen (a phone on its side) cannot fit the rows' 100px floor and an open Import / Export field: the section
      itself scrolls (#1120). Only there, so a taller screen never clips the buttons' outlines at its edge. */
-  @media (max-height: 560px) {
+  @container mc-screen (max-height: 560px) {
     :host {
       overflow-x: hidden;
       overflow-y: auto;
@@ -59,9 +66,10 @@ export const McDecksListStyles = css`
     font-size: 14px;
     opacity: 0.75;
   }
-  @media (pointer: coarse), (max-width: 1279px) {
-    .new {
-      height: 44px;
-    }
+  @media (pointer: coarse) {
+    ${touchSizes}
+  }
+  @container mc-screen (max-width: 1279px) {
+    ${touchSizes}
   }
 `;

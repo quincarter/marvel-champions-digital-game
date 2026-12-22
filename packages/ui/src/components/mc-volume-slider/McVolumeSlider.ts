@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { SlideDetail, StepDetail } from "../../shared/popup.types.js";
 import { McVolumeSliderStyles } from "./mc-volume-slider.styles.js";
@@ -101,8 +102,9 @@ export class McVolumeSlider extends LitElement {
 
   #shareAt(track: HTMLElement, clientX: number): number {
     const box = track.getBoundingClientRect();
-    const bar = box.width - KNOB * 2;
-    return bar > 0 ? Math.min(1, Math.max(0, (clientX - box.left - KNOB) / bar)) : 0;
+    const knob = KNOB * layoutScale(track).x;
+    const bar = box.width - knob * 2;
+    return bar > 0 ? Math.min(1, Math.max(0, (clientX - box.left - knob) / bar)) : 0;
   }
 
   #down = (event: PointerEvent): void => {

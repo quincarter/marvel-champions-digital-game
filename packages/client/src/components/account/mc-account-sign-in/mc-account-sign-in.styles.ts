@@ -32,7 +32,7 @@ export const McAccountSignInStyles = css`
     -webkit-user-select: all;
     overflow-wrap: anywhere;
   }
-  @media (max-width: 400px) {
+  @container mc-screen (max-width: 400px) {
     .app-code {
       font-size: 28px;
     }

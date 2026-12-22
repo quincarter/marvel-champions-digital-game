@@ -41,7 +41,7 @@ export const McStatsAspectStampsStyles = [
       opacity: 0.85;
     }
     /* One aspect to a line on a narrow screen. */
-    @container (max-width: 600px) {
+    @container stats (max-width: 600px) {
       :host {
         flex-direction: column;
         align-items: flex-start;

@@ -1,5 +1,12 @@
 import { css } from "lit";
 
+/** The finger-sized targets: a touch pointer, or a screen narrower than a desktop's. */
+const touchSizes = css`
+  .chip {
+    height: 44px;
+  }
+`;
+
 /** What every Decks section shares: border-box sizing, the pad glyph's wrapper, chips in a wrapping row, the ink rule. */
 export const DecksSharedStyles = css`
   :host {
@@ -32,10 +39,11 @@ export const DecksSharedStyles = css`
     flex: none;
     height: 28px;
   }
-  @media (pointer: coarse), (max-width: 1279px) {
-    .chip {
-      height: 44px;
-    }
+  @media (pointer: coarse) {
+    ${touchSizes}
+  }
+  @container mc-screen (max-width: 1279px) {
+    ${touchSizes}
   }
   .heading {
     display: flex;

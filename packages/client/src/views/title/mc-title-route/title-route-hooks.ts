@@ -1,6 +1,7 @@
 /**
  * What the Title page publishes outside itself: the chrome slots the top-bar pop-ups anchor to, and the dev-only e2e hooks.
  */
+import { layoutBoxOf } from "../../../dom/scroll-geometry.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { TitleStore } from "../../../shared/stores/title.store.js";
 import { setMusicSlot } from "../../../ui/music-slot.js";
@@ -10,12 +11,20 @@ import { CHROME_MUSIC_STOP, CHROME_REPORT_STOP, type TitleStops } from "./title-
 
 type Box = { x: number; y: number; width: number; height: number };
 
+/**
+ * A box in screen pixels as game coordinates, the canvas's layout pixels: the chrome buttons are drawn from them in the
+ * panel layer, which is scaled with the canvas. The page's outlet is drawn over the same box (`ui/render-resolution.ts`).
+ */
+function gameBox(box: Box): Box {
+  const layer = document.getElementById("mc-ui") ?? document.getElementById("mc-outlet");
+  return layer ? layoutBoxOf(box, layer) : box;
+}
+
 /** The Report and music slots are where the page drew those buttons, in game coordinates; language and theme follow. */
 export function publishChromeSlots(stops: TitleStops | null): void {
-  const game = document.getElementById("game")?.getBoundingClientRect();
   const slot = (id: string): Box | null => {
     const box = stops?.box(id) ?? null;
-    return box && game ? { ...box, x: box.x - game.left, y: box.y - game.top } : box;
+    return box && gameBox(box);
   };
   const report = slot(CHROME_REPORT_STOP);
   const music = slot(CHROME_MUSIC_STOP);

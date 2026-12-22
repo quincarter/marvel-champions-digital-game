@@ -45,7 +45,7 @@ export const GuideChooserPageStyles = css`
     flex: none;
   }
   /* A short phone gives the choices more of its height. */
-  @media (max-height: 720px) {
+  @container mc-screen (max-height: 720px) {
     :host(:not([mode="wide"])) mc-guide-art {
       flex-basis: 30%;
     }

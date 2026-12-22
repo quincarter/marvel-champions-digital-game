@@ -5,7 +5,7 @@
  * overlay's canvas one (`player-stats-backdrop.ts`), so the two never show the same picture twice running.
  */
 import { TITLE_ART, pickTitleArtFor, titleArtSizeOf, type TitleArt } from "../art/title-art.js";
-import { drawnDensity } from "../platform/screen-settings.js";
+import { pictureDensity } from "../platform/screen-settings.js";
 
 /** How much of the art the wash hides at the top of the screen and at the foot. */
 export const WASH_TOP = 0.76;
@@ -18,7 +18,7 @@ let lastKey: string | null = null;
 
 /** This visit's backdrop for a screen of `size`, remembered so the next visit picks another. */
 export function pickStatsArt(size: { readonly width: number; readonly height: number }): TitleArt | null {
-  const art = pickTitleArtFor(TITLE_ART, titleArtSizeOf, size, drawnDensity(), lastKey);
+  const art = pickTitleArtFor(TITLE_ART, titleArtSizeOf, size, pictureDensity(), lastKey);
   lastKey = art?.key ?? null;
   return art;
 }

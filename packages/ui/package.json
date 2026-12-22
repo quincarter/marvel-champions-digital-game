@@ -14,6 +14,8 @@
     "./glyph": "./src/entries/glyph.ts",
     "./panel": "./src/entries/panel.ts",
     "./text-search": "./src/shared/text-search.ts",
+    "./layout-scale": "./src/shared/layout-scale.ts",
+    "./test-scale": "./src/shared/test-scale.ts",
     "./tokens.css": "./src/shared/styles/tokens.css"
   },
   "scripts": {
