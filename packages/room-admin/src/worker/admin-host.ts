@@ -22,12 +22,14 @@ import type {
   AdminLogEntry,
   AdminMe,
   AdminOverview,
+  AdminRole,
   AdminRoom,
   AdminRoomChange,
   AdminRoomLimit,
   AdminSettings,
   AdminServerName,
   AdminSettingsChange,
+  AdminUser,
 } from "../api/admin-api.types.js";
 import { type Language, textOf } from "../i18n/index.js";
 import {
@@ -39,7 +41,6 @@ import {
   type FormState,
   type PageView,
   type PeopleFilter,
-  type Question,
   ROOM_LIMIT_KEYS,
   type RoomRulesSave,
   SETUP_STEPS,
@@ -50,7 +51,8 @@ import { AdminApi, type Fetch, NoAnswer, Refusal } from "./admin-api.js";
 import { type Format, formatOf } from "./format.js";
 import type { AnswerKeeper, KeptAnswers } from "./kept-answers.js";
 import { browserDrawing, PictureRefused, type PictureDrawing, preparePicture } from "./picture-prepare.js";
-import { dialogView } from "./views/dialog-view.js";
+import { adminsView } from "./views/admins-views.js";
+import { type Asked, dialogView } from "./views/dialog-view.js";
 import { overviewView, peopleView, roomsView, roomView } from "./views/page-views.js";
 import { type AddressTestState, networkView } from "./views/network-views.js";
 import { settingsView, setupView } from "./views/settings-views.js";
@@ -60,6 +62,18 @@ export const POLL_MS = 5_000;
 export const SLOWEST_POLL_MS = 60_000;
 /** The server's own limits (`@mc/room-server`'s `passwords.ts`), checked here first to save a round trip. */
 const PASSWORD_LENGTH = { min: 12, max: 128 };
+
+/** The server's own rule for an admin's name (`@mc/room-server`'s `store.ts`), once trimmed and lower cased. */
+const USER_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+
+/** The dialogs only an owner may have open; your own password is anyone's. */
+const ADMIN_QUESTIONS: ReadonlySet<Asked["kind"]> = new Set([
+  "add-user",
+  "reset-user",
+  "remove-user",
+  "turn-off-user",
+  "secret",
+]);
 
 /** How a form is sent: what to say once it was taken, and which switch it came from. */
 interface SendHow {
@@ -105,6 +119,7 @@ export class AdminHost {
   #overview: AdminOverview | null = null;
   #rooms: readonly AdminRoom[] | null = null;
   #log: readonly AdminLogEntry[] | null = null;
+  #users: readonly AdminUser[] | null = null;
   /** What the rows' buttons asked for, one after the other, and the request on its way. */
   #queued = Promise.resolve();
   readonly #asked = new Map<string, symbol>();
@@ -118,7 +133,7 @@ export class AdminHost {
   /** What was said in the room last opened. Like the blocks, never kept for the next visit. */
   #chat: { readonly room: string; readonly lines: readonly AdminChatLine[] } | null = null;
   #blocks: readonly AdminBlock[] | null = null;
-  #question: Question | null = null;
+  #question: Asked | null = null;
   /** Never kept for the next visit: the players' password is in them. */
   #settings: AdminSettings | null = null;
   #step: SetupStep = SETUP_STEPS[0];
@@ -162,7 +177,8 @@ export class AdminHost {
         if (this.#route.page === "settings") this.#show({ pictured: null });
         this.#route = command.route;
         if (command.route.page !== "network") this.#cancelTest();
-        this.#ask(null);
+        // A one-time password is shown only once: only its own Done puts it away, never a step back or a nav link.
+        if (this.#question?.kind !== "secret") this.#ask(null);
         this.#clearForm();
         this.#draw();
         return this.#refresh();
@@ -181,7 +197,11 @@ export class AdminHost {
         this.#ask(command.question);
         return;
       case "confirm":
-        return this.#confirm(command.block);
+        return this.#confirm(command.block, command.values ?? {});
+      case "change-user":
+        return this.#queue(`user ${command.name} ${JSON.stringify(command.change)}`, () =>
+          this.#api.changeUser(command.name, command.change),
+        );
       case "remove-line":
         return this.#queue(`line ${command.room} ${JSON.stringify(command.line)}`, () =>
           this.#api.removeChatLine(command.room, command.line),
@@ -298,6 +318,7 @@ export class AdminHost {
     const route = this.#route;
     const { page } = route;
     if (page === "more" || page === "missing") return;
+    if (page === "admins") return role === "owner" ? this.#loadAdmins({ name, role }, signal) : undefined;
     if (page === "settings" || page === "network") {
       return role === "owner" ? this.#loadSettings(signal, page === "settings") : undefined;
     }
@@ -321,7 +342,26 @@ export class AdminHost {
       this.#log = log;
       this.#show({ serverName: overview.name });
     }
-    void this.#keeper?.write({ user: { name, role }, rooms, overview: this.#overview, log: this.#log });
+    this.#keep({ name, role });
+  }
+
+  async #loadAdmins(user: Pick<AdminMe, "name" | "role">, signal: AbortSignal): Promise<void> {
+    const [users, log] = await Promise.all([this.#api.users(signal), this.#api.log(signal)]);
+    if (signal.aborted) return;
+    this.#users = users;
+    this.#log = log;
+    this.#keep(user);
+  }
+
+  /** The newest answers, for the next visit. */
+  #keep({ name, role }: Pick<AdminMe, "name" | "role">): void {
+    void this.#keeper?.write({
+      user: { name, role },
+      rooms: this.#rooms,
+      overview: this.#overview,
+      log: this.#log,
+      users: this.#users,
+    });
   }
 
   /** `pictures`: the page shows them, so they are asked for too: another owner may have changed them. */
@@ -361,10 +401,14 @@ export class AdminHost {
   async #recall({ name, role }: AdminMe): Promise<void> {
     const kept = await this.#kept;
     this.#kept = undefined;
-    if (!kept || this.#rooms || this.#user?.name !== name || this.#user.role !== role) return;
+    if (!kept || this.#user?.name !== name || this.#user.role !== role) return;
     if (kept.user.name !== name || kept.user.role !== role) return;
-    this.#rooms = kept.rooms;
-    this.#recalled = true;
+    // What the server has already said stands.
+    if (!this.#rooms && kept.rooms) {
+      this.#rooms = kept.rooms;
+      this.#recalled = true;
+    }
+    this.#users ??= kept.users ?? null;
     this.#overview ??= kept.overview;
     this.#log ??= kept.log;
     this.#draw();
@@ -395,7 +439,12 @@ export class AdminHost {
       },
     });
     // These are an owner's alone, so they leave the page now and not with the next answer, which may never come.
-    if (user.role !== "owner" && (this.#log || this.#settings)) {
+    if (user.role !== "owner" && (this.#log || this.#settings || this.#users)) {
+      this.#users = null;
+      // Nor may they wait in storage for a page that never writes over them.
+      void this.#keeper?.clear();
+      const kind = this.#question?.kind;
+      if (kind && ADMIN_QUESTIONS.has(kind)) this.#ask(null);
       this.#log = null;
       this.#settings = null;
       this.#cancelTest();
@@ -436,6 +485,7 @@ export class AdminHost {
     this.#overview = null;
     this.#rooms = null;
     this.#log = null;
+    this.#users = null;
     this.#chat = null;
     this.#blocks = null;
     this.#question = null;
@@ -560,6 +610,17 @@ export class AdminHost {
         return this.#refuse(null, t.noAddress);
       case "no-code":
         return this.#refuse(null, t.noCode);
+      case "last-owner":
+        return this.#refuse(null, t.lastOwner);
+      case "bad-name":
+        return this.#refuse("userName", t.badName);
+      case "name-taken":
+        return this.#refuse("userName", t.nameTaken);
+      // Your own password: the server's words for these two are about signing in and one-time passwords.
+      case "wrong-current":
+        return this.#refuse("current", t.wrongCurrent);
+      case "same-current":
+        return this.#refuse("password", t.sameCurrent);
       case "participants-range":
         return this.#refuseRange("maxRoomParticipants");
       case "rooms-per-day-range":
@@ -591,32 +652,91 @@ export class AdminHost {
   }
 
   async #choosePassword(next: string, again: string): Promise<void> {
+    if (this.#refusePassword(next, again)) return;
+    return this.#send(async () => this.#admit(await this.#api.choosePassword(next)));
+  }
+
+  /** Checks a new password here first; true when it was refused. */
+  #refusePassword(next: string, again: string): boolean {
     const { error } = this.#format.text;
     const length = [...next].length;
-    if (length < PASSWORD_LENGTH.min) return this.#refuse("password", error.tooShort);
-    if (length > PASSWORD_LENGTH.max) return this.#refuse("password", error.tooLong);
-    if (next !== again) return this.#refuse("again", error.differ);
-    return this.#send(async () => this.#admit(await this.#api.choosePassword(next)));
+    if (length < PASSWORD_LENGTH.min) this.#refuse("password", error.tooShort);
+    else if (length > PASSWORD_LENGTH.max) this.#refuse("password", error.tooLong);
+    else if (next !== again) this.#refuse("again", error.differ);
+    else return false;
+    return true;
+  }
+
+  // --- the admins -------------------------------------------------------------------------------------------------
+
+  async #addUser(typed: string, role: AdminRole): Promise<void> {
+    const { error } = this.#format.text;
+    const name = typed.trim().toLowerCase();
+    if (name === "") return this.#refuse("userName", error.empty);
+    if (!USER_NAME_PATTERN.test(name)) return this.#refuse("userName", error.badName);
+    const session = this.#session;
+    return this.#send(async () => {
+      const { password } = await this.#api.addUser(name, role);
+      // Shown even if the form was closed meanwhile: this is the only time it can be.
+      if (this.#session === session) this.#ask({ kind: "secret", name, password, added: true });
+    });
+  }
+
+  async #resetUser(name: string): Promise<void> {
+    const session = this.#session;
+    return this.#send(async () => {
+      const { password } = await this.#api.resetPassword(name);
+      if (this.#session === session) this.#ask({ kind: "secret", name, password, added: false });
+    });
+  }
+
+  async #changeOwnPassword(current: string, next: string, again: string): Promise<void> {
+    const { error, admins } = this.#format.text;
+    if (current === "") return this.#refuse("current", error.empty);
+    if (this.#refusePassword(next, again)) return;
+    const question = this.#question;
+    return this.#send(
+      async () => {
+        try {
+          await this.#api.changePassword(current, next);
+        } catch (refused) {
+          if (!(refused instanceof Refusal)) throw refused;
+          const own = { "wrong-password": "wrong-current", "same-password": "same-current" } as Record<string, string>;
+          throw new Refusal(refused.status, own[refused.reason] ?? refused.reason, refused.retryAfter);
+        }
+        if (this.#question === question) this.#ask(null);
+      },
+      { done: admins.passwordChanged },
+    );
   }
 
   // --- what can be done in a room ---------------------------------------------------------------------------------
 
-  #ask(question: Question | null): void {
+  #ask(question: Asked | null): void {
     const dialog = this.#dialogOf(question);
     this.#question = dialog && question;
     this.#show({ dialog });
   }
 
   /** Null when what it is about has gone. */
-  #dialogOf(question: Question | null): DialogView | null {
-    return question && dialogView(question, this.#rooms ?? [], this.#format);
+  #dialogOf(question: Asked | null): DialogView | null {
+    return question && dialogView(question, this.#rooms ?? [], this.#format, this.#users ?? []);
   }
 
-  async #confirm(block: RoomBlockScope | null): Promise<void> {
+  async #confirm(block: RoomBlockScope | null, values: Readonly<Record<string, string>>): Promise<void> {
     const question = this.#question;
-    if (!question) return;
+    if (!question || question.kind === "secret") return;
+    if (question.kind === "add-user") {
+      return this.#addUser(values.userName ?? "", values.userRole === "owner" ? "owner" : "moderator");
+    }
+    if (question.kind === "own-password") {
+      return this.#changeOwnPassword(values.current ?? "", values.password ?? "", values.again ?? "");
+    }
+    if (question.kind === "reset-user") return this.#resetUser(question.name);
     return this.#send(async () => {
       if (question.kind === "close") await this.#api.closeRoom(question.room);
+      else if (question.kind === "remove-user") await this.#api.removeUser(question.name);
+      else if (question.kind === "turn-off-user") await this.#api.changeUser(question.name, { disabled: true });
       else await this.#api.removePerson(question.room, { person: question.person, block });
       if (this.#question === question) this.#ask(null);
     });
@@ -859,6 +979,11 @@ export class AdminHost {
     if (route.page === "settings") return this.#settings && settingsView(this.#settings, this.#format);
     if (route.page === "network") {
       return this.#settings && networkView(this.#settings, this.#test, this.#format, this.#api.serverNow());
+    }
+    if (route.page === "admins") {
+      const me = this.#user;
+      if (!this.#users || me?.role !== "owner") return null;
+      return adminsView(this.#users, this.#log, me.name, this.#format, this.#api.serverNow());
     }
     const rooms = this.#rooms;
     if (!rooms) return null;

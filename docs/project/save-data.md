@@ -79,6 +79,21 @@ carrier's shared address) could. Turnstile also gates sign-in when it is configu
 `ACCOUNTS_ENABLED`, `ACCOUNT_KEY_SECRET`, `CLERK_ISSUER` and `CLERK_AUTHORIZED_PARTIES` are all set; recovery-code sync
 is unaffected either way. The player-facing version is on the docs site's Saves and sync page.
 
+### Signing in on a device that already has saves
+
+When this device and the account both hold saves, signing in stops at "This device already has saves" before anything is
+sent or stored. It works the same on the web and in the apps, by email, Google or Discord, and for a device that was
+syncing by recovery code ([`account-service.ts`](../../packages/client/src/sync/account/account-service.ts)):
+
+- **Use the account's saves** replaces this device's games, campaigns, decks and unlocks. This device's saves are set aside
+  first and dropped only once all of the account's have arrived: after a lost connection they come straight back, after
+  a closed app at the next start, and the device is signed out either way.
+- **Add this device's saves** merges them into the account, and so onto every signed-in device.
+- **Cancel** leaves this device, its recovery code and the account as they were, signed out.
+
+"Save a backup file first" is the same export as Settings > Save data. With games, campaigns or decks on only one side
+there is nothing to choose between, and nothing is asked: settings and unlocks merge as they always do.
+
 ### Signing in from the installed apps (#1482)
 
 The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign

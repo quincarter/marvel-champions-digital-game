@@ -203,6 +203,10 @@ export function syncFailureStatusOf(failure: SyncServiceFailure): SaveDataStatus
       return error(linkFailureText(failure.failure));
     case "not-on":
       return error(t("sync.notOn"));
+    case "recovery-pending":
+      return error(t("account.fail.savesNotRestored"));
+    case "no-locks":
+      return error(t("account.fail.noTabLocks"));
     case "cancelled":
       // The player said no to the join prompt: nothing went wrong, so nothing is said.
       return NO_STATUS;

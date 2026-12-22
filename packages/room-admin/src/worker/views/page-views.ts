@@ -35,23 +35,29 @@ import {
 
 const ACTIVITY_SHOWN = 6;
 
-function activityTable(entries: readonly AdminLogEntry[], format: Format, now: number): TableView {
+/** The admin log, newest first: on the overview its last few, and on the admins page more of them. */
+export function activityTable(
+  entries: readonly AdminLogEntry[],
+  format: Format,
+  now: number,
+  { caption = format.text.overview.activity, shown = ACTIVITY_SHOWN } = {},
+): TableView {
   const { activity, action, overview } = format.text;
   return {
-    caption: overview.activity,
+    caption,
     empty: overview.noActivity,
     columns: [
       { key: "what", label: activity.what, narrow: "title" },
       { key: "who", label: activity.who, narrow: "line" },
       { key: "when", label: activity.when, narrow: "line" },
     ],
-    rows: entries.slice(0, ACTIVITY_SHOWN).map((entry) => ({
+    rows: entries.slice(0, shown).map((entry) => ({
       key: String(entry.id),
       cells: [
         // A newer server may log what this page has no words for.
         { text: action[entry.action]?.(entry.target ?? "") ?? entry.action },
         { text: entry.actor },
-        { text: format.moment(entry.at, now) },
+        { text: format.when(entry.at, now) },
       ],
     })),
   };
