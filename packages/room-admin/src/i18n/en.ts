@@ -41,6 +41,10 @@ export const en = {
     button: "Sign in",
     lost: "Lost your password?",
     lostHelp: "Run this on the server's machine, in the folder you start it from. It prints a new one-time password.",
+    inWindows: "With the Windows download",
+    inMac: "With the macOS download",
+    inLinux: "With the Linux download",
+    downloadHelp: "In a terminal, in the folder you start the server from.",
     inDocker: "With Docker Compose",
     inNode: "With Node",
     nodeHelp: "Use the same path to room-server.mjs, and the same DATA_DIR, as when you start the server.",
@@ -308,6 +312,16 @@ export const en = {
       on: "Hosts can list their rooms for everyone using this server.",
       off: "No room on this server is listed.",
       official: "Rooms here never appear on the official Live now list.",
+      home: {
+        label: "Find on home network",
+        on: "Games on your network list this server in Play online, under LAN games. Players still need its password.",
+        off: "Players type this server's address.",
+        portTaken:
+          "Not yet: another program on this computer uses UDP port 47624, maybe a LAN game. The server tries again every half minute.",
+        docker: "It only works on a server that runs without Docker.",
+        oneAddress: "It only works while the server listens on every network. HOST names one address.",
+        reach: "It only works for a server on your home network. Yours is not set up as one.",
+      },
     },
     connections: {
       heading: "Connections",
@@ -480,6 +494,8 @@ export const en = {
     command: "To update, run this in the folder with your docker-compose.yml",
     commandHelp:
       "Rooms are kept, and players reconnect. If your file names a version instead of latest, change it there first. Started it with docker run? Pull the image, remove the container and run your docker run line again.",
+    download:
+      "To update, stop the server, get the new room server from the page linked here, unpack it and start that one. Your settings and rooms are kept.",
     noCommand:
       "To update, build the new version the way you built this one, then start it again with the same data folder.",
     notes: (version: string) => `What's new in ${version}`,
@@ -511,6 +527,7 @@ export const en = {
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
     "change-live-list": () => "Changed the Live now list",
+    "change-findable": () => "Changed Find on home network",
     "change-proxy": () => "Changed Behind a proxy",
     "change-update-check": (target): string =>
       target === "on" ? "Turned on update notices" : "Turned off update notices",

@@ -35,6 +35,8 @@ export type OnlineEventDetail =
   | { readonly type: "host-lan" }
   /** A "LAN games" row's button: that room, on the server at `url`. */
   | { readonly type: "lan"; readonly target: string; readonly url: string }
+  /** "Use" beside a self-hosted room server found on this network (#1454): asks for its password, then keeps it. */
+  | { readonly type: "lan-server"; readonly url: string }
   /** "Look for LAN games", where the system asks the player first. */
   | { readonly type: "lan-look" }
   /** "LAN games: what works where": opens the page that says which platforms can host, find and join. */

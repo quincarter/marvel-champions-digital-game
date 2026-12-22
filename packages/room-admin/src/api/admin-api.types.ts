@@ -66,6 +66,8 @@ export interface AdminSettings {
   readonly liveList: boolean;
   /** Players' addresses are read from `X-Forwarded-For`: only right when the owner's own proxy is the one way in. */
   readonly proxy: boolean;
+  /** Games on the same network find the server by themselves; never while `reach` is not "home". */
+  readonly findable: boolean;
   /** A rule for new rooms (#1454): a host opens a room only with a password. Rooms already open keep theirs. */
   readonly roomsNeedPassword: boolean;
   /** The numbers in the rules for new rooms (#1454). A locked one (see `locked`) is the environment's and can't be saved. */
@@ -83,6 +85,10 @@ export interface AdminSettings {
   readonly homeAddresses: readonly string[];
   /** The server can't see the network it is on, nor whether its port is open to it: that is set where it is started. */
   readonly inContainer: boolean;
+  /** The server hears the games on its network: not in a container, nor when it is bound to one address. */
+  readonly canBeFound: boolean;
+  /** `findable` is on, but another program has the port the games ask on; the server keeps trying for it. */
+  readonly findPortTaken: boolean;
 }
 
 /** The numbers an owner can set for rooms: people in one room, rooms one network may open per day, code lookups per hour. */
@@ -104,6 +110,7 @@ export interface AdminSettingsChange {
   readonly join?: WhoCanJoin;
   readonly liveList?: boolean;
   readonly proxy?: boolean;
+  readonly findable?: boolean;
   readonly checkUpdates?: boolean;
   readonly roomsNeedPassword?: boolean;
   /** Whole numbers within `roomLimits`' min and max; applies to rooms opened (or limits taken) from now on. */
@@ -184,6 +191,7 @@ export type AdminAction =
   | "change-join-password"
   | "change-who-can-join"
   | "change-live-list"
+  | "change-findable"
   | "change-proxy"
   | "change-update-check"
   | "set-logo"
@@ -225,8 +233,8 @@ export interface AdminOverview {
   readonly people: number;
   /** Every open connection: people in rooms, plus those with the Live now list open. */
   readonly sockets: number;
-  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image. */
-  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean };
+  /** Owners only, while there is one. `inContainer`: it is updated by pulling the new image; `fromDownload`: with a new download. */
+  readonly newer?: AdminNewerVersion & { readonly inContainer: boolean; readonly fromDownload?: boolean };
 }
 
 /** Someone in a room, with the address they came from. */

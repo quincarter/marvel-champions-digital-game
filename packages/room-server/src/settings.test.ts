@@ -28,6 +28,7 @@ describe("the server's settings", () => {
       locked: {},
       liveList: true,
       proxy: false,
+      findable: false,
       checkUpdates: true,
       roomsNeedPassword: false,
       roomLimits: {
@@ -244,6 +245,20 @@ describe("the server's settings", () => {
     expect(settings.view().address, "a whole address says enough").toBe("http://basement.lan");
   });
 
+  it("let games on the network find a server for the home network, unless an owner turned that off", () => {
+    const settings = open();
+    expect(settings.findable, "not set up yet").toBe(false);
+    expect(settings.change({ reach: "home" })).toEqual(["reach", "findable"]);
+    expect([settings.findable, settings.view().findable]).toEqual([true, true]);
+    expect(settings.change({ findable: false })).toEqual(["findable"]);
+    expect(settings.change({ findable: false })).toEqual([]);
+    expect(open().findable).toBe(false);
+    settings.change({ findable: true });
+    settings.change({ reach: "internet", address: "" });
+    expect(settings.change({ findable: true }), "never for a server on the internet").toEqual([]);
+    expect(open().findable).toBe(false);
+  });
+
   it("take a web address whose name starts like a home number", () => {
     const settings = open();
     settings.change({ reach: "internet", address: "10.example.com" });
@@ -255,7 +270,7 @@ describe("the server's settings", () => {
     settings.change({ reach: "home", address: "192.168.1.20:8787" });
     expect(settings.view().address).toBe("http://192.168.1.20:8787");
     expect(() => settings.change({ reach: "internet" })).toThrow("bad-address");
-    expect(settings.change({ reach: "internet", address: "" })).toEqual(["reach", "address"]);
+    expect(settings.change({ reach: "internet", address: "" })).toEqual(["reach", "address", "findable"]);
   });
 
   it("survive a damaged file, which costs only what was in it", () => {

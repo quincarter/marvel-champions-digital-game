@@ -292,6 +292,52 @@ describe("Live now and Behind a proxy", () => {
   });
 });
 
+describe("Find on home network", () => {
+  it("is an owner's to turn off and on, tells the server at once, and is logged when it is what was changed", async () => {
+    const heard: boolean[] = [];
+    let taken = false;
+    const first = base;
+    const home = createAdminServer({
+      store,
+      rooms,
+      settings,
+      now: () => clock,
+      log: () => {},
+      canBeFound: true,
+      findPortTaken: () => taken,
+      settingsChanged: async () => {
+        await new Promise((done) => setTimeout(done, 5));
+        heard.push(settings.findable);
+        taken = settings.findable;
+      },
+    });
+    const browser = await owner();
+    expect((await browser.call("GET", "/api/settings")).body).toMatchObject({ findable: false, canBeFound: false });
+    base = `http://127.0.0.1:${await home.listen(0)}`;
+    try {
+      const save = async (body: object) => (await browser.call("PATCH", "/api/settings", body)).body;
+      expect(await save({ reach: "home" })).toMatchObject({
+        findable: true,
+        canBeFound: true,
+        findPortTaken: true,
+      });
+      expect(await save({ findable: false })).toMatchObject({ findable: false });
+      expect(await save({ findable: true })).toMatchObject({ findable: true });
+      expect(heard).toEqual([true, false, true]);
+      expect(await browser.call("PATCH", "/api/settings", { findable: "yes" })).toMatchObject({ status: 400 });
+      const { entries } = (await browser.call("GET", "/api/log")).body;
+      expect(entries.slice(0, 3).map(({ action, target }: AdminLogEntry) => [action, target])).toEqual([
+        ["change-findable", "on"],
+        ["change-findable", "off"],
+        ["change-network", undefined],
+      ]);
+    } finally {
+      base = first;
+      await home.close();
+    }
+  });
+});
+
 describe("the address test", () => {
   const RESULT = {
     address: "https://rooms.example.com",
