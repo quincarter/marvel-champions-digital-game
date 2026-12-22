@@ -1,6 +1,7 @@
 import type { ControlGlyph, PopupButton } from "@mc/ui";
 import type {
   AccountDevicesModel,
+  AccountExistingSavesModel,
   AccountSignInModel,
 } from "../../../components/account/shared/account-models.types.js";
 import type { AccountProfileLinksModel } from "../../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
@@ -43,7 +44,9 @@ export interface AccountPageModel {
   readonly notice: AccountNoticeModel | null;
   readonly signIn: AccountSignInModel | null;
   readonly devices: AccountDevicesModel | null;
-  /** "Your profile": the hub links, in every state but the website's sign-in for an app (issue #1482), where it is null. */
+  /** "This device already has saves", asked during a sign-in; null otherwise. */
+  readonly existing: AccountExistingSavesModel | null;
+  /** "Your profile": the hub links, in every state but the website's sign-in for an app (issue #1482) and the existing-saves question, where it is null. */
   readonly profile: AccountProfileLinksModel | null;
   readonly confirm: AccountConfirmModel | null;
 }

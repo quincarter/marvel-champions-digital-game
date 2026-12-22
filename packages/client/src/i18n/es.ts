@@ -4134,9 +4134,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "sync.joinExisting.space": "El espacio sincronizado ya contiene datos (unos {size}).",
   "sync.joinExisting.replace": "Usar los datos sincronizados",
   "sync.joinExisting.replaceDetail":
-    "Las partidas, campañas y mazos de este dispositivo se borran y se sustituyen por los sincronizados.",
+    "Las partidas, campañas, mazos y desbloqueos de este dispositivo se borran y se sustituyen por los sincronizados.",
   "sync.joinExisting.replaceDetailKept":
-    "Las partidas, campañas, mazos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los sincronizados.",
+    "Las partidas, campañas, mazos, desbloqueos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los sincronizados.",
   "sync.joinExisting.merge": "Añadir los datos de este dispositivo",
   "sync.joinExisting.mergeDetail": "Se añaden al espacio y todos los dispositivos enlazados los reciben.",
   "sync.joinExisting.backup": "Guardar antes una copia en un archivo",
@@ -5811,7 +5811,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Demasiados inicios de sesión desde esta red hoy. Inténtalo de nuevo mañana. Tus partidas y la sincronización con código de recuperación siguen funcionando.",
   "account.limit.requests": "Demasiadas solicitudes. Inténtalo más tarde.",
   "account.recovery.text":
-    "Este dispositivo se sincroniza con un código de recuperación. ¿Usar tu cuenta en su lugar? Tus partidas guardadas se quedan; este dispositivo olvida el código.",
+    "Este dispositivo se sincroniza con un código de recuperación. ¿Usar tu cuenta en su lugar? Este dispositivo olvida el código. Tus partidas guardadas se quedan, salvo que elijas otra cosa a continuación.",
   "account.recovery.use": "Usar mi cuenta",
   "account.recovery.keep": "Conservar el código de recuperación",
   // Spanish wording to review (#1159).
@@ -5844,6 +5844,26 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.noTabLocks":
     "Este navegador no puede mantener segura la sincronización entre pestañas; actualízalo para usar una cuenta.",
   "account.fail.syncChanged": "La sincronización cambió en otra pestaña. Inténtalo de nuevo.",
+  // Spanish wording to review (#1159).
+  "account.fail.existingNotReplaced":
+    "No se pudieron traer los datos de la cuenta. Este dispositivo conserva sus datos y no ha iniciado sesión. Inténtalo de nuevo.",
+  "account.fail.existingChanged":
+    "Los datos de este dispositivo cambiaron mientras elegías, así que no se ha sustituido nada. Vuelve a iniciar sesión para elegir.",
+  "account.fail.existingNeedsUpdate":
+    "Algunos datos de la cuenta se guardaron con una versión más nueva del juego. Actualiza el juego y vuelve a iniciar sesión. Aquí no se ha cambiado nada.",
+  "account.fail.savesNotRestored":
+    "Los datos de este dispositivo aún no han vuelto del todo tras un cambio que no terminó. Cierra el juego y vuelve a abrirlo para recuperarlos y luego inicia sesión.",
+  "account.existing.account": "La cuenta ya contiene datos (unos {size}).",
+  "account.existing.replace": "Usar los datos de la cuenta",
+  "account.existing.replaceDetail":
+    "Las partidas, campañas, mazos y desbloqueos de este dispositivo se borran y se sustituyen por los de la cuenta.",
+  "account.existing.replaceDetailKept":
+    "Las partidas, campañas, mazos, desbloqueos y el progreso guardado de partidas eliminadas de este dispositivo se borran y se sustituyen por los de la cuenta.",
+  "account.existing.merge": "Añadir los datos de este dispositivo",
+  "account.existing.mergeDetail": "Se añaden a tu cuenta y todos los dispositivos con la sesión iniciada los reciben.",
+  "account.existing.cancelDetail": "No inicias sesión. No cambia nada en este dispositivo ni en la cuenta.",
+  "account.existing.backingUp": "Guardando la copia en un archivo…",
+  "account.existing.working": "Actualizando tus datos…",
   "account.fail.appCode":
     "Ese código no funcionó o es demasiado antiguo. Abre la página de inicio de sesión otra vez para obtener uno nuevo.",
   "account.fail.browserBlocked":
