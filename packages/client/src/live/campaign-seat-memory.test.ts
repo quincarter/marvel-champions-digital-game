@@ -83,15 +83,12 @@ describe("lastSeatOf", () => {
     expect(lastSeatOf(undefined, null)).toBeUndefined();
   });
 
-  it("takes the synced seat on a device with no copy, and over an older copy", () => {
+  it("takes the synced seat on a device with no copy, and over any copy", () => {
     expect(lastSeatOf(undefined, seat("a", 3, 10))).toBe(3);
     expect(lastSeatOf(copy(2, 5), seat("a", 3, 10))).toBe(3);
+    expect(lastSeatOf(copy(2, 11), seat("a", 3, 10))).toBe(3);
     expect(lastSeatOf({ role: "run", branch: "x", parent: lineStamp("a", 1), seatNumber: 2 }, seat("a", 3, 10))).toBe(
       3,
     );
-  });
-
-  it("takes the copy when it was kept later than the synced seat", () => {
-    expect(lastSeatOf(copy(2, 11), seat("a", 3, 10))).toBe(2);
   });
 });

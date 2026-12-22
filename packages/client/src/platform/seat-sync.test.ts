@@ -50,6 +50,12 @@ it("looks once the last sync is no longer fresh", async () => {
   expect(sync.look).toHaveBeenCalledExactlyOnceWith("");
 });
 
+it("looks however fresh the last sync, for a caller that acts on the answer", async () => {
+  sync.status.lastSyncedAt = NOW - 1;
+  expect(await askSyncForSeat(() => NOW, vi.fn())).toBe("ready");
+  expect(sync.look).toHaveBeenCalledOnce();
+});
+
 it("joins a sync in progress, however fresh the last one", async () => {
   sync.status = { state: "syncing", lastSyncedAt: NOW };
   await ask();

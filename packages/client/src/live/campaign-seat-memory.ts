@@ -73,11 +73,9 @@ export function nextCampaignSeats(raw: unknown, run: string, seat: number, now: 
 }
 
 /**
- * The hero to ask for: the synced seat, or this device's own copy of the run when that was kept later with another hero
- * (played here while the device was not syncing). Without a synced seat, the copy alone decides, as it does without sync.
+ * The hero to ask for: the synced seat, or without one the seat of this device's own copy of the run, as without sync. The
+ * copy never beats a synced seat, however new: it may have been kept in a hero this device only guessed.
  */
 export function lastSeatOf(online: OnlineMark | undefined, synced: CampaignSeat | null): number | undefined {
-  if (synced === null) return online?.seatNumber;
-  const copyIsLater = online?.role === "copy" && online.seatNumber !== undefined && online.receivedAt > synced.at;
-  return copyIsLater ? online.seatNumber : synced.seat;
+  return synced?.seat ?? online?.seatNumber;
 }
