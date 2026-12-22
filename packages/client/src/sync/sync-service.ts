@@ -506,8 +506,9 @@ export class SyncService {
         }
         // A marker naming a code other than the stored one drops the session (`reconcileAccountTransition`).
         if (reconcileAccountTransition(storage) !== null) return "superseded";
-        // `#catchUp` may have taken the stored session up already.
-        if (this.#linkKey() === linkKeyOf(creds)) return "linked";
+        // `#catchUp` usually engages the session just stored before this runs, but clears no state and starts no sync, so
+        // the link is always made afresh. State left by a sign-out the app never finished is of this same space: trusted,
+        // it would push everything removed here while signed out as deletions from the account.
         await this.#quiesce();
         clearSyncCode(storage);
         this.#code = null;
@@ -711,6 +712,9 @@ export class SyncService {
           this.#linkGeneration++;
         }
         await this.#recoverReplace();
+        // An unlink the app never finished may have left its sync state, which would be trusted if a crash then came
+        // between a new sign-in to the same space being stored and linked (`linkAccount`).
+        if (!this.#recoveryPending && storedLinkKey(this.#d.storage) === null) await this.#clearState();
       },
       false,
       // The lock could not be requested: whether another tab's join is mid-way is unknown, so nothing is recovered or
@@ -1689,7 +1693,7 @@ export class SyncService {
     try {
       await this.#d.state.clear();
     } catch {
-      // The state is keyed by space id: a leftover is discarded at the next link.
+      // A leftover is discarded at the next start without a link, or by a link to another space (keyed by space id).
     }
   }
 
@@ -1905,7 +1909,7 @@ export class SyncService {
     try {
       await this.#d.state.clear();
     } catch {
-      // The state is keyed by space id: a leftover is discarded at the next link.
+      // A leftover is discarded at the next start without a link, or by a link to another space (keyed by space id).
     }
     try {
       // A copy flagged against the cloud's run (docs/online-campaigns.md 6.2) is a plain copy once nothing syncs it any more.
