@@ -75,7 +75,7 @@ function updateView({ newer, version }: AdminOverview, format: Format): UpdateVi
     detail: t.runs(version),
     command: newer.inContainer ? UPDATE_COMMAND : "",
     commandLabel: t.command,
-    help: newer.inContainer ? t.commandHelp : t.noCommand,
+    help: newer.inContainer ? t.commandHelp : newer.fromDownload ? t.download : t.noCommand,
     notes: { label: t.notes(newer.version), url: newer.url },
   };
 }

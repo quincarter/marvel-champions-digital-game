@@ -41,6 +41,10 @@ export const es: Text = {
     lost: "¿Has perdido la contraseña?",
     lostHelp:
       "Ejecuta esto en la máquina del servidor, en la carpeta desde la que lo inicias. Muestra una contraseña nueva de un solo uso.",
+    inWindows: "Con la descarga para Windows",
+    inMac: "Con la descarga para macOS",
+    inLinux: "Con la descarga para Linux",
+    downloadHelp: "En una terminal, en la carpeta desde la que inicias el servidor.",
     inDocker: "Con Docker Compose",
     inNode: "Con Node",
     nodeHelp: "Usa la misma ruta a room-server.mjs y el mismo DATA_DIR que al iniciar el servidor.",
@@ -320,6 +324,16 @@ export const es: Text = {
       on: "Los anfitriones pueden listar sus salas para todos los que usen este servidor.",
       off: "Ninguna sala de este servidor está en la lista.",
       official: "Las salas de aquí nunca aparecen en la lista En vivo oficial.",
+      home: {
+        label: "Encontrar en la red de casa",
+        on: "Los juegos de tu red muestran este servidor en Jugar en línea, en Partidas LAN. Sigue haciendo falta la contraseña.",
+        off: "Los jugadores escriben la dirección de este servidor.",
+        portTaken:
+          "Todavía no: otro programa de este equipo usa el puerto UDP 47624, quizá una partida LAN. El servidor lo intenta de nuevo cada medio minuto.",
+        docker: "Solo funciona en un servidor que se ejecuta sin Docker.",
+        oneAddress: "Solo funciona si el servidor escucha en todas las redes. HOST indica una sola dirección.",
+        reach: "Solo funciona con un servidor de tu red de casa. El tuyo no está configurado así.",
+      },
     },
     connections: {
       heading: "Conexiones",
@@ -564,6 +578,8 @@ export const es: Text = {
     command: "Para actualizar, ejecuta esto en la carpeta de tu docker-compose.yml",
     commandHelp:
       "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes. ¿Lo iniciaste con docker run? Descarga la imagen, borra el contenedor y vuelve a ejecutar tu línea de docker run.",
+    download:
+      "Para actualizar, detén el servidor, descarga el nuevo servidor de salas desde la página enlazada aquí, descomprímelo e inicia ese. Se conservan los ajustes y las salas.",
     noCommand:
       "Para actualizar, compila la versión nueva como compilaste esta y vuelve a iniciarla con la misma carpeta de datos.",
     notes: (version) => `Novedades de la ${version}`,
@@ -595,6 +611,7 @@ export const es: Text = {
     "rename-server": (target) => `Llamó al servidor ${target}`,
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-live-list": () => "Cambió la lista En vivo",
+    "change-findable": () => "Cambió Encontrar en la red de casa",
     "change-proxy": () => "Cambió Detrás de un proxy",
     "change-update-check": (target) =>
       target === "on" ? "Activó los avisos de actualización" : "Desactivó los avisos de actualización",

@@ -137,6 +137,7 @@ export interface FormState {
     | "join"
     | "liveList"
     | "proxy"
+    | "findable"
     | "checkUpdates"
     | "roomRules"
     | "dailyBackup"
@@ -354,13 +355,13 @@ export interface OutsideWayView {
 
 /** A setting that is on or off. */
 export interface SwitchView {
-  readonly key: "liveList" | "proxy" | "checkUpdates" | "dailyBackup";
+  readonly key: "liveList" | "proxy" | "findable" | "checkUpdates" | "dailyBackup";
   readonly label: string;
   readonly on: boolean;
   readonly detail: string;
   /** A line that is true in either state, under the detail; "" for none. */
   readonly note: string;
-  /** Set where the server is started: what says so, or "" when it can be changed here. */
+  /** Why it can't be changed here (what it needs, or the variable that sets it), or "" when it can. */
   readonly locked: string;
 }
 
@@ -373,6 +374,7 @@ export interface NetworkView extends PageHead {
   readonly firstWay: OutsideWay;
   readonly ways: readonly OutsideWayView[];
   readonly liveList: SwitchView;
+  readonly findable: SwitchView;
   readonly proxy: SwitchView;
   /** What can't be changed here. */
   readonly facts: readonly { readonly label: string; readonly value: string }[];

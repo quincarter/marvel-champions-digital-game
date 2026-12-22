@@ -2356,6 +2356,7 @@ dependencies = [
 name = "marvel-champions"
 version = "1.9.0"
 dependencies = [
+ "crc32fast",
  "discord-rich-presence",
  "fs4",
  "gilrs",

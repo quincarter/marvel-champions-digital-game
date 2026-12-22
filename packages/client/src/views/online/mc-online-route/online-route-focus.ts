@@ -52,7 +52,7 @@ export function onlineStopsOf(page: ParentNode): OnlineStops {
     });
   }
   const ids = stops.map((stop) => stop.id);
-  const lan = ids.filter((id) => id.startsWith("lan:"));
+  const lan = ids.filter((id) => id.startsWith("lan:") || id.startsWith("lan-server:"));
   const rows = ids.filter((id) => id.startsWith("live:"));
   // Live now's search, Filters, Clear and filter chips (#1598), in page order, between the switch and the rows.
   const filters = ids.filter((id) => id.startsWith("live-") && id !== "live-both");

@@ -2,6 +2,7 @@
  * What changes the rows from outside Settings while it is open, and the platform reads its rows wait for. Kept apart from
  * the scene: it only says "draw again", and only when the scene is still open.
  */
+import { onSyncApplied } from "../../sync/sync-events.js";
 import type Phaser from "phaser";
 import { onGuidePrefsChange } from "../../guide/guide-store.js";
 import { followsWindowsMixer, knownMixerVolume, onMixerChange, readMixerVolume } from "../../platform/app-volume.js";
@@ -36,7 +37,16 @@ export function watchMedia(redraw: () => void): () => void {
       }, MEDIA_REDRAW_MS);
     };
     const stop = watch(
-      () => [store.mediaState.get(), store.summary.get(), store.speed.get(), store.running.get(), store.removing.get()],
+      () => [
+        store.mediaState.get(),
+        store.summary.get(),
+        store.speed.get(),
+        store.running.get(),
+        store.removing.get(),
+        store.checking.get(),
+        store.repaired.get(),
+        store.fileAdded.get(),
+      ],
       later,
     );
     // What is installed and the free space, read as Settings opens.
@@ -71,6 +81,8 @@ export function watchSettingsEnvironment(redraw: () => void): () => void {
     onPowerSavingChange(redraw),
     onHardwareChange(redraw),
     onColorSchemeChange(redraw),
+    // A setting changed on another device.
+    onSyncApplied(redraw),
     watchMedia(redraw),
   ];
   // Add to Steam's check (#844) may still be going when Settings opens: once it says the game can be added, More gains the row.

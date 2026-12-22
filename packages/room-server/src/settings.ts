@@ -76,6 +76,8 @@ interface Kept {
   readonly roomsNeedPassword?: boolean;
   /** Players' addresses are read from `X-Forwarded-For`; off unless an owner turned it on. */
   readonly proxy?: boolean;
+  /** Games on the same network find the server by themselves (`home-finder.ts`); on unless an owner turned it off. */
+  readonly findable?: boolean;
   /** Looks for a newer release (`updates.ts`); on unless an owner turned it off. */
   readonly checkUpdates?: boolean;
   /** The numbers for rooms an owner saved (#1454), each within its `ROOM_LIMITS` range. */
@@ -92,9 +94,10 @@ export const isReach = (value: unknown): value is AdminReach => value === "inter
 /** Only what is as expected: a damaged file costs the settings in it, never the server's start. */
 function keptFrom(value: unknown): Kept {
   const limits = (value ?? {}) as { readonly [K in AdminRoomLimit]?: unknown };
-  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy, checkUpdates } = (value ?? {}) as {
-    readonly [K in keyof Kept]: unknown;
-  };
+  const { name, reach, address, join, id, setUp, liveList, roomsNeedPassword, proxy, findable, checkUpdates } =
+    (value ?? {}) as {
+      readonly [K in keyof Kept]: unknown;
+    };
   return {
     ...(typeof name === "string" ? { name } : {}),
     ...(isReach(reach) ? { reach } : {}),
@@ -105,6 +108,7 @@ function keptFrom(value: unknown): Kept {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...(typeof findable === "boolean" ? { findable } : {}),
     ...(typeof checkUpdates === "boolean" ? { checkUpdates } : {}),
     ...Object.fromEntries(LIMIT_KEYS.flatMap((key) => (inRange(key, limits[key]) ? [[key, limits[key]]] : []))),
   };
@@ -252,6 +256,11 @@ export class ServerSettings {
     return this.#setProxy ?? this.#kept.proxy ?? false;
   }
 
+  /** Games on the same network find the server by themselves: only one for the home network is there to be found. */
+  get findable(): boolean {
+    return this.#kept.reach === "home" && (this.#kept.findable ?? true);
+  }
+
   /** The server looks for a newer release: `CHECK_FOR_UPDATES` says, else the owner. */
   get checkUpdates(): boolean {
     return this.#setCheckUpdates ?? this.#kept.checkUpdates ?? true;
@@ -271,7 +280,10 @@ export class ServerSettings {
     this.#kept = kept;
   }
 
-  view(): Omit<AdminSettings, "homeAddresses" | "inContainer" | "version" | "isRelease"> {
+  view(): Omit<
+    AdminSettings,
+    "homeAddresses" | "inContainer" | "canBeFound" | "findPortTaken" | "version" | "isRelease"
+  > {
     return {
       name: this.name,
       reach: this.#kept.reach ?? null,
@@ -291,6 +303,7 @@ export class ServerSettings {
       },
       liveList: this.liveList,
       proxy: this.proxy,
+      findable: this.findable,
       checkUpdates: this.checkUpdates,
       roomsNeedPassword: this.roomsNeedPassword,
       roomLimits: Object.fromEntries(
@@ -306,7 +319,7 @@ export class ServerSettings {
 
   /** Keeps a change, all of it or (throwing `SettingRefused`) none, and returns the settings that are now different. */
   change(change: AdminSettingsChange): (keyof AdminSettingsChange)[] {
-    const { password, join, setUp, liveList, roomsNeedPassword, proxy, checkUpdates } = change;
+    const { password, join, setUp, liveList, roomsNeedPassword, proxy, findable, checkUpdates } = change;
     const before = this.view();
     const lockedOut = (["name", "password", "join"] as const).some(
       (key) => change[key] !== undefined && before.locked[key],
@@ -357,6 +370,7 @@ export class ServerSettings {
         // Kept even while `TRUST_PROXY` locks it: it counts again once that is taken out.
         ...(liveList !== undefined ? { liveList } : {}),
         ...(roomsNeedPassword !== undefined ? { roomsNeedPassword } : {}),
+        ...(findable !== undefined ? { findable } : {}),
         // What a variable sets is not kept over what was kept: that counts again once the variable is taken out.
         ...Object.fromEntries(
           LIMIT_KEYS.flatMap((key) => (change[key] === undefined || before.locked[key] ? [] : [[key, change[key]]])),
@@ -378,6 +392,7 @@ export class ServerSettings {
         "liveList",
         "roomsNeedPassword",
         "proxy",
+        "findable",
         "checkUpdates",
       ] as const
     ).filter((key) => after[key] !== before[key]);

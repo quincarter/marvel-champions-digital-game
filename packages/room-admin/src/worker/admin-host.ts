@@ -103,7 +103,15 @@ function keyOf(question: Asked): string {
 interface SendHow {
   readonly done?: string;
   readonly keepError?: boolean;
-  readonly field?: "liveList" | "proxy" | "checkUpdates" | "roomRules" | "dailyBackup" | "keepBackups" | null;
+  readonly field?:
+    | "liveList"
+    | "proxy"
+    | "findable"
+    | "checkUpdates"
+    | "roomRules"
+    | "dailyBackup"
+    | "keepBackups"
+    | null;
 }
 
 export interface AdminHostDeps {
@@ -117,10 +125,12 @@ export interface AdminHostDeps {
 }
 
 /** The one switch a change is about, when it is only that. */
-function switched(change: AdminSettingsChange): "liveList" | "proxy" | "checkUpdates" | "roomRules" | undefined {
+function switched(
+  change: AdminSettingsChange,
+): "liveList" | "proxy" | "findable" | "checkUpdates" | "roomRules" | undefined {
   const keys = Object.keys(change);
   if (keys.length !== 1) return undefined;
-  return keys[0] === "liveList" || keys[0] === "proxy" || keys[0] === "checkUpdates"
+  return keys[0] === "liveList" || keys[0] === "proxy" || keys[0] === "findable" || keys[0] === "checkUpdates"
     ? keys[0]
     : keys[0] === "roomsNeedPassword"
       ? "roomRules"

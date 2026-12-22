@@ -26,6 +26,11 @@ describe("full-size art placeholders", () => {
     });
   });
 
+  it("gives a picture replaced this session its own key, so the damaged one's texture is not drawn", () => {
+    setInstalledArt({ "heroes/01001a-x/hero.jpg": "http://m/hero.jpg?r=2" });
+    expect(shownPicture(PICTURE)).toMatchObject({ key: `${PICTURE.key}?r=2`, url: "http://m/hero.jpg?r=2" });
+  });
+
   it("stands the built-in small copy in under its own key, and gives nothing without one", () => {
     expect(shownPicture(PICTURE)).toBeNull();
     expect(shownPicture({ ...PICTURE, tileUrl: "/assets/hero.webp" })).toMatchObject({

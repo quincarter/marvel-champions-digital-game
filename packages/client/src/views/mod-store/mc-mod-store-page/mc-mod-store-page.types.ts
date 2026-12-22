@@ -48,6 +48,8 @@ export interface BrowseModel {
   readonly toggle: { readonly shown: boolean; readonly open: boolean; readonly label: string };
   /** The ink strip saying the list is the saved copy; null while online. */
   readonly offline: string | null;
+  /** The offer to install the mods the player's other synced devices have; null (or absent) for none. */
+  readonly synced?: { readonly text: string; readonly actionLabel: string } | null;
   readonly updateBar: UpdateAllBar | null;
   /** The search box, sort and chips; null where they are folded away or there is nothing to find. */
   readonly finders: FindersModel | null;

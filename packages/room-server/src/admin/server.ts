@@ -164,6 +164,14 @@ export interface AdminServerOptions {
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
+  /** One of the downloads (`native-main.ts`): that is how it is updated. */
+  readonly fromDownload?: boolean;
+  /** The server can hear the games on its network (`home-finder.ts`). */
+  readonly canBeFound?: boolean;
+  /** Another program has the port the games ask on. */
+  readonly findPortTaken?: () => boolean;
+  /** Told whenever settings may have changed, for what the room server itself doesn't do; the answer waits for it. */
+  readonly settingsChanged?: () => void | Promise<void>;
   /** Looks for a newer release, as the settings say, while this port is open. Without one, none is ever named. */
   readonly updates?: Pick<UpdateCheck, "newer" | "turn">;
   /** The version this server says it runs; its own unless a test says otherwise. */
@@ -224,7 +232,7 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, roomsNeedPassword, proxy, checkUpdates } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, proxy, findable, checkUpdates } = body;
   // A number that is not a whole number is a bad request; one outside the range is refused by the settings, by name.
   for (const key of ROOM_LIMIT_KEYS)
     if (body[key] !== undefined && !Number.isInteger(body[key])) throw new Refused(400, "bad-request");
@@ -233,7 +241,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, roomsNeedPassword, proxy, checkUpdates])
+  for (const on of [liveList, roomsNeedPassword, proxy, findable, checkUpdates])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -243,6 +251,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...(typeof findable === "boolean" ? { findable } : {}),
     ...(typeof checkUpdates === "boolean" ? { checkUpdates } : {}),
     ...Object.fromEntries(ROOM_LIMIT_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
   };
@@ -389,7 +398,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     return user;
   };
   /** Makes an owner's change, with what allowed it checked again in the same transaction. */
-  const asOwner = (call: Call, actor: AdminUser, change: () => Answer): Answer =>
+  const asOwner = <T>(call: Call, actor: AdminUser, change: () => T): T =>
     store.atomically(() => {
       if (stillSignedIn(call, actor).role !== "owner") throw new Refused(403, "owners-only");
       return change();
@@ -646,7 +655,11 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       rooms: all.length,
       people,
       sockets,
-      ...(newer ? { newer: { ...newer, inContainer: options.inContainer ?? false } } : {}),
+      ...(newer
+        ? {
+            newer: { ...newer, inContainer: options.inContainer ?? false, fromDownload: options.fromDownload ?? false },
+          }
+        : {}),
     };
   };
 
@@ -654,11 +667,13 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     ...settings.view(),
     homeAddresses: options.homeAddresses?.() ?? [],
     inContainer: options.inContainer ?? false,
+    canBeFound: options.canBeFound ?? false,
+    findPortTaken: options.findPortTaken?.() ?? false,
     version,
     isRelease: isRelease(version),
   });
 
-  const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {
+  const changeSettings = ({ body }: Call, actor: AdminUser): void => {
     const done = (action: AdminAction, target?: string) => store.log(actor.name, action, now(), target);
     try {
       const changed = settings.change(settingsIn(body));
@@ -667,6 +682,10 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
       if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      // It follows who connects, too: only a change of its own is worth a line.
+      if (changed.includes("findable") && !changed.includes("reach")) {
+        done("change-findable", settings.findable ? "on" : "off");
+      }
       if (changed.includes("roomsNeedPassword")) {
         done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
       }
@@ -693,6 +712,15 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         trustProxy: settings.proxy,
       });
       updates?.turn(settings.checkUpdates);
+    }
+  };
+
+  const saveSettings = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    try {
+      asOwner(call, actor, () => changeSettings(call, actor));
+    } finally {
+      // Outside the transaction, which can't wait.
+      await options.settingsChanged?.();
     }
     return { body: settingsView() };
   };
@@ -940,7 +968,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
     if (at === "GET /api/settings") return { body: settingsView() };
-    if (at === "PATCH /api/settings") return asOwner(call, user, () => changeSettings(call, user));
+    if (at === "PATCH /api/settings") return saveSettings(call, user);
     if (at === "POST /api/network/test") return testNetwork(call, user);
     if (at === "GET /api/storage") return { body: await storageView(call) };
     if (at === "POST /api/backups") return backUp(call, user);

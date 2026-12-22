@@ -10,6 +10,7 @@ import { CampaignService } from "../campaign/campaign-service.js";
 import { compareStamps, type CampaignStamp } from "../campaign/campaign-stamp.js";
 import { CAMPAIGN_STORAGE_SCHEMA, MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
 import { createResumeWiring, type WiringRoom } from "./campaign-resume-wiring.js";
+import { NO_SEAT_MOVE } from "./room-state.js";
 
 const base = (over: Partial<CampaignRecord> = {}): CampaignRecord => ({
   ...createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
@@ -50,6 +51,10 @@ function setup() {
     },
     sendHave: (_runId, stamp) => haves.push(stamp),
     requestSeat: () => undefined,
+    missesMods: () => false,
+    syncedSeat: () => null,
+    rememberSeat: () => null,
+    freshSeats: async () => "ready",
     now: () => Date.now(),
     after: (ms, run) => {
       const t = setTimeout(run, ms);
@@ -66,6 +71,8 @@ const roomWith = (mine: CampaignStamp): WiringRoom => ({
   me: { id: "me", name: "Me" },
   participants: [{ id: "host", name: "Hosty", role: "host" }] as unknown as WiringRoom["participants"],
   seats: [{ id: "h1", holder: null }] as unknown as WiringRoom["seats"],
+  seatMove: NO_SEAT_MOVE,
+  buildMatches: true,
   mySeats: ["h1"],
   settings: { campaign: { runId: "run" } } as unknown as WiringRoom["settings"],
   campaignCopy: {

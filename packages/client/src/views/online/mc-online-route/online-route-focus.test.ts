@@ -55,6 +55,22 @@ describe("onlineFocusHandlers", () => {
 });
 
 describe("onlineStopsOf", () => {
+  it("reaches the LAN games and the room servers found on the network, before Live now (#1454)", () => {
+    const root = document.createElement("div");
+    for (const key of ["lan:a", "lan-server:http://192.168.1.6:8787", "live:b"]) {
+      const button = document.createElement("button");
+      button.dataset.stop = key;
+      root.append(button);
+    }
+    document.body.append(root);
+    const { order } = onlineStopsOf(root);
+    expect(order.filter((id) => root.querySelector(`[data-stop="${id}"]`))).toEqual([
+      "lan:a",
+      "lan-server:http://192.168.1.6:8787",
+      "live:b",
+    ]);
+  });
+
   it("walks Back, the name, Host, the code and Join, then the Live now rows in the order they are drawn", () => {
     const root = document.createElement("div");
     for (const key of ["live:b", "join", "live:a", "host", "name", "back", "code"]) {

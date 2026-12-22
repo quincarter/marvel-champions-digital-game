@@ -8,6 +8,7 @@ import {
   cheatUnlockWarningOf,
   nextGuidePrefsAfterRow,
   nextSettingsAfterToggle,
+  withChangesOf,
   type GuideRowInfo,
 } from "../../view/settings-rows.js";
 import type { AchievementToastScene } from "../achievement-toast.js";
@@ -33,9 +34,11 @@ function land(
   next: PauseSettingsState,
 ): void {
   if (next.settings !== before.settings) {
-    if (row.id === "sharper-text") applyTextResolution(next.settings);
-    if (MUSIC_ROW_IDS.has(row.id)) appSession().music?.syncSettings(next.settings);
-    appSession().settings = next.settings;
+    // The answer to a warning can come after sync changed other settings: only this press's changes land.
+    const settings = withChangesOf(appSession().settings, before.settings, next.settings);
+    if (row.id === "sharper-text") applyTextResolution(settings);
+    if (MUSIC_ROW_IDS.has(row.id)) appSession().music?.syncSettings(settings);
+    appSession().settings = settings;
     applyEarnedItems();
     // A sample at the new level, and the popup where it now shows, as Settings does.
     if (row.id === "effects-volume") appSession().music?.playEffect("basic-attack");

@@ -1,0 +1,48 @@
+# The all-media files (issue #1621, scripts/assets-all-media.mjs): one file per card language with every media pack the
+# installed app downloads, for Settings > Downloaded media > Add from a file. Run by hand (Run workflow), when a release
+# changes the media: it replaces the two files on the `all-media` release of quincarter/marvel-champions-content, which
+# the app's Get the file button opens. The media bundles' own releases are not touched.
+#
+# Needs the CONTENT_REPO_TOKEN secret (media-incoming.yml says which token).
+name: All-media files
+
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Build and upload
+    runs-on: ubuntu-latest
+    concurrency:
+      group: all-media
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    strategy:
+      # One language at a time: both upload to one release, and the runner's disk holds one file and its bundles.
+      max-parallel: 1
+      matrix:
+        lang: [en, es]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build the file
+        env:
+          MC_ASSETS_CACHE: ${{ runner.temp }}/mc-assets
+        run: node scripts/assets-all-media.mjs ${{ matrix.lang }} --out "$RUNNER_TEMP/out"
+      - name: Upload it
+        env:
+          GH_TOKEN: ${{ secrets.CONTENT_REPO_TOKEN }}
+          REPO: quincarter/marvel-champions-content
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the CONTENT_REPO_TOKEN secret (a fine-grained token for marvel-champions-content, Contents read and write)."
+            exit 1
+          fi
+          if ! gh release view all-media --repo "$REPO" > /dev/null 2>&1; then
+            gh release create all-media --repo "$REPO" --latest=false --title "All media in one file" \
+              --notes "One file per card language with all the cards, art and music. In the game: Settings > Downloaded media > Add from a file. Un archivo por idioma con todas las cartas, el arte y la música. En el juego: Opciones > Contenido descargado > Añadir desde un archivo."
+          fi
+          gh release upload all-media "$RUNNER_TEMP"/out/*.mcmedia --repo "$REPO" --clobber

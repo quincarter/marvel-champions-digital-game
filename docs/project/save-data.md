@@ -39,6 +39,11 @@ Uninstalling the app, clearing its data (on Android, Clear storage in the app's 
 data in a browser can delete everything here. These folders are a database, not files to copy by hand: copying them
 between machines or app versions can corrupt them.
 
+The pictures and music the desktop app downloads are not saves. They sit in a `media` folder of their own
+(`%LOCALAPPDATA%\com.quincarter.marvelchampions\media` on Windows, `~/.local/share/com.quincarter.marvelchampions/media`
+on Linux, `~/Library/Application Support/com.quincarter.marvelchampions/media` on macOS), and removing them leaves your
+saves alone: see [Uninstalling](downloads.md#uninstalling).
+
 ## Keeping a copy
 
 - **Save data → Export** writes everything above (except installed packs) to one file you can keep, or **Import** on
@@ -53,9 +58,12 @@ between machines or app versions can corrupt them.
   server and keeps your devices in step. The records are gzipped and sealed with AES-256-GCM under a key derived
   from your recovery code, and their names are HMACs, so the server cannot read them
   ([`sync-records.ts`](../../packages/client/src/sync/sync-records.ts)). Sync carries games, decks, campaigns and the
-  `mc-*` keys, except the ones that describe a device rather than the player: `mc-settings`, `mc-break-time-start`,
-  `mc-update-dismissed` and `mc-seats-recommended-collapsed`
-  ([`sync-local.ts`](../../packages/client/src/sync/sync-local.ts)). Installed packs are not synced: install them again
+  `mc-*` keys, except the ones that describe a device rather than the player
+  ([`device-keys.ts`](../../packages/client/src/save-data/device-keys.ts); every key's verdict is in
+  [`stored-keys.test.ts`](../../packages/client/src/save-data/stored-keys.test.ts)). Settings sync one by one: what you
+  prefer follows you, and what suits one device (sound, screen, controller, room server) stays on it
+  ([`synced-settings.ts`](../../packages/client/src/save-data/synced-settings.ts)). When devices that already synced get
+  this, the first one to sync sets each setting that they have set differently. Installed packs are not synced: install them again
   from the Mod Store.
 
 Without an export or sync, the only copy is the one on the device.
