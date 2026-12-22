@@ -92,7 +92,7 @@ vi.mock("../../../../ui/campaign-chrome.js", () => ({
 }));
 vi.mock("../../../../scenes/online/online-seat-offer.js", () => ({ seatOfferRoom: () => null }));
 vi.mock("../../../../dom/hint-glyph.js", () => ({ hintGlyphOf: () => null }));
-vi.mock("../../../../scenes/online/online-seat-sync.js", () => ({ askSyncForSeat: async () => undefined }));
+vi.mock("../../../../platform/seat-sync.js", () => ({ askSyncForSeat: async () => "ready" }));
 vi.mock("../../../../scenes/online/online-hidden.js", () => ({
   currentLiveHidden: () => ({ rooms: new Set(), hosts: new Map(), serverHost: "" }),
 }));
