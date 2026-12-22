@@ -7,9 +7,9 @@
 ; so the file reads the same whatever charset makensis takes it for.
 ; The setup removes an installed .msi version first, and that uninstall deletes the files without asking
 ; (uninstall-media.wxs). A `keep-media` file beside them, there while this setup is open, tells it that the game is staying.
-; One left by a setup that crashed only means the files stay. (BUNDLEID is not defined yet where this file is included.)
+; It goes with the setup's window, however the setup ended; one left by a crash only means the files stay. (BUNDLEID is not
+; defined yet where this file is included.)
 !define MUI_CUSTOMFUNCTION_GUIINIT KeepMedia
-!define MUI_CUSTOMFUNCTION_ABORT KeepMediaNoLonger
 Function KeepMedia
   Push $0
   ClearErrors
@@ -19,13 +19,9 @@ Function KeepMedia
   ClearErrors
   Pop $0
 FunctionEnd
-Function KeepMediaNoLonger
+Function .onGUIEnd
   Delete "$LOCALAPPDATA\com.quincarter.marvelchampions\keep-media"
 FunctionEnd
-!macro NSIS_HOOK_POSTINSTALL
-  Call KeepMediaNoLonger
-!macroend
-
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
   ${AndIf} $PassiveMode <> 1

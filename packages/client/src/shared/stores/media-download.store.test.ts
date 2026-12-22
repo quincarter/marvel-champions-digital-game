@@ -525,11 +525,16 @@ describe("media download store", () => {
     const store = new MediaDownloadStore(bridge, PACKS);
     expect(store.canRemoveAll).toBe(true);
     await store.start("en", new Set(["cards"]));
-    expect(await store.removeAll()).toBe(false);
+    expect(await store.removeAll()).toBe("refused");
     emit({ name: "card-art-core", phase: "failed", received: 0, total: 30, error: "cancelled" });
-    expect(await store.removeAll()).toBe(true);
+    expect(await store.removeAll()).toBe("removed");
     expect(clear).toHaveBeenCalledTimes(1);
     expect(store.removing.get()).toBe(false);
+    clear.mockRejectedValueOnce("installing");
+    expect(await store.removeAll()).toBe("refused");
+    clear.mockRejectedValueOnce("partly: Access is denied. (os error 5)");
+    expect(await store.removeAll()).toBe("partly");
+    expect(store.removeFailed.get()).toBe(true);
   });
 
   it("removes every pack it can when one removal fails, and says the removal did not all go", async () => {

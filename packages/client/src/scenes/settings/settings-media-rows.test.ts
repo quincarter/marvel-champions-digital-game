@@ -30,7 +30,7 @@ function fakeStore(over: {
   fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
   fromFile?: boolean;
   clears?: boolean;
-  clearFails?: boolean;
+  clearFails?: "partly" | "refused";
   files?: boolean;
   stays?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
@@ -75,7 +75,7 @@ function fakeStore(over: {
     remove: async () => over.removeFails !== true,
     outlivesGame: over.stays === true,
     canRemoveAll: over.clears === true,
-    removeAll: async () => ((calls.cleared += 1), over.clearFails !== true),
+    removeAll: async () => ((calls.cleared += 1), over.clearFails ?? "removed"),
   };
   return { store: store as never, calls };
 }
@@ -111,8 +111,8 @@ describe("Remove all (#1621)", () => {
   it("keeps the parts forgotten when the removal began and a file would not go", async () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["music"], removed: [] }));
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
-    // Files on disk that no pack lists: what the shell answers after such a removal.
-    const { item } = row({}, { clears: true, clearFails: true, files: true });
+    // Still listed: the look at what is left can fail too, and must not decide this.
+    const { item } = row({}, { clears: true, clearFails: "partly", installed: ["music-title"] });
     item.press["media:clear"]!();
     now.mockReturnValue(5000);
     item.press["media:clear"]!();
@@ -126,7 +126,7 @@ describe("Remove all (#1621)", () => {
     const kept = JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] });
     localStorage.setItem(MEDIA_SETUP_KEY, kept);
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
-    const { item } = row({}, { clears: true, clearFails: true, installed: ["music-title"] });
+    const { item } = row({}, { clears: true, clearFails: "refused", files: true });
     item.press["media:clear"]!();
     now.mockReturnValue(5000);
     item.press["media:clear"]!();

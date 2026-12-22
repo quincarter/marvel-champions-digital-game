@@ -211,10 +211,10 @@ export function mediaRow(
         clearAsked.delete(host.doors);
         // Recorded first: a game closed as it deletes must not download it all again at the next launch.
         const putBack = forgetMediaChoices();
-        void store.removeAll().then((removed) => {
-          // Nothing is listed any more once the removal has begun, even if a file then would not go: restoring the choices
-          // would have the next launch download it all again.
-          if (!removed && store.presentNames.get().size > 0) putBack();
+        void store.removeAll().then((result) => {
+          // Not after "partly": nothing is installed any more then, and the old choices would have the next launch
+          // download it all again.
+          if (result === "refused") putBack();
           host.redraw();
         });
       }
