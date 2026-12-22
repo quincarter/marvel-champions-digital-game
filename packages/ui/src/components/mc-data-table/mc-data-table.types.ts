@@ -34,6 +34,8 @@ export interface DataCell {
   readonly actions?: readonly DataAction[];
   /** A quieter second line. */
   readonly detail?: string;
+  /** An `mc-stamp` under the words, for something about them that should stand out. */
+  readonly badge?: { readonly label: string; readonly tone: McStampTone };
   /** Makes the text a link; on the title cell of a narrow table the whole row is its target. */
   readonly href?: string;
   /** Draws the text as an `mc-stamp` in this tone. */
