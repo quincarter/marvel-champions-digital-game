@@ -141,6 +141,8 @@ export class Backups {
   #done = 0;
   #failed: { readonly at: number; readonly reason: AdminBackupProblem } | null = null;
   #leftOut: readonly string[] = [];
+  /** The restore that was done last: its answer may have been lost, and the yes is then said again. */
+  #restored: { readonly id: string; readonly at: number } | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: BackupsOptions) {
@@ -329,6 +331,7 @@ export class Backups {
    * erased; when there is another one by now, nothing changes and they are asked again. Returns when it was made.
    */
   restore(id: string, shown: readonly string[]): number {
+    if (this.#restored?.id === id) return this.#restored.at;
     const staged = this.#staged;
     if (staged?.id !== id) throw new BackupRefused("restore-over");
     const known = new Set(shown);
@@ -341,6 +344,7 @@ export class Backups {
       throw isFull(error) ? new BackupRefused("no-space") : error;
     }
     this.#drop();
+    this.#restored = { id, at: staged.at };
     return staged.at;
   }
 

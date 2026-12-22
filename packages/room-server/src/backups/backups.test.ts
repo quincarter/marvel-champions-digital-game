@@ -448,6 +448,15 @@ describe("a restore that can't be done", () => {
     await again.close();
   });
 
+  it("is done once when the yes is said again, as its answer may have been lost", async () => {
+    const room = await createRoom();
+    const staged = await upload(bytesOf((await backups.create()).id));
+    const at = backups.restore(staged.id, [room.roomId]);
+    const newer = await createRoom();
+    expect(backups.restore(staged.id, [room.roomId])).toBe(at);
+    expect(await opens(newer)).toBe(200);
+  });
+
   it("is not called off by what goes wrong once the rooms are replaced", async () => {
     const room = await createRoom();
     const staged = await upload(bytesOf((await backups.create()).id));
