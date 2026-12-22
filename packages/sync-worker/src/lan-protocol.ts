@@ -6,8 +6,13 @@
  *
  * Asked and answered rather than announced on a timer: a firewall lets the answer to a question in, so only the host is
  * ever asked to allow connections. The native shells only carry the bytes; what they mean is decided here.
+ *
+ * A self-hosted room server for a home network (#1454) answers the same question with a `HomeServerAnnouncement`. It is
+ * told apart from a LAN game's because it has a password and is there for every room, not one: a game from before it
+ * leaves it out.
  */
 import { ROOM_PROTOCOL_VERSION } from "./room-protocol.js";
+import { MAX_SERVER_NAME_LENGTH } from "./room-server-address.js";
 
 /** Where a LAN game's server takes players, when nothing else on the machine has the port. */
 export const LAN_PORT = 8790;
@@ -25,17 +30,49 @@ export interface LanAnnouncement {
   readonly protocol: number;
 }
 
+/** A self-hosted room server that can be found on the network it is on. */
+export interface HomeServerAnnouncement extends LanAnnouncement {
+  /** What its owner called it. */
+  readonly name: string;
+}
+
 const TAG = "mc-lan";
+const HOME_TAG = "mc-home";
 
 export const lanAnnouncement = (server: Omit<LanAnnouncement, "protocol">): string =>
   JSON.stringify({ kind: TAG, ...server, protocol: ROOM_PROTOCOL_VERSION });
 
-/** An answer to the probe, or null for anything else that arrived: any machine on the network can send to the asker. */
-export function parseLanAnnouncement(text: string): LanAnnouncement | null {
+/** One line of plain characters, no longer than the game shows. */
+const cleanServerName = (name: string): string =>
+  [
+    ...name
+      .replace(/\p{Cf}/gu, "")
+      .replace(/[\s\p{Cc}]+/gu, " ")
+      .trim(),
+  ]
+    .slice(0, MAX_SERVER_NAME_LENGTH)
+    .join("");
+
+export const homeServerAnnouncement = ({ name, ...server }: Omit<HomeServerAnnouncement, "protocol">): string =>
+  JSON.stringify({ kind: HOME_TAG, ...server, name: cleanServerName(name), protocol: ROOM_PROTOCOL_VERSION });
+
+/** A LAN game's answer to the probe, or null for anything else that arrived: any machine on the network can send to the asker. */
+export const parseLanAnnouncement = (text: string): LanAnnouncement | null => parsed(text, TAG);
+
+/** A self-hosted server's answer to the probe, or null for anything else. */
+export function parseHomeServerAnnouncement(text: string): HomeServerAnnouncement | null {
+  const server = parsed(text, HOME_TAG);
+  if (!server) return null;
+  const { name } = JSON.parse(text) as { readonly name?: unknown };
+  const cleaned = typeof name === "string" ? cleanServerName(name) : "";
+  return cleaned === "" ? null : { ...server, name: cleaned };
+}
+
+function parsed(text: string, tag: string): LanAnnouncement | null {
   if (text.length > LAN_ANNOUNCEMENT_MAX) return null;
   try {
     const value = JSON.parse(text) as { readonly [key: string]: unknown } | null;
-    if (value?.kind !== TAG) return null;
+    if (value?.kind !== tag) return null;
     const { id, port, version, protocol } = value;
     if (typeof id !== "string" || !/^[\w-]{8,64}$/.test(id)) return null;
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535) return null;

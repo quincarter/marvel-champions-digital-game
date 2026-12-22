@@ -161,10 +161,16 @@ function switchView(
   on: boolean,
   detail: string,
   note: string,
-  variable: string | undefined,
-  format: Format,
+  locked: string,
 ): SwitchView {
-  return { key, label, on, detail, note, locked: variable === undefined ? "" : format.text.settings.locked(variable) };
+  return { key, label, on, detail, note, locked };
+}
+
+/** Why a server can't be found at home, or "" when it is up to its owner. */
+function notFindable({ canBeFound, inContainer, reach }: AdminSettings, format: Format): string {
+  const { home } = format.text.network.find;
+  if (!canBeFound) return inContainer ? home.docker : home.oneAddress;
+  return reach === "home" ? "" : home.reach;
 }
 
 export function networkView(
@@ -189,8 +195,15 @@ export function networkView(
       settings.liveList,
       settings.liveList ? t.find.on : t.find.off,
       t.find.official,
-      undefined,
-      format,
+      "",
+    ),
+    findable: switchView(
+      "findable",
+      t.find.home.label,
+      settings.canBeFound && settings.findable,
+      settings.canBeFound && settings.findable ? t.find.home.on : t.find.home.off,
+      "",
+      notFindable(settings, format),
     ),
     proxy: switchView(
       "proxy",
@@ -198,8 +211,7 @@ export function networkView(
       settings.proxy,
       t.connections.proxyHelp,
       "",
-      settings.locked.proxy,
-      format,
+      settings.locked.proxy === undefined ? "" : format.text.settings.locked(settings.locked.proxy),
     ),
     facts: [
       {

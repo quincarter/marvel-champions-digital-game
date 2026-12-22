@@ -308,6 +308,14 @@ export const en = {
       on: "Hosts can list their rooms for everyone using this server.",
       off: "No room on this server is listed.",
       official: "Rooms here never appear on the official Live now list.",
+      home: {
+        label: "Find on home network",
+        on: "Games on your network list this server in Play online, under LAN games. Players still need its password.",
+        off: "Players type this server's address.",
+        docker: "It only works on a server that runs without Docker.",
+        oneAddress: "It only works while the server listens on every network. HOST names one address.",
+        reach: "It only works for a server on your home network. Yours is not set up as one.",
+      },
     },
     connections: {
       heading: "Connections",
@@ -494,6 +502,7 @@ export const en = {
     "rename-server": (target) => `Named the server ${target}`,
     "change-network": () => "Changed how players reach the server",
     "change-live-list": () => "Changed the Live now list",
+    "change-findable": () => "Changed Find on home network",
     "change-proxy": () => "Changed Behind a proxy",
     "change-join-password": () => "Changed the password for players",
     "change-who-can-join": () => "Changed who can join",

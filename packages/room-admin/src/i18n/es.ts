@@ -319,6 +319,14 @@ export const es: Text = {
       on: "Los anfitriones pueden listar sus salas para todos los que usen este servidor.",
       off: "Ninguna sala de este servidor está en la lista.",
       official: "Las salas de aquí nunca aparecen en la lista En vivo oficial.",
+      home: {
+        label: "Encontrar en la red de casa",
+        on: "Los juegos de tu red muestran este servidor en Jugar en línea, en Partidas LAN. Sigue haciendo falta la contraseña.",
+        off: "Los jugadores escriben la dirección de este servidor.",
+        docker: "Solo funciona en un servidor que se ejecuta sin Docker.",
+        oneAddress: "Solo funciona si el servidor escucha en todas las redes. HOST indica una sola dirección.",
+        reach: "Solo funciona con un servidor de tu red de casa. El tuyo no está configurado así.",
+      },
     },
     connections: {
       heading: "Conexiones",
@@ -505,6 +513,7 @@ export const es: Text = {
     "rename-server": (target) => `Llamó al servidor ${target}`,
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-live-list": () => "Cambió la lista En vivo",
+    "change-findable": () => "Cambió Encontrar en la red de casa",
     "change-proxy": () => "Cambió Detrás de un proxy",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
     "change-who-can-join": () => "Cambió quién puede entrar",

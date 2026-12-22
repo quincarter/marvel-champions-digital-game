@@ -27,10 +27,10 @@
  *   ADMIN_TRUST_PROXY       "true" to count wrong passwords by X-Forwarded-For (only when your own proxy is the one way in)
  *   IN_CONTAINER            "true" in the image (Dockerfile); Docker's and Podman's own marks are looked for too
  *
- * The admin panel's own settings (name, password, who can join, Live now, Behind a proxy, the public address) are kept in
- * DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The panel's Network page tests the
- * saved address (`address-test.ts`). The logo and background an owner uploads are the files branding-logo and
- * branding-background in DATA_DIR (`branding.ts`).
+ * The admin panel's own settings (name, password, who can join, Live now, Find on home network, Behind a proxy, the
+ * public address) are kept in DATA_DIR/settings.json; what the environment sets wins and is shown there as locked. The
+ * panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner uploads are the
+ * files branding-logo and branding-background in DATA_DIR (`branding.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -44,6 +44,7 @@ import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
 import { Branding } from "./branding.js";
 import { homeAddresses } from "./home-addresses.js";
+import { HomeFinder } from "./home-finder.js";
 import { officialService } from "./official-service.js";
 import { createRoomServer } from "./server.js";
 import { ServerPasses } from "./server-passes.js";
@@ -121,7 +122,11 @@ const server = createRoomServer({
   ...(sendBytes ? { queueLimits: { sendBytes } } : {}),
 });
 
-const bound = await server.listen(port, host);
+const bound = await server.listen(port, host).catch((error: unknown) => {
+  if ((error as NodeJS.ErrnoException | null)?.code !== "EADDRINUSE") throw error;
+  console.error(`The server did not start: port ${port} is in use. Is it running already? PORT sets another one.`);
+  process.exit(1);
+});
 console.log(`Room server ${SERVER_VERSION} listening on ${host}:${bound}, data in ${dataDir}`);
 if (settings.join !== "name" && service === null) {
   console.log(
@@ -135,6 +140,10 @@ if (settings.access.made) {
 }
 
 const everyInterface = host === "0.0.0.0" || host === "::";
+/** Games' questions are broadcasts, which reach neither a container nor a server that listens on one address. */
+const canBeFound = everyInterface && !inContainer;
+const finder = new HomeFinder({ port: bound, name: () => settings.name, log: (line) => console.log(line) });
+await finder.set(canBeFound && settings.findable);
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;
@@ -155,10 +164,16 @@ const startAdmin = async (): Promise<void> => {
     rooms: server,
     settings,
     inContainer,
+    canBeFound,
+    settingsChanged: () => void finder.set(canBeFound && settings.findable),
     homeAddresses: () => (inContainer || !everyInterface ? [] : homeAddresses(networkInterfaces(), bound)),
     trustProxy: env.ADMIN_TRUST_PROXY === "true",
   });
-  console.log(`Admin port listening on ${adminHost}:${await admin.listen(adminPort, adminHost)}`);
+  const adminBound = await admin.listen(adminPort, adminHost);
+  console.log(`Admin port listening on ${adminHost}:${adminBound}`);
+  if (!inContainer && ["127.0.0.1", "0.0.0.0", "localhost", "::", "::1"].includes(adminHost)) {
+    console.log(`Open the admin panel on this computer: http://localhost:${adminBound}`);
+  }
 };
 if (env.ADMIN_PORT) {
   // Whatever is wrong with the admin port, the rooms stay open.
@@ -173,6 +188,7 @@ const stop = (signal: string) => {
   const closing = async () => {
     if (admin?.http.listening) await admin.close();
     adminStore?.close();
+    await finder.set(false);
     await server.close();
   };
   closing().then(
@@ -185,3 +201,5 @@ const stop = (signal: string) => {
 process.on("unhandledRejection", (reason) => console.error("unhandled rejection:", reason));
 process.on("SIGINT", () => stop("SIGINT"));
 process.on("SIGTERM", () => stop("SIGTERM"));
+// Windows says so when the server's window is closed. Elsewhere it stays as it is, since `nohup` counts on that.
+if (process.platform === "win32") process.on("SIGHUP", () => stop("SIGHUP"));

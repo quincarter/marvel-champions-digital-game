@@ -41,6 +41,8 @@ const SETTINGS: AdminSettings = {
   homeAddresses: [],
   inContainer: false,
   liveList: true,
+  findable: false,
+  canBeFound: false,
   roomsNeedPassword: false,
   roomLimits: {
     maxRoomParticipants: { value: 25, default: 25, min: 2, max: 100 },

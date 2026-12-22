@@ -110,6 +110,10 @@ export interface AdminServerOptions {
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
+  /** The server can hear the games on its network (`home-finder.ts`). */
+  readonly canBeFound?: boolean;
+  /** Told whenever settings may have changed, for what the room server itself doesn't do. */
+  readonly settingsChanged?: () => void;
   /** The built panel; a run from source has none, and answers only `/api`. */
   readonly panel?: PanelFiles;
   /** Take the address wrong passwords are counted by from `X-Forwarded-For`: only when a proxy is the one way in. */
@@ -164,7 +168,7 @@ const nameIn = (value: unknown): string => text(value, 64).trim().toLowerCase();
 
 /** The change a request asks for. A setting it doesn't name stays as it is. */
 const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
-  const { reach, join, setUp, liveList, roomsNeedPassword, proxy } = body;
+  const { reach, join, setUp, liveList, roomsNeedPassword, proxy, findable } = body;
   // A number that is not a whole number is a bad request; one outside the range is refused by the settings, by name.
   for (const key of ROOM_LIMIT_KEYS)
     if (body[key] !== undefined && !Number.isInteger(body[key])) throw new Refused(400, "bad-request");
@@ -173,7 +177,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
   if (reach !== undefined && !isReach(reach)) throw new Refused(400, "bad-request");
   if (join !== undefined && !isWhoCanJoin(join)) throw new Refused(400, "bad-request");
   if (setUp !== undefined && setUp !== true) throw new Refused(400, "bad-request");
-  for (const on of [liveList, roomsNeedPassword, proxy])
+  for (const on of [liveList, roomsNeedPassword, proxy, findable])
     if (on !== undefined && typeof on !== "boolean") throw new Refused(400, "bad-request");
   return {
     ...Object.fromEntries(typed.map((key) => [key, body[key]])),
@@ -183,6 +187,7 @@ const settingsIn = (body: Record<string, unknown>): AdminSettingsChange => {
     ...(typeof liveList === "boolean" ? { liveList } : {}),
     ...(typeof roomsNeedPassword === "boolean" ? { roomsNeedPassword } : {}),
     ...(typeof proxy === "boolean" ? { proxy } : {}),
+    ...(typeof findable === "boolean" ? { findable } : {}),
     ...Object.fromEntries(ROOM_LIMIT_KEYS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
   };
 };
@@ -582,6 +587,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     ...settings.view(),
     homeAddresses: options.homeAddresses?.() ?? [],
     inContainer: options.inContainer ?? false,
+    canBeFound: options.canBeFound ?? false,
   });
 
   const changeSettings = ({ body }: Call, actor: AdminUser): Answer => {
@@ -593,6 +599,10 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       if (changed.includes("password")) done("change-join-password");
       if (changed.includes("join")) done("change-who-can-join");
       if (changed.includes("liveList")) done("change-live-list", settings.liveList ? "on" : "off");
+      // It follows who connects, too: only a change of its own is worth a line.
+      if (changed.includes("findable") && !changed.includes("reach")) {
+        done("change-findable", settings.findable ? "on" : "off");
+      }
       if (changed.includes("roomsNeedPassword")) {
         done("change-room-rules", settings.roomsNeedPassword ? "on" : "off");
       }
@@ -617,6 +627,7 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         roomLookupsPerIpPerHour: settings.limit("roomLookupsPerIpPerHour"),
         trustProxy: settings.proxy,
       });
+      options.settingsChanged?.();
     }
     return { body: settingsView() };
   };
