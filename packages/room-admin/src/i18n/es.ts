@@ -478,6 +478,22 @@ export const es: Text = {
   since: (when) => `Desde: ${when}`,
   today: (time) => `Hoy, ${time}`,
   yesterday: (time) => `Ayer, ${time}`,
+  updates: {
+    heading: "Actualizaciones",
+    running: "Versión en marcha",
+    check: "Avisarme cuando salga una versión nueva",
+    on: "El Resumen avisa a los propietarios cuando la hay. Nada se instala solo.",
+    off: "El servidor no busca versiones nuevas.",
+    asks: "Pregunta a GitHub cada 12 horas y no envía nada sobre tu servidor ni sus jugadores.",
+    notRelease: "Esta no es una versión publicada, así que no busca otras más nuevas.",
+    out: (version) => `Ya está la versión ${version}`,
+    runs: (version) => `Este servidor usa la ${version}.`,
+    command: "Para actualizar, ejecuta esto en la carpeta de tu docker-compose.yml",
+    commandHelp:
+      "Las salas se conservan y los jugadores se vuelven a conectar. Si tu archivo indica una versión en vez de latest, cámbiala allí antes.",
+    noCommand: "En su página están las novedades y los archivos para actualizar.",
+    notes: (version) => `Novedades de la ${version}`,
+  },
   overview: {
     title: "Resumen",
     subtitle: "Todo está en marcha.",
@@ -506,6 +522,8 @@ export const es: Text = {
     "change-network": () => "Cambió cómo llegan los jugadores al servidor",
     "change-live-list": () => "Cambió la lista En vivo",
     "change-proxy": () => "Cambió Detrás de un proxy",
+    "change-update-check": (target) =>
+      target === "on" ? "Activó los avisos de actualización" : "Desactivó los avisos de actualización",
     "change-join-password": () => "Cambió la contraseña de los jugadores",
     "change-who-can-join": () => "Cambió quién puede entrar",
     "remove-person": (target) => `Echó a ${target}`,
