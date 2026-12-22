@@ -23,6 +23,7 @@ function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
     refuse: "",
     /** Reading the settings never finishes. */
     hold: false,
+    slowStore: false,
   };
   const fetch = async (path: string, init: RequestInit): Promise<Response> => {
     const at = `${init.method} ${path}`;
@@ -42,6 +43,7 @@ function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
         state.settings = changed(state.settings, JSON.parse(init.body as string));
         return json(state.settings);
       case "GET /api/mods":
+        if (state.slowStore) return new Promise<Response>(() => {});
         return state.store ? json({ mods: state.store }) : json({ reason: "no-store" }, 502);
       default:
         return json({ reason: "not-found" }, 404);
@@ -138,10 +140,22 @@ describe("the content page", () => {
     expect(shown().form).toMatchObject({ field: "chosenMods", error: expect.stringContaining("100") });
   });
 
+  it("doesn't hold up a press while the store is slow to answer", async () => {
+    const { start, send, state, chosen } = setUp({ modRule: "chosen", chosenMods: ["a", "b"] });
+    state.slowStore = true;
+    await start();
+    void send({ type: "choose-mod", id: "a", on: false });
+    void send({ type: "choose-mod", id: "b", on: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chosen()).toEqual([]);
+    expect(state.asked.filter((at) => at === "GET /api/mods")).toHaveLength(1);
+  });
+
   it("works while the store can't be read, and finds it once it can", async () => {
     const { start, send, state, players, chosen } = setUp({ modRule: "chosen" });
     state.store = null;
     await start();
+    await vi.advanceTimersByTimeAsync(0);
     expect(players()?.mods?.search).toMatchObject({ found: [], note: expect.stringContaining("can't read") });
     await send({ type: "find-mods", query: "my-own" });
     expect(players()?.mods?.search.found).toMatchObject([{ id: "my-own" }]);

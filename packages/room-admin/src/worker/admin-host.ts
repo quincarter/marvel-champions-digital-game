@@ -141,6 +141,7 @@ export class AdminHost {
   #settings: AdminSettings | null = null;
   /** What is in the mod store: null until it was asked for, "away" while the server can't read it. */
   #mods: readonly AdminStoreMod[] | "away" | null = null;
+  #askingMods = false;
   #modQuery = "";
   #step: SetupStep = SETUP_STEPS[0];
   /** What the address test came to, for the address it was started on; gone with the page, or the address. */
@@ -394,18 +395,22 @@ export class AdminHost {
   /** The settings, and the mod store's list only while there is something to choose from it. */
   async #loadContent(signal: AbortSignal): Promise<void> {
     await this.#loadSettings(signal);
-    if (signal.aborted) return;
-    const known = this.#mods !== null && this.#mods !== "away";
-    if (this.#settings?.modRule !== "chosen" || known) return;
-    // The store can take a while, and the page does not wait for it.
-    this.#draw();
+    if (!signal.aborted && this.#settings?.modRule === "chosen") void this.#askMods();
+  }
+
+  /** Reads the store's list once. It can take a while, and nothing waits for it: not the page, nor the next press. */
+  async #askMods(): Promise<void> {
+    if (this.#askingMods || (this.#mods !== null && this.#mods !== "away")) return;
+    this.#askingMods = true;
     try {
-      const mods = await this.#api.mods(signal);
-      if (!signal.aborted) this.#mods = mods;
+      this.#mods = await this.#api.mods(AbortSignal.timeout(15_000));
     } catch {
       // The panel's own server answered just now: this is the store, which the page says in its place.
-      if (!signal.aborted) this.#mods = "away";
+      this.#mods = "away";
+    } finally {
+      this.#askingMods = false;
     }
+    this.#draw();
   }
 
   /** What the sign-in page shows of the server, asked again as it comes up: the pictures may have changed meanwhile. */

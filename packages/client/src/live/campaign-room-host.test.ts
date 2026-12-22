@@ -846,6 +846,18 @@ describe("createLobbyReconciler", () => {
     expect(settings.mods).toEqual([pack("ok"), pack("had")]);
   });
 
+  test("tries again without a mod the server stopped allowing, though the lobby has no new revision", () => {
+    const r = rig();
+    const mod = { id: "banned", version: "1.0.0" };
+    r.write(record({ heroPacks: [mod] }));
+    r.reconciler.reconcile();
+    expect(r.setLobby.mock.calls[0]![0].settings.mods).toEqual([mod]);
+    r.setRoom({ modsAllowed: [] });
+    r.reconciler.reconcile();
+    expect(r.setLobby).toHaveBeenCalledTimes(2);
+    expect(r.setLobby.mock.calls[1]![0].settings).not.toHaveProperty("mods");
+  });
+
   test("sends once per lobby revision, again when the room moves or the socket comes back", () => {
     const r = rig();
     r.write(record());
