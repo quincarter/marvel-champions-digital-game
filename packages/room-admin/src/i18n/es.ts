@@ -410,8 +410,11 @@ export const es: Text = {
       empty: "Todavía no hay nada, así que los anfitriones no pueden permitir ningún mod.",
       by: (creator) => `De ${creator}`,
       byId: "No está en la tienda de mods. Añadido por su ID.",
-      brings: (names) => `Añade también lo que necesita: ${names}`,
-      lacks: (names) => `Necesita mods que no están en tu lista: ${names}`,
+      brings: (names) =>
+        names.length === 1
+          ? `Añade también ${names[0]}, que necesita`
+          : `Añade también los ${names.length} mods que necesita`,
+      lacks: (names) => `Necesita mods que no están en tu lista: ${names.join(", ")}`,
       remove: "Quitar",
       removeName: (name) => `Quitar ${name}`,
       find: "Busca un mod por nombre o ID",

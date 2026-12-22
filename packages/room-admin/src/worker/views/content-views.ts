@@ -8,19 +8,19 @@ import type { Format } from "../format.js";
 /** The most mods offered at once: more are a search away. */
 const SHOWN = 6;
 
-/** `needs` puts into words the names of the mods it needs that are not on the list. */
+/** `needs` puts into words the mods it needs that are not on the list. */
 const rowOf = (
   { id, name, creator, needs }: AdminStoreMod,
   chosen: readonly string[],
   store: ReadonlyMap<string, AdminStoreMod>,
   format: Format,
-  needsWords: (names: string) => string,
+  needsWords: (names: readonly string[]) => string,
 ): ModRowView => {
   const missing = needs.filter((need) => !chosen.includes(need)).map((need) => store.get(need)?.name ?? need);
   return {
     id,
     name,
-    detail: [creator && format.text.content.mods.by(creator), id, missing.length > 0 && needsWords(missing.join(", "))]
+    detail: [creator && format.text.content.mods.by(creator), id, missing.length > 0 && needsWords(missing)]
       .filter(Boolean)
       .join(" · "),
   };

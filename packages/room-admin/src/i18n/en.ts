@@ -398,8 +398,9 @@ export const en = {
       empty: "Nothing yet, so hosts can't allow any mod.",
       by: (creator: string) => `By ${creator}`,
       byId: "Not in the mod store. Added by its ID.",
-      brings: (names: string) => `Adds what it needs too: ${names}`,
-      lacks: (names: string) => `Needs mods that aren't on your list: ${names}`,
+      brings: (names: readonly string[]) =>
+        names.length === 1 ? `Adds ${names[0]} too, which it needs` : `Adds the ${names.length} mods it needs too`,
+      lacks: (names: readonly string[]) => `Needs mods that aren't on your list: ${names.join(", ")}`,
       remove: "Remove",
       removeName: (name: string) => `Remove ${name}`,
       find: "Find a mod by name or ID",

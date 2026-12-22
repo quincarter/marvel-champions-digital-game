@@ -79,8 +79,8 @@ describe("the Content page's mods", () => {
       const { chosen: listed, search } = mods({ chosenMods: chosen }, store);
       return [...listed, ...search.found].find(({ id }) => id === "saga")!.detail;
     };
-    expect(detail([])).toBe("By Ava · saga · Adds what it needs too: Foe, Saga cards");
-    expect(detail(["foe"])).toBe("By Ava · saga · Adds what it needs too: Saga cards");
+    expect(detail([])).toBe("By Ava · saga · Adds the 2 mods it needs too");
+    expect(detail(["foe"])).toBe("By Ava · saga · Adds Saga cards too, which it needs");
     expect(detail(["saga", "foe"])).toBe("By Ava · saga · Needs mods that aren't on your list: Saga cards");
     expect(detail(["saga", "foe", "cards"])).toBe("By Ava · saga");
   });
