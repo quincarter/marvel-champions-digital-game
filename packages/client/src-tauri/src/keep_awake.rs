@@ -56,9 +56,9 @@ struct Keeper {
 static KEEPER: Mutex<Option<Keeper>> = Mutex::new(None);
 
 /// Steam's Game Mode shows one game at a time, may never report focus, and may report the loss of it to Steam's own
-/// overlay without its return: the game is always in front there.
+/// overlay without its return: the game is always in front there. Its session names itself the desktop; a gamescope window on a desktop doesn't.
 fn in_game_mode() -> bool {
-  std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some()
+  std::env::var_os("XDG_CURRENT_DESKTOP").is_some_and(|desktop| desktop == "gamescope")
 }
 
 /// A window's focus changed, or it closed (`lib.rs`'s window events).
@@ -110,7 +110,10 @@ fn ask_window_once_settled(app: tauri::AppHandle) {
     }
     // Decided and recorded under one lock: a focus change that landed while the window was asked wins.
     if let Some(keeper) = KEEPER.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).as_mut() {
-      if !keeper.focus.heard {
+      // Creating the webview on Windows reports focus even behind another window, so there the answer is Windows' own,
+      // asked again under the lock. Elsewhere asking takes the main thread, which may be waiting for this lock.
+      let behind = if cfg!(windows) { in_front(&app) == Some(false) } else { !keeper.focus.heard };
+      if behind {
         let want = keeper.focus.set("main", false);
         let _ = keeper.wanted.send(want);
       }
