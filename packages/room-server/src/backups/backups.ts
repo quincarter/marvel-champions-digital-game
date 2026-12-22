@@ -7,7 +7,16 @@
  * a backup can't be restored, so a server moves to another machine with its whole data folder.
  */
 import { randomBytes } from "node:crypto";
-import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  createWriteStream,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
@@ -148,7 +157,8 @@ export class Backups {
       const { key, daily, keep, since } = (kept ?? {}) as Partial<Kept>;
       if (kept !== undefined) {
         const aside = `${this.#settings}.damaged-${idOf(this.#now())}`;
-        renameSync(this.#settings, aside);
+        // A copy: when the new one can't be written, the key is still where the next start looks for it.
+        copyFileSync(this.#settings, aside);
         this.#log(
           isKey(key)
             ? `backups.json had settings that can't be used, which start over. What it held is in ${aside}.`
@@ -242,7 +252,9 @@ export class Backups {
     // Turned on while the clock was ahead: it must not wait for that day to come.
     const turnedOn = since > now ? 0 : since;
     if (!daily || this.#work || due <= turnedOn || this.#done === due) return false;
-    if (this.#failed && this.#failed.at >= due && now - this.#failed.at < RETRY_MS) return false;
+    // One from a time the clock was ahead must not hold it up until then.
+    const failedAt = this.#failed?.at ?? 0;
+    if (failedAt >= due && failedAt <= now && now - failedAt < RETRY_MS) return false;
     try {
       // One from a time the clock was ahead says nothing about today.
       if (this.#list().some(({ at }) => at >= due && at <= now)) return false;

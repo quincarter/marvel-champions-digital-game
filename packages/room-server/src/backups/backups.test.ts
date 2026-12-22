@@ -1,5 +1,5 @@
 /** Backups and restores against a running room server with its rooms in a file, players connected (#1454). */
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { deserialize, serialize } from "node:v8";
@@ -355,6 +355,20 @@ describe("a restore that can't be done", () => {
     await again.close();
   });
 
+  it("keeps the key even when the repaired settings can't be written", async () => {
+    const room = await createRoom();
+    const good = bytesOf((await backups.create()).id);
+    const file = join(dir, "backups.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), keep: 60 }));
+    mkdirSync(`${file}.new`);
+    expect(() => backupsIn(dir)).toThrow();
+    rmSync(`${file}.new`, { recursive: true });
+    const again = backupsIn(dir);
+    again.restore((await upload(good, again)).id, [room.roomId]);
+    expect(await opens(room)).toBe(200);
+    await again.close();
+  });
+
   it("is not called off by what goes wrong once the rooms are replaced", async () => {
     const room = await createRoom();
     const staged = await upload(bytesOf((await backups.create()).id));
@@ -479,6 +493,19 @@ describe("the daily backup", () => {
     clock += RETRY_MS;
     expect(await backups.daily()).toBe(true);
     expect(backups.view().failed).toBeUndefined();
+  });
+
+  it("is tried again when it failed while the clock was ahead", async () => {
+    await createRoom();
+    backups.change({ daily: true });
+    clock += 365 * DAY;
+    const snapshot = vi.spyOn(server.storage, "snapshot").mockImplementation(() => {
+      throw new Error("no");
+    });
+    expect(await backups.daily()).toBe(false);
+    snapshot.mockRestore();
+    clock -= 364 * DAY;
+    expect(await backups.daily()).toBe(true);
   });
 });
 
