@@ -77,7 +77,7 @@ import {
   savesFingerprint,
   type JoinPreview,
 } from "./join-preview.js";
-import type { MoveDevice, MoveGuard } from "../account-move/move-guard.js";
+import { holdsItem, type MoveDevice, type MoveGuard } from "../account-move/move-guard.js";
 import { modsNotedHere } from "../save-data/synced-mods.js";
 import { SAVED_DATABASES } from "../save-data/databases.js";
 import { dropSettingsOf } from "../save-data/synced-settings.js";
@@ -1373,7 +1373,7 @@ export class SyncService {
    * paused for the rest of that session; its worker dying, the only way it would, already breaks the session, and the
    * next start syncs as usual.
    */
-  async whileSyncPaused<T>(work: () => Promise<T>): Promise<T> {
+  async whileSyncPaused<T>(work: () => Promise<T>, removing: readonly string[] = []): Promise<T> {
     let release: (() => void) | null = null;
     try {
       // Under the tabs' lock like a link change (`#exclusiveLink`), so no other tab's run interleaves with the rows
@@ -1388,7 +1388,14 @@ export class SyncService {
           await this.#scheduler.idle();
           // Not while a replace snapshots, stages and deletes (`#replace`): a removal between them would be undone by
           // its rollback, or its game deleted from under the staging.
-          return this.#exclusiveLocal(work);
+          return this.#exclusiveLocal(async () => {
+            // Games moved to this account and removed from it again are no longer proven here (issue #1159).
+            const space = loadAccountSession(this.#d.storage)?.spaceId;
+            if (space !== undefined && removing.length > 0) {
+              await this.#d.move?.losing(space, (item) => item.kind !== "game" || !removing.includes(item.id));
+            }
+            return work();
+          });
         },
         false,
         () => {
@@ -1571,6 +1578,22 @@ export class SyncService {
     } catch (error) {
       await this.#dropStaging(operation);
       return refuse(writeFailure(error));
+    }
+
+    // A move delivered here (issue #1159) is no longer proven by what this takes out: said before anything is written.
+    try {
+      const space = this.#account?.spaceId;
+      if (space !== undefined) {
+        const after = new Map(current.map(({ key, hash }) => [key, hash]));
+        for (const [key, hash] of writes) {
+          if (hash === DELETED_HASH) after.delete(key);
+          else after.set(key, hash);
+        }
+        await this.#d.move?.losing(space, (item) => holdsItem(after, item));
+      }
+    } catch {
+      await this.#dropStaging(operation);
+      return refuse("storage");
     }
 
     const before = new Set(current.map((record) => record.key));

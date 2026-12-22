@@ -43,7 +43,7 @@ import type {
   RemovalReport,
   UnsyncedSave,
 } from "./account-move.types.js";
-import { provenOf, unprovenIn } from "./move-guard.js";
+import { holdsItem, provenOf, unprovenIn } from "./move-guard.js";
 import type { MoveAccount, Parcel, ParcelItem, ParcelRecord, ParcelStore } from "./parcel-store.js";
 
 export interface AccountMoveDeps {
@@ -179,7 +179,7 @@ export class AccountMoveService implements AccountMoveController {
           : "other";
     const onDevice = new Map((await this.#d.local.snapshot()).map((record) => [record.key, record.hash]));
     const onlyInParcel = parcel.items.filter(
-      (item) => item.delivery !== "delivered" && item.records.some((r) => onDevice.get(r.key) !== r.hash),
+      (item) => item.delivery !== "delivered" && !holdsItem(onDevice, item),
     ).length;
     return {
       ...(onlyInParcel > 0 ? { onlyInParcel } : {}),
@@ -445,7 +445,15 @@ export class AccountMoveService implements AccountMoveController {
           decks: parcel.items.filter((i) => i.kind === "deck" && i.delivery === "delivered").length,
         },
       };
-      await this.#d.parcels.putParcel({ phase: "finished", report });
+      // An item neither here nor proven there is in the parcel alone: the parcel is kept, without the games now gone.
+      const here = new Map(saves.records.map((record) => [record.key, record.hash]));
+      const stranded = parcel.items.some((item) => item.delivery !== "delivered" && !holdsItem(here, item));
+      if (stranded) {
+        const gone = new Set(removed);
+        const items = parcel.items.filter((item) => item.kind !== "game" || !gone.has(item.id));
+        const phase = items.some((item) => item.delivery === "delivered") ? "delivered" : "waiting";
+        await this.#d.parcels.putParcel({ ...parcel, items, phase });
+      } else await this.#d.parcels.putParcel({ phase: "finished", report });
       await this.#d.parcels.putNote(null);
       // The deletes go out now; one that does not get through goes with a later run.
       await held.sync();

@@ -110,7 +110,7 @@ async function world() {
             info: {
               cursor: server.cursor,
               bytes: 0,
-              maxBytes: 1,
+              maxBytes: 1_000_000_000,
               records: server.records.size,
               createdAt: server.epoch,
               epoch: server.epoch,
@@ -1279,6 +1279,78 @@ describe("move to another account", () => {
       w.faults.dead = true;
       await service.deleteAccount();
       expect(w.storage.getItem(LAST_SPACE_STORAGE_KEY)).toBeNull();
+    });
+  });
+
+  describe("the other account loses what was moved there", () => {
+    /** "Replace my account's data" with a file that holds none of `ids`' games. */
+    const replaceWithout = (w: World, ...ids: string[]) =>
+      w.app.sync.replaceSyncedSaves({
+        plan: async (current) => ({
+          write: [],
+          deleted: current.map((r) => r.key).filter((key) => ids.some((id) => key.startsWith(`game:${id}:`))),
+        }),
+        finish: async () => undefined,
+        otherPagesOpen: async () => false,
+      });
+
+    /** Delivered, still signed in to B. */
+    const delivered = async () => {
+      const w = await atB();
+      await w.move.deliver();
+      return w;
+    };
+
+    test("a replace of its data puts what it takes out back to waiting, and A keeps it", async () => {
+      const w = await delivered();
+      expect(await replaceWithout(w, "done")).toMatchObject({ ok: true });
+      expect(await w.move.state()).toMatchObject({
+        phase: "delivered",
+        items: [{ id: "done", delivery: "waiting" }, { delivery: "delivered" }, { delivery: "delivered" }],
+      });
+      await w.signOut();
+      await w.signIn("a");
+      expect(await w.move.removeMoved()).toMatchObject({
+        report: { removed: ["open"], kept: [{ id: "done", reason: "not-proven" }] },
+      });
+      expect(games(w)).toContain("done");
+    });
+
+    test("a replace that can't say so changes nothing", async () => {
+      const w = await delivered();
+      vi.spyOn(w.parcels, "putParcel").mockRejectedValueOnce(new Error("disk"));
+      expect(await replaceWithout(w, "done")).toEqual({ ok: false, reason: "storage" });
+      expect(games(w)).toContain("done");
+      expect(await w.move.state()).toMatchObject({ items: [{ delivery: "delivered" }, {}, {}] });
+    });
+
+    test("a replace that keeps them leaves them delivered", async () => {
+      const w = await delivered();
+      await replaceWithout(w);
+      expect(await w.move.state()).toMatchObject({ items: [{ delivery: "delivered" }, {}, {}] });
+    });
+
+    test("removing moved games from its Past games does the same, before they are deleted", async () => {
+      const w = await delivered();
+      let seen: unknown;
+      await w.app.sync.whileSyncPaused(async () => void (seen = await w.move.state()), ["done", "open"]);
+      expect(seen).toMatchObject({
+        items: [{ delivery: "waiting" }, { delivery: "waiting" }, { kind: "deck", delivery: "delivered" }],
+      });
+    });
+
+    test("a removal on A never drops the parcel's copy of something neither here nor proven there", async () => {
+      const w = await delivered();
+      await replaceWithout(w, "done");
+      await w.signOut();
+      await w.signIn("a");
+      for (const key of [...w.local.values.keys()]) if (key.startsWith("game:done:")) w.local.values.delete(key);
+      expect(await w.move.removeMoved()).toMatchObject({ ok: true, report: { removed: ["open"] } });
+      expect(await w.move.state()).toMatchObject({
+        phase: "delivered",
+        onlyInParcel: 1,
+        items: [{ id: "done", delivery: "waiting" }, { kind: "deck" }],
+      });
     });
   });
 });

@@ -334,7 +334,12 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const lines = [
     ...(arrived.length ? [t("account.move.arrived", { what: countsOf(arrived) })] : []),
     ...(conflicts ? [tPlural("account.move.conflicts", conflicts)] : []),
-    ...(unproven ? [tPlural("account.move.unproven", unproven)] : []),
+    // "It stays in the first account" only of one that is there: else it is set aside and nowhere else for certain.
+    ...(state.onlyInParcel
+      ? [tPlural("account.move.stranded", state.onlyInParcel)]
+      : unproven
+        ? [tPlural("account.move.unproven", unproven)]
+        : []),
     t(state.here === "source" ? "account.move.delivered.here" : "account.move.delivered.elsewhere"),
   ];
   const buttons: AccountMovePanelModel["buttons"][number][] = [

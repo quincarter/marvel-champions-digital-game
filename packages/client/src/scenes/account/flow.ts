@@ -65,7 +65,7 @@ export class AccountFlow {
     this.#deps = deps;
     this.#data = new AccountDataFlow(deps.store, deps);
     this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
-    this.#move = new AccountMoveFlow(deps.store, deps.move);
+    this.#move = new AccountMoveFlow(deps.store, (action) => this.#end(action), deps.move);
   }
 
   get #st() {

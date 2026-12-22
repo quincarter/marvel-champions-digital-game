@@ -348,7 +348,7 @@ export class SessionStore {
       const kept = retainProgressOf(doomed);
       if (kept !== "kept") throw new Error(t("pastGames.remove.keepFailed"));
       return this.#host.deleteSaves(gameIds);
-    });
+    }, gameIds);
   }
 
   /**

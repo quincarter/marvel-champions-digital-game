@@ -5947,7 +5947,7 @@ export const en = {
     "{count} items couldn't be confirmed in the other account, so they stay in the first one.",
   "account.move.add.again": "Try the rest again",
   "account.move.removeAsk.confirmed":
-    "They were in the other account on {date}. If that account has been deleted since, keep both.",
+    "They were in the other account on {date}. If that account has been deleted, or those saves removed or replaced there since, keep both.",
   "account.move.dropAsk.title": "Drop what was set aside?",
   "account.move.dropAsk.confirm": "Drop it",
   "account.move.dropAsk.only_one": "{count} of the saves set aside is not on this device.",
@@ -5958,6 +5958,10 @@ export const en = {
   "account.move.dropAsk.backup": "A backup holds only what is on this device.",
   "account.move.fail.notSyncedNamed":
     "\"{name}\" isn't in the account's cloud copy, so nothing was set aside. Nothing can move until it syncs or is removed.",
+  "account.move.stranded_one":
+    "{count} of the saves set aside isn't here or confirmed in the other account. It is kept aside until you add it there or drop it.",
+  "account.move.stranded_other":
+    "{count} of the saves set aside aren't here or confirmed in the other account. They are kept aside until you add them there or drop them.",
   "account.move.removeAsk.mission":
     "An unfinished campaign mission is among them: its campaign stays here and will deal it again.",
   "account.existing.accountNoSize": "The account already holds saves.",

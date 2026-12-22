@@ -6063,7 +6063,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "{count} elementos no se pudieron confirmar en la otra cuenta, así que se quedan en la primera.",
   "account.move.add.again": "Reintentar el resto",
   "account.move.removeAsk.confirmed":
-    "Estaban en la otra cuenta el {date}. Si esa cuenta se ha borrado desde entonces, conserva ambas.",
+    "Estaban en la otra cuenta el {date}. Si desde entonces se ha borrado esa cuenta, o allí se ha eliminado o sustituido lo trasladado, conserva ambas.",
   "account.move.dropAsk.title": "¿Descartar lo apartado?",
   "account.move.dropAsk.confirm": "Descartar",
   "account.move.dropAsk.only_one": "{count} de lo apartado no está en este dispositivo.",
@@ -6074,6 +6074,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.move.dropAsk.backup": "Una copia de seguridad solo contiene lo que hay en este dispositivo.",
   "account.move.fail.notSyncedNamed":
     "«{name}» no está en la copia en la nube de la cuenta, así que no se ha apartado nada. No se puede trasladar nada hasta que se sincronice o se elimine.",
+  "account.move.stranded_one":
+    "{count} de lo apartado no está aquí ni confirmado en la otra cuenta. Se guarda aparte hasta que lo añadas allí o lo descartes.",
+  "account.move.stranded_other":
+    "{count} de lo apartado no están aquí ni confirmados en la otra cuenta. Se guardan aparte hasta que los añadas allí o los descartes.",
   "account.move.removeAsk.mission":
     "Entre ellas hay una misión de campaña sin terminar: su campaña se queda aquí y la volverá a repartir.",
   "account.existing.accountNoSize": "La cuenta ya tiene partidas guardadas.",

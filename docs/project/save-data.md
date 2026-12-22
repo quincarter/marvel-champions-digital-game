@@ -175,8 +175,9 @@ For two people whose saves were mixed in one account. On the signed-in Account p
 3. Confirm the add. The parcel is added there, and counts as delivered only once the cloud copy is read back. A save the
    other account already holds differently is left as it is.
 4. Back on the first account, **Remove the moved games** (never by itself, and on every device), or keep both. The
-   question says when they were last seen in the other account and offers a backup: if that account has been deleted
-   since, keep both.
+   question says when they were last seen in the other account and offers a backup: if that account has been deleted,
+   or those saves removed or replaced there since, keep both. Replacing the other account's data, or removing moved games
+   from its Past games, on this device counts them as not added again; another device's changes can't be seen.
 
 Campaigns and decks are copied: they stay in the first account. So does progress (unlocks, champion points and
 achievements). A device that still plays a removed game can bring it back. Cancel drops the parcel and changes no save.

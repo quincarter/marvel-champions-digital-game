@@ -3,7 +3,7 @@ import type { MovableItem, MoveFailure, MoveState, ParcelItemState } from "../..
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { SaveMeta } from "../../engine/game-storage.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { AccountStore, setAccountController } from "../../shared/stores/account.store.js";
+import { accountController, AccountStore, setAccountController } from "../../shared/stores/account.store.js";
 import type { AccountController, AccountStatus, SignInMethodsStatus } from "../../shared/stores/account.store.types.js";
 import { AccountFlow } from "./flow.js";
 import { moveFailureText } from "./move-model.js";
@@ -482,5 +482,42 @@ describe("dropping what was set aside", () => {
 describe("a save that never synced", () => {
   it("is named", () => {
     expect(moveFailureText("not-synced", "My deck")).toMatch(/"My deck"/);
+  });
+});
+
+describe("setting aside's own sign-out", () => {
+  it("is one that ends the session: no way to sign in leaves for a provider during it", async () => {
+    const t = setup();
+    const confirmWith = vi.fn(async () => undefined);
+    let finish = (): void => undefined;
+    t.signOut.mockImplementation(() => new Promise<undefined>((resolve) => (finish = () => resolve(undefined))));
+    setAccountController({
+      ...(accountController() as AccountController),
+      confirmWith,
+    } as unknown as AccountController);
+    await t.read();
+    await t.act("open");
+    t.press({ type: "move-toggle", key: "game:g1" });
+    t.press({ type: "move", action: "next" });
+    t.press({ type: "move", action: "start" });
+    await vi.waitFor(() => expect(t.signOut).toHaveBeenCalled());
+    t.press({ type: "method-confirm-with", provider: "google" });
+    expect(confirmWith).not.toHaveBeenCalled();
+    finish();
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+  });
+});
+
+describe("what a lost item is called", () => {
+  it("is set aside, not staying in the first account", async () => {
+    const state = parcel("delivered", "source", items(["game", "delivered"], ["game", "waiting"])) as Exclude<
+      MoveState,
+      { phase: "none" | "finished" }
+    >;
+    const t = setup({ ...state, onlyInParcel: 1 });
+    await t.read();
+    const lines = t.model().move!.lines.join(" ");
+    expect(lines).toMatch(/kept aside/);
+    expect(lines).not.toMatch(/stays in the first one/);
   });
 });

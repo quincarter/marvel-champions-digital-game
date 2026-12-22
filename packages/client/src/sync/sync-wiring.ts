@@ -138,9 +138,9 @@ export function startDeviceSync(onTable: () => boolean): void {
     return result;
   });
   // Past games' removal writes a game's kept progress, then deletes it: no sync run may fall between the two.
-  setSaveRemovalGuard(async (work) => {
+  setSaveRemovalGuard(async (work, removing) => {
     try {
-      return await sync.whileSyncPaused(work);
+      return await sync.whileSyncPaused(work, removing);
     } catch (error) {
       // Another tab's sync could not be waited for: nothing was removed, and the sheet says why.
       if (error instanceof SyncLockRefused) throw new Error(t("pastGames.remove.syncBusy"));

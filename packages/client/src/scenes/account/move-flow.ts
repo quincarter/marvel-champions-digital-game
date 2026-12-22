@@ -41,7 +41,11 @@ export class AccountMoveFlow {
   /** The read whose answer counts. */
   #read = 0;
 
-  constructor(store: AccountStore, deps?: AccountMoveFlowDeps) {
+  /** How the page runs what ends the account's session here (`AccountFlow.#end`). */
+  readonly #end: (action: () => Promise<void>) => Promise<void>;
+
+  constructor(store: AccountStore, end: (action: () => Promise<void>) => Promise<void>, deps?: AccountMoveFlowDeps) {
+    this.#end = end;
     this.#store = store;
     this.#deps = deps;
   }
@@ -267,7 +271,8 @@ export class AccountMoveFlow {
     st.step = null;
     this.#land("closed");
     this.#store.changed();
-    await accountController()?.signOut(true);
+    const controller = accountController();
+    if (controller) await this.#end(() => controller.signOut(true));
   }
 
   /** One service call: busy while it runs, its failure in words, and the state read again. True when it worked. */

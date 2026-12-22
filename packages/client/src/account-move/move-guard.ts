@@ -14,7 +14,7 @@ import { SEAT_BEACON_KEY } from "../live/seat-beacon.js";
 import { keysToReplace } from "../sync/join-preview.js";
 import type { CodeStorage } from "../sync/sync-credentials.js";
 import type { LogicalRecord, SyncedEntry, SyncStateStore } from "../sync/sync-types.js";
-import type { ParcelStore } from "./parcel-store.js";
+import type { ParcelItem, ParcelStore } from "./parcel-store.js";
 
 /** This device as a sign-in finds it. */
 export interface MoveDevice {
@@ -49,6 +49,14 @@ export function unprovenIn(
   return records.filter(({ key, hash }) => doomed.has(key) && proven.get(key) !== hash).map((record) => record.key);
 }
 
+/** Whether saves of these key hashes hold `item` exactly as it was set aside. */
+export function holdsItem(hashes: ReadonlyMap<string, string>, item: ParcelItem): boolean {
+  if (!item.records.every((record) => hashes.get(record.key) === record.hash)) return false;
+  if (item.kind !== "game") return true;
+  const prefix = `game:${item.id}:`;
+  return [...hashes.keys()].filter((key) => key.startsWith(prefix)).length === item.records.length;
+}
+
 export interface MoveGuard {
   /** Whether a parcel is waiting or delivered. */
   pending(): Promise<boolean>;
@@ -72,6 +80,11 @@ export interface MoveGuard {
    * empty one signed in to next is asked about rather than filled.
    */
   deleted(space: string): Promise<boolean>;
+  /**
+   * The account of `space` is about to lose saves (a replace of its data, a removal of past games): every item proven
+   * there that `stays` says won't is waiting again. Throws when that can't be written, and nothing must be removed.
+   */
+  losing(space: string, stays: (item: ParcelItem) => boolean): Promise<void>;
 }
 
 export function moveGuard(parcels: ParcelStore, state: SyncStateStore, storage: CodeStorage): MoveGuard {
@@ -126,6 +139,21 @@ export function moveGuard(parcels: ParcelStore, state: SyncStateStore, storage: 
       if (!parcel || parcel.phase === "finished") return false;
       await parcels.putParcel({ ...parcel, gone: [...(parcel.gone ?? []), space] });
       return true;
+    },
+    async losing(space, stays) {
+      const parcel = await parcels.parcel();
+      if (!parcel || parcel.phase === "finished" || parcel.target?.spaceId !== space) return;
+      const lost = new Set(parcel.items.filter((item) => item.delivery === "delivered" && !stays(item)));
+      if (lost.size === 0) return;
+      const items = parcel.items.map((item) => (lost.has(item) ? { ...item, delivery: "waiting" as const } : item));
+      const some = items.some((item) => item.delivery === "delivered");
+      const { confirmedAt, ...rest } = parcel;
+      await parcels.putParcel({
+        ...rest,
+        items,
+        phase: some ? parcel.phase : "waiting",
+        ...(some && confirmedAt !== undefined ? { confirmedAt } : {}),
+      });
     },
   };
 }
