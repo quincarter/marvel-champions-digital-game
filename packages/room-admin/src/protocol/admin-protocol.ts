@@ -9,10 +9,12 @@ import type {
   AdminAddressResult,
   AdminChatLineRef,
   AdminRoomChange,
+  AdminRole,
   AdminRoomLimit,
   AdminSettings,
   AdminSettingsChange,
 } from "../api/admin-api.types.js";
+import type { AdminFormField } from "../components/mc-admin-form/mc-admin-form.types.js";
 import type { Language } from "../i18n/index.js";
 import type { Route } from "../shared/route.js";
 
@@ -21,7 +23,13 @@ export type PeopleFilter = "all" | "seated" | "watching";
 /** What the open dialog asks about. */
 export type Question =
   | { readonly kind: "remove"; readonly room: string; readonly person: string; readonly block: RoomBlockScope | null }
-  | { readonly kind: "close"; readonly room: string };
+  | { readonly kind: "close"; readonly room: string }
+  /** The admins page: a form for a new admin or your own password, or a yes before someone loses their way in. */
+  | { readonly kind: "add-user" }
+  | { readonly kind: "own-password" }
+  | { readonly kind: "reset-user"; readonly name: string }
+  | { readonly kind: "remove-user"; readonly name: string }
+  | { readonly kind: "turn-off-user"; readonly name: string };
 
 /** The numbers in the rules for new rooms, in the order the card shows them. */
 export const ROOM_LIMIT_KEYS: readonly AdminRoomLimit[] = [
@@ -44,8 +52,18 @@ export type AdminCommand =
   | { readonly type: "find-people"; readonly query: string; readonly filter: PeopleFilter }
   /** Opens the dialog on this, or closes it (null). */
   | { readonly type: "ask"; readonly question: Question | null }
-  /** Yes to the dialog. `block`: what to keep the person it removes out of. */
-  | { readonly type: "confirm"; readonly block: RoomBlockScope | null }
+  /** Yes to the dialog. `block`: what to keep the person it removes out of. `values`: what its form holds. */
+  | {
+      readonly type: "confirm";
+      readonly block: RoomBlockScope | null;
+      readonly values?: Readonly<Record<string, string>>;
+    }
+  /** Turns an admin on again, or gives them another role. Turning one off is asked first (`ask`). */
+  | {
+      readonly type: "change-user";
+      readonly name: string;
+      readonly change: { readonly role?: AdminRole; readonly disabled?: false };
+    }
   | { readonly type: "remove-line"; readonly room: string; readonly line: AdminChatLineRef }
   | { readonly type: "unblock"; readonly id: number }
   /** A new name or password for a room with a code (#1454); null in a field takes it away. */
@@ -103,6 +121,9 @@ export interface FormState {
     | "password"
     | "again"
     | "roomName"
+    | "userName"
+    | "userRole"
+    | "current"
     | "roomPassword"
     | "reach"
     | "address"
@@ -171,6 +192,10 @@ export interface DialogView {
     readonly room: BlockChoiceView | null;
     readonly server: BlockChoiceView;
   } | null;
+  /** Asks with a form, whose own button is the yes. `button` is its words. */
+  readonly form?: { readonly fields: readonly AdminFormField[] };
+  /** Text to copy that is shown only here: the yes and no are one button, `button`. */
+  readonly secret?: { readonly label: string; readonly text: string };
 }
 
 export interface BlockChoiceView {
@@ -321,7 +346,30 @@ export interface NetworkView extends PageHead {
   readonly facts: readonly { readonly label: string; readonly value: string }[];
 }
 
-export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView;
+/** What each role can do, as a small table that keeps its columns on any screen. */
+export interface RolesView {
+  readonly heading: string;
+  readonly columns: readonly [action: string, owner: string, moderator: string];
+  readonly rows: readonly {
+    readonly key: string;
+    readonly action: string;
+    readonly owner: string;
+    readonly moderator: string;
+  }[];
+}
+
+/** Owners only. */
+export interface AdminsView extends PageHead {
+  readonly page: "admins";
+  /** The words of the button that adds one. */
+  readonly add: string;
+  readonly users: TableView;
+  readonly roles: RolesView;
+  /** Null until the server has said. */
+  readonly log: { readonly heading: string; readonly note: string; readonly table: TableView } | null;
+}
+
+export type PageView = OverviewView | PeopleView | RoomsView | RoomView | SettingsView | NetworkView | AdminsView;
 
 /** The picture being prepared, sent or taken off. */
 export interface PictureWork {

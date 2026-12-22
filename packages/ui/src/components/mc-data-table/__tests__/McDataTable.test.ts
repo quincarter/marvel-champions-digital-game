@@ -36,6 +36,23 @@ describe("mc-data-table", () => {
     element.remove();
   });
 
+  it("puts a cell's badge under its words, which stay", async () => {
+    const element = await table([
+      {
+        key: "jonas",
+        cells: [{ text: "jonas", badge: { label: "Has not signed in yet", tone: "caution" } }, { text: "Mara" }],
+      },
+    ]);
+    const cell = element.shadowRoot!.querySelector("tbody th")!;
+    expect(cell.querySelector("span")!.textContent).toBe("jonas");
+    expect(cell.querySelector<HTMLElementTagNameMap["mc-stamp"]>(".badge mc-stamp")).toMatchObject({
+      label: "Has not signed in yet",
+      tone: "caution",
+    });
+    expect(element.shadowRoot!.querySelector("td .badge")).toBeNull();
+    element.remove();
+  });
+
   it("keeps a row's element when the rows are reordered", async () => {
     const element = await table([row("A", "Mara"), row("B", "Theo")]);
     const first = element.shadowRoot!.querySelector('[data-key="A"]');
