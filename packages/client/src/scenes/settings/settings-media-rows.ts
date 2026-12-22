@@ -157,18 +157,22 @@ export function mediaRow(
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
   const repaired = store.repaired.get();
-  // A repair whose download then stopped says why it stopped, like any other; a check says how it went over an old stop.
+  const stopped = failed ? noticeAfterStop(summary.failed.map((f) => f.error)) : "";
+  // Said beside the Repair button, which on a phone is far below the notice. A repair whose download stopped says why.
+  const repairStatus = !repaired
+    ? ""
+    : repaired !== "repairing" || running
+      ? t(REPAIR_NOTICE[repaired])
+      : stopped || t("media.settings.repair.done");
   const notice = store.removeFailed.get()
     ? t("media.settings.removeFailed")
-    : repaired && !(failed && repaired === "repairing")
-      ? t(repaired === "repairing" && !running ? "media.settings.repair.done" : REPAIR_NOTICE[repaired])
-      : failed
-        ? noticeAfterStop(summary.failed.map((f) => f.error))
-        : metered && canDownload
-          ? t("media.parts.metered")
-          : cardsMissing && !running
-            ? t("media.settings.cardsMissing")
-            : "";
+    : failed
+      ? stopped
+      : metered && canDownload
+        ? t("media.parts.metered")
+        : cardsMissing && !running
+          ? t("media.settings.cardsMissing")
+          : "";
   const busyReason = t(
     checking
       ? "media.settings.repair.wait"
@@ -203,7 +207,8 @@ export function mediaRow(
           label: t(checking ? "media.settings.repair.checking" : "media.settings.repair"),
           detail: t("media.settings.repair.detail"),
           disabled: busy,
-          reason: busy && !checking ? busyReason : "",
+          reason: busy && !checking && !repairStatus ? busyReason : "",
+          status: repairStatus,
         }
       : null,
     restart: restartOpen

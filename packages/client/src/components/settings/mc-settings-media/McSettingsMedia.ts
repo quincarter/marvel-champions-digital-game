@@ -101,6 +101,7 @@ export class McSettingsMedia extends LitElement {
     return html`<div class="part" data-part=${id}>
       <div class="text">
         <span class="sub">${line.detail}</span>
+        ${line.status ? html`<span class="status" role="status">${line.status}</span>` : nothing}
         ${line.disabled && line.reason ? html`<span class="reason">${line.reason}</span>` : nothing}
       </div>
       <div class="buttons">

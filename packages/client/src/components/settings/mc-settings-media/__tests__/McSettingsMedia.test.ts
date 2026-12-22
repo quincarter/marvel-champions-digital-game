@@ -85,7 +85,11 @@ describe("mc-settings-media", () => {
 
   it("draws Repair when offered, and presses it", async () => {
     expect((await mount(INPUT)).shadowRoot!.querySelector("[data-stop='row:media:repair']")).toBeNull();
-    const el = await mount({ ...INPUT, repair: { label: "Repair", detail: "Checks.", disabled: false, reason: "" } });
+    const el = await mount({
+      ...INPUT,
+      repair: { label: "Repair", detail: "Checks.", disabled: false, reason: "", status: "All fine." },
+    });
+    expect(el.shadowRoot!.querySelector("[data-part=repair] .status")!.textContent).toBe("All fine.");
     const heard: SettingsEventDetail[] = [];
     el.addEventListener("mc-settings", (event) => heard.push((event as CustomEvent<SettingsEventDetail>).detail));
     el.shadowRoot!.querySelector("[data-stop='row:media:repair']")!.dispatchEvent(

@@ -92,6 +92,8 @@ export interface SettingsMediaLineInput {
   readonly detail: string;
   readonly disabled: boolean;
   readonly reason: string;
+  /** What the last press did, or "". */
+  readonly status?: string;
 }
 
 /** The Downloaded media row: the installed app's card pictures and music. Keys: `media:<part>:download|remove`, `media:repair`, `media:restart`, `media:cancel`. */

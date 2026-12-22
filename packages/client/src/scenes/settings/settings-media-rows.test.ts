@@ -143,7 +143,8 @@ describe("the Settings media row", () => {
     const checking = rowOf({ installed: ["music-title"], checking: true }).media;
     expect(checking.repair).toMatchObject({ label: t("media.settings.repair.checking"), disabled: true, reason: "" });
     expect(checking.parts.find((p) => p.id === "music")!.remove?.disabled).toBe(true);
-    const noticeOf = (over: Parameters<typeof rowOf>[0]) => rowOf({ installed: ["music-title"], ...over }).media.notice;
+    const noticeOf = (over: Parameters<typeof rowOf>[0]) =>
+      rowOf({ installed: ["music-title"], ...over }).media.repair!.status;
     expect(noticeOf({ repaired: "ok" })).toBe(t("media.settings.repair.ok"));
     expect(noticeOf({ repaired: "repairing", running: true })).toBe(t("media.settings.repair.found"));
     expect(noticeOf({ repaired: "repairing" })).toBe(t("media.settings.repair.done"));

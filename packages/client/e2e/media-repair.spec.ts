@@ -8,6 +8,8 @@ import { openApp } from "./wave6-helpers-b.js";
 const media = (page: Page) => page.locator("mc-settings-media");
 const repair = (page: Page) => media(page).locator('[data-stop="row:media:repair"]');
 
+const status = (page: Page) => media(page).locator("[data-part=repair] .status");
+
 async function openMediaSettings(page: Page): Promise<void> {
   await installMediaShell(page, ["card-art", "music"]);
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
@@ -19,17 +21,15 @@ test("Repair says when nothing is wrong, and downloads only the damaged pack whe
   const errors = trackPageErrors(page);
   await openMediaSettings(page);
   await repair(page).click();
-  await expect(media(page).locator(".notice")).toHaveText("Every downloaded file is fine. Nothing to repair.");
+  await expect(status(page)).toHaveText("Every downloaded file is fine. Nothing to repair.");
   expect((await mediaShell(page)).installs).toEqual([]);
 
   await steerMediaShell(page, { damaged: ["music-title"], checkMs: 1500, stepMs: 400 });
   await repair(page).click();
   await expect(repair(page)).toHaveAttribute("disabled", "");
-  await expect(media(page).locator(".notice")).toHaveText(
-    "Some files were damaged or missing. Downloading them again.",
-  );
+  await expect(status(page)).toHaveText("Some files were damaged or missing. Downloading them again.");
   await expect(media(page).locator(".progress")).toBeVisible();
-  await expect(media(page).locator(".notice")).toHaveText("Repaired. The damaged files were downloaded again.");
+  await expect(status(page)).toHaveText("Repaired. The damaged files were downloaded again.");
   expect((await mediaShell(page)).installs).toEqual([["music-title"]]);
   await expect(repair(page)).not.toHaveAttribute("disabled", "");
   expect(errors).toEqual([]);
