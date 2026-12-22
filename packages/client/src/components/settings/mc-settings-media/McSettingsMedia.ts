@@ -14,12 +14,14 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  * language, the English cards beside another language, the music) with whether it is installed, its size and a Download or
  * Remove button (a button that cannot be pressed now says why under the part), the download under way with a bar and
  * Cancel, the free space, and a notice. Stops `row:media:<part>:download`, `row:media:<part>:remove`,
- * `row:media:file`, `row:media:file:link`, `row:media:repair`, `row:media:restart` and `row:media:cancel`.
+ * `row:media:file`, `row:media:file:link`, `row:media:repair`, `row:media:restart`, `row:media:clear`,
+ * `row:media:clear:link` and `row:media:cancel`.
  *
  * @element mc-settings-media
  * @prop input - `SettingsMediaInput`.
  * @fires mc-settings - `{ type: "press", key }` for `media:<part>:download`, `media:<part>:wifi`,
- *   `media:<part>:remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart` and `media:cancel`.
+ *   `media:<part>:remove`, `media:file`, `media:file:link`, `media:repair`, `media:restart`,
+ *   `media:clear`, `media:clear:link` and `media:cancel`.
  */
 export class McSettingsMedia extends LitElement {
   static override styles = [McSettingsMediaStyles];
@@ -97,7 +99,7 @@ export class McSettingsMedia extends LitElement {
     </div>`;
   }
 
-  #line(id: "file" | "repair" | "restart", line: SettingsMediaLineInput) {
+  #line(id: "file" | "repair" | "restart" | "clear", line: SettingsMediaLineInput) {
     return html`<div class="part" data-part=${id}>
       <div class="text">
         <span class="sub">${line.detail}</span>
@@ -165,6 +167,7 @@ export class McSettingsMedia extends LitElement {
       ${input.free ? html`<span class="free">${input.free}</span>` : nothing}
       ${input.file ? this.#line("file", input.file) : nothing}
       ${input.repair ? this.#line("repair", input.repair) : nothing}
-      ${input.restart ? this.#line("restart", input.restart) : nothing}`;
+      ${input.restart ? this.#line("restart", input.restart) : nothing}
+      ${input.clear ? this.#line("clear", input.clear) : nothing}`;
   }
 }

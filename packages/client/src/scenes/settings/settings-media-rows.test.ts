@@ -29,10 +29,12 @@ function fakeStore(over: {
   checking?: boolean;
   fileAdded?: "adding" | "done" | "nothing" | "wrongFile" | "noRoom" | "failed";
   fromFile?: boolean;
+  clears?: boolean;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
-  const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[] } = {
+  const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
     start: [],
+    cleared: 0,
     cancel: 0,
     repair: [],
   };
@@ -67,6 +69,8 @@ function fakeStore(over: {
     start: async (...args: unknown[]) => void calls.start.push(args),
     cancel: async () => void (calls.cancel += 1),
     remove: async () => over.removeFails !== true,
+    canRemoveAll: over.clears === true,
+    removeAll: async () => ((calls.cleared += 1), true),
   };
   return { store: store as never, calls };
 }
@@ -85,6 +89,41 @@ function rowOf(over: Parameters<typeof fakeStore>[0], doors: unknown = NO_DOOR) 
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe("Remove all (#1621)", () => {
+  const row = (doors: object, over: Parameters<typeof fakeStore>[0]) => rowOf(over, { ...NO_DOOR, ...doors });
+
+  it("is offered on the desktop once anything is installed", () => {
+    expect(rowOf({ clears: true, installed: ["music-title"] }).media.clear?.label).toBe("Remove all");
+    expect(rowOf({ clears: true }).media.clear).toBeNull();
+    expect(rowOf({ installed: ["music-title"] }).media.clear).toBeNull();
+    expect(rowOf({ clears: true, installed: ["music-title"], running: true }).media.clear?.disabled).toBe(true);
+  });
+
+  it("asks first, then removes everything and forgets the parts chosen", () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["music"], removed: ["art"] }));
+    const over = { clears: true, installed: ["music-title"] };
+    const { store, calls } = fakeStore(over);
+    const host = { redraw: vi.fn(), doors: { ...NO_DOOR } };
+    const draw = () => {
+      const items = new Map<string, SettingsItem>();
+      mediaRow(host as never, items as never, store);
+      const item = items.get("media")!;
+      return { press: item.press, clear: item.row.kind === "media" ? item.row.media.clear : null };
+    };
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(0);
+    expect(draw().clear).toMatchObject({ label: "Yes, remove all", link: "Keep them" });
+    draw().press["media:clear:link"]!();
+    expect(draw().clear?.label).toBe("Remove all");
+    draw().press["media:clear"]!();
+    draw().press["media:clear"]!();
+    expect(calls.cleared).toBe(1);
+    expect(readMediaSetup()).toMatchObject({ finished: false, playNow: false, parts: [], removed: [] });
+    // Another visit to Settings starts from the plain button.
+    expect(row({}, over).media.clear?.label).toBe("Remove all");
+  });
 });
 
 describe("the Settings media row", () => {

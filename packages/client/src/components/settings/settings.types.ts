@@ -114,6 +114,8 @@ export interface SettingsMediaInput {
   readonly repair?: SettingsMediaLineInput | null;
   /** The first-launch flow again, where Settings can open it; absent elsewhere. */
   readonly restart?: SettingsMediaLineInput | null;
+  /** Delete everything downloaded, before deleting the game; on the desktop, where anything is installed. */
+  readonly clear?: SettingsMediaLineInput | null;
 }
 
 /** The Resolution row: a dropdown field showing the pick, Apply, and the open list. */

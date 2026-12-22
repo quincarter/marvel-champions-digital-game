@@ -139,6 +139,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
       media_packs::media_packs_pick,
       media_packs::media_packs_prefetch,
       media_packs::media_packs_remove,
+      media_packs::media_packs_clear,
       media_packs::media_packs_cancel,
       native_audio::native_audio_available,
       native_audio::native_audio_load,

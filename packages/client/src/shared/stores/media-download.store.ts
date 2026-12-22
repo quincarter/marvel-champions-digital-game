@@ -529,15 +529,36 @@ export class MediaDownloadStore {
       return kept.size === 0 ? [] : [{ ...q, parts: kept }];
     });
     const bridge = this.#bridge;
+    return this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+  }
+
+  /** The shell can delete everything at once (`removeAll`). */
+  get canRemoveAll(): boolean {
+    return this.#bridge?.clear !== undefined;
+  }
+
+  /**
+   * Deletes everything downloaded, unfinished downloads too (#1621), for a player about to delete the game. Refused (false)
+   * while a download or another removal is under way. True when it all went.
+   */
+  async removeAll(): Promise<boolean> {
+    const bridge = this.#bridge;
+    if (!bridge?.clear || this.running.get() || this.#starting || this.#removal) return false;
+    this.#queued = [];
+    this.cancelWait();
+    return this.#runRemoval([{ name: "all", run: () => bridge.clear!() }]);
+  }
+
+  async #runRemoval(steps: readonly { readonly name: string; run(): Promise<void> }[]): Promise<boolean> {
     this.#repaired.set(null);
     this.#file.set(null);
     while (this.#removal) await this.#removal;
     const done = (async () => {
       this.#removing.set(true);
       const failed: string[] = [];
-      for (const name of names) {
+      for (const { name, run } of steps) {
         try {
-          await bridge.remove(name);
+          await run();
         } catch (error) {
           failed.push(`${name}: ${String(error)}`);
         }

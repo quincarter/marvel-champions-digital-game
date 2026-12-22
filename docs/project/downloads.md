@@ -32,6 +32,19 @@ The desktop, Android and iOS apps check GitHub for a newer release on launch and
 the Title screen when one exists (on iOS it links the release page: a sideloaded app is updated with the tool that
 installed it). The web app always runs the latest version.
 
+## Uninstalling
+
+The game keeps the pictures and music it downloads (over a gigabyte) apart from your saves, and removing them never
+touches your saves or settings:
+
+- **Windows, `-setup.exe`**: the uninstaller asks whether to delete them too. An update never does.
+- **Windows, `.msi`**: uninstalling deletes them for the Windows user who uninstalls it. An update never does.
+- **Linux, `.deb` and `.rpm`**: removing the package deletes them for every user. An update never does.
+- **macOS and `.AppImage`**: these have no uninstaller, so before you delete the app choose **Remove all** in Settings →
+  More → Downloaded media. It works on every desktop system.
+- **Android, iPhone and iPad**: the system deletes them with the app, and your saves too:
+  [make a copy first](save-data.md#keeping-a-copy).
+
 ## Play it from Steam
 
 There is one "Install for Steam" script for each system, and it never changes from release to release: it asks GitHub

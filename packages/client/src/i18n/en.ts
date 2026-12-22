@@ -5953,6 +5953,13 @@ export const en = {
   "media.settings.repair.noRoom":
     "Some files are damaged, missing or out of date, but there is not enough free space to download them again.",
   "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
+  "media.settings.clear": "Remove all",
+  "media.settings.clear.detail":
+    "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",
+  "media.settings.clear.ask":
+    "Remove all the pictures and music? The game offers to download them again the next time it starts.",
+  "media.settings.clear.yes": "Yes, remove all",
+  "media.settings.clear.no": "Keep them",
   "media.settings.restart": "Run first launch again",
   "media.settings.restartDetail":
     "Choose your language and what to download, as on first launch. Nothing you have is removed.",

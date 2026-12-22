@@ -20,7 +20,8 @@
 #   --keep-game <v>  add the AppImage named, version <v>, as it is: no looking up or downloading the latest release (the
 #                    game's own Add to Steam button runs the script this way, src-tauri/src/steam_add.rs)
 #   --yes            close Steam without asking when it is running
-#   --uninstall      remove the Steam entry, its art, the installed AppImage and ~/.marvel-champions
+#   --uninstall      remove the Steam entry, its art, the installed AppImage, the media it downloaded and
+#                    ~/.marvel-champions
 #   -h, --help       this text
 #
 # Running it again keeps the launch options you added or changed in Steam yourself (your value of a variable wins over
@@ -451,8 +452,9 @@ if [ "$uninstall" = 1 ]; then
     done
   done
   if [ "$owned" = 1 ]; then
-    rm -rf "$INSTALL_DIR" "$STATE_DIR"
-    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR and $STATE_DIR. Start Steam again to see the change."
+    # With the game goes what it downloaded (pictures and music, over a gigabyte); saves and settings stay beside it.
+    rm -rf "$INSTALL_DIR" "$STATE_DIR" "${XDG_DATA_HOME:-$HOME/.local/share}/com.quincarter.marvelchampions/media"
+    say "Removed $APP_NAME from Steam and deleted $INSTALL_DIR, $STATE_DIR and the pictures and music it downloaded. Start Steam again to see the change."
   else
     rm -rf "$STATE_DIR"
     say "Removed $APP_NAME from Steam and deleted $STATE_DIR; $INSTALLED stays where it is. Start Steam again to see the change."

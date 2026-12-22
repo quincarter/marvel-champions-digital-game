@@ -6056,6 +6056,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.repair.noRoom":
     "Hay archivos dañados, antiguos o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
   "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
+  "media.settings.clear": "Quitar todo",
+  "media.settings.clear.detail":
+    "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",
+  "media.settings.clear.ask":
+    "¿Quitar todas las imágenes y la música? El juego te ofrecerá descargarlas otra vez la próxima vez que empiece.",
+  "media.settings.clear.yes": "Sí, quitar todo",
+  "media.settings.clear.no": "Conservar",
   "media.settings.restart": "Repetir el primer inicio",
   "media.settings.restartDetail":
     "Elige tu idioma y lo que quieres descargar, como la primera vez que abriste la app. No se quita nada de lo que ya tienes.",

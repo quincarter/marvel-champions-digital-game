@@ -528,6 +528,39 @@ pub fn media_packs_remove(app: tauri::AppHandle, name: String) -> Result<(), Str
   result
 }
 
+/// Deletes every downloaded file, finished or not, and the record of them: for a player about to delete a game with no
+/// uninstaller to do it (a macOS app, an AppImage; #1621). A fetch ahead of an update stops first.
+#[tauri::command]
+pub async fn media_packs_clear(app: tauri::AppHandle) -> Result<(), String> {
+  let root = media_root(&app)?;
+  {
+    let mut run = running().lock().unwrap();
+    if *run {
+      return Err("installing".into());
+    }
+    *run = true;
+  }
+  PREFETCH_RUN.fetch_add(1, Ordering::SeqCst);
+  let result = {
+    let _no_prefetch = PREFETCH.lock().await;
+    tauri::async_runtime::spawn_blocking(move || clear_root(&root)).await.map_err(|e| e.to_string())
+  };
+  *running().lock().unwrap() = false;
+  result?
+}
+
+/// The record goes first: a deletion cut short leaves files no pack names, never a pack named without its files.
+fn clear_root(root: &Path) -> Result<(), String> {
+  let _guard = INSTALLED_LOCK.lock().unwrap();
+  let gone = |result: std::io::Result<()>| match result {
+    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+    _ => Ok(()),
+  };
+  gone(fs::remove_file(root.join(INSTALLED_FILE)))?;
+  gone(fs::remove_dir_all(root))?;
+  fs::create_dir_all(root).map_err(|e| e.to_string())
+}
+
 fn remove_pack(app: &tauri::AppHandle, name: &str) -> Result<(), String> {
   let root = media_root(app)?;
   let _guard = INSTALLED_LOCK.lock().unwrap();
@@ -1379,6 +1412,19 @@ mod tests {
     assert!(!is_final(&fetch("0".repeat(64)).unwrap_err()));
     assert!(!part.exists());
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn clearing_leaves_an_empty_folder() {
+    let root = temp_dir("clear");
+    fs::create_dir_all(root.join(".partial")).unwrap();
+    fs::create_dir_all(root.join("music/title")).unwrap();
+    fs::write(root.join("music/title/a.mp3"), b"a").unwrap();
+    fs::write(root.join(INSTALLED_FILE), b"[]").unwrap();
+    clear_root(&root).unwrap();
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    clear_root(&root).unwrap();
+    let _ = fs::remove_dir_all(&root);
   }
 
   #[test]

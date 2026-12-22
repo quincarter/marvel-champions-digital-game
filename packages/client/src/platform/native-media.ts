@@ -87,6 +87,8 @@ export interface NativeMediaBridge {
   /** Stops every download; what arrived is kept for the next install. */
   cancel(): Promise<void>;
   remove(name: string): Promise<void>;
+  /** Deletes everything downloaded, unfinished downloads too. Desktop only: a phone deletes it with the app. */
+  clear?(): Promise<void>;
   /**
    * Reads the files of the installed packs among `packs` and answers the names of those with one missing or changed. The
    * shell marks them due (their record's `sha256` is empty), so the next install downloads them. Rejects while one runs.
@@ -115,6 +117,7 @@ function tauriBridge(): NativeMediaBridge {
       (await core()).invoke("media_packs_install", { packs, fromFile: options?.fromFile ?? false }),
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
+    clear: async () => (await core()).invoke("media_packs_clear"),
     check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
     pick: async (title, filterName) =>
       (await core()).invoke<string[] | null>("media_packs_pick", { title, filterName }),
