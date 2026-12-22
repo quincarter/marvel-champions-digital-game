@@ -422,8 +422,13 @@ export class MediaDownloadStore {
       }
       if (failed.length > 0) this.#error.set(failed.join("; "));
       this.#removeFailed.set(failed.length > 0);
-      await refreshNativeMedia();
-      await this.refresh();
+      // The packs are gone whatever the shell then says: a failed look at what is left is no failed removal.
+      try {
+        await refreshNativeMedia();
+        await this.refresh();
+      } catch (error) {
+        this.#error.set(String(error));
+      }
       return failed.length === 0;
     })();
     this.#removal = done;

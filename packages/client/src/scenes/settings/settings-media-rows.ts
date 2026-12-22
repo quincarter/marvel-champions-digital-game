@@ -104,6 +104,7 @@ export function mediaRow(
             if (removed && part.part !== "otherCards") markPartChoice(part.part, false);
             return refetchCardsAfterRemoval(store, lang, missingBefore);
           })
+          .catch(() => {})
           .then(() => host.redraw());
       };
     }

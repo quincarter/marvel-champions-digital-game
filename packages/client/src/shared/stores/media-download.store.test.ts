@@ -296,6 +296,16 @@ describe("media download store", () => {
     }
   });
 
+  it("reports a removal that went through as done when the look at what is left fails", async () => {
+    const { bridge } = fakeBridge();
+    const store = new MediaDownloadStore(bridge, PACKS_TWO);
+    bridge.state = async () => {
+      throw new Error("state failed");
+    };
+    expect(await store.remove(["music-title"])).toBe(true);
+    expect(store.removeFailed.get()).toBe(false);
+  });
+
   it("keeps a part removed while waiting out of a second resume", async () => {
     vi.useFakeTimers();
     const { bridge, installs, emit, finish } = fakeBridge();
