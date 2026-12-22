@@ -65,6 +65,11 @@ export interface MediaState {
   readonly files?: boolean;
   /** Desktop: a download carries on when the player closes the game (not one started from Steam). */
   readonly stays?: boolean;
+  /**
+   * The system may end the app during a download that the next launch then picks up (iOS), so the choice is recorded as
+   * the download starts. Not `stays`: swiping the app away does stop the download there.
+   */
+  readonly resumes?: boolean;
 }
 
 export interface MediaProgress {

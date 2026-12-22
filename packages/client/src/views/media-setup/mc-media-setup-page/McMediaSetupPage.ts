@@ -270,7 +270,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.#wifiOnly = detail.wifiOnly;
     // Closing the game here leaves the download running (#1621), so the next launch has to know what it is for. A rerun from
     // Settings has the player's earlier record to go back to instead.
-    if (store.mediaState.get()?.stays && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
+    const state = store.mediaState.get();
+    if ((state?.stays || state?.resumes) && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
     if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")

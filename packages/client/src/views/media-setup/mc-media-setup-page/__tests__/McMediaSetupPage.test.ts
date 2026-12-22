@@ -567,9 +567,9 @@ describe("mc-media-setup-page", () => {
   });
 
   it("records the choice as the download starts where it outlives the game, so the next launch resumes it", async () => {
-    const choose = async (stays: boolean) => {
+    const choose = async (state: { stays?: boolean; resumes?: boolean }) => {
       localStorage.removeItem(MEDIA_SETUP_KEY);
-      const { page, store } = setup({ stays });
+      const { page, store } = setup(state);
       await store.refresh();
       document.body.append(page);
       await settle(page);
@@ -580,8 +580,9 @@ describe("mc-media-setup-page", () => {
       expect(step(page).localName).toBe("mc-media-splash");
       return readMediaSetup();
     };
-    expect((await choose(false)).playNow).toBe(false);
-    const record = await choose(true);
+    expect((await choose({})).playNow).toBe(false);
+    expect((await choose({ resumes: true })).playNow).toBe(true);
+    const record = await choose({ stays: true });
     expect(record.playNow).toBe(true);
     expect(record.parts).toContain("cards");
     localStorage.removeItem(MEDIA_SETUP_KEY);

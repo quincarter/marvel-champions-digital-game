@@ -9,12 +9,15 @@ import zlib
 /// Media packs in native storage (#1486): the iOS side of `src/platform/native-media.ts`, the twin of the Android
 /// `MediaPacksPlugin.java` and the desktop's `src-tauri/src/media_packs.rs`.
 ///
-/// Up to three packs download at once on background threads, straight to disk, resuming a cut-off download with a
-/// Range request. Each is checked against its SHA-256, unpacked, and only then recorded as installed, so a pack is all
-/// there or not listed. A failed pack is tried again after 2, 4 and 8 seconds, each try resuming where the last
-/// stopped. `cancel` stops every download at once and keeps what arrived; `install({ wifiOnly: true })` stops by
-/// itself when the connection turns expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with
-/// "metered". The page gets `progress` and `finished` events and never handles the bytes.
+/// iOS itself downloads the packs (a background URLSession, `MediaTransfers`), in chunks that land in `.partial`, so
+/// the transfer carries on while the app is suspended, and after iOS ends it (#1621). Up to three packs at once are
+/// put together from their chunks on threads here; a chunk already in is never fetched again. Each is checked against
+/// its SHA-256, unpacked, and only then recorded as installed, so a pack is all there or not listed. A failed pack is
+/// tried again after 2, 4 and 8 seconds, each try resuming where the last stopped. `cancel` stops every download at
+/// once and keeps the chunks that arrived; `install({ wifiOnly: true })` stops by itself when the connection turns
+/// expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with "metered" (in
+/// the background nothing fails: iOS holds the transfer until there is Wi-Fi again). The page gets `progress` and
+/// `finished` events and never handles the bytes.
 ///
 /// The files go under Application Support/media, kept out of iCloud backups, and the page reads them through
 /// Capacitor's own `/_capacitor_file_/` route on the game's origin (`capacitor://localhost`), which WebGL needs.
@@ -54,7 +57,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// player stopped and will ask for again, so it stays to resume. The other shells use the same rule.
     static let stalePartial: TimeInterval = 7 * 24 * 60 * 60
 
-    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft` and `tasks`.
+    /// How long no byte may arrive, with the app in front, before a try counts as failed.
+    static let stall: TimeInterval = 30
+
+    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft`, `inFront` and `frontSince`.
     private let flags = NSLock()
     private var running = false
     /// What runs is a check: it downloads nothing.
@@ -68,10 +74,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The `pick` call waiting for the player's choice. Main thread only.
     private var pickCall: CAPPluginCall?
     private var workersLeft = 0
-    /// Asks iOS for time to finish while the player is in another app (Android keeps a foreground service instead).
+    /// Asks iOS for time to put together what has arrived while the player is in another app. The transfers need none.
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-    /// The downloads' open tasks, cancelled by `cancel`: a stalled read would otherwise wait for its timeout.
-    private var tasks: [ObjectIdentifier: URLSessionTask] = [:]
+    /// The app is on screen. A transfer asked for in the background runs only when iOS sees fit, so none is started there.
+    private var inFront = true
+    private var frontSince = Date()
+    private let transfers = MediaTransfers.shared
 
     /// Guards installed.json and `claimed`.
     private let store = NSLock()
@@ -87,6 +95,51 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             self?.networkChanged()
         }
         monitor.start(queue: monitorQueue)
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        DispatchQueue.main.async {
+            if UIApplication.shared.applicationState == .background {
+                self.setInFront(false)
+            }
+            // iOS woke the app because its transfers ended: the workers go on with what arrived.
+            self.transfers.onWake = { [weak self] in
+                guard let self = self, self.isRunning() else { return }
+                self.beginBackgroundTime()
+            }
+        }
+    }
+
+    @objc private func becameActive() {
+        setInFront(true)
+        // The time asked for last may have run out in the background: ask again, ready for the next time.
+        if isRunning() {
+            beginBackgroundTime()
+        }
+        // Nothing stops for mobile data in the background, so a Wi-Fi-only install looks again now.
+        networkChanged()
+    }
+
+    @objc private func enteredBackground() {
+        setInFront(false)
+    }
+
+    private func setInFront(_ value: Bool) {
+        flags.lock()
+        if value && !inFront {
+            frontSince = Date()
+        }
+        inFront = value
+        flags.unlock()
+    }
+
+    /// Since when the app has been in front, or nil in the background.
+    private func inFrontSince() -> Date? {
+        flags.lock()
+        defer { flags.unlock() }
+        return inFront ? frontSince : nil
     }
 
     deinit {
@@ -115,7 +168,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "running": self.isRunning(),
                     "checking": self.isChecking(),
                     "freeBytes": free,
-                    "metered": self.metered()
+                    "metered": self.metered(),
+                    "resumes": true
                 ])
             } catch {
                 call.reject(MediaPacksPlugin.message(error))
@@ -126,11 +180,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func cancel(_ call: CAPPluginCall) {
         flags.lock()
         cancelRequested = true
-        let open = Array(tasks.values)
         flags.unlock()
-        for task in open {
-            task.cancel()
-        }
+        transfers.cancel { _ in true }
         call.resolve()
     }
 
@@ -193,9 +244,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         // Partial downloads of versions no longer asked for would stay forever; a pack the player stopped and left out
         // of this install is kept, to resume.
-        let wanted = Set(todo.map { $0.sha256.lowercased() + ".zip" })
+        let wanted = Set(todo.map { $0.sha256.lowercased() })
         MediaPacksPlugin.prunePartials(
-            root.appendingPathComponent(".partial", isDirectory: true),
+            MediaPacksPlugin.partialDir(root),
             wanted: wanted,
             now: Date(),
             maxAge: MediaPacksPlugin.stalePartial
@@ -206,15 +257,23 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         workersLeft = MediaPacksPlugin.parallel
         flags.unlock()
         beginBackgroundTime()
-        for index in 0..<MediaPacksPlugin.parallel {
-            let thread = Thread { [self] in
-                self.runWorker(root, work)
-                self.workerDone()
+        let first = Thread { [self] in
+            if !fromFile {
+                self.askForAll(root, todo)
             }
-            thread.name = "media-pack-\(index)"
-            thread.qualityOfService = .utility
-            thread.start()
+            for index in 0..<MediaPacksPlugin.parallel {
+                let thread = Thread { [self] in
+                    self.runWorker(root, work)
+                    self.workerDone()
+                }
+                thread.name = "media-pack-\(index)"
+                thread.qualityOfService = .utility
+                thread.start()
+            }
         }
+        first.name = "media-packs"
+        first.qualityOfService = .utility
+        first.start()
         call.resolve()
     }
 
@@ -372,8 +431,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Keeps the run going for the time iOS grants an app that leaves the screen. When it runs out, the downloads are
-    /// suspended with the app; each resumes from what arrived when the player is back and the page asks again.
+    /// Keeps the workers going for the time iOS grants an app that leaves the screen. When it runs out they are suspended
+    /// with the app, wherever they are, and go on when it runs again; the transfers carry on without them. If iOS ends the
+    /// app instead, a pack half unpacked was never recorded, and the next install unpacks it again.
     private func beginBackgroundTime() {
         DispatchQueue.main.async {
             guard self.backgroundTask == .invalid else { return }
@@ -415,7 +475,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     private func stopReason() -> String? {
         flags.lock()
         let cancelNow = cancelRequested
-        let onlyWifi = wifiOnly
+        // In the background iOS holds a Wi-Fi-only transfer until there is Wi-Fi: stopping it would end the download there.
+        let onlyWifi = wifiOnly && inFront
         flags.unlock()
         if cancelNow {
             return MediaPacksPlugin.cancelled
@@ -428,18 +489,22 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// A Wi-Fi-only install stops as soon as the connection turns metered, not at the next chunk.
     private func networkChanged() {
-        guard stopReason() == MediaPacksPlugin.meteredError else { return }
-        flags.lock()
-        let open = Array(tasks.values)
-        flags.unlock()
-        for task in open {
-            task.cancel()
-        }
+        guard isRunning(), stopReason() == MediaPacksPlugin.meteredError else { return }
+        transfers.cancel { _ in true }
     }
 
     // MARK: - Storage
 
     private func root() throws -> URL {
+        try MediaPacksPlugin.mediaRoot()
+    }
+
+    /// Where unfinished downloads are: `<sha256>.zip`, whole up to its length, and the chunks not yet joined to it.
+    static func partialDir(_ root: URL) -> URL {
+        root.appendingPathComponent(".partial", isDirectory: true)
+    }
+
+    static func mediaRoot() throws -> URL {
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
@@ -591,13 +656,14 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Deletes the partial downloads in `dir` that no pack in `wanted` names and that nothing touched for `maxAge`.
+    /// Deletes the partial downloads in `dir` that belong to no pack in `wanted` (their checksums, which the file names
+    /// start with) and that nothing touched for `maxAge`.
     static func prunePartials(_ dir: URL, wanted: Set<String>, now: Date, maxAge: TimeInterval) {
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else {
             return
         }
-        for file in files where !wanted.contains(file.lastPathComponent) {
+        for file in files where !wanted.contains(String(file.lastPathComponent.prefix(64))) {
             let modified = (try? file.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? now
             if now.timeIntervalSince(modified) > maxAge {
                 try? FileManager.default.removeItem(at: file)
@@ -679,7 +745,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func runWorker(_ root: URL, _ work: WorkQueue) {
         while let pack = work.next() {
+            // Whatever ends a pack ends its transfers too: none may run on after the page heard "failed".
+            let sha = pack.sha256.lowercased()
             if let stop = stopReason() {
+                transfers.cancel(pack: sha)
                 emit(pack, "failed", 0, stop)
                 continue
             }
@@ -695,6 +764,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         || message == MediaPacksPlugin.meteredError
                         || stop != nil
                     if stopped || MediaPacksPlugin.isFinal(message) || attempt >= MediaPacksPlugin.retries {
+                        transfers.cancel(pack: sha)
                         emit(pack, "failed", 0, stop ?? message)
                         break
                     }
@@ -704,6 +774,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         Thread.sleep(forTimeInterval: 0.25)
                     }
                     if let after = stopReason() {
+                        transfers.cancel(pack: sha)
                         emit(pack, "failed", 0, after)
                         break
                     }
@@ -717,7 +788,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let fm = FileManager.default
         let sha = pack.sha256.lowercased()
         let target = try MediaPacksPlugin.safeChild(root.path, pack.dir)
-        let partialDir = root.appendingPathComponent(".partial", isDirectory: true)
+        let partialDir = MediaPacksPlugin.partialDir(root)
         try fm.createDirectory(at: partialDir, withIntermediateDirectories: true)
         let part = partialDir.appendingPathComponent(sha + ".zip")
         flags.lock()
@@ -750,22 +821,15 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
         // Whether the bytes to check include a partial an earlier run left: a mismatch then may be that file's damage (a
         // power cut mid-write), which a fresh download mends, not a bad release file.
-        var fromPartial = have > 0 && from == nil
+        let early = have < pack.size && MediaChunk.missing(sha: sha, total: pack.size, have: have, wifiOnly: false)
+            .contains { fm.fileExists(atPath: partialDir.appendingPathComponent($0.fileName).path) }
+        let fromPartial = (have > 0 || early) && from == nil
         if have < pack.size {
             do {
-                let result = try download(pack, to: part, have: have, hasher: hasher)
-                hasher = result.hasher
-                have = result.have
-                if result.restarted {
-                    fromPartial = false
-                }
-                // Ended cleanly but short: kept, and the next try resumes it.
-                if have < pack.size {
-                    throw MediaError("incomplete (\(have) of \(pack.size) bytes)")
-                }
+                (have, hasher) = try fetch(pack, sha: sha, to: part, have: have, hasher: hasher)
             } catch {
                 if MediaPacksPlugin.message(error).hasPrefix(MediaPacksPlugin.sizeMismatch) {
-                    try? fm.removeItem(at: part)
+                    dropPartial(partialDir, sha)
                 }
                 throw error
             }
@@ -774,7 +838,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         emit(pack, "verify", have, nil)
         let got = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         if got != sha {
-            try? fm.removeItem(at: part)
+            dropPartial(partialDir, sha)
             let mismatch = "\(MediaPacksPlugin.checksumMismatch) (\(got))"
             // Only a mismatch over one whole fresh download is final; over a resumed partial, the next try starts over.
             throw MediaError(fromPartial ? "damaged partial download, starting over (\(mismatch))" : mismatch)
@@ -798,8 +862,17 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             dropUnrecorded(root.path, placed: paths, claimed: [])
             throw error
         }
-        try? fm.removeItem(at: part)
+        dropPartial(partialDir, sha)
         emit(pack, "done", have, nil)
+    }
+
+    /// Deletes all that is left of a pack's download, and stops what still transfers.
+    private func dropPartial(_ dir: URL, _ sha: String) {
+        transfers.cancel(pack: sha)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        for name in names where name.hasPrefix(sha) {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
     }
 
     // MARK: - Add from a file
@@ -870,60 +943,123 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Downloads the rest of `pack` into `part` from byte `have` (all of it if the server ignores the Range).
-    private func download(_ pack: Pack, to part: URL, have: Int, hasher: SHA256) throws -> (have: Int, hasher: SHA256, restarted: Bool) {
+    /// Hands iOS every chunk the run still needs, all at once: it wakes a suspended app only when all of them are in, and
+    /// holds back what an app asks for in the background. Takes over what an earlier launch left transferring first, and
+    /// stops what this run has no use for.
+    private func askForAll(_ root: URL, _ todo: [Pack]) {
+        transfers.adopt()
+        let onlyWifi = isWifiOnly()
+        let dir = MediaPacksPlugin.partialDir(root)
+        var wanted: [(chunk: MediaChunk, url: URL)] = []
+        for pack in todo {
+            guard let url = URL(string: pack.url) else { continue }
+            let sha = pack.sha256.lowercased()
+            let size = MediaPacksPlugin.fileSize(dir.appendingPathComponent(sha + ".zip").path)
+            // A partial longer than its pack is dropped by `installOne`.
+            let have = size > pack.size ? 0 : size
+            for chunk in MediaChunk.missing(sha: sha, total: pack.size, have: have, wifiOnly: onlyWifi) {
+                wanted.append((chunk: chunk, url: url))
+            }
+        }
+        let keys = Set(wanted.map { $0.chunk.key })
+        transfers.cancel { !keys.contains($0) }
+        for (chunk, url) in wanted {
+            // What is not asked for here, `fetch` asks for when its turn comes.
+            guard inFrontSince() != nil, stopReason() == nil else { return }
+            if case .missing = transfers.status(chunk, in: dir) {
+                transfers.request(chunk, from: url)
+            }
+        }
+    }
+
+    private func isWifiOnly() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return wifiOnly
+    }
+
+    /// Joins the rest of `pack`, from byte `have`, to `part`, chunk by chunk as iOS brings them in.
+    private func fetch(
+        _ pack: Pack, sha: String, to part: URL, have start: Int, hasher startHasher: SHA256
+    ) throws -> (Int, SHA256) {
         guard let url = URL(string: pack.url) else { throw MediaError("bad url \(pack.url)") }
-        if !FileManager.default.fileExists(atPath: part.path) {
-            guard FileManager.default.createFile(atPath: part.path, contents: nil) else {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: part.path) {
+            guard fm.createFile(atPath: part.path, contents: nil) else {
                 throw MediaError("could not create \(part.lastPathComponent)")
             }
         }
+        var have = start
+        var hasher = startHasher
         let out = try FileHandle(forWritingTo: part)
         defer { try? out.close() }
         try out.truncate(atOffset: UInt64(have))
 
-        var request = URLRequest(url: url)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        if have > 0 {
-            request.setValue("bytes=\(have)-", forHTTPHeaderField: "Range")
-        }
-        let config = URLSessionConfiguration.default
-        config.urlCache = nil
-        config.timeoutIntervalForRequest = 30
-        config.waitsForConnectivity = false
-        let delegateQueue = OperationQueue()
-        delegateQueue.maxConcurrentOperationCount = 1
-        let receiver = Download(file: out, hasher: hasher, have: have, size: pack.size) { [weak self] received in
-            guard let self = self else { return MediaPacksPlugin.cancelled }
-            self.emit(pack, "download", received, nil)
-            return self.stopReason()
-        }
-        let session = URLSession(configuration: config, delegate: receiver, delegateQueue: delegateQueue)
-        let task = session.dataTask(with: request)
-        let key = ObjectIdentifier(task)
+        let dir = part.deletingLastPathComponent()
+        let chunks = MediaChunk.missing(sha: sha, total: pack.size, have: have, wifiOnly: isWifiOnly())
+        // A chunk that failed in an earlier try is asked for again.
+        transfers.forgetFailures(pack: sha)
+        let began = Date()
+        var said = Date.distantPast
+        for (index, chunk) in chunks.enumerated() {
+            var landed = false
+            while !landed {
+                if let stop = stopReason() { throw MediaError(stop) }
+                let front = inFrontSince()
+                var coming = 0
+                for later in chunks[index...] {
+                    switch transfers.status(later, in: dir) {
+                    case .landed:
+                        coming += later.count
+                        if later.start == chunk.start { landed = true }
+                    case .live(let bytes):
+                        coming += min(bytes, later.count)
+                    case .failed(let why):
+                        throw MediaError(why)
+                    case .missing:
+                        if front != nil { transfers.request(later, from: url) }
+                    }
+                }
+                let now = Date()
+                if now.timeIntervalSince(said) > 0.25 {
+                    said = now
+                    emit(pack, "download", min(pack.size, max(have, chunk.start + coming)), nil)
+                }
+                if landed { break }
+                // A background session waits for a connection for days without a word: the page hears of it here.
+                if let front = front {
+                    let quiet = now.timeIntervalSince(max(transfers.lastNews(), began, front))
+                    if quiet > MediaPacksPlugin.stall {
+                        transfers.cancel(pack: sha)
+                        throw MediaError("the connection timed out")
+                    }
+                }
+                transfers.wait()
+            }
 
-        // Joined before it starts, so Cancel also ends a connect or a wait for headers.
-        flags.lock()
-        if cancelRequested {
-            flags.unlock()
-            session.invalidateAndCancel()
-            throw MediaError(MediaPacksPlugin.cancelled)
+            let file = dir.appendingPathComponent(chunk.fileName)
+            let reader = try FileHandle(forReadingFrom: file)
+            defer { try? reader.close() }
+            // The app may have ended while this chunk was being joined: the part already in is skipped.
+            try reader.seek(toOffset: UInt64(have - chunk.start))
+            var more = true
+            while more {
+                more = try autoreleasepool { () -> Bool in
+                    guard let data = try reader.read(upToCount: 1 << 16), !data.isEmpty else { return false }
+                    try out.write(contentsOf: data)
+                    hasher.update(data: data)
+                    have += data.count
+                    return true
+                }
+            }
+            // On disk before the chunk goes: a power cut must not lose both.
+            try out.synchronize()
+            try? fm.removeItem(at: file)
+            guard have == chunk.end else {
+                throw MediaError("incomplete (\(have) of \(pack.size) bytes)")
+            }
         }
-        tasks[key] = task
-        flags.unlock()
-        emit(pack, "download", have, nil)
-        task.resume()
-        receiver.done.wait()
-        flags.lock()
-        tasks[key] = nil
-        flags.unlock()
-        session.finishTasksAndInvalidate()
-
-        if let error = receiver.error {
-            throw MediaError(error)
-        }
-        try out.synchronize()
-        return (receiver.have, receiver.hasher, receiver.restarted)
+        return (have, hasher)
     }
 
     /// Unpacks every file of the zip under `target`, each through a temporary file beside it renamed into place. Every
@@ -1040,95 +1176,337 @@ final class WorkQueue {
     }
 }
 
-/// One download's bytes, written to the partial file and hashed as they arrive. Its callbacks run on the session's
-/// serial delegate queue; the worker reads the results after `done`.
-final class Download: NSObject, URLSessionDataDelegate {
-    let file: FileHandle
-    var hasher: SHA256
-    var have: Int
-    /// The pack's size: a response that can't add up to it, or runs past it, fails at once.
-    let size: Int
-    /// The server sent the whole file rather than the rest: the partial was dropped.
-    var restarted = false
-    var error: String?
-    let done = DispatchSemaphore(value: 0)
-    /// Reports progress; answers why to stop, or nil.
-    private let report: (Int) -> String?
-    private var last = Date()
+/// One stretch of a pack's zip, fetched by one transfer. Chunks rather than whole packs, because GitHub hands a download
+/// on to a link that lasts about an hour: a pack of hundreds of megabytes could not be resumed after that, while each
+/// chunk asks GitHub anew. They start at multiples of `size`, so every launch cuts a pack the same way.
+struct MediaChunk {
+    static let size = 16 * 1024 * 1024
 
-    init(file: FileHandle, hasher: SHA256, have: Int, size: Int, report: @escaping (Int) -> String?) {
-        self.file = file
-        self.hasher = hasher
-        self.have = have
-        self.size = size
-        self.report = report
+    let sha: String
+    let start: Int
+    /// The byte after the last.
+    let end: Int
+    /// The whole zip's size.
+    let total: Int
+    let wifiOnly: Bool
+
+    var count: Int { end - start }
+    var isWholeFile: Bool { start == 0 && end == total }
+    var fileName: String { "\(sha).\(start)-\(end).chunk" }
+    /// Kept with the transfer (`taskDescription`), so a later launch knows what it is.
+    var key: String { "\(sha).\(start).\(end).\(total).\(wifiOnly ? "wifi" : "any")" }
+
+    /// The chunks of a pack that hold a byte past `have`.
+    static func missing(sha: String, total: Int, have: Int, wifiOnly: Bool) -> [MediaChunk] {
+        var out: [MediaChunk] = []
+        var start = (have / size) * size
+        while start < total {
+            let end = min(start + size, total)
+            out.append(MediaChunk(sha: sha, start: start, end: end, total: total, wifiOnly: wifiOnly))
+            start = end
+        }
+        return out
+    }
+}
+
+extension MediaChunk {
+    init?(key: String?) {
+        let parts = (key ?? "").split(separator: ".").map { String($0) }
+        guard parts.count == 5, MediaPacksPlugin.validSha256(parts[0]),
+              let start = Int(parts[1]), let end = Int(parts[2]), let total = Int(parts[3]),
+              start >= 0, end > start, total >= end else { return nil }
+        self.init(sha: parts[0], start: start, end: end, total: total, wifiOnly: parts[4] == "wifi")
+    }
+}
+
+/// The transfers iOS runs for the app, in a process of its own (#1621): they go on while the app is suspended and after
+/// iOS ends it, but not once the player swipes the app away, which cancels them.
+///
+/// Made at every launch (AppDelegate), also one iOS makes in the background with no page: that is what hands over the
+/// chunks that arrived meanwhile. All it does with one is check it and put it in `.partial`; putting packs together is
+/// the plugin's work, when the page next asks for them.
+final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    static let shared = MediaTransfers()
+    static let identifier = "com.quincarter.marvelchampions.media-packs"
+
+    enum Status {
+        case landed
+        case failed(String)
+        /// Under way, with this many bytes in.
+        case live(Int)
+        case missing
+    }
+
+    /// Called when iOS woke the app for its transfers. Main thread only.
+    var onWake: (() -> Void)?
+    /// Tells iOS the app is done with what it was woken for. Main thread only.
+    private var finishEvents: (() -> Void)?
+
+    /// Guards everything below, and is signalled when a transfer ends.
+    private let gate = NSCondition()
+    /// The transfers this run wants, by chunk key. One that was cancelled is not here, so its end is not heard.
+    private var live: [String: URLSessionTask] = [:]
+    private var received: [String: Int] = [:]
+    private var failures: [String: String] = [:]
+    private var news = Date()
+    private var lastLanded = Date()
+    private var adopted = false
+
+    private let created = Date()
+    private var session: URLSession!
+
+    override private init() {
+        super.init()
+        let config = URLSessionConfiguration.background(withIdentifier: MediaTransfers.identifier)
+        // The player asked for it and waits: now, not when the phone is next charging.
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        config.urlCache = nil
+        config.httpMaximumConnectionsPerHost = MediaPacksPlugin.parallel
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+    }
+
+    // MARK: For the app delegate
+
+    /// iOS woke or launched the app for this session. `done` is called once what arrived has been handed over.
+    func woken(_ done: @escaping () -> Void) {
+        finishEvents = done
+        onWake?()
+        // Should iOS never say that it was the last of them: it must be told in the end all the same.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
+            self.finishWake()
+        }
+    }
+
+    private func finishWake() {
+        let done = finishEvents
+        finishEvents = nil
+        done?()
+    }
+
+    // MARK: For the plugin
+
+    /// Takes over the transfers an earlier launch left, the first time it is called. Waits for iOS to list them and to
+    /// hand over what ended while the app was gone, so those chunks are not asked for again. Not on the main thread.
+    func adopt() {
+        gate.lock()
+        let done = adopted
+        adopted = true
+        gate.unlock()
+        if done { return }
+        let listed = DispatchSemaphore(value: 0)
+        session.getAllTasks { tasks in
+            self.gate.lock()
+            for task in tasks where task.state == .running || task.state == .suspended {
+                guard let chunk = MediaChunk(key: task.taskDescription), self.live[chunk.key] == nil else {
+                    task.cancel()
+                    continue
+                }
+                self.live[chunk.key] = task
+                self.received[chunk.key] = Int(task.countOfBytesReceived)
+                if task.state == .suspended { task.resume() }
+            }
+            self.gate.unlock()
+            listed.signal()
+        }
+        _ = listed.wait(timeout: .now() + 10)
+        let limit = Date().addingTimeInterval(8)
+        while Date() < limit {
+            gate.lock()
+            let landed = lastLanded
+            gate.unlock()
+            let now = Date()
+            if now.timeIntervalSince(created) > 3 && now.timeIntervalSince(landed) > 1 { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+    }
+
+    func request(_ chunk: MediaChunk, from url: URL) {
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        // What `metered` calls mobile data. iOS holds the transfer until another connection is there.
+        request.allowsExpensiveNetworkAccess = !chunk.wifiOnly
+        if !chunk.isWholeFile {
+            request.setValue("bytes=\(chunk.start)-\(chunk.end - 1)", forHTTPHeaderField: "Range")
+        }
+        gate.lock()
+        defer { gate.unlock() }
+        guard live[chunk.key] == nil else { return }
+        let task = session.downloadTask(with: request)
+        task.taskDescription = chunk.key
+        // With room for the headers, as the property asks.
+        task.countOfBytesClientExpectsToSend = 4096
+        task.countOfBytesClientExpectsToReceive = Int64(chunk.count + 16384)
+        failures[chunk.key] = nil
+        live[chunk.key] = task
+        received[chunk.key] = 0
+        task.resume()
+    }
+
+    func status(_ chunk: MediaChunk, in dir: URL) -> Status {
+        // Under the lock from the first look: a chunk is put in place before its transfer leaves `live`.
+        gate.lock()
+        defer { gate.unlock() }
+        if FileManager.default.fileExists(atPath: dir.appendingPathComponent(chunk.fileName).path) { return .landed }
+        if let why = failures[chunk.key] { return .failed(why) }
+        if live[chunk.key] != nil { return .live(received[chunk.key] ?? 0) }
+        return .missing
+    }
+
+    /// Stops the transfers whose key `which` picks. Chunks already in stay.
+    func cancel(_ which: (String) -> Bool) {
+        gate.lock()
+        var stopped: [URLSessionTask] = []
+        for key in Array(live.keys) where which(key) {
+            if let task = live.removeValue(forKey: key) {
+                stopped.append(task)
+            }
+            received[key] = nil
+        }
+        gate.broadcast()
+        gate.unlock()
+        for task in stopped {
+            task.cancel()
+        }
+    }
+
+    func cancel(pack sha: String) {
+        cancel { $0.hasPrefix(sha) }
+    }
+
+    func forgetFailures(pack sha: String) {
+        gate.lock()
+        for key in Array(failures.keys) where key.hasPrefix(sha) {
+            failures[key] = nil
+        }
+        gate.unlock()
+    }
+
+    /// When a byte last arrived, or a transfer ended.
+    func lastNews() -> Date {
+        gate.lock()
+        defer { gate.unlock() }
+        return news
+    }
+
+    /// Waits a moment, or until a transfer ends.
+    func wait() {
+        gate.lock()
+        _ = gate.wait(until: Date().addingTimeInterval(0.25))
+        gate.unlock()
+    }
+
+    // MARK: From iOS, on the session's serial queue
+
+    /// Checks that `file` is the chunk it was asked for, and puts it in `.partial`.
+    private static func land(_ chunk: MediaChunk, _ response: HTTPURLResponse?, _ file: URL) throws {
+        let status = response?.statusCode ?? 0
+        // Asked for bytes past its end: the release's file is shorter than the manifest says.
+        if status == 416 {
+            throw MediaError("\(MediaPacksPlugin.sizeMismatch) (HTTP 416, expected \(chunk.total))")
+        }
+        guard status == 206 || (chunk.isWholeFile && status / 100 == 2) else { throw MediaError("HTTP \(status)") }
+        if status == 206 {
+            let range = response?.value(forHTTPHeaderField: "Content-Range") ?? ""
+            let total = range.split(separator: "/").last.flatMap { Int($0) }
+            if let total = total, total != chunk.total {
+                throw MediaError("\(MediaPacksPlugin.sizeMismatch) (\(total) bytes, expected \(chunk.total))")
+            }
+            guard range == "bytes \(chunk.start)-\(chunk.end - 1)/\(chunk.total)" else {
+                throw MediaError("wrong part (\(range))")
+            }
+        }
+        let size = MediaPacksPlugin.fileSize(file.path)
+        guard size == chunk.count else {
+            let what = chunk.isWholeFile ? MediaPacksPlugin.sizeMismatch : "incomplete"
+            throw MediaError("\(what) (\(size) bytes, expected \(chunk.count))")
+        }
+        let dir = MediaPacksPlugin.partialDir(try MediaPacksPlugin.mediaRoot())
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let place = dir.appendingPathComponent(chunk.fileName)
+        try? FileManager.default.removeItem(at: place)
+        try FileManager.default.moveItem(at: file, to: place)
+    }
+
+    /// True when `task` is the transfer this run follows for `key`. The caller holds `gate`.
+    private func follows(_ key: String, _ task: URLSessionTask) -> Bool {
+        live[key]?.taskIdentifier == task.taskIdentifier
     }
 
     func urlSession(
         _ session: URLSession,
-        dataTask: URLSessionDataTask,
-        didReceive response: URLResponse,
-        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
     ) {
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if status / 100 != 2 {
-            error = "HTTP \(status)"
-            completionHandler(.cancel)
-            return
+        // The file is gone once this returns, so it is moved here, whether or not a run waits for it.
+        guard let chunk = MediaChunk(key: downloadTask.taskDescription) else { return }
+        var problem: String?
+        do {
+            try MediaTransfers.land(chunk, downloadTask.response as? HTTPURLResponse, location)
+        } catch {
+            problem = MediaPacksPlugin.message(error)
         }
-        if have > 0 && status != 206 {
-            // The server sent the whole file: start again from the first byte.
-            do {
-                try file.truncate(atOffset: 0)
-            } catch {
-                self.error = error.localizedDescription
-                completionHandler(.cancel)
-                return
-            }
-            hasher = SHA256()
-            have = 0
-            restarted = true
+        gate.lock()
+        lastLanded = Date()
+        if let problem = problem, follows(chunk.key, downloadTask) {
+            failures[chunk.key] = problem
         }
-        let length = response.expectedContentLength
-        if length >= 0 && have + Int(length) != size {
-            error = "\(MediaPacksPlugin.sizeMismatch) (\(have + Int(length)) bytes, expected \(size))"
-            completionHandler(.cancel)
-            return
-        }
-        completionHandler(.allow)
+        gate.unlock()
     }
 
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        if error != nil { return }
-        if have + data.count > size {
-            error = "\(MediaPacksPlugin.sizeMismatch) (over \(size) bytes)"
-            dataTask.cancel()
-            return
-        }
-        do {
-            try file.write(contentsOf: data)
-        } catch {
-            self.error = error.localizedDescription
-            dataTask.cancel()
-            return
-        }
-        hasher.update(data: data)
-        have += data.count
-        let now = Date()
-        if now.timeIntervalSince(last) > 0.25 {
-            last = now
-            if let stop = report(have) {
-                error = stop
-                dataTask.cancel()
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        guard let chunk = MediaChunk(key: downloadTask.taskDescription) else { return }
+        gate.lock()
+        news = Date()
+        var tooMuch = false
+        if follows(chunk.key, downloadTask) {
+            received[chunk.key] = Int(totalBytesWritten)
+            // More than was asked for: a server that ignores the range would send the whole pack for every chunk.
+            let bytes = max(totalBytesWritten, totalBytesExpectedToWrite)
+            if bytes > Int64(chunk.count) {
+                tooMuch = true
+                let what = chunk.isWholeFile ? MediaPacksPlugin.sizeMismatch : "wrong part"
+                failures[chunk.key] = "\(what) (\(bytes) bytes, expected \(chunk.count))"
+                live[chunk.key] = nil
+                received[chunk.key] = nil
+                gate.broadcast()
             }
+        }
+        gate.unlock()
+        if tooMuch {
+            downloadTask.cancel()
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if self.error == nil, let error = error {
-            self.error = error.localizedDescription
+        guard let key = task.taskDescription else { return }
+        gate.lock()
+        if follows(key, task) {
+            news = Date()
+            live[key] = nil
+            received[key] = nil
+            if let error = error, failures[key] == nil {
+                // Not ours (those left `live` before): iOS stopped it. Its own word for that is the page's "cancelled".
+                let stopped = (error as? URLError)?.code == .cancelled
+                failures[key] = stopped ? "stopped by the system" : error.localizedDescription
+            }
         }
-        done.signal()
+        gate.broadcast()
+        gate.unlock()
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async {
+            self.finishWake()
+        }
     }
 }
 
