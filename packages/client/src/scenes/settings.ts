@@ -43,7 +43,7 @@ import { setThemeSlot } from "../ui/theme-slot.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { formFactorFor } from "../view/layout.js";
-import { cheatUnlockWarningOf, guideRowInfoOf } from "../view/settings-rows.js";
+import { cheatUnlockWarningOf, guideRowInfoOf, withChangesOf } from "../view/settings-rows.js";
 import { SettingsSearchClient } from "../view/settings-search-client.js";
 import type { SettingsSearchEntry, SettingsSearchResult } from "../view/settings-search.js";
 import type { SettingsItemId, SettingsTabId } from "../view/settings-sections.js";
@@ -406,11 +406,12 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
    * adjust), only once the player has read the warning and said yes (`cheatUnlockWarningOf`).
    */
   afterWarning(next: Settings, apply: (next: Settings) => void): void {
-    const warning = cheatUnlockWarningOf(appSession().settings, next);
+    const before = appSession().settings;
+    const warning = cheatUnlockWarningOf(before, next);
     if (!warning) return apply(next);
     askToConfirm(this, warning.title, warning.sentence, warning.confirmLabel, () => {
       if (this.#motion.leaving) return;
-      apply(next);
+      apply(withChangesOf(appSession().settings, before, next));
     });
   }
 

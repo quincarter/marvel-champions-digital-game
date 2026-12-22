@@ -69,6 +69,8 @@ import {
   savesFingerprint,
   type JoinPreview,
 } from "./join-preview.js";
+import { modsNotedHere } from "../save-data/synced-mods.js";
+import { dropSettingsOf } from "../save-data/synced-settings.js";
 import { onSaveDataChanged, type SaveDataChangeReason } from "./save-data-changed.js";
 import * as syncApi from "./sync-api.js";
 import type { SyncFailure, SyncResult } from "./sync-api.js";
@@ -898,7 +900,7 @@ export class SyncService {
       }
       const records = await this.#d.local.snapshot();
       const open = this.#d.local.openGameId();
-      const keys = new Set(keysToReplace(records, open));
+      const keys = new Set(keysToReplace(records, open, modsNotedHere(this.#d.storage)));
       const openPrefix = open === null ? null : `game:${open}:`;
       // Kept but still the first sync's to overwrite or delete (the open game's campaign runs, its seats' decks):
       // staged
@@ -1591,6 +1593,10 @@ export class SyncService {
           .map(([key]) => key);
       }
       if (restore.length === 0 && gone.length === 0) return true;
+      dropSettingsOf(
+        gone.filter((key) => key.startsWith("ls:")).map((key) => key.slice(3)),
+        this.#d.storage,
+      );
       await this.#d.local.apply(restore, gone);
     } catch {
       for (const listener of [...this.#appliedListeners]) listener();

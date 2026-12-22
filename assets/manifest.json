@@ -11,6 +11,7 @@
       "file": "card-art-core.zip",
       "size": 30797158,
       "sha256": "50993195ac3f51e49419b76d8b516872cecb70ae773b3ccf49f98bf8c7a83e11",
+      "contents": "45e5f1fef8a0b3789a8c9f4e5e6e893b5785ef180766fbe9660b671937865c24",
       "files": 420
     },
     {
@@ -22,6 +23,7 @@
       "file": "card-art-wave1.zip",
       "size": 21566596,
       "sha256": "6a2ba125e41cfff58126dc63502e4dae0a833f0b18558bdc4cbc7de9b3270ff1",
+      "contents": "43c12ec6a7a6e8df649ef2524a8767e112be74cf644346d45295c8decf58c177",
       "files": 303
     },
     {
@@ -33,6 +35,7 @@
       "file": "card-art-trors.zip",
       "size": 26538058,
       "sha256": "ff6f0aabb4c61e2b87cb8de690edb9dddd9f27f553d0184349fd223fb571c96b",
+      "contents": "22a61405e3c7e56c648accfff73899cbc3123c837033423590f29f67ae4630fb",
       "files": 361
     },
     {
@@ -44,6 +47,7 @@
       "file": "card-art-gmw.zip",
       "size": 32390364,
       "sha256": "adab21322b31ffcb61f99aadd86b411081654064d3901c08ac5b926d14198274",
+      "contents": "d2033caca9adc30a0aea4992e0564905a64568770bef16ad67de9a81dac617df",
       "files": 313
     },
     {
@@ -55,6 +59,7 @@
       "file": "card-art-mts.zip",
       "size": 26319254,
       "sha256": "20bc520d129ccd1acd65d1fc366d2590aaab16ff5a43d1c01821870e5ae47c60",
+      "contents": "11d94a129c8b607966e84494f367ff4db6df6f38d99779ef2d63278beb6ce2f0",
       "files": 399
     },
     {
@@ -66,6 +71,7 @@
       "file": "card-art-sm.zip",
       "size": 24499988,
       "sha256": "2f36a121c9513097ea640ae9f49666497b92f4a0e1bf88efc4c1eb60f6343e0b",
+      "contents": "75e3626c91dfd816a649a681e72ddc6582195506ede195c53b6a4f86c66c2951",
       "files": 358
     },
     {
@@ -77,6 +83,7 @@
       "file": "card-art-mutgen.zip",
       "size": 37223786,
       "sha256": "26a3b8a79ddf415cd38993452c1a0f1dc45f45ea648b74f59d33e9f6409c12bb",
+      "contents": "ddb27ebf006241041ab2742b50d9b38278196497d831037843ae966c69ba4831",
       "files": 520
     },
     {
@@ -88,6 +95,7 @@
       "file": "card-art-next.zip",
       "size": 26772420,
       "sha256": "87a0e14753b1599602b1aa475c562ecc8029debe7cdde92dab4f2a20d3f9bf8e",
+      "contents": "83e68b1d7d6057e220e08fbd8f5ff988558669cafa9b88bdffb24a8421422f3f",
       "files": 409
     },
     {
@@ -99,6 +107,7 @@
       "file": "card-art-aoa.zip",
       "size": 55522112,
       "sha256": "5315143546d55071c99df0078af43e7b641b7d22e6293fa46c66a32a317b8408",
+      "contents": "f3d81ca70efd3b9087341cb1d84a3cd1c5921b6e78213dc0d99bee753edb4f02",
       "files": 664
     },
     {
@@ -110,6 +119,7 @@
       "file": "card-art-aos.zip",
       "size": 64818338,
       "sha256": "b170b956dceb8471156d141b62cebde7c2975642f145646e3743755095944e56",
+      "contents": "164a4da32610174aabc6bcf0f7726d527004021d8981f8cf04af22cf615e32cf",
       "files": 783
     },
     {
@@ -121,6 +131,7 @@
       "file": "card-art-civil-war.zip",
       "size": 53112252,
       "sha256": "e268a1bf1d205bef9db62959639eeb2ef3142ea205feaf7f6199205988835322",
+      "contents": "c5a4c187074c9dbedd16e05568c77ff958a737ca1cae1293f66b02b310369528",
       "files": 698
     },
     {
@@ -132,6 +143,7 @@
       "file": "card-art-fne.zip",
       "size": 40058910,
       "sha256": "6697cf521a7c503da6eb655d78209698cc61557801599b2e5da0157402f713bd",
+      "contents": "a38158ae3c374762b8673c001e1877089a11e290f9a8944460387d52b7d7000f",
       "files": 537
     },
     {
@@ -143,6 +155,7 @@
       "file": "card-art-promo.zip",
       "size": 103924,
       "sha256": "8c5c6633d52aa98f7521f611d2bb216f1e24eb607889b0fe5c3af9dfaf063178",
+      "contents": "6567a4ebdb31ecf9f208cd3d229110acb0d7780b7bf4de095efcadf4c2541478",
       "files": 5
     },
     {
@@ -153,6 +166,7 @@
       "file": "card-art-promos.zip",
       "size": 9846028,
       "sha256": "84a53febefba540bddbedd6858e54aab290a8bbbf2890cbfdf5505f44ef3c9c4",
+      "contents": "0ed76f5e85284b2827e106fa5a34bab380b1d45073e61d232198c7825af0f686",
       "files": 128
     },
     {
@@ -163,6 +177,7 @@
       "file": "card-art-es.zip",
       "size": 485422434,
       "sha256": "c549d3534ea54d53844d8c096df62746628aae212dcfa8e5d36e0cca0bb003c9",
+      "contents": "ab0ffaac655dc606c3b71d3860e89953fe305749c7c1a3de9f39e318ab317947",
       "files": 5413
     },
     {
@@ -175,6 +190,7 @@
       "file": "card-art-es-fill.zip",
       "size": 27308990,
       "sha256": "31054298d2c742ed753c7227594b4e9d37bd1944536d08ca899d7ba30a0a422d",
+      "contents": "550c87972e8432af115b77f19936c86b45f0cc02d0699f4b4b37dd271baa04ba",
       "files": 357
     },
     {
@@ -185,6 +201,7 @@
       "file": "music-soundtrack.zip",
       "size": 691924817,
       "sha256": "e9bafba26364c85dc5209d04c7ec065b4a3c1f3d5afff77ed1e5e6f3079f24c7",
+      "contents": "5c929db3d4a808207dd08573eac25527d54131b2dabd364f71a6c7c8fa497a48",
       "files": 221
     },
     {
@@ -195,6 +212,7 @@
       "file": "music-scenarios.zip",
       "size": 590907092,
       "sha256": "9a1768c1a330695ae8271a8c4102900e448726032577c38b7471172752eba75b",
+      "contents": "fe9a3c9a94d43c56e0fd2d5d68815ec71406a0d47b083e21a7426e518e2a973a",
       "files": 194
     },
     {
@@ -205,6 +223,7 @@
       "file": "music-campaigns.zip",
       "size": 81374261,
       "sha256": "d2daefdb0ce47f74015f216c019ff3b777013a7572268585c36d633d64c23d15",
+      "contents": "4c21441682624f7227a5a8d65ff1d78b241c2999c9e4e2a409ae5b6128c7fa84",
       "files": 22
     },
     {
@@ -215,6 +234,7 @@
       "file": "music-gameplay.zip",
       "size": 4257487,
       "sha256": "92233dd104f352a58dbbda927f9aa1072771b410cf61ae7602859f40c9bf1cd6",
+      "contents": "d55574e8a849e6cd08e431b03c838e9ad3820eef8c6a92bc5c936b5c34cfc65e",
       "files": 1
     },
     {
@@ -225,6 +245,7 @@
       "file": "music-title.zip",
       "size": 3864383,
       "sha256": "b49fc2987240d034ab2894020d048efbf967f1e409f5579e0f29f63ea50fa35c",
+      "contents": "a21d711f191d1ba3d90afe864b10f553d7175ef47be7ec3620cd6e36e5459914",
       "files": 1
     },
     {
@@ -235,6 +256,7 @@
       "file": "music-outcomes.zip",
       "size": 7267930,
       "sha256": "29c355324ef83f5984764630b33cf98c8afb822c497fa5594322fe9339d72a75",
+      "contents": "1cb1218fef7eb419a70874ff8923e45986683a00deebccf14e1d2c4f1e3d6cef",
       "files": 2
     },
     {
@@ -245,6 +267,7 @@
       "file": "music-packs.zip",
       "size": 8595822,
       "sha256": "5d7eeed0fe08508b3ed1ddbf7d6311e96076de143628b7428cd65ab4421b5ab6",
+      "contents": "9f9316aee477881477628a16a1928fd3e2dc38270b9dd6ed5bd0fc0c4fe83ccd",
       "files": 2
     },
     {
@@ -255,6 +278,7 @@
       "file": "art-campaigns.zip",
       "size": 145339818,
       "sha256": "9bb2f748b64c22d805f9fc1465c2b045ccef8ee0035521c97f7789795cb56a90",
+      "contents": "63ffd6aa06d9bfa08cab470a1369f53352774932a1b8746ef071e9c80f77474e",
       "files": 238
     },
     {
@@ -265,6 +289,7 @@
       "file": "art-extras.zip",
       "size": 3017221,
       "sha256": "69c2323c7139d115289478672109ec4fe7c2bc80dabdbbf9e438acc93115c284",
+      "contents": "43b9ac76bab8583ba52496ae3832d3a7b477ec4615ba023f3fda0a03acc7bf7f",
       "files": 2
     },
     {
@@ -275,6 +300,7 @@
       "file": "art-heroes.zip",
       "size": 22428592,
       "sha256": "3611bd43b155ba66c9351a285e737f692bd42788799150930ef4dc4f5c7e2314",
+      "contents": "65eb5a42570bd19018cdfde7dfcbe271d3f08644ed7fc7082f4619ae9ed0edc6",
       "files": 71
     },
     {
@@ -285,6 +311,7 @@
       "file": "art-outcomes.zip",
       "size": 145313,
       "sha256": "f7262297e17b3ba14efb4380f5aff796467711f187caa4ce4c2b5f252783038d",
+      "contents": "86c8026d8a50da3c3be120c0fb3c20cca30a93834a0018681b741baa4ab1b663",
       "files": 1
     },
     {
@@ -295,6 +322,7 @@
       "file": "art-packs.zip",
       "size": 1805615,
       "sha256": "b36304af6faa8fafb6a6dcd58721e4c68d327242445a4e87290df9bb470f457f",
+      "contents": "46378a643813ca7481045722c6c7e787f72b77234f9c8a3f13960023fb4f1252",
       "files": 3
     },
     {
@@ -305,6 +333,7 @@
       "file": "art-scenarios.zip",
       "size": 35237987,
       "sha256": "9dbbd4bb510999a30c0aceeb7c9dcd2337ddd47d33650b75d86786ad9e2eda0c",
+      "contents": "789ffdb48a3b400de1fdbae4389641f6c7377bed1a91a59e12a21756c825188a",
       "files": 93
     },
     {
@@ -315,6 +344,7 @@
       "file": "art-side-stories.zip",
       "size": 5295188,
       "sha256": "2f8aec7c556c566d1477142d520ec651c9aec625dd69dc78d9dc7a71baab3fe4",
+      "contents": "4865d07e47b1c014e20e8843cc2316d0dd0f586b194de634673dd28224ec1e9d",
       "files": 4
     },
     {
@@ -325,6 +355,7 @@
       "file": "art-teamups.zip",
       "size": 10045366,
       "sha256": "eea3fc8905388e8c7b8b53ee704453f41a414b0539b557edbdb1acb484b73176",
+      "contents": "67769c7c05a0ffd3741aa658d538de82d9faa7a7a94b45aaebda36cca28005dd",
       "files": 41
     },
     {
@@ -335,6 +366,7 @@
       "file": "art-title.zip",
       "size": 9083529,
       "sha256": "552233d016dfb3e2e823d4bbe16c1e2e4c8983050ea5e3a2a8fc902fec4f6530",
+      "contents": "d36c18762869f9226a6db669c43fa557e191d40ca3bd201237043993136bbff4",
       "files": 12
     },
     {
@@ -345,6 +377,7 @@
       "file": "art-villains.zip",
       "size": 2081069,
       "sha256": "08d0d8fd26c6e8942e090ab1dafbf2156e89b96119320461bcc0d9d94b46e73d",
+      "contents": "5ba04c19e419455b2e7ba1aff045dfb8f16ac803581af57fa98ad79959aa1bc5",
       "files": 6
     },
     {
@@ -356,6 +389,7 @@
       "file": "artifacts.zip",
       "size": 828840883,
       "sha256": "90004aa2c3b2d4bb4dd0796e0e61963840de5209444d75ee11c00e0d2abcee45",
+      "contents": "d04a423f14b542ce15f1f9606a28d9c9698abfa6154fe35491076f9ded7bd5ac",
       "files": 1669
     }
   ]

@@ -60,6 +60,7 @@ export const McModStorePageStyles = css`
   .browse > mc-mod-beta-caption,
   .browse > mc-mod-tabs,
   .browse > mc-mod-message[kind="offline"],
+  .browse > mc-mod-message[kind="synced"],
   .browse > mc-mod-update-bar,
   .browse > mc-mod-finders,
   .browse > mc-mod-more-links {
@@ -73,7 +74,7 @@ export const McModStorePageStyles = css`
     flex: 1;
     min-height: 60px;
   }
-  .browse > mc-mod-message:not([kind="offline"]) {
+  .browse > mc-mod-message:not([kind="offline"], [kind="synced"]) {
     flex: none;
   }
 `;

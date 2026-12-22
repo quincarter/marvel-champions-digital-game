@@ -38,6 +38,8 @@ export interface MediaPackRequest {
   readonly size: number;
   readonly sha256: string;
   readonly dir: string;
+  /** What the pack's unpacked files add up to (`assets/manifest.json` `contents`), for `check`; a bundle may have none. */
+  readonly contents?: string;
 }
 
 export interface InstalledMediaPack {
@@ -53,10 +55,16 @@ export interface MediaState {
   readonly root: string;
   readonly installed: readonly InstalledMediaPack[];
   readonly running: boolean;
+  /** What runs is a check (Repair): it downloads nothing. */
+  readonly checking?: boolean;
   /** Free space on the media folder's drive, in bytes; null when the system cannot say (never read as a full disk). */
   readonly freeBytes: number | null;
   /** On mobile data (Android), or an expensive connection such as mobile data or a hotspot (iOS); the desktop always says no. */
   readonly metered: boolean;
+  /** Desktop: the folder holds a downloaded file, an unfinished download or what a failed removal left included. */
+  readonly files?: boolean;
+  /** Desktop: a download carries on when the player closes the game (not one started from Steam). */
+  readonly stays?: boolean;
 }
 
 export interface MediaProgress {
@@ -72,6 +80,8 @@ export interface MediaProgress {
 export interface InstallOptions {
   /** Stop when the connection turns metered (Android and iOS). */
   readonly wifiOnly?: boolean;
+  /** Read the packs from the file `pick` chose, not the network. */
+  readonly fromFile?: boolean;
 }
 
 export interface NativeMediaBridge {
@@ -81,6 +91,19 @@ export interface NativeMediaBridge {
   /** Stops every download; what arrived is kept for the next install. */
   cancel(): Promise<void>;
   remove(name: string): Promise<void>;
+  /** Deletes everything downloaded, unfinished downloads too. Desktop only: a phone deletes it with the app. */
+  clear?(): Promise<void>;
+  /**
+   * Reads the files of the installed packs among `packs` and answers the names of those with one missing or changed. The
+   * shell marks them due (their record's `sha256` is empty), so the next install downloads them. Rejects while one runs.
+   */
+  check(packs: readonly MediaPackRequest[]): Promise<readonly string[]>;
+  /**
+   * The system's Open dialog for an all-media file (#1621, `scripts/assets-all-media.mjs`): the checksums of the packs in
+   * the chosen file, none when it is another kind of file, or null when the player closed the dialog. The shell keeps the
+   * choice for `install({ fromFile: true })`.
+   */
+  pick(title: string, filterName: string): Promise<readonly string[] | null>;
   /** The URL the media root is served at, ending in `/`. */
   urlBase(state: MediaState): string;
   onProgress(listener: (progress: MediaProgress) => void): Promise<() => void>;
@@ -94,9 +117,14 @@ function tauriBridge(): NativeMediaBridge {
   void core().then((c) => (base = c.convertFileSrc("", "mcmedia")));
   return {
     state: async () => (await core()).invoke<MediaState>("media_packs_state"),
-    install: async (packs) => (await core()).invoke("media_packs_install", { packs }),
+    install: async (packs, options) =>
+      (await core()).invoke("media_packs_install", { packs, fromFile: options?.fromFile ?? false }),
     cancel: async () => (await core()).invoke("media_packs_cancel"),
     remove: async (name) => (await core()).invoke("media_packs_remove", { name }),
+    clear: async () => (await core()).invoke("media_packs_clear"),
+    check: async (packs) => (await core()).invoke<string[]>("media_packs_check", { packs }),
+    pick: async (title, filterName) =>
+      (await core()).invoke<string[] | null>("media_packs_pick", { title, filterName }),
     urlBase: () => (base.endsWith("/") ? base : `${base}/`),
     onProgress: async (listener) =>
       (await event()).listen<MediaProgress>("media-packs-progress", (e) => listener(e.payload)),
@@ -106,9 +134,11 @@ function tauriBridge(): NativeMediaBridge {
 
 interface CapacitorMediaPlugin {
   state(): Promise<MediaState>;
-  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean }): Promise<void>;
+  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean; fromFile: boolean }): Promise<void>;
+  pick(): Promise<{ packs: readonly string[] | null }>;
   cancel(): Promise<void>;
   remove(options: { name: string }): Promise<void>;
+  check(options: { packs: readonly MediaPackRequest[] }): Promise<{ damaged: readonly string[] }>;
   addListener(event: string, listener: (data: unknown) => void): Promise<{ remove(): Promise<void> }>;
 }
 
@@ -124,9 +154,17 @@ function capacitorBridge(): NativeMediaBridge {
   };
   return {
     state: async () => (await holder()).plugin.state(),
-    install: async (packs, options) => (await holder()).plugin.install({ packs, wifiOnly: options?.wifiOnly ?? false }),
+    install: async (packs, options) =>
+      (await holder()).plugin.install({
+        packs,
+        wifiOnly: options?.wifiOnly ?? false,
+        fromFile: options?.fromFile ?? false,
+      }),
     cancel: async () => (await holder()).plugin.cancel(),
     remove: async (name) => (await holder()).plugin.remove({ name }),
+    check: async (packs) => (await (await holder()).plugin.check({ packs })).damaged,
+    // The phones' pickers have no title or filter of their own.
+    pick: async () => (await (await holder()).plugin.pick()).packs,
     urlBase: (state) => {
       const cap = (globalThis as { Capacitor?: { convertFileSrc(path: string): string } }).Capacitor;
       return capacitorMediaBase(state.root, (path) => cap?.convertFileSrc(path) ?? path);
@@ -172,6 +210,7 @@ export interface ManifestBundle {
   readonly file: string;
   readonly size: number;
   readonly sha256: string;
+  readonly contents?: string;
 }
 
 export interface MediaManifest {
@@ -207,6 +246,7 @@ export function mediaPacksFor(
         size: b.size,
         sha256: b.sha256,
         dir: b.dir,
+        ...(b.contents === undefined ? {} : { contents: b.contents }),
       }))
   );
 }
@@ -216,6 +256,8 @@ export interface InstalledMedia {
   readonly cardArt: ReadonlyMap<CardLanguage, ReadonlySet<string>>;
   readonly music: Readonly<Record<string, string>>;
   readonly art: Readonly<Record<string, string>>;
+  /** The files replaced this session (`packRevisions`), by path under the media folder. */
+  readonly revisions: ReadonlyMap<string, number>;
 }
 
 const CARD_ART_DIR = "assets/card-art/";
@@ -225,12 +267,45 @@ const LOCALE_DIR = /^assets\/card-art-locales\/([a-z]{2})\//;
 /** The track types the bundled catalog takes: a pack's other files (a cover, a wav) never become tracks. */
 const MUSIC_FILE = new RegExp(`\\.(?:${MUSIC_EXTENSIONS.join("|")})$`, "i");
 
+/** Each pack's checksum as last applied, and how often its files were replaced since the app started. */
+const seenPacks = new Map<string, { sha256: string; revision: number }>();
+
+/**
+ * Notes which packs' files were replaced since the last call (an update, a repair, a removal and a new download), and
+ * answers how often for each replaced one. The game keeps pictures by URL and key for the session, a missing one too,
+ * so a replaced file needs a new URL (`?r=<revision>`) to be read again.
+ */
+export function packRevisions(
+  installed: readonly Pick<InstalledMediaPack, "name" | "sha256">[],
+  seen: Map<string, { sha256: string; revision: number }> = seenPacks,
+): Map<string, number> {
+  const present = new Map(installed.map((p) => [p.name, p.sha256.toLowerCase()]));
+  for (const [name, pack] of seen) if (!present.has(name)) pack.sha256 = "";
+  const out = new Map<string, number>();
+  for (const [name, sha256] of present) {
+    const last = seen.get(name);
+    // A damaged pack (no checksum) keeps its old files in use until its download replaces them.
+    const revision = (last?.revision ?? 0) + (last && sha256 !== "" && last.sha256 !== sha256 ? 1 : 0);
+    seen.set(name, { sha256, revision });
+    if (revision > 0) out.set(name, revision);
+  }
+  return out;
+}
+
 /** Sorts the installed packs' files into what `applyMediaState` hands the game. */
-export function installedMedia(state: Pick<MediaState, "installed">, base: string): InstalledMedia {
+export function installedMedia(
+  state: Pick<MediaState, "installed">,
+  base: string,
+  replaced: ReadonlyMap<string, number> = new Map(),
+): InstalledMedia {
+  const revisions = new Map<string, number>();
   const cardArt = new Map<CardLanguage, Set<string>>();
   const music: Record<string, string> = {};
   const art: Record<string, string> = {};
-  const urlOf = (path: string): string => `${base}${path.split("/").map(encodeURIComponent).join("/")}`;
+  const urlOf = (path: string): string => {
+    const revision = revisions.get(path);
+    return `${base}${path.split("/").map(encodeURIComponent).join("/")}${revision === undefined ? "" : `?r=${revision}`}`;
+  };
   const add = (lang: CardLanguage, path: string): void => {
     let set = cardArt.get(lang);
     if (!set) cardArt.set(lang, (set = new Set()));
@@ -239,15 +314,17 @@ export function installedMedia(state: Pick<MediaState, "installed">, base: strin
   for (const pack of state.installed) {
     const dir = `${pack.dir.replace(/\/+$/, "")}/`;
     const locale = LOCALE_DIR.exec(dir);
+    const revision = replaced.get(pack.name);
     for (const file of pack.files) {
       const path = `${dir}${file}`;
+      if (revision !== undefined) revisions.set(path, revision);
       if (path.startsWith(CARD_ART_DIR)) add(BASE_CARD_LANGUAGE, path.slice(CARD_ART_DIR.length));
       else if (locale && isCardLanguage(locale[1]!)) add(locale[1] as CardLanguage, path.slice(locale[0].length));
       else if (path.startsWith("music/") && MUSIC_FILE.test(path)) music[path] = urlOf(path);
       else if (path.startsWith(ART_DIR) && PICTURE_FILE.test(path)) art[path.slice(ART_DIR.length)] = urlOf(path);
     }
   }
-  return { cardArt, music, art };
+  return { cardArt, music, art, revisions };
 }
 
 /** How many downloaded tracks the last `applyMediaState` handed the music, to notice when they are all removed. */
@@ -257,9 +334,9 @@ let appliedLanguages = "";
 
 /** Points the card art, the card languages, the art and the music at the installed packs, and redraws what changed. */
 export function applyMediaState(state: MediaState, base: string): void {
-  const { cardArt, music, art } = installedMedia(state, base);
+  const { cardArt, music, art, revisions } = installedMedia(state, base, packRevisions(state.installed));
   setInstalledArt(art);
-  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt } : null);
+  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt, revisions } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();
   // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.

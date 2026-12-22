@@ -94,6 +94,17 @@ describe("exportSaveData / importSaveData", () => {
     expect(await state.meta()).toMatchObject({ cursor: 0, spaceId: null });
   });
 
+  test("the mods list comes from the file, and this device's own mods are free to join it again", async () => {
+    const [from, to] = [new MapStorage(), new MapStorage()];
+    from.setItem("mc-installed-mod:two", "{}");
+    from.setItem("mc-installed-mods-noted", '{"two":"1.0.0"}');
+    to.setItem("mc-installed-mods-noted", '{"one":"1.0.0"}');
+    const file = await exportSaveData({ indexedDB: new IDBFactory(), localStorage: from });
+    expect(Object.keys(file.localStorage)).toEqual(["mc-installed-mod:two"]);
+    await importSaveData(file, { indexedDB: new IDBFactory(), localStorage: to });
+    expect([...to.map.keys()]).toEqual(["mc-installed-mod:two"]);
+  });
+
   test("without localStorage only the databases travel", async () => {
     const file = await exportSaveData({ indexedDB: new IDBFactory(), localStorage: null });
     expect(file.localStorage).toEqual({});
