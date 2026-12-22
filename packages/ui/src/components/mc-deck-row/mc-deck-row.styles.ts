@@ -135,7 +135,7 @@ export const McDeckRowStyles = css`
     opacity: 0.85;
     overflow-wrap: anywhere;
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     .act {
       width: 76px;
     }

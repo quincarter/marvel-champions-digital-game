@@ -1,5 +1,12 @@
 import { css } from "lit";
 
+/** The finger-sized targets: a touch pointer, or a screen narrower than a desktop's. */
+const touchSizes = css`
+  .search {
+    height: 44px;
+  }
+`;
+
 export const McDecksCardsStyles = css`
   :host {
     display: flex;
@@ -36,9 +43,10 @@ export const McDecksCardsStyles = css`
   .empty {
     flex: none;
   }
-  @media (pointer: coarse), (max-width: 1279px) {
-    .search {
-      height: 44px;
-    }
+  @media (pointer: coarse) {
+    ${touchSizes}
+  }
+  @container mc-screen (max-width: 1279px) {
+    ${touchSizes}
   }
 `;

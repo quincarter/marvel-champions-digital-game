@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import { layoutScale } from "../../shared/layout-scale.js";
 import { AnchoredPlateController, samePlacement } from "../../shared/anchored-plate.controller.js";
 import { tapped } from "../../shared/tapped.js";
 import { McTipPlateStyles } from "./mc-tip-plate.styles.js";
@@ -78,11 +79,19 @@ export class McTipPlate extends LitElement {
   #place(): void {
     const plate = this.renderRoot.querySelector<HTMLElement>(".plate");
     if (!plate) return;
-    const screen = this.getBoundingClientRect();
+    const drawn = this.getBoundingClientRect();
+    // Both boxes are in screen pixels; the plate is styled in this host's layout pixels.
+    const scale = layoutScale(this);
+    const screen = { width: drawn.width / scale.x, height: drawn.height / scale.y };
     // No anchor, or one that has left the page, puts the plate at the middle of the screen.
     const target = this.anchored.anchorRect();
     const anchor = target
-      ? { x: target.x - screen.x, y: target.y - screen.y, width: target.width, height: target.height }
+      ? {
+          x: (target.x - drawn.x) / scale.x,
+          y: (target.y - drawn.y) / scale.y,
+          width: target.width / scale.x,
+          height: target.height / scale.y,
+        }
       : { x: screen.width / 2, y: screen.height / 2, width: 0, height: 0 };
     const width = tipWidthFor(screen.width);
     plate.style.width = `${width}px`;

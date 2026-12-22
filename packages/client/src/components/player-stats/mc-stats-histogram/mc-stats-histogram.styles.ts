@@ -17,7 +17,7 @@ export const McStatsHistogramStyles = [
     mc-dialog {
       padding-top: 26px;
     }
-    @media (min-width: 600px) {
+    @container mc-screen (min-width: 600px) {
       mc-dialog {
         padding-top: 42px;
       }

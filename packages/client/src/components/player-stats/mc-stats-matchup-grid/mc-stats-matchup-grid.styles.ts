@@ -21,7 +21,7 @@ export const McStatsMatchupGridStyles = [
       --cell: 40px;
       --rowh: 190px;
       --colh: 150px;
-      container-type: inline-size;
+      container: stats / inline-size;
     }
     :host([kind="stamps"]) {
       --cell: 68px;
@@ -37,7 +37,7 @@ export const McStatsMatchupGridStyles = [
       --rowh: 78px;
       --colh: 84px;
     }
-    @media (max-height: 820px) {
+    @container mc-screen (max-height: 820px) {
       :host(:not([mode="phone"])) {
         --colh: 110px;
       }

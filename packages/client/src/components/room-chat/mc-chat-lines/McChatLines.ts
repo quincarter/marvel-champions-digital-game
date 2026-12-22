@@ -3,6 +3,7 @@ import { onHold } from "@mc/ui/tap";
 import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { repeat } from "lit/directives/repeat.js";
+import { screenSizeOf } from "../../../dom/screen-watch.js";
 import { McChatLinesStyles } from "./mc-chat-lines.styles.js";
 import type { ChatLinesModel } from "./mc-chat-lines.types.js";
 
@@ -126,7 +127,7 @@ export class McChatLines extends LitElement {
     const lineId = line?.dataset.id ?? (event.type === "contextmenu" ? null : (down?.lineId ?? null));
     if (!lineId) return false;
     const touch = event.type === "contextmenu" ? pointer.pointerType === "touch" || !!down?.touch : !!down?.touch;
-    const sheet = touch || window.matchMedia?.("(max-width: 599px)").matches === true;
+    const sheet = touch || screenSizeOf(this).width < 600;
     this.#returnFocus = deepActiveElement();
     const at = event.type === "contextmenu" ? pointer : (down ?? { x: 0, y: 0 });
     this.menu = {

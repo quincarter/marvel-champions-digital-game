@@ -42,6 +42,13 @@ Lit layer. Read `docs/project/architecture.md` ("Client: Phaser table, Lit pages
    tokens, never a hard-coded color or font. Tokens live on `:root` (`tokens.css`, adopted at boot) and inherit into
    shadow roots; a component never writes `:root`, it reads inherited variables and sets local ones on `:host`. No
    inline style strings.
+
+   **Size queries ask the screen, not the window.** Couch mode lays routed pages (`#mc-outlet`) and overlays (`#mc-ui`)
+   out smaller than the window and scales them up, and `@media` still reads the window. Write
+   `@container mc-screen (max-height: 480px)` (`or` with parentheses for a list; keep `hover`, `pointer` and
+   `prefers-*` as `@media`), size with `cqw` / `cqh` rather than `vw` / `vh` (those use the nearest size container, so
+   check there is none closer), and from TypeScript use `watchScreen` (`dom/screen-watch.ts`) instead of `matchMedia`.
+
 4. **Enhance before you add.** When a new element is nearly an existing one, extend that one (a variant property, a
    slot, a custom property, `::part`) rather than writing another. Keep files small; split a file that grows past
    about 500 lines into sections or smaller elements.

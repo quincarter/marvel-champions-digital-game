@@ -46,7 +46,7 @@ export const McSettingsShellStyles = css`
   }
   /* A short screen (a phone held sideways, issue #1336) has no room for a list under the fixed rows: the body scrolls as a
      whole there, and the content takes the height it needs. */
-  @media (max-height: 560px) {
+  @container mc-screen (max-height: 560px) {
     :host([fixed]) .body {
       overflow-y: auto;
     }

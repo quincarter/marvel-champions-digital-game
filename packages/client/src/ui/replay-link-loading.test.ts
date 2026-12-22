@@ -6,7 +6,7 @@ vi.mock("phaser", () => ({ default: { Scenes: { Events: { SHUTDOWN: "shutdown" }
 vi.mock("./theme.js", () => ({ caseOf: (_: unknown, text: string) => text, cssOf: String, textStyle: () => ({}) }));
 vi.mock("../art/title-art.js", () => ({ TITLE_ART: [], pickTitleArtFor: () => null, titleArtSizeOf: () => null }));
 vi.mock("../art/pictures.js", () => ({ ensurePictureLoaded: vi.fn() }));
-vi.mock("../platform/screen-settings.js", () => ({ drawnDensity: () => 1 }));
+vi.mock("../platform/screen-settings.js", () => ({ pictureDensity: () => 1 }));
 vi.mock("../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: true } }) }));
 vi.mock("./widgets.js", () => ({
   McButton: class {

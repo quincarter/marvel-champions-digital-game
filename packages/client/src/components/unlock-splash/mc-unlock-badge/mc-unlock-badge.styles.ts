@@ -38,7 +38,7 @@ export const McUnlockBadgeStyles = css`
   :host([calm]) {
     transition: none !important;
   }
-  @media (max-width: 520px), (max-height: 520px) {
+  @container mc-screen ((max-width: 520px) or (max-height: 520px)) {
     .plate {
       font-size: 22px;
       padding: 4px 12px 2px;

@@ -51,7 +51,7 @@ export const McPauseMenuStyles = [
       --mc-button-size: 16px;
     }
     /* A short screen (a phone held sideways): smaller buttons, closer together, and the foot follows the menu. */
-    @media (max-height: 480px) {
+    @container mc-screen (max-height: 480px) {
       :host {
         --mc-button-size: 15px;
       }

@@ -5,6 +5,8 @@ export const McAdminDialogStyles = css`
     position: fixed;
     inset: 0;
     z-index: 10;
+    /* What the dialog's small-screen rules ask (@container mc-screen): this box fills the window. */
+    container: mc-screen / size;
   }
   mc-dialog {
     --dialog-pad: 20px;

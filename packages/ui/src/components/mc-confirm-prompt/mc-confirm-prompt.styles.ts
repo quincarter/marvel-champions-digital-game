@@ -19,7 +19,7 @@ export const McConfirmPromptStyles = css`
   }
   /* Three answers (Unlock's Keep playing, Whole campaign, Just this scenario) don't fit side by side on a phone: one
      under another there, each at the row's height. */
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     .buttons.many {
       grid-auto-flow: row;
       grid-auto-columns: auto;
@@ -75,7 +75,7 @@ export const McConfirmPromptStyles = css`
     opacity: 0.9;
     white-space: pre-line;
   }
-  @media (max-width: 380px), (max-height: 480px) {
+  @container mc-screen ((max-width: 380px) or (max-height: 480px)) {
     :host([tone="ink"]) mc-dialog {
       --dialog-pad: 14px;
     }

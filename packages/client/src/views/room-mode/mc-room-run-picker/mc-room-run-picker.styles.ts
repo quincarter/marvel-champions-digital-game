@@ -70,7 +70,7 @@ export const McRoomRunPickerStyles = css`
     min-width: 120px;
     height: 44px;
   }
-  @media (max-width: 520px) {
+  @container mc-screen (max-width: 520px) {
     .run {
       grid-template-columns: minmax(0, 1fr);
     }

@@ -37,7 +37,7 @@ export const McExtrasShelfStyles = css`
   mc-empty-state {
     padding: 4px 0;
   }
-  @media (max-width: 600px) {
+  @container mc-screen (max-width: 600px) {
     :host {
       --gap: 10px;
     }

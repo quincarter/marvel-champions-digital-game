@@ -13,6 +13,7 @@
  * matching refresh rate: the fastest mode for "Match screen" (a 120 Hz phone otherwise may run the app at 60), and the
  * slowest mode that covers a cap, so the panel slows down with the game.
  */
+import { fitScale } from "../dom/fit-box.js";
 import type Phaser from "phaser";
 import { couchModeFactor, fpsLimitOf, type FrameRate, type Settings } from "../settings.js";
 import { applyCouchMode, couchFactorInUse, setCouchFactorHandler } from "../ui/render-resolution.js";
@@ -104,6 +105,11 @@ export function applyTextResolution(settings: Pick<Settings, "textResolution">):
  */
 export function drawnDensity(): number {
   return Math.max(globalThis.devicePixelRatio || 1, currentRenderScale());
+}
+
+/** The density a page's picture is drawn at: a fixed resolution stretches the page up to the screen as well. */
+export function pictureDensity(): number {
+  return Math.max(drawnDensity(), (globalThis.devicePixelRatio || 1) * fitScale());
 }
 
 let followingCouch = false;

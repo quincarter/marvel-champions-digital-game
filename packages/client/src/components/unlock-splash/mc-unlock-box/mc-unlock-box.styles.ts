@@ -263,7 +263,7 @@ export const McUnlockBoxStyles = css`
       transition: none !important;
     }
   }
-  @media (max-height: 520px) {
+  @container mc-screen (max-height: 520px) {
     :host {
       --box-width: 170px;
     }

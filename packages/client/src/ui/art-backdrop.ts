@@ -5,7 +5,7 @@
  */
 import type Phaser from "phaser";
 import { TITLE_ART, pickTitleArtFor, titleArtSizeOf, type TitleArt } from "../art/title-art.js";
-import { drawnDensity } from "../platform/screen-settings.js";
+import { pictureDensity } from "../platform/screen-settings.js";
 import { surface } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { drawPicture } from "./campaign-chrome.js";
@@ -17,7 +17,7 @@ let chosen: TitleArt | null | undefined;
 
 /** The session's backdrop picture (chosen on first use, so a redraw never swaps it), or null when there is none. */
 function backdropArt(width: number, height: number): TitleArt | null {
-  if (chosen === undefined) chosen = pickTitleArtFor(TITLE_ART, titleArtSizeOf, { width, height }, drawnDensity());
+  if (chosen === undefined) chosen = pickTitleArtFor(TITLE_ART, titleArtSizeOf, { width, height }, pictureDensity());
   return chosen;
 }
 
