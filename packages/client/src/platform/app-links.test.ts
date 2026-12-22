@@ -360,25 +360,23 @@ describe("reloadIsSafe (#862)", () => {
   });
 
   it("keeps an opened file waiting until the player leaves the online room they are in", () => {
-    let keys = ["Board"];
-    let room = false;
-    const check = reloadCheck(
-      () => keys,
-      () => room,
-    );
+    const place = { inRoom: false, hadRoom: false, ownGame: false };
+    const file = "#openfile=17";
     // A game on this device alone is saved as it goes.
-    expect(check("#openfile=17")).toBe(true);
-    room = true;
-    expect(check("#openfile=17")).toBe(false);
-    expect(check("#replay=xqfaQSjheyfI")).toBe(true);
-    expect(check("#account=ABCD2345")).toBe(true);
-    // The room closed under the game: its board is still up.
-    room = false;
-    expect(check("#openfile=17")).toBe(false);
-    keys = ["Title"];
-    expect(check("#openfile=17")).toBe(true);
-    keys = ["DeckBuilder"];
-    expect(check("#openfile=17")).toBe(false);
+    expect(reloadCheck(file, ["Board"], place)).toBe(true);
+    const inRoom = { ...place, inRoom: true, hadRoom: true };
+    expect(reloadCheck(file, ["Board"], inRoom)).toBe(false);
+    expect(reloadCheck("#replay=xqfaQSjheyfI", ["Board"], inRoom)).toBe(true);
+    // The room closed under the game, which is still up.
+    const closed = { ...place, hadRoom: true };
+    expect(reloadCheck(file, ["Board"], closed)).toBe(false);
+    expect(reloadCheck(file, ["ScenarioIntro"], closed)).toBe(false);
+    expect(reloadCheck(file, ["Online"], closed)).toBe(false);
+    expect(reloadCheck(file, ["Title"], closed)).toBe(true);
+    // Later on the same page: a replay, or a game of one's own.
+    expect(reloadCheck(file, ["Board", "ReplayTransportOverlay"], closed)).toBe(true);
+    expect(reloadCheck(file, ["Board"], { ...closed, ownGame: true })).toBe(true);
+    expect(reloadCheck(file, ["DeckBuilder"], place)).toBe(false);
   });
 });
 

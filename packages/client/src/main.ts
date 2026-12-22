@@ -33,7 +33,8 @@ import { refreshUnlocks } from "./progression/progression.js";
 import { startBackfillToastWatch } from "./scenes/backfill-toast-watch.js";
 import { SCENES } from "./scenes/keys.js";
 import { reloadCheck, startAppLinks } from "./platform/app-links.js";
-import { roomLinkOf } from "./platform/room-address.js";
+import { gameLinkOf } from "./platform/game-address.js";
+import { hadRoom, roomLinkOf } from "./platform/room-address.js";
 import { setStartupPacksLoad } from "./packs/startup-packs.js";
 import { installSceneLoader, startIdlePreload } from "./scenes/scene-loader.js";
 import { startPadToastWatch } from "./scenes/pad-toast-watch.js";
@@ -170,15 +171,11 @@ const audioContext = linuxAudioContext(inTauri, navigator.userAgent);
 void startNativeAudio(inTauri, navigator.userAgent);
 
 // The installed app's links (#862): a link it was started with goes on the address first, where Boot reads it.
-await startAppLinks(
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  undefined,
+await startAppLinks(undefined, undefined, undefined, undefined, undefined, (fragment) =>
   reloadCheck(
-    () => game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
-    () => roomLinkOf() !== null,
+    fragment,
+    game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+    { inRoom: roomLinkOf() !== null, hadRoom: hadRoom(), ownGame: gameLinkOf() !== null },
   ),
 );
 

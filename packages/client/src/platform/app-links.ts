@@ -16,6 +16,7 @@
 import { detectPlatform, type Platform } from "./platform.js";
 import { buildChannel, type BuildChannel } from "./build-channel.js";
 import { GAME_URL } from "../site/site-urls.js";
+import { IN_GAME_SCENES } from "../view/room-notices.js";
 import {
   androidOpenedFiles,
   hasOpenedFilePlugin,
@@ -199,20 +200,31 @@ export function reloadIsSafe(activeKeys: readonly string[]): boolean {
   return !activeKeys.some((key) => RELOAD_UNSAFE_SCENES.includes(key));
 }
 
+/** Where this device stands with online rooms and games, for `reloadCheck`. */
+export interface GamePlace {
+  readonly inRoom: boolean;
+  /** It has been in a room since the page started. */
+  readonly hadRoom: boolean;
+  /** A single-player game is on the address, so it is saved and picked up again after a reload. */
+  readonly ownGame: boolean;
+}
+
 /**
  * Whether the page may start again to open a link's fragment: on a screen that loses nothing by it and, for an opened
- * file, not out of an online game. A file opened in a room waits until the player has left the room and its board, which
- * stays up when the room closes meanwhile.
+ * file, not out of an online game. That holds after the room closes too, for as long as its game is on the screen: what
+ * can be kept of it is only then being saved (`scenes/room-notice-watch.ts`).
  */
-export function reloadCheck(activeKeys: () => readonly string[], inRoom: () => boolean): (fragment: string) => boolean {
-  let roomsGame = false;
-  return (fragment) => {
-    const keys = activeKeys();
-    roomsGame = inRoom() || (roomsGame && keys.includes("Board"));
-    if (roomsGame && fragment.startsWith(OPENED_FILE_FRAGMENT)) return false;
-    return reloadIsSafe(keys);
-  };
+export function reloadCheck(fragment: string, activeKeys: readonly string[], place: GamePlace): boolean {
+  if (fragment.startsWith(OPENED_FILE_FRAGMENT)) {
+    if (place.inRoom) return false;
+    const gameUp = activeKeys.some((key) => IN_GAME_SCENES.has(key)) && !activeKeys.includes(REPLAY_SCENE);
+    if (place.hadRoom && !place.ownGame && gameUp) return false;
+  }
+  return reloadIsSafe(activeKeys);
 }
+
+/** Up over the board while it shows a replay, which is no game in progress. */
+const REPLAY_SCENE = "ReplayTransportOverlay";
 
 /** What the shells answer: the link the app started with, and a way to hear the ones that come later. */
 export interface AppLinkSource {
