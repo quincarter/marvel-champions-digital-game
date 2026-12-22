@@ -683,8 +683,8 @@
         <p>
           <b>The game got smaller. Nothing in it did.</b> The installers no longer carry the card pictures, the music or
           the art. The app downloads them once, the first time it starts, in the language you pick. Replay files open
-          straight into the game, Couch mode makes the menus bigger again, and the apps keep the screen on while you
-          think.
+          straight into the game, signing in asks before it touches your saves, Couch mode makes the menus bigger again,
+          and the apps keep the screen on while you think.
         </p>
       </section>
 
@@ -696,7 +696,7 @@
         </div>
         <div class="tile">
           <h4>Changes</h4>
-          <div class="n c-blue">37</div>
+          <div class="n c-blue">40</div>
           <p>new features, changes and fixes in one release.</p>
         </div>
         <div class="tile">
@@ -873,8 +873,44 @@
         </div>
       </div>
 
-      <!-- ============ COUCH ============ -->
+      <!-- ============ SAVES ============ -->
       <div class="band">
+        <h2>Your saves stay yours</h2>
+        <div class="lab">Issue #1159 · PR #1626</div>
+      </div>
+      <div class="shots s-replay">
+        <figure class="a">
+          <img
+            src="img/account-saves.webp"
+            width="1024"
+            height="640"
+            loading="lazy"
+            alt="Account, This device already has saves: Use the account's saves, Add this device's saves, Cancel, or Save a backup file first"
+          />
+          <figcaption>The question at sign-in (test account, so it shows 0 B)</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>Signing in asks first</h3>
+          <ul class="ck">
+            <li>
+              Signing in to a sync account used to mix the device's saves into the account without asking. On a shared
+              or borrowed device, someone else's games could end up in yours.
+            </li>
+            <li>
+              Now you choose: <b>use the account's saves</b>, <b>add this device's saves</b> to it, or cancel. You can
+              save a backup file first.
+            </li>
+            <li>Syncing starts right after you sign in. It used to wait until something changed.</li>
+            <li>
+              If the game closed in the middle of a sign-out, signing back in no longer deletes from the account what
+              you removed while signed out.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ COUCH ============ -->
+      <div class="band gold">
         <h2>Back on the couch</h2>
         <div class="lab">PRs #1613, #1614, #1615</div>
       </div>
@@ -936,7 +972,7 @@
       </div>
 
       <!-- ============ YOU ASKED ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>You asked, we fixed</h2>
         <div class="lab">Issues #1608, #1617 · PRs #1609, #1618</div>
       </div>
@@ -983,7 +1019,7 @@
       </div>
 
       <!-- ============ ALSO ============ -->
-      <div class="band">
+      <div class="band gold">
         <h2>Also in v1.10.0</h2>
         <div class="lab">And there is still more</div>
       </div>
@@ -1027,14 +1063,14 @@
       </section>
 
       <!-- ============ CODE ============ -->
-      <div class="band gold">
+      <div class="band">
         <h2>Code shipped</h2>
         <div class="lab">Since v1.9.0</div>
       </div>
       <section class="stats" aria-label="Code shipped since v1.9.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">14</div>
+          <div class="n">15</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
