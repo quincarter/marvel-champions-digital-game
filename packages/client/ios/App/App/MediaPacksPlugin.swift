@@ -654,7 +654,14 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             "bytes": pack.size,
             "files": files
         ]
-        try recordInstalled(root.path, record, claimed: paths)
+        do {
+            try recordInstalled(root.path, record, claimed: paths)
+        } catch {
+            // Unpacked but not recorded (installed.json could not be written, a full disk most likely): nothing lists these
+            // files, so nothing could ever remove them. Drop them as a failed unpack does; the claim is already given back.
+            dropUnrecorded(root.path, placed: paths, claimed: [])
+            throw error
+        }
         try? fm.removeItem(at: part)
         emit(pack, "done", have, nil)
     }
