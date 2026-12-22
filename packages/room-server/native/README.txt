@@ -26,8 +26,8 @@ Stop the server and run this in a terminal, in this folder:
   {{RESET}}
 
 SETTINGS
-The panel holds the ones most people need. PORT, HOST, ADMIN_PORT, DATA_DIR and
-the rest are environment variables. The full guide:
+The panel holds the ones most people need. PORT, HOST (an IP address),
+ADMIN_PORT, DATA_DIR and the rest are environment variables. The full guide:
 https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/self-hosted-room-server.md
 
 ----------------------------------------------------------------------------
@@ -59,6 +59,7 @@ Para el servidor y ejecuta esto en una terminal, en esta carpeta:
   {{RESET}}
 
 AJUSTES
-El panel tiene los que casi todos necesitan. PORT, HOST, ADMIN_PORT, DATA_DIR y
-los demás son variables de entorno. La guía completa (en inglés):
+El panel tiene los que casi todos necesitan. PORT, HOST (una dirección IP),
+ADMIN_PORT, DATA_DIR y los demás son variables de entorno. La guía completa (en
+inglés):
 https://github.com/quincarter/marvel-champions-digital-game/blob/main/docs/self-hosted-room-server.md

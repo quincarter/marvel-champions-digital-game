@@ -7,6 +7,9 @@ import { homedir } from "node:os";
 import { nativeDefaults } from "./native-defaults.js";
 
 const defaults = nativeDefaults(process.env, process.platform, homedir());
+if (process.env.HOST && process.env.HOST !== defaults.HOST) {
+  console.log(`HOST is "${process.env.HOST}", which is no IP address, so the server listens on every network.`);
+}
 if (!process.env.DATA_DIR) {
   // It holds passwords and rooms, and other people can have accounts on this computer. (Windows keeps it to the user.)
   mkdirSync(defaults.DATA_DIR, { recursive: true, mode: 0o700 });

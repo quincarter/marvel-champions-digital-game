@@ -103,6 +103,7 @@ try {
 
   check("shows the panel's address", output.includes(`http://localhost:${adminPort}`));
   check("shows the password for players", /^Password for players: \S+/m.test(output));
+  check("says that a HOST which is no address isn't used", output.includes("listens on every network"));
   const password = /as admin, one-time password (\S+)/.exec(output)?.[1];
   check("shows the first one-time password", password !== undefined);
   check("prints no warning of Node's", !/warning/i.test(output), output);
