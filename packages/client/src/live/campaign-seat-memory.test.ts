@@ -59,6 +59,11 @@ describe("the synced campaign seats (#1481)", () => {
     expect(next).toHaveLength(MAX_CAMPAIGN_SEATS);
     expect(next[0]?.run).toBe("new");
     expect(next.some((entry) => entry.run === "run-0")).toBe(false);
+    // Also on a device whose clock is behind every run kept.
+    const ahead = JSON.stringify(Array.from({ length: MAX_CAMPAIGN_SEATS }, (_, i) => seat(`run-${i}`, 1, 5_000 + i)));
+    const late = nextCampaignSeats(ahead, "new", 2, 10);
+    expect(campaignSeatIn(late, "new")?.seat).toBe(2);
+    expect(parseCampaignSeats(late)).toHaveLength(MAX_CAMPAIGN_SEATS);
   });
 
   it("syncs with its own merger, and is no save that a device joining sync would lose", () => {

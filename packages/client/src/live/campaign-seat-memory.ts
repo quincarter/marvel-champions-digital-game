@@ -68,7 +68,9 @@ export function nextCampaignSeats(raw: unknown, run: string, seat: number, now: 
   const entries = parseCampaignSeats(raw);
   const stored = entries.find((entry) => entry.run === run);
   // Later than what it replaces even where the other device's clock runs ahead, or the merge would undo it.
-  const next: CampaignSeat = { run, seat, at: stored ? Math.max(now, stored.at + 1) : now };
+  // In a full list, also later than the oldest kept: a clock running behind them all must not have this one dropped.
+  const oldest = entries[MAX_CAMPAIGN_SEATS - 1];
+  const next: CampaignSeat = { run, seat, at: Math.max(now, ((stored ?? oldest)?.at ?? -1) + 1) };
   return isSeat(next) ? JSON.stringify(settled([next, ...entries])) : null;
 }
 
