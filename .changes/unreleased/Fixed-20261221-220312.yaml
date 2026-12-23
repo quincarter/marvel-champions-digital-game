@@ -1,3 +1,0 @@
-kind: Fixed
-body: Removing a part in Settings no longer starts a card download you never asked for, and the setup screen's total no longer counts English fill-in cards that won't download (#1486).
-time: 2026-12-21T22:03:12.5752996-05:00
