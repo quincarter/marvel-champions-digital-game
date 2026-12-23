@@ -1,10 +1,10 @@
 /** The host's table as the lobby reads it: the game the kept draft makes, the packs it uses, the words Start answers with. */
+import { tableRulesOn } from "@mc/engine";
 import { currentScenarios } from "../../content/pool.js";
 import type { SessionConfig } from "../../engine/host.js";
 import type { RoomGameBase } from "../../live/room-start.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import { withLoadedPacks } from "../../packs/game-packs.js";
-import { tableRulesOf, type Settings } from "../../settings.js";
 import { competitiveStartBlock } from "../../view/competitive-lobby-model.js";
 import { epicStartBlock } from "../../view/epic-lobby-model.js";
 import { roomBaseConfig, roomDraft } from "../../view/room-table-setup.js";
@@ -20,7 +20,7 @@ export const installedPacks = (): readonly { id: string; version: string; name: 
 export class LobbyTable {
   #cache: {
     readonly draft: string;
-    readonly rule: boolean;
+    readonly rule: string;
     readonly packs: string;
     readonly seats: number;
     readonly base: RoomGameBase;
@@ -37,7 +37,8 @@ export class LobbyTable {
     const draft = roomDraft();
     if (!draft) return null;
     // Built again only when the draft, the seat count, the loaded packs or the house rule change (every draw asks).
-    const rule = this.#st.room.settings?.tableRules.sameNameHeroAllyConflict === true;
+    const tableRules = tableRulesOn(this.#st.room.settings?.tableRules);
+    const rule = JSON.stringify(tableRules ?? {});
     const seats = this.#st.room.seats.length;
     const packs = loadedPacks()
       .map((p) => `${p.id}@${p.version}`)
@@ -48,8 +49,7 @@ export class LobbyTable {
     if (cached && cached.draft === draftKey && cached.rule === rule && cached.packs === packs && cached.seats === seats)
       return cached.base;
     const scenario = currentScenarios().find((sc) => (sc.id as string) === draft.scenarioId);
-    const settings = { sameNameHeroAllyConflict: rule } as Pick<Settings, "sameNameHeroAllyConflict">;
-    const base = roomBaseConfig(draft, Math.max(1, seats), scenario, tableRulesOf(settings));
+    const base = roomBaseConfig(draft, Math.max(1, seats), scenario, tableRules);
     this.#cache = { draft: draftKey, rule, packs, seats, base };
     return base;
   }

@@ -122,6 +122,7 @@ import {
   DAMAGE_SELF_MIN_VAR,
   DAMAGE_SELF_VAR,
   damageSelfChoiceRange,
+  dealingOncePaid,
   isDamageSelfChoice,
   costDamageEffects,
   indirectDamageCapacity,
@@ -5755,9 +5756,19 @@ export function payCost(
   if (cost.reduceStat) payReduceStatCost(ctx, sourceId, playerId, cost.reduceStat, paidFor);
   // "Deal yourself 1 facedown encounter card →" (docs/phase7-wave3.md §3.20). A cost is paid in one piece: should one
   // of several cards dealt here reset the encounter deck, the response to the reset follows the whole payment (no
-  // card in the pool deals more than one this way; docs/phase7-wave6.md §4.1 Q58).
-  for (let i = 0; i < (cost.dealEncounterCards ?? 0); i++)
-    dealEncounterCardTo(ctx, payerOf("dealEncounterCards"), "ability");
+  // card in the pool deals more than one this way; docs/phase7-wave6.md §4.1 Q58). A table can have the same cost's
+  // damage settled first instead (`TableRules.damageCostBeforeEncounterCard`): the deal then waits on that step below.
+  const damageSelf = costDamageSelf(cost, plan.vars);
+  const deal = cost.dealEncounterCards
+    ? { playerId: payerOf("dealEncounterCards"), count: cost.dealEncounterCards }
+    : null;
+  const dealAfterDamage =
+    ctx.state.tableRules?.damageCostBeforeEncounterCard === true &&
+    !collectDamageCosts &&
+    (damageSelf > 0 || isDamageSelfChoice(cost.damageSelf))
+      ? deal
+      : null;
+  for (let i = 0; !dealAfterDamage && i < (deal?.count ?? 0); i++) dealEncounterCardTo(ctx, deal!.playerId, "ability");
   // "Deal a player 1 facedown encounter card →" (`dealEncounterCardsTo`): to the player the payer picked.
   if (cost.dealEncounterCardsTo) {
     const dealtTo = dealToCostPlayer(ctx.state, cost.dealEncounterCardsTo, plan.bindings);
@@ -5883,7 +5894,6 @@ export function payCost(
   }
   // "Take 1 damage →" (`damageSelf`, `cost-damage.ts`): dealt above the frame being paid for, so it resolves first; if
   // not all of it is taken, that frame's effects don't (RRG 1.8 "Cost", p. 14).
-  const damageSelf = costDamageSelf(cost, plan.vars);
   if (damageSelf > 0 && collectDamageCosts) {
     collectDamageCosts.push({
       instanceId: sourceId,
@@ -5893,7 +5903,10 @@ export function payCost(
     });
   } else if (damageSelf > 0) {
     pushEffects(ctx, {
-      effects: selfCostDamageEffects(damageSelf, heldFor, cost.damageSelfUnpreventable === true),
+      effects: dealingOncePaid(
+        selfCostDamageEffects(damageSelf, heldFor, cost.damageSelfUnpreventable === true),
+        dealAfterDamage,
+      ),
       selfInstanceId: sourceId,
       controllerId: payerOf("damageSelf"),
     });
@@ -5908,10 +5921,9 @@ export function payCost(
     });
   } else if (isDamageSelfChoice(cost.damageSelf)) {
     pushEffects(ctx, {
-      effects: chosenSelfCostDamageEffects(
-        plan.vars[DAMAGE_SELF_MIN_VAR] ?? 0,
-        plan.vars[DAMAGE_SELF_MAX_VAR] ?? 0,
-        heldFor,
+      effects: dealingOncePaid(
+        chosenSelfCostDamageEffects(plan.vars[DAMAGE_SELF_MIN_VAR] ?? 0, plan.vars[DAMAGE_SELF_MAX_VAR] ?? 0, heldFor),
+        dealAfterDamage,
       ),
       selfInstanceId: sourceId,
       controllerId: payerOf("damageSelf"),

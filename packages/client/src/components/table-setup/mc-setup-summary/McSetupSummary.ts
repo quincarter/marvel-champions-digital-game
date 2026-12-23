@@ -6,9 +6,6 @@ import { setupRelay } from "../shared/setup-relay.js";
 import type { SummaryInput } from "./mc-setup-summary.types.js";
 import { McSetupSummaryStyles } from "./mc-setup-summary.styles.js";
 
-/** The rows the engine's summary has: any more are not shown. */
-const SUMMARY_ROWS = 7;
-
 /**
  * # Setup summary section
  * The "game you'll get" section: the engine's own summary of the game being set up (label over value, paper on ink), the
@@ -96,14 +93,10 @@ export class McSetupSummary extends LitElement {
         </div>`;
     return html`<mc-section-heading label=${t("tableSetup.summary")} onink></mc-section-heading>
       <div class="rows">
-        ${input.rows
-          .slice(0, SUMMARY_ROWS)
-          .map(
-            (row) =>
-              html`<div class="row">
-                <span class="label">${row.label}</span><span class="value">${row.value}</span>
-              </div>`,
-          )}
+        ${input.rows.map(
+          (row) =>
+            html`<div class="row"><span class="label">${row.label}</span><span class="value">${row.value}</span></div>`,
+        )}
       </div>
       <hr />
       ${this.#seed(input)}

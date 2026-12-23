@@ -11,6 +11,7 @@
  *   seat tokens, and keeps a `GameMirror` of the room's game; `follow(port)` hands that game to the watcher.
  * - **Seat tokens** are bearer secrets: kept here and in the store, never put into `RoomState` or logged.
  */
+import { type LobbyRules, rulesOnTopOf, sameRules } from "./lobby-rules-patch.js";
 import {
   FIRST_TABLE,
   ORGANIZER_SLOT,
@@ -634,8 +635,29 @@ export class RoomSession {
 
   // -- the lobby --------------------------------------------------------------------------------------------------
 
+  /** The table rules last sent, until the room shows them (`lobby-rules-patch.ts`). */
+  #sentRules: LobbyRules | null = null;
+
+  /** Every message that replaces the room's table rules goes through here; one that never went out is not waited for. */
+  #sayRules(body: Body, rules: LobbyRules): void {
+    if (this.#trySay(body)) this.#sentRules = rules;
+  }
+
+  /** The room showed the rules sent, refused a lobby change (it names no request of another kind), or starts over. */
+  #settleRules(message: ServerMessage): void {
+    if (message.ch !== "room") return;
+    if (
+      message.kind === "welcome" ||
+      (message.kind === "lobby" && sameRules(message.settings.tableRules, this.#sentRules)) ||
+      (message.kind === "refused" &&
+        [message.pid, message.rid, message.ref, message.gid].every((id) => id === undefined))
+    )
+      this.#sentRules = null;
+  }
+
   lobbySet(change: {
     readonly settings?: LobbySettingsPatch;
+    readonly rulesSeen?: LobbyRules;
     readonly seats?: readonly LobbySeatSpec[];
     readonly ifRev?: number;
     readonly listPass?: string;
@@ -648,16 +670,21 @@ export class RoomSession {
     const leaving = this.#leavesEpic(change.settings);
     const ifRev = leaving ? this.#clearTableHosts(change.ifRev) : change.ifRev;
     const nextSeats = seats ?? (leaving && !frozen ? seatsLeavingEpic(this.#model.lobby?.seats ?? []) : undefined);
-    this.#say({
+    const shown = this.#model.lobby?.settings.tableRules ?? {};
+    const wanted = change.settings?.tableRules;
+    const rules = wanted && rulesOnTopOf(this.#sentRules ?? shown, change.rulesSeen ?? shown, wanted);
+    const body: Body = {
       ch: "room",
       kind: "lobby-set",
-      ...(change.settings ? { settings: change.settings } : {}),
+      ...(change.settings ? { settings: { ...change.settings, ...(rules ? { tableRules: rules } : {}) } } : {}),
       ...(ifRev !== undefined ? { ifRev } : {}),
       ...(change.listPass !== undefined && change.settings?.listed === true ? { listPass: change.listPass } : {}),
       // The room drops a seat's `player` unless every `lobby-set` repeats it: seat n plays engine player p<n> (the order
       // setup built the game's players in), so a spec without one gets it from its position.
       ...(nextSeats ? { seats: this.#withPlayers(nextSeats) } : {}),
-    });
+    };
+    if (rules) this.#sayRules(body, rules);
+    else this.#say(body);
   }
 
   /** Whether this change takes an Epic room to another mode. */
@@ -791,7 +818,8 @@ export class RoomSession {
   startEpic(start: { readonly id: string; readonly seed: number; readonly at?: number }): void {
     const settings = this.#model.lobby?.settings;
     if (this.role !== "host" || settings?.mode !== "epic") return;
-    this.#say({ ch: "room", kind: "lobby-set", settings: { tableRules: withEpicStart(settings.tableRules, start) } });
+    const tableRules = withEpicStart(this.#sentRules ?? settings.tableRules, start);
+    this.#sayRules({ ch: "room", kind: "lobby-set", settings: { tableRules } }, tableRules);
   }
 
   /** Table host: its wait for the pod coordinator has stuck (or cleared); the state carries it for the UI. */
@@ -2285,6 +2313,7 @@ export class RoomSession {
       this.#handoffIn.clear();
       this.#handoffSaved = null;
     }
+    this.#settleRules(message);
     const changed = this.#model.onMessage(message);
     if (message.ch === "room" && message.kind === "lobby") this.#takeClaimed();
     if (message.ch === "room") this.#mover.onMessage(message, this.#moveFacts());

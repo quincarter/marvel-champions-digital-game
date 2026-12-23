@@ -18,6 +18,7 @@
 
 import type { AbilityCost, DamageSelfChoice, EngineDeps } from "./abilities.js";
 import { type Ctx, emit, findFrame, setFrame } from "./ctx.js";
+import { dealEncounterCardTo } from "./effects.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { characterProfile, getInstance, getPlayer } from "./query.js";
 import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
@@ -227,6 +228,16 @@ export function selfCostDamageEffects(amount: number, paidFor: PaidForFrame, unp
   ];
 }
 
+/**
+ * A damage cost's effects with the same cost's "deal yourself N facedown encounter cards" waiting on them: dealt as the
+ * damage is settled, and only if all of it was taken (`TableRules.damageCostBeforeEncounterCard`).
+ */
+export const dealingOncePaid = (
+  effects: readonly EffectSpec[],
+  deal: { readonly playerId: PlayerId; readonly count: number } | null,
+): readonly EffectSpec[] =>
+  deal ? effects.map((e) => (e.kind === "settleCostDamage" ? { ...e, dealOncePaid: deal } : e)) : effects;
+
 /** The plan vars holding the range a chosen "take any amount of damage →" cost is picked from (`damageSelfChoiceRange`). */
 export const DAMAGE_SELF_MIN_VAR = "cost.damageSelf.min";
 export const DAMAGE_SELF_MAX_VAR = "cost.damageSelf.max";
@@ -319,5 +330,9 @@ export function executeSettleCostDamage(
     paid,
     ...(!paid && paidForAbility ? { stoppedAbility: true as const } : {}),
   });
-  if (!paid) markCostNotPaid(ctx, effect.paidFor, frame);
+  if (!paid) return markCostNotPaid(ctx, effect.paidFor, frame);
+  const deal = effect.dealOncePaid;
+  // A player this very damage eliminated is dealt nothing (RRG 1.8 "Player Elimination", p. 34).
+  if (!deal || getPlayer(ctx.state, deal.playerId)?.eliminated !== false) return;
+  for (let i = 0; i < deal.count; i++) dealEncounterCardTo(ctx, deal.playerId, "ability");
 }

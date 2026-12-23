@@ -52,6 +52,8 @@ export function settingsModel(
   if (!settings) return { title, loading: t("room.state.connecting"), readOnly: null, groups: [] };
 
   const set = (patch: SettingsPatch): void => api.setLobby({ settings: patch });
+  /** The table rules are the running game's: the next game may change them. */
+  const rulesFixed = (state.started && !state.gameOver) || !!state.epic?.start;
   const toggle = (
     key: string,
     name: string,
@@ -156,8 +158,13 @@ export function settingsModel(
         toggle("comp:tie", t("comp.tiebreaks.title"), t("comp.tiebreaks.detail"), tieBreaksOn(state), () =>
           set({ tieBreaks: !tieBreaksOn(state) }),
         ),
-        toggle("comp:expert", t("comp.expert.title"), t("comp.expert.detail"), expertOn(state), () =>
-          set(expertPatch(state)),
+        toggle(
+          "comp:expert",
+          t("comp.expert.title"),
+          t("comp.expert.detail"),
+          expertOn(state),
+          () => set(expertPatch(state)),
+          rulesFixed,
         ),
       );
     }
@@ -246,15 +253,23 @@ export function settingsModel(
       { kind: "text", text: t(CHEATS_NOTE_KEY) },
     ],
   });
-  groups.push({
-    id: "rules",
-    heading: t("room.rules.title"),
-    items: tableRuleRows(settings).map((rule) =>
-      toggle(`rule:${rule.key}`, t(rule.titleKey), t(rule.detailKey), rule.on, () =>
-        set(toggleTableRulePatch(settings, rule.key)),
+  // A campaign run keeps the house rules it was signed with, so its room has none to choose. A running game keeps its
+  // own too, so they are fixed until it is over, and an Epic room's from its start on.
+  if (!settings.campaign)
+    groups.push({
+      id: "rules",
+      heading: t("room.rules.title"),
+      items: tableRuleRows(settings).map((rule) =>
+        toggle(
+          `rule:${rule.key}`,
+          t(rule.titleKey),
+          t(rule.detailKey),
+          rule.on,
+          () => set(toggleTableRulePatch(settings, rule.key)),
+          rulesFixed,
+        ),
       ),
-    ),
-  });
+    });
   // Co-hosts and Hand over (#884): the host's own, only in a room that offers host hand-over.
   groups.push(...hostingGroups(ctx));
   // Your seat (#886): move it to another device, for anyone holding one in a room that can.
