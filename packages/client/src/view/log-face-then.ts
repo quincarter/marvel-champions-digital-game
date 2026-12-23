@@ -144,8 +144,8 @@ export function faceAtLine(
 }
 
 /**
- * The name of the face `id` showed at `events[at]` (an identity's form, a main scheme's stage, a villain's or another
- * double-sided card's side), or null when nothing in the command changed it since: its name now is its name then.
+ * The name of the face `id` showed at `events[at]` (an identity's form, a main scheme's stage, a double-sided
+ * card's side), or null when nothing in the command changed it since: its name now is its name then.
  */
 export function faceNameThen(
   state: GameState,
@@ -172,9 +172,8 @@ export function faceName(card: AnyCard, face: CardFace): string | null {
     if (face.kind === "hero") return heroFaceNameAt(card, 0);
     return face.kind === "heroForm" ? heroFaceNameAt(card, face.index) : null;
   }
-  if (card.type === "villain") {
-    return face.kind === "villainStage" ? (card.sides[face.sideIndex]?.name ?? card.name) : null;
-  }
+  // The log calls a villain by its card's name whichever side is up (`cardName`), so a flip changes nothing.
+  if (card.type === "villain") return null;
   if (face.kind === "front") return card.name;
   if (face.kind === "flipSide") return "flipSide" in card ? (card.flipSide?.name ?? null) : null;
   if (card.type !== "main_scheme" || face.kind !== "mainSchemeStage") return null;

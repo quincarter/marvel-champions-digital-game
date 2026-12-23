@@ -281,7 +281,12 @@ export function cardHistoryOf(
       const text =
         siblingWording(event, entry.events, state) ??
         statusWords(
-          logLine(event, state, perspectiveId, deps, false, faceNames, { events: sinceThen, at, oneCard: true }),
+          logLine(event, state, perspectiveId, deps, false, faceNames, {
+            events: sinceThen,
+            at,
+            oneCard: true,
+            commandEnd: entry.events.length,
+          }),
         ) ??
         null;
       if (text && !parts.includes(text)) parts.push(text);

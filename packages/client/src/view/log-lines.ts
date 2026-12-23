@@ -471,6 +471,8 @@ export interface Burst {
   readonly at: number;
   /** One card's own history (Inspect): what the log leaves to another card's line is still told. */
   readonly oneCard?: true;
+  /** Where the event's own command ends, when later commands' events follow it for naming only (Inspect). */
+  readonly commandEnd?: number;
   /** Cards a surge dealt and not yet revealed, as of this event (`LogState.surgeDealt`, folded in event order). */
   readonly surgeDealt?: readonly InstanceId[];
 }
@@ -2032,7 +2034,7 @@ function describe(
         const unplayed =
           mustPlayCardIn(deps.abilities[event.abilityId]) &&
           !burst?.events
-            .slice(burst.at + 1)
+            .slice(burst.at + 1, burst.commandEnd)
             .some((later) => later.type === "cardPlayed" || later.type === "choiceRequested");
         return {
           text: t("logLine.forcedAction", {
@@ -3121,6 +3123,8 @@ function hostMoveTold(burst: Burst | undefined, id: InstanceId): boolean {
   const after = burst?.events.slice(burst.at + 1) ?? [];
   // SP//dr's form change carries every attachment over to the other card: the form change is what is told.
   const settled = after.find((e) => !isFrameEvent(e) && e.type !== "cardMoved" && e.type !== "countersMoved");
+  // Armed to the Teeth's swap: its own line names both weapons.
+  if (settled?.type === "cardsSwapped" && (settled.outgoing === id || settled.incoming === id)) return true;
   if (settled?.type === "separatedCardFlipped" && settled.movedAttachments?.includes(id)) return true;
   const next = after.find((e) => !isFrameEvent(e));
   return (next?.type === "permanentAttachmentRehosted" || next?.type === "controllerChanged") && next.instanceId === id;

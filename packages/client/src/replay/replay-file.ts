@@ -13,7 +13,7 @@
  * On disk the JSON is gzip-compressed (`CompressionStream`, in every shell the game runs in) and kept as base64 text
  * under a header line (`encodeReplay`): a 200-command game's log is a few hundred KB of JSON and a few tens of KB packed. Pure apart from `encodeReplay`/`decodeReplay`'s streams.
  */
-import type { Command, GameOutcome, GameState } from "@mc/engine";
+import type { Command, GameOutcome, GameState, StackFrame } from "@mc/engine";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import { isNewerVersion } from "../engine/app-version.js";
 
@@ -73,7 +73,7 @@ export type ReplayParse =
   | { readonly ok: false; readonly error: ReplayParseError };
 
 /** State kept only so the log can name a card (#1655): files written before it existed must still match. */
-const LOG_ONLY_KEY = '"preventAllBy"';
+const LOG_ONLY_KEY: keyof Extract<StackFrame, { kind: "event" }> = "preventAllBy";
 
 /**
  * A digest of a whole state but its card pool (the pool is the build's, not the game's): FNV-1a over the JSON in two
@@ -83,8 +83,8 @@ const LOG_ONLY_KEY = '"preventAllBy"';
 export function replayChecksum(state: GameState | StateWithoutPool): string {
   const { cardPool: _pool, ...rest } = state as GameState;
   let text = JSON.stringify(rest);
-  if (text.includes(LOG_ONLY_KEY))
-    text = JSON.stringify(rest, (key, value: unknown) => (`"${key}"` === LOG_ONLY_KEY ? undefined : value));
+  if (text.includes(`"${LOG_ONLY_KEY}"`))
+    text = JSON.stringify(rest, (key, value: unknown) => (key === LOG_ONLY_KEY ? undefined : value));
   let a = 0x811c9dc5;
   let b = 0x01000193;
   for (let i = 0; i < text.length; i++) {

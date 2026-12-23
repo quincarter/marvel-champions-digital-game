@@ -292,6 +292,19 @@ describe("Inspect's history of a dealt encounter card", () => {
   });
 });
 
+test("two weapons swapped by Armed to the Teeth are one line, not a move each as well", () => {
+  const on = (hostInstanceId: InstanceId) => ({ kind: "attachment", hostInstanceId }) as const;
+  const swapped = {
+    type: "cardsSwapped",
+    how: "leftAndEntered",
+    outgoing: handCard,
+    incoming: deckCard,
+    cardIds: [cardIdOf(handCard), cardIdOf(deckCard)],
+  } as GameEvent;
+  const events = [moved(handCard, on(identity), on(villain)), moved(deckCard, on(villain), on(identity)), swapped];
+  expect(lines(events)).toHaveLength(1);
+});
+
 describe("a facedown Drone passed between players (#291)", () => {
   const other = "p2" as PlayerId;
   const drone = { kind: "minion", traits: ["Drone"] } as const;
@@ -360,7 +373,7 @@ describe("damage prevented", () => {
     const by = lines(events);
     expect(by[0]).toMatch(new RegExp(`^.+ prevents 1 damage to ${name}\\.$`));
     expect(by[1]).toBe(`1 damage to ${name} is prevented.`);
-    expect(inLanguage("es", () => lines(events))[1]).toBe(`Se evita 1 de daño a ${name}.`);
+    expect(inLanguage("es", () => lines(events))[1]).toBe(`Daño evitado a ${name}: 1.`);
     // Groot's own Flora Colossus: the character is not named twice.
     expect(lines([prevented({ preventerInstanceId: villain })])).toEqual([`${name} prevents 1 damage.`]);
   });

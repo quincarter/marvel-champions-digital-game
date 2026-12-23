@@ -275,7 +275,7 @@ export const LOG_LINES_ES: Readonly<Partial<Record<keyof typeof LOG_LINES_EN, st
   "logLine.prevented.cannot": "{card} recibió 0 de daño: no puede recibir daño.",
   "logLine.prevented.self": "{card} evita {amount} de daño.",
   "logLine.prevented.by": "{source} evita {amount} de daño a {card}.",
-  "logLine.prevented.amount": "Se evita {amount} de daño a {card}.",
+  "logLine.prevented.amount": "Daño evitado a {card}: {amount}.",
   "logLine.damagePlaced": "Se colocan {amount} de daño sobre {card}.",
   "logLine.damagePlaced.by": "{source} coloca {amount} de daño sobre {card}.",
   "logLine.tokens.damage": "{amount} de daño",
