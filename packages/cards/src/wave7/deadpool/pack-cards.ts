@@ -50,6 +50,7 @@ import {
   heroInterrupt,
   ifThen,
   interrupt,
+  made,
   min,
   moveCards,
   not,
@@ -174,6 +175,11 @@ const spendInto = (rows: readonly SpaceRow[]) =>
       ]),
     ),
   );
+/**
+ * The resource was in fact paid. A resource ability used for it can fail its own cost after the type is named (Grim
+ * Resolve, 43010, whose damage a tough status card prevents; #1235): then nothing after the arrow happens.
+ */
+const PAID = made("spent");
 const BLACKOUT_ROWS: readonly SpaceRow[] = TYPES.map((type) => ({ type, spaces: [type], capacity: 2 }));
 
 const COLUMNS = [1, 2, 3] as const;
@@ -280,10 +286,12 @@ export const DEADPOOL_PACK_CARDS: AbilityRegistry = defineAbilities({
       costEffects: 1,
     },
     spendInto(BLACKOUT_ROWS),
-    chooseTarget("scheme", HAS_THREAT),
-    removeThreat(1, chosen("scheme"), { bind: "moved" }),
-    ...TYPES.map((type) => ifThen(allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)), addCounters(type, 1))),
-    ifThen(BLACKOUT_FULL, [discard(self), confuse(theVillain)]),
+    ifThen(PAID, [
+      chooseTarget("scheme", HAS_THREAT),
+      removeThreat(1, chosen("scheme"), { bind: "moved" }),
+      ...TYPES.map((type) => ifThen(allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)), addCounters(type, 1))),
+      ifThen(BLACKOUT_FULL, [discard(self), confuse(theVillain)]),
+    ]),
   ),
 
   "44054.distraction-constant": constant(cannotActivate(query("minion", { hostOfSelf: true }))),
@@ -300,26 +308,28 @@ export const DEADPOOL_PACK_CARDS: AbilityRegistry = defineAbilities({
   "44057.tic-tac-toe-action": heroAction(
     { while: allOf(exists(DAMAGED), anyOf(...TIC_TAC_TOE_ROWS.map(canSpendInto))), costEffects: 1 },
     spendInto(TIC_TAC_TOE_ROWS),
-    chooseTarget("source", DAMAGED),
-    heal(1, chosen("source"), { bind: "moved" }),
-    ...TYPES.map((type, row) =>
-      ifThen(
-        allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)),
-        chooseOne(
-          ...COLUMNS.map((c) =>
-            option(
-              `Column ${c}`,
-              { when: valueAtMost(countersOn(self, cell(row + 1, c)), 0) },
-              addCounters(cell(row + 1, c), 1),
+    ifThen(PAID, [
+      chooseTarget("source", DAMAGED),
+      heal(1, chosen("source"), { bind: "moved" }),
+      ...TYPES.map((type, row) =>
+        ifThen(
+          allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)),
+          chooseOne(
+            ...COLUMNS.map((c) =>
+              option(
+                `Column ${c}`,
+                { when: valueAtMost(countersOn(self, cell(row + 1, c)), 0) },
+                addCounters(cell(row + 1, c), 1),
+              ),
             ),
           ),
         ),
       ),
-    ),
-    ifThen(anyOf(...LINES.map((line) => allOf(...line.map((c) => valueAtLeast(countersOn(self, c), 1))))), [
-      anEnemy("enemy"),
-      dealDamage(sum(...ALL_CELLS.map((c) => countersOn(self, c))), chosen("enemy")),
-      discard(self),
+      ifThen(anyOf(...LINES.map((line) => allOf(...line.map((c) => valueAtLeast(countersOn(self, c), 1))))), [
+        anEnemy("enemy"),
+        dealDamage(sum(...ALL_CELLS.map((c) => countersOn(self, c))), chosen("enemy")),
+        discard(self),
+      ]),
     ]),
   ),
 

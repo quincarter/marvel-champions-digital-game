@@ -13,7 +13,7 @@
 import { cardId } from "@mc/content";
 import { activeEncounterDeck, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { endTurn, identityOf, inst, P1, patchInstance, payWith, play, playerOf } from "./testing/harness.js";
+import { endTurn, identityOf, inst, P1, patchInstance, payWith, play, playerOf, use } from "./testing/harness.js";
 import { conjure, drive, intoPlay, type Picks, rhino } from "./testing/qa-bench.js";
 import { encounterCardInVillainArea, withForm } from "./testing/staging.js";
 import { withPlainMinion } from "./testing/wave10-engine-qa-bench.js";
@@ -292,5 +292,31 @@ describe("Professor X (32019): an option that would only give a status card with
   });
   it("no exhausted X-MEN character: Ready is not offered", () => {
     expect(offered((s) => patchInstance(s, identityOf(s), { exhausted: false }))).toEqual([CONFUSE, STUN]);
+  });
+});
+
+describe("Tic-Tac-Toe (44057) and Blackout (44053): a resource that was never generated pays for nothing", () => {
+  // Grim Resolve (43010): "Resource: Exhaust Grim Resolve and take 1 damage → generate a [wild] resource." Wiggle Room
+  // (05005) prevents that damage, so its cost is not paid (RRG 1.8 "Cost", p. 14; #1235) and nothing covers the spend.
+  it.each([
+    ["44053", "44053.blackout-action", { tokens: 1, damage: 4, threat: 7 }],
+    ["44057", "44057.tic-tac-toe-action", { tokens: 1, damage: 3, threat: 8 }],
+  ])("%s: with Grim Resolve's damage prevented nothing moves and no token is placed", (code, ability, paid) => {
+    const run = (...interrupts: readonly string[]) => {
+      const card = intoPlay(rhino(), code);
+      const grim = intoPlay(card.state, "43010", {}, 3);
+      const me = identityOf(grim.state);
+      const empty = { ...grim.state, players: grim.state.players.map((p) => ({ ...p, hand: [] })) };
+      const given = conjure(patchInstance(empty, me, { damage: 3 }), "05005");
+      const picks = { target: me, use: ["43010", ...interrupts] };
+      const { state, accepted } = drive(given.state, use(P1, card.id, ability), picks);
+      expect(accepted).toBe(true);
+      expect(inst(state, grim.id).exhausted).toBe(true);
+      const tokens = Object.values(inst(state, card.id).counters).reduce((sum, n) => sum + n, 0);
+      return { tokens, damage: inst(state, me).damage, threat: inst(state, state.mainScheme.instanceId).threat };
+    };
+    // Paid: 1 damage taken for the resource, then 1 threat leaves the scheme, or 1 damage the hero.
+    expect(run()).toEqual(paid);
+    expect(run("05005")).toEqual({ tokens: 0, damage: 3, threat: 8 });
   });
 });
