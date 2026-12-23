@@ -7,6 +7,7 @@ import {
   firstPlayerOfCard,
   setTeamVillainPhaseCount,
   teamVillainPhaseCount,
+  engagingPlayerFor,
 } from "../team-phases.js";
 import { teamOf } from "../team.js";
 import { imminentAttach, imminentAttachHeard, resolveImminentAttach } from "./imminent-attach.js";
@@ -2709,8 +2710,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       for (const id of entering) {
         // A minion belongs to the encounter side even while it sits in a player's area.
         const isMinion = cardOf(ctx.state, id)?.type === "minion";
-        const under = underOf(id);
-        takeOwnership(ctx, id, under);
+        const under = isMinion ? engagingPlayerFor(ctx.state, underOf(id)) : underOf(id);
+        takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
         moveCard(ctx, id, { kind: "playArea", playerId: under });
         updateInstance(ctx, id, (instance) => ({
@@ -2725,7 +2726,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         .map((id) => ({
           kind: "cardEntersPlay",
           instanceId: id,
-          playerId: attached.includes(id) ? (controllerOf(ctx.state, id) ?? underOf(id)) : underOf(id),
+          playerId: attached.includes(id)
+            ? (controllerOf(ctx.state, id) ?? underOf(id))
+            : (getInstance(ctx.state, id)?.engagedWith ?? underOf(id)),
         }));
       const enteredFrames: StackFrame[] = entered.map((event) => eventFrame(ctx, event));
       const keywords: StackFrame[] = [];
@@ -2763,7 +2766,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       return;
     }
     case "putIntoPlayAsHost": {
-      const [playerId] = resolvePlayers(ctx.state, effect.engagedWith, context);
+      const [engagedWith] = resolvePlayers(ctx.state, effect.engagedWith, context);
+      const playerId = engagedWith && engagingPlayerFor(ctx.state, engagedWith);
       const [id] = targets(effect.card);
       const [attachment] = targets(effect.attachment);
       const bound = (entered: readonly InstanceId[]): void => {
@@ -5103,23 +5107,24 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           if (!id) break;
           const fromKind = named ? locateCard(ctx.state, id)?.kind : effect.from;
           const source = fromKind === "discard" || fromKind === "encounterDiscard" ? fromKind : null;
-          moveCard(ctx, id, { kind: "playArea", playerId });
+          const engaging = engagingPlayerFor(ctx.state, playerId);
+          moveCard(ctx, id, { kind: "playArea", playerId: engaging });
           // Engaged with that player like any minion; it belongs to the encounter side while facedown.
           updateInstance(ctx, id, (inst) => ({
             ...inst,
             faceup: false,
             controllerId: null,
-            engagedWith: playerId,
+            engagedWith: engaging,
             facedownAs: effect.as,
           }));
           emit(ctx, {
             type: "cardPutIntoPlayFacedown",
             instanceId: id,
-            playerId,
+            playerId: engaging,
             as: effect.as.kind,
             ...(source !== null ? { from: source } : {}),
           });
-          entered.push({ kind: "cardEntersPlay", instanceId: id, playerId }, ...engagedEvent(ctx, id));
+          entered.push({ kind: "cardEntersPlay", instanceId: id, playerId: engaging }, ...engagedEvent(ctx, id));
         }
       }
       pushEvents(ctx, entered);

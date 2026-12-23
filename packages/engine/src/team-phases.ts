@@ -20,6 +20,7 @@ import {
   activeEncounterDeckId,
   areaOfCard,
   encounterDeckArea,
+  getPlayer,
   nextClockwisePlayer,
   playerCardOwnerOf,
   playerOrder,
@@ -66,6 +67,17 @@ export function nextClockwiseTeammate(state: GameState, from: PlayerId): PlayerS
     if (!candidate.eliminated && team.playerIds.includes(candidate.playerId)) return candidate;
   }
   return undefined;
+}
+
+/**
+ * Who a minion told to engage `playerId` engages: that player, or, once they are eliminated, the next clockwise player
+ * (`nextClockwiseTeammate`), as the minions already engaged with them do (RRG 1.8 "Player Elimination", p. 34, step 2).
+ * No source answers an ability that eliminates its "you" and only then puts a minion into play engaged with them
+ * ("resolve the entire ability", same entry): owner decision 2026-12-23. The last player keeps their own, the game lost.
+ */
+export function engagingPlayerFor(state: GameState, playerId: PlayerId): PlayerId {
+  if (getPlayer(state, playerId)?.eliminated !== true) return playerId;
+  return nextClockwiseTeammate(state, playerId)?.playerId ?? playerId;
 }
 
 const withTeam = (state: GameState, id: TeamId, update: (team: TeamState) => TeamState): GameState => ({

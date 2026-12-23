@@ -50,6 +50,7 @@ export function checkAllyLimits(ctx: Ctx): boolean {
 import type { AbilityRegistry, EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
+import { engagingPlayerFor } from "../team-phases.js";
 import { announce, base, eventFrame, pushEvent } from "./frames.js";
 import { eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { holdToughnessForReveal } from "./reveal-hold.js";
@@ -389,7 +390,9 @@ export function checkRestrictedAfterFlip(ctx: Ctx, id: InstanceId): boolean {
  * something done before the announcement, so an "Interrupt: when X enters play" ability gets a window first.
  */
 export function enterPlay(ctx: Ctx, id: InstanceId, playerId: PlayerId | null): void {
-  announce(ctx, { kind: "cardEntersPlay", instanceId: id, playerId });
+  // A minion enters play for whoever it engaged (`engagingPlayerFor`).
+  const entersFor = playerId !== null && isMinion(ctx.state, id) ? engagingPlayerFor(ctx.state, playerId) : playerId;
+  announce(ctx, { kind: "cardEntersPlay", instanceId: id, playerId: entersFor });
 }
 
 /**
@@ -611,11 +614,13 @@ export function engagementOf(state: GameState, id: InstanceId): MinionEngaged | 
 }
 
 /**
- * A minion already in play engages `playerId` (RRG 1.8 "Engage", p. 18: "an ability telling a player to engage a minion
+ * A minion already in play engages `named` (RRG 1.8 "Engage", p. 18: "an ability telling a player to engage a minion
  * counts as that minion engaging them", and a minion already engaged with that player cannot engage them again): it
- * moves to their play area with everything on it. Returns whether it engaged; the caller opens the engagement's windows.
+ * moves to their play area with everything on it, or to the player who takes an eliminated `named`'s minions
+ * (`engagingPlayerFor`). Returns whether it engaged; the caller opens the engagement's windows.
  */
-export function engageInPlayMinion(ctx: Ctx, id: InstanceId, playerId: PlayerId): boolean {
+export function engageInPlayMinion(ctx: Ctx, id: InstanceId, named: PlayerId): boolean {
+  const playerId = engagingPlayerFor(ctx.state, named);
   const instance = getInstance(ctx.state, id);
   if (!instance || !isMinion(ctx.state, id) || instance.engagedWith === playerId) return false;
   moveCard(ctx, id, { kind: "playArea", playerId });
