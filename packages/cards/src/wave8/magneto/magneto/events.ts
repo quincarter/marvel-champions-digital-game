@@ -13,11 +13,9 @@ import {
   giveTough,
   heroAction,
   ifThen,
-  not,
   printsAbility,
   query,
   stun,
-  threatAtLeast,
   thwart,
   varAtLeast,
   yourIdentity,
@@ -36,9 +34,9 @@ import {
  * damage is not an attack: guard does not stop it and retaliate does not answer.
  *
  * **Electromagnetic Blast (49008)**: a Hero Action (thwart): 3 threat off a scheme. "If this removes the last threat
- * from that scheme" is read as the scheme having no threat left after the thwart, whether it removed 3 or fewer
- * (section 3.77). Then the player may discard "an attachment with the text 'Hero Action' or 'Hero Response'": an
- * encounter attachment (a player upgrade on an enemy is not one) that prints one of those two labels, read from the
+ * from that scheme" is read from the removal itself, whether it took 3 or fewer, so a main scheme that advanced on it
+ * counts (section 3.77). Then the player may discard "an attachment with the text 'Hero Action' or 'Hero Response'":
+ * an encounter attachment (a player upgrade on an enemy is not one) that prints one of those two labels, read from the
  * card's printed abilities (`printsAbility`), so a blanked attachment is still a choice and "Hero Interrupt", a plain
  * "Action" and a Forced Response are not. It is a discard, not a defeat.
  *
@@ -51,8 +49,8 @@ export const MAGNETO_EVENTS: AbilityRegistry = defineAbilities({
   "49008.electromagnetic-blast-action": heroAction(
     { label: "thwart" },
     aScheme(),
-    thwart(3, chosen("scheme")),
-    ifThen(not(threatAtLeast(chosen("scheme"), 1)), [
+    thwart(3, chosen("scheme"), { bind: "blasted" }),
+    ifThen(varAtLeast("blasted.removedLastThreat"), [
       chooseTarget("attachment", query("attachment", printsAbility(["action", "response"], "hero")), {
         optional: true,
       }),

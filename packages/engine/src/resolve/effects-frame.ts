@@ -250,7 +250,7 @@ import {
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
 import { listensForEncounterWouldDiscard, stepEncounterTopDiscard } from "./encounter-would-discard.js";
-import { hasKeyword, keywordTotal, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
+import { hasKeyword, keywordTotal, noStatusRoomCause, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
 import { fewestBoostIcons } from "../boost-pick.js";
 import { cardEffectBonus } from "../modifiers.js";
 import { candidateOption } from "./window.js";
@@ -277,6 +277,8 @@ import {
   isRequiredChoice,
   isOptionalSearch,
   isRequiredSearch,
+  optionEffectsAfterCost,
+  optionGivesOnlyUntakeableStatus,
   optionLacksValidTarget,
   readsDeck,
   slotTargetValid,
@@ -3539,27 +3541,39 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
 
 /**
  * What a `noTarget` option was missing, read now (`MissingTarget`): its opening required target choice's query, and, for
- * one that asks for room for a stunned or confused card, the single card that would match without that and why it has
- * none. Null when the option opens with no required target choice, or when that choice has a match (a later step barred it).
+ * one that asks for room for a status card ("Stun a minion"), the single card that would match without that and why it
+ * has none; with no such card at all, the query is recorded without the room, since that is not what was missing. An
+ * option that opens by giving a status card to one named character ("Confuse the villain") records that character. Null
+ * when the option opens with none of these, or when its choice has a match and what barred it is something else.
  */
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
+  const noRoom = (ids: readonly InstanceId[], status: StatusName): MissingTarget | null => {
+    const cause =
+      ids.length === 1 ? noStatusRoomCause(ctx.state, ctx.deps, ids[0]!, status, context.selfInstanceId) : null;
+    return cause ? { blocked: { instanceId: ids[0]!, status, cause } } : null;
+  };
+  if (first?.kind === "giveStatus") return noRoom(resolveRef(ctx.state, first.target, context), first.status);
   if (first?.kind !== "chooseTarget" || first.optional || first.upTo) return null;
   if (typeof first.count === "number" && first.count < 1) return null;
   // Only when this choice is what has nothing to choose: a later step can bar the option instead (a dead second choice,
   // a move with no source), and the record must not blame a target that is there.
   if (selectTargets(ctx.state, first.query, context).length > 0) return null;
   const { canTakeStatus: status, ...rest } = first.query;
-  if (status !== "stunned" && status !== "confused") return { target: first.query };
+  if (status === undefined) return { target: first.query };
   const candidates = selectTargets(ctx.state, rest, context);
-  const only = candidates.length === 1 ? candidates[0]! : null;
-  if (only === null) return { target: first.query };
-  const cause = hasKeyword(ctx.state, only, "stalwart", ctx.deps)
-    ? "stalwart"
-    : (getInstance(ctx.state, only)?.statuses[status] ?? 0) > 0
-      ? "statusHeld"
-      : null;
-  return cause ? { target: first.query, blocked: { instanceId: only, status, cause } } : { target: first.query };
+  if (candidates.length === 0) return { target: rest };
+  return { target: first.query, ...noRoom(candidates, status) };
+}
+
+/**
+ * Says that a choice had no option left (`noOptionAvailable`). Not when every option was ruled out by its own
+ * condition: that is a script asking nothing where the card offers nothing (an obligation's flip to alter-ego form
+ * while already there, Hulk 01050 discarding a card with no resource), not a choice the player lost.
+ */
+function reportNoOption(ctx: Ctx, unavailable: UnavailableOptions | null): void {
+  if (unavailable?.options.some(({ reason }) => reason !== "condition"))
+    emit(ctx, { type: "noOptionAvailable", unavailable });
 }
 
 function executeChooseOne(
@@ -3610,7 +3624,12 @@ function executeChooseOne(
     // RRG 1.8 "Choose (Option)" (p. 12): an option that requires a target and has no valid one cannot be chosen
     // ("Remove 2 threat from a scheme" with no threat on any scheme). Read once, before the choice is asked: the
     // answer is checked against the options that were offered.
-    if (frame.answer === null && optionLacksValidTarget(ctx.state, ctx.deps, option, context)) return "noTarget";
+    if (
+      frame.answer === null &&
+      (optionLacksValidTarget(ctx.state, ctx.deps, option, context) ||
+        optionGivesOnlyUntakeableStatus(ctx.state, ctx.deps, option, context))
+    )
+      return "noTarget";
     return null;
   };
   const judged = effect.options.map((option, index) => ({ option, index, reason: barredBy(option) }));
@@ -3618,7 +3637,7 @@ function executeChooseOne(
   // The options on the card that are not offered and why, so the player is told (#412). Absent when none is barred.
   const barred = judged.flatMap(({ option, index, reason }) => {
     if (reason === null) return [];
-    const missing = reason === "noTarget" ? missingTargetOf(ctx, option.effects, context) : null;
+    const missing = reason === "noTarget" ? missingTargetOf(ctx, optionEffectsAfterCost(option), context) : null;
     return [{ index, label: option.label, reason, ...(missing ? { missing } : {}) }];
   });
   const unavailable: UnavailableOptions | null =
@@ -3637,6 +3656,7 @@ function executeChooseOne(
   if (pickedIndex === null) {
     if (!optionChooser || available.length === 0) {
       setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
+      if (available.length === 0) reportNoOption(ctx, unavailable);
       return;
     }
     requestChoice(ctx, {
@@ -3745,6 +3765,7 @@ function executeChooseSeveral(
     // No option left to choose (none can be resolved, even partly): the choice resolves to nothing.
     if (!chooser || picks === 0 || available.length === 0) {
       setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
+      if (available.length === 0) reportNoOption(ctx, unavailable);
       return;
     }
     requestChoice(ctx, {

@@ -4702,7 +4702,7 @@ mission attempt's discard (§3.38). **No new row.**
 - **Shadowcat's cost** is choosing a side scheme in play: with none, no Response. A player side scheme can be chosen.
   The icons are lost until the end of the round even if the scheme gains one later (RRG "'Loses'", p. 27).
 - **Waylay** answers a basic thwart or a thwart ability of the hero. "Removed the last threat from a scheme" is true if
-  any scheme that thwart touched was left with none.
+  that thwart itself took the last threat off any scheme, even one refilled at once (docs/phase7-wave7.md §4.0).
 - **Generation X** reaches every player's X-MEN heroes and allies, and only a basic thwart.
 - **Synch.** "You" is the identity: its basic attack, thwart, defense or recovery, in either form.
 - **Mutant Mayhem.** The two allies are different cards, each with one of the traits, controlled by anyone; one owned by
@@ -5188,7 +5188,8 @@ not add to it. The engine names no card; a later card that says "with the text '
   another label and does not match.
 - **An attachment** is the encounter card type: a player upgrade on an enemy is not one. It may be attached to anything,
   the villain, a minion, an identity, a scheme.
-- **"If this removes the last threat"**: the thwart's removal left that scheme with none, whether it removed 3 or fewer.
+- **"If this removes the last threat"**: the removal itself took the last threat, whether it removed 3 or
+  fewer, so a main scheme that advanced on it counts (docs/phase7-wave7.md §4.0).
   The discard is optional, is not a defeat, and cannot take a permanent attachment.
 - With the scheme defeated its When Defeated resolves in the usual order; the discard is the event's own next effect.
 

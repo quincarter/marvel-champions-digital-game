@@ -2459,6 +2459,13 @@ export type GameEvent =
       readonly unavailable?: UnavailableOptions;
     }
   /**
+   * A "choose one" none of whose options could be chosen, so it resolved to nothing: every option and why it was barred
+   * (RRG 1.8 "Choose (Option)", p. 12). Professor X (`mut_gen` 32019) with the villain already confused, no minion and
+   * no exhausted X-MEN character (#1655). Logged so a choice lost this way is not passed over in
+   * silence; not when every option was ruled out by its own condition (`reportNoOption`).
+   */
+  | { readonly type: "noOptionAvailable"; readonly unavailable: UnavailableOptions }
+  /**
    * `EffectSpec basicPowerBy` (docs/phase7-wave8.md §3.64): the card `sourceInstanceId` had `playerId` make a basic
    * power, and this is the one they chose. Logged just before the power is declared; what the power then does is
    * logged as any basic power's is. `useAtk`: a thwart they chose to make with ATK (`RuleSpec thwartWithAtk`).

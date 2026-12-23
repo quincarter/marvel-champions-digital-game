@@ -6,7 +6,7 @@ import { playWorkLifeWithAlly } from "../store/dev-work-life-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { WAVE10_DEPS } from "@mc/cards";
 import type { AbilityId } from "@mc/content";
-import { applyCommand, legalActions, type Command, type GameState } from "@mc/engine";
+import { applyCommand, legalActions, type Command, type GameState, type PlayerId } from "@mc/engine";
 import { heroPackGame } from "./hero-pack-fixture.js";
 import {
   abilityNameOf,
@@ -21,6 +21,9 @@ import { optionNoticesOf, unofferedNoticesOf } from "./option-notice.js";
 import { playIronLadAttack } from "../store/dev-iron-lad-game.js";
 import { localizedTraitOf } from "./trait-names.js";
 import { abilityShortLabelOf } from "./ability-label.js";
+
+/** One person at every seat. */
+const seatsOf = (game: GameState): readonly PlayerId[] => game.players.map((p) => p.playerId);
 
 beforeEach(() => vi.stubGlobal("__CARD_LANGS__", "en,es"));
 
@@ -83,7 +86,7 @@ describe("refusal wording in Spanish", () => {
     const events = (await playIronLadAttack(store))!;
     const game = store.state.game!;
     setArtLanguage("es");
-    const notice = unofferedNoticesOf(events, game, null, POOL_DEPS)[0]!.notice;
+    const notice = unofferedNoticesOf(events, game, seatsOf(game), POOL_DEPS)[0]!.notice;
     expect(notice.rows).toEqual([
       {
         kind: "unavailable",
@@ -102,7 +105,7 @@ describe("refusal wording in Spanish", () => {
     );
     await loadCardText("es", () => Promise.resolve(table));
     setArtLanguage("es");
-    const [notice] = optionNoticesOf(events, game, null, POOL_DEPS);
+    const [notice] = optionNoticesOf(events, game, seatsOf(game), POOL_DEPS);
     expect(notice!.title).toBe("ES Work-Life Balance: solo una opción");
     const unavailable = notice!.rows.find((row) => row.kind === "unavailable");
     expect(unavailable).toMatchObject({
@@ -114,7 +117,7 @@ describe("refusal wording in Spanish", () => {
       "Retira de la partida un Aliado que controles",
     );
     setArtLanguage("en");
-    expect(optionNoticesOf(events, game, null, POOL_DEPS)[0]!.rows.map((row) => row.label)).toEqual([
+    expect(optionNoticesOf(events, game, seatsOf(game), POOL_DEPS)[0]!.rows.map((row) => row.label)).toEqual([
       "Remove an ally you control from the game",
       "Confuse your identity",
     ]);

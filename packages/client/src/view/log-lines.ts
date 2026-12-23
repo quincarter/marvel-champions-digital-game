@@ -2775,6 +2775,25 @@ function describe(
     // - `damageBeyondZeroLost`: a dial correction; the damage was already logged in full and the card shows its hit points.
     // - `abilityGained.grantedByInstanceId`: rules bookkeeping on an event already skipped; Inspect shows the ability.
 
+    // A "choose one" with nothing left to choose: the ability did nothing, and this says why (#1655).
+    case "noOptionAvailable": {
+      const { chooserId } = event.unavailable;
+      const why = helperWords(() =>
+        unavailableOptionLines(state, event.unavailable, deps)
+          .map((line) => `${line}.`)
+          .join(" "),
+      );
+      return {
+        text:
+          chooserId === null || state.players.length <= 1
+            ? t("logLine.noOption", { why })
+            : chooserId === viewer
+              ? t("logLine.noOption.forYou", { why })
+              : t("logLine.noOption.for", { why, who: who(chooserId) }),
+        voice: "player",
+      };
+    }
+
     // A "choose one" that asked nobody because the other options could not be chosen: say why each was not offered, so
     // nobody thinks an option was skipped by mistake (#412). One with every option offered is the answer, not a line.
     case "optionChosen": {
