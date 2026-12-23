@@ -1633,10 +1633,10 @@ export function optionLacksValidTarget(
 }
 
 /**
- * Whether an option of a player card does nothing but give status cards no named character has room for: "Confuse the villain" while
- * the villain has stalwart or is already confused (Professor X, `mut_gen` 32019; #1655). Such an option "cannot be at
- * least partially resolved" (RRG 1.8 "Choose (Option)", p. 12; "Stalwart", p. 40; "Status Cards", p. 41), so a player
- * card's may not be chosen. An encounter card's is barred only for want of a target, which its script asks for
+ * Whether an option of a player card does nothing but give status cards no named character has room for: "Confuse the
+ * villain" while the villain has stalwart or is already confused (Professor X, `mut_gen` 32019; #1655). Such an option
+ * "cannot be at least partially resolved" (RRG 1.8 "Choose (Option)", p. 12; "Stalwart", p. 40; "Status Cards", p. 41),
+ * so a player card's may not be chosen. An encounter card's is barred only for want of a target, which its script asks for
  * (`TargetQuery.canTakeStatus`). "Stun a minion" is read by its opening choice: no minion it could name has room.
  *
  * Asked only as the choice is made, the ability's costs paid, never to refuse the ability itself: the tough status card

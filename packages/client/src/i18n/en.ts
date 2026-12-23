@@ -1796,6 +1796,7 @@ export const en = {
   "refusal.already": "{name} is already {status}",
   "refusal.status.confused": "confused",
   "refusal.status.stunned": "stunned",
+  "refusal.status.tough": "tough",
   "refusal.noun.ally": "ally",
   "refusal.noun.minion": "minion",
   "refusal.noun.support": "support",

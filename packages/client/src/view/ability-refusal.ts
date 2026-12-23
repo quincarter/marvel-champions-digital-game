@@ -94,6 +94,12 @@ function clausesOf(predicate: Predicate): readonly Predicate[] {
   return predicate.kind === "and" ? predicate.of.flatMap(clausesOf) : [predicate];
 }
 
+/** The resource spends a clause asks for, through its `and` and `or` parts. */
+function spendsOf(predicate: Predicate): readonly Predicate[] {
+  if (predicate.kind === "and" || predicate.kind === "or") return predicate.of.flatMap(spendsOf);
+  return predicate.kind === "canPayResources" ? [predicate] : [];
+}
+
 /** The reason one clause fails, or null when it holds or cannot be worded. */
 function failedClause(
   state: GameState,
@@ -102,6 +108,13 @@ function failedClause(
 ): string | null {
   const read = (value: ValueSpec): number =>
     resolveValue(state, value, { ...context, event: null, bindings: {} }, context.deps);
+  // "Spend 1 resource of any type" as a condition (Tic-Tac-Toe, `deadpool` 44057): said when none of its spends can be
+  // paid. With one that can, what fails is another part of it, which is not worded.
+  const spends = spendsOf(clause);
+  const holds = (predicate: Predicate): boolean =>
+    read({ kind: "conditional", if: predicate, then: { kind: "const", value: 1 }, else: { kind: "const", value: 0 } }) >
+    0;
+  if (spends.length > 0) return holds(clause) || spends.some(holds) ? null : t("refusal.reason.cannotPay");
   if (clause.kind === "not" && clause.of.kind === "exists") {
     const card = queryCard(state, clause.of.query as Query);
     if (!card) return null;
@@ -181,12 +194,13 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
   return noMatchClause(query);
 }
 
+type StatusWord = "confused" | "stunned" | "tough";
 /** "Jessica Jones is stalwart and cannot be confused" (RRG 1.8 "Stalwart", p. 40). */
-const stalwartWords = (name: string, status: "confused" | "stunned"): string =>
+const stalwartWords = (name: string, status: StatusWord): string =>
   t("refusal.stalwart", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Jessica Jones is already confused". */
-const alreadyWords = (name: string, status: "confused" | "stunned"): string =>
+const alreadyWords = (name: string, status: StatusWord): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */

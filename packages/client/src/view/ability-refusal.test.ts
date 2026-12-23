@@ -12,7 +12,7 @@ import {
   type LegalActions,
   type PlayerId,
 } from "@mc/engine";
-import type { AbilityId } from "@mc/content";
+import { PLAYABLE_CARDS, type AbilityId, type CardId } from "@mc/content";
 import { WAVE10_DEPS } from "@mc/cards";
 import { beforeAll, describe, expect, test } from "vitest";
 import { abilityRefusalReason, refusedAbilityLine, CONDITION_UNMET } from "./ability-refusal.js";
@@ -121,5 +121,38 @@ describe("Ancient Rivalry (59026) without Thor", () => {
     const legal = turn(staged);
     const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === rivalry);
     expect(refused?.message).toBe("Team-Up needs Thor in play");
+  });
+});
+
+describe("Tic-Tac-Toe (44057) with nothing to spend (#1655)", () => {
+  const ACTION = "44057.tic-tac-toe-action" as AbilityId;
+  /** Tic-Tac-Toe in Hercules's play area, he damaged, holding only `hand`. */
+  const table = (hand: readonly InstanceId[]): { state: GameState; card: InstanceId } => {
+    const card = game.players[0]!.deck[0]!;
+    const printed = PLAYABLE_CARDS.find((c) => (c.id as string) === "44057")!;
+    const player = game.players[0]!;
+    return {
+      card,
+      state: {
+        ...game,
+        cardPool: { ...game.cardPool, [printed.id]: printed },
+        players: [
+          { ...player, hand, deck: player.deck.filter((id) => id !== card), playArea: [...player.playArea, card] },
+        ],
+        instances: {
+          ...game.instances,
+          [identity]: { ...game.instances[identity]!, damage: 1 },
+          [card]: { ...game.instances[card]!, cardId: "44057" as CardId, faceup: true, controllerId: me },
+        },
+      } as GameState,
+    };
+  };
+  const reason = ({ state, card }: ReturnType<typeof table>) => abilityRefusalReason(state, card, me, ACTION, DEPS);
+
+  test("an empty hand: you cannot pay its cost", () => {
+    expect(reason(table([]))).toBe("you cannot pay its cost");
+  });
+  test("with a hand that can pay, the condition is not blamed on the cost", () => {
+    expect(reason(table(game.players[0]!.hand))).toBe(CONDITION_UNMET);
   });
 });

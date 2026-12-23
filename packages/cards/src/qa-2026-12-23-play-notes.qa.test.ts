@@ -123,6 +123,25 @@ describe("'if this removes the last threat' is judged by the removal, not by the
     });
   });
 
+  /** Escape the Museum with The Missing Milano (16082a) holding `threat`: it advances when its last threat is removed. */
+  const milano = (threat: number): GameState => {
+    const base = rhino(1, "core-spider-man-justice", "escape-the-museum");
+    return patchInstance(base, base.mainScheme.instanceId, { threat });
+  };
+  it.each([
+    [0, 2],
+    [1, 0],
+  ])("Track by Scent (35011) on The Missing Milano, the reported case: %i threat left, %i drawn", (left, drawn) => {
+    const given = conjure(milano(3 + left), "35011");
+    const main = given.state.mainScheme.instanceId;
+    const command = play(P1, given.id, payWith(given.state, P1, 2, [given.id]));
+    const played = drive(given.state, command, { target: main });
+    expect(played.accepted).toBe(true);
+    expect(played.state.mainScheme.stageIndex).toBe(left === 0 ? 1 : 0);
+    expect(inst(played.state, main).threat).toBeGreaterThan(0);
+    expect(handOf(played.state)).toBe(handOf(given.state) - 3 + drawn);
+  });
+
   it.each([
     [0, 0],
     [1, 1],
@@ -175,6 +194,24 @@ describe("'if this removes the last threat' is judged by the removal, not by the
       const after = thwart(cast, 1, left, {});
       expect(inst(after, identityOf(after)).exhausted).toBe(exhausted);
       expect(handOf(after)).toBe(handOf(cast) + drawn);
+    });
+
+    it.each([
+      [0, false],
+      [1, true],
+    ])("Justice Served (22014) on a main scheme that advances: %i threat left, exhausted %s", (left, exhausted) => {
+      const served = intoPlay(milano(1 + left), "22014");
+      const main = served.state.mainScheme.instanceId;
+      const command: Command = {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: identityOf(served.state),
+        schemeInstanceId: main,
+      };
+      const after = drive(served.state, command, { target: main, use: ["22014"] }).state;
+      expect(after.mainScheme.stageIndex).toBe(left === 0 ? 1 : 0);
+      expect(inst(after, main).threat).toBeGreaterThan(0);
+      expect(inst(after, identityOf(after)).exhausted).toBe(exhausted);
     });
 
     it.each([
@@ -274,9 +311,10 @@ describe("Professor X (32019): an option that would only give a status card with
     expect(offered((s) => status(s, villainOf(s), "confused"))).toEqual([STUN, READY]);
     expect(offered((s) => withKeyword(s, villainOf(s), "stalwart"))).toEqual([STUN, READY]);
   });
-  it("the sheet is told why: the villain, already confused or stalwart", () => {
-    const why = (change: (s: GameState) => GameState) => {
-      const base = change(withPlainMinion(rhino(1, "colossus-protection")).state);
+  it("the sheet is told why: the villain, already confused or stalwart, or the only minion, already stunned", () => {
+    const why = (change: (s: GameState, minion: InstanceId) => GameState) => {
+      const plainMinion = withPlainMinion(rhino(1, "colossus-protection"));
+      const base = change(plainMinion.state, plainMinion.id);
       const given = conjure(patchInstance(base, identityOf(base), { exhausted: true }), "32019");
       const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
       return played.events.flatMap((e) =>
@@ -289,6 +327,27 @@ describe("Professor X (32019): an option that would only give a status card with
     const plain = rhino(1, "colossus-protection");
     expect(why((s) => status(s, villainOf(s), "confused"))).toEqual([blocked(plain, "statusHeld")]);
     expect(why((s) => withKeyword(s, villainOf(s), "stalwart"))).toEqual([blocked(plain, "stalwart")]);
+    const only = withPlainMinion(plain).id;
+    expect(why((s, minion) => status(s, minion, "stunned"))).toEqual([
+      { instanceId: only, status: "stunned", cause: "statusHeld" },
+    ]);
+  });
+  it("a tough status card with no room says why too: New and Improved (29007) with Ironheart already tough", () => {
+    const base = rhino(1, "ironheart-leadership");
+    const me = identityOf(base);
+    const tough = { exhausted: true, statuses: { stunned: 0, confused: 0, tough: 1 } };
+    const given = conjure(patchInstance(base, me, tough), "29007");
+    const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
+    const barred = played.events.flatMap((e) =>
+      e.type === "choiceRequested" && e.choice.prompt.kind === "chooseOption"
+        ? (e.choice.prompt.unavailable?.options ?? [])
+        : [],
+    );
+    expect(barred.map((o) => o.missing?.blocked)).toContainEqual({
+      instanceId: me,
+      status: "tough",
+      cause: "statusHeld",
+    });
   });
   it("a villain with steady that is confused once has room for a second", () => {
     expect(offered((s) => withKeyword(status(s, villainOf(s), "confused"), villainOf(s), "steady"))).toEqual([

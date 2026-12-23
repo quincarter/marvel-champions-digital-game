@@ -29,8 +29,9 @@ import {
   use,
   type Picker,
 } from "../../testing/harness.js";
-import { driveEvents, playFromHand as playFromHandTraced } from "../../testing/staging.js";
+import { driveEvents, encounterCardInVillainArea, playFromHand as playFromHandTraced } from "../../testing/staging.js";
 import { expectResolved, traceAbilities } from "../../testing/trace.js";
+import { withPlainMinion } from "../../testing/wave10-engine-qa-bench.js";
 import { wave3Scenario, wave3StarterDeckSetup } from "../setup.js";
 import { playFromHand, runWave3, startWave3Game, WAVE3_DEPS } from "../testing.js";
 
@@ -397,13 +398,13 @@ describe("Heavy Cannon (16163)", () => {
     const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16163", 0);
     const villain = withUpgrade.villains[0]!.instanceId;
     const before = inst(withUpgrade, villain).damage;
-    const used = settle(
-      runWave3(withUpgrade, use(P1, upgrade, "16163.heavy-cannon-action")),
-      firstLegal,
-      undefined,
-      WAVE3_DEPS,
-    );
-    expect(inst(used, villain).damage).toBe(before + 2); // 1 (each enemy) + 1 (Milano bonus)
+    const { state: table, id: minion } = withPlainMinion(withUpgrade);
+    const { events } = driveEvents(WAVE3_DEPS, table, use(P1, upgrade, "16163.heavy-cannon-action"));
+    const dealt = (id: InstanceId) =>
+      events.flatMap((e) => (e.type === "damageDealt" && e.targetInstanceId === id ? [e.amount] : []));
+    expect(before).toBe(0);
+    expect(dealt(villain)).toEqual([2]); // 1 (each enemy) + 1 (Milano bonus)
+    expect(dealt(minion)).toEqual([1]); // the bonus is the villain's alone
   });
 
   it("the additional damage is part of the villain's one instance: a tough status card stops both (#1655)", () => {
@@ -451,12 +452,15 @@ describe("Hyper Thrusters (16164)", () => {
     const hero = runWave3(brotherhoodOfBadoonWithMarket("16164"), toHero());
     const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16164", 1);
     const main = withUpgrade.mainScheme.instanceId;
-    const withThreat = patchInstance(withUpgrade, main, { threat: 5 });
+    const top = activeEncounterDeck(withUpgrade).deck[0]!;
+    const relabeled = patchInstance(withUpgrade, top, { cardId: cardId("01107") }); // Breakin' & Takin'
+    const { state: table, id: side } = encounterCardInVillainArea(relabeled, "01107", 5);
+    const withThreat = patchInstance(table, main, { threat: 5 });
     const { events } = driveEvents(WAVE3_DEPS, withThreat, use(P1, upgrade, "16164.hyper-thrusters-action"));
-    const removals = events.flatMap((e) =>
-      e.type === "threatRemoved" && e.schemeInstanceId === main ? [e.amount] : [],
-    );
-    expect(removals).toEqual([2]);
+    const removals = (id: InstanceId) =>
+      events.flatMap((e) => (e.type === "threatRemoved" && e.schemeInstanceId === id ? [e.amount] : []));
+    expect(removals(main)).toEqual([2]);
+    expect(removals(side)).toEqual([1]); // the bonus is the main scheme's alone
   });
 });
 

@@ -3541,21 +3541,28 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
 /**
  * What a `noTarget` option was missing, read now (`MissingTarget`): its opening required target choice's query, and, for
  * one that asks for room for a stunned or confused card, the single card that would match without that and why it has
- * none. An option that opens by giving a status card to one named character ("Confuse the villain") records that
- * character. Null when the option opens with neither, or when its choice has a match (a later step barred it).
+ * none. An option that opens by giving a status card to one named character ("Confuse the villain"), or to the only
+ * character it could choose ("Stun a minion"), records that character. Null when the option opens with none of these, or
+ * when its choice has a match and what barred it is something else.
  */
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
-  if (first?.kind === "giveStatus" && first.status !== "tough" && first.target.kind !== "slot") {
-    const named = resolveRef(ctx.state, first.target, context);
-    const cause = named.length === 1 ? noRoomCauseOf(ctx, named[0]!, first.status) : null;
-    return cause ? { blocked: { instanceId: named[0]!, status: first.status, cause } } : null;
-  }
+  const noRoom = (ids: readonly InstanceId[], status: StatusName): MissingTarget | null => {
+    const cause = ids.length === 1 ? noRoomCauseOf(ctx, ids[0]!, status) : null;
+    return cause ? { blocked: { instanceId: ids[0]!, status, cause } } : null;
+  };
+  if (first?.kind === "giveStatus") return noRoom(resolveRef(ctx.state, first.target, context), first.status);
   if (first?.kind !== "chooseTarget" || first.optional || first.upTo) return null;
   if (typeof first.count === "number" && first.count < 1) return null;
   // Only when this choice is what has nothing to choose: a later step can bar the option instead (a dead second choice,
-  // a move with no source), and the record must not blame a target that is there.
-  if (selectTargets(ctx.state, first.query, context).length > 0) return null;
+  // a move with no source), and the record must not blame a target that is there, unless it is the one character the
+  // option would give a status card it has no room for.
+  const matches = selectTargets(ctx.state, first.query, context);
+  if (matches.length > 0) {
+    const next = effects[1];
+    const gives = next?.kind === "giveStatus" && next.target.kind === "slot" && next.target.slot === first.slot;
+    return gives ? noRoom(matches, next.status) : null;
+  }
   const { canTakeStatus: status, ...rest } = first.query;
   if (status !== "stunned" && status !== "confused") return { target: first.query };
   const candidates = selectTargets(ctx.state, rest, context);
@@ -3566,8 +3573,8 @@ function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: Effe
 }
 
 /** Why this card has no room for that status card, as far as the record can say it. */
-function noRoomCauseOf(ctx: Ctx, id: InstanceId, status: "stunned" | "confused"): "stalwart" | "statusHeld" | null {
-  if (hasKeyword(ctx.state, id, "stalwart", ctx.deps)) return "stalwart";
+function noRoomCauseOf(ctx: Ctx, id: InstanceId, status: StatusName): "stalwart" | "statusHeld" | null {
+  if (status !== "tough" && hasKeyword(ctx.state, id, "stalwart", ctx.deps)) return "stalwart";
   return (getInstance(ctx.state, id)?.statuses[status] ?? 0) > 0 ? "statusHeld" : null;
 }
 

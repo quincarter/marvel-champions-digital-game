@@ -1827,6 +1827,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.already": "{name} ya tiene una carta de Estado «{status}»",
   "refusal.status.confused": "Confundido",
   "refusal.status.stunned": "Aturdido",
+  "refusal.status.tough": "Duro",
   "refusal.noun.ally": "aliado",
   "refusal.noun.minion": "esbirro",
   "refusal.noun.support": "apoyo",
