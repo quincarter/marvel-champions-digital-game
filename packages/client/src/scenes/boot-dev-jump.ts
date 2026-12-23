@@ -312,7 +312,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.playerStats, data: tab ? { tab: tab as StatsTab } : {} };
   }
   // `?screen=past-games`: Past games (#706); finished games in IndexedDB are its rows.
-  // `&fixture=demo` first writes five finished games (`store/dev-past-games.ts`) for the list to show.
+  // `&fixture=demo` first writes six finished games (`store/dev-past-games.ts`) for the list to show.
   if (screen === "past-games") {
     if (params.get("fixture") === "demo") await (await import("../store/dev-past-games.js")).seedDemoPastGames();
     return { key: SCENES.pastGames, data: {} };

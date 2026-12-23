@@ -684,6 +684,13 @@ describe("playerStatsOf: the numbers a version 2 summary carries", () => {
     expect(row(records, "blow:card")).toMatchObject({ value: "Aunt May", detail: "2 times" });
   });
 
+  test("a win a card's own text brought about has no final blow: the villain's last damage did not win it (#1655)", () => {
+    const byCard = v2({}, { wonBy: { cardId: "museum", stageIndex: 2 }, finalBlowBy: "cap", finalBlowCardId: "tac" });
+    const records = section(playerStatsOf([v2(), byCard, byCard], names).sections, "records");
+    expect(row(records, "blow:hero")).toMatchObject({ value: "Spider-Man", detail: "1 final blow" });
+    expect(row(records, "blow:card")).toMatchObject({ value: "Aunt May", detail: "1 time" });
+  });
+
   test("encounter: the cards that hit hardest and showed up most, with their pictures", () => {
     const stats = playerStatsOf([v2(), v2()], names);
     const encounter = section(stats.sections, "encounter");

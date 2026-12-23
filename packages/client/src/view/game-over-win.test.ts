@@ -119,6 +119,7 @@ describe("game over model, won", () => {
     expect(model.finalBlow?.body).toMatch(/^.+ finished Rhino in round \d+\.$/);
     // The summary the stats screen reads names the same card.
     expect(summarizeGame(state, through)?.finalBlowCardId).toBe(event.id);
+    expect(summarizeGame(state, through)?.wonBy, "the villain's defeat won, no card's text").toBeNull();
   });
 
   test("the phone's MVP row names the seat that did the damage", () => {

@@ -136,6 +136,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Esta versión solo puede reproducir los primeros {n} movimientos de esa partida, así que su registro termina ahí.",
   "pastGames.result.unfinished": "Sin terminar",
   "pastGames.reason.villainDefeated": "Villano derrotado",
+  "pastGames.reason.cardWin": "El texto de una carta hizo ganar la partida",
+  "pastGames.reason.cardWinNamed": "{card} terminó la partida",
   "pastGames.working": "…",
   "pastGames.reason.schemeCompleted": "Se completó el plan principal",
   "pastGames.reason.heroesDefeated": "Todos los héroes fueron derrotados",

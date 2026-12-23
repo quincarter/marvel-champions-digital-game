@@ -35,6 +35,8 @@ export type PastGameResult = "won" | "lost" | "tie" | "conceded" | "unfinished";
 /** Why the game ended, as the row and the details word it. */
 export type PastGameReason =
   | "villainDefeated"
+  /** A card's own text won the game (The Great Escape), whatever the villain's hit points. */
+  | "cardWin"
   | "schemeCompleted"
   | "heroesDefeated"
   | "conceded"
@@ -59,8 +61,11 @@ export interface PastGameNames extends GamesListNames {
   readonly starterAspects?: (starterDeckId: string) => readonly string[] | undefined;
   /** The card that pictures a scenario (its villain, `scenarioCardIdOf`), or undefined when the pool has no such scenario. */
   readonly scenarioCardId: (scenarioId: string) => string | undefined;
-  /** A card's display name, for the cards a seat played most; absent: the card id stands in. */
-  readonly cardName?: (cardId: string) => string | undefined;
+  /**
+   * A card's display name, for the cards a seat played most and the card that won; absent: the card id stands in.
+   * `stageIndex`: a main scheme's stage, by the name that stage prints.
+   */
+  readonly cardName?: (cardId: string, stageIndex?: number) => string | undefined;
   /**
    * The names for a game that carries its own packs (`SessionConfig.packs`: a custom hero, scenario or set, embedded at
    * save time): the base names plus those packs' cards and scenarios, whether or not the packs are installed now, so a
@@ -96,6 +101,8 @@ export interface PastGameRow {
   readonly campaign: string | null;
   readonly result: PastGameResult;
   readonly reason: PastGameReason;
+  /** With `cardWin`: the name of the card that won, or null when the pool doesn't know it. */
+  readonly wonByName: string | null;
   readonly round: number;
   /** When the game ended (its last write). */
   readonly endedAt: number;
@@ -135,6 +142,8 @@ function reasonOf(save: SaveMeta, result: PastGameResult): PastGameReason {
   if (result === "conceded") return "conceded";
   const outcome = save.outcome as { readonly result: string; readonly reason?: string } | null;
   if (outcome?.result === "teams") return "competitive";
+  // A summary from before version 9 can't say a card won: the backfill (`engine/summary-backfill.ts`) fills it in.
+  if (result === "won" && save.summary?.wonBy) return "cardWin";
   if (outcome?.result === "win") return "villainDefeated";
   if (outcome?.reason === "mainSchemeCompleted") return "schemeCompleted";
   if (outcome?.reason === "allPlayersDefeated") return "heroesDefeated";
@@ -275,6 +284,7 @@ export function pastGameRowsOf(
     .map((save) => {
       const result = resultOf(save)!;
       const names = namesOf(save, allNames);
+      const wonBy = save.summary?.wonBy;
       return {
         id: save.id,
         title: gameLabelOf(save.config, names),
@@ -282,6 +292,7 @@ export function pastGameRowsOf(
         campaign: save.campaignId === null ? null : (names.campaignName(save.campaignId) ?? save.campaignId),
         result,
         reason: reasonOf(save, result),
+        wonByName: (wonBy && names.cardName?.(wonBy.cardId, wonBy.stageIndex)) ?? null,
         round: save.round,
         endedAt: save.updatedAt,
         playedMs: save.playedMs ?? null,

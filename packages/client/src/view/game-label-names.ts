@@ -36,9 +36,9 @@ export const GAME_LABEL_NAMES: GamesListNames = {
 /** The Past games catalog's names (#706): the label's, and each game's pictures. */
 export const PAST_GAME_NAMES: PastGameNames = {
   ...GAME_LABEL_NAMES,
-  cardName: (id) => {
+  cardName: (id, stageIndex) => {
     const card = CARDS_BY_ID.get(id);
-    return card ? cardDisplayName(card) : undefined;
+    return card ? cardDisplayName(card, stageIndex) : undefined;
   },
   starterIdentity: (id) => currentStarterDecks().find((deck) => (deck.id as string) === id)?.identityCardId as string,
   starterAspects: (id) =>
@@ -84,9 +84,9 @@ export function pastGameNamesForPacks(packs: readonly PackRuntime[]): PastGameNa
   const decks = (): readonly StarterDeck[] => [...POOL_STARTER_DECKS, ...packs.flatMap((pack) => pack.decks)];
   names = {
     ...PAST_GAME_NAMES,
-    cardName: (id) => {
+    cardName: (id, stageIndex) => {
       const card = cardInPacks(packs, id);
-      return card ? cardDisplayName(card) : undefined;
+      return card ? cardDisplayName(card, stageIndex) : undefined;
     },
     starterDeckName: (id) => decks().find((deck) => (deck.id as string) === id)?.name,
     starterIdentity: (id) => decks().find((deck) => (deck.id as string) === id)?.identityCardId as string | undefined,

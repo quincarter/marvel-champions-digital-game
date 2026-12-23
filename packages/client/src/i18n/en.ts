@@ -124,6 +124,8 @@ export const en = {
   "pastGames.partialLog": "This version can only replay the first {n} moves of that game, so its log stops there.",
   "pastGames.result.unfinished": "Unfinished",
   "pastGames.reason.villainDefeated": "Villain defeated",
+  "pastGames.reason.cardWin": "A card's text won the game",
+  "pastGames.reason.cardWinNamed": "{card} ended the game",
   "pastGames.reason.schemeCompleted": "The main scheme was completed",
   "pastGames.reason.heroesDefeated": "Every hero was defeated",
   "pastGames.reason.conceded": "The players gave up the game",

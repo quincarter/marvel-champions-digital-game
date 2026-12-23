@@ -229,6 +229,14 @@ describe("summary version 2", () => {
     }
   });
 
+  test("a win from before version 9 learns from the replay which card won it, and keeps everything else (#1655)", () => {
+    const v8: GameSummary = { ...v1, version: 8, finalBlowCardId: "01001a" };
+    const wonBy = { cardId: "16082a", stageIndex: 2 };
+    expect(needsBackfill(meta(v8), WRITER)).toBe(true);
+    const filled = filledSummary(v8, { ...v8, version: SUMMARY_VERSION, alliesPlayed: 5, wonBy });
+    expect(filled).toEqual({ ...v8, version: SUMMARY_VERSION, wonBy });
+  });
+
   test("a version 2 or 3 summary is replayed again, and takes only its recounted payment numbers from the replay", () => {
     const stale = { physical: 0, mental: 0, energy: 0, wild: 1 };
     const v2: GameSummary = {
@@ -237,7 +245,7 @@ describe("summary version 2", () => {
       seats: [seat({ resources: stale, paidWith: {}, discardedToPay: 0, drawn: 9 })],
       hurtBy: { "01094": 4 },
     };
-    expect(SUMMARY_VERSION).toBe(8);
+    expect(SUMMARY_VERSION).toBe(9);
     expect(needsBackfill(meta(v2), WRITER)).toBe(true);
     expect(needsBackfill(meta({ ...v2, version: 3 }), WRITER)).toBe(true);
     const replayed: GameSummary = {
