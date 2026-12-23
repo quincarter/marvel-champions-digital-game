@@ -129,7 +129,10 @@ export type HandDiscardWhy =
   | { readonly kind: "adjust" };
 
 /** Why the game moved a card, where the log reads it off the move (`cardMoved.why`). */
-export type CardMoveWhy = { readonly kind: "playerEliminated" };
+export type CardMoveWhy =
+  | { readonly kind: "playerEliminated" }
+  /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
+  | { readonly kind: "putIntoPlay" };
 
 export type GameEvent =
   | {
@@ -177,7 +180,8 @@ export type GameEvent =
    * A card changed zones. `why` names a move made for a reason the log reads off the move itself rather than the events
    * around it: `{ kind: "playerEliminated" }` for each card an eliminated player's hand, deck, dealt encounter cards and resolving
    * cards put in a discard pile (RRG 1.8 "Player Elimination", p. 34, step 4; issue #1118), which the `playerEliminated`
-   * after them says once. Absent for every other move.
+   * after them says once. `{ kind: "putIntoPlay" }` for a card an effect put into play faceup (Build Support; issue
+   * #1655). Absent for every other move.
    *
    * `wasFaceup`: the card left play, or a host, for a deck, and was faceup until then (Universal Weapon shuffled into the
    * encounter deck by its own ability), so a log written once it is hidden may still name it (issue #1655). Absent for
@@ -2829,8 +2833,8 @@ export type GameEvent =
   /**
    * `wonByInstanceId`: the card whose own text won the game ("If there is no threat here, the players win the game",
    * The Great Escape 3B). Its outcome reads `villainDefeated` like any win, so a log needs this to say what happened
-   * (issue #1655). Also set when that text answers a villain's defeat (Kang III's "When Defeated"). Absent for a win by
-   * defeating the last villain stage, and for every other ending.
+   * (issue #1655). Absent for a win that answers a villain's defeat, by the rules or by a card's text (Kang III's "When
+   * Defeated", Escaping with Hope), and for every other ending.
    */
   | { readonly type: "gameEnded"; readonly outcome: GameOutcome; readonly wonByInstanceId?: InstanceId }
   /**

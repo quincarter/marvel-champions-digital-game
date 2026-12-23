@@ -725,13 +725,9 @@ function describe(
           voice: "villain",
         };
       }
-      // A card found in a deck or discard pile and put into play (Build Support, Superpower Training): only the player
-      // who found nothing had a line (#1655). A played card comes from "resolving", so this never repeats its line.
-      if (
-        (event.from.kind === "deck" || event.from.kind === "discard") &&
-        (event.to.kind === "playArea" || event.to.kind === "attachment") &&
-        entersPlayOpenly(state, event.instanceId, burst)
-      ) {
+      // A card an effect found in a deck or discard pile and put into play (Build Support, Superpower Training): only the
+      // player who found nothing had a line (#1655).
+      if (event.why?.kind === "putIntoPlay" && (event.from.kind === "deck" || event.from.kind === "discard")) {
         const seat = event.to.kind === "playArea" ? event.to.playerId : event.from.playerId;
         return {
           text: say(seat, event.from.kind === "deck" ? "logLine.fromDeckIntoPlay" : "logLine.fromDiscardIntoPlay", {
@@ -1954,10 +1950,9 @@ function describe(
       };
     case "gameEnded":
       return {
-        text:
-          event.wonByInstanceId && !wonByDefeat(state, event.wonByInstanceId, burst)
-            ? t("logLine.end.cardWin", { source: card(event.wonByInstanceId) })
-            : outcomeText(event.outcome, card, foe(activeVillain(state).instanceId)),
+        text: event.wonByInstanceId
+          ? t("logLine.end.cardWin", { source: card(event.wonByInstanceId) })
+          : outcomeText(event.outcome, card, foe(activeVillain(state).instanceId)),
         // A concession is neither a win nor a defeat (the RRG has no concede rule; see `GameOutcome`), so it takes
         // the neutral voice rather than being colored as a loss.
         voice:
@@ -3014,44 +3009,21 @@ function attackBegan(burst: Burst, enemyId: InstanceId, playerId: PlayerId): "ow
   return marker ?? "effect";
 }
 
-/** The cards a player puts into play; an obligation drawn from the deck lands there too, but nobody chose it. */
-const PUT_INTO_PLAY: ReadonlySet<string> = new Set(["ally", "support", "upgrade"]);
-
-/**
- * Whether the card moved at `burst.at` is a player card that entered play faceup, so its line may name it. One that went
- * facedown (an Ultron Drone, a card attached facedown, which no event marks) or is hidden by now is not named.
- */
-function entersPlayOpenly(state: GameState, id: InstanceId, burst: Burst | undefined): boolean {
-  const instance = state.instances[id];
-  if (!instance?.faceup || instance.facedownAs || !PUT_INTO_PLAY.has(cardOf(state, id)?.type ?? "")) return false;
-  return !burst?.events
-    .slice(burst.at + 1)
-    .some((e) => (e.type === "cardPutIntoPlayFacedown" || e.type === "cardTurnedFacedown") && e.instanceId === id);
-}
-
-/**
- * Whether a win by a card's text still came from the villain's defeat: the text is a villain's own (Kang's "When
- * Defeated: The players win the game"), or a villain was defeated in the same command (Escaping with Hope).
- */
-function wonByDefeat(state: GameState, winner: InstanceId, burst: Burst | undefined): boolean {
-  const isVillain = (id: InstanceId): boolean => cardOf(state, id)?.type === "villain";
-  return (
-    isVillain(winner) || (burst?.events.some((e) => e.type === "characterDefeated" && isVillain(e.instanceId)) ?? false)
-  );
-}
-
 /** Whether the line right after an attachment's move to another host tells it: the events that follow the move at once. */
 function hostMoveTold(burst: Burst | undefined, id: InstanceId): boolean {
   const next = burst?.events.slice(burst.at + 1).find((e) => !isFrameEvent(e));
   return (next?.type === "permanentAttachmentRehosted" || next?.type === "controllerChanged") && next.instanceId === id;
 }
 
-/** Whether the unpaid cost of `id` has a line of its own later in the command, before another cost is settled. */
+/**
+ * Whether the unpaid cost of `id` has a line of its own, right after it is settled. Read no further than the next cost or
+ * play: a resumed or exported log is folded from the whole game, where the same card may go unpaid again rounds later.
+ */
 function unpaidCostToldLater(burst: Burst | undefined, id: InstanceId | null): boolean {
   if (!burst || id === null) return false;
   for (let i = burst.at + 1; i < burst.events.length; i++) {
     const later = burst.events[i]!;
-    if (later.type === "costDamageSettled") return false;
+    if (later.type === "costDamageSettled" || later.type === "cardPlayed" || later.type === "stepChanged") return false;
     if ((later.type === "playCostNotPaid" || later.type === "resourceCostNotPaid") && later.instanceId === id)
       return true;
   }

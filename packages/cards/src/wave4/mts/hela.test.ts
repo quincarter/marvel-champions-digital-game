@@ -13,7 +13,7 @@ import {
   stackEncounterDeck,
   toHero,
 } from "../../testing/harness.js";
-import { defeatWithAttack as defeatWithAttackWith } from "../../testing/staging.js";
+import { defeatWithAttack as defeatWithAttackWith, driveEvents } from "../../testing/staging.js";
 import { WAVE4_DEPS } from "../index.js";
 import { runWave4, startWave4Game } from "../testing.js";
 import { spectrumScenario } from "./support.js";
@@ -262,9 +262,16 @@ describe("Odin's Torment (21138b.odins-torment-forced-interrupt)", () => {
     };
     const hero = heroForm(detached);
     const villain = hero.villains[0]!;
-    const hit = defeatWithAttack(hero, villain.instanceId);
+    const { state: hit, events } = driveEvents(WAVE4_DEPS, patchInstance(hero, villain.instanceId, { damage: 999 }), {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(hero, P1),
+      targetInstanceId: villain.instanceId,
+    });
     expect(hit.villains[0]!.defeated).toBe(true);
     expect(hit.outcome).toEqual({ result: "win", reason: "villainDefeated" });
+    // Her own When Defeated wins it, so the log says she was defeated and not that Hela ended the game (#1655).
+    expect(events.at(-1)).toEqual({ type: "gameEnded", outcome: hit.outcome });
   });
 });
 

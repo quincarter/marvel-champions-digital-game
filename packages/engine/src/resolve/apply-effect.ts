@@ -737,6 +737,10 @@ export function pushEachPlayerPass(
   }
 }
 
+/** Whether an ability's triggering event is a villain's defeat: a win it gives reads as that defeat (`gameEnded`). */
+const answersVillainDefeat = (state: GameState, event: TriggerEvent | null): boolean =>
+  event?.kind === "characterDefeated" && cardOf(state, event.instanceId)?.type === "villain";
+
 export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext, frame: Frame<"effects">): void {
   // Announcements pushed only when an ability listens, so a game with no listener resolves as before.
   const pushHeard = (events: readonly TriggerEvent[]): void => {
@@ -2692,7 +2696,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         updateInstance(ctx, id, (i) => ({ ...i, controllerId: underOf(id), faceup: true }));
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
-        moveCard(ctx, id, { kind: "attachment", hostInstanceId: host });
+        moveCard(ctx, id, { kind: "attachment", hostInstanceId: host }, undefined, undefined, { kind: "putIntoPlay" });
         // RRG 1.8 p. 31: on a card another player controls, that player controls it from the moment it is attached.
         settleUpgradeControl(ctx, id, underOf(id));
         attached.push(id);
@@ -2713,7 +2717,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const under = isMinion ? engagingPlayerFor(ctx.state, underOf(id)) : underOf(id);
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
-        moveCard(ctx, id, { kind: "playArea", playerId: under });
+        moveCard(
+          ctx,
+          id,
+          { kind: "playArea", playerId: under },
+          undefined,
+          undefined,
+          effect.facedown === true ? undefined : { kind: "putIntoPlay" },
+        );
         updateInstance(ctx, id, (instance) => ({
           ...instance,
           controllerId: isMinion ? null : under,
@@ -3353,7 +3364,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               }
             : { result: "loss", reason: effect.reason ?? "mainSchemeCompleted" },
         { instanceId: context.selfInstanceId, playerId: context.selfInstanceId ? null : context.controllerId },
-        effect.result === "win" ? context.selfInstanceId : null,
+        effect.result === "win" && !answersVillainDefeat(ctx.state, context.event) ? context.selfInstanceId : null,
       );
       return;
     case "addVillain": {
