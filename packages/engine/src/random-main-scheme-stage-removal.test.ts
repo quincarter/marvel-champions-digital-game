@@ -275,7 +275,13 @@ describe("§3.28 removeMainSchemeStages", () => {
       expect(schemeThreat(afterFirst.state)).toBe(1);
       expect(afterFirst.events.filter((event) => event.type.startsWith("mainScheme"))).toEqual([
         { type: "mainSchemeCompleted", stageIndex: first },
-        { type: "mainSchemeAdvanced", stageIndex: second, advancedBy: { cause: "completed", sourceInstanceId: null } },
+        {
+          type: "mainSchemeAdvanced",
+          stageIndex: second,
+          // Said only when the order skipped or went back.
+          ...(first === second! - 1 ? {} : { fromStageIndex: first }),
+          advancedBy: { cause: "completed", sourceInstanceId: null },
+        },
       ]);
 
       const afterSecond = play(afterFirst.state, PLOT_CARD.id);

@@ -1976,12 +1976,19 @@ function spendAttackPreventBudget(
   const prevented = floor === null ? Math.min(left, taken) : Math.min(left, taken - Math.min(floor, taken));
   if (prevented <= 0) return 0;
   addFrameVars(ctx, parent.frameId, { preventDamageUsed: prevented });
-  emit(ctx, { type: "damagePrevented", targetInstanceId: event.targetInstanceId, amount: prevented, reason: "effect" });
+  const preventer = parent.slots.damagePreventer?.[0] ?? null;
+  emit(ctx, {
+    type: "damagePrevented",
+    targetInstanceId: event.targetInstanceId,
+    amount: prevented,
+    reason: "effect",
+    ...(preventer ? { preventerInstanceId: preventer } : {}),
+  });
   announceDamagePrevented(ctx, {
     kind: "damagePrevented",
     targetInstanceId: event.targetInstanceId,
     amount: prevented,
-    preventerInstanceId: parent.slots.damagePreventer?.[0] ?? null,
+    preventerInstanceId: preventer,
     fromAttack: true,
     sourceInstanceId: event.sourceInstanceId,
   });
@@ -2252,6 +2259,7 @@ export function applyDamage(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "effect",
+      preventerInstanceId: preventer,
     });
     announceDamagePrevented(ctx, {
       kind: "damagePrevented",
@@ -2346,7 +2354,13 @@ export function applyDamage(
       ? smallAttackDamagePreventerOf(ctx.state, ctx.deps, event.targetInstanceId, taken)
       : null;
   if (smallPreventer !== null) {
-    emit(ctx, { type: "damagePrevented", targetInstanceId: event.targetInstanceId, amount: taken, reason: "effect" });
+    emit(ctx, {
+      type: "damagePrevented",
+      targetInstanceId: event.targetInstanceId,
+      amount: taken,
+      reason: "effect",
+      preventerInstanceId: smallPreventer,
+    });
     announceDamagePrevented(ctx, {
       kind: "damagePrevented",
       targetInstanceId: event.targetInstanceId,

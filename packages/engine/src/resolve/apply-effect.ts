@@ -3353,6 +3353,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               }
             : { result: "loss", reason: effect.reason ?? "mainSchemeCompleted" },
         { instanceId: context.selfInstanceId, playerId: context.selfInstanceId ? null : context.controllerId },
+        effect.result === "win" ? context.selfInstanceId : null,
       );
       return;
     case "addVillain": {
@@ -3796,6 +3797,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           targetInstanceId: target.event.targetInstanceId,
           amount: prevented,
           reason: "effect",
+          ...(frame.selfInstanceId ? { preventerInstanceId: frame.selfInstanceId } : {}),
         });
         if (effect.kind === "preventDamage" && effect.bind)
           addFrameVars(ctx, frame.frameId, { [`${effect.bind}.amount`]: prevented });

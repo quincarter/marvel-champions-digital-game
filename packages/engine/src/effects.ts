@@ -244,9 +244,15 @@ export function swapIdentity(ctx: Ctx, playerId: PlayerId): boolean {
  * Ends the game with `outcome`. In a competitive game (stored teams) a win or loss belongs to one team (`side` names
  * where it comes from: the defeated leader, the completed scheme, the eliminated player, the card whose text lost, the
  * exhausted deck): it is recorded for that team instead, and the game goes on until both sides have played an equal
- * number of phases (MC56 p. 17; `competitive-outcome.ts`), unless no seat is left to play one.
+ * number of phases (MC56 p. 17; `competitive-outcome.ts`), unless no seat is left to play one. `wonByInstanceId`: the
+ * card whose own text won it, for the log.
  */
-export function endGame(ctx: Ctx, outcome: GameOutcome, side: ResultSide = {}): void {
+export function endGame(
+  ctx: Ctx,
+  outcome: GameOutcome,
+  side: ResultSide = {},
+  wonByInstanceId: InstanceId | null = null,
+): void {
   if (ctx.state.outcome) return;
   if (hasTeamOutcome(ctx.state) && (outcome.result === "win" || outcome.result === "loss")) {
     const team = teamOfSide(ctx.state, side);
@@ -273,7 +279,7 @@ export function endGame(ctx: Ctx, outcome: GameOutcome, side: ResultSide = {}): 
   });
   ctx.state = { ...ctx.state, villains, outcome, pendingChoice: null, stack: [] };
   setStep(ctx, { phase: "gameOver", kind: "gameOver" });
-  emit(ctx, { type: "gameEnded", outcome });
+  emit(ctx, { type: "gameEnded", outcome, ...(wonByInstanceId ? { wonByInstanceId } : {}) });
 }
 
 /** A team's loss, by its reason, as the other team's win condition (MC56 p. 17). */

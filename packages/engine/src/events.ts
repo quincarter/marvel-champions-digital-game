@@ -178,6 +178,10 @@ export type GameEvent =
    * around it: `{ kind: "playerEliminated" }` for each card an eliminated player's hand, deck, dealt encounter cards and resolving
    * cards put in a discard pile (RRG 1.8 "Player Elimination", p. 34, step 4; issue #1118), which the `playerEliminated`
    * after them says once. Absent for every other move.
+   *
+   * `wasFaceup`: the card left play, or a host, for a deck, and was faceup until then (Universal Weapon shuffled into the
+   * encounter deck by its own ability), so a log written once it is hidden may still name it (issue #1655). Absent for
+   * a facedown one and for every other move. Informational only; nothing in the engine reads it back.
    */
   | {
       readonly type: "cardMoved";
@@ -186,6 +190,7 @@ export type GameEvent =
       readonly from: ZoneId;
       readonly to: ZoneId;
       readonly why?: CardMoveWhy;
+      readonly wasFaceup?: true;
     }
   /**
    * `playerId` was dealt the facedown encounter card `instanceId` (RRG 1.8 "Deal, Deal an Encounter Card", p. 15),
@@ -1022,6 +1027,8 @@ export type GameEvent =
       readonly amount: number;
       /** `reduced`: constant reductions and caps brought it to 0 (docs/phase7-wave3.md §3.15). */
       readonly reason: "tough" | "cancelled" | "effect" | "cannotTakeDamage" | "reduced";
+      /** The card that prevented it (`reason: "effect"`), when one is known, so a log can name it (issue #1655). */
+      readonly preventerInstanceId?: InstanceId;
     }
   /**
    * `amount` damage to `targetInstanceId` was never dealt: a "cannot be dealt damage" rule (`cannotTakeDamage.stage:
@@ -1753,6 +1760,8 @@ export type GameEvent =
   | {
       readonly type: "mainSchemeAdvanced";
       readonly stageIndex: number;
+      /** The stage it left, only when that is not the one just before `stageIndex` (a shuffled or chosen order). */
+      readonly fromStageIndex?: number;
       readonly schemeInstanceId?: InstanceId;
       /** What advanced it (`MainSchemeState.advancedBy`, docs/phase7-wave7.md §3.12); absent only in an older log. */
       readonly advancedBy?: MainSchemeAdvancedBy;
@@ -2817,7 +2826,12 @@ export type GameEvent =
    * nothing in the rules answers it.
    */
   | { readonly type: "manualAdjustment"; readonly playerId: PlayerId; readonly adjustment: Adjustment }
-  | { readonly type: "gameEnded"; readonly outcome: GameOutcome }
+  /**
+   * `wonByInstanceId`: the card whose own text won the game ("If there is no threat here, the players win the game",
+   * The Great Escape 3B). Its outcome reads `villainDefeated` like any win, so a log needs this to say what happened
+   * (issue #1655). Absent for a win by defeating the villain, and for every other ending.
+   */
+  | { readonly type: "gameEnded"; readonly outcome: GameOutcome; readonly wonByInstanceId?: InstanceId }
   /**
    * A competitive team met a win condition (MC56 p. 17; `competitive-outcome.ts`): the game goes on to the end of
    * `closesAfter`, the phase that gives both sides the same number of phases, and then ends.
