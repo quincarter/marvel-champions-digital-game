@@ -15,9 +15,10 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
+import { isMySeatIndex } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
-import { dedupeRoomGames, deckKeyOfPlayer, isMySeatIndex, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
+import { dedupeRoomGames, deckKeyOfPlayer, deckKeyStringOf, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";
@@ -359,16 +360,19 @@ function deckOfSeat(
   player: CorePlayer | undefined,
   identityCardId: string,
   aspects: readonly string[],
+  names: StatsNames,
 ): { readonly deckKey: string; readonly deckName: string | null } {
   const configName = player && !("starterDeckId" in player) ? (player.deckName ?? null) : null;
   const deckName = seat?.deckName ?? configName;
   if (seat?.starterDeckId) return { deckKey: `starter:${seat.starterDeckId}`, deckName: null };
-  if (seat?.deckId) return { deckKey: `custom:${seat.deckId}`, deckName };
-  const key = player ? deckKeyOfPlayer(player) : null;
+  if (seat?.deckId) return { deckKey: deckKeyStringOf(seat.deckId, names), deckName };
+  const key = player ? deckKeyOfPlayer(player, names) : null;
   return { deckKey: key ?? `loose:${identityCardId}:${[...aspects].sort().join("+")}`, deckName };
 }
 
 function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
+  // The names as this game knew them: its own packs' precons too.
+  const own = names.forSave?.(meta) ?? names;
   const detailed = meta.summary?.seats;
   if (detailed) {
     return detailed.flatMap((seat, index): SeatFacts[] =>
@@ -379,7 +383,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
               identityCardId: seat.identityCardId,
               aspects: seat.aspects,
               summary: seat,
-              ...deckOfSeat(seat, meta.config.players[index], seat.identityCardId, seat.aspects),
+              ...deckOfSeat(seat, meta.config.players[index], seat.identityCardId, seat.aspects, own),
             },
           ],
     );
@@ -387,14 +391,14 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
   return meta.config.players.flatMap((player: CorePlayer, index): SeatFacts[] => {
     if (!isMySeatIndex(meta, index)) return [];
     if ("starterDeckId" in player) {
-      const starter = (names.forSave?.(meta) ?? names).starterDeck(player.starterDeckId);
+      const starter = own.starterDeck(player.starterDeckId);
       return starter
         ? [
             {
               identityCardId: starter.identityCardId,
               aspects: starter.aspects,
               summary: null,
-              ...deckOfSeat(null, player, starter.identityCardId, starter.aspects),
+              ...deckOfSeat(null, player, starter.identityCardId, starter.aspects, own),
             },
           ]
         : [];
@@ -404,7 +408,7 @@ function seatsOf(meta: SaveMeta, names: StatsNames): SeatFacts[] {
         identityCardId: player.identityCardId,
         aspects: player.aspects ?? [],
         summary: null,
-        ...deckOfSeat(null, player, player.identityCardId, player.aspects ?? []),
+        ...deckOfSeat(null, player, player.identityCardId, player.aspects ?? [], own),
       },
     ];
   });

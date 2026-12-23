@@ -56,6 +56,9 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   "open-game": {
     gameId: ["string"],
   },
+  showcase: {
+    deckKey: ["string"],
+  },
   card: {
     cardId: ["string"],
     face: ["object", "undefined"],

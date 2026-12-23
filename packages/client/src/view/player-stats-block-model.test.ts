@@ -143,3 +143,26 @@ describe("blockOf: a strip naming both faces of one identity (#1424)", () => {
     expect(asked).toContainEqual(["01001a", "alterEgo"]);
   });
 });
+
+describe("blockOf: a deck's Showcase button", () => {
+  const block = {
+    kind: "stat",
+    id: "deck:custom:d1",
+    deckKey: "custom:d1",
+    row: { kind: "stat", id: "deck:custom:d1", label: "Tempo", value: "1–0", detail: "" },
+  } as DashBlock;
+  const buttonOf = (over: Partial<StatsBlockDeps>) => {
+    const shown = blockOf(block, { ...deps, ...over });
+    return shown.kind === "stat" ? shown.showcase : undefined;
+  };
+
+  test("shows for a deck that can be opened, named after it, and for no other", () => {
+    expect(buttonOf({ hasShowcase: (key) => key === "custom:d1" })).toEqual({
+      deckKey: "custom:d1",
+      label: "Showcase",
+      accessibleLabel: "Showcase: Tempo",
+    });
+    expect(buttonOf({ hasShowcase: () => false })).toBeNull();
+    expect(buttonOf({})).toBeNull();
+  });
+});

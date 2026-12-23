@@ -27,6 +27,7 @@
 import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
 import type { CampaignId, PlayModes } from "@mc/content";
 import type { CampaignLog, CampaignPosition, CampaignStatus, DeckLiftSettings, TableRules } from "@mc/engine";
+import type { SeatDeckSource } from "../campaign/seat-deck-source.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import {
   compareStamps,
@@ -91,6 +92,12 @@ export interface CampaignRecord extends CampaignLog {
    * Absent on every record made before it and on offline runs, whose seats read the player's live setting at launch.
    */
   readonly seatLifts?: Readonly<Record<string, DeckLiftSettings>>;
+  /**
+   * The deck each seat plays, by seat number (issue #1655): the id and name of the saved deck or precon its copy was
+   * taken from, which `launchConfig` puts on the game's seat so its games count for that deck. Kept through a between-game
+   * edit, replaced when another deck is loaded. Absent for a deck built for the run, and on every record made before it.
+   */
+  readonly seatDecks?: Readonly<Record<string, SeatDeckSource>>;
   /**
    * Sticky: an adjusted game (Manual adjust, or an Undo past a reveal acknowledged; `SaveMeta.adjusted`, issue #791)
    * was folded into this run. The run carries on, but it earns no unlocks, achievements or Extras (`isAdjustedSave`'s
