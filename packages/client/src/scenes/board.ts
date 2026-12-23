@@ -737,7 +737,10 @@ export class BoardScene extends Phaser.Scene {
       this.#model &&
       this.#drawnGame &&
       !this.#walkthroughLaunching &&
-      this.#motion.observeTable(this.#drawnGame, this.#villainReplay !== null)
+      this.#motion.observeTable(this.#drawnGame, {
+        open: this.#villainReplay !== null,
+        behind: this.#villainReplay?.hold != null,
+      })
     )
       this.#draw();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards

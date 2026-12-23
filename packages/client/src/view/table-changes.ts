@@ -43,27 +43,36 @@ const PLAYER_CARD_TYPES = new Set(["ally", "event", "support", "upgrade", "resou
 const isPlayerCard = (game: GameState, id: InstanceId): boolean => PLAYER_CARD_TYPES.has(cardOf(game, id)?.type ?? "");
 
 /**
- * The cards a batch of events took out of the game by the player's own doing, which get no reveal: one that was played
- * (it may remove itself as part of its own text), and one whose removal was resolved by a player card's ability (its own
- * included). A removal is attributed to the next `abilityResolved` after its move, as `view/mill-reveal.ts` does.
+ * The removals in a batch of events that get no reveal: by the player's own doing (a card that was played, or one whose
+ * removal a player card's ability resolved), or straight out of a discard pile, where nothing hidden was lost. The
+ * engine announces an ability before its effects (`abilityResolved`), so a removal belongs to the last one announced
+ * before it; `source` carries that across commands, since a choice can come between the two. An encounter ability that
+ * a player's ability interrupts midway is the one case this can misread, and a new step forgets the last source.
  */
-export function quietRemovalsOf(events: readonly GameEvent[], game: GameState): readonly InstanceId[] {
+export function quietRemovalsOf(
+  events: readonly GameEvent[],
+  game: GameState,
+  source: InstanceId | null = null,
+): { readonly quiet: readonly InstanceId[]; readonly source: InstanceId | null } {
   const quiet = new Set<InstanceId>();
-  let pending: InstanceId[] = [];
+  const byPlayer = (): boolean =>
+    source !== null &&
+    (isPlayerCard(game, source) || game.players.some((player) => player.identity.instanceId === source));
   for (const event of events) {
-    if (event.type === "cardPlayed") quiet.add(event.instanceId);
+    if (event.type === "cardPlayed") {
+      quiet.add(event.instanceId);
+      source = event.instanceId;
+    } else if (event.type === "abilityResolved") source = event.grantedByInstanceId ?? event.instanceId;
+    else if (event.type === "stepChanged") source = null;
     else if (
       event.type === "cardMoved" &&
-      (event.to.kind === "removedFromGame" || (event.to.kind === "scenarioArea" && event.to.name === COLLECTION_AREA))
+      (event.to.kind === "removedFromGame" ||
+        (event.to.kind === "scenarioArea" && event.to.name === COLLECTION_AREA)) &&
+      (event.from.kind === "discard" || byPlayer())
     )
-      pending.push(event.instanceId);
-    else if (event.type === "abilityResolved") {
-      const identity = game.players.some((player) => player.identity.instanceId === event.instanceId);
-      if (identity || isPlayerCard(game, event.instanceId)) for (const id of pending) quiet.add(id);
-      pending = [];
-    }
+      quiet.add(event.instanceId);
   }
-  return [...quiet];
+  return { quiet: [...quiet], source };
 }
 
 /** The hand-overs and removals between `previous` and `next`. Setup changes nothing a player needs telling. */
@@ -91,8 +100,11 @@ export function tableChanges(
   const removals: Removal[] = [];
   if (removed.size > 0 || collected.size > 0) {
     for (const player of previous.players) {
-      for (const from of ["hand", "deck"] as const) {
-        for (const id of player[from]) {
+      // The discard pile too: Balance the Scales (21115b) shuffles it into the deck before it removes half of that. A
+      // card removed straight out of the discard pile is quiet (`quietRemovalsOf`).
+      for (const pile of ["hand", "deck", "discard"] as const) {
+        const from = pile === "hand" ? "hand" : "deck";
+        for (const id of player[pile]) {
           const zone = collected.has(id) ? "collection" : removed.has(id) ? "removedFromGame" : null;
           if (!zone || quiet.has(id) || !isPlayerCard(next, id)) continue;
           removals.push({
@@ -111,7 +123,7 @@ export function tableChanges(
 
 /**
  * The last table seen. `muted` is a resumed villain phase replaying what the player already saw: changes are not told
- * until the replay has closed.
+ * until the replay has caught up with it.
  */
 export interface TableWatch {
   readonly last: GameState | null;
@@ -121,15 +133,15 @@ export interface TableWatch {
 /** Nothing seen yet: what a new game, an undo, a replay seek and a resume go back to, so none replays a change. */
 export const FRESH_WATCH: TableWatch = { last: null, muted: false };
 
-/** Folds the table now drawn into the watch. `replayOpen` is the villain phase still replaying over it. */
+/** Folds the table now drawn into the watch. `behind` is the villain phase's replay still short of the engine. */
 export function watchTable(
   watch: TableWatch,
   drawn: GameState,
   quiet: ReadonlySet<InstanceId>,
-  replayOpen: boolean,
+  behind: boolean,
 ): { readonly watch: TableWatch; readonly changes: TableChanges } {
-  const muted = watch.muted && replayOpen;
-  // The first table after the replay closes is still the muted one's jump, so it is not told either.
+  const muted = watch.muted && behind;
+  // The first table once the replay has caught up is still the muted one's jump, so it is not told either.
   const changes = watch.last && !watch.muted ? tableChanges(watch.last, drawn, quiet) : NOTHING;
   return { watch: { last: drawn, muted }, changes };
 }

@@ -111,7 +111,7 @@ import {
   shownTopChipsOf,
 } from "../../view/encounter-pile-layout.js";
 import { bandHeightWithMinions, MINION_ROW_MIN_HEIGHT } from "../../view/enemies-band.js";
-import { pileKey, type BoardDrawContext } from "./context.js";
+import { pileKey, type BoardDrawContext, type BoardFrame } from "./context.js";
 import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
@@ -435,6 +435,7 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
     },
   };
   const before = scene.children.list.length;
+  const hoverSpots = rowHoverSpots(ctx.frame, ids);
   model.environments.forEach((environment, index) => {
     const slot = slots[index]!;
     drawEnvironment(rowCtx, { ...slot, x: slot.x - drawnAt }, environment);
@@ -448,8 +449,10 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   ctx.frame.masks.push(mask);
   setMask(container, mask, "world");
 
+  const moveSpots = hoverSpots(inner);
   const place = (scrollX: number): void => {
     const shift = drawnAt - scrollX;
+    moveSpots(shift);
     ids.forEach((id, index) => {
       const slot = slots[index]!;
       const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
@@ -473,6 +476,24 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
     ctx.onRegionScroll();
   });
   return bottom;
+}
+
+/**
+ * The hover spots a scrolling row's cards add beside their own rects (an attachment's picture or strip): found by what
+ * the draw between the two calls added, then moved with the row, or dropped while scrolled out of view.
+ */
+function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (inner: Rect) => (shift: number) => void {
+  const before = new Set(frame.hitRects.keys());
+  return (inner) => {
+    const spots = [...frame.hitRects].filter(([id]) => !before.has(id) && !own.includes(id));
+    return (shift) => {
+      for (const [id, rect] of spots) {
+        const slice = sliceWithin({ ...rect, x: rect.x + shift }, inner);
+        if (slice) frame.hitRects.set(id, slice);
+        else frame.hitRects.delete(id);
+      }
+    };
+  };
 }
 
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
@@ -1746,6 +1767,7 @@ export function drawPlayArea(
     },
   };
   const before = scene.children.list.length;
+  const hoverSpots = rowHoverSpots(ctx.frame, ids);
   const places = new Map<string, number>();
   model.myPlayArea.forEach((panel, index) => {
     const slot = slots[index]!;
@@ -1768,8 +1790,10 @@ export function drawPlayArea(
   // Where each card is now. Its rect is cut to the zone, and a card scrolled off has none, so a ring, a beat or the
   // focus ring is never drawn over the identity or the other heroes. A mask hides pixels, not hit areas, so a card
   // answers a tap only while it is wholly inside the zone (`ui/scroll-clip.ts`).
+  const moveSpots = hoverSpots(inner);
   const place = (scrollX: number): void => {
     const shift = drawnAt - scrollX;
+    moveSpots(shift);
     ids.forEach((id, index) => {
       const slot = slots[index]!;
       const slice = sliceWithin({ ...slot, x: (places.get(id) ?? slot.x) - scrollX }, inner);

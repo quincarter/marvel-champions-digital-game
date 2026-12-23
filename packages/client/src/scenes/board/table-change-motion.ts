@@ -10,7 +10,7 @@
  * clock starts only once the table is uncovered.
  */
 import type Phaser from "phaser";
-import { cardOf, type GameState, type InstanceId } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
@@ -27,6 +27,7 @@ import { clampedProgress, lerp } from "../../view/motion-math.js";
 import { peekTopClear } from "../../view/peek-banner.js";
 import {
   FRESH_WATCH,
+  quietRemovalsOf,
   watchTable,
   type HandOver,
   type Removal,
@@ -76,6 +77,8 @@ export class TableChangeMotion {
   readonly #scene: Phaser.Scene;
   #watch: TableWatch = FRESH_WATCH;
   #quiet = new Set<InstanceId>();
+  /** Whose ability resolved last, for a removal a later command brings (`quietRemovalsOf`). */
+  #source: InstanceId | null = null;
   #handOvers: HandOverEntry[] = [];
   #reveals: RevealEntry[] = [];
   #flights: Phaser.Tweens.Tween[] = [];
@@ -103,6 +106,7 @@ export class TableChangeMotion {
   reset(): void {
     this.#watch = FRESH_WATCH;
     this.#quiet.clear();
+    this.#source = null;
     this.#handOvers = [];
     this.#reveals = [];
     this.#lastHandOver = null;
@@ -119,23 +123,26 @@ export class TableChangeMotion {
     this.#watch = { ...this.#watch, muted: true };
   }
 
-  /** Cards a batch of events removed by the player's own doing (`quietRemovalsOf`): no reveal for them. */
-  quiet(ids: readonly InstanceId[]): void {
-    for (const id of ids) this.#quiet.add(id);
+  /** Takes in a command's events: which of the cards they remove get no reveal (`quietRemovalsOf`). */
+  land(events: readonly GameEvent[], game: GameState): void {
+    const { quiet, source } = quietRemovalsOf(events, game, this.#source);
+    this.#source = source;
+    for (const id of quiet) this.#quiet.add(id);
   }
 
   /**
    * Takes in the table now drawn. True when it shows something new to draw; `removed` are the cards a reveal was
-   * queued for, so the mill strip does not show them a second time.
+   * queued for, so the mill strip does not show them a second time. `replay` is the villain phase replaying over the
+   * table: open, and whether it is still behind the engine.
    */
   observe(
     drawn: GameState,
-    replayOpen: boolean,
+    replay: { readonly open: boolean; readonly behind: boolean },
   ): { readonly changed: boolean; readonly removed: ReadonlySet<InstanceId> } {
-    const { watch, changes } = watchTable(this.#watch, drawn, this.#quiet, replayOpen);
+    const { watch, changes } = watchTable(this.#watch, drawn, this.#quiet, replay.behind);
     this.#watch = watch;
     // Caught up with the engine: a card played earlier can still be removed by an encounter card later on.
-    if (!replayOpen) this.#quiet.clear();
+    if (!replay.open) this.#quiet.clear();
     // A card put into The Collection has its own callout, with the count that loses the game (`./loss-callout.ts`).
     const told = appSession().settings.lossCallouts
       ? changes.removals.filter((removal) => removal.zone !== "collection")

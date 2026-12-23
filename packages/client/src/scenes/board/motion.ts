@@ -115,7 +115,6 @@ import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
-import { quietRemovalsOf } from "../../view/table-changes.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 /** A status pip/tag just stamped on or fading off — `character-panel.ts` reads this to animate in place. */
@@ -270,8 +269,8 @@ export class BoardMotion {
    * Takes in the table now drawn (`view/table-changes.ts`); true when it has something new to draw. A card shown as
    * removed from the game leaves any mill strip waiting, so it is shown once.
    */
-  observeTable(drawn: GameState, replayOpen: boolean): boolean {
-    const { changed, removed } = this.#tables.observe(drawn, replayOpen);
+  observeTable(drawn: GameState, replay: { readonly open: boolean; readonly behind: boolean }): boolean {
+    const { changed, removed } = this.#tables.observe(drawn, replay);
     if (removed.size > 0) {
       const kept = (card: { readonly instanceId: InstanceId }): boolean => !removed.has(card.instanceId);
       this.#mills = this.#mills
@@ -663,7 +662,7 @@ export class BoardMotion {
   land(events: readonly GameEvent[], game?: GameState): void {
     const now = this.#scene.time.now;
     if (game) this.#loss.land(events, game);
-    if (game) this.#tables.quiet(quietRemovalsOf(events, game));
+    if (game) this.#tables.land(events, game);
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
     // A card passing from one host to another has its own, longer flight (`observeTable`), not the chip's travel.
     this.#pendingMoves = events.filter(

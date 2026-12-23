@@ -672,7 +672,7 @@ export function drawCharacter(
   // with a strip for any whose words a picture cannot carry.
   if (artColumn && artColumn.width >= 60) {
     const overflow = panel.attachments.slice(chipsDrawn);
-    let pictured = overflow.filter((attachment) => !needsWords(ctx, attachment));
+    let pictured = watchedFirst(overflow.filter((attachment) => !needsWords(ctx, attachment)));
     // Each strip as tall as its wrapped name needs (the card column is narrow: "Adamantium Claws" takes two lines).
     const heightOf = (attachment: CharacterPanel["attachments"][number]): number =>
       Math.max(
@@ -1030,11 +1030,7 @@ function drawCardShapedPanel(
         controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
       const isOwed = (id: InstanceId): boolean => ctx.marks?.owed?.has(id) ?? false;
       const rank = (attachment: CharacterPanel["attachments"][number]): number =>
-        isUsable(attachment.instanceId) || isOwed(attachment.instanceId)
-          ? 0
-          : attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null
-            ? 1
-            : 2;
+        isUsable(attachment.instanceId) || isOwed(attachment.instanceId) ? 0 : isWatched(attachment) ? 1 : 2;
       const ordered = [...listed].sort((first, second) => rank(first) - rank(second));
       const shownIds = new Set<InstanceId>();
       for (const attachment of ordered.slice(0, 2)) {
@@ -1123,7 +1119,8 @@ function drawCardShapedPanel(
           }
         : undefined,
     );
-  const pictured = rect.height >= 80 ? panel.attachments.filter((attachment) => !needsWords(ctx, attachment)) : [];
+  const pictured =
+    rect.height >= 80 ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment))) : [];
   let plan = planStrips(panel.attachments.filter((attachment) => !pictured.includes(attachment)));
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
@@ -1640,6 +1637,14 @@ function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachmen
     !hasPicture(ctx, attachment)
   );
 }
+
+/** Whether the table watches a number on it: its damage, or what discarding it costs. */
+const isWatched = (attachment: CharacterPanel["attachments"][number]): boolean =>
+  attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null;
+
+/** The watched attachments ahead of the plain ones, so it is a plain one that folds into "+N" (#1135). */
+const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
+  [...attachments].sort((first, second) => Number(isWatched(second)) - Number(isWatched(first)));
 
 /** An attachment's picture: its face, or the card back when it is facedown (never its face). */
 function attachmentArt(attachment: CharacterPanel["attachments"][number]): ArtSource | null {

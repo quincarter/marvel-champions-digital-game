@@ -20,20 +20,24 @@ const SETUP_DISCARD = "16102";
 /** The villain's boost card: one with no boost ability of its own to get in the way. */
 const BOOST_FILLER = "16100";
 
-export function spacePiratesConfig(pirate: string): SessionConfig {
+export function spacePiratesConfig(pirate: string, deck = "core-spider-man-justice"): SessionConfig {
   return {
     scenarioId: "nebula",
     difficulty: "standard",
     modularSetIds: ["space_pirates"],
-    players: [{ starterDeckId: "core-spider-man-justice" }],
+    players: [{ starterDeckId: deck }],
     seed: 5,
     stack: { encounter: [cardId(SETUP_TECHNIQUE), cardId(SETUP_DISCARD), cardId(BOOST_FILLER), cardId(pirate)] },
   };
 }
 
 /** Starts the game and flips to hero form, so the pirate's Quickstrike has someone to attack. */
-export async function playToSpacePirates(store: SessionStore, pirate: string = PIRATE_LACKEY): Promise<boolean> {
-  await store.start(spacePiratesConfig(pirate));
+export async function playToSpacePirates(
+  store: SessionStore,
+  pirate: string = PIRATE_LACKEY,
+  deck?: string,
+): Promise<boolean> {
+  await store.start(spacePiratesConfig(pirate, deck));
   const turn = await nextTurn(store);
   const flip = turn?.legal.find((entry) => entry.action.kind === "changeForm");
   if (!flip) return false;
