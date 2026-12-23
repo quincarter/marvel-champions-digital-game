@@ -22,12 +22,12 @@ import {
   CLOSED_BESIDE,
   gridPaidWith,
   gridWithClosedRows,
-  payableForGrid,
   pickedSpace,
   ticTacToeGridOf,
   ticTacToeLayout,
   type TicTacToeGrid,
 } from "./tic-tac-toe-grid.js";
+import { payableForType } from "./typed-spend.js";
 
 const pendingOf = (store: SessionStore): PendingChoice => {
   const choice = store.state.game?.pendingChoice;
@@ -83,7 +83,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
 
     const spend = pendingOf(store);
     expect(spend.prompt.kind).toBe("spendResources");
-    const shown = payableForGrid(store.state.game!, spend, gameDeps());
+    const shown = payableForType(store.state.game!, spend, gameDeps());
     expect(shown.options.length).toBeGreaterThan(0);
     const paid = shown.options.find((option) => option.optionId.startsWith("hand:"))!;
     await store.resolveChoice([paid.optionId]);
@@ -149,7 +149,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     const expected = spend.options.filter((option) => pays(option.optionId)).map((option) => option.optionId);
     expect(expected.length, "the hand holds both kinds").toBeGreaterThan(0);
     expect(expected.length).toBeLessThan(spend.options.length);
-    expect(payableForGrid(game, spend, gameDeps()).options.map((option) => option.optionId)).toEqual(expected);
+    expect(payableForType(game, spend, gameDeps()).options.map((option) => option.optionId)).toEqual(expected);
   });
 
   test("a card that pays only by exhausting another keeps its place, so its way of paying is still on the sheet", async () => {
@@ -182,7 +182,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
       minSelections: 0,
       maxSelections: 2,
     } as unknown as PendingChoice;
-    const shown = shownSpendChoice(payableForGrid(game, spend, gameDeps()));
+    const shown = shownSpendChoice(payableForType(game, spend, gameDeps()));
     expect(shown.options.map((option) => option.optionId)).toContain(`hand:${support}`);
     expect(shown.options.length).toBe(2);
   });
@@ -217,7 +217,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     };
     const energy = start.pendingChoice!.options.find((option) => option.label.startsWith("Spend an [energy]"))!;
     const paying = answer(start, energy.optionId).game;
-    const offered = payableForGrid(paying, paying.pendingChoice!, gameDeps()).options;
+    const offered = payableForType(paying, paying.pendingChoice!, gameDeps()).options;
     const generator = offered.find((option) => option.optionId.startsWith(`ability:${shooter}`));
     expect(generator, offered.map((option) => option.optionId).join()).toBeDefined();
     const paid = answer(paying, generator!.optionId);
@@ -274,7 +274,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
       const having = (text: string) => options.filter((o) => `${o.optionId} ${o.label}`.includes(text));
       let picks = having(wiggle);
       if (prompt.kind === "spendResources" && prompt.shortfall) {
-        cover = payableForGrid(game, choice, gameDeps());
+        cover = payableForType(game, choice, gameDeps());
         picks = having(energy);
       } else if (prompt.kind === "spendResources")
         // The card's own ability, where it has a way of paying besides its printed resource.
@@ -336,7 +336,7 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     const game = store.state.game!;
     const other = { ...choice, options: [{ ...choice.options[0]!, label: "Draw 1 card" }] };
     expect(ticTacToeGridOf(game, other)).toBeNull();
-    expect(payableForGrid(game, choice, gameDeps())).toBe(choice);
+    expect(payableForType(game, choice, gameDeps())).toBe(choice);
   });
 
   test("the grid is square with spaces a finger can press, the card beside it, or not drawn at all", () => {

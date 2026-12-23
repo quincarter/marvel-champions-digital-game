@@ -20,8 +20,6 @@ import {
   CLOSED_BESIDE,
   gridPaidWith,
   gridWithClosedRows,
-  gridPaymentTypeOf,
-  payableForGrid,
   pickedSpace,
   ticTacToeGridOf,
   unpayableTypes,
@@ -29,6 +27,7 @@ import {
   type GridPick,
   type TicTacToeGrid,
 } from "../view/tic-tac-toe-grid.js";
+import { payableForType, spendTypeOf } from "../view/typed-spend.js";
 import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
 import { defendSheetNoteLines } from "../view/villain-defend-layout.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
@@ -1180,11 +1179,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
-    // Tic-Tac-Toe's sheets on a phone held sideways: the source strip and the "Your decision" line give their height to
+    // Tic-Tac-Toe's sheets and Blackout's payment on a phone held sideways: the source strip and the "Your decision" line give their height to
     // the grid, which has the card's name over it and says what it asks for.
     const tight =
       height < PHONE_LANDSCAPE_MAX_HEIGHT &&
-      (ticTacToeGridOf(state.game, choice) !== null || gridPaymentTypeOf(state.game, choice) !== null);
+      (ticTacToeGridOf(state.game, choice) !== null || spendTypeOf(state.game, choice) !== null);
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
@@ -1540,7 +1539,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
             pickCapNoteOf(choice) ??
-            ticTacToeNoteOf(state.game, choice, this.#selected.length > 0) ??
+            typedSpendNoteOf(state.game, choice, this.#selected.length > 0) ??
             requiredPaymentNoteOf(state.game, choice) ??
             selectNote),
       typeRole.label,
@@ -4879,7 +4878,7 @@ const shownChoiceOf = (choice: PendingChoice, game: GameState | null | undefined
   // Asked every frame (`update`), and pricing a payment's cards is not free: the last answer is kept while it holds.
   if (lastShown?.choice === choice && lastShown.game === game) return lastShown.shown;
   const divided = shownDivideChoice(choice);
-  const shown = shownSpendChoice(game ? payableForGrid(game, divided, gameDeps()) : divided);
+  const shown = shownSpendChoice(game ? payableForType(game, divided, gameDeps()) : divided);
   lastShown = { choice, game, shown };
   return shown;
 };
@@ -4889,10 +4888,10 @@ let lastShown: {
   readonly shown: PendingChoice;
 } | null = null;
 
-/** What Tic-Tac-Toe asks for on its grid and its payment, in place of "select 1". */
-function ticTacToeNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {
-  const paying = gridPaymentTypeOf(game, choice);
-  if (paying) return t("ticTacToe.pay", { type: resourceName(paying) });
+/** What Tic-Tac-Toe's grid, and its payment or Blackout's, ask for, in place of "select 1". */
+function typedSpendNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {
+  const paying = spendTypeOf(game, choice);
+  if (paying) return t("spend.payType", { type: resourceName(paying) });
   const grid = ticTacToeGridOf(game, choice);
   if (!grid) return null;
   if (grid.step === "type") return t("ticTacToe.pickResource");
