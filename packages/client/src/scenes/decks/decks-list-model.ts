@@ -1,5 +1,5 @@
 /** The deck list section view model: the rows (as `mc-deck-row` listings), the filter chips, the status banner and the Import / Export box. */
-import type { Deck } from "@mc/content";
+import { deckKeyOf } from "../../view/deck-attribution.js";
 import { myPacksChipOf, toggleMyPacks } from "../../progression/my-packs.js";
 import type {
   DecksImportModel,
@@ -23,7 +23,7 @@ import { deckRowIndexOf, type DeckOption } from "../../view/deck-list-model.js";
 import { deckListChips, nextDeckList } from "../../view/deck-list-open.js";
 import { deckStatusOf } from "../../view/deck-status.js";
 import { cardTitleOf, deckMetaCandidates } from "../../view/deck-title.js";
-import { deckKeyToString, type DeckKey } from "../../view/results-history.js";
+import { deckKeyToString } from "../../view/results-history.js";
 import { deckSourcesOf, heroAspectsOf } from "../../view/roster-filter.js";
 import { inputDevice } from "../../platform/input-device.js";
 import type { DecksBook, DeckRow } from "./decks-book.js";
@@ -37,13 +37,6 @@ const DESKTOP_ROW_HEIGHT = 100;
 const DECK_THUMB_ASPECT = 1.25;
 /** How much of a group-starting row own top is given to its small group label instead of the card. */
 const GROUP_LABEL_HEIGHT = 16;
-
-/** `deck` namespaced record key: the same one `view/results-history.ts` keys `DeckRecord` by. */
-export function keyOf(deck: Deck): DeckKey {
-  return deck.source.kind === "precon"
-    ? { kind: "starter", starterDeckId: deck.source.starterDeckId as string }
-    : { kind: "custom", deckId: deck.id as string };
-}
 
 /** The reading text sizes up here: the screen opts out of the desktop type bump to keep its card grid tight. */
 const readingSize = (px: number): number => (isDesktopType() ? px + 2 : px);
@@ -142,7 +135,8 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
   // The fullest line that fits two lines of this width, by a letters-per-line estimate; a long one gives up its tail.
   const perLine = Math.max(10, Math.floor(textWidth / (readingSize(14) * 0.55)));
   const meta = candidates.find((candidate) => candidate.length <= perLine * 2) ?? candidates.at(-1)!;
-  const record = st.history?.decks.find((r) => deckKeyToString(r.key) === deckKeyToString(keyOf(option.deck))) ?? null;
+  const record =
+    st.history?.decks.find((r) => deckKeyToString(r.key) === deckKeyToString(deckKeyOf(option.deck))) ?? null;
   const played = record && record.wins + record.losses > 0 ? record : null;
   const showRecord = selected && !row.offer;
   const source: PictureSource = {

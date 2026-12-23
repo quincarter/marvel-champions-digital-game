@@ -284,6 +284,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       given && !state.campaign ? editableDeckOf(given, `deck-${crypto.randomUUID()}`, new Date().toISOString()) : given;
     state.savedDeck = state.campaign ? (data.savedDeck ?? given) : null;
     state.beforeLoad = state.campaign ? (data.beforeLoad ?? null) : null;
+    state.loadedFrom = state.campaign ? (data.loadedFrom ?? null) : null;
     // Take your seats' Tinkerer (#1558): a new deck for the rolled hero, on the rolled aspects, past the hero picker.
     const start = !state.deck && !state.campaign ? (data.start ?? null) : null;
     const started = start ? identities().find((i) => (i.id as string) === start.identityCardId) : undefined;

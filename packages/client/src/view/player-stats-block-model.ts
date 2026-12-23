@@ -26,6 +26,8 @@ export interface StatsBlockDeps {
   readonly cardName?: (cardId: string, face?: OtherIdentityFace) => string;
   /** Whether a record's "View game" link shows (it names a game, and the screen is a screen, not an overlay). */
   readonly linkGames: boolean;
+  /** Whether a deck's Showcase can be opened from here (the deck is still known, and the screen is a screen). */
+  readonly hasShowcase?: (deckKey: string) => boolean;
 }
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
@@ -142,6 +144,14 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps, moreId: string |
           lossSummary:
             losses.length > 0 ? t("stats.lossBarSummary", { parts: losses.map((part) => part.label).join(", ") }) : "",
         },
+        showcase:
+          block.deckKey !== undefined && deps.hasShowcase?.(block.deckKey)
+            ? {
+                deckKey: block.deckKey,
+                label: t("deckCheck.showcase"),
+                accessibleLabel: t("stats.showcaseOf", { name: row.label }),
+              }
+            : null,
       };
     }
     case "donut": {

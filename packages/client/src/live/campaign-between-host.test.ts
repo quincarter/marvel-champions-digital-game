@@ -102,7 +102,7 @@ function rig(
   const service = {
     load: vi.fn(async () => recordOf(8)),
     setSeatDeck: vi.fn(async (r: CampaignRecord, ..._rest: unknown[]) => recordOf((r.revision ?? 0) + 1)),
-    switchSeatHero: vi.fn(async (r: CampaignRecord) => recordOf((r.revision ?? 0) + 1)),
+    switchSeatHero: vi.fn(async (r: CampaignRecord, ..._rest: unknown[]) => recordOf((r.revision ?? 0) + 1)),
     setSeatRewardIncluded: vi.fn(async (r: CampaignRecord, ..._rest: unknown[]) => recordOf((r.revision ?? 0) + 1)),
     optIntoDeckFreeze: vi.fn(async (r: CampaignRecord) => recordOf((r.revision ?? 0) + 1)),
   };
@@ -845,6 +845,19 @@ describe("edits", () => {
     expect(r.results()[0]).toMatchObject({ ref: 1, rev: 8 });
     expect(r.results()[0]).not.toHaveProperty("refused");
     expect(r.publishes().at(-1)!.rev).toBe(8);
+  });
+
+  test("the deck the guest took it from is written with a deck edit and a hero switch (issue #1655)", async () => {
+    const seats = recordOf().seats.map((seat) => ({ ...seat, heroSwitchOffers: [{ identityCardId: "namor" }] }));
+    const written = async (edit: "deck" | "switch", hero: string) => {
+      const r = rig({ pending: null, step: "edit", record: recordOf(7, { seats }) });
+      startBetweenHost(r.deps);
+      const payload = { ...roomDeck(hero), deckId: "deck-9" } as never;
+      await r.ask({ kind: "campaign-edit", runId: "run1", rev: 7, ref: 1, seat: "h2", edit, payload });
+      return edit === "deck" ? r.service.setSeatDeck.mock.lastCall?.[5] : r.service.switchSeatHero.mock.lastCall?.[4];
+    };
+    expect(await written("deck", "hero2")).toMatchObject({ deckId: "deck-9" });
+    expect(await written("switch", "namor")).toMatchObject({ deckId: "deck-9" });
   });
 
   test("another hero's deck, a refused deck and an edit with the issue composed write nothing", async () => {

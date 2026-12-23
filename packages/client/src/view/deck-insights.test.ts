@@ -335,3 +335,15 @@ describe("often played with (#1135)", () => {
     expect(Object.keys(insights.together?.["tac"] ?? {})).toHaveLength(3);
   });
 });
+
+test("a precon dealt as a list is the precon's record, a saved deck its own (issue #1655)", () => {
+  const listed = (deckId: string): SaveMeta =>
+    game(true, seat(), {
+      config: { ...CONFIG, players: [{ identityCardId: "spidey", aspects: ["justice"], deck: [], deckId }] },
+    });
+  const { decks } = deckInsightsOf([game(true), listed("spidey-justice"), listed("d1")], NAMES);
+  expect(Object.entries(decks).map(([key, play]) => [key, play.games])).toEqual([
+    ["starter:spidey-justice", 2],
+    ["custom:d1", 1],
+  ]);
+});
