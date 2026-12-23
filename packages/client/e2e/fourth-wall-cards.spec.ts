@@ -140,8 +140,8 @@ test("Tic-Tac-Toe: the last space of a row is taken without asking, and shown on
   );
   await pressStop(page, touch, `option:${energy}`);
   await pressStop(page, touch, "confirm");
+  // The only card left that can pay starts picked.
   const paid = await paymentStop(page);
-  await pressStop(page, touch, paid);
   await pressStop(page, touch, "confirm");
   const shown = await waitFor(
     () =>
