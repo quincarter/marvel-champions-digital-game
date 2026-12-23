@@ -1,4 +1,4 @@
-import { activeVillain, cardsInPlay, type GameState, type InstanceId } from "@mc/engine";
+import { activeVillain, cardsInPlay, maxHitPoints, type GameState, type InstanceId } from "@mc/engine";
 import { cardId } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +9,9 @@ import {
   instancesOf,
   patchInstance,
   settle,
+  toHero,
   P1,
+  P2,
 } from "../../testing/harness.js";
 import { WAVE4_DEPS } from "../index.js";
 import { runWave4, startWave4Game } from "../testing.js";
@@ -185,6 +187,32 @@ describe("Space Stone (21134)", () => {
     const settled = settleOneActivation(state);
     const minionsInPlay = Object.values(settled.instances).filter((i) => i.engagedWith === P1 && "cardId" in i);
     expect(minionsInPlay.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * "Activates against you", once "you" are eliminated. RRG 1.8 "Player Elimination" (p. 34): eliminated players "no longer
+ * participate in the game"; FFG's Metal Shards ruling (rrg-1-0-to-1-4/48-mutant-genesis.md) has an eliminated player
+ * finish the ability that eliminated them but not resolve a Forced Response that follows it. Reported from a 2-player
+ * Thanos game: the attack that eliminated Storm set off the Gauntlet, and the Space Stone put a Hydra Soldier into
+ * play engaged with her, where it stayed for the rest of the game.
+ */
+describe("Infinity Gauntlet (21129) after its attack eliminates a player", () => {
+  it("the Space Stone waits for the next player's activation, and its minion engages them", () => {
+    const base = startWave4Game(
+      spectrumScenario("thanos", { seed: 6, extraPlayers: [{ starterDeckId: "adam-warlock-all-aspects" }] }),
+    );
+    const settleAll = (state: GameState): GameState => settle(state, firstLegal, undefined, WAVE4_DEPS);
+    const { state: staged, id: stone } = onlyStoneInPlay(settleAll(runWave4(base, toHero(P1))), "21134");
+    const spectrum = identityOf(staged, P1);
+    const oneLeft = patchInstance(staged, spectrum, { damage: maxHitPoints(staged, spectrum, WAVE4_DEPS)! - 1 });
+    const settled = settleAll(runWave4(settleAll(runWave4(oneLeft, endTurn(P1))), endTurn(P2)));
+    expect(settled.players.map((p) => p.eliminated)).toEqual([true, false]);
+    const engagedWith = (player: typeof P1) =>
+      Object.values(settled.instances).filter((i) => i.engagedWith === player).length;
+    expect(engagedWith(P1)).toBe(0);
+    expect(engagedWith(P2)).toBeGreaterThan(0);
+    expect(cardsInPlay(settled)).not.toContain(stone);
   });
 });
 

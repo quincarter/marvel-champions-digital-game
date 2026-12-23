@@ -71,7 +71,7 @@ export const SCI_FI_ABILITIES = defineAbilities({
   // Avalanche 9.0 (39054) — Forced Response: After Avalanche 9.0 engages you, exhaust a character you control and deal
   // 1 damage to that character. (The scan reads "that character"; the data says "this", docs §7.7.)
   "39054.avalanche-90-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     exhaustACharacterYouControl,
     dealDamage(1, chosen("character")),
   ),
@@ -101,7 +101,7 @@ export const SCI_FI_ABILITIES = defineAbilities({
 
   // Toad 2.0 (39058) — Forced Response: After Toad 2.0 engages you, place 1 upgrade you control facedown under Toad.
   "39058.toad-20-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     chooseTarget("upgrade", query("upgrade", { controller: "you" }), { chooser: firstPlayer }),
     tuckCards(cards(chosen("upgrade")), self, true),
   ),

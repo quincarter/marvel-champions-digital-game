@@ -172,7 +172,10 @@ export const MTS_CAMPAIGN_CARDS = defineAbilities({
   // "Black Swan engages the first player." — the flip's own default (module docblock).
   "21182b.black-swan-constant": coveredByEngineRule(),
   // "Forced Response: After Black Swan engages you, discard 1 card from your hand."
-  "21182b.black-swan-forced-response": forcedResponse({ on: "minionEngaged", selfIs: "source" }, discardFromHand(1)),
+  "21182b.black-swan-forced-response": forcedResponse(
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
+    discardFromHand(1),
+  ),
 
   // --- Hack Sanctuary's Computer (21184a) / Defensive Protocols (21184b) ----------------------------------------
   // "Hinder 1[per_hero] (data).\nWhen Defeated: Each player searches their deck and discard pile for 1 card, adds

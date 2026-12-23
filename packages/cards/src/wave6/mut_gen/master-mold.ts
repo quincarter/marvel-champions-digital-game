@@ -120,7 +120,7 @@ export const MASTER_MOLD_ABILITIES = defineAbilities({
   // Sentinel Mark VIII (32114) — Forced Response: After this minion engages you, attach the topmost Sentinel
   // attachment from the discard pile to this minion (the encounter discard pile: only encounter cards are attachments).
   "32114.sentinel-mark-viii-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     selectCards(
       "sentinel",
       encounterCards(["discard"], query("attachment", { trait: SENTINEL }), { topmostOnly: true }),

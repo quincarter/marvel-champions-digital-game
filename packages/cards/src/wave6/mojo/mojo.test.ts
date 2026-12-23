@@ -3,6 +3,7 @@ import {
   activeVillain,
   applyCommand,
   cardsInPlay,
+  maxHitPoints,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -293,6 +294,24 @@ describe("Mojo I-III: Forced Response (Hero), after your turn ends (39022-39024.
     expect(discardedFromDeck(afterTurn)).toEqual(["01190", "01186", "01187"]);
     expect(threatPlacedOn(afterTurn, identityOf(state, P2))).toEqual([1, 1, 1]);
     expect(threatPlacedOn(afterTurn, identityOf(state, P1))).toEqual([]);
+  });
+
+  it("a hero eliminated during their own turn does not resolve it as the turn ends", () => {
+    const base = run(withoutShow(mojoGame({ players: TWO })), toHero(P1));
+    // Stinger Tail (39028): Mojo gains retaliate 2.
+    const { state: tailed } = attachToHost(base, "39028", mojoOf(base));
+    const hero = identityOf(tailed, P1);
+    const oneLeft = patchInstance(tailed, hero, { damage: maxHitPoints(tailed, hero, deps)! - 1 });
+    const { state, events } = driveEventsPicking(deps, oneLeft, firstLegal, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero,
+      targetInstanceId: mojoOf(oneLeft),
+    });
+    expect(of(events, "playerEliminated")).toMatchObject([{ playerId: P1 }]);
+    expect(state.step).toMatchObject({ phase: "player", activePlayerId: P2 });
+    expect(of(events, "abilityResolved").map((e) => e.abilityId)).not.toContain("39022.mojo-forced-response");
+    expect(discardedFromDeck(events)).toEqual([]);
   });
 
   it("two players: the one in alter-ego form is skipped", () => {

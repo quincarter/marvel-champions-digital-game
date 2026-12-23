@@ -67,6 +67,7 @@ import { asksTraitGrants, hasCandidates, heard } from "./triggers.js";
 import { noteUnoffered, pushWindow } from "./window.js";
 import { markPreThenUnresolved } from "./then.js";
 import { hasPerPlayerMainSchemes, mainSchemesFor } from "../per-player-main-schemes.js";
+import { engagingPlayerFor } from "../team-phases.js";
 import { base, eventFrame, type Frame, gameAbilityFrames, gameAbilityIds, pushEvent } from "./frames.js";
 
 /**
@@ -926,14 +927,15 @@ function revealWhereFound(ctx: Ctx, frame: Frame<"reveal">): void {
     setFrame(ctx, { ...frame, answer: null, stage: "whenRevealed" });
     return;
   }
+  const engaging = engagementOf(ctx.state, frame.instanceId);
   setFrame(ctx, {
     ...frame,
     answer: null,
     stage: "whenRevealed",
     engagedByReveal: true,
-    engagedPlayerId: frame.playerId,
+    // The player it engaged, who may not be an eliminated revealer (`engagingPlayerFor`): its quickstrike reads this.
+    engagedPlayerId: engaging?.playerId ?? frame.playerId,
   });
-  const engaging = engagementOf(ctx.state, frame.instanceId);
   if (engaging && hasCandidates(ctx.state, ctx.deps, engaging, "interrupt"))
     pushWindow(ctx, engaging, "interrupt", null);
   else if (engaging) noteUnoffered(ctx, [engaging], "interrupt");
@@ -999,11 +1001,12 @@ export function applyEncounterCardBeingDealt(
  */
 export function enterPlayOnReveal(ctx: Ctx, id: InstanceId, playerId: PlayerId): void {
   const card = mustCardOf(ctx.state, id);
+  const engaging = engagingPlayerFor(ctx.state, playerId);
   let entered = false;
   switch (card.type) {
     case "minion":
-      moveCard(ctx, id, { kind: "playArea", playerId });
-      updateInstance(ctx, id, (i) => ({ ...i, engagedWith: playerId, controllerId: null }));
+      moveCard(ctx, id, { kind: "playArea", playerId: engaging });
+      updateInstance(ctx, id, (i) => ({ ...i, engagedWith: engaging, controllerId: null }));
       entered = true;
       break;
     case "side_scheme":

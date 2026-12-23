@@ -114,11 +114,13 @@ const magnetoForcedResponse = () =>
  * remove 3 of them and discard cards from the encounter deck until a [Magnetic] card is discarded. Reveal that card."
  * (Each main scheme B side, with the RRG 1.8 p. 68 erratum: the removal comes first.) Q8 (docs/phase7-wave6.md §4.1):
  * one `countersPlaced` event per placement, so six counters placed at once remove 3 once and leave 3. The encounter
- * deck is the first player's to reveal from; the card is revealed engaged with them if it is a minion.
+ * deck is the first player's to reveal from; the card is revealed engaged with them if it is a minion. "You" placed
+ * it, so a player eliminated by the Metal Shards that placed it does not resolve this (FFG's Metal Shards ruling,
+ * rrg-1-0-to-1-4/48-mutant-genesis.md).
  */
 const magnetsGather = () =>
   forcedResponse(
-    on.countersPlaced("magnet", "self"),
+    on.countersPlaced("magnet", "self", { by: "you" }),
     ifThen(valueAtLeast(countersOn(self, "magnet"), 3), [
       removeCountersFrom(self, "magnet", 3),
       discardEncounterUntil(MAGNETIC_CARD, "magnetic"),

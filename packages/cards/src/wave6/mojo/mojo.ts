@@ -92,7 +92,7 @@ const MOJO_SET = query([], inEncounterSet("mojo"));
  */
 const mojoTurnEnd = (n: number) =>
   forcedResponse(
-    { on: "turnEnding" },
+    { on: "turnEnding", playerIs: "controller" },
     ifThen(
       isHero(eventPlayer),
       discardEncounterCards(n, {

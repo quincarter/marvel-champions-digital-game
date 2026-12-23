@@ -97,7 +97,7 @@ export const STANDARD_III: AbilityRegistry = defineAbilities({
   // here is at least 3 more than the number of players, remove each counter here → if your nemesis minion is in play,
   // it activates against you. Otherwise, flip this card over.
   "45075a.pursued-by-the-past-forced-response": forcedResponse(
-    on.countersPlaced(PURSUIT, "self"),
+    on.countersPlaced(PURSUIT, "self", { by: "you" }),
     ifThen(valueAtLeast(countersOn(self, PURSUIT), perHero(1, 3)), [
       removeEachCounterFrom(self, PURSUIT),
       ifThen(exists(YOUR_NEMESIS_MINION), enemyActivates(each(YOUR_NEMESIS_MINION), { against: you }), flipCard(self)),
