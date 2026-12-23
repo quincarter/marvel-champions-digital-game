@@ -11,6 +11,7 @@
  *   when a card's effect thwarts.
  */
 
+import type { AbilityDefinition } from "./abilities.js";
 import type { FrameId } from "./ids.js";
 import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -42,3 +43,22 @@ export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null
   }
   return null;
 }
+
+/** The effects of an interrupt to damage that leave less of it taken: prevented, reduced, or cancelled or replaced. */
+const LESSENS: ReadonlySet<unknown> = new Set<EffectSpec["kind"]>([
+  "preventDamage",
+  "reduceDamage",
+  "reduceDamageTo",
+  "cancelTriggeringEvent",
+  "replaceTriggeringEvent",
+]);
+
+const lessens = (node: unknown): boolean => {
+  if (Array.isArray(node)) return node.some(lessens);
+  if (typeof node !== "object" || node === null) return false;
+  return LESSENS.has((node as { readonly kind?: unknown }).kind) || Object.values(node).some(lessens);
+};
+
+/** Whether an interrupt to damage could leave some of it untaken, so a cost of taking it unpaid (`damageCostPaysFor`). */
+export const couldLessenDamage = (ability: AbilityDefinition | undefined): boolean =>
+  ability !== undefined && lessens(ability.effects);

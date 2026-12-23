@@ -57,10 +57,12 @@ function destinationOf(effects: readonly EffectSpec[], slot: string): "discard" 
  * for every other choice.
  */
 export function scenarioAreaPickNote(state: GameState, choice: PendingChoice): string | null {
-  if (choice.prompt.kind !== "chooseCards" || choice.frameId === null) return null;
+  // Cards in play are asked for as targets (Inconspicuous Box, 16076), any others as cards.
+  const { prompt } = choice;
+  if ((prompt.kind !== "chooseCards" && prompt.kind !== "chooseTarget") || choice.frameId === null) return null;
   const frame = state.stack.find((each) => each.frameId === choice.frameId);
   if (frame?.kind !== "effects") return null;
-  const to = destinationOf(frame.effects.slice(frame.cursor + 1), choice.prompt.slot);
+  const to = destinationOf(frame.effects.slice(frame.cursor + 1), prompt.slot);
   if (to === null) return null;
   const count = choice.maxSelections;
   if (to !== "discard") return tPlural("choice.note.intoArea", count, { area: to.area });

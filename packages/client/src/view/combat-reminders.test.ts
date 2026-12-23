@@ -3,6 +3,7 @@
  * says, so each line proves the number comes from the engine's own preview or the abilities' own trigger patterns.
  */
 import { describe, expect, test, vi } from "vitest";
+import { draw, interrupt, preventDamage, when, YOUR_IDENTITY } from "@mc/cards";
 import { cardId } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import {
@@ -500,6 +501,16 @@ describe("the saver tag follows the character that takes the damage (#1449)", ()
     expect(
       attackSaverTagOf(state, POOL_DEPS, viewer, enemy, plannedOption(viewer, hero, { damagedInstanceId: enemy })),
     ).toBeNull();
+  }, 120_000);
+
+  test("a card that prevents any damage, not only an attack's (Slippery, #1655), is tagged like Backflip", async () => {
+    const { state, viewer, hero, ally, enemy } = await tableHolding(BACKFLIP);
+    // Slippery is a community pack's; its wording is put on the card in hand.
+    const [ability] = Object.keys(POOL_DEPS.abilities).filter((id) => id.startsWith(`${BACKFLIP}.`));
+    const slippery = interrupt(when.damage(YOUR_IDENTITY), preventDamage(2), draw(2));
+    const deps = { ...POOL_DEPS, abilities: { ...POOL_DEPS.abilities, [ability!]: slippery } };
+    expect(attackSaverTagOf(state, deps, viewer, enemy, plannedOption(viewer, hero))).toBe("Backflip in hand");
+    expect(attackSaverTagOf(state, deps, viewer, enemy, plannedOption(viewer, ally))).toBeNull();
   }, 120_000);
 
   test("a card that protects any character is still listed for an ally's attack", async () => {

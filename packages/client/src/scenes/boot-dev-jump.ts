@@ -1436,7 +1436,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "board" && params.get("fixture")?.startsWith("prompt-")) {
     const { startPromptClarityGame } = await import("../store/dev-prompt-clarity-game.js");
     const { store } = appSession();
-    if (!gameRunning(store)) await startPromptClarityGame(store, params.get("fixture")!);
+    const finish = gameRunning(store) ? null : await startPromptClarityGame(store, params.get("fixture")!);
+    // As with the threat window: the walkthrough only collects beats while Board is mounted, so this waits for it.
+    const mounted = (): boolean => Boolean((window as { __mcBoardDebug?: unknown }).__mcBoardDebug);
+    const poll = window.setInterval(() => {
+      if (!mounted()) return;
+      window.clearInterval(poll);
+      void finish?.();
+    }, 250);
     return { key: SCENES.board, data: {} };
   }
 

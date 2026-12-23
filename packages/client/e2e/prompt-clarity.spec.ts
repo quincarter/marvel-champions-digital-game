@@ -10,6 +10,7 @@ import {
   settle,
   waitFor,
 } from "./helpers.js";
+import { villainDebugRect } from "./overlay-helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
 
 /** Issue #1655's prompts on the `prompt-*` dev fixtures (`store/dev-prompt-clarity-game.ts`). */
@@ -65,6 +66,46 @@ test("a phone on its side, too short for cards, still says the damage is a cost 
   expect(row).toBeDefined();
   expect(errors).toEqual([]);
 });
+
+for (const sideways of [false, true]) {
+  test(`the villain phase's interrupt window warns that the damage is a cost${sideways ? ", on a phone on its side" : ""}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    if (sideways) await page.setViewportSize({ width: 860, height: 360 });
+    const errors = trackErrors(page);
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        "mc-settings",
+        JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
+      ),
+    );
+    await installPageHelpers(page);
+    await page.goto("/?screen=board&fixture=prompt-cost-villain");
+    await waitFor(
+      async () => ((await activeScenes(page)).includes("VillainPhaseOverlay") ? true : null),
+      "the villain phase",
+      120_000,
+    );
+    // Start, then a press past each beat (the edge of the screen holds no control), up to the window.
+    await waitFor(
+      async () => {
+        if ((await findText(page, "This damage is a cost.", "VillainPhaseOverlay")).length > 0) return true;
+        const start = await villainDebugRect(page, "startRect");
+        if (start) await page.mouse.click(start.x + start.width / 2, start.y + start.height / 2);
+        else await page.mouse.click(4, page.viewportSize()!.height * 0.6);
+        await settle(page, { quietMs: 200, maxMs: 1500 });
+        return null;
+      },
+      "the interrupt window's warning",
+      60_000,
+    );
+    await settle(page, { quietMs: 600, maxMs: 6000 });
+    const [warning] = await findText(page, "This damage is a cost.", "VillainPhaseOverlay");
+    expect(warning).toBeDefined();
+    expect(errors).toEqual([]);
+  });
+}
 
 test("In Harm's Way's pick says how much damage it deals", async ({ page }) => {
   test.setTimeout(180_000);

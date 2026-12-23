@@ -1,10 +1,12 @@
 import { css } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { InspectHouseRuleStyles } from "../shared/inspect-house-rule.styles.js";
 import { InspectPipsStyles } from "../shared/inspect-pips.styles.js";
 
 export const McInspectCardStyles = [
   ThemeStyles,
   InspectPipsStyles,
+  InspectHouseRuleStyles,
   css`
     :host {
       display: block;
@@ -81,15 +83,7 @@ export const McInspectCardStyles = [
       opacity: 0.7;
     }
     .house-rule {
-      display: inline-block;
-      margin: 4px 0 0;
-      padding: 1px 7px;
-      background: var(--mc-fill-ink);
-      color: var(--mc-text-paper);
-      font-size: var(--mc-small-10, 10px);
-      font-weight: 800;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
+      --house-rule-gap: 4px;
     }
     .art {
       position: relative;

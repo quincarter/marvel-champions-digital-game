@@ -1,7 +1,7 @@
 /** `damageCostPaysFor` (issue #1655): whether an interrupt window's damage is a cost of taking damage, and for what. */
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition } from "./abilities.js";
-import { damageCostPaysFor } from "./cost-damage-query.js";
+import { couldLessenDamage, damageCostPaysFor } from "./cost-damage-query.js";
 import { startSession } from "./engine.js";
 import type { Command } from "./commands.js";
 import { mustPlayer } from "./query.js";
@@ -43,6 +43,25 @@ const THWARTS = robot("thwarts.action", {
 const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS);
 const wall = stubSupport({ id: "wall", cost: 0, abilities: [WALL.ref] });
 const cat = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
+
+/** Whether the 2 damage cost of `PAYS` was settled as paid, with `stop` used on it. */
+function settledWith(stop: typeof WALL): readonly boolean[] {
+  const using = depsOf(stop, PAYS);
+  const source = stubSupport({ id: "source", cost: 0, abilities: [PAYS.ref] });
+  const start = gameAtFirstTurn({ cards: [wall, source], deps: using, deck: [wall.id, source.id] });
+  const placed = playerCardIntoPlay(playerCardIntoPlay(start, wall.id as never).state, source.id as never);
+  const command = {
+    type: "useAbility",
+    playerId: P1,
+    cardInstanceId: placed.id,
+    abilityId: PAYS.ref.id,
+    payment: [],
+  } as unknown as Command;
+  const { events } = driveSession(startSession(placed.state), using, [command], (s) =>
+    s.pendingChoice?.prompt.kind === "chooseTriggers" ? [s.pendingChoice.options[0]!.optionId] : defaultPick(s),
+  );
+  return events.flatMap((e) => (e.type === "costDamageSettled" ? [e.paid] : []));
+}
 
 /** What each window on damage said, playing `command` with every interrupt declined. */
 function windowsOf(ability: typeof PAYS | null) {
@@ -93,5 +112,27 @@ describe("damageCostPaysFor", () => {
 
   it("is null for damage that is an effect", () => {
     expect(windowsOf(HURTS)).toEqual([null]);
+  });
+});
+
+describe("couldLessenDamage", () => {
+  it("is true of what prevents, reduces or replaces the damage, however deep, and false of the rest", () => {
+    const effects = (...list: unknown[]) =>
+      ({ trigger: { kind: "action" }, effects: list }) as unknown as AbilityDefinition;
+    expect(couldLessenDamage(WALL.definition)).toBe(true);
+    expect(couldLessenDamage(effects({ kind: "reduceDamage", amount: n(1) }))).toBe(true);
+    expect(couldLessenDamage(effects({ kind: "if", then: [{ kind: "replaceTriggeringEvent", with: [] }] }))).toBe(true);
+    expect(couldLessenDamage(HURTS.definition)).toBe(false);
+    expect(couldLessenDamage(undefined)).toBe(false);
+  });
+
+  it("a cost whose damage is replaced is settled unpaid, as one whose damage is prevented is", () => {
+    for (const effect of [
+      { kind: "preventDamage", amount: n(1) },
+      { kind: "replaceTriggeringEvent", with: [] },
+    ]) {
+      const stop = robot("wall.interrupt", { trigger: WALL.definition.trigger, effects: [effect] as never });
+      expect(settledWith(stop)).toEqual([false]);
+    }
   });
 });

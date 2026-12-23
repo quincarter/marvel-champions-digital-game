@@ -4,6 +4,8 @@
  *
  * - `prompt-cost-damage`: She-Hulk pays Focused Rage's 1 damage with an Energy Barrier in play, whose interrupt would
  *   leave the cost unpaid.
+ * - `prompt-cost-villain`: the same warning in the villain phase: X-23 takes Grim Resolve's 1 damage to pay for
+ *   Get Behind Me!, with an Energy Barrier in play.
  * - `prompt-harms-way`: Echo's In Harm's Way, asking which enemy takes its X damage.
  * - `prompt-mitigated`: She-Hulk's turn with Mitigated Threat in hand and Breakin' & Takin' (a hazard icon) in play.
  * - `prompt-additional`: Luke Cage's turn with Cruisin' for a Bruisin' (his attacks deal 2 more) on Shocker and not on Rhino.
@@ -17,6 +19,8 @@ export const ENERGY_BARRIER = "05017";
 export const MITIGATED_THREAT = "61040";
 export const IN_HARMS_WAY = "60050";
 export const CRUISIN = "62009";
+export const GRIM_RESOLVE = "43010";
+const GET_BEHIND_ME = "01078";
 const SHOCKER = "01103";
 export const BREAKIN = "01107";
 const RESOURCES = ["01088", "01089", "01090"];
@@ -39,8 +43,34 @@ const sheHulk = (stack: SessionConfig["stack"]): SessionConfig => ({
   ...(stack ? { stack } : {}),
 });
 
+/** X-23's own cards with the Protection cards the villain phase prompt needs. */
+const X_23_DECK = [
+  ...["43002", "43003", ...copies("43004", 2), ...copies("43005", 3), ...copies("43006", 2), "43007", "43008", "43009"],
+  ...[GRIM_RESOLVE, "43011", ...copies("43012", 2)],
+  ...copies(ENERGY_BARRIER, 3),
+  ...[
+    "01075",
+    "01076",
+    ...copies("01077", 2),
+    ...copies(GET_BEHIND_ME, 3),
+    ...copies("01079", 2),
+    ...copies("01080", 3),
+  ],
+  ...["01083", "01084", "01085", "01086", "01087", ...RESOURCES, "01091", "01092"],
+];
+
 export const PROMPT_CLARITY_CONFIGS: Readonly<Record<string, SessionConfig>> = {
   "prompt-cost-damage": sheHulk({ players: { 0: ids(FOCUSED_RAGE, ENERGY_BARRIER, ...RESOURCES, "01026") } }),
+  "prompt-cost-villain": {
+    scenarioId: "rhino",
+    difficulty: "standard",
+    players: [{ identityCardId: "43001a", deck: X_23_DECK, aspects: ["protection"] }],
+    seed: 1,
+    stack: {
+      players: { 0: ids(GRIM_RESOLVE, ENERGY_BARRIER, GET_BEHIND_ME, ...RESOURCES) },
+      encounter: ids("01104", "01105"),
+    },
+  },
   // Rhino's boost and the round's reveal; the side scheme is what comes off the deck second.
   "prompt-mitigated": sheHulk({
     players: { 0: ids(MITIGATED_THREAT, ...RESOURCES, "01026", "01028") },
@@ -77,7 +107,43 @@ async function take(store: SessionStore, kind: "changeForm" | "endTurn"): Promis
   if (entry) await store.dispatch(entry.example);
 }
 
-export async function startPromptClarityGame(store: SessionStore, fixture: string): Promise<void> {
+/** From the end of the turn, declines everything but Get Behind Me!, up to the damage that pays for it. */
+async function toVillainCost(store: SessionStore): Promise<void> {
+  await take(store, "endTurn");
+  for (let guard = 0; guard < 60; guard++) {
+    const game = store.state.game;
+    const actions = store.state.legal?.actions;
+    if (!game || actions?.kind !== "choice") return;
+    const { choice } = actions;
+    if (choice.prompt.kind === "chooseTriggers" && choice.prompt.event.kind === "dealDamage") {
+      if (choice.prompt.event.fromAttack !== true) return;
+    }
+    // Get Behind Me!, then Grim Resolve to pay for it.
+    const wanted = choice.options.find(
+      ({ ref }) =>
+        (ref.kind === "ability" || ref.kind === "card") &&
+        [GET_BEHIND_ME, GRIM_RESOLVE].includes(codeOf(game, ref.instanceId)) &&
+        choice.prompt.kind !== "discardDownToHandSize",
+    );
+    const picks = wanted ? [wanted] : choice.options.slice(0, choice.minSelections);
+    await store.resolveChoice(picks.map((option) => option.optionId));
+  }
+}
+
+/** Starts the fixture. The returned function plays what must wait for the board, which collects the villain phase's beats. */
+export async function startPromptClarityGame(store: SessionStore, fixture: string): Promise<() => Promise<void>> {
+  if (fixture !== "prompt-cost-villain") {
+    await toPrompt(store, fixture);
+    return async () => {};
+  }
+  await store.start(PROMPT_CLARITY_CONFIGS[fixture]!);
+  await playCode(store, GRIM_RESOLVE);
+  await playCode(store, ENERGY_BARRIER);
+  await take(store, "changeForm");
+  return () => toVillainCost(store);
+}
+
+async function toPrompt(store: SessionStore, fixture: string): Promise<void> {
   const config = PROMPT_CLARITY_CONFIGS[fixture];
   if (!config) throw new Error(`no prompt fixture "${fixture}"`);
   await store.start(config);

@@ -7,7 +7,8 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { attackAmountsOf } from "../view/attack-amount.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
-import { targetingPanelOf } from "../view/targeting-panel.js";
+import { cardName } from "../view/names.js";
+import { targetingPanelOf, targetOrderOf } from "../view/targeting-panel.js";
 import { MITIGATED_THREAT, startPromptClarityGame } from "./dev-prompt-clarity-game.js";
 import { codeOf } from "./dev-game-steps.js";
 import { SessionStore } from "./session-store.js";
@@ -110,6 +111,8 @@ describe("the #1655 prompt fixtures", () => {
     expect(names[0]).toBe("Breakin' & Takin'");
     expect(names).toContain("Rhino");
     expect(names).toHaveLength(action.targets.length);
+    // Tab and a pad step through the tiles in the order they are drawn.
+    expect(targetOrderOf(game, gameDeps(), action).map((id) => cardName(game, id))).toEqual(names);
   }, 60_000);
 
   test("Cruisin' for a Bruisin' on Shocker: only its tile states the 2 additional damage", async () => {

@@ -3,7 +3,8 @@
  * games of Infiltrate the Museum: its Setup puts the top card of each player's deck into The Collection.
  */
 import { describe, expect, test } from "vitest";
-import type { GameState, InstanceId } from "@mc/engine";
+import { applyCommand, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { POOL_DEPS } from "../content/pool.js";
 import type { SessionConfig } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
@@ -126,6 +127,54 @@ describe("scenarioAreaPickNote", () => {
     expect(scenarioAreaPickNote({ ...game, stack }, actions.choice)).toBe(
       "The card you pick is put into The Collection.",
     );
+  });
+
+  test("a card in play that goes into an area says so too: Inconspicuous Box asks for it as a target", async () => {
+    let state = (await museum()).state.game as GameState;
+    // Two supports of the same cost under the first player's control tie for the lowest, so the player picks.
+    const player = state.players[0]!;
+    const boxes = Object.values(state.encounterDecks)[0]!.deck.slice(0, 6); // the boosts, then the reveals
+    const [first, second] = player.deck as readonly InstanceId[];
+    const inPlay = (id: InstanceId) => ({
+      ...state.instances[id]!,
+      cardId: "01092" as never,
+      faceup: true,
+      controllerId: player.playerId,
+    });
+    state = {
+      ...state,
+      instances: {
+        ...state.instances,
+        ...Object.fromEntries(boxes.map((id) => [id, { ...state.instances[id]!, cardId: "16076" as never }])),
+        [first!]: inPlay(first!),
+        [second!]: inPlay(second!),
+      },
+      players: state.players.map((seat, i) =>
+        i === 0 ? { ...seat, deck: seat.deck.slice(2), playArea: [...seat.playArea, first!, second!] } : seat,
+      ),
+    };
+    for (let step = 0; step < 60; step++) {
+      const choice = state.pendingChoice;
+      if (choice?.prompt.kind === "chooseTarget" && choice.options.some((option) => option.optionId === first)) {
+        expect(scenarioAreaPickNote(state, choice)).toBe("The card you pick is put into The Collection.");
+        return;
+      }
+      const result = applyCommand(
+        state,
+        choice
+          ? {
+              type: "resolveChoice",
+              playerId: choice.playerId,
+              choiceId: choice.choiceId,
+              selectedOptionIds: choice.options.slice(0, choice.minSelections).map((option) => option.optionId),
+            }
+          : { type: "endTurn", playerId: (state.step as { activePlayerId: PlayerId }).activePlayerId },
+        POOL_DEPS,
+      );
+      if (!result.ok) throw new Error(result.error.message);
+      state = result.state;
+    }
+    throw new Error("never asked which card goes into The Collection");
   });
 
   test("any other choice has no line", async () => {

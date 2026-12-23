@@ -681,7 +681,7 @@ export { attackAdditionalDamage } from "./rules.js";
 export type { PendingAmount } from "./pending-amounts.js";
 export { pendingTargetAmount } from "./pending-amounts.js";
 export type { DamageCostPaysFor } from "./cost-damage-query.js";
-export { damageCostPaysFor } from "./cost-damage-query.js";
+export { couldLessenDamage, damageCostPaysFor } from "./cost-damage-query.js";
 
 export type { ActiveModifier, ModifiedStat } from "./modifiers.js";
 export { boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";

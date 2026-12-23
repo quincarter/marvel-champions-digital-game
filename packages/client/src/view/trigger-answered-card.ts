@@ -30,8 +30,11 @@ function answeredEventOf(state: GameState, choice: TriggerChoiceLike, option: Ch
 }
 
 /** The card a condition is about, when it is about one. */
-const subjectOf = (event: TriggerEvent): InstanceId | null =>
-  "instanceId" in event && typeof event.instanceId === "string" ? (event.instanceId as InstanceId) : null;
+function subjectOf(event: TriggerEvent): InstanceId | null {
+  if ("instanceId" in event && typeof event.instanceId === "string") return event.instanceId as InstanceId;
+  // Damage names the character that takes it (Shake it Off, for each guardian one attack damaged).
+  return event.kind === "dealDamage" ? event.targetInstanceId : null;
+}
 
 /**
  * The name of the card each repeated option answers, by option id. Only for options that share their card and ability

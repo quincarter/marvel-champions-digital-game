@@ -1,8 +1,8 @@
 /**
  * What a pile cell may show of a card (the pile chooser: discard, victory display, and the cards tucked under a host).
  * A card tucked facedown (Crane Daughters under Davos, a Kang stage's Dominion) is a card back: never named, never
- * drawn, the same as `tuckedCardsUnder`; so is one put facedown into a scenario area. Other piles list faceup cards, and a card whose `faceup` flag is stale there
- * keeps its name: only a card actually tucked is concealed.
+ * drawn, the same as `tuckedCardsUnder`; so is one put facedown into a scenario area. Other piles list faceup cards, and
+ * a card whose `faceup` flag is stale there keeps its name: only a card actually tucked is concealed.
  */
 
 import type { GameState, InstanceId } from "@mc/engine";

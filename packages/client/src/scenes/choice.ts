@@ -1747,14 +1747,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     let rowsArea: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
     const note = asCards ? choiceSheetNoteOf(state.game, choice, gameDeps()) : null;
     const shared = reasonText === t("decision.yours") ? note : `${reasonText} · ${note}`;
-    if (note && shared && !enemyTeam) {
-      advisory.setText(shared).setColor(cssOf(surface.ink.hex));
-      fitWrapped(advisory, sheet.width - 24, 1, 11);
-    }
-    // Neither line may be cut: one too long to share it is drawn above the rows after all.
-    if (note && advisory.text !== shared) {
-      if (!enemyTeam) advisory.setText(reasonText);
-      rowsArea = this.#drawChoiceNote(rowsArea, choice);
+    if (note && shared) {
+      const line = this.add
+        .text(advisory.x, advisory.y, shared, textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex))
+        .setOrigin(0, 0);
+      // Neither may be cut: when they don't share one line, the note is drawn above the rows after all.
+      if (!enemyTeam && line.width <= sheet.width - 24) advisory.setVisible(false);
+      else {
+        line.destroy();
+        rowsArea = this.#drawChoiceNote(rowsArea, choice);
+      }
     }
     const rowsLayout = choiceRowLayout(rowsArea.y, rowsArea.height, heights);
     const tops = rowsLayout.tops;

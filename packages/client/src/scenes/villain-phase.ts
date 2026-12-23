@@ -146,6 +146,7 @@ import { formFactorFor, isTabbed } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
 import { inPlayCounterNote } from "../view/choice-tile-notes.js";
+import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { cardName, playerName, seatName, shortSeatName } from "../view/names.js";
 import { abilityFirst, sourceCardPanelFor } from "../view/choice-source-panel.js";
 import { triggerLabel } from "../view/inspect-model.js";
@@ -3631,7 +3632,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       .setMaxLines(short ? 1 : 2);
 
     const resolveHeight = hit.primary;
-    const cardsTop = bodyText.y + bodyText.height + (short ? 8 : 12);
+    // Damage taken as a cost, which one of these would leave unpaid (issue #1655): said once, above every card.
+    const costWarning = costDamageWarningOf(state, state.pendingChoice, gameDeps());
+    let headBottom = bodyText.y + bodyText.height;
+    if (costWarning) {
+      const warning = this.add
+        .text(rect.x + 14, headBottom + 4, costWarning, textStyle(typeRole.body, surface.ink.hex))
+        .setOrigin(0, 0);
+      fitWrapped(warning, rect.width - 28, short ? 1 : 2, short ? 11 : 13);
+      headBottom = warning.y + warning.height;
+    }
+    const cardsTop = headBottom + (short ? 8 : 12);
     const besideWidth = short ? Math.round((rect.width - 28) * 0.3) : 0;
     const cardsArea: Rect = short
       ? {

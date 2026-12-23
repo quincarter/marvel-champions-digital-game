@@ -142,10 +142,7 @@ export function targetingPanelOf(
   const amounts =
     attacker === null ? null : attackAmountsOf(state, deps, action.example.playerId, attacker, action.targets);
   const differs = amounts !== null && sharedAdditional(amounts) === null;
-  const ordered = inTableOrder(state, deps, action.targets);
-  const targets =
-    action.action.kind === "playCard" ? iconHoldersFirst(state, deps, action.action.instanceId, ordered) : ordered;
-  const options = targets.map((instanceId) => {
+  const options = targetOrderOf(state, deps, action).map((instanceId) => {
     const result = preview(state, buildCommand(instanceId), deps);
     const amount = differs ? amounts.get(instanceId) : undefined;
     const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
@@ -168,6 +165,12 @@ export function targetingPanelOf(
       (id) => cardName(state, id),
     ),
   };
+}
+
+/** The targets in the order the panel's tiles are drawn, which the keyboard and a pad step through too. */
+export function targetOrderOf(state: GameState, deps: EngineDeps, action: LegalAction): readonly InstanceId[] {
+  const ordered = inTableOrder(state, deps, action.targets);
+  return action.action.kind === "playCard" ? iconHoldersFirst(state, deps, action.action.instanceId, ordered) : ordered;
 }
 
 /**

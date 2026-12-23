@@ -6,12 +6,14 @@ import type { InspectCardInput } from "../shared/inspect.types.js";
 import { McInspectCardStyles } from "./mc-inspect-card.styles.js";
 
 /**
- * # Inspect card The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the
- * name in Bangers and the type line, a "Balanced" tag where a house rule's text applies, the picture, the live stats, the rules text, the printed text an erratum
- * superseded, the flavor, the resource pips ("generates 2 energy when spent") and the set and collector line. The
- * picture is the scene's scan, drawn whole in its box (`artArea`) as an image (`mc-picture-tile`), and the box says "no
- * scan" or "facedown" when there is none. The text scrolls natively when it outgrows the panel. The panel carries no
- * controls, so a tap on it dismisses like the scrim does.
+ * # Inspect card
+ *
+ * The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the name in
+ * Bangers and the type line, a "Balanced" tag where a house rule's text applies, the picture, the live stats, the
+ * rules text, the printed text an erratum superseded, the flavor, the resource pips ("generates 2 energy when spent")
+ * and the set and collector line. The picture is the scene's scan, drawn whole in its box (`artArea`) as an image
+ * (`mc-picture-tile`), and the box says "no scan" or "facedown" when there is none. The text scrolls natively when it
+ * outgrows the panel. The panel carries no controls, so a tap on it dismisses like the scrim does.
  *
  * @element mc-inspect-card
  * @prop card - `InspectCardInput`.

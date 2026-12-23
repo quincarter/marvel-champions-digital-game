@@ -975,11 +975,17 @@ function drawInterrupt(
     cursor += countersLine.height + 6;
   }
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
-  const printed = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
-  // Damage taken as a cost, which the interrupt would leave unpaid (#1655): read before the card's own text.
+  const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
+  // Damage taken as a cost, which the interrupt would leave unpaid (#1655): its own line, so a short rail cuts the card's text and not this.
   const costWarning = costDamageWarningOf(game, game.pendingChoice, gameDeps());
-  const rulesText = costWarning ? `${costWarning}\n${printed}` : printed;
   const toggleHeight = multi ? 40 : 0;
+  if (costWarning) {
+    const warning = scene.add
+      .text(x, cursor, costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
+      .setOrigin(0, 0);
+    fitWrapped(warning, width, 3, 13);
+    cursor += warning.height + 6;
+  }
   const rules = scene.add
     .text(x, cursor, rulesText, textStyle({ ...typeRole.body, size: 13 }, surface.paper.hex))
     .setOrigin(0, 0)

@@ -138,7 +138,12 @@ import {
   type PaymentView,
 } from "../../view/payment-model.js";
 import type { PaymentVerdict } from "../../view/payment-verdict.js";
-import { targetingPanelOf, type TargetingPanel, type TargetingSource } from "../../view/targeting-panel.js";
+import {
+  targetingPanelOf,
+  targetOrderOf,
+  type TargetingPanel,
+  type TargetingSource,
+} from "../../view/targeting-panel.js";
 import { hintsFor, type Hint, type HintTrigger } from "../../view/guide-hints.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { GuideGateHolder, type GuideGate } from "./guide-gate.js";
@@ -566,7 +571,10 @@ export class BoardController {
     if (!model) return [];
     const marks = this.#host.marks();
     if (this.#selection.kind === "targeting") {
-      return focusOrder({ kind: "targeting", targets: this.#selection.action.targets }, marks);
+      const { action } = this.#selection;
+      const game = appSession().store.state.game;
+      const targets = game ? targetOrderOf(game, gameDeps(), action) : action.targets;
+      return focusOrder({ kind: "targeting", targets }, marks);
     }
     if (this.#selection.kind === "paying") {
       return focusOrder(
