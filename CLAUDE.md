@@ -85,9 +85,9 @@ section current so any session can resume from GitHub alone.
   `pnpm exec oxlint` / `pnpm exec oxfmt --check` on your own files yourself. The pre-commit hook's lint-staged hides
   and restores unstaged changes and re-stages from the working tree: it has swept other agents' lines into a commit
   (an import of a file that didn't exist yet) and, on 2026-09-26, reverted other agents' uncommitted edits and a new
-  file while it ran. `--no-verify` also skips the `commit-msg` hook that strips Claude attribution, so read the
-  message after each of these commits (`git log -1 --format=%B`) and, if a credit line got in, fix the message alone
-  before pushing (`git commit --amend --only --no-verify -m …`, with no paths, leaves the shared index out of it).
+  file while it ran. `--no-verify` also skips the `commit-msg` hook that strips Claude attribution, so write the
+  message to a scratch file of your own, run the hook on it (`sh .githooks/commit-msg <file>`), read it, and commit
+  with `-F <file>`. Don't amend to fix a message: another agent may have committed on top of yours.
   Commit a new module in the same commit as the line that imports it. Check
   `git branch --show-current` before committing (a detached HEAD once stranded commits). Never `git stash`,
   `git add -A`, `git checkout <sha>` / `git switch --detach`, `git checkout -- <file>` on another agent's file,
