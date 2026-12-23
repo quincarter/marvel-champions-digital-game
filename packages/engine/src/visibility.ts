@@ -25,6 +25,8 @@
  *    card on an enemy is the same ("look at that card and the top card of the encounter deck", §3.44);
  *  - a player's own card facedown in their own play area with no disguising role (Spectrum's inactive energy forms,
  *    issue #308) or attached facedown (George Stacy's events) is open, as its owner knows its face;
+ *  - a player's card removed from the game is open to every player, wherever it was removed from (FFG ruling, October
+ *    10, 2025);
  *  - everything else is open exactly when it is faceup, which covers a tucked card and a
  *    set-aside nemesis set without naming any of them. Being offered by a decision does not open any of these: only
  *    the deck, dealt-card and set-aside arms read the open decision.
@@ -222,6 +224,11 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
     // Being played, or resolving from out of play: chosen and laid on the table (RRG 1.8 "Event", p. 19).
     case "resolving":
       return true;
+    case "removedFromGame":
+      // "Once it removes a card from the game, the card is not 'in the game' and is not beholden to being hidden
+      // information" (FFG ruling, October 10, 2025, on Pirate Lackey and a player's deck). An encounter card removed
+      // unseen keeps its flag: the ruling is about a player's card.
+      return instance.faceup || instance.ownerId !== null;
     case "encounterSetAside":
     case "setAside":
       return instance.faceup || offeredToViewer(state, id, view);

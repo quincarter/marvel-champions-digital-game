@@ -680,12 +680,16 @@ export function drawCharacter(
         footStripLayout(chipText(ctx, attachment), artColumn.width, attachmentChipDamageTag(attachment) ? 50 : 0)
           .height,
       );
-    let worded = overflow.filter((attachment) => !pictured.includes(attachment)).slice(0, 2);
+    // Two strips at most; past that, one strip and a count that opens the rest.
+    const stripsOf = (list: CharacterPanel["attachments"]) => (list.length > 2 ? list.slice(0, 1) : list);
+    let wordedAll = watchedFirst(overflow.filter((attachment) => !pictured.includes(attachment)));
+    let worded = stripsOf(wordedAll);
+    const countHeight = (): number => (wordedAll.length > worded.length ? 16 : 0);
     const columnBottomY = artColumn.y + artColumn.height;
     const thumbs = cardThumbLayout({
       face: artColumn,
       top: artColumn.y + artColumn.height * 0.3,
-      bottom: columnBottomY - worded.reduce((total, attachment) => total + heightOf(attachment), 0) - 3,
+      bottom: columnBottomY - worded.reduce((total, attachment) => total + heightOf(attachment), countHeight()) - 3,
       obstacles: [],
       // The column is theirs alone here, so they take more of it than on a card with stats to clear.
       share: 0.45,
@@ -693,9 +697,18 @@ export function drawCharacter(
     });
     if (!thumbs) {
       pictured = [];
-      worded = overflow.slice(0, 2);
+      wordedAll = watchedFirst(overflow);
+      worded = stripsOf(wordedAll);
     }
     let stripBottom = columnBottomY;
+    const uncounted = wordedAll.slice(worded.length);
+    if (uncounted.length > 0) {
+      const strip: Rect = { x: artColumn.x, y: stripBottom - 16, width: artColumn.width, height: 16 };
+      stripBottom = strip.y;
+      drawFootStrip(scene, strip, attachedRowText(uncounted.length, true, false, false), "note", dim);
+      if (!ctx.frame.hitRects.has(uncounted[0]!.instanceId)) ctx.frame.hitRects.set(uncounted[0]!.instanceId, strip);
+      tuckTargets.push({ rect: strip, ids: uncounted.map((a) => a.instanceId), title: t("attached.pile") });
+    }
     for (const attachment of [...worded].reverse()) {
       const height = heightOf(attachment);
       const strip: Rect = { x: artColumn.x, y: stripBottom - height, width: artColumn.width, height };

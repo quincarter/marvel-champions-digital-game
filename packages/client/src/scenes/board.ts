@@ -2215,8 +2215,12 @@ export class BoardScene extends Phaser.Scene {
     const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
     if (this.#choiceOpen || this.#walkthroughLaunching) return false;
     if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
-    // Boost flips waiting for the phase to close cover nothing: only the spotlight itself does.
-    return !this.#spotlightCovers() && !TABLE_OVERLAYS.some((key) => this.scene.isActive(key));
+    // Boost flips waiting for the phase to close cover nothing: only the spotlight itself does. The top bar's own
+    // popups take their keys themselves, so they are not on the shared list, but they do cover the table.
+    return (
+      !this.#spotlightCovers() &&
+      ![...TABLE_OVERLAYS, SCENES.musicPlayer, SCENES.languagePopup].some((key) => this.scene.isActive(key))
+    );
   }
 
   /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */

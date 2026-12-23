@@ -340,7 +340,9 @@ export class TableChangeMotion {
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     const pad = 8;
     const titleHeight = 22;
-    const nameHeight = 18;
+    // With several heroes at the table, whose card it was goes under its name.
+    const owned = game.players.length > 1;
+    const nameHeight = owned ? 34 : 18;
     const count = entry.cards.length;
     const room = area.width - 2 * (pad + 6);
     const height0 = phone ? Math.min(128, area.height * 0.2) : Math.min(220, area.height * 0.28);
@@ -418,6 +420,19 @@ export class TableChangeMotion {
           Math.min(panel.width - 2 * pad, count === 1 ? panel.width - 2 * pad : cardWidth),
           typeRole.label.size,
         );
+        const owner = owned ? game.players.find((player) => player.playerId === removal.playerId) : undefined;
+        if (owner) {
+          const whose = scene.add
+            .text(
+              rect.x + rect.width / 2,
+              rect.y + rect.height + 19,
+              cardOf(game, owner.identity.instanceId)?.name ?? "",
+              textStyle(typeRole.label, surface.paper.hex),
+            )
+            .setOrigin(0.5, 0)
+            .setDepth(1003);
+          fitText(whose, count === 1 ? panel.width - 2 * pad : cardWidth, typeRole.label.size);
+        }
         this.#plain.set(`removed:${removal.instanceId}`, { ...rect, cardId: removal.cardId });
         // The picture's own zone, so the hover popover is over the card and not the panel; a tap closes like any other.
         const own = scene.add

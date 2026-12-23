@@ -15,6 +15,10 @@ describe("a tap on a card pictured over its host (issue #1655)", () => {
     expect(tapAnswersFor(targeting(hero), stone, hero)).toBe(hero);
   });
 
+  test("picks the hero's player when a player is asked for", () => {
+    expect(tapAnswersFor({ kind: "choosingController" } as Selection, stone, hero)).toBe(hero);
+  });
+
   test("aims at the card when it is a target, or when neither is", () => {
     expect(tapAnswersFor(targeting(stone, hero), stone, hero)).toBe(stone);
     expect(tapAnswersFor(targeting(), stone, hero)).toBe(stone);
