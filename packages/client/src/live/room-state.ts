@@ -217,8 +217,8 @@ export interface RoomSeat {
   /** I hold it. */
   readonly mine: boolean;
   /**
-   * The engine player this seat's hero is (`p1`..`p4`), set by the host at Start; null before that. Read it with
-   * `seatOfPlayer` rather than matching it by hand.
+   * The engine player this seat's hero is (`p1`..`p4`), set by the host at Start; null before that. Each Epic table has
+   * its own `p1`, so read it with `seatOfPlayer` (or among `seatsOfMyTable`) rather than matching it by hand.
    */
   readonly player: string | null;
   /** The host acts for this seat (its holder was away), until it gives it back. Nobody else may act for it. */
@@ -763,9 +763,21 @@ export interface SeatOfPlayer {
 export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSeat, "id" | "mine">): boolean =>
   seat.mine || state.seatMove.settling.includes(seat.id);
 
-/** `null` when the room has no seat for `playerId` (a solo game, a watcher before Start, no room). */
+/**
+ * The seats of the game on this device: every seat outside Epic Multiplayer; in Epic, those of the table it plays at, or,
+ * with no seat of its own (a watcher, or a player whose seat went to their other device), of the table it follows. Look an
+ * engine player up here, never in `RoomState.seats`: every Epic table numbers its own heroes from `p1`.
+ */
+export function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
+  const { epic } = state;
+  if (!epic) return state.seats;
+  const table = epic.tables.find((t) => t.id === (epic.myTable ?? state.tableId));
+  return state.seats.filter((s) => table?.seats.includes(s.id));
+}
+
+/** `null` when this device's game has no seat for `playerId` (a solo game, a watcher before Start, no room). */
 export function seatOfPlayerIn(state: RoomState, playerId: string): SeatOfPlayer | null {
-  const seat = state.seats.find((s) => s.player === playerId);
+  const seat = seatsOfMyTable(state).find((s) => s.player === playerId);
   if (!seat) return null;
   // (Away because its holder is this device's last connection.)
   const away = seat.away && !state.seatMove.settling.includes(seat.id);

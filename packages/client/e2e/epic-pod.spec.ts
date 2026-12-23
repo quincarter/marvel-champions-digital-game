@@ -97,6 +97,22 @@ test("two table hosts start a pod, Loki's damage on t1 shows on t2's strip, and 
     }
     expect(await roomEval<string | null>(north.page, "s.epic && s.epic.hostsTable")).toBe("t1");
     expect(await roomEval<string | null>(south.page, "s.epic && s.epic.hostsTable")).toBe("t2");
+    // Both tables' hero is `p1`: each host's own turn is its own to play, the second table's as well as the first's.
+    for (const page of [north.page, south.page]) {
+      await waitFor(
+        async () => ((await visibleTexts(page)).some((t) => t.text === "Your turn") ? true : null),
+        "the host's own turn on its board",
+        30000,
+      );
+      const played = await page.evaluate(() =>
+        (globalThis as unknown as { __mcDispatch(command: object): Promise<boolean> }).__mcDispatch({
+          type: "changeForm",
+          playerId: "p1",
+        }),
+      );
+      expect(played).toBe(true);
+    }
+
     const before = lokiLeft(await lokiLine(south.page));
     expect(before).not.toBeNull();
 

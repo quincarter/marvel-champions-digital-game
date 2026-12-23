@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
+import { epicRoomFixture } from "../view/epic-room-fixture.js";
 import { NO_ROOM, type RoomSeat, type RoomState } from "../live/room-state.js";
 import { setSeatContextSource, setSeatGameUp } from "../view/seat-context.js";
 import { SessionStore } from "./session-store.js";
@@ -71,6 +72,26 @@ describe("SessionStore.dispatch in a room game", () => {
     expect(store.state.game!.pendingChoice?.choiceId).toBe(choice.choiceId);
     // Once the seat is this device's, the same answer goes through.
     setSeatContextSource(() => roomWith("host", { p1: true, p2: true }));
+    expect(await store.resolveChoice([])).toBe(true);
+  });
+
+  test("lets a second Epic table's player act for its own p1, whoever plays the first table's", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({ ...CONFIG, players: CONFIG.players.slice(0, 1) });
+    const room = epicRoomFixture({ as: "player", phase: "playing" });
+    const playerAt = (table: string): RoomState => ({
+      ...room,
+      tableId: table,
+      epic: { ...room.epic!, myTable: table },
+      seats: [
+        seat({ id: "t1s1", player: "p1", mine: table === "t1" }),
+        seat({ id: "t2s1", player: "p1", mine: table === "t2" }),
+      ],
+    });
+    // This table's p1 is somebody else's, though the other table's is mine.
+    setSeatContextSource(() => ({ ...playerAt("t2"), seats: playerAt("t1").seats }));
+    expect(await store.resolveChoice([])).toBe(false);
+    setSeatContextSource(() => playerAt("t2"));
     expect(await store.resolveChoice([])).toBe(true);
   });
 

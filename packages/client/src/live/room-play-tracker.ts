@@ -10,7 +10,7 @@
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
 import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
-import type { RoomSeat, RoomState } from "./room-state.js";
+import { seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
 interface SeatSeen {
@@ -66,17 +66,6 @@ export interface TrackStep {
 }
 
 const NOTHING: TrackStep = { tracker: null, progress: null, finished: null };
-
-/**
- * Seats of the table this device plays at (all of them outside Epic Multiplayer). One with no seat, whose seat went to the
- * player's other device say, is at the table it follows: never at the whole room's.
- */
-function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
-  const { epic } = state;
-  if (!epic) return state.seats;
-  const table = epic.tables.find((t) => t.id === (epic.myTable ?? state.tableId));
-  return state.seats.filter((s) => table?.seats.includes(s.id));
-}
 
 const isGone = (seat: RoomSeat): boolean => seat.holder !== null && (seat.away || !seat.holderConnected);
 

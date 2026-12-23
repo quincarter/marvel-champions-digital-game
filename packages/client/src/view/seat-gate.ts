@@ -3,7 +3,7 @@
  * device does not act for, the same on the host as on a guest. The engine still refuses what the room's rules forbid;
  * this only keeps the screen from offering what is not this device's to do.
  */
-import { seatOfPlayerIn, type RoomState } from "../live/room-state.js";
+import { seatOfPlayerIn, seatsOfMyTable, type RoomState } from "../live/room-state.js";
 import type { PlayerId } from "@mc/engine";
 
 /**
@@ -43,6 +43,6 @@ export function narrationViewer(
   seatGame: boolean,
 ): PlayerId | null {
   if (!room || perspectiveId === null || !heldElsewhere(room, perspectiveId, seatGame)) return perspectiveId;
-  const own = room.seats.find((seat) => seat.player !== null && seatOfPlayerIn(room, seat.player)?.mine);
+  const own = seatsOfMyTable(room).find((seat) => seat.player !== null && seatOfPlayerIn(room, seat.player)?.mine);
   return (own?.player as PlayerId | undefined) ?? null;
 }
