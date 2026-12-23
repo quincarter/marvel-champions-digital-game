@@ -11,6 +11,7 @@ import { bindStopFocus } from "../../../dom/element-stops.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { visitFrame } from "../../../dom/visit-frame.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
+import type { SaveMeta } from "../../../engine/game-storage.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
 import { McRoutePage } from "../../../router/route-page.js";
@@ -241,7 +242,20 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
-    visit.add(onLoadedPacksChange(() => alive() && rebuild()));
+    // The saves, kept so that a pack loading after them can count its precons' games (a reload on this page).
+    let saves: readonly SaveMeta[] | null = null;
+    const foldHistory = (): void => {
+      if (!saves) return;
+      const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
+      st.history = resultsHistoryOf(saves, (id) => precons.has(id));
+    };
+    visit.add(
+      onLoadedPacksChange(() => {
+        if (!alive()) return;
+        foldHistory();
+        rebuild();
+      }),
+    );
     visit.add(onArtChange(() => alive() && rebuild()));
     visit.add(onLanguageChange(() => alive() && rebuild()));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
@@ -264,13 +278,13 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     });
     visit.then(
       appSession().store.listSaves(),
-      (saves) => {
+      (listed) => {
         if (!alive()) return;
-        const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
-        st.history = resultsHistoryOf(saves, (id) => precons.has(id));
+        saves = listed;
+        foldHistory();
         queueRebuild();
         visit.then(
-          loadDeckInsights(saves),
+          loadDeckInsights(listed),
           (insights) => {
             if (!alive()) return;
             st.insights = insights;

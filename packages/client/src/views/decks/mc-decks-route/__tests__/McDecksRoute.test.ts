@@ -3,6 +3,8 @@
  * The mounted Decks route, with its workers, storage and page model stubbed: what it publishes to the focus service as it
  * draws nothing (a zero-size pass) and draws again, and what a load or press finishing after the player left can still do.
  */
+import type { SaveMeta } from "../../../../engine/game-storage.js";
+import type { ResultsHistory } from "../../../../view/results-history.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FocusRingView } from "../../../../services/focus/focus-ring.js";
 import { FocusService } from "../../../../services/focus/focus-service.js";
@@ -11,6 +13,12 @@ import type { DecksHost } from "../../../../scenes/decks/decks-actions.js";
 import type { ScreenHost } from "../../../../services/screen-host.js";
 
 const h = vi.hoisted(() => ({
+  /** What the saves' read answers; null: never. */
+  saves: null as SaveMeta[] | null,
+  precons: [] as { id: string }[],
+  packs: [] as (() => void)[],
+  /** The records the page was last built with. */
+  history: null as ResultsHistory | null,
   waiting: [] as ((visit: unknown) => void)[],
   lists: [] as ((decks: unknown[]) => void)[],
   actions: [] as {
@@ -48,7 +56,7 @@ vi.mock("../../../../view/card-pool-search.js", () => ({
 vi.mock("../../../../session.js", () => ({
   appSession: () => ({
     settings: { deckListOnOpen: "all", showPreconDecks: true },
-    store: { listSaves: () => new Promise(() => undefined) },
+    store: { listSaves: () => (h.saves ? Promise.resolve(h.saves) : new Promise(() => undefined)) },
   }),
   deckStorage: () => ({ list: () => new Promise((resolve) => h.lists.push(resolve)) }),
 }));
@@ -69,7 +77,13 @@ vi.mock("../../../../view/deck-list-open.js", () => ({
   keepDecksView: (view: unknown) => void h.kept.push(view),
   takeDecksView: () => h.taken,
 }));
-vi.mock("../../../../packs/pack-registry.js", () => ({ onLoadedPacksChange: () => () => undefined }));
+vi.mock("../../../../packs/pack-registry.js", () => ({
+  onLoadedPacksChange: (listener: () => void) => (h.packs.push(listener), () => undefined),
+}));
+vi.mock("../../../../content/pool.js", async (original) => ({
+  ...(await original<object>()),
+  currentStarterDecks: () => h.precons,
+}));
 vi.mock("../../../../content/pool-spec.js", () => ({ poolSourceOf: () => null, poolSpecOf: () => null }));
 vi.mock("../../../../dom/control-glyphs.js", () => ({
   ControlGlyphs: class {
@@ -101,8 +115,9 @@ vi.mock("../../../../scenes/decks/decks-actions.js", async () => {
   };
 });
 vi.mock("../../../../scenes/decks/decks-page-model.js", () => ({
-  buildDecksPage: () => {
+  buildDecksPage: ({ st }: { st: { history: ResultsHistory | null } }) => {
     h.builds++;
+    h.history = st.history;
     return {
       page: { list: { chips: [] }, cards: { foldable: false, chips: [] } },
       wide: true,
@@ -165,6 +180,8 @@ afterEach(() => {
   h.builds = 0;
   h.kept.length = h.visits.length = 0;
   h.taken = null;
+  h.saves = h.history = null;
+  h.packs.length = h.precons.length = 0;
   observers.length = 0;
 });
 
@@ -281,6 +298,24 @@ describe("McDecksRoute", () => {
     expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
     watch.mockRestore();
     service.destroy();
+  });
+
+  it("counts a pack precon's campaign games once the pack loads, though the saves were read first (#1655)", async () => {
+    h.saves = [
+      {
+        id: "g",
+        status: "won",
+        round: 3,
+        updatedAt: 1,
+        config: { scenarioId: "rhino", difficulty: "standard", players: [{ deck: [], deckId: "mod-precon" }] },
+      } as unknown as SaveMeta,
+    ];
+    await mount(new FocusService(), fakeScene().phaser);
+    expect(h.history?.decks[0]?.key).toEqual({ kind: "custom", deckId: "mod-precon" });
+    h.precons.push({ id: "mod-precon" });
+    for (const loaded of h.packs) loaded();
+    await flush();
+    expect(h.history?.decks[0]?.key).toEqual({ kind: "starter", starterDeckId: "mod-precon" });
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {

@@ -149,6 +149,11 @@ test("a deck's Showcase opens from its row in Statistics > Decks, and closing it
     await clickStop(page, "showcase-close", "DeckCheck");
     await waitForScene(page, STATS);
     await waitFor(async () => ((await hasStop(page, button, STATS)) ? true : null), "back on the Decks tab");
+    // Back at the deck it was opened from, not at the top of the list.
+    await waitFor(async () => {
+      const rect = (await routeStops(page, STATS))?.stops.find((stop) => stop.key === button)?.rect;
+      return rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize()!.height ? true : null;
+    }, `${button} in view again`);
     await settle(page);
   }
   expect(errors).toEqual([]);

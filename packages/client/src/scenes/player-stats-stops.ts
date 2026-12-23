@@ -41,6 +41,12 @@ export const listKeysOf = (page: StatsListPage): string[] => {
   return list ? collectStops(list).map((stop) => stop.key) : [];
 };
 
+/** Scrolls the list to one of its stops without giving it the focus (a finger or a mouse has none to give). */
+export const revealListStop = (page: StatsListPage, key: string): void => {
+  const stop = page.list ? collectStops(page.list).find((s) => s.key === key) : undefined;
+  stop?.element.scrollIntoView({ block: "center" });
+};
+
 const SHOWCASE = "showcase:";
 
 /** The stop Page Up / Page Down lands on in the list, from the one focused (or the matching end). */

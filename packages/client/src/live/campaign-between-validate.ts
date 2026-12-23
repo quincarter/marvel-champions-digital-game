@@ -239,12 +239,19 @@ export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonl
   } as DeckContents & { readonly identityPrinting?: string };
 }
 
-/** The deck a guest's edit was taken from, as it says: provenance for that player's own stats, never a rule input. */
-const sourceOf = (deck: RoomDeck): SeatDeckSource | null => {
+/**
+ * The deck an edit was taken from, as its sender says: provenance for the seat holder's own stats, never a rule input.
+ * `byHost`: the host covering an empty or away seat, with a deck of their own.
+ */
+const sourceOf = (deck: RoomDeck, byHost: boolean): SeatDeckSource | null => {
   const id: unknown = deck.deckId;
   const name: unknown = deck.name;
   if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
-  return { deckId: id, ...(typeof name === "string" && name.length > 0 ? { deckName: name.slice(0, 80) } : {}) };
+  return {
+    deckId: id,
+    ...(typeof name === "string" && name.length > 0 ? { deckName: name.slice(0, 80) } : {}),
+    ...(byHost ? { fromHost: true as const } : {}),
+  };
 };
 
 /** What the host applies for an accepted edit. */
@@ -299,7 +306,13 @@ export function validateBetweenEdit(
         ? refuse("illegal", problem)
         : {
             ok: true,
-            apply: { kind: "deck", seatNumber, deck, deckLifts: lifts.lifts ?? {}, source: sourceOf(msg.payload) },
+            apply: {
+              kind: "deck",
+              seatNumber,
+              deck,
+              deckLifts: lifts.lifts ?? {},
+              source: sourceOf(msg.payload, sender === ctx.hostId),
+            },
           };
     }
     case "reward": {
@@ -332,7 +345,7 @@ export function validateBetweenEdit(
               deck,
               offer,
               deckLifts: lifts.lifts ?? {},
-              source: sourceOf(msg.payload),
+              source: sourceOf(msg.payload, sender === ctx.hostId),
             },
           };
     }

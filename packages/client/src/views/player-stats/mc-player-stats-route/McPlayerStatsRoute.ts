@@ -1,3 +1,4 @@
+import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "@mc/ui";
@@ -214,6 +215,8 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       visit.setTimeout(fn, 0),
     ))
       visit.add(off);
+    // Installed packs load on their own (a reload on this page can come first): their precons have Showcase buttons too.
+    visit.add(onLoadedPacksChange(() => void flow.load()));
     // A sync that brings in games from another device counts them at once.
     visit.add(onSyncApplied(() => void flow.load()));
     // A language change redraws the page's own words, and reads the saves again: the lists the worker builds (its

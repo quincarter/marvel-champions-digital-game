@@ -492,10 +492,16 @@ describe("PlayerStatsFlow: a deck's Showcase", () => {
     });
   });
 
-  it("puts the keys' focus back on the button it came from, once the decks are in", async () => {
+  it("comes back to the button it left from, once the decks are in: the keys' focus, or a finger's place in the list", async () => {
     for (const keyed of [true, false]) {
       const s = setup({ focusKey: "showcase:custom:d1" }, [], async () => new Map([["custom:d1", deck]]));
       if (keyed) s.keys();
+      const list = document.createElement("div");
+      list.innerHTML = '<div data-stop="row:1"></div><div data-stop="showcase:custom:d1"></div>';
+      document.body.append(list);
+      const scrolled = vi.fn();
+      list.querySelector<HTMLElement>('[data-stop^="showcase"]')!.scrollIntoView = scrolled;
+      s.setPage({ list } as unknown as StatsFlowPage);
       void s.flow.load(true);
       s.reads[0]!.resolve(stats());
       await flush();
@@ -504,6 +510,8 @@ describe("PlayerStatsFlow: a deck's Showcase", () => {
       await flush();
       if (keyed) expect(s.focusKey).toHaveBeenCalledExactlyOnceWith("showcase:custom:d1");
       else expect(s.focusKey).not.toHaveBeenCalled();
+      expect(scrolled).toHaveBeenCalledTimes(keyed ? 0 : 1);
+      list.remove();
     }
   });
 

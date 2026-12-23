@@ -24,13 +24,17 @@ const hawkeye: Deck = {
 const spiderWoman = precon("spider-woman");
 const starterId = (deck: Deck): string => (deck.source.kind === "precon" ? (deck.source.starterDeckId as string) : "");
 
-const service = (): CampaignService =>
+const service = (names?: ReadonlyMap<string, string>): CampaignService =>
   new CampaignService({
     storage: new MemoryCampaignStorage(),
     campaignDeps: { pool: POOL },
     engineDeps: POOL_DEPS,
     now: () => 1_000,
     newId: () => "run-1",
+    deckNames: async () => {
+      if (!names) throw new Error("storage is blocked");
+      return names;
+    },
   });
 
 const signed = (campaigns: CampaignService): Promise<CampaignRecord> =>
@@ -42,13 +46,17 @@ const signed = (campaigns: CampaignService): Promise<CampaignRecord> =>
   });
 
 /** The decks the next issue's seats name. */
-async function played(campaigns: CampaignService, record: CampaignRecord): Promise<(string | undefined)[][]> {
+async function played(
+  campaigns: CampaignService,
+  record: CampaignRecord,
+  mine?: (seatNumber: number) => boolean,
+): Promise<(string | undefined)[][]> {
   const answers: CampaignChoiceAnswer[] = [];
   for (let guard = 0; guard < 48; guard++) {
     const result = await campaigns.compose(record, answers);
     if (result.kind === "done")
       return campaigns
-        .launchConfig(result.record)
+        .launchConfig(result.record, mine)
         .players.map((player: CorePlayer) =>
           "starterDeckId" in player ? [] : [player.deckId, player.deckName].filter((part) => part !== undefined),
         );
@@ -73,7 +81,7 @@ describe("the deck a campaign seat plays", () => {
   test("an edit between games is still that deck; a deck loaded over it is the loaded one", async () => {
     const campaigns = service();
     const edited = await campaigns.setSeatDeck(await signed(campaigns), 1, { ...hawkeye, aspects: ["justice"] });
-    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver" });
+    expect(edited.seatDecks?.["1"]).toEqual({ deckId: "deck-1", deckName: "Quiver", fromHost: true });
     const other = { ...hawkeye, id: deckId("deck-2"), name: "Trick shots" };
     const loaded = await campaigns.setSeatDeck(edited, 1, other, [], undefined, seatDeckSourceOf(other));
     expect(await played(campaigns, loaded)).toEqual([["deck-2", "Trick shots"], [starterId(spiderWoman)]]);
@@ -94,8 +102,30 @@ describe("the deck a campaign seat plays", () => {
     expect("seatDecks" in withSeatDeckSource(one, 2, null)).toBe(false);
   });
 
-  test("the copy other players hold names no deck its owner typed", async () => {
+  test("a deck renamed during the run goes by its new name in the next game, and a deleted one by its last", async () => {
+    const names = new Map([["deck-1", "Arrow"]]);
+    const campaigns = service(names);
+    const { id } = await signed(campaigns);
+    expect((await played(campaigns, (await campaigns.load(id))!))[0]).toEqual(["deck-1", "Arrow"]);
+    names.clear();
+    expect((await campaigns.load(id))?.seatDecks?.["1"]?.deckName).toBe("Arrow");
+  });
+
+  test("another player's seat is named by a precon or a deck they sent, never by the host's own deck", async () => {
+    const campaigns = service();
+    const run = await signed(campaigns);
+    const hosted = (record: CampaignRecord) => played(campaigns, record, (seatNumber) => seatNumber === 2);
+    expect(await hosted(run)).toEqual([[], [starterId(spiderWoman)]]);
+    const sent = { deckId: "deck-9", deckName: "Theirs" };
+    expect(await hosted(withSeatDeckSource(run, 1, sent))).toEqual([["deck-9", "Theirs"], [starterId(spiderWoman)]]);
+  });
+
+  test("the copy other players hold names no deck its owner typed, and taking the run over claims none", async () => {
     const copy = projectedCampaignRecord(await signed(service()));
-    expect(copy.seatDecks).toEqual({ "1": { deckId: "deck-1" }, "2": { deckId: starterId(spiderWoman) } });
+    expect(copy.seatDecks).toEqual({
+      "1": { deckId: "deck-1", fromHost: true },
+      "2": { deckId: starterId(spiderWoman) },
+    });
+    expect(await played(service(), copy)).toEqual([[], [starterId(spiderWoman)]]);
   });
 });

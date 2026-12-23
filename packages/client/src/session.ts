@@ -386,6 +386,7 @@ export function campaignService(): CampaignService {
     heroPacksOf: (seats) => heroPacksForSeats(seats, loadedPacks()),
     installedPacks: loadedPacks,
     settingValuesOf: (pack) => packSettingValues(pack.id, pack),
+    deckNames: async () => new Map((await deckStorage().list()).map((deck) => [deck.id as string, deck.name])),
     engineDeps: gameDeps,
     games: {
       list: () => appSession().store.listSaves(),

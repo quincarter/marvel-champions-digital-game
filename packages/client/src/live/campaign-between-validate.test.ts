@@ -205,9 +205,14 @@ describe("validateBetweenEdit: a guest's deck builder lifts (issue #1443 §1)", 
   test("the deck the guest took it from goes with the edit, and none when it names no id (issue #1655)", () => {
     const ask = (payload: unknown) =>
       validateBetweenEdit(ctxOf({ judge }), "guest", { ...base("h2"), edit: "deck", payload: payload as never });
-    expect(ask({ ...roomDeck("hero2"), deckId: "deck-9" })).toMatchObject({
-      apply: { source: { deckId: "deck-9", deckName: "d" } },
-    });
+    const sent = ask({ ...roomDeck("hero2"), deckId: "deck-9" });
+    expect(sent.ok && "source" in sent.apply && sent.apply.source).toEqual({ deckId: "deck-9", deckName: "d" });
+    const covered = validateBetweenEdit(
+      ctxOf({ judge, holders: [{ seatNumber: 2, holder: "guest", away: true }] }),
+      "host",
+      { ...base("h2"), edit: "deck", payload: { ...roomDeck("hero2"), deckId: "deck-9" } as never },
+    );
+    expect(covered).toMatchObject({ apply: { source: { deckId: "deck-9", fromHost: true } } });
     expect(ask(roomDeck("hero2"))).toMatchObject({ apply: { source: null } });
     expect(ask({ ...roomDeck("hero2"), deckId: 7 })).toMatchObject({ apply: { source: null } });
   });

@@ -34,7 +34,7 @@ import type { PastGamesSceneData } from "../past-games.js";
 import { statsInputOf } from "../player-stats-input.js";
 import { playerStatsLooks } from "../player-stats-looks.js";
 import { cursorOf, mem, nextFilterOf, setCursor } from "../player-stats-state.js";
-import { listKeysOf, pagedKeyOf, type StatsListPage } from "../player-stats-stops.js";
+import { listKeysOf, pagedKeyOf, revealListStop, type StatsListPage } from "../player-stats-stops.js";
 import { showcaseFromStats, withCurrentNames, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
@@ -136,7 +136,11 @@ export class PlayerStatsFlow {
     if (!first || !focusKey) return;
     // A Showcase button is there once the decks are in too.
     await decks;
-    if (this.#deps.alive() && this.#deps.byKeys()) this.#focusAfterDraw(focusKey);
+    if (!this.#deps.alive()) return;
+    if (this.#deps.byKeys()) return this.#focusAfterDraw(focusKey);
+    if (!(await this.#deps.afterDraw())) return;
+    const page = this.#deps.page();
+    if (page) revealListStop(page, focusKey);
   }
 
   /** Reads the decks, for their names and Showcase buttons; a read that fails keeps the ones already known. */

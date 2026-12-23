@@ -23,7 +23,7 @@ export interface PlayerStatsData {
   readonly tab?: StatsTab;
   /** On Cards by hero, the hero to show (an identity card id). */
   readonly heroId?: string;
-  /** The stop to put the keyboard's or the pad's focus back on (the Showcase button a deck was opened from). */
+  /** The stop to come back to (the Showcase button a deck was opened from): focused for a keyboard or pad, else scrolled to. */
   readonly focusKey?: string;
   /** What Back hands the screen it returns to (the Decks screen's selected deck). */
   readonly backData?: object;
