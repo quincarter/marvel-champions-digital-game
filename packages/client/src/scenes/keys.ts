@@ -182,6 +182,8 @@ export const SCENES = {
   searchHelp: "SearchHelpSheet",
   /** The pack or wave picker (`scenes/pool-pick-sheet.ts`, #977), over the deck builder. */
   poolPick: "PoolPickSheet",
+  /** Cameo's planned ally (`scenes/cameo-pick-sheet.ts`, #1655), over the deck builder. */
+  cameoPick: "CameoPickSheet",
   /** "Manual adjust" (`scenes/manual-adjust.ts`, #791): correct the table by hand, over Pause. */
   manualAdjust: "ManualAdjustOverlay",
   /** "End your turn? You can still: …" (`scenes/end-turn-confirm.ts`), over the Board. */

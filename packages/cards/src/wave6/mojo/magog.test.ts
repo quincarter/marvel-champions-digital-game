@@ -220,21 +220,18 @@ describe("The Champion (39003a/b)", () => {
 });
 
 /** Pump Up the Crowd put into the villain area with `threat` and thwarted by a basic thwart from the hero: its When Defeated places 1[per_hero] ratings counters on The Challengers. */
-const thwartPumpUp = (state: GameState, threat = 1, player = P1): GameState => {
+const thwartPumpUpEvents = (state: GameState, threat = 1, player = P1) => {
   const { state: staged0, id } = encounterCardInVillainArea(state, PUMP_UP, threat);
   const staged = patchInstance(staged0, identityOf(staged0, player), { exhausted: false });
-  return settle(
-    run(staged, {
-      type: "basicThwart",
-      playerId: player,
-      thwarterInstanceId: identityOf(staged, player),
-      schemeInstanceId: id,
-    }),
-    firstLegal,
-    undefined,
-    deps,
-  );
+  return driveEventsPicking(deps, staged, firstLegal, {
+    type: "basicThwart",
+    playerId: player,
+    thwarterInstanceId: identityOf(staged, player),
+    schemeInstanceId: id,
+  });
 };
+const thwartPumpUp = (state: GameState, threat = 1, player = P1): GameState =>
+  thwartPumpUpEvents(state, threat, player).state;
 
 describe("The Challengers (39004a/b)", () => {
   it("39004a: flips at 5 ratings counters, keeping them (one hero)", () => {
@@ -313,9 +310,12 @@ describe("The Challengers (39004a/b)", () => {
     expect(flippedState.outcome).toBeNull();
     const nine = withRatings(flippedState, challengersOf(flippedState), 8);
     expect(thwartPumpUp(nine).outcome).toBeNull(); // 9
-    const won = thwartPumpUp(withRatings(flippedState, challengersOf(flippedState), 9)); // 10
+    const { state: won, events } = thwartPumpUpEvents(withRatings(flippedState, challengersOf(flippedState), 9)); // 10
     expect(challengers(won)).toBe(10);
     expect(won.outcome).toMatchObject({ result: "win" });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "gameEnded", wonByInstanceId: challengersOf(flippedState) }),
+    );
   });
 });
 
