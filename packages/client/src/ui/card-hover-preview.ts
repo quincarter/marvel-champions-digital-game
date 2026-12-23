@@ -144,6 +144,7 @@ const COVERING_SCENES: readonly string[] = [
   SCENES.deckActions,
   SCENES.searchHelp,
   SCENES.poolPick,
+  SCENES.cameoPick,
   SCENES.endTurnConfirm,
   SCENES.tutorialResumeConfirm,
   SCENES.holdOn,

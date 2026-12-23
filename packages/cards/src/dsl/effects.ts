@@ -226,11 +226,18 @@ export const placeThreat = (
 export const removeThreat = (
   n: Amount,
   target: TargetRef,
-  opts: { readonly bind?: string; readonly ignoreCrisis?: boolean; readonly by?: PlayerRef } = {},
+  opts: {
+    readonly bind?: string;
+    readonly ignoreCrisis?: boolean;
+    readonly by?: PlayerRef;
+    /** `n` is read once per scheme, that scheme bound to `chosen("affected")`; as `dealDamage`'s `perTarget`. */
+    readonly perTarget?: boolean;
+  } = {},
 ): EffectSpec => ({
   kind: "removeThreat",
   target,
   amount: amount(n),
+  ...(opts.perTarget ? { perTarget: true as const } : {}),
   ...(opts.ignoreCrisis ? { ignoreCrisis: true } : {}),
   ...withBind(opts.bind),
   ...(opts.by ? { by: opts.by } : {}),
@@ -3876,6 +3883,16 @@ export const endGame = (
   const why = reason ?? (result === "loss" ? "cardAbility" : undefined);
   return { kind: "endGame", result, ...(why ? { reason: why } : {}) };
 };
+/**
+ * "The players win the game" on a text no villain's defeat answers ("If there is no threat here", The Great Escape 3B):
+ * the log names the card instead of saying the villain is defeated. Use `endGame("win")` when a defeat is what wins it,
+ * however the card is scripted (Kang III's When Defeated, a count of defeated Lokis).
+ */
+export const winByCardText = (): EffectSpec => ({
+  kind: "endGame",
+  result: "win",
+  byCardText: true,
+});
 /** "Add [villain] to the game area" (docs/phase7-wave2.md §3.4). */
 /**
  * `row: "shuffled"`: "Shuffle the … villains, then reveal them in a row from left to right. Place the active counter on

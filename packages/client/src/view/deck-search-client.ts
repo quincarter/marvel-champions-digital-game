@@ -12,7 +12,7 @@ import {
   type RankedDocument,
   type SearchDocument,
 } from "./deck-search.js";
-import { PoolChannel, type PoolCancel } from "./pool-channel.js";
+import { PoolChannel, settleLocally, type PoolCancel } from "./pool-channel.js";
 import type { BlobName, DocumentSpec, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `Worker` used, so a test can stand in for it. */
@@ -190,21 +190,14 @@ export class DeckSearchClient {
   askPool<K extends PoolOpName>(
     op: K,
     args: PoolArgs<K>,
-    local: () => PoolAnswer<K>,
+    local: () => PoolAnswer<K> | Promise<PoolAnswer<K>>,
     done: (answer: PoolAnswer<K>) => void,
     fail: (error: unknown) => void,
   ): PoolCancel {
     this.#clearIdle();
     const worker = this.#start();
     if (!worker) {
-      let answer: PoolAnswer<K>;
-      try {
-        answer = local();
-      } catch (error) {
-        fail(error);
-        return () => undefined;
-      }
-      done(answer);
+      settleLocally({ local, done: done as (answer: unknown) => void, fail });
       return () => undefined;
     }
     return this.#pool.ask((message) => worker.postMessage(message), op, args, local, done, fail);

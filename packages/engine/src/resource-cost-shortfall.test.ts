@@ -528,6 +528,10 @@ describe("a take-damage resource cost an interrupt prevents (#1235, owner ruling
     expect(ofType(events, "resourceCostNotPaid")).toEqual([
       expect.objectContaining({ instanceId: t.grims[0], stillCovered: true, payingForInstanceId: t.card }),
     ]);
+    // A resource's own cost stops no ability: `resourceCostNotPaid` is the log's one line for it (#1655).
+    const [settled] = ofType(events, "costDamageSettled");
+    expect(settled).toMatchObject({ paid: false });
+    expect(settled).not.toHaveProperty("stoppedAbility");
     expect(ofType(events, "playCostNotPaid")).toEqual([]);
   });
 

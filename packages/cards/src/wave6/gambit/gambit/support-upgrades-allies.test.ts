@@ -324,6 +324,15 @@ describe("Gambit's supports, upgrades, allies and resources (37002-37005, 37010-
       expect(handSize(state)).toBe(handSize(side.state) + 1);
     });
 
+    it("draws when The Search for Spiral puts threat back once its last is removed (#1655)", () => {
+      const { state: base } = guildGame(6, ONE_ICON, TWO_ICONS);
+      const side = encounterCardInVillainArea(base, "01108", 2);
+      const spiral = patchInstance(side.state, side.id, { cardId: cardId("39016") });
+      const { state } = thief(spiral, discarding(ONE_ICON, accepting([GUILD], targeting(side.id))));
+      expect(threatOf(state, side.id)).toBeGreaterThan(0);
+      expect(handSize(state)).toBe(handSize(spiral) + 1);
+    });
+
     it("only hears Thief Extraordinaire: another resolved alter-ego ability does not offer it", () => {
       const { state: start } = guildGame(6, TWO_ICONS);
       const mansion = support(start, "37018");

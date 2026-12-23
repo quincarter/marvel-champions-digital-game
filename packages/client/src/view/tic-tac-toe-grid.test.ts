@@ -50,9 +50,6 @@ async function used(): Promise<{ store: SessionStore; source: string }> {
   const isCard = (id: unknown): boolean => codeOf(store.state.game!, id as string) === "44057";
   await act((command) => command.type === "playCard" && isCard(command.cardInstanceId));
   await act((command) => command.type === "useAbility" && isCard(command.cardInstanceId));
-  // Whom to heal comes first; the Board makes that pick when only one character is damaged.
-  while (pendingOf(store).prompt.kind === "chooseTarget")
-    await store.resolveChoice([pendingOf(store).options[0]!.optionId]);
   const source = Object.values(store.state.game!.instances).find((i) => (i.cardId as string) === "44057")!.instanceId;
   return { store, source };
 }
@@ -90,6 +87,8 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(shown.options.length).toBeGreaterThan(0);
     const paid = shown.options.find((option) => option.optionId.startsWith("hand:"))!;
     await store.resolveChoice([paid.optionId]);
+    // Whom to heal is asked between the payment and the space; the space tapped at the start is still kept.
+    expect(pendingOf(store).prompt.kind).toBe("chooseTarget");
     while (pendingOf(store).prompt.kind === "chooseTarget")
       await store.resolveChoice([pendingOf(store).options[0]!.optionId]);
 
@@ -222,7 +221,9 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     const generator = offered.find((option) => option.optionId.startsWith(`ability:${shooter}`));
     expect(generator, offered.map((option) => option.optionId).join()).toBeDefined();
     const paid = answer(paying, generator!.optionId);
-    expect(ticTacToeGridOf(paid.game, paid.game.pendingChoice!)?.step).toBe("space");
+    expect(paid.game.pendingChoice!.prompt.kind).toBe("chooseTarget");
+    const healed = answer(paid.game, paid.game.pendingChoice!.options[0]!.optionId).game;
+    expect(ticTacToeGridOf(healed, healed.pendingChoice!)?.step).toBe("space");
     const use = {
       command: { type: "useAbility", playerId: player, cardInstanceId: source },
       events: [],

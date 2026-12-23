@@ -90,7 +90,7 @@ describe("Tic-Tac-Toe's three in a line (issue #1655)", () => {
     });
     // The space was never asked for: neither the notice nor the log calls it "Column 3".
     expect(events.some((event) => isLastSpaceTaken(event, now))).toBe(true);
-    expect(optionNoticesOf(events, now, null, gameDeps())).toEqual([]);
+    expect(optionNoticesOf(events, now, [now.players[0]!.playerId], gameDeps())).toEqual([]);
     const log = events.map((event) => logLine(event, now, null, gameDeps())?.text ?? "").join("\n");
     expect(log).toContain("Tic-Tac-Toe gets 1 top-right counter.");
     expect(log).not.toMatch(/Column|r1c3/);

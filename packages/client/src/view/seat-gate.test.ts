@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { PlayerId } from "@mc/engine";
+import type { GameEvent, PlayerId } from "@mc/engine";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { heldElsewhere, narrationViewer, offTurnSeatsHere, tableScenePlaysHere } from "./seat-gate.js";
+import { optionNoticesOf } from "./option-notice.js";
+import { heldElsewhere, narrationViewer, seatsHere, tableScenePlaysHere } from "./seat-gate.js";
 
 const seat = (over: Partial<RoomSeat> = {}): RoomSeat => ({
   id: "s1",
@@ -80,7 +81,27 @@ describe("narrationViewer (#1017)", () => {
   });
 });
 
-describe("offTurnSeatsHere (#1019 review)", () => {
+describe("whose option notices a co-op room shows (#1655)", () => {
+  // The room's seats carry no team, as in every room that is not Competitive.
+  const lost = (chooserId: string): GameEvent => ({
+    type: "noOptionAvailable",
+    unavailable: { chooserId: p(chooserId), sourceInstanceId: null, abilityId: null, options: [] },
+  });
+  const shown = (chooserId: string) =>
+    optionNoticesOf(
+      [lost(chooserId)],
+      {} as never,
+      seatsHere([p("p1"), p("p2"), p("p3")], guestRoom, true),
+      {} as never,
+    );
+
+  it("this device's own hero's, and nobody else's", () => {
+    expect(shown("p2")).toHaveLength(1);
+    expect(shown("p1")).toEqual([]);
+  });
+});
+
+describe("seatsHere (#1019 review)", () => {
   const hostRoom = (takenOver: boolean): RoomState => ({
     ...guestRoom,
     role: "host",
@@ -93,13 +114,14 @@ describe("offTurnSeatsHere (#1019 review)", () => {
 
   it("gives the host Act for a guest's hero it took over during the turn, and takes it away when given back", () => {
     const engine = [p("p2"), p("p3")];
-    expect(offTurnSeatsHere(engine, hostRoom(true), false)).toEqual(["p2"]);
-    expect(offTurnSeatsHere(engine, hostRoom(false), false)).toEqual([]);
+    expect(seatsHere(engine, hostRoom(true), false)).toEqual(["p2"]);
+    expect(seatsHere(engine, hostRoom(false), false)).toEqual([]);
   });
 
   it("gives a guest Act only for its own hero, and changes nothing in single player", () => {
-    expect(offTurnSeatsHere([p("p1"), p("p2"), p("p3")], guestRoom, true)).toEqual(["p2"]);
-    expect(offTurnSeatsHere([p("p1"), p("p2")], null, false)).toEqual(["p1", "p2"]);
+    expect(seatsHere([p("p1"), p("p2"), p("p3")], guestRoom, true)).toEqual(["p2"]);
+    expect(seatsHere([p("p1"), p("p2")], null, false)).toEqual(["p1", "p2"]);
+    expect(seatsHere([p("p1"), p("p2")], NO_ROOM, false)).toEqual(["p1", "p2"]);
   });
 });
 

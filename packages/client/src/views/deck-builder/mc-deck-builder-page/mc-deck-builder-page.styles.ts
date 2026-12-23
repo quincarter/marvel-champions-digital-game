@@ -105,13 +105,16 @@ export const McDeckBuilderPageStyles = css`
     text-transform: uppercase;
     opacity: 0.5;
   }
+  /* The Filters button drops below the search where the two do not fit side by side (1024x768), instead of over it. */
   .search-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     align-items: flex-start;
   }
+  /* The field's 160px floor, the ? (44px), the view toggle (92px) and their gaps. */
   .search-row mc-pool-search {
-    flex: 1 1 auto;
+    flex: 1 1 308px;
     min-width: 0;
   }
   .filters-toggle {

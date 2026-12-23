@@ -245,6 +245,38 @@ function expectReplays(session: ReturnType<typeof runCommands>["session"]): void
   expect(replayed.state).toEqual(session.state);
 }
 
+/** The log may name a card that is hidden now only when the table saw it, so a facedown one must never say so. */
+describe("cardMoved.wasFaceup (issue #1655)", () => {
+  const hidden = (state: GameState): readonly ZoneId[] => [
+    encounterDeckZone(state),
+    { kind: "dealtEncounter", playerId: p2 },
+  ];
+  const moveOf = (state: GameState, id: InstanceId, to: ZoneId) => {
+    const ctx = createCtx(state, deps);
+    moveCard(ctx, id, to);
+    return typed(ctx.events, "cardMoved").find((e) => e.instanceId === id)!;
+  };
+
+  it("is said of a faceup minion that leaves play for a zone that hides it", () => {
+    const start = game();
+    const brute = the(start, BRUTE);
+    const state = engagedWith(start, brute, p2);
+    for (const to of hidden(state)) expect(moveOf(state, brute, to).wasFaceup).toBe(true);
+  });
+
+  it("is not said of a card in play facedown, or of one that was not in play", () => {
+    const start = game();
+    const brute = the(start, BRUTE);
+    const engaged = engagedWith(start, brute, p2);
+    const drone = patch(engaged, brute, { facedownAs: { kind: "minion", traits: [] } as never });
+    for (const to of hidden(engaged)) {
+      expect(moveOf(drone, brute, to)).not.toHaveProperty("wasFaceup");
+      expect(moveOf(patch(engaged, brute, { faceup: false }), brute, to)).not.toHaveProperty("wasFaceup");
+    }
+    expect(moveOf(start, brute, { kind: "dealtEncounter", playerId: p2 })).not.toHaveProperty("wasFaceup");
+  });
+});
+
 describe("§3.75 (a): a minion in play dealt to a player as a facedown encounter card", () => {
   /**
    * The brute engaged with p2: 2 damage, a stunned status card, 3 counters, exhausted, an encounter attachment and

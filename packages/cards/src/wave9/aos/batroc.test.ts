@@ -576,8 +576,9 @@ describe("Extract Captives (50089a/b), stage 3", () => {
 
   it("3B: removing the last threat wins the game", () => {
     const t = reach3();
-    const { state } = thwartLast(t);
+    const { state, events } = thwartLast(t);
     expect(state.outcome).toMatchObject({ result: "win" });
+    expect(events).toContainEqual(expect.objectContaining({ type: "gameEnded", wonByInstanceId: t.main }));
   });
 
   it("3B: with threat left (24 -> 23) the game goes on; the target is 36 and completing the stage loses", () => {

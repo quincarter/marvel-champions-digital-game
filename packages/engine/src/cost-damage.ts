@@ -17,7 +17,7 @@
  */
 
 import type { AbilityCost, DamageSelfChoice, EngineDeps } from "./abilities.js";
-import { type Ctx, emit, setFrame } from "./ctx.js";
+import { type Ctx, emit, findFrame, setFrame } from "./ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
 import { characterProfile, getInstance, getPlayer } from "./query.js";
 import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
@@ -309,6 +309,7 @@ export function executeSettleCostDamage(
   const amount = effect.chosen === undefined ? effect.amount : (frame.vars[`${effect.chosen}.amount`] ?? 0);
   if (effect.chosen !== undefined) addFrameVars(ctx, effect.paidFor, { [DAMAGE_SELF_VAR]: amount });
   const paid = taken >= amount;
+  const paidForAbility = effect.paidFor !== null && findFrame(ctx.state, effect.paidFor)?.kind === "ability";
   emit(ctx, {
     type: "costDamageSettled",
     instanceId: frame.selfInstanceId,
@@ -316,6 +317,7 @@ export function executeSettleCostDamage(
     amount,
     taken,
     paid,
+    ...(!paid && paidForAbility ? { stoppedAbility: true as const } : {}),
   });
   if (!paid) markCostNotPaid(ctx, effect.paidFor, frame);
 }

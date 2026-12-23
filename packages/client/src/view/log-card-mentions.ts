@@ -15,7 +15,7 @@ import { cardOf, getCard, getInstance, type GameEvent, type GameState, type Inst
 import { artLanguageNow, type CardFace } from "../art/art-source.js";
 import { localizedNameOf } from "./card-names.js";
 import { faceOf } from "./board-model.js";
-import { otherFaceVisible } from "./hidden-reverse.js";
+import { faceAtLine, faceChangesAfter, faceName } from "./log-face-then.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { cardName } from "./names.js";
 
@@ -92,95 +92,6 @@ function identityCandidates(card: HeroIdentityCard, now: CardFace, out: Candidat
 }
 
 /**
- * The card and face an instance showed when the line happened, from its face now and the events after the line in the
- * same command: an attack that defeats a villain stage and reveals the next one is worded after the advance, but its
- * line names the stage that was attacked. Each later change is undone from the first one, which says what came before
- * it. Null when the earlier face can't be told (a main scheme that advanced), so the name stays plain.
- */
-function faceAtLine(
-  state: GameState,
-  id: InstanceId,
-  card: AnyCard,
-  now: CardFace,
-  later: readonly GameEvent[],
-): { card: AnyCard; face: CardFace } | null {
-  let face = now;
-  let stageDone = false;
-  let sideDone = false;
-  let flipDone = false;
-  let formDone = false;
-  // Only the types in `FACE_CHANGES` ever reach this loop: keep the two in step.
-  const seat = state.players.find((player) => player.identity.instanceId === id);
-  for (const event of later) {
-    switch (event.type) {
-      case "cardFlippedToOtherFace":
-        if (event.instanceId !== id) break;
-        {
-          const before = getCard(state, event.from);
-          if (!before) return null;
-          return { card: before, face: { kind: "front" } };
-        }
-      case "villainStageAdvanced":
-      case "villainStageRevealed":
-        // Both move the villain on exactly one stage (`stageIndex` is the new one).
-        if (event.instanceId !== id || stageDone || face.kind !== "villainStage") break;
-        stageDone = true;
-        face = { ...face, stageIndex: event.stageIndex - 1 };
-        if (face.stageIndex < 0) return null;
-        break;
-      case "villainFlipped":
-        if (event.instanceId !== id || sideDone || face.kind !== "villainStage" || card.type !== "villain") break;
-        sideDone = true;
-        face = {
-          ...face,
-          sideIndex: Math.max(
-            0,
-            card.sides.findIndex((side) => side.side === event.from),
-          ),
-        };
-        break;
-      case "cardFlipped":
-        if (event.instanceId !== id || flipDone || (face.kind !== "front" && face.kind !== "flipSide")) break;
-        flipDone = true;
-        // The reverse it turned from shows only if the table may see it (a stand-in's reverse stays hidden).
-        face = event.flipped || !otherFaceVisible(state, id) ? { kind: "front" } : { kind: "flipSide" };
-        break;
-      case "mainSchemeAdvanced":
-        // An advance can name its stage and skip a group of alternatives (Kang's stage 3), and the event doesn't say
-        // the stage it left: a stage the table never saw must not be guessed, so the name stays plain.
-        if ((event.schemeInstanceId ?? state.mainScheme.instanceId) === id) return null;
-        break;
-      case "mainSchemeFlippedToOtherFace":
-        if (event.instanceId !== id) break;
-        {
-          const before = getCard(state, event.from);
-          if (!before) return null;
-          return { card: before, face: { kind: "mainSchemeStage", stageIndex: event.stageIndex, side: "B" } };
-        }
-      case "formChanged": {
-        if (!seat || event.playerId !== seat.playerId || formDone) break;
-        formDone = true;
-        const printing = face.kind === "hero" || face.kind === "alterEgo" ? face.printing : undefined;
-        const withPrinting = printing ? { printing } : {};
-        // `fromHeroFormIndex` names the face before for an identity with more than one hero face (null: its alter
-        // ego); without it the only other face is the other form.
-        const from = event.fromHeroFormIndex !== undefined ? event.fromHeroFormIndex : event.to === "hero" ? null : 0;
-        face =
-          from === null
-            ? { kind: "alterEgo", ...withPrinting }
-            : from > 0
-              ? { kind: "heroForm", index: from }
-              : { kind: "hero", ...withPrinting };
-        break;
-      }
-      default:
-        break;
-    }
-  }
-  return { card, face };
-}
-
-/**
  * The names a card goes by in a line, each with the card and face a link to it shows. A card whose face the table may
  * not see now still counts by its printed name if it has no other face: the line printed that name because the card
  * was public when it happened (a boost card turned faceup, then shuffled back into the deck in the same command).
@@ -215,6 +126,10 @@ function candidatesOfInstance(
   // A face changed since the line is named by its printed title; the name shown now is the new face's.
   if (then.card === card && face === now) out.push({ name: cardName(state, id), cardId: card.id, ...current });
   else if (then.card !== card) hidden.add(card.id);
+  // A stage the main scheme has left since is named by its own title, not the card's.
+  const stageThen = face === now ? null : faceName(then.card, face);
+  if (stageThen !== null && stageThen !== then.card.name)
+    out.push({ name: stageThen, cardId: then.card.id, ...current });
   // The printed title is the front's, so a flipped card's front name links its front.
   out.push({ name: then.card.name, cardId: then.card.id, ...(face.kind === "flipSide" ? {} : current) });
 }
@@ -280,45 +195,6 @@ function withLocalNames(state: GameState, list: Candidate[]): void {
     const local = localizedNameOf(candidate.cardId, lang);
     if (local && local !== candidate.name) list.push({ ...candidate, name: local });
   }
-}
-
-/** The event types `faceAtLine` undoes: a case added to its switch must be added here too, or it never sees one. */
-const FACE_CHANGES: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
-  "cardFlippedToOtherFace",
-  "villainStageAdvanced",
-  "villainStageRevealed",
-  "villainFlipped",
-  "cardFlipped",
-  "mainSchemeAdvanced",
-  "mainSchemeFlippedToOtherFace",
-  "formChanged",
-]);
-
-/**
- * Where each list's face changes sit, found once per list: a resumed game words its whole history from one list, line
- * by line, and each line looks only at the few changes after it rather than at every event left.
- */
-const faceChangeIndexes = new WeakMap<readonly GameEvent[], readonly number[]>();
-
-function faceChangesAfter(events: readonly GameEvent[], at: number): readonly GameEvent[] {
-  let indexes = faceChangeIndexes.get(events);
-  if (!indexes) {
-    const found: number[] = [];
-    events.forEach((event, i) => {
-      if (FACE_CHANGES.has(event.type)) found.push(i);
-    });
-    indexes = found;
-    faceChangeIndexes.set(events, indexes);
-  }
-  // The first change after `at`, by binary search.
-  let lo = 0;
-  let hi = indexes.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (indexes[mid]! <= at) lo = mid + 1;
-    else hi = mid;
-  }
-  return indexes.slice(lo).map((i) => events[i]!);
 }
 
 /**

@@ -137,6 +137,7 @@ export type {
   DecisionAuthority,
   PendingChoice,
   MissingTarget,
+  NoStatusRoomCause,
   OptionUnavailableReason,
   UnavailableOptions,
 } from "./choices.js";
@@ -397,6 +398,7 @@ export {
   isPermanent,
   keywordsOf,
   keywordTotal,
+  noStatusRoomCause,
   printedFormTypes,
   printedKeywordsOf,
   statusActive,
@@ -849,7 +851,7 @@ export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
 export { mainSchemeCompletionLoses } from "./resolve/defeat.js";
 export { removalBlockOf, thwartBlockedOn, thwartBlockOf, type RemovalBlock } from "./resolve/event.js";
-export { collectionCandidates } from "./resolve/collection.js";
+export { collectionCandidates, identityAlliesToPlan } from "./resolve/collection.js";
 export { scenarioDeckCards, scenarioDeckWithTop } from "./resolve/scenario-deck-top.js";
 export {
   REPORT_NO,

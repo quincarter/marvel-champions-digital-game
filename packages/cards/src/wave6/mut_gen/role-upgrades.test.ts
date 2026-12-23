@@ -255,6 +255,7 @@ describe("Brazen Defense (32178 Brawler): prevent 3 damage from this attack (§3
       targetInstanceId: hero,
       amount: 3,
       reason: "effect",
+      preventerInstanceId: card,
     });
     expect(firstDamageTo(brazen.events, hero)).toMatchObject({ amount: full - 3 });
     // "Deal 3 damage to that enemy", as an attack by the hero, before the villain's attack resolves.

@@ -951,9 +951,37 @@ describe("50020.the-pericles-action: a status card of your choice to a hero or v
     );
     expect(second.pendingChoice!.options.map((o) => o.optionId).sort()).toEqual([fury, shocker].sort());
   });
-  it("with no ally or minion in play it cannot be used (guard for the two-required-targets engine gap)", () => {
+  it("with no ally or minion in play it still gives the hero or villain one", () => {
     const pericles = placed(hero(), PERICLES, { supply: 2 });
-    expect(() => run(pericles.state, use(P1, pericles.id, ACTION))).toThrow();
+    const villain = villainOf(pericles.state);
+    const after = driveQueue(run(pericles.state, use(P1, pericles.id, ACTION)), villain, "Stunned");
+    expect(statusesOf(after, villain).stunned).toBe(1);
+  });
+  it("offers only a character with room for one of the three status cards (#1655)", () => {
+    const { state, pericles, fury } = stage();
+    const full = { statuses: { stunned: 1, confused: 1, tough: 1 } };
+    const villainFull = patchInstance(state, villainOf(state), full);
+    const asked = settle(
+      run(villainFull, use(P1, pericles, ACTION)),
+      queue(),
+      (s) => s.pendingChoice?.prompt.kind === "chooseOption",
+      DEPS,
+    );
+    // The hero is the only one left, so the villain's name never comes up.
+    const after = driveQueue(asked, "Stunned", fury, "Tough");
+    expect(statusesOf(after, identityOf(state)).stunned).toBe(1);
+  });
+  it("one half with nobody to choose does nothing and asks nothing; with neither it cannot be used", () => {
+    const { state, pericles, fury, shocker } = stage();
+    const full = { statuses: { stunned: 1, confused: 1, tough: 1 } };
+    const secondFull = patchInstance(patchInstance(state, fury, full), shocker, full);
+    const first = driveQueue(run(secondFull, use(P1, pericles, ACTION)), identityOf(state), "Tough");
+    expect(statusesOf(first, identityOf(state)).tough).toBe(1);
+    const firstFull = patchInstance(patchInstance(state, identityOf(state), full), villainOf(state), full);
+    const second = driveQueue(run(firstFull, use(P1, pericles, ACTION)), shocker, "Stunned");
+    expect(statusesOf(second, shocker).stunned).toBe(1);
+    const allFull = patchInstance(patchInstance(firstFull, fury, full), shocker, full);
+    expect(() => run(allFull, use(P1, pericles, ACTION))).toThrow();
   });
   it("the last supply counter removed discards The Pericles", () => {
     const { state, pericles, fury } = stage();

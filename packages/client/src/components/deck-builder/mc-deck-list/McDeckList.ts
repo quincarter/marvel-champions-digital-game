@@ -18,6 +18,7 @@ import type { DeckListModel } from "./mc-deck-list.types.js";
  *
  * @element mc-deck-list
  * @prop model - The list (`DeckListModel`).
+ * @slot - Above the first group, scrolling with the lines (Cameo's planned ally, issue #1655).
  * @attr flow - The list does not scroll itself.
  * @attr on-dark - On the ink panel: its buttons are the on-ink kind.
  * @fires mc-deck-builder - `deck-sort`, `review`, and its lines' `remove` and `open`.
@@ -71,6 +72,7 @@ export class McDeckList extends BuilderElement {
         }
       </div>
       <div class="groups">
+        <slot></slot>
         ${repeat(
           model.groups,
           (group) => group.id,

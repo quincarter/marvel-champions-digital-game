@@ -6,7 +6,12 @@ import type {
   MediaState,
   NativeMediaBridge,
 } from "../../../../platform/native-media.js";
-import { MEDIA_SETUP_KEY, readMediaSetup, restartMediaSetup } from "../../../../view/media-setup-model.js";
+import {
+  MEDIA_SETUP_KEY,
+  markSetupFinished,
+  readMediaSetup,
+  restartMediaSetup,
+} from "../../../../view/media-setup-model.js";
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
@@ -469,6 +474,69 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
   });
 
+  it.each([
+    ["the first launch", false],
+    ["a rerun, whose choice a launch after iOS ended the game does not know", true],
+  ])("says on an iPhone that the download goes on in another app or with the screen locked: %s", async (_, rerun) => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    if (rerun) {
+      markSetupFinished(new Set(["cards"]));
+      restartMediaSetup();
+    }
+    const { page, store } = setup({ resumes: true });
+    await store.refresh();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(step(page).shadowRoot!.textContent!.includes("lock the screen")).toBe(!rerun);
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+
+  it("counts what a stopped download left on disk as room it has already", async () => {
+    const blocked = async (state: Partial<MediaState>) => {
+      const { page } = setup({ freeBytes: 1.5e9, ...state });
+      document.body.append(page);
+      await settle(page);
+      inside(page, "[data-stop=next]").click();
+      await settle(page);
+      return inside(page, "[data-stop=download]").hasAttribute("disabled");
+    };
+    expect(await blocked({})).toBe(true);
+    expect(await blocked({ partials: { bb: 525e6 } })).toBe(true);
+    expect(await blocked({ partials: { aa: 450e6, dd: 400e6 } })).toBe(false);
+  });
+
+  it.each([
+    [{ resumes: true }, false, true],
+    [{}, false, false],
+    [{ resumes: true }, true, false],
+  ])("notes the switch to mobile data for the next launch (%o, a rerun: %s)", async (state, rerun, noted) => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    if (rerun) {
+      markSetupFinished(new Set(["cards"]));
+      restartMediaSetup();
+    }
+    const { page, store, emit } = setup(state);
+    await store.refresh();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(readMediaSetup()).toMatchObject({ playNow: noted, wifiOnly: noted });
+    emit({ name: "card-art-core", phase: "failed", received: 0, total: 450e6, error: "metered" });
+    emit({ name: "music-title", phase: "failed", received: 0, total: 696e6, error: "metered" });
+    await settle(page);
+    inside(page, "[data-stop=mobile]").click();
+    await settle(page);
+    expect(readMediaSetup()).toMatchObject({ playNow: noted, wifiOnly: false });
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+
   it("waits for Wi-Fi with a mobile data button, which starts the download without the Wi-Fi stop", async () => {
     const { page, installs, emit, finish } = setup();
     document.body.append(page);
@@ -567,9 +635,9 @@ describe("mc-media-setup-page", () => {
   });
 
   it("records the choice as the download starts where it outlives the game, so the next launch resumes it", async () => {
-    const choose = async (stays: boolean) => {
+    const choose = async (state: { stays?: boolean; resumes?: boolean }) => {
       localStorage.removeItem(MEDIA_SETUP_KEY);
-      const { page, store } = setup({ stays });
+      const { page, store } = setup(state);
       await store.refresh();
       document.body.append(page);
       await settle(page);
@@ -580,8 +648,9 @@ describe("mc-media-setup-page", () => {
       expect(step(page).localName).toBe("mc-media-splash");
       return readMediaSetup();
     };
-    expect((await choose(false)).playNow).toBe(false);
-    const record = await choose(true);
+    expect((await choose({})).playNow).toBe(false);
+    expect((await choose({ resumes: true })).playNow).toBe(true);
+    const record = await choose({ stays: true });
     expect(record.playNow).toBe(true);
     expect(record.parts).toContain("cards");
     localStorage.removeItem(MEDIA_SETUP_KEY);

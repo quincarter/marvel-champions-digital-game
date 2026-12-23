@@ -159,6 +159,8 @@ export const FNE_DAREDEVIL_SUPPORT_UPGRADES_ALLIES: AbilityRegistry = defineAbil
   "60016.sister-maggie-constant": constant(gets("rec", 3, query("alterEgo", { name: "Matt Murdock" }))),
   "60016.sister-maggie-response": response(
     YOU_RECOVER,
+    // With no status card no option can be chosen, so there is nothing to offer (#1655).
+    { while: anyOf(...STATUSES.map((status) => hasStatus(yourIdentity, status))) },
     chooseOne(
       ...STATUSES.map((status) =>
         option(

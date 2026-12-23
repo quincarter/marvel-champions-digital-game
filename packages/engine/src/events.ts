@@ -129,7 +129,10 @@ export type HandDiscardWhy =
   | { readonly kind: "adjust" };
 
 /** Why the game moved a card, where the log reads it off the move (`cardMoved.why`). */
-export type CardMoveWhy = { readonly kind: "playerEliminated" };
+export type CardMoveWhy =
+  | { readonly kind: "playerEliminated" }
+  /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
+  | { readonly kind: "putIntoPlay" };
 
 export type GameEvent =
   | {
@@ -177,7 +180,12 @@ export type GameEvent =
    * A card changed zones. `why` names a move made for a reason the log reads off the move itself rather than the events
    * around it: `{ kind: "playerEliminated" }` for each card an eliminated player's hand, deck, dealt encounter cards and resolving
    * cards put in a discard pile (RRG 1.8 "Player Elimination", p. 34, step 4; issue #1118), which the `playerEliminated`
-   * after them says once. Absent for every other move.
+   * after them says once. `{ kind: "putIntoPlay" }` for a card an effect put into play faceup (Build Support; issue
+   * #1655). Absent for every other move.
+   *
+   * `wasFaceup`: the card left play, or a host, for a zone that hides it (a deck, a deal, a boost), and was
+   * faceup until then (Universal Weapon shuffled into the encounter deck by its own ability), so a log written once it
+   * is hidden may still name it (issue #1655). Absent for a facedown one and for every other move. Informational only; nothing in the engine reads it back.
    */
   | {
       readonly type: "cardMoved";
@@ -186,6 +194,7 @@ export type GameEvent =
       readonly from: ZoneId;
       readonly to: ZoneId;
       readonly why?: CardMoveWhy;
+      readonly wasFaceup?: true;
     }
   /**
    * `playerId` was dealt the facedown encounter card `instanceId` (RRG 1.8 "Deal, Deal an Encounter Card", p. 15),
@@ -801,6 +810,11 @@ export type GameEvent =
       readonly amount: number;
       readonly taken: number;
       readonly paid: boolean;
+      /**
+       * Unpaid, and what it paid for was an ability, which does not resolve (#1655). Absent when it paid for a card's
+       * play or a resource, whose own event says so (`playCostNotPaid`, `resourceCostNotPaid`), or for anything else.
+       */
+      readonly stoppedAbility?: true;
     }
   /**
    * A "look at the top N cards of the encounter deck, discard M of those cards →" cost (`AbilityCost.encounterLookDiscard`,
@@ -1020,8 +1034,12 @@ export type GameEvent =
       readonly type: "damagePrevented";
       readonly targetInstanceId: InstanceId;
       readonly amount: number;
-      /** `reduced`: constant reductions and caps brought it to 0 (docs/phase7-wave3.md §3.15). */
+      /** `reduced`: constant reductions and caps took this much off (docs/phase7-wave3.md §3.15). */
       readonly reason: "tough" | "cancelled" | "effect" | "cannotTakeDamage" | "reduced";
+      /** The card that prevented it (`reason: "effect"`), when one is known, so a log can name it (issue #1655). */
+      readonly preventerInstanceId?: InstanceId;
+      /** `reduced` only: the reductions left nothing to take, so no `damageDealt` follows (issue #1655). */
+      readonly nothingTaken?: true;
     }
   /**
    * `amount` damage to `targetInstanceId` was never dealt: a "cannot be dealt damage" rule (`cannotTakeDamage.stage:
@@ -1753,6 +1771,8 @@ export type GameEvent =
   | {
       readonly type: "mainSchemeAdvanced";
       readonly stageIndex: number;
+      /** The stage it left, only when that is not the one just before `stageIndex` (a shuffled or chosen order). */
+      readonly fromStageIndex?: number;
       readonly schemeInstanceId?: InstanceId;
       /** What advanced it (`MainSchemeState.advancedBy`, docs/phase7-wave7.md §3.12); absent only in an older log. */
       readonly advancedBy?: MainSchemeAdvancedBy;
@@ -2439,6 +2459,13 @@ export type GameEvent =
       readonly unavailable?: UnavailableOptions;
     }
   /**
+   * A "choose one" none of whose options could be chosen, so it resolved to nothing: every option and why it was barred
+   * (RRG 1.8 "Choose (Option)", p. 12). Professor X (`mut_gen` 32019) with the villain already confused, no minion and
+   * no exhausted X-MEN character (#1655). Logged so a choice lost this way is not passed over in
+   * silence; not when every option was ruled out by its own condition (`reportNoOption`).
+   */
+  | { readonly type: "noOptionAvailable"; readonly unavailable: UnavailableOptions }
+  /**
    * `EffectSpec basicPowerBy` (docs/phase7-wave8.md §3.64): the card `sourceInstanceId` had `playerId` make a basic
    * power, and this is the one they chose. Logged just before the power is declared; what the power then does is
    * logged as any basic power's is. `useAtk`: a thwart they chose to make with ATK (`RuleSpec thwartWithAtk`).
@@ -2817,7 +2844,13 @@ export type GameEvent =
    * nothing in the rules answers it.
    */
   | { readonly type: "manualAdjustment"; readonly playerId: PlayerId; readonly adjustment: Adjustment }
-  | { readonly type: "gameEnded"; readonly outcome: GameOutcome }
+  /**
+   * `wonByInstanceId`: the card whose own text won the game ("If there is no threat here, the players win the game",
+   * The Great Escape 3B). Its outcome reads `villainDefeated` like any win, so a log needs this to say what happened
+   * (issue #1655). Set only for a win no villain's defeat brought about (`EffectSpec endGame.byCardText`); absent for every
+   * other ending.
+   */
+  | { readonly type: "gameEnded"; readonly outcome: GameOutcome; readonly wonByInstanceId?: InstanceId }
   /**
    * A competitive team met a win condition (MC56 p. 17; `competitive-outcome.ts`): the game goes on to the end of
    * `closesAfter`, the phase that gives both sides the same number of phases, and then ends.

@@ -22,7 +22,8 @@ import { SCENES } from "../../scenes/keys.js";
 import { requestScreenAsync } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
-import type { MediaPart } from "../../view/media-download-model.js";
+import { duePacks, partOf, type MediaPart } from "../../view/media-download-model.js";
+import { partialBytes } from "../../view/media-settings-model.js";
 import {
   catchUpPlan,
   endMediaRestart,
@@ -96,13 +97,42 @@ export async function catchUpMedia(
   if (plan.packs.length === 0) return false;
   // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.
   const wifiOnly = resuming ? record.wifiOnly : true;
-  // A cancelled run's other parts (the music from Settings) restart with that run's own network choice.
-  const own = new Set([...(carried?.parts ?? [])].filter((part) => part !== "cards" && plan.parts.has(part)));
-  if (carried && own.size > 0 && own.size < plan.parts.size) {
-    // The cards go first (the game needs them); the carried music queues behind them with its own network choice.
-    await store.start(lang, new Set([...plan.parts].filter((part) => !own.has(part))), { wifiOnly });
-    await store.start(lang, own, { wifiOnly: carried.wifiOnly });
-  } else await store.start(lang, plan.parts, { wifiOnly: own.size > 0 && carried ? carried.wifiOnly : wifiOnly });
+  const due = new Set(plan.packs.map((pack) => partOf(pack, lang)).filter((part) => part !== null));
+  // Parts with a network choice of their own: a cancelled run's others (the music from Settings) restart with that run's,
+  // and those iOS still transfers on mobile data from before it ended the game keep theirs.
+  const mobile = new Set(store.mediaState.get()?.mobileData ?? []);
+  const own = new Set(
+    carried
+      ? [...carried.parts].filter((part) => part !== "cards" && due.has(part))
+      : [...due].filter((part) =>
+          plan.packs.some((p) => partOf(p, lang) === part && mobile.has(p.sha256.toLowerCase())),
+        ),
+  );
+  // The cards and the whole English set go in one run, as the English fill-in is left out only then: on mobile data if
+  // both were, or if the other one is on disk already.
+  if (!carried && due.has("cards") && due.has("keepEnglish") && own.has("cards") !== own.has("keepEnglish")) {
+    const other: MediaPart = own.has("cards") ? "keepEnglish" : "cards";
+    const rest = duePacks(store.packs, lang, new Set(["cards", "keepEnglish"]), store.installedNames.get()).filter(
+      (p) => partOf(p, lang) === other,
+    );
+    if (partialBytes(rest, store.mediaState.get()) >= rest.reduce((sum, p) => sum + p.size, 0)) own.add(other);
+    else for (const part of ["cards", "keepEnglish"] as const) own.delete(part);
+  }
+  const ownWifiOnly = carried?.wifiOnly ?? false;
+  if (own.size === 0 || own.size === due.size || ownWifiOnly === wifiOnly) {
+    await store.start(lang, plan.parts, { wifiOnly: own.size > 0 ? ownWifiOnly : wifiOnly });
+    return true;
+  }
+  // The cards go first (the game needs them); the others queue behind them with their own network choice.
+  const runs = [
+    { parts: new Set([...plan.parts].filter((part) => !own.has(part))), wifiOnly },
+    { parts: own, wifiOnly: ownWifiOnly },
+  ];
+  if (own.has("cards")) runs.reverse();
+  const [first, second] = runs as [(typeof runs)[0], (typeof runs)[0]];
+  const behind = plan.packs.filter((p) => second.parts.has(partOf(p, lang) as MediaPart)).map((p) => p.name);
+  await store.start(lang, first.parts, { wifiOnly: first.wifiOnly, keep: new Set(behind) });
+  await store.start(lang, second.parts, { wifiOnly: second.wifiOnly });
   return true;
 }
 

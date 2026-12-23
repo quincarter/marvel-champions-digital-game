@@ -1,8 +1,9 @@
 /**
- * "Only one option" (#412): launched over the Board when a "choose one" took its only option without asking, listing
- * every option on the card, the one taken marked and each other one disabled with why it was not offered
- * (`view/option-notice.ts`). Nothing is decided here: it is read and dismissed. The scenes underneath take no input while
- * it is up. A choice the same command opened (Work-Life Balance's pick of which ally) waits under it.
+ * "Only one option" (#412) and "No option left" (#1655, no row taken): launched over the Board when a "choose one" took
+ * its only option without asking, or had none, listing every option on the card, the one taken marked and each other
+ * one disabled with why it was not offered (`view/option-notice.ts`). Nothing is decided here: it is read and
+ * dismissed. The scenes underneath take no input while it is up. A choice the same command opened (Work-Life Balance's
+ * pick of which ally) waits under it.
  *
  * The box is `mc-option-notice` mounted as an overlay (`scenes/overlay/overlay-scene.ts`); the scene keeps the answers
  * and the queue of notices.

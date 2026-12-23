@@ -441,7 +441,7 @@ export class BuilderState {
         prohibited: this.campaign ? [...(this.prohibitedCampaignIds() ?? [])] : null,
       }),
       // What the list is about: this hero and this search. Another hero's pool, or the previous search's matches, are not retained.
-      (args) => `${args.identityId}|${args.ranking}|${args.searched}`,
+      (args) => `${args.identityId}|${args.ranking}|${args.searched}|${JSON.stringify(args.filter.clauses ?? [])}`,
     );
     this.listLoading = value === null;
     if (!value) return [];

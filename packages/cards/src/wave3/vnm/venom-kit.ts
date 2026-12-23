@@ -27,6 +27,7 @@ import {
   discardDeckUntil,
   draw,
   each,
+  eventResult,
   eventTarget,
   exists,
   exhaustCardsCost,
@@ -60,9 +61,8 @@ import {
   stun,
   takeDamageCost,
   theVillain,
-  threatOn,
   thwartAScheme,
-  valueEquals,
+  valueAtLeast,
   you,
   YOUR_IDENTITY,
   yourIdentity,
@@ -94,10 +94,9 @@ const GUARDIAN = trait("GUARDIAN");
  *   `currentActivationFrameId` (`packages/engine/src/stack.ts`) already matches a `thwart` event frame alongside
  *   `attack`/`enemyAttack`/`enemyScheme`, so this composes with no engine change.
  *
- * **Making an Entrance (20013)** reads "removed all threat from a scheme that way" as the scheme's threat sitting
- * at 0 once the (boosted) thwart resolves — `valueEquals(threatOn(eventTarget), 0)` inside the deferred
- * `atEndOfActivation` block, where `eventTarget` is the thwart event's own scheme (RRG 1.8 "Thwart", p. 44;
- * `trigger-events.ts`'s `eventSubjects` names the scheme as a `thwart` event's target). The interrupt itself
+ * **Making an Entrance (20013)** reads "removed all threat from a scheme that way" from the thwart's own result
+ * (`eventResult("removedLastThreat")`) inside the deferred `atEndOfActivation` block, so a main scheme that advanced
+ * and holds its next stage's threat still counts, and a thwart that removed nothing does not. The interrupt itself
  * triggers on `basicPowerUsing` (the `on.basicPowerUsing`/`modifyBasicPower` pairing Rapid Growth, `wsp` 13005,
  * and Venom's own Pistol already use), not `on.thwarts`, since `modifyBasicPower` only reads that event.
  *
@@ -230,7 +229,7 @@ export const VENOM_KIT = defineAbilities({
     on.basicPowerUsing(YOUR_IDENTITY, { power: "thwart" }),
     // The card prints "+2 THW", so the bonus is to THW whatever stat powers the thwart.
     modifyBasicPower(2, { stat: "thw" }),
-    atEndOfActivation(ifThen(valueEquals(threatOn(eventTarget), 0), heal(2, yourIdentity))),
+    atEndOfActivation(ifThen(valueAtLeast(eventResult("removedLastThreat"), 1), heal(2, yourIdentity))),
   ),
 
   // Sonic Rifle — Restricted. Uses (2 charge counters). Hero Action: Exhaust Sonic Rifle and remove 1 charge

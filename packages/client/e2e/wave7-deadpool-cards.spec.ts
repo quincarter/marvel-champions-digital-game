@@ -212,7 +212,7 @@ const instanceOfCode = (page: Page, code: string): Promise<any> =>
     return entry ? { id: entry[0], ...entry[1] } : null;
   }, code);
 
-test("Blackout (44053): pick a scheme, a resource type and the resource card; the threat moves onto the card", async ({
+test("Blackout (44053): pick a resource type, the resource card and a scheme; the threat moves onto the card", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -220,16 +220,17 @@ test("Blackout (44053): pick a scheme, a resource type and the resource card; th
   const before = await stateOf(page, (g) => Object.values<any>(g.instances).reduce((n, i) => n + (i.threat ?? 0), 0));
   await playCard(page, "44053", 0);
   await useInPlay(page, /^blackout$/i);
-  const target = await asks(page, "chooseTarget");
-  expect(target.title).toMatch(/choose a target/i);
-  expect(target.options, "both schemes are offered by name").toEqual(["The Break-In!", "Involuntary Procedures"]);
-  await shot(page, "blackout-prompt");
-  await answer(page);
   const type = await asks(page, "chooseOption");
   expect(type.options.every((o) => /^Spend an \[(energy|mental|physical)\] resource$/.test(o))).toBe(true);
+  await shot(page, "blackout-prompt");
   await answer(page, "option:0");
   await asks(page, "spendResources");
   await shot(page, "blackout-spend");
+  await answer(page);
+  // The resource is the cost, so the scheme is chosen once it is paid (#1655).
+  const target = await asks(page, "chooseTarget");
+  expect(target.title).toMatch(/choose a target/i);
+  expect(target.options, "both schemes are offered by name").toEqual(["The Break-In!", "Involuntary Procedures"]);
   await answer(page);
   await waitFor(async () => ((await pending(page)) === null ? true : null), "the game continues", 15000);
   await shot(page, "blackout-done");
@@ -249,8 +250,8 @@ test("Tic-Tac-Toe (44057): tap a space on the grid, pay with a card that fits it
   expect(before, "Deadpool is damaged").toBeGreaterThan(0);
   await playCard(page, "44057", 0);
   await useInPlay(page, /^tic-tac-toe$/i);
-  // Deadpool is the only damaged character, so the pick of whom to heal is made for the player (#1135); the first
-  // sheet is the resource type.
+  // The resource comes first. Deadpool is the only damaged character, so the pick of whom to heal is made for the
+  // player (#1135).
   const type = await asks(page, "chooseOption");
   await shot(page, "tic-tac-toe-prompt");
   expect(type.options.every((o) => /^Spend an \[(energy|mental|physical)\] resource$/.test(o))).toBe(true);

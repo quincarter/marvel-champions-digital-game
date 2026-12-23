@@ -49,6 +49,10 @@ jobs:
           ref: ${{ inputs.tag || github.event.pull_request.head.sha || github.ref }}
           persist-credentials: false
 
+      # The media downloads' rules, which need no simulator (Package.swift there says why it is apart from the app).
+      - name: Test the media download rules
+        run: swift test --package-path packages/client/ios/App
+
       - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v7

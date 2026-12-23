@@ -23,11 +23,12 @@ export interface BuilderFocusHooks {
   readonly stops: () => ReadonlyMap<string, FocusStop>;
 }
 
-/** Something drawn over the builder owns the keys and the pad: Inspect, the cheat sheet, the pack picker, the aspect lesson. */
+/** Something drawn over the builder owns the keys and the pad: Inspect, the cheat sheet, the pack picker, Cameo's ally picker, the aspect lesson. */
 export const builderOverlayUp = (host: ScreenHost): boolean =>
   host.isActive(SCENES.inspect) ||
   host.isActive(SCENES.searchHelp) ||
   host.isActive(SCENES.poolPick) ||
+  host.isActive(SCENES.cameoPick) ||
   host.isActive(SCENES.aspectLesson);
 
 export function builderFocusHandlers(order: readonly string[], hooks: BuilderFocusHooks): FocusHandlers {

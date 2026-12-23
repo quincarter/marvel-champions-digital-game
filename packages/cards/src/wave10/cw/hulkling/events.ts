@@ -24,9 +24,7 @@ import {
   shuffleDeck,
   statOf,
   thwart,
-  threatOn,
-  valueAtLeast,
-  valueEquals,
+  varAtLeast,
   when,
   yourIdentity,
   zone,
@@ -57,8 +55,8 @@ const SHAPESHIFT = trait("Shapeshift");
  * the engine follows the RRG.
  *
  * **56039.impersonation-action**: "Hero Action (thwart): Remove 4 threat from a scheme. If this removes the last
- * threat from that scheme, you may change to alter-ego form." The last threat is read after the thwart, and only when
- * the scheme had threat to remove. The change is a card effect, not the player's own once-a-round change (RRG 1.8
+ * threat from that scheme, you may change to alter-ego form." The last threat is judged by the removal itself (Clear
+ * the Area, 04049). The change is a card effect, not the player's own once-a-round change (RRG 1.8
  * "Form, Change Form", p. 21).
  *
  * **56040.shapeshifter-action**: "Hero Action: Search your deck and discard pile for a Shapeshift upgrade and add it to
@@ -81,11 +79,9 @@ export const HULKLING_EVENTS: AbilityRegistry = defineAbilities({
   "56039.impersonation-action": heroAction(
     { label: "thwart" },
     aScheme("scheme"),
-    ifThen(valueAtLeast(threatOn(chosen("scheme")), 1), [
-      thwart(4, chosen("scheme")),
-      ifThen(valueEquals(threatOn(chosen("scheme")), 0), [
-        chooseOne(option("Change to alter-ego form", changeForm(you, "alterEgo")), option("Do not")),
-      ]),
+    thwart(4, chosen("scheme"), { bind: "posed" }),
+    ifThen(varAtLeast("posed.removedLastThreat"), [
+      chooseOne(option("Change to alter-ego form", changeForm(you, "alterEgo")), option("Do not")),
     ]),
   ),
 
