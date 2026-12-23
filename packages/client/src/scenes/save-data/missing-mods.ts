@@ -93,7 +93,7 @@ export const browserMissingModsDeps = (): MissingModsDeps => ({
 });
 
 /** The installed packs, or null when they could not be read (in time). */
-async function installedIn(store: PackStorage): Promise<ReadonlyMap<string, InstalledPack> | null> {
+export async function installedIn(store: PackStorage): Promise<ReadonlyMap<string, InstalledPack> | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), INSTALLED_TIMEOUT_MS);

@@ -21,6 +21,12 @@ export const McCheckRowStyles = [
       background: var(--mc-fill-ink);
       color: var(--mc-text-paper);
     }
+    :host([disabled]) {
+      cursor: default;
+    }
+    :host([disabled]) .row {
+      opacity: var(--mc-disabled-alpha, 0.5);
+    }
     .box {
       flex: none;
       width: 24px;

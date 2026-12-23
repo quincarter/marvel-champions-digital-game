@@ -2,6 +2,8 @@
  * Everything the Account page's elements say to the screen: one `mc-account` event (bubbles and composed) whose `detail`
  * is one of these, so the region guard (`GUARDED_EVENTS`) holds the lot back while the screen is not taking input.
  */
+import type { ImportChoiceKey } from "./account-models.types.js";
+import type { AccountMoveAction } from "./account-move.types.js";
 import type { AccountProfileTarget } from "../mc-account-profile-links/mc-account-profile-links.types.js";
 
 export const ACCOUNT_EVENT = "mc-account";
@@ -56,7 +58,54 @@ export type AccountEventDetail =
   /** A "Your profile" button: the Account page is the profile hub, and this opens the screen it names. */
   | { readonly type: "profile-link"; readonly target: AccountProfileTarget }
   /** "Show the code first": the recovery code appears in the notice before the player decides. */
-  | { readonly type: "recovery-show" };
+  | { readonly type: "recovery-show" }
+  /** "Export my data". */
+  | { readonly type: "data-export" }
+  /** The missing mods' button: Save data opens on its reinstall step. */
+  | { readonly type: "data-mods" }
+  /** "Import a save file": the file picker opens. */
+  | { readonly type: "data-import" }
+  /** What to do with the picked file. */
+  | { readonly type: "import-choice"; readonly choice: ImportChoiceKey }
+  /** A game ticked or unticked in the checklist. */
+  | { readonly type: "pick-toggle"; readonly id: string }
+  /** Select all, or none. */
+  | { readonly type: "pick-all"; readonly all: boolean }
+  /** Add the ticked games. */
+  | { readonly type: "pick-add" }
+  /** Leave the checklist for the preview. */
+  | { readonly type: "pick-cancel" }
+  /** The replace question's "Export a backup first". */
+  | { readonly type: "replace-backup" }
+  /** "Replace everything". */
+  | { readonly type: "replace-confirm" }
+  /** Leave the replace question for the preview. */
+  | { readonly type: "replace-cancel" }
+  /** "Try again" on the ways to sign in. */
+  | { readonly type: "methods-retry" }
+  /** A method's Remove: asks first. */
+  | { readonly type: "method-remove"; readonly id: string }
+  | { readonly type: "method-add"; readonly kind: "google" | "discord" | "email" }
+  /** Confirm it's you with Google or Discord. */
+  | { readonly type: "method-confirm-with"; readonly provider: "google" | "discord" }
+  /** The add panel's one field: an address or a code. */
+  | { readonly type: "method-input"; readonly value: string }
+  /** Its send button, or Enter in it. */
+  | { readonly type: "method-submit" }
+  /** "Send a new code", once the sent one has expired. */
+  | { readonly type: "method-new-code" }
+  /** Cancel or Close on the add panel. */
+  | { readonly type: "method-cancel" }
+  /** An installed app: open the website's Account page. */
+  | { readonly type: "method-open-site" }
+  /** A button of "Move to another account". */
+  | { readonly type: "move"; readonly action: AccountMoveAction }
+  /** An item ticked or unticked. */
+  | { readonly type: "move-toggle"; readonly key: string }
+  | { readonly type: "move-filter"; readonly group: "platform" | "device"; readonly value: string }
+  /** An "older than" preset; pressed again it clears. */
+  | { readonly type: "move-older"; readonly days: number }
+  | { readonly type: "move-day"; readonly edge: "from" | "to"; readonly day: string };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

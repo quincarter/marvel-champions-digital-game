@@ -13,6 +13,7 @@ import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { accountVisits, type AccountSceneData } from "../../../scenes/account.js";
 import { openedFrom } from "../../../scenes/account/kept-return.js";
 import { AccountFlow } from "../../../scenes/account/flow.js";
+import { readAccountSpace } from "../../../scenes/account/space-model.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
@@ -132,6 +133,15 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       host,
       store,
       ensureController: ensureAccountController,
+      replaceWouldDelete: async (file) =>
+        (await import("../../../save-data/replace-save-data.js")).replaceWouldDelete(file),
+      replaceSaveData: async (file, shown) =>
+        (await import("../../../save-data/replace-save-data.js")).replaceSaveData(file, shown),
+      readSpace: readAccountSpace,
+      move: {
+        service: async () => (await import("../../../account-move/account-move-wiring.js")).accountMoveService(),
+        nameOf: async (meta) => (await import("../../../sync/sync-wiring.js")).describeGameMeta(meta),
+      },
       ...(data.from ? { from: data.from } : {}),
       ...(data.backData ? { backData: data.backData } : {}),
     });
@@ -157,6 +167,9 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     visit.add(onLanguageChange(changed));
+    // The cloud space line hides offline and is read again on reconnecting.
+    visit.listen(window, "online", changed);
+    visit.listen(window, "offline", changed);
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     visit.listen(this, "mc-account", (event) => flow.heard((event as CustomEvent<AccountEventDetail>).detail));
     // A stop's native focus (a screen reader, Tab) moves the page's focus there too.
@@ -192,6 +205,7 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
     const flow = this.#flow;
     if (!flow) return;
     this.#glyphs?.settled();
+    flow.follow();
     const turn = ++this.#wiring;
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
@@ -205,6 +219,15 @@ export class McAccountRoute extends SignalWatcher(McRoutePage) {
       // The question's Cancel takes the focus as it opens (the safe answer first).
       if (confirming && !this.#questionWired) this.#focus.focus("cancel");
       this.#questionWired = confirming;
+      // A step of "Your data" drew other controls: the focus goes to its first one, so a pad is never left nowhere.
+      const landing = flow.takeLanding();
+      if (landing) {
+        const key = landing.focus.find((each) => stops.order.includes(each));
+        if (key) this.#focus.focus(key);
+        if (landing.reveal === "methods") page.revealMethods();
+        else if (landing.reveal === "move") page.revealMove();
+        else if (landing.reveal) page.revealResult();
+      }
       this.#draws.drawn();
       if (__MC_TEST_HOOKS__)
         installFocusHooks(SCENES.account, {

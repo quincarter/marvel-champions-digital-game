@@ -60,4 +60,67 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
     ]),
   },
   "recovery-show": {},
+  "data-export": {},
+  "data-mods": {},
+  "data-import": {},
+  "import-choice": {
+    choice: oneOfAt<AccountEventDetail, "import-choice", "choice">()(["replace", "all", "cancel", "games"]),
+  },
+  "pick-toggle": {
+    id: ["string"],
+  },
+  "pick-all": {
+    all: ["boolean"],
+  },
+  "pick-add": {},
+  "pick-cancel": {},
+  "replace-backup": {},
+  "replace-confirm": {},
+  "replace-cancel": {},
+  "methods-retry": {},
+  "method-remove": {
+    id: ["string"],
+  },
+  "method-add": {
+    kind: oneOfAt<AccountEventDetail, "method-add", "kind">()(["discord", "google", "email"]),
+  },
+  "method-confirm-with": {
+    provider: oneOfAt<AccountEventDetail, "method-confirm-with", "provider">()(["discord", "google"]),
+  },
+  "method-input": {
+    value: ["string"],
+  },
+  "method-submit": {},
+  "method-new-code": {},
+  "method-cancel": {},
+  "method-open-site": {},
+  move: {
+    action: oneOfAt<AccountEventDetail, "move", "action">()([
+      "back",
+      "start",
+      "cancel",
+      "open",
+      "remove",
+      "keep",
+      "next",
+      "select-all",
+      "select-none",
+      "backup",
+      "deliver",
+    ]),
+  },
+  "move-toggle": {
+    key: ["string"],
+  },
+  "move-filter": {
+    group: oneOfAt<AccountEventDetail, "move-filter", "group">()(["platform", "device"]),
+    value: ["string"],
+  },
+  "move-older": {
+    days: ["number"],
+  },
+  "move-day": {
+    edge: oneOfAt<AccountEventDetail, "move-day", "edge">()(["from", "to"]),
+    day: ["string"],
+  },
 });

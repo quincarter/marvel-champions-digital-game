@@ -8,12 +8,16 @@ import type { AccountProfileTarget } from "../../components/account/mc-account-p
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import {
+  accountBusy,
+  accountController,
+  accountStatus,
+  signInMethodsStatus,
+  type AccountStore,
+} from "../../shared/stores/account.store.js";
 import { returnToApp } from "../../platform/app-links.js";
+import { leavePendingMods } from "../../save-data/pending-mods.js";
 import { isNativeShell } from "../../platform/platform.js";
-import { deliverSaveFile } from "../../save-data/file-transfer.js";
-import { exportSaveData } from "../../save-data/save-data.js";
-import type { SaveFile } from "../../save-data/save-file.js";
 import type { AccountController } from "../../shared/stores/account.store.types.js";
 import { exportStatusOf } from "../../view/save-data-model.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
@@ -22,8 +26,13 @@ import type { PastGamesSceneData } from "../past-games.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 import type { SaveDataSceneData } from "../save-data.js";
 import type { SyncDataSceneData } from "../sync-data.js";
+import { writeBackupFile } from "./backup-file.js";
+import { AccountDataFlow, type ReplaceSaveData, type ReplaceWouldDelete } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
+import { AccountMethodsFlow } from "./methods-flow.js";
+import { AccountMoveFlow, type AccountMoveFlowDeps } from "./move-flow.js";
 import { buildAccountPage } from "./page-model.js";
+import type { ReadAccountSpace } from "./space-model.js";
 
 export interface AccountFlowDeps {
   readonly host: ScreenHost;
@@ -33,24 +42,47 @@ export interface AccountFlowDeps {
   readonly backData?: object;
   /** Gets the real controller the first time the page opens (a dynamic import, never at app start); tests pass none. */
   readonly ensureController?: () => Promise<void>;
+  /** "Replace my account's data" (imported when pressed); tests pass a fake. */
+  readonly replaceSaveData?: ReplaceSaveData;
+  /** "Cloud space used"; with none, no line is drawn. */
+  readonly readSpace?: ReadAccountSpace;
+  readonly replaceWouldDelete?: ReplaceWouldDelete;
+  /** "Move to another account"; with none, nothing of it is drawn. */
+  readonly move?: AccountMoveFlowDeps;
 }
 
 export class AccountFlow {
   readonly #deps: AccountFlowDeps;
   /** The action `st.busy` stands for. */
   #running: object | null = null;
+  /** A sign-out of this device or an account deletion is in flight: nothing may navigate away under it. */
+  #ending = false;
+  readonly #data: AccountDataFlow;
+  readonly #methods: AccountMethodsFlow;
+  readonly #move: AccountMoveFlow;
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
+    this.#data = new AccountDataFlow(deps.store, deps);
+    this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
+    this.#move = new AccountMoveFlow(deps.store, (action) => this.#end(action), deps.move);
   }
 
   get #st() {
     return this.#deps.store.st;
   }
 
-  /** Whether the "Sign out of this device?" or the "Delete your account?" question is up. */
+  /** Whether a question is up: sign out, delete, remove a sign-in method or remove the moved games. */
   get confirming(): boolean {
-    return this.#st.confirmSignOut || this.#st.confirmDelete;
+    const { methods, move } = this.#st.data;
+    const moveAsk = move.confirmRemove || move.confirmDrop !== null;
+    return this.#st.confirmSignOut || this.#st.confirmDelete || methods.removeAsk !== null || moveAsk;
+  }
+
+  /** Called after each draw: asks for what the signed-in page shows, and lands the focus on a new step. */
+  follow(): void {
+    this.#methods.follow(accountStatus());
+    this.#move.follow(accountStatus());
   }
 
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): AccountPageModel {
@@ -71,6 +103,13 @@ export class AccountFlow {
       st.existingAnswer = null;
       st.backupStatus = null;
     }
+    // An import belongs to the signed-in page (an error keeps it for Try again).
+    if (status.kind !== "signed-in" && status.kind !== "error") {
+      st.data.importing = null;
+      st.data.held = null;
+      st.data.status = null;
+      st.data.missingMods = [];
+    }
     // An error over the device list (a refused rename) keeps the typed name: Try again goes back to the list with it.
     if (status.kind !== "signed-in" && status.kind !== "error") {
       st.renaming = null;
@@ -86,7 +125,16 @@ export class AccountFlow {
       // No controller yet: an installed app must not flash Google and Discord before it loads.
       inApp: accountController()?.inApp() ?? isNativeShell(),
       forApp: accountController()?.forApp() ?? false,
+      methods: signInMethodsStatus(),
+      online: typeof navigator === "undefined" || navigator.onLine !== false,
     });
+  }
+
+  /** Where the focus should go on the step just drawn, once. */
+  takeLanding(): AccountStore["st"]["data"]["landing"] {
+    const { landing } = this.#st.data;
+    this.#st.data.landing = null;
+    return landing;
   }
 
   /** Loads what the page needs the first time it opens; a page with no controller has nothing to load. */
@@ -100,6 +148,9 @@ export class AccountFlow {
   back(): void {
     // On "This device already has saves", Back (and its B or Escape) answers Cancel and stays on the page.
     if (accountStatus().kind === "existing-saves") return this.#answerExisting("cancel");
+    // The checklist, then the preview, close before the page is left.
+    if (accountStatus().kind === "signed-in" && this.#data.stepBack()) return;
+    if (this.#move.stepBack()) return;
     accountController()?.leavePage();
     forgetReturn();
     this.#deps.host.leave(this.#deps.from ?? SCENES.title, this.#deps.backData ?? {});
@@ -108,15 +159,26 @@ export class AccountFlow {
   /** B or Escape: the question, a rename, or the email step closes first, then the page is left. */
   cancel(): void {
     const st = this.#st;
-    if (accountStatus().kind === "existing-saves") return this.back();
-    if (st.confirmSignOut || st.confirmDelete) {
-      st.confirmSignOut = false;
-      st.confirmDelete = false;
-    } else if (accountStatus().kind === "app-waiting") this.#cancelSignIn();
+    const kind = accountStatus().kind;
+    if (kind === "existing-saves" || (kind === "signed-in" && st.data.importing)) return this.back();
+    if (this.confirming) {
+      this.#clearQuestions();
+    } else if (kind === "signed-in" && this.#methods.stepBack()) return;
+    else if (kind === "app-waiting") this.#cancelSignIn();
     else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
     this.#deps.store.changed();
+  }
+
+  /** One question at a time: opening one closes whatever else was asked. */
+  #clearQuestions(): void {
+    const st = this.#st;
+    st.confirmSignOut = false;
+    st.confirmDelete = false;
+    st.data.methods.removeAsk = null;
+    st.data.move.confirmRemove = false;
+    st.data.move.confirmDrop = null;
   }
 
   heard(detail: AccountEventDetail): void {
@@ -171,33 +233,119 @@ export class AccountFlow {
         st.recoveryCode = controller?.recoveryCode() ?? null;
         return changed();
       case "sign-out-this":
+        this.#clearQuestions();
         st.confirmSignOut = true;
         return changed();
       case "delete-account":
+        this.#clearQuestions();
         st.confirmDelete = true;
         return changed();
       case "delete-finish":
-        return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
+        return controller ? void this.#end(() => controller.deleteAccount()) : undefined;
       case "existing-saves":
         return this.#answerExisting(detail.choice);
       case "existing-backup":
         return void this.#backup();
+      case "data-mods":
+      case "data-export":
+      case "data-import":
+      case "import-choice":
+      case "pick-toggle":
+      case "pick-all":
+      case "pick-add":
+      case "pick-cancel":
+      case "replace-backup":
+      case "replace-confirm":
+      case "replace-cancel":
+        return this.#heardData(detail);
+      case "methods-retry":
+      case "method-remove":
+      case "method-add":
+      case "method-confirm-with":
+      case "method-input":
+      case "method-submit":
+      case "method-new-code":
+      case "method-cancel":
+      case "method-open-site":
+        // Not gated on `#busy`: these sit beside the controller's operations (`open()` still loading, say), and every
+        // button drawn must work.
+        if (accountStatus().kind !== "signed-in") return;
+        // These two can leave for a provider, which would cut a sign-out or an account deletion short.
+        if (this.#ending && (detail.type === "method-confirm-with" || detail.type === "method-submit")) return;
+        if (detail.type === "method-remove") this.#clearQuestions();
+        return this.#methods.heard(detail);
+      case "move":
+      case "move-toggle":
+      case "move-filter":
+      case "move-older":
+      case "move-day":
+        // Leaving a step and cancelling the move always land.
+        if (detail.type === "move" && (detail.action === "back" || detail.action === "cancel")) {
+          if (detail.action === "cancel") this.#clearQuestions();
+          return this.#move.heard(detail);
+        }
+        if (detail.type === "move" && detail.action === "remove") this.#clearQuestions();
+        return this.#busy() || this.#data.locked ? undefined : this.#move.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
-        return this.#busy() ? undefined : this.#openProfile(detail.target);
+        return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
+        // In the order the page shows them (`page-model.ts`), so the answer is to the question on screen.
+        if (!st.confirmSignOut && !st.confirmDelete) {
+          if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
+          if (st.data.move.confirmRemove) return this.#move.answerRemove(detail.answer === "ok");
+          if (st.data.move.confirmDrop) return this.#move.answerDrop(detail.answer === "ok");
+          return;
+        }
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
         st.confirmDelete = false;
         changed();
         if (detail.answer !== "ok" || !controller) return;
-        if (deleting) return void this.#run(() => controller.deleteAccount());
+        if (deleting) return void this.#end(() => controller.deleteAccount());
         // Signing out of this device always keeps its saves.
-        return void this.#run(() => controller.signOut(true));
+        return void this.#end(() => controller.signOut(true));
       }
     }
     if (!controller || this.#busy()) return;
     this.#heardWithController(detail, controller);
+  }
+
+  /** "Your data": only on the signed-in page, and never while an account action runs. */
+  #heardData(detail: AccountEventDetail): void {
+    if (this.#busy() || accountStatus().kind !== "signed-in") return;
+    switch (detail.type) {
+      case "data-mods":
+        return this.#offerMods();
+      case "data-export":
+        return void this.#data.export();
+      case "data-import":
+        return void this.#data.pick();
+      case "import-choice":
+        return this.#data.choose(detail.choice);
+      case "pick-toggle":
+        return this.#data.toggle(detail.id);
+      case "pick-all":
+        return this.#data.pickAll(detail.all);
+      case "pick-add":
+        return this.#data.addPicked();
+      case "replace-backup":
+        return void this.#data.export();
+      case "replace-confirm":
+        return void this.#data.replace();
+      case "pick-cancel":
+      case "replace-cancel":
+        return void this.#data.stepBack();
+    }
+  }
+
+  /** The reinstall step Settings > Save data shows after its own import, for the mods this file lists. */
+  #offerMods(): void {
+    const { missingMods, busy } = this.#st.data;
+    const { host } = this.#deps;
+    if (busy || missingMods.length === 0 || host.isActive(SCENES.saveData)) return;
+    leavePendingMods(missingMods);
+    host.launch(SCENES.saveData, { offerMods: true } satisfies SaveDataSceneData);
   }
 
   #heardWithController(detail: AccountEventDetail, controller: AccountController): void {
@@ -258,14 +406,7 @@ export class AccountFlow {
     st.backingUp = true;
     st.backupStatus = null;
     this.#deps.store.changed();
-    let error: unknown;
-    let file: SaveFile | null = null;
-    try {
-      file = await exportSaveData();
-      await deliverSaveFile(file);
-    } catch (caught) {
-      error = caught ?? new Error("unknown error");
-    }
+    const { file, error } = await writeBackupFile();
     st.backingUp = false;
     if (accountStatus().kind === "existing-saves") st.backupStatus = exportStatusOf(error, file);
     this.#deps.store.changed();
@@ -315,6 +456,17 @@ export class AccountFlow {
     accountController()?.cancelSignIn();
     this.#running = null;
     this.#st.busy = false;
+  }
+
+  /** `#run` for what ends the account's session here. */
+  async #end(action: () => Promise<void>): Promise<void> {
+    if (this.#st.busy) return;
+    this.#ending = true;
+    try {
+      await this.#run(action);
+    } finally {
+      this.#ending = false;
+    }
   }
 
   /** One action at a time: its buttons are inert until it answers (a failure lands in the controller's status). */
