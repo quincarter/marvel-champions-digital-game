@@ -90,6 +90,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.deckActions]: () => import("./deck-actions-sheet.js").then((m) => m.DeckActionsSheet),
   [SCENES.searchHelp]: () => import("./search-help-sheet.js").then((m) => m.SearchHelpSheet),
   [SCENES.poolPick]: () => import("./pool-pick-sheet.js").then((m) => m.PoolPickSheet),
+  [SCENES.cameoPick]: () => import("./cameo-pick-sheet.js").then((m) => m.CameoPickSheet),
   [SCENES.controls]: () => import("./controls.js").then((m) => m.ControlsOverlay),
   [SCENES.padToast]: () => import("./pad-toast.js").then((m) => m.PadToastScene),
   [SCENES.roomToast]: () => import("./room-toast.js").then((m) => m.RoomToastScene),

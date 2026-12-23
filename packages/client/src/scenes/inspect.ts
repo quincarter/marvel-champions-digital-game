@@ -38,6 +38,7 @@ import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow, type CardPlaySection } from "../progression/card-play.js";
 import type { AnyCard } from "@mc/content";
 import { currentCardsById } from "../content/pool.js";
+import { loadSpanishSearch, spanishSearchReady } from "../view/spanish-search.js";
 import { linkedCardsOf } from "../view/linked-cards.js";
 import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
@@ -272,6 +273,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         ? cardAboutOf({
             card,
             packName: packInfos().find((pack) => pack.code === (card.setCode as string))?.name,
+            lang: artLanguageNow(),
             insights,
             deckCopies: this.#deckCopies,
             names: POOL_STATS_NAMES,
@@ -284,11 +286,20 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // The tags and the deck's copies need no games: they show at once.
     this.#about = aboutOf(null);
     this.#linked = card ? linkedChipsOf(card) : null;
+    let games: Parameters<typeof aboutOf>[0] = null;
+    const lang = artLanguageNow();
+    if (card && !spanishSearchReady(lang))
+      void loadSpanishSearch(lang).then((ready) => {
+        if (!ready || !this.sys.isActive() || playSubjectOf(this.#subject)?.cardId !== subject.cardId) return;
+        this.#about = aboutOf(games);
+        this.#rebuild();
+      });
     void deckInsightsNow(() => appSession().store.listSaves()).then(
       (insights) => {
         const now = playSubjectOf(this.#subject);
         if (!this.sys.isActive() || now?.cardId !== subject.cardId) return;
         this.#yourPlay = cardPlaySectionOf(insights, subject.cardId, subject.identityCardId, POOL_STATS_NAMES);
+        games = insights;
         const about = aboutOf(insights);
         const changed = JSON.stringify(about) !== JSON.stringify(this.#about);
         this.#about = about;

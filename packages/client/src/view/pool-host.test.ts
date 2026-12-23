@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { validateDeck, type CampaignDeckContext } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
-import { POOL_CARDS, POOL_DEPS, POOL_VERSION, currentPool } from "../content/pool.js";
+import { POOL_CARDS, POOL_DEPS, POOL_PACKS, POOL_VERSION, currentPool } from "../content/pool.js";
 import { campaignPool } from "../content/campaign-pool.js";
 import { setOpenRunPacks } from "../campaign/run-packs.js";
 import { setLoadedPacks } from "../packs/pack-registry.js";
@@ -20,6 +20,7 @@ import { verdictOf } from "./deck-list-model.js";
 import { deckStatsOf } from "./deck-stats.js";
 import { PoolHost, sourceOfSpec } from "./pool-host.js";
 import { POOL_STATS_NAMES } from "./player-stats-names.js";
+import { loadSpanishSearch } from "./spanish-search.js";
 
 const base = { cards: () => POOL_CARDS, deps: () => POOL_DEPS };
 const hero = identityOptions(POOL_CARDS).find((c) => c.name === "Spider-Man")!;
@@ -29,12 +30,36 @@ const idOf = (card: AnyCard): string => card.id as string;
 describe("PoolHost answers what the screens used to work out", () => {
   const host = new PoolHost(base);
 
+  test("decksPool: a pack term reads the pack's name, in Spanish too", async () => {
+    expect(await loadSpanishSearch("es")).toBe(true);
+    const packs = POOL_PACKS.map((pack) => ({
+      code: pack.code as string,
+      name: pack.name,
+      cycleId: pack.cycleId as string,
+      cycleName: pack.cycleId as string,
+    }));
+    const listed = (value: string) =>
+      host.run("decksPool", {
+        identityId: hero.id as string,
+        deck,
+        filter: { lang: "es", clauses: [{ field: "pack", op: ":", values: [value] }] },
+        packs,
+        ranking: null,
+        deckListOnly: false,
+        byCost: false,
+      }).ids;
+    expect(listed("most wanted").length).toBeGreaterThan(0);
+    expect(listed("buscados")).toEqual(listed("most wanted"));
+    expect(listed("básica")).toEqual(listed("core set"));
+  });
+
   test("decksPool: the deck pool, filtered, ranked and sorted by cost", () => {
     const filter = { aspect: "justice" as const };
     const plain = host.run("decksPool", {
       identityId: hero.id as string,
       deck,
       filter,
+      packs: [],
       ranking: null,
       deckListOnly: false,
       byCost: false,
@@ -44,6 +69,7 @@ describe("PoolHost answers what the screens used to work out", () => {
       identityId: hero.id as string,
       deck,
       filter: {},
+      packs: [],
       ranking: null,
       deckListOnly: true,
       byCost: false,
@@ -54,6 +80,7 @@ describe("PoolHost answers what the screens used to work out", () => {
       identityId: hero.id as string,
       deck,
       filter,
+      packs: [],
       ranking: null,
       deckListOnly: false,
       byCost: true,
@@ -182,6 +209,7 @@ describe("the offer the worker answers under (issue #1443 §1)", () => {
       identityId: hero.id as string,
       deck,
       filter: {},
+      packs: [],
       ranking: null,
       deckListOnly: false,
       byCost: false,

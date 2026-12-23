@@ -322,10 +322,10 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
   };
   return {
     label: t("deckBuilder.yourDeck"),
-    sortLabel: deckListSortLabel(state.deckSort),
+    sortLabel: deckListSortLabel(state.deckSort, artLanguageNow()),
     reviewLabel: reviewInBar ? null : t("deckBuilder.review"),
     reviewDisabled: state.busy,
-    groups: deckListGroupsOf(deck, state.pool(), state.deckSort)
+    groups: deckListGroupsOf(deck, state.pool(), state.deckSort, true, artLanguageNow())
       .filter((group) => group.entries.length > 0)
       .map((group) => ({ id: group.key, label: `${group.label} · ${group.count}`, lines: group.entries.map(line) })),
   };

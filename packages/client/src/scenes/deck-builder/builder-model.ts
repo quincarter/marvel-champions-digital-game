@@ -35,6 +35,9 @@ import {
 } from "./model-filters.js";
 import { gamesModel } from "./model-games.js";
 import { headerModel, identityRowModel, pickerModel, startModel } from "./model-identity.js";
+import { cameoSectionModel } from "./model-cameo.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { cardById } from "./pool-data.js";
 import { printingPickerModel } from "./model-printings.js";
 import { poolListModel } from "./model-pool.js";
 import type { ModelEnv } from "./model-env.js";
@@ -78,6 +81,10 @@ function buildModel(state: BuilderState, env: ModelEnv, pool: readonly AnyCard[]
   return {
     identity: identityRowModel(identity, env, deck.identityPrinting as string | undefined),
     printings: printingPickerModel(state, deck, env),
+    // A campaign seat's deck has nowhere to keep the plan.
+    cameo: state.campaign
+      ? null
+      : cameoSectionModel(deck, { cardsById: cardById(), lang: artLanguageNow(), scan: env.scan }),
     aspects: aspectsModel(state, deck),
     name: state.campaign ? null : nameModel(deck),
     legality: legalityModel(state),

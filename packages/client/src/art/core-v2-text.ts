@@ -423,7 +423,11 @@ export function coreV2ScanOf(art: ArtSource | null): string | null {
  */
 export function coreV2TextOf(art: ArtSource | null, lang: CardLanguage = BASE_CARD_LANGUAGE): string | null {
   const scan = coreV2ScanOf(art);
-  const text = scan === null ? undefined : CORE_V2_TEXT[scan];
-  if (!text) return null;
-  return lang === "es" ? (text.es ?? text.en) : text.en;
+  return scan === null ? null : coreV2WordingOfScan(scan, lang);
+}
+
+/** The V2 wording in `lang` for the original scan `stem` (English where the Spanish was not read), whatever style is on. */
+export function coreV2WordingOfScan(stem: string, lang: CardLanguage = BASE_CARD_LANGUAGE): string | null {
+  const text = Object.hasOwn(CORE_V2_TEXT, stem) ? CORE_V2_TEXT[stem]! : null;
+  return text === null ? null : lang === "es" ? (text.es ?? text.en) : text.en;
 }

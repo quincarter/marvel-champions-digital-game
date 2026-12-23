@@ -6,6 +6,7 @@ import { PoolHost } from "./pool-host.js";
 import { PoolClient, rankingBlob, type PoolContext } from "./pool-client.js";
 import type { BuilderArgs, PoolMessage } from "./pool-protocol.js";
 import { POOL_VERSION } from "../content/pool.js";
+import { resetSpanishSearchForTest } from "./spanish-search.js";
 import { browsablePool, DEFAULT_POOL_SORT, identityOptions, newDeck } from "./deck-builder-model.js";
 
 const context: PoolContext = {
@@ -173,4 +174,24 @@ describe("PoolClient", () => {
     workers[0]!.fail(1);
     expect(client.read("builder", "builder", () => builderArgs()).fresh).toBe(true);
   });
+});
+
+describe("a question the Spanish tables answer", () => {
+  test("waits for them on this thread when the worker crashes, and is never answered without them", async () => {
+    vi.useRealTimers();
+    resetSpanishSearchForTest();
+    const changed = vi.fn();
+    const client = new PoolClient(new DeckSearchClient(factory), context, changed);
+    const args = builderArgs({
+      searched: true,
+      filter: { lang: "es", clauses: [{ field: "type", op: ":", values: ["aliado"] }] },
+    });
+    const read = () => client.read("builder", "builder", () => args);
+    read();
+    workers[0]!.onerror?.({} as never);
+    expect(read()).toMatchObject({ value: null, fresh: false, failed: false });
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 20_000 });
+    expect(read().fresh).toBe(true);
+    expect(read().value!.ids).toContain("01002");
+  }, 30_000);
 });
