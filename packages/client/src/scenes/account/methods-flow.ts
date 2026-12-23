@@ -46,7 +46,9 @@ export class AccountMethodsFlow {
       this.#forget(null);
       return;
     }
-    const writing = this.#store.st.data.writing;
+    const { busy } = this.#store.st.data.move;
+    // A move's add and removal change what the account's space holds, as an import does.
+    const writing = this.#store.st.data.writing || busy === "deliver" || busy === "remove";
     // Another tab can swap the account in place, with the page signed in throughout.
     if (st.askedFor !== status.accountId) {
       this.#forget(status.accountId);

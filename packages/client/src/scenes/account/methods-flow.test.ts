@@ -368,3 +368,16 @@ describe("Cloud space used", () => {
     expect(t.model().space).toBeNull();
   });
 });
+
+describe("Cloud space after a move", () => {
+  it.each(["deliver", "remove"] as const)("is read again once %s ends", (busy) => {
+    const t = setup();
+    t.flow.follow();
+    t.store.st.data.move.busy = busy;
+    t.flow.follow();
+    expect(t.readSpace).toHaveBeenCalledTimes(1);
+    t.store.st.data.move.busy = null;
+    t.flow.follow();
+    expect(t.readSpace).toHaveBeenCalledTimes(2);
+  });
+});

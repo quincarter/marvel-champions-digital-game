@@ -12,7 +12,7 @@ import type {
 } from "../../components/account/shared/account-models.types.js";
 import type { AccountPageModel } from "../../views/account/mc-account-page/mc-account-page.types.js";
 import { artLanguageNow } from "../../art/art-source.js";
-import { t } from "../../i18n/translate.js";
+import { t, tPlural } from "../../i18n/translate.js";
 import type { AccountState } from "../../shared/stores/account.store.js";
 import type {
   AccountDevice,
@@ -31,6 +31,15 @@ import {
 import { campaignFrameOf } from "../../view/campaign-frame.js";
 import { accountDataParts } from "./data-model.js";
 import { methodsModel } from "./methods-model.js";
+import {
+  movedGameCount,
+  dropAskBody,
+  removeAskBody,
+  moveEntryModel,
+  movePanelModel,
+  movePickModel,
+  moveReviewModel,
+} from "./move-model.js";
 import { spaceModel } from "./space-model.js";
 
 export interface AccountPageInput {
@@ -82,6 +91,7 @@ const ERROR_KEYS: Readonly<Record<AccountErrorCode, Parameters<typeof t>[0]>> = 
   "sync-changed": "account.fail.syncChanged",
   "existing-not-replaced": "account.fail.existingNotReplaced",
   "existing-changed": "account.fail.existingChanged",
+  "move-unproven": "account.fail.moveUnproven",
   "existing-needs-update": "account.fail.existingNeedsUpdate",
   "saves-not-restored": "account.fail.savesNotRestored",
 };
@@ -152,17 +162,45 @@ function existingStatus(state: AccountState): AccountExistingSavesModel["status"
 }
 
 /** "This device already has saves": both sides, what each choice does, and the backup. */
-function existingSaves(preview: JoinPreview, state: AccountState): AccountExistingSavesModel {
+/** `move`: a move to another account is under way (issue #1159): a yes or no to replacing, with no "add". */
+function existingSaves(
+  preview: JoinPreview,
+  empty: boolean,
+  move: boolean,
+  state: AccountState,
+): AccountExistingSavesModel {
+  if (move) {
+    return {
+      heading: t("account.existing.moveHeading"),
+      busy: state.busy || state.backingUp,
+      device: joinExistingDeviceLine(preview),
+      account: t("account.existing.moveAccount"),
+      replace: { label: t("account.existing.moveReplace"), detail: t("account.existing.moveReplaceDetail") },
+      merge: null,
+      cancel: { label: t("account.cancel"), detail: t("account.existing.moveCancelDetail") },
+      backup: joinExistingBackupLabel(),
+      status: existingStatus(state),
+    };
+  }
+  // `empty`: the account is known to hold no saves, so using "its saves" leaves this device with none.
   return {
     heading: joinExistingTitle(),
     busy: state.busy || state.backingUp,
     device: joinExistingDeviceLine(preview),
-    account: t("account.existing.account", { size: formatBytes(preview.spaceBytes) }),
+    account: empty
+      ? t("account.existing.accountEmpty")
+      : preview.spaceBytes > 0
+        ? t("account.existing.account", { size: formatBytes(preview.spaceBytes) })
+        : t("account.existing.accountNoSize"),
     replace: {
       label: t("account.existing.replace"),
       // Replace also removes the progress kept from removed games, so it says so when there is some.
       detail: t(
-        preview.device.keptProgress > 0 ? "account.existing.replaceDetailKept" : "account.existing.replaceDetail",
+        empty
+          ? "account.existing.replaceDetailEmpty"
+          : preview.device.keptProgress > 0
+            ? "account.existing.replaceDetailKept"
+            : "account.existing.replaceDetail",
       ),
     },
     merge: { label: t("account.existing.merge"), detail: t("account.existing.mergeDetail") },
@@ -212,6 +250,35 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         ],
       }
     : null;
+  const moveSt = state.data.move;
+  const removeMoved = moveSt.confirmRemove
+    ? {
+        heading: tPlural("account.move.removeAsk.title", movedGameCount(moveSt.state)),
+        body: removeAskBody(moveSt),
+        buttons: [
+          { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+          { key: "backup", label: t("account.data.replace.backup"), kind: "secondary" as const },
+          { key: "ok", label: t("account.move.remove"), kind: "primary" as const },
+        ],
+      }
+    : null;
+  const dropMoved = moveSt.confirmDrop
+    ? {
+        heading: t("account.move.dropAsk.title"),
+        body: dropAskBody(moveSt),
+        buttons: [
+          { key: "cancel", label: t("account.cancel"), kind: "secondary" as const },
+          { key: "backup", label: t("account.data.replace.backup"), kind: "secondary" as const },
+          { key: "ok", label: t("account.move.dropAsk.confirm"), kind: "primary" as const },
+        ],
+      }
+    : null;
+  // The account's name for "add to this account?": an address or username of one of its ways in.
+  const list = input.methods?.list;
+  const named =
+    list?.kind === "ready"
+      ? (list.methods.find((one) => one.kind === "email" && one.label) ?? list.methods.find((one) => one.label))
+      : undefined;
   const base = {
     phone,
     bar: {
@@ -230,6 +297,11 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
     replacing: null,
     methods: null,
     space: null,
+    // Not under a sign-in's own question, nor on the website's sign-in for an app.
+    move: forApp || status.kind === "existing-saves" ? null : movePanelModel(moveSt, named?.label ?? null),
+    moveEntry: null,
+    movePick: null,
+    moveReview: null,
     // Not on the website's sign-in for an app: those pages are for one job, and a profile link would leave it.
     // Nor under "This device already has saves": leaving to play in the middle of a sign-in is confusing.
     profile:
@@ -246,7 +318,7 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
               { target: "past-games", label: t("title.pastGames") },
             ],
           },
-    confirm: confirm ?? deleting ?? removing,
+    confirm: confirm ?? deleting ?? removing ?? removeMoved ?? dropMoved,
   } satisfies AccountPageModel;
   switch (status.kind) {
     case "unavailable":
@@ -287,14 +359,29 @@ export function buildAccountPage(input: AccountPageInput): AccountPageModel {
         },
       };
     case "existing-saves":
-      return { ...base, existing: existingSaves(status.preview, state) };
+      return {
+        ...base,
+        existing: existingSaves(status.preview, status.accountEmpty === true, status.move === true, state),
+      };
     case "signed-in": {
       const parts = accountDataParts(state.data, state.busy);
       // A picked save file takes the page until it is added or cancelled.
-      if (!parts.data) return { ...base, ...parts, profile: null, confirm: null };
+      if (!parts.data) return { ...base, ...parts, move: null, profile: null, confirm: null };
+      // So does choosing and reviewing what moves to another account.
+      if (moveSt.step) {
+        return {
+          ...base,
+          move: null,
+          profile: null,
+          confirm: null,
+          movePick: moveSt.step === "pick" ? movePickModel(moveSt) : null,
+          moveReview: moveSt.step === "review" ? moveReviewModel(moveSt) : null,
+        };
+      }
       return {
         ...base,
         ...parts,
+        moveEntry: moveEntryModel(moveSt, state.busy || state.data.writing),
         methods: input.methods ? methodsModel(input.methods, stale ? "" : state.data.methods.draft) : null,
         space: stale || input.online === false ? null : spaceModel(state.data.methods.space),
         devices: {

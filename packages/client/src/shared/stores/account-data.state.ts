@@ -6,6 +6,7 @@ import type { SavedPack } from "../../save-data/saved-packs.js";
 import type { SaveFile } from "../../save-data/save-file.js";
 import type { PastGameResult } from "../../view/past-games-model.js";
 import type { SaveDataStatus } from "../../view/save-data-model.js";
+import { AccountMoveState } from "./account-move.state.js";
 import { AccountMethodsState } from "./account-methods.state.js";
 
 export interface AccountSaveCounts {
@@ -50,7 +51,9 @@ export class AccountDataState {
   /** The mods the last imported file lists and this device lacks. */
   missingMods: readonly SavedPack[] = [];
   /** Where the focus goes once the next step is drawn (the first of these that is a stop). */
-  landing: { readonly focus: readonly string[]; readonly reveal: boolean | "methods" } | null = null;
+  landing: { readonly focus: readonly string[]; readonly reveal: boolean | "methods" | "move" } | null = null;
   /** "Ways to sign in" and "Cloud space used". */
   readonly methods = new AccountMethodsState();
+  /** "Move to another account". */
+  readonly move = new AccountMoveState();
 }

@@ -5964,6 +5964,134 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "No tienes conexión, así que no se ha podido terminar. Conéctate y vuelve a intentarlo.",
   "account.methods.fail.rateLimited": "Demasiados intentos. Espera un poco y vuelve a intentarlo.",
   "account.methods.fail.general": "No se ha podido añadir. Vuelve a intentarlo.",
+  "account.existing.accountEmpty": "La cuenta todavía no tiene ninguna partida guardada.",
+  "account.existing.replaceDetailEmpty":
+    "Este dispositivo se queda sin nada: se borran sus partidas, campañas, mazos y desbloqueos, porque la cuenta no tiene nada guardado.",
+  "account.move.heading": "Mover a otra cuenta",
+  "account.move.hint": "Para dos personas cuyos guardados se mezclaron en una cuenta.",
+  "account.move.open": "Mover a otra cuenta",
+  "account.move.cancel": "Cancelar el traslado",
+  "account.move.cancelNote": "Cancelar no cambia ningún guardado.",
+  "account.move.waiting": "Esperando para ir a otra cuenta: {what}.",
+  "account.move.waiting.signIn": "Inicia sesión en la cuenta a la que van.",
+  "account.move.waiting.source": "Esta es la cuenta de la que salen. Cierra sesión e inicia sesión en la otra.",
+  "account.move.waiting.other": "Esta no es la cuenta a la que va este traslado. Cierra sesión e inicia sesión en esa.",
+  "account.move.items_one": "{count} elemento",
+  "account.move.items_other": "{count} elementos",
+  "account.move.thisAccount": "esta cuenta",
+  "account.move.add.ask": "¿Añadir {count} a {account}?",
+  "account.move.add.confirm": "Añadir a esta cuenta",
+  "account.move.add.working": "Añadiendo y comprobando la copia de la nube…",
+  "account.move.arrived": "Ha llegado: {what}.",
+  "account.move.conflicts_one":
+    "{count} elemento ya estaba allí como un guardado distinto. Se ha dejado como estaba, y el tuyo sigue en la primera cuenta.",
+  "account.move.conflicts_other":
+    "{count} elementos ya estaban allí como guardados distintos. Se han dejado como estaban, y los tuyos siguen en la primera cuenta.",
+  "account.move.delivered.elsewhere":
+    "Vuelve a iniciar sesión en la primera cuenta para quitarlos de allí, o quédate con los dos.",
+  "account.move.delivered.here":
+    "Ya están en la otra cuenta. Quita de esta las partidas movidas, o quédate con las dos copias.",
+  "account.move.delivered.stay":
+    "Están en la otra cuenta. Ahora no se puede quitar de esta ninguna de las partidas: cada una ha cambiado aquí desde entonces, se está jugando o su campaña aún necesita su resultado.",
+  "account.move.remove": "Quitar partidas",
+  "account.move.removing": "Quitando…",
+  "account.move.keep": "Conservar en las dos",
+  "account.move.removeAsk.title_one": "¿Quitar {count} partida movida?",
+  "account.move.removeAsk.title_other": "¿Quitar {count} partidas movidas?",
+  "account.move.removeAsk.body":
+    "Se quitan de esta cuenta en todos los dispositivos. Los desbloqueos, los puntos de campeón y los logros se quedan. Un dispositivo que aún esté jugando una de ellas puede recuperarla.",
+  "account.move.done.heading": "Traslado terminado",
+  "account.move.done.removed_one": "Se ha quitado {count} partida de esta cuenta.",
+  "account.move.done.removed_other": "Se han quitado {count} partidas de esta cuenta.",
+  "account.move.done.kept": "{name} se ha quedado: {reason}",
+  "account.move.done.copied": "Copiado, y sigue también en esta cuenta: {what}.",
+  "account.move.done.close": "Hecho",
+  "account.move.kept.changed": "cambió aquí después de apartarla.",
+  "account.move.kept.notDelivered": "la otra cuenta ya tenía un guardado distinto en su lugar.",
+  "account.move.kept.campaign":
+    "su resultado todavía no está en el registro de su campaña, y la campaña se queda aquí.",
+  "account.move.kept.open": "se está jugando.",
+  "account.move.comesWith": "Va con {name}",
+  "account.move.brings_one": "Lleva {count} partida",
+  "account.move.brings_other": "Lleva {count} partidas",
+  "account.move.pick.heading": "Elige qué se mueve",
+  "account.move.pick.note":
+    "Las partidas se pueden quitar de esta cuenta después. Las campañas y los mazos solo se copian.",
+  "account.move.pick.loading": "Leyendo tus guardados…",
+  "account.move.pick.games": "Partidas",
+  "account.move.pick.campaigns": "Campañas",
+  "account.move.pick.decks": "Mazos",
+  "account.move.pick.empty": "No hay nada que mostrar.",
+  "account.move.pick.all": "Seleccionar todo lo visible",
+  "account.move.pick.count": "Elegido: {what}.",
+  "account.move.pick.countNone": "Todavía no has elegido nada.",
+  "account.move.pick.next": "Continuar",
+  "account.move.review.heading": "Revisa el traslado",
+  "account.move.review.goes": "Se aparta en este dispositivo para moverlo: {what}.",
+  "account.move.review.kept":
+    "Las partidas se pueden quitar de esta cuenta después. Las campañas y los mazos solo se copian, y el progreso se queda aquí.",
+  "account.move.review.next":
+    "Se cerrará tu sesión aquí. Después inicia sesión en la otra cuenta: los guardados de este dispositivo se sustituyen por los de esa cuenta, y después se le añaden estos.",
+  "account.move.review.start": "Apartar y cerrar sesión",
+  "account.move.review.working": "Sincronizando y apartando…",
+  "account.move.fail.notSignedIn": "Primero inicia sesión en una cuenta. Un código de recuperación no es una cuenta.",
+  "account.move.fail.offline": "No tienes conexión. Conéctate y vuelve a intentarlo.",
+  "account.move.fail.syncIncomplete":
+    "La sincronización no lo ha terminado todo: responde cualquier pregunta sobre una partida, deja que tus otros dispositivos terminen y vuelve a intentarlo.",
+  "account.move.fail.syncFailed":
+    "La sincronización no ha funcionado, así que este paso no se ha completado. Vuelve a intentarlo.",
+  "account.move.fail.spaceFull":
+    "El espacio en la nube de la cuenta está lleno. Quita partidas antiguas en Partidas jugadas y vuelve a intentarlo.",
+  "account.move.fail.storage":
+    "El almacenamiento de este dispositivo no lo admite. Libera espacio y vuelve a intentarlo.",
+  "account.move.fail.busy": "Tus guardados están ocupados, quizá en otra pestaña. Vuelve a intentarlo en un momento.",
+  "account.move.fail.noLocks":
+    "Este navegador no puede proteger tus guardados entre pestañas. Actualízalo y vuelve a intentarlo.",
+  "account.move.fail.parcelExists": "Ya hay un traslado en marcha. Termínalo o cancélalo primero.",
+  "account.move.fail.noParcel": "Ya no hay ningún traslado en marcha.",
+  "account.move.fail.nothingSelected": "Elige primero algo que mover.",
+  "account.move.fail.gone": "Algo de lo que elegiste ya no está aquí. Vuelve a elegir.",
+  "account.move.fail.notSynced":
+    "Algo de este dispositivo no está en la copia en la nube de la cuenta, así que no se ha apartado nada.",
+  "account.move.fail.sourceAccount": "Esta es la cuenta de la que salieron los guardados. Inicia sesión en la otra.",
+  "account.move.fail.wrongAccount": "Esta no es la cuenta correcta para este traslado. Inicia sesión en la correcta.",
+  "account.move.fail.notDelivered": "Todavía no han llegado a la otra cuenta, así que no se ha quitado nada.",
+  "account.move.fail.notProven":
+    "Se han enviado, pero la copia en la nube aún no los muestra todos. Vuelve a intentarlo.",
+  "account.move.kept.notProven": "no se pudo confirmar en la otra cuenta.",
+  "account.move.unproven_one":
+    "{count} elemento no se pudo confirmar en la otra cuenta, así que se queda en la primera.",
+  "account.move.unproven_other":
+    "{count} elementos no se pudieron confirmar en la otra cuenta, así que se quedan en la primera.",
+  "account.move.add.again": "Reintentar el resto",
+  "account.move.removeAsk.confirmed":
+    "Estaban en la otra cuenta el {date}. Si desde entonces se ha borrado esa cuenta, o allí se ha eliminado o sustituido lo trasladado, conserva ambas.",
+  "account.move.dropAsk.title": "¿Descartar lo apartado?",
+  "account.move.dropAsk.confirm": "Descartar",
+  "account.move.dropAsk.only_one": "{count} de lo apartado no está en este dispositivo.",
+  "account.move.dropAsk.only_other": "{count} de lo apartado no están en este dispositivo.",
+  "account.move.dropAsk.deleted": "La cuenta de la que vienen se ha borrado, así que esta puede ser su única copia.",
+  "account.move.dropAsk.unlessDeleted":
+    "Deberían seguir en la cuenta de la que vienen. Si esa cuenta se ha borrado, esta puede ser su única copia.",
+  "account.move.dropAsk.backup": "Una copia de seguridad solo contiene lo que hay en este dispositivo.",
+  "account.move.fail.notSyncedNamed":
+    "«{name}» no está en la copia en la nube de la cuenta, así que no se ha apartado nada. No se puede trasladar nada hasta que se sincronice o se elimine.",
+  "account.move.stranded_one":
+    "{count} de lo apartado no está aquí ni confirmado en la otra cuenta. Se guarda aparte hasta que lo añadas allí o lo descartes.",
+  "account.move.stranded_other":
+    "{count} de lo apartado no están aquí ni confirmados en la otra cuenta. Se guardan aparte hasta que los añadas allí o los descartes.",
+  "account.move.removeAsk.mission":
+    "Entre ellas hay una misión de campaña sin terminar: su campaña se queda aquí y la volverá a repartir.",
+  "account.existing.accountNoSize": "La cuenta ya tiene partidas guardadas.",
+  "account.existing.moveHeading": "¿Sustituir lo guardado en este dispositivo?",
+  "account.existing.moveAccount":
+    "Están en la cuenta cuya sesión cerraste, tal como quedó en su última sincronización.",
+  "account.existing.moveReplace": "Sustituir e iniciar sesión",
+  "account.existing.moveReplaceDetail":
+    "Estas partidas, campañas y mazos salen de este dispositivo y los de esta cuenta ocupan su lugar.",
+  "account.existing.moveCancelDetail": "No has iniciado sesión. No cambia nada y el traslado queda pendiente.",
+  "account.fail.moveUnproven":
+    "No se ha cambiado nada. No está confirmado que todo lo guardado aquí esté en la última cuenta que usaste, o hay una partida abierta, o este dispositivo se sincroniza con un código de recuperación. Vuelve a iniciar sesión en esa cuenta (añade lo de este dispositivo si se te pregunta), deja que sincronice, cierra sesión y vuelve a intentarlo. Si esa cuenta ya no existe, cancela antes el traslado.",
   "account.space.heading": "Espacio usado en la nube",
   "account.space.used": "{used} de {max} usados",
   "account.space.near":

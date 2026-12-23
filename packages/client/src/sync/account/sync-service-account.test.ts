@@ -5,6 +5,7 @@ import {
   loadAccountSession,
   storedAccountCredentials,
 } from "./account-session.js";
+import { LAST_SPACE_STORAGE_KEY } from "../last-space.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync-fakes.js";
 import { loadSyncCode, saveSyncCode, type SyncCredentials } from "../sync-credentials.js";
 import type { SyncEngineApi } from "../sync-engine.js";
@@ -268,7 +269,8 @@ describe("SyncService account link", () => {
     expect(loadAccountSession(storage)?.pendingReplace).toBeUndefined();
     await service.unlinkAccount(TOKEN);
     expect(service.isOn()).toBe(false);
-    expect(storage.map.size).toBe(0);
+    // All that stays is which space this device last synced with (`last-space.ts`), which holds nothing secret.
+    expect([...storage.map.keys()]).toEqual([LAST_SPACE_STORAGE_KEY]);
   });
 
   test("linking a newer sign-in over an account link keeps the session just stored; only unlinking clears it", async () => {
