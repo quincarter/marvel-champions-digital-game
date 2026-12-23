@@ -41,14 +41,68 @@ export function planOf(state: RoomState): CompetitivePlan {
   }));
 }
 
-/** The same plan at `perTeam` seats a side, keeping the labels of the seats that stay. */
-export function withTeamSize(plan: CompetitivePlan, perTeam: 1 | 2): CompetitivePlan {
-  const next = newCompetitivePlan(perTeam);
-  const seen: Record<TeamId, number> = { registration: 0, resistance: 0 };
-  return next.map((seat) => {
-    const old = plan.filter((s) => s.team === seat.team)[seen[seat.team]++];
-    return old?.label === undefined ? seat : { ...seat, label: old.label };
+/** `count` seat ids of the plan's usual shape (`s1`, `s2`, ...) that `taken` does not have; each is added to it. */
+function freshIds(taken: Set<string>, count: number): string[] {
+  const ids: string[] = [];
+  for (let n = 1; ids.length < count; n++) {
+    const id = `s${n}`;
+    if (taken.has(id)) continue;
+    taken.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * The same plan at `perTeam` seats a side. A seat that stays keeps its id, label and side: the room keeps a seat's holder
+ * and deck by its id, so a renamed seat would empty it or carry its player to the other side. A side that is short takes
+ * a seat the other has too many of, unless its holder already plays there or here; then an open one. `holderOf` says who
+ * sits where, so a held seat is not dropped while an open one stays.
+ */
+export function withTeamSize(
+  plan: CompetitivePlan,
+  perTeam: 1 | 2,
+  holderOf: (seat: string) => string | null = () => null,
+): CompetitivePlan {
+  const ofTeam = (team: TeamId): CompetitivePlan => {
+    const seats = plan.filter((s) => s.team === team);
+    const held = seats.filter((s) => holderOf(s.id) !== null);
+    const keep = new Set([...held, ...seats.filter((s) => !held.includes(s))].slice(0, perTeam));
+    return seats.filter((s) => keep.has(s));
+  };
+  const kept = TEAMS.flatMap(ofTeam);
+  const spare = plan.filter((s) => !kept.includes(s) && holderOf(s.id) !== null);
+  const seated = new Set(kept.flatMap((s) => holderOf(s.id) ?? []));
+  const taken = new Set(plan.map((s) => s.id));
+  return TEAMS.flatMap((team) => {
+    const seats = kept.filter((s) => s.team === team);
+    for (const seat of spare) {
+      const holder = holderOf(seat.id)!;
+      if (seats.length >= perTeam || seat.team === team || seated.has(holder)) continue;
+      seated.add(holder);
+      seats.push({ ...seat, team });
+    }
+    return [...seats, ...freshIds(taken, perTeam - seats.length).map((id) => ({ id, team }))];
   });
+}
+
+/**
+ * The 1 v 1 a room becomes when its host picks Competitive: the first two people seated keep their seats, one on each
+ * side. Nobody plays both sides, so a second seat of the same player's is left behind (the room refuses the change
+ * otherwise, #1651).
+ */
+export function competitivePlanFrom(
+  seats: readonly { readonly id: string; readonly holder: string | null }[],
+): CompetitivePlan {
+  const kept: string[] = [];
+  const holders = new Set<string>();
+  for (const { id, holder } of seats) {
+    if (holder === null || holders.has(holder) || kept.length === TEAMS.length) continue;
+    holders.add(holder);
+    kept.push(id);
+  }
+  const ids = [...kept, ...freshIds(new Set(seats.map((s) => s.id)), TEAMS.length - kept.length)];
+  return TEAMS.map((team, index) => ({ id: ids[index]!, team }));
 }
 
 /** Seats a side has in the plan: 2 for a 2 v 2, else 1. */
