@@ -73,7 +73,8 @@ test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ 
   );
   await pressStop(page, touch, card);
   await pressStop(page, touch, "confirm");
-  await waitFor(() => rectOf(page, "option:grid:r1c2"), "the grid again, for the space", 15000);
+  // Each column is now an option of its own; the space tapped first is already picked, so only Confirm is pressed.
+  await waitFor(() => rectOf(page, "option:2"), "the grid again, for the space", 15000);
   await pressStop(page, touch, "confirm");
   await waitFor(
     () =>
