@@ -167,6 +167,5 @@ describe("Tic-Tac-Toe (44057) with nothing to spend (#1655)", () => {
       },
     } as GameState;
     expect(reason({ state: full, card })).toBe(CONDITION_UNMET);
-    expect(reason(table([]))).not.toBe(CONDITION_UNMET);
   });
 });

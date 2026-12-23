@@ -93,6 +93,15 @@ export const WOLVERINE_EVENTS = defineAbilities({
   ),
 
   "35012.regenerative-healing-action": action(
+    // With no damage and neither status card, no option can be chosen, so it cannot be played (RRG 1.8 "Initiating
+    // Abilities", p. 24).
+    {
+      while: anyOf(
+        valueAtLeast(damageOn(yourIdentity), 1),
+        hasStatus(yourIdentity, "stunned"),
+        hasStatus(yourIdentity, "confused"),
+      ),
+    },
     chooseOne(
       option(
         "Heal 4 damage from your identity",

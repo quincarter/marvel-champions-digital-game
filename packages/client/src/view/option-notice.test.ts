@@ -79,6 +79,8 @@ describe("optionNoticesOf (#412)", () => {
       },
     ]);
     expect(optionNoticesOf([none], game, "p9" as never, POOL_DEPS)).toEqual([]);
+    // The same choice lost again in one "for each" (Talon Line) is told once.
+    expect(optionNoticesOf([none, none], game, me, POOL_DEPS)).toHaveLength(1);
   }, 120_000);
 
   test("a choice that asked, or took its only printed option, makes no notice", () => {

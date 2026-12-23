@@ -1640,8 +1640,9 @@ export function optionLacksValidTarget(
  * Whether an option of a player card does nothing but give status cards no named character has room for: "Confuse the
  * villain" while the villain has stalwart or is already confused (Professor X, `mut_gen` 32019; #1655). Such an option
  * "cannot be at least partially resolved" (RRG 1.8 "Choose (Option)", p. 12; "Stalwart", p. 40; "Status Cards", p. 41),
- * so a player card's may not be chosen. An encounter card's is barred only for want of a target, which its script asks
- * for (`TargetQuery.canTakeStatus`). "Stun a minion" is read by its opening choice: no minion it could name has room.
+ * so a player card's may not be chosen. An encounter card's is barred only for want of a target. An option that chooses
+ * its character ("Stun a minion") is not read here: its script asks for one with room (`TargetQuery.canTakeStatus`), so
+ * one without is never offered either.
  *
  * Asked only as the choice is made, the ability's costs paid, never to refuse the ability itself: the tough status card
  * spent as the cost of "Give your hero 2 tough status cards" (Bulletproof Protector, 32009) is what makes the room.
@@ -1653,19 +1654,10 @@ export function optionGivesOnlyUntakeableStatus(
   context: EffectContext,
 ): boolean {
   if (isEncounterCardType(state, context.selfInstanceId)) return false;
-  const flat = optionEffectsAfterCost(option);
-  const [first] = flat;
-  const choice =
-    first?.kind === "chooseTarget" && isRequiredChoice(first) && !readsBindings(first.query) ? first : undefined;
-  const gives = choice ? flat.slice(1) : flat;
-  if (gives.length === 0) return false;
   let named = false;
-  for (const effect of gives) {
+  for (const effect of optionEffectsAfterCost(option)) {
     if (effect.kind !== "giveStatus" || effect.replacing !== undefined) return false;
-    const ids =
-      choice && isSlotRef(effect.target, choice.slot)
-        ? selectTargets(state, choice.query, context)
-        : resolveRef(state, effect.target, context);
+    const ids = resolveRef(state, effect.target, context);
     if (ids.some((id) => canTakeStatus(state, id, effect.status, deps, context.selfInstanceId))) return false;
     if (ids.length > 0) named = true;
   }

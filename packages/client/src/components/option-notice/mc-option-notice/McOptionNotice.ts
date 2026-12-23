@@ -8,9 +8,9 @@ import type { OptionNoticeModel } from "./mc-option-notice.types.js";
 /**
  * # Option notice
  * The "only one option" notice (#412): a dialog with the title, a line under it and every option on the card, the one
- * taken drawn solid and marked, each other one faded with why it was not offered. The words scroll natively and the
- * buttons are a fixed footer, so a long reason or a short landscape phone never pushes OK off the screen. Focus stops:
- * `ok`, and `never` ("Don't show again", or the notice's own action).
+ * taken drawn solid and marked, each other one faded with why it was not offered (every one, when no option was left,
+ * #1655). The words scroll natively and the buttons are a fixed footer, so a long reason or a short landscape phone
+ * never pushes OK off the screen. Focus stops: `ok`, and `never` ("Don't show again", or the notice's own action).
  *
  * @element mc-option-notice
  * @prop model - `OptionNoticeModel`.

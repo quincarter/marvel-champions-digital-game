@@ -336,6 +336,17 @@ describe("Professor X (32019): an option that would only give a status card with
       { instanceId: only, status: "stunned", cause: "statusHeld" },
     ]);
   });
+  it("stunning a minion offers only the one with room for the card", () => {
+    const first = withPlainMinion(rhino(1, "colossus-protection"));
+    const second = withPlainMinion(status(first.state, first.id, "stunned"));
+    const given = conjure(second.state, "32019");
+    const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])), {
+      labels: [STUN],
+      target: first.id,
+    });
+    expect(second.id).not.toBe(first.id);
+    expect(inst(played.state, second.id).statuses.stunned).toBe(1);
+  });
   it("a steady villain with one confused card who then cannot be confused is not called already confused", () => {
     const base = withPlainMinion(rhino(1, "colossus-protection")).state;
     const villain = villainOf(base);
@@ -429,5 +440,26 @@ describe("Tic-Tac-Toe (44057) and Blackout (44053): a resource that was never ge
     // Paid: 1 damage taken for the resource, then 1 threat leaves the scheme, or 1 damage the hero.
     expect(run()).toEqual(paid);
     expect(run("05005")).toEqual({ tokens: 0, damage: 3, threat: 8 });
+  });
+});
+
+describe('Nerve Strike (63019): stun or confuse "that enemy" is asked only while it is in play', () => {
+  const strike = (damage: number) => {
+    const base = withPlainMinion(rhino());
+    const hp = inst(patchInstance(base.state, base.id, { cardId: cardId("01102") }), base.id); // Sandman: 4 hit points
+    const given = conjure(patchInstance(base.state, base.id, { ...hp, damage }), "63019");
+    return drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])), { target: base.id });
+  };
+  const asked = (events: ReturnType<typeof strike>["events"]) =>
+    events.filter((e) => e.type === "choiceRequested" && e.choice.prompt.kind === "chooseOption").length;
+
+  it("an enemy that survives: asked", () => {
+    expect(asked(strike(0).events)).toBe(1);
+  });
+  it("an enemy the attack defeats: nothing is asked, and no choice is reported as lost", () => {
+    const { accepted, events } = strike(2);
+    expect(accepted).toBe(true);
+    expect(asked(events)).toBe(0);
+    expect(events.filter((e) => e.type === "noOptionAvailable")).toEqual([]);
   });
 });

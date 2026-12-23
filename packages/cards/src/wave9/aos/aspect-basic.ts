@@ -11,6 +11,7 @@ import {
   atEndOfPhase,
   atEndOfRound,
   cancelRevealedCard,
+  canTakeStatus,
   cards,
   choosePlayer,
   choosePlayerWithEngaged,
@@ -423,9 +424,8 @@ export const AOS_ASPECT_BASIC: AbilityRegistry = defineAbilities({
       option("Draw 2 cards", draw(2)),
       option(
         "Give a S.H.I.E.L.D. character a tough status card",
-        chooseTarget("character", query("character", { trait: SHIELD })),
+        chooseTarget("character", query("character", { trait: SHIELD, ...canTakeStatus("tough") })),
         giveStatus(chosen("character"), "tough"),
-        { when: exists(query("character", { trait: SHIELD })) },
       ),
     ),
     atEndOfRound(ifThen(exists({ self: true }), discard(self))),

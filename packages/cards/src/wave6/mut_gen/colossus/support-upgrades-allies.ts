@@ -4,6 +4,7 @@ import {
   after,
   andThen,
   atEndOfRound,
+  canTakeStatus,
   cards,
   chooseOne,
   chooseTarget,
@@ -113,7 +114,11 @@ export const COLOSSUS_SUPPORT_UPGRADES_ALLIES = defineAbilities({
     after.entersPlay("self"),
     chooseOne(
       option("Confuse the villain", confuse(theVillain)),
-      option("Stun a minion", chooseTarget("minion", query("minion")), stun(chosen("minion"))),
+      option(
+        "Stun a minion",
+        chooseTarget("minion", query("minion", canTakeStatus("stunned"))),
+        stun(chosen("minion")),
+      ),
       option("Ready an X-MEN character", chooseTarget("xmen", AN_X_MEN_CHARACTER), ready(chosen("xmen"))),
     ),
     atEndOfRound(ifThen(exists({ self: true }), discard(self))),

@@ -41,9 +41,14 @@ export function optionNoticesOf(
   viewer: PlayerId | null,
   deps: EngineDeps,
 ): OptionNotice[] {
+  const toldNone = new Set<string>();
   return events.flatMap((event): OptionNotice[] => {
     if (event.type === "noOptionAvailable") {
       const { unavailable } = event;
+      // Once per batch for the same choice barred the same way: "for each" (Talon Line 53012) makes it again and again.
+      const key = JSON.stringify(unavailable);
+      if (toldNone.has(key)) return [];
+      toldNone.add(key);
       if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
       const source = unavailable.sourceInstanceId ? cardName(state, unavailable.sourceInstanceId) : null;
       return [

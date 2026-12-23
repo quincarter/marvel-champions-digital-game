@@ -3543,10 +3543,10 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
 
 /**
  * What a `noTarget` option was missing, read now (`MissingTarget`): its opening required target choice's query, and, for
- * one that asks for room for a stunned or confused card, the single card that would match without that and why it has
- * none. An option that opens by giving a status card to one named character ("Confuse the villain"), or to the only
- * character it could choose ("Stun a minion"), records that character. Null when the option opens with none of these,
- * or when its choice has a match and what barred it is something else.
+ * one that asks for room for a status card ("Stun a minion"), the single card that would match without that and why it
+ * has none; with no such card at all, the query is recorded without the room, since that is not what was missing. An
+ * option that opens by giving a status card to one named character ("Confuse the villain") records that character. Null
+ * when the option opens with none of these, or when its choice has a match and what barred it is something else.
  */
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
@@ -3558,21 +3558,13 @@ function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: Effe
   if (first?.kind !== "chooseTarget" || first.optional || first.upTo) return null;
   if (typeof first.count === "number" && first.count < 1) return null;
   // Only when this choice is what has nothing to choose: a later step can bar the option instead (a dead second choice,
-  // a move with no source), and the record must not blame a target that is there, unless it is the one character the
-  // option would give a status card it has no room for.
-  const matches = selectTargets(ctx.state, first.query, context);
-  if (matches.length > 0) {
-    const next = effects[1];
-    const gives = next?.kind === "giveStatus" && next.target.kind === "slot" && next.target.slot === first.slot;
-    return gives ? noRoom(matches, next.status) : null;
-  }
+  // a move with no source), and the record must not blame a target that is there.
+  if (selectTargets(ctx.state, first.query, context).length > 0) return null;
   const { canTakeStatus: status, ...rest } = first.query;
-  if (status !== "stunned" && status !== "confused") return { target: first.query };
+  if (status === undefined) return { target: first.query };
   const candidates = selectTargets(ctx.state, rest, context);
-  const only = candidates.length === 1 ? candidates[0]! : null;
-  if (only === null) return { target: first.query };
-  const cause = noRoomCauseOf(ctx, only, status, context.selfInstanceId);
-  return cause ? { target: first.query, blocked: { instanceId: only, status, cause } } : { target: first.query };
+  if (candidates.length === 0) return { target: rest };
+  return { target: first.query, ...noRoom(candidates, status) };
 }
 
 /** Why this card has no room for a status card `sourceId` would give it; null when it has room. */

@@ -187,13 +187,14 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
   const matches = (q: TargetQuery) => cardsInPlay(state).filter((id) => matchesQuery(state, id, q, engineContext));
   if (matches(query).length > 0) return null;
   const { canTakeStatus: status, ...rest } = query;
-  if (status === "confused" || status === "stunned") {
-    // Only a single candidate is named: with several, the first one's reason need not be every one's.
+  if (status !== undefined) {
     const candidates = matches(rest);
+    if (candidates.length === 0) return noMatchClause(rest);
+    // Only a single candidate is named: with several, the first one's reason need not be every one's.
     if (candidates.length !== 1) return null;
     const blocked = candidates[0]!;
     const name = cardName(state, blocked);
-    if (hasKeyword(state, blocked, "stalwart", context.deps)) return stalwartWords(name, status);
+    if (status !== "tough" && hasKeyword(state, blocked, "stalwart", context.deps)) return stalwartWords(name, status);
     // Said only when the card holds one: another rule ("cannot be stunned", `cannotHaveStatus`) is not worded here.
     if ((state.instances[blocked]?.statuses[status] ?? 0) > 0) return alreadyWords(name, status);
     return null;
