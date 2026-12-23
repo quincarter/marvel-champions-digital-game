@@ -50,6 +50,7 @@ import {
   scale,
   type EngineDeps,
   type GameSetupConfig,
+  TABLE_RULE_KEYS,
   type TableRules,
 } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -313,8 +314,15 @@ function setAsideValue(names: readonly string[]): string {
   return names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} +${names.length - 3}`;
 }
 
+/** Each table rule in a few words, for the summary row. */
+const TABLE_RULE_WORDS: Readonly<Record<keyof TableRules, string>> = {
+  sameNameHeroAllyConflict: "Hero and ally of one name",
+  damageCostBeforeEncounterCard: "Cost damage first",
+};
+
 /** "THE GAME YOU'LL GET" (the owner's D05 correction): label-over-value rows, every value read off `TableSetupPreview`'s own real, scaled numbers. */
 export function gameSummaryRowsOf(preview: TableSetupPreview, tableRules?: TableRules): readonly GameSummaryRow[] {
+  const rulesOn = TABLE_RULE_KEYS.filter((key) => tableRules?.[key]);
   return [
     {
       label: preview.foeWord,
@@ -346,8 +354,10 @@ export function gameSummaryRowsOf(preview: TableSetupPreview, tableRules?: Table
       ? [{ label: "Set aside", value: setAsideValue(preview.setAsideSetNames) }]
       : []),
     { label: "Heroes", value: `${preview.playerCount}` },
-    // The table's own rules, only when one is on: a short row, the sentence itself lives in Settings.
-    ...(tableRules?.sameNameHeroAllyConflict ? [{ label: "Table rule", value: "Hero and ally of one name" }] : []),
+    // The table's own rules in one row, only when one is on: a short row, the sentence itself lives in Settings.
+    ...(rulesOn.length > 0
+      ? [{ label: "Table rule", value: rulesOn.map((key) => TABLE_RULE_WORDS[key]).join(" · ") }]
+      : []),
   ];
 }
 

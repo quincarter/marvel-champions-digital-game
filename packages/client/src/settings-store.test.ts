@@ -107,6 +107,7 @@ describe("SettingsStore", () => {
     ["effectsVolume", 60],
     ["confirmBeforeEndTurn", false],
     ["sameNameHeroAllyConflict", false],
+    ["damageCostBeforeEncounterCard", true],
     ["villainAutoAdvance", "afterPause"],
     ["holdEncounterCards", false],
     ["boostSpotlight", "auto"],
