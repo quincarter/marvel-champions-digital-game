@@ -5,6 +5,8 @@ import XCTest
 /// Answers a session's requests from `answer`; nil leaves a request open, as iOS leaves one that waits for Wi-Fi.
 private final class FakeServer: URLProtocol {
     static var answer: (URLRequest) -> (Int, [String: String], Data)? = { _ in nil }
+    /// False: the answer goes on, so only the app can end it.
+    static var ends = true
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -16,7 +18,7 @@ private final class FakeServer: URLProtocol {
                 url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
-        client?.urlProtocolDidFinishLoading(self)
+        if FakeServer.ends { client?.urlProtocolDidFinishLoading(self) }
     }
 }
 
@@ -30,6 +32,7 @@ final class MediaTransfersTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.dir = dir
         FakeServer.answer = { _ in nil }
+        FakeServer.ends = true
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FakeServer.self]
         transfers = MediaTransfers(config: config) { dir }
@@ -76,6 +79,15 @@ final class MediaTransfersTests: XCTestCase {
         waitWhileLive(part)
         XCTAssertEqual(state(part), "landed")
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(part.fileName)), Data("hello".utf8))
+    }
+
+    func testStopsAServerThatSendsTheWholePackForAChunk() {
+        FakeServer.answer = { _ in (200, ["Content-Length": "4000000"], Data(count: 1_000_000)) }
+        FakeServer.ends = false
+        let part = chunk("a")
+        transfers.request(part, from: url)
+        waitWhileLive(part)
+        XCTAssertTrue(state(part).hasPrefix("wrong part"), state(part))
     }
 
     func testAFailureStandsUntilItIsForgotten() {

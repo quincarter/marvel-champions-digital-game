@@ -17,9 +17,10 @@ struct MediaError: Error {
 
 /// One stretch of a pack's zip, fetched by one transfer. Chunks rather than whole packs, because GitHub hands a download
 /// on to a link that lasts about an hour: a pack of hundreds of megabytes could not be resumed after that, while each
-/// chunk asks GitHub anew. They start at multiples of `size`, so every launch cuts a pack the same way.
+/// chunk asks GitHub anew. They start at multiples of `size`, so every launch cuts a pack the same way. Small enough that
+/// a slow connection finishes some between two breaks: a transfer that is stopped starts its chunk over.
 struct MediaChunk {
-    static let size = 16 * 1024 * 1024
+    static let size = 4 * 1024 * 1024
     /// How an error starts when the release's file is not as long as the manifest says: no other try can mend that.
     static let sizeMismatch = "size mismatch"
 
@@ -124,6 +125,20 @@ enum MediaFiles {
             out[sha, default: 0] += max(0, end - max(start, joined[sha] ?? 0))
         }
         return out
+    }
+
+    /// How many of `packs`, from the first, may come in before any is unpacked, with `free` bytes on the disk (nil: not
+    /// known): what they still need, and room to unpack the largest of them, `unpacking` at a time.
+    static func packsAhead(_ packs: [(size: Int, onDisk: Int)], free: Int?, unpacking: Int) -> Int {
+        guard let free = free else { return packs.count }
+        var missing = 0
+        var largest = 0
+        for (index, pack) in packs.enumerated() {
+            missing += max(0, pack.size - pack.onDisk)
+            largest = max(largest, pack.size)
+            if missing + largest * min(unpacking, index + 1) > free { return index }
+        }
+        return packs.count
     }
 
     /// A SHA-256 in ASCII hex. It names the partial file, so nothing else may pass.

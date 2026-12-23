@@ -78,6 +78,13 @@ final class MediaChunkTests: XCTestCase {
 }
 
 final class MediaFilesTests: XCTestCase {
+    func testAsksAheadOnlyForWhatTheDiskHasRoomFor() {
+        let packs = [(size: 10, onDisk: 0), (size: 30, onDisk: 20), (size: 10, onDisk: 0)]
+        // 10 to fetch and 10 to unpack; then 20 and two of the largest; then 30 and three.
+        XCTAssertEqual([19, 20, 79, 80, 119, 120].map { MediaFiles.packsAhead(packs, free: $0, unpacking: 3) }, [0, 1, 1, 2, 2, 3])
+        XCTAssertEqual(MediaFiles.packsAhead(packs, free: nil, unpacking: 3), 3)
+    }
+
     private var dir = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {

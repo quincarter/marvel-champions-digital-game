@@ -77,7 +77,8 @@ const store = {
 };
 vi.mock("../../shared/stores/media-download.store.js", () => ({ mediaDownload: () => store }));
 
-const { mountMediaSetup, mediaSetupDue, resetMediaSetupForTests } = await import("./mount-media-setup.js");
+const { catchUpMedia, mountMediaSetup, mediaSetupDue, resetMediaSetupForTests } =
+  await import("./mount-media-setup.js");
 
 function router(scene: string) {
   const listeners = new Set<(change: { route: { scene: string } }) => void>();
@@ -354,6 +355,32 @@ describe("when the media flow is due", () => {
     fake.runParts = new Set();
     fake.runWifiOnly = true;
     fake.packs.pop();
+  });
+
+  it("starts a Spanish player's cards with the English set they keep, so the fill-in stays out", async () => {
+    const [english, spanish] = [fake.packs[0]!, pack("card-art-es", "assets/card-art-locales/es/bundles/cards")];
+    fake.packs.push(spanish, pack("card-art-es-fill", "assets/card-art/bundles/cards"));
+    spanish.sha256 = "cc";
+    english.sha256 = "dd";
+    artLanguage = "es";
+    markSetupFinished(new Set(["cards", "keepEnglish"]));
+    const launch = async (partials: Record<string, number>) => {
+      resetMediaSetupForTests();
+      fake.started = [];
+      fake.installed = [];
+      fake.state = { installed: [], mobileData: ["cc"], partials };
+      await catchUpMedia(store as never);
+      return fake.started;
+    };
+    try {
+      const parts = new Set(["cards", "keepEnglish"]);
+      // Mobile data was for the Spanish cards only: with the English set in already, none of it is spent on that.
+      expect(await launch({ dd: 10 })).toEqual([["es", parts, { wifiOnly: false }]]);
+      expect(await launch({ dd: 9 })).toEqual([["es", parts, { wifiOnly: true }]]);
+    } finally {
+      fake.packs.splice(2);
+      english.sha256 = "aa";
+    }
   });
 
   it("keeps mobile data for a part iOS was still transferring on it when it ended the game, and only for that", async () => {

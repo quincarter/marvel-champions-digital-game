@@ -22,7 +22,8 @@ import { SCENES } from "../../scenes/keys.js";
 import { requestScreenAsync } from "../../ui/transitions.js";
 import { mediaDownload, type MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { watch } from "../../shared/stores/signals.js";
-import { partOf, type MediaPart } from "../../view/media-download-model.js";
+import { duePacks, partOf, type MediaPart } from "../../view/media-download-model.js";
+import { partialBytes } from "../../view/media-settings-model.js";
 import {
   catchUpPlan,
   endMediaRestart,
@@ -107,6 +108,16 @@ export async function catchUpMedia(
           plan.packs.some((p) => partOf(p, lang) === part && mobile.has(p.sha256.toLowerCase())),
         ),
   );
+  // The cards and the whole English set go in one run, as the English fill-in is left out only then: on mobile data if
+  // both were, or if the other one is on disk already.
+  if (!carried && due.has("cards") && due.has("keepEnglish") && own.has("cards") !== own.has("keepEnglish")) {
+    const other: MediaPart = own.has("cards") ? "keepEnglish" : "cards";
+    const rest = duePacks(store.packs, lang, new Set(["cards", "keepEnglish"]), store.installedNames.get()).filter(
+      (p) => partOf(p, lang) === other,
+    );
+    if (partialBytes(rest, store.mediaState.get()) >= rest.reduce((sum, p) => sum + p.size, 0)) own.add(other);
+    else for (const part of ["cards", "keepEnglish"] as const) own.delete(part);
+  }
   const ownWifiOnly = carried?.wifiOnly ?? false;
   if (own.size === 0 || own.size === due.size || ownWifiOnly === wifiOnly) {
     await store.start(lang, plan.parts, { wifiOnly: own.size > 0 ? ownWifiOnly : wifiOnly });
