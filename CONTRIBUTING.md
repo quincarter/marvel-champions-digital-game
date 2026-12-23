@@ -307,6 +307,9 @@ the command.
 - **Stacked pull requests**: a batch of related pull requests that touch the same files is opened as a GitHub stack
   with the [`gh stack`](https://github.com/github/gh-stack) extension, each pull request based on the one below and
   merged bottom-up. Only the top of a stack runs its platform builds.
+- **Pull request review**: every pull request gets a deep review of its correctness, design and tests, with the findings
+  as inline comments ([CLAUDE.md](CLAUDE.md) has the details, under "Every PR gets a deep review"). If you don't use
+  Claude Code, a maintainer runs it before the merge.
 - **Codex review**: where the Codex plugin for Claude Code is set up, `node scripts/codex-pr-review.mjs <pr-number>`
   posts a second, read-only review to a pull request as inline `[Codex]` comments (CLAUDE.md has the details). It is
   not a rules authority: the Rules Reference and FFG's rulings win.
