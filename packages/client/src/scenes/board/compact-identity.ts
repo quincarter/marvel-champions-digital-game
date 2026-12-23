@@ -12,9 +12,8 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
-import { tapAnswersFor } from "./selection.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
-import { drawAttachmentThumb, drawStatusClearFlash, hasPicture } from "./character-panel.js";
+import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "./character-panel.js";
 
 export function drawCompactIdentity(
   ctx: BoardDrawContext,
@@ -42,7 +41,8 @@ export function drawCompactIdentity(
   // An encounter card on the hero (the Power Stone) stays in sight beside the hero's own picture.
   const held = panel.attachments
     .filter((attachment) => attachment.encounter && hasPicture(ctx, attachment))
-    .slice(0, rect.width >= 260 ? 2 : 1)
+    // The name and the DEFENDING tag keep their room on a tablet's row, about 300px wide.
+    .slice(0, rect.width >= 420 ? 2 : 1)
     .map((attachment, index) => ({
       attachment,
       at: { ...thumb, x: thumb.x + (index + 1) * (thumb.width + 4) } satisfies Rect,
@@ -99,7 +99,7 @@ export function drawCompactIdentity(
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
   for (const { attachment, at } of held) {
     ctx.frame.hitRects.set(attachment.instanceId, at);
-    ctx.makeTapTarget(at, tapAnswersFor(controller.selection, attachment.instanceId, panel.instanceId), () =>
+    makeAttachedTap(ctx, at, attachment.instanceId, panel.instanceId, () =>
       controller.onCharacterTap(attachment.instanceId),
     );
   }

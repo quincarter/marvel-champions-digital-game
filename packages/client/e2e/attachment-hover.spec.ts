@@ -99,6 +99,47 @@ test("an attachment's hover spot moves with a crowded play area as it scrolls", 
   }, "the attachment's spot moved with the row");
 });
 
+test("while picking who attacks, a press on an ally's attachment picks the ally; a right-click still reads it", async ({
+  page,
+}) => {
+  test.skip(isPhonePage(page), "mouse and keyboard");
+  test.setTimeout(180_000);
+  await openApp(page, "screen=board&fixture=ally-attachments", { landing: "Board" });
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const [worn] = await waitFor(async () => {
+    const ids = await attachedTo(page, "12014");
+    return ids.length === 2 ? ids : null;
+  }, "Stinger holds two upgrades");
+  const board = <T>(read: "selectionKind" | "focusRect", key?: string): Promise<T> =>
+    page.evaluate(
+      ([name, arg]) => (window as unknown as { __mcBoardDebug: Record<string, any> }).__mcBoardDebug[name!]!(arg),
+      [read, key],
+    );
+  await page.keyboard.press("KeyZ");
+  await waitFor(async () => ((await board("selectionKind")) === "choosingSource" ? true : null), "Who attacks? opens");
+  const at = await waitFor(() => hitRect(page, worn!), "the attachment is in view");
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+
+  // The ally keeps its own focus ring, not the attachment's small one.
+  const ally = await page.evaluate(() => {
+    const game = (window as unknown as { __mcBoardDebug: BoardDebug }).__mcBoardDebug.tableGame();
+    return Object.entries(game?.instances ?? {}).find(([, card]) => card.cardId === "12014")![0];
+  });
+  expect((await board<Rect>("focusRect", `card:${ally}`)).height).toBeGreaterThan(at.height * 1.5);
+
+  await page.mouse.click(x, y, { button: "right" });
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect opens");
+  expect(
+    JSON.stringify(await page.evaluate(() => (window as unknown as Record<string, any>).__mcInspectDebug.subject())),
+  ).toContain(`"${worn}"`);
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? null : true), "Inspect closes");
+
+  expect(await board("selectionKind")).toBe("choosingSource");
+  await page.mouse.click(x, y);
+  await waitFor(async () => ((await board("selectionKind")) === "choosingSource" ? null : true), "the ally attacks");
+});
+
 test("on a phone, a swipe of the play area that lifts on an attachment presses nothing; a tap opens it", async ({
   page,
 }) => {

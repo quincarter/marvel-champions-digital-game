@@ -268,12 +268,6 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
 }
 
 /**
- * "Out of scope" opacity while a decision is open (dim, don't hide). During
- * targeting that means "not a legal target"; during payment it means "not
- * something you can spend" — a resource ability in play is, and the villain
- * is not.
- */
-/**
  * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
  * and not the card over it, so a picture never leaves a dead spot on a target.
  */
@@ -282,6 +276,12 @@ export function tapAnswersFor(selection: Selection, id: InstanceId, host: Instan
   return !open(id) && open(host) ? host : id;
 }
 
+/**
+ * "Out of scope" opacity while a decision is open (dim, don't hide). During
+ * targeting that means "not a legal target"; during payment it means "not
+ * something you can spend" — a resource ability in play is, and the villain
+ * is not.
+ */
 export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }

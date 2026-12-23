@@ -87,13 +87,13 @@ import type {
   StatusClearFlashState,
   StatusStampState,
 } from "./motion.js";
-import { dimAlpha, tapAnswersFor, targetState } from "./selection.js";
+import { dimAlpha, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardShape, paintCardPanel, strokeCardShape } from "../../ui/card-frame.js";
+import { fillCardFoot, fillCardShape, paintCardPanel, strokeCardShape } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -763,11 +763,11 @@ export function drawCharacter(
     // the removal cost in words beside the chip's icons. A card already placed on the table keeps its own rect.
     if (!ctx.frame.hitRects.has(target.instanceId)) ctx.frame.hitRects.set(target.instanceId, target.rect);
     // A tap shows the card; its sheet offers any ability it has, so nothing is used by a stray tap.
-    ctx.makeTapTarget(target.rect, tapAnswersFor(controller.selection, target.instanceId, panel.instanceId), () =>
+    makeAttachedTap(ctx, target.rect, target.instanceId, panel.instanceId, () =>
       controller.onCharacterTap(target.instanceId),
     );
   }
-  for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, target.title);
+  for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, panel.instanceId, target.title);
   tuckedRow?.addTapTargets();
   for (const row of chipTuckedRows) row.addTapTargets();
 }
@@ -776,14 +776,31 @@ export function drawCharacter(
  * A tap target over a tucked-cards strip. With several cards under the host it runs `openTuckedCards` (the pile
  * chooser at rest, Inspect with the cards as siblings during a payment or target prompt, #1135), so the player picks
  * which one (Inspect offers a tucked card's spend, #927) instead of the tap answering with the first (#943). A lone
- * card still answers.
+ * card still answers, for its host where only the host can.
  */
-function openTucked(ctx: BoardDrawContext, rect: Rect, ids: readonly InstanceId[], title?: string): void {
+function openTucked(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  ids: readonly InstanceId[],
+  host: InstanceId,
+  title?: string,
+): void {
   const first = ids[0];
   if (!first) return;
   const open = (): void => openTuckedCards(ctx, ids, title);
   if (ids.length > 1) ctx.makeTapTarget(rect, first, open, undefined, undefined, undefined, "own");
-  else ctx.makeTapTarget(rect, first, open);
+  else makeAttachedTap(ctx, rect, first, host, open);
+}
+
+/** The tap target of a card drawn over its `host` (`BoardDrawContext.makeTapTarget`). */
+export function makeAttachedTap(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  id: InstanceId,
+  host: InstanceId,
+  onTap: () => void,
+): void {
+  ctx.makeTapTarget(rect, id, onTap, undefined, undefined, undefined, "answer", host);
 }
 
 /** The height a wide panel keeps for its stat badges and HP plate before the tucked-cards row may take any. */
@@ -1221,11 +1238,11 @@ function drawCardShapedPanel(
   for (const target of stripTargets) {
     // Mouseover opens the card hover popover on the attachment (the card hover rule), as on a wide panel's chip.
     if (!ctx.frame.hitRects.has(target.instanceId)) ctx.frame.hitRects.set(target.instanceId, target.rect);
-    ctx.makeTapTarget(target.rect, tapAnswersFor(controller.selection, target.instanceId, panel.instanceId), () =>
+    makeAttachedTap(ctx, target.rect, target.instanceId, panel.instanceId, () =>
       controller.onCharacterTap(target.instanceId),
     );
   }
-  for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, target.title);
+  for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, panel.instanceId, target.title);
 }
 
 /**
@@ -1693,7 +1710,7 @@ export function drawAttachmentThumb(
   const height = 13;
   const ground = scene.add.graphics();
   ground.fillStyle(damage ? accent.heroRed.hex : surface.ink.hex, dim);
-  ground.fillRect(rect.x, rect.y + rect.height - height, rect.width, height);
+  fillCardFoot(ground, { x: rect.x, y: rect.y + rect.height - height, width: rect.width, height }, rect);
   const caption = label(
     scene,
     rect.x + rect.width / 2,

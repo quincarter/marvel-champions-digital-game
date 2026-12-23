@@ -46,6 +46,7 @@ import {
   drawFootStrip,
   drawStatusClearFlash,
   hasPicture,
+  makeAttachedTap,
   type DrawCharacterOptions,
   type LeadChip,
 } from "./character-panel.js";
@@ -119,7 +120,7 @@ import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
-import { dimAlpha, focusKey, tapAnswersFor, targetState } from "./selection.js";
+import { dimAlpha, focusKey, targetState } from "./selection.js";
 import {
   formStackLayout,
   formColumnWidth,
@@ -432,9 +433,9 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
   const rowCtx: BoardDrawContext = {
     ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap) => {
+    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
       registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap);
+      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
     },
   };
   const before = scene.children.list.length;
@@ -1764,9 +1765,9 @@ export function drawPlayArea(
   const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
   const rowCtx: BoardDrawContext = {
     ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap) => {
+    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
       registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap);
+      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
     },
   };
   const before = scene.children.list.length;
@@ -2265,9 +2266,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
       ctx.frame.hitRects.set(id, at);
-      ctx.makeTapTarget(at, tapAnswersFor(ctx.controller.selection, id, seat.identityInstanceId), () =>
-        ctx.inspect(id),
-      );
+      makeAttachedTap(ctx, at, id, seat.identityInstanceId, () => ctx.inspect(id));
     }
     if (!seat.eliminated)
       drawDealtPile(ctx, drawn, "seat", seat.playerId, seat.dealtFacedown, layout.rowStyle === "one-line");
@@ -2602,12 +2601,11 @@ function drawLiveSeat(
   const detail = label(scene, row.x + 6, row.y + offsets.detail, "", typeRole.label, surface.ink.hex, ink.label * dim);
   // A row too short for the status pips below spells its statuses out on this line instead, so "stunned" is never lost,
   // and names the encounter cards on the hero.
-  const flags =
-    row.height < 52
-      ? [...attached, ...seat.statuses.map((entry) => entry.status)].map((word) => `${word} \u00b7 `).join("")
-      : "";
+  // Where both do not fit, the statuses win: they change what the hero can do next.
+  const statuses = seat.statuses.map((entry): string => entry.status);
+  const flags = row.height < 52 ? [[...attached, ...statuses], statuses].filter((words) => words.length > 0) : [];
   const candidates = [`${form} \u00b7 ${hp} \u00b7 ${seat.handCount} cards`, `${form} \u00b7 ${hp}`, hp];
-  const withFlags = flags ? candidates.map((candidate) => flags + candidate) : [];
+  const withFlags = flags.flatMap((words) => candidates.map((candidate) => [...words, candidate].join(" \u00b7 ")));
   for (const candidate of [...withFlags, ...candidates]) {
     detail.setText(candidate.toUpperCase());
     if (detail.width <= room) break;

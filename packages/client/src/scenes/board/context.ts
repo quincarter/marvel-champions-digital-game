@@ -266,6 +266,11 @@ export interface BoardDrawContext {
      * cards (the cards tucked under a host, #943) opens them to choose from rather than answering with the first.
      */
     modeTap?: "answer" | "own",
+    /**
+     * The card this one is drawn over. A tap answers an open prompt for it when the prompt can take it and not this card
+     * (`tapAnswersFor`); focus, Inspect and hold-to-peek stay this card's own.
+     */
+    host?: InstanceId,
   ): void;
   /** The hover caption for a player's pile of facedown dealt encounter cards: what it is, why it is there, when it flips. */
   dealtCaptionOf(ids: readonly InstanceId[]): string;

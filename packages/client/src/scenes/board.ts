@@ -267,7 +267,7 @@ import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
-import { focusKey } from "./board/selection.js";
+import { focusKey, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
@@ -2001,11 +2001,12 @@ export class BoardScene extends Phaser.Scene {
 
   /** Whether the boost spotlight over the table is up, or launched and about to be (`#turnSpotlightLaunch`). */
   #turnSpotlightUp(): boolean {
-    return (
-      this.#turnSpotsWaiting.length > 0 ||
-      this.#turnSpotlightLaunch !== null ||
-      this.scene.isActive(SCENES.turnBoostSpotlight)
-    );
+    return this.#turnSpotsWaiting.length > 0 || this.#spotlightCovers();
+  }
+
+  /** The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live. */
+  #spotlightCovers(): boolean {
+    return this.#turnSpotlightLaunch !== null || this.scene.isActive(SCENES.turnBoostSpotlight);
   }
 
   /**
@@ -2214,7 +2215,8 @@ export class BoardScene extends Phaser.Scene {
     const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
     if (this.#choiceOpen || this.#walkthroughLaunching) return false;
     if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
-    return !this.#overlayUp();
+    // Boost flips waiting for the phase to close cover nothing: only the spotlight itself does.
+    return !this.#spotlightCovers() && !TABLE_OVERLAYS.some((key) => this.scene.isActive(key));
   }
 
   /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */
@@ -2514,8 +2516,8 @@ export class BoardScene extends Phaser.Scene {
       villainHandTags: this.#villainHandTags,
       actionsHeld: this.#villainReplay !== null,
       replay: this.#replay !== null,
-      makeTapTarget: (rect, id, onTap, drag, onHover, clip, modeTap) =>
-        this.#makeTapTarget(rect, id, onTap, drag, onHover, clip, modeTap),
+      makeTapTarget: (rect, id, onTap, drag, onHover, clip, modeTap, host) =>
+        this.#makeTapTarget(rect, id, onTap, drag, onHover, clip, modeTap, host),
       dealtCaptionOf: (ids) => {
         const game = tableGame(appSession().store.state.game);
         return dealtCaption(ids.length, game ? dealtReasonsOf(this.#cardHistory, ids, game) : []);
@@ -4337,9 +4339,7 @@ export class BoardScene extends Phaser.Scene {
     const docked = this.#villainDock?.request === "rail";
     return (
       (this.scene.isActive(SCENES.villainPhase) && !docked) ||
-      // The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live.
-      this.#turnSpotlightLaunch !== null ||
-      this.scene.isActive(SCENES.turnBoostSpotlight) ||
+      this.#spotlightCovers() ||
       TABLE_OVERLAYS.some((key) => this.scene.isActive(key))
     );
   }
@@ -4502,11 +4502,13 @@ export class BoardScene extends Phaser.Scene {
     onHover?: (over: boolean) => void,
     clip?: Rect,
     modeTap: "answer" | "own" = "answer",
+    host?: InstanceId,
   ): void {
     this.#frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), rect);
     addTapTarget(this, rect, {
       onTap: () => {
-        if (modeTap === "own" || !this.#controller.tapInMode(id)) onTap?.();
+        const answers = host ? tapAnswersFor(this.#controller.selection, id, host) : id;
+        if (modeTap === "own" || !this.#controller.tapInMode(answers)) onTap?.();
       },
       onInspect: () => this.#inspect(id),
       onHoldPeek: (pointer) => this.#startPeek(id, pointer),
