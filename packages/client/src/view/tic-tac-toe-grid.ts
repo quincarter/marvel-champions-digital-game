@@ -1,0 +1,239 @@
+/**
+ * Tic-Tac-Toe (44057) as the 3×3 grid its card prints, in place of "Column 1 | Column 2 | Column 3" (issue #1655).
+ *
+ * The card asks twice: the resource type to spend, which is a row of the grid, then the space of that row the damage
+ * goes on. Both sheets draw the same grid. On the first, tapping a space picks its row, and the space tapped is kept, so
+ * the second opens with it already picked. The answers stay the engine's own option ids; a choice this does not
+ * recognise gives null, and the sheet lists its options as rows.
+ */
+import {
+  paymentOptionsPool,
+  type ChoiceOption,
+  type EngineDeps,
+  type GameState,
+  type InstanceId,
+  type PendingChoice,
+} from "@mc/engine";
+import type { BackOutTrailEntry } from "./back-out.js";
+import { choiceSourceOf } from "./choice-source.js";
+import type { Rect } from "./layout.js";
+import { spentHandCardOf } from "./spend-choice.js";
+
+export const TIC_TAC_TOE = "44057";
+
+export type GridType = "energy" | "mental" | "physical";
+/** The rows of the printed grid, top to bottom. */
+export const GRID_ROWS: readonly GridType[] = ["energy", "mental", "physical"];
+const COLUMNS = [1, 2, 3] as const;
+
+const TYPE_OPTION = /^Spend an \[(energy|mental|physical)\] resource$/;
+const SPACE_OPTION = /^Column ([123])$/;
+/** The focus stop of a space that shares its row's option with another space. */
+export const GRID_STOP = "grid:";
+
+export interface GridSpace {
+  readonly row: number;
+  readonly column: number;
+  readonly type: GridType;
+  /** Holds a damage already, can be picked now, or can't. */
+  readonly state: "filled" | "open" | "closed";
+  /** The engine's option this space picks. */
+  readonly optionId: string | null;
+  /** This space's focus stop: the option's own id on the first space that picks it, so every option has one. */
+  readonly stop: string | null;
+}
+
+export interface TicTacToeGrid {
+  readonly source: InstanceId;
+  /** Picking the resource type (any row), or the space in the row paid for. */
+  readonly step: "type" | "space";
+  readonly spaces: readonly GridSpace[];
+}
+
+const isTicTacToe = (game: GameState, id: InstanceId): boolean => game.instances[id]?.cardId === TIC_TAC_TOE;
+
+/** The row paid for: the type the frame asking noted as it was spent (`as.<type>`). */
+function paidRow(game: GameState, choice: PendingChoice): number | null {
+  const frame = game.stack.find((candidate) => candidate.frameId === choice.frameId);
+  if (frame?.kind !== "effects") return null;
+  const row = GRID_ROWS.findIndex((type) => (frame.vars[`as.${type}`] ?? 0) > 0);
+  return row < 0 ? null : row + 1;
+}
+
+export function ticTacToeGridOf(game: GameState, choice: PendingChoice): TicTacToeGrid | null {
+  if (choice.prompt.kind !== "chooseOption" || choice.options.length === 0) return null;
+  const source = choiceSourceOf(game, choice)?.instanceId;
+  if (!source || !isTicTacToe(game, source)) return null;
+
+  const types = choice.options.map((option) => TYPE_OPTION.exec(option.label)?.[1]);
+  const columns = choice.options.map((option) => SPACE_OPTION.exec(option.label)?.[1]);
+  const step = types.every(Boolean) ? "type" : columns.every(Boolean) ? "space" : null;
+  if (!step) return null;
+  const row = step === "space" ? paidRow(game, choice) : null;
+  if (step === "space" && row === null) return null;
+
+  const counters = game.instances[source]!.counters;
+  const stops = new Set<string>();
+  const spaces = GRID_ROWS.flatMap((type, index) =>
+    COLUMNS.map((column): GridSpace => {
+      const at = { row: index + 1, column, type };
+      if ((counters[`r${at.row}c${column}`] ?? 0) > 0) return { ...at, state: "filled", optionId: null, stop: null };
+      const picks = step === "type" ? types.indexOf(type) : at.row === row ? columns.indexOf(String(column)) : -1;
+      const optionId = choice.options[picks]?.optionId;
+      if (optionId === undefined) return { ...at, state: "closed", optionId: null, stop: null };
+      const stop = stops.has(optionId) ? `${GRID_STOP}r${at.row}c${column}` : optionId;
+      stops.add(optionId);
+      return { ...at, state: "open", optionId, stop };
+    }),
+  );
+  // Every answer must be reachable on the grid, or the rows are the honest sheet.
+  return choice.options.every((option) => stops.has(option.optionId)) ? { source, step, spaces } : null;
+}
+
+/** The space the player tapped on a card's first sheet, kept for its second. */
+export interface GridPick {
+  readonly source: InstanceId;
+  /** The question it answered: a pick from a use since undone or given up is not carried into the next. */
+  readonly choiceId: string;
+  readonly row: number;
+  readonly column: number;
+}
+
+/** The space shown as picked: the one tapped if it picks what is selected, else the first that does. */
+export function pickedSpace(
+  grid: TicTacToeGrid,
+  selected: readonly string[],
+  tapped: GridPick | null,
+): GridSpace | null {
+  const picks = grid.spaces.filter((space) => space.optionId !== null && selected.includes(space.optionId));
+  return (
+    picks.find(
+      (space) => tapped?.source === grid.source && space.row === tapped.row && space.column === tapped.column,
+    ) ??
+    picks[0] ??
+    null
+  );
+}
+
+/** What the second sheet opens with: the space tapped on this use's first, when its row is the one paid for. */
+export function carriedSelection(
+  grid: TicTacToeGrid,
+  tapped: GridPick | null,
+  trail: readonly BackOutTrailEntry[],
+): readonly string[] {
+  if (grid.step !== "space" || tapped?.source !== grid.source) return [];
+  let answered = false;
+  for (const { command } of trail) {
+    if (command.type === "useAbility" && command.cardInstanceId === grid.source) answered = false;
+    else if (command.type === "resolveChoice" && command.choiceId === tapped.choiceId) answered = true;
+  }
+  if (!answered) return [];
+  const space = grid.spaces.find((at) => at.row === tapped.row && at.column === tapped.column);
+  return space?.optionId ? [space.optionId] : [];
+}
+
+/** The type Tic-Tac-Toe is asking to be paid, or null when this is not its payment. */
+export function gridPaymentTypeOf(game: GameState, choice: PendingChoice): GridType | null {
+  const { prompt } = choice;
+  if (prompt.kind !== "spendResources" || prompt.shortfall || prompt.formChangeCost) return null;
+  const source = choiceSourceOf(game, choice)?.instanceId;
+  if (!source || !isTicTacToe(game, source)) return null;
+  return GRID_ROWS.find((type) => (prompt.requirement[type] ?? 0) > 0) ?? null;
+}
+
+/**
+ * Tic-Tac-Toe's payment, with only the cards that can pay the type picked: that type, a wild, or an ability that
+ * generates either. The engine offers every card, as a payment may hold more than it needs. Anything it will not price
+ * alone stays, and so does the whole list if nothing would be left.
+ */
+export function payableForGrid(game: GameState, choice: PendingChoice, deps: EngineDeps): PendingChoice {
+  const asked = gridPaymentTypeOf(game, choice);
+  if (!asked) return choice;
+  const pays = (option: ChoiceOption): boolean => {
+    const pool = paymentOptionsPool(game, deps, choice.playerId, [option.optionId], null);
+    return pool === null || pool.wild > 0 || pool[asked] > 0;
+  };
+  // A card with several ways to spend it (Organizational Support, 50014, by exhausting others) stays whole when any of
+  // them pays: the sheet draws those ways under the card's plain option (`shownSpendChoice`).
+  const cards = new Set(choice.options.filter(pays).map((option) => spentHandCardOf(option.optionId)));
+  const options = choice.options.filter((option) => {
+    const card = spentHandCardOf(option.optionId);
+    return card === null ? pays(option) : cards.has(card);
+  });
+  if (options.length === 0 || options.length === choice.options.length) return choice;
+  return {
+    ...choice,
+    options,
+    minSelections: Math.min(choice.minSelections, options.length),
+    maxSelections: Math.min(choice.maxSelections, options.length),
+  };
+}
+
+/** The cards that paid for this use of the card, read back from the game's log to where the use began. */
+export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: InstanceId): readonly InstanceId[] {
+  for (let index = trail.length - 1; index >= 0; index--) {
+    const { command, events } = trail[index]!;
+    const paid = events.flatMap((event): InstanceId[] =>
+      event.type === "paymentCommitted"
+        ? event.fromHand.map((card) => card.instanceId)
+        : event.type === "resourcesGenerated"
+          ? [event.instanceId]
+          : [],
+    );
+    if (paid.length > 0) return [...new Set(paid)];
+    if (command.type === "useAbility" && command.cardInstanceId === source) return [];
+  }
+  return [];
+}
+
+/** The smallest space a finger can press; on a phone held sideways, a little shorter and much wider. */
+const MIN_SPACE = 44;
+const MIN_WIDE_SPACE = 36;
+const WIDE = 1.9;
+const MAX_GRID = 420;
+const GAP = 16;
+const CARD_RATIO = 88 / 63;
+/** The "Paid with" line over the cards. */
+export const PAID_CAPTION = 20;
+
+export interface GridLayout {
+  readonly grid: Rect;
+  /** In the order of `TicTacToeGrid.spaces`. */
+  readonly spaces: readonly Rect[];
+  /** One for each card that paid, down the grid's right side. */
+  readonly cards: readonly Rect[];
+}
+
+/**
+ * The grid, with the cards that paid beside it: square, or stretched sideways where the sheet is too short for a square
+ * one. Null where even that would be too small to press.
+ */
+export function ticTacToeLayout(area: Rect, paidCards: number): GridLayout | null {
+  const cardWidth = paidCards > 0 ? Math.min(180, Math.max(84, area.width * 0.28)) : 0;
+  const beside = paidCards > 0 ? cardWidth + GAP : 0;
+  const room = area.width - beside;
+  const tall = Math.floor(Math.min(area.height, room, MAX_GRID));
+  const square = tall >= MIN_SPACE * 3;
+  const wide = square ? tall : Math.floor(Math.min(room, tall * WIDE));
+  if (!square && (tall < MIN_WIDE_SPACE * 3 || wide < MIN_SPACE * 3)) return null;
+  const x = Math.round(area.x + (room - wide) / 2);
+  const y = Math.round(area.y + (area.height - tall) / 2);
+  const spaces = [0, 1, 2].flatMap((row) =>
+    [0, 1, 2].map((column) => ({
+      x: x + (column * wide) / 3,
+      y: y + (row * tall) / 3,
+      width: wide / 3,
+      height: tall / 3,
+    })),
+  );
+  const each = (tall - PAID_CAPTION - (paidCards - 1) * 6) / Math.max(1, paidCards);
+  const height = Math.min(each, cardWidth * CARD_RATIO);
+  const width = height / CARD_RATIO;
+  const cards = Array.from({ length: paidCards }, (_, index) => ({
+    x: x + wide + GAP + (cardWidth - width) / 2,
+    y: y + PAID_CAPTION + index * (height + 6),
+    width,
+    height,
+  }));
+  return { grid: { x, y, width: wide, height: tall }, spaces, cards };
+}

@@ -5,6 +5,7 @@
  * read it, so a resource looks the same everywhere. The type is never carried by color alone: the glyph says which.
  */
 import type { ResourceIconType } from "@mc/content";
+import { t } from "../i18n/translate.js";
 import { font, resourceHue, resourceHueInk, type TypeSpec } from "../tokens.js";
 
 /** The font's letters (either case draws the same glyph; `fonts/champions-icons.css`). */
@@ -48,6 +49,16 @@ export function iconFontReady(): boolean {
 export function resetIconFontReady(): void {
   iconsLoaded = false;
 }
+
+const RESOURCE_NAME = {
+  energy: "deckBuilder.icon.energy",
+  mental: "deckBuilder.icon.mental",
+  physical: "deckBuilder.icon.physical",
+  wild: "deckBuilder.icon.wild",
+} as const;
+
+/** A resource's name as a word of its own ("Energy"), in the app's language. */
+export const resourceName = (type: ResourceIconType): string => t(RESOURCE_NAME[type]);
 
 /** The text for one resource: the icon font's letter when `useIcons`, else the plain letter. */
 export function resourceGlyph(type: ResourceIconType, useIcons: boolean = iconFontReady()): string {

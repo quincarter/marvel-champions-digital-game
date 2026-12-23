@@ -17,13 +17,16 @@
  * Once a card's face is up, its Inspect button (or Y, or the Inspect key) opens the card's Inspect sheet over this, and
  * Auto stops so the card is still there when the sheet closes.
  *
+ * Rock, Paper, Scissors' versus scene plays here too (`view/rps-versus.ts`, #1655): it goes on its own after a few
+ * seconds whatever those settings say, and any press sends it on sooner.
+ *
  * The table under it already shows what the command did (the damage, the boost card in the encounter discard pile), so
  * a near-opaque scrim covers it from the first frame, with a window left over the card the number flies to.
  */
 import Phaser from "phaser";
 import { artFor } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
-import { cardOf } from "@mc/engine";
+import { cardOf, type InstanceId } from "@mc/engine";
 import { appSession } from "../session.js";
 import { surface } from "../tokens.js";
 import { drawBoostSpotlight } from "../ui/boost-spotlight.js";
@@ -35,8 +38,10 @@ import {
   screenHoverArea,
 } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
+import { syncSceneClock } from "../ui/scene-clock.js";
 import type { McButton } from "../ui/widgets.js";
 import { drawEncounterSpotlight, encounterSpotlightCardRect } from "../ui/encounter-spotlight.js";
+import { drawRpsVersus } from "../ui/rps-versus.js";
 import type { SpotlightTiming } from "../view/boost-spotlight.js";
 import {
   cardSpotlightEndAt,
@@ -51,13 +56,31 @@ import {
 import { formFactorFor } from "../view/layout.js";
 import type { Rect } from "../view/layout.js";
 import { cardName } from "../view/names.js";
+import { versusEndAt, VERSUS_TIMING, type VersusSpotlight, type VersusTiming } from "../view/rps-versus.js";
 import { bindExtraInput } from "./extra-input.js";
 import { lockInput, releaseInput, type SilencedInput } from "./overlay/silenced-input.js";
 import { SCENES } from "./keys.js";
 
+/** Anything this overlay plays. */
+export type TurnSpotlight = CardSpotlight | VersusSpotlight;
+
 export interface TurnBoostSpotlightData {
-  readonly spots: readonly CardSpotlight[];
+  readonly spots: readonly TurnSpotlight[];
 }
+
+type Playing =
+  | {
+      readonly versus: false;
+      readonly spot: CardSpotlight;
+      readonly startedAt: number;
+      readonly timing: CardSpotlightTiming;
+    }
+  | {
+      readonly versus: true;
+      readonly spot: VersusSpotlight;
+      readonly startedAt: number;
+      readonly timing: VersusTiming;
+    };
 
 /** What the overlay needs of the Board under it. */
 interface TableUnder {
@@ -77,9 +100,8 @@ const COVERED = [SCENES.board] as const;
 const TABLE_SCRIM_ALPHA = 0.9;
 
 export class TurnBoostSpotlightOverlay extends Phaser.Scene {
-  #queue: CardSpotlight[] = [];
-  #playing: { readonly spot: CardSpotlight; readonly startedAt: number; readonly timing: CardSpotlightTiming } | null =
-    null;
+  #queue: TurnSpotlight[] = [];
+  #playing: Playing | null = null;
   #timer: Phaser.Time.TimerEvent | null = null;
   /** Keys already played or queued, so a redraw of the same command never plays a flip twice. */
   #seen = new Set<string>();
@@ -98,6 +120,9 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#seen = new Set();
     this.#leases = [];
     this.enqueue(data.spots);
+    // The first card is timed from here, and a scene's clock still reads its last run inside `create`: a redraw (the
+    // card's picture arriving) would find the card long over.
+    syncSceneClock(this);
     const press = (): void => this.#continue();
     // The shared guarded bindings: a held key's repeat, a chord, a key typed in a field or one meant for a screen above
     // this one sends nothing on, and a pad press is one press.
@@ -129,7 +154,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       releaseInput(this.#leases, true);
       this.#leases = [];
       if (__MC_TEST_HOOKS__) {
-        const hooks = window as unknown as { __mcBoostSpotlightDebug?: unknown; __mcEncounterSpotlightDebug?: unknown };
+        const hooks = window as unknown as Record<string, unknown>;
+        delete hooks.__mcRpsVersusDebug;
         delete hooks.__mcBoostSpotlightDebug;
         delete hooks.__mcEncounterSpotlightDebug;
       }
@@ -139,7 +165,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   }
 
   /** More flips, from a command that came in while this plays: they play after the ones already queued. */
-  enqueue(spots: readonly CardSpotlight[]): void {
+  enqueue(spots: readonly TurnSpotlight[]): void {
     for (const spot of spots) {
       if (this.#seen.has(spot.key)) continue;
       this.#seen.add(spot.key);
@@ -172,8 +198,14 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       this.scene.stop();
       return;
     }
-    const timing = cardSpotlightTimingOf(spot, appSession().settings);
-    this.#playing = { spot, startedAt: this.time.now, timing };
+    const startedAt = this.time.now;
+    if (spot.kind === "versus") {
+      this.#playing = { versus: true, spot, startedAt, timing: VERSUS_TIMING };
+      appSession().music?.playEffect("versus-whoosh");
+    } else {
+      const timing = cardSpotlightTimingOf(spot, appSession().settings);
+      this.#playing = { versus: false, spot, startedAt, timing };
+    }
     this.#cover();
     this.#arm();
     this.#draw();
@@ -185,7 +217,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#timer = null;
     const playing = this.#playing;
     if (playing === null) return;
-    const end = cardSpotlightEndAt(playing.spot, playing.timing);
+    const end = playing.versus ? versusEndAt(playing.timing) : cardSpotlightEndAt(playing.spot, playing.timing);
     if (!Number.isFinite(end)) return;
     this.#timer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () => this.#next());
   }
@@ -197,6 +229,10 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   #continue(): void {
     const playing = this.#playing;
     if (playing === null) return;
+    if (playing.versus) {
+      this.#next();
+      return;
+    }
     const timing = cardSpotlightPress(playing.spot, playing.timing, this.time.now - playing.startedAt);
     if (timing === "end") {
       this.#next();
@@ -215,6 +251,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const playing = this.#playing;
     const game = appSession().store.state.game;
     if (playing === null || !game) return;
+    // The Inspect key reads the card that was discarded: the other one the player has just picked.
+    if (playing.versus) return this.#inspectVersus(playing.spot.discarded);
     const elapsed = this.time.now - playing.startedAt;
     const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
     if (press === null) return;
@@ -227,14 +265,56 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
   }
 
+  /** Inspect on one of the versus scene's cards, which then stays until a press, as a spotlit card does. */
+  #inspectVersus(id: InstanceId): void {
+    const playing = this.#playing;
+    const game = appSession().store.state.game;
+    const cardId = game && cardOf(game, id)?.id;
+    if (!playing?.versus || !cardId) return;
+    if (playing.timing.endMs !== null) {
+      this.#playing = { ...playing, timing: { endMs: null } };
+      this.#arm();
+      this.#draw();
+    }
+    this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
+  }
+
+  #drawVersus(playing: Extract<Playing, { versus: true }>, width: number, height: number): void {
+    const { store, settings } = appSession();
+    const game = store.state.game;
+    if (!game) return;
+    this.#scrim(width, height, null);
+    const layout = drawRpsVersus(this, {
+      spot: playing.spot,
+      game,
+      viewer: store.state.perspectiveId,
+      view: { x: 0, y: 0, width, height },
+      elapsedMs: this.time.now - playing.startedAt,
+      timing: playing.timing,
+      still: settings.reducedMotion,
+      onPress: () => this.#continue(),
+      onInspect: (id) => this.#inspectVersus(id),
+    });
+    if (__MC_TEST_HOOKS__)
+      (window as unknown as { __mcRpsVersusDebug?: unknown }).__mcRpsVersusDebug = {
+        ...playing.spot,
+        chosenRect: layout.chosen,
+        discardedRect: layout.discarded,
+        hover: () => this.#hover?.shownKey ?? null,
+      };
+    this.#hover?.onDraw();
+  }
+
   #draw(): void {
     destroyChildren(this);
     resetHoverCards(this);
     const playing = this.#playing;
     const game = appSession().store.state.game;
     if (playing === null || !game) return;
-    const { spot, startedAt, timing } = playing;
     const { width, height } = this.scale.gameSize;
+    if (__MC_TEST_HOOKS__) (window as unknown as { __mcRpsVersusDebug?: unknown }).__mcRpsVersusDebug = null;
+    if (playing.versus) return this.#drawVersus(playing, width, height);
+    const { spot, startedAt, timing } = playing;
     const board = this.#board();
     // The Inspect button, for the debug hooks: its rect while it shows.
     let inspect: McButton | null = null;

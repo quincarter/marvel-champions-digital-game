@@ -607,6 +607,11 @@ export class BoardMotion {
     this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
   }
 
+  /** Drops the strip for `source`'s discard from the deck: a scene of its own shows those cards (`view/rps-versus.ts`). */
+  dropMillOf(source: InstanceId): void {
+    this.#mills = this.#mills.filter((mill) => mill.reveal.sourceInstanceId !== source);
+  }
+
   /**
    * A fresh state landed. Starts its beats now — reduced motion still gets the
    * beat, it just doesn't travel (`drawBeats`) — and holds its moves for the

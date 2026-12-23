@@ -1,0 +1,200 @@
+import {
+  cardOf,
+  paymentOptionsPool,
+  printedResources,
+  type GameState,
+  type InstanceId,
+  type PendingChoice,
+} from "@mc/engine";
+import { describe, expect, test } from "vitest";
+import { gameDeps } from "../content/game-deps.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { codeOf } from "../store/dev-game-steps.js";
+import { startDeadpoolQaGame } from "../store/dev-qa-deadpool-game.js";
+import { SessionStore } from "../store/session-store.js";
+import { shownSpendChoice } from "./spend-choice.js";
+import {
+  carriedSelection,
+  gridPaidWith,
+  payableForGrid,
+  pickedSpace,
+  ticTacToeGridOf,
+  ticTacToeLayout,
+  type TicTacToeGrid,
+} from "./tic-tac-toe-grid.js";
+
+const pendingOf = (store: SessionStore): PendingChoice => {
+  const choice = store.state.game?.pendingChoice;
+  if (!choice) throw new Error("no choice");
+  return choice;
+};
+const gridOf = (store: SessionStore): TicTacToeGrid => ticTacToeGridOf(store.state.game!, pendingOf(store))!;
+const states = (grid: TicTacToeGrid): string[] => grid.spaces.map((space) => space.state);
+
+/** Tic-Tac-Toe in play and used, through the store: stopped on the resource type. */
+async function used(): Promise<{ store: SessionStore; source: string }> {
+  const store = new SessionStore(new LocalEngineHost());
+  await startDeadpoolQaGame(store, "ticTacToe");
+  const act = async (pick: (command: Record<string, unknown>) => boolean): Promise<void> => {
+    const actions = store.state.legal!.actions;
+    if (actions.kind !== "turn") throw new Error("not a turn");
+    const entry = actions.legal.find((e) => pick(e.example as unknown as Record<string, unknown>))!;
+    expect(await store.dispatch(entry.example)).toBe(true);
+  };
+  const isCard = (id: unknown): boolean => codeOf(store.state.game!, id as string) === "44057";
+  await act((command) => command.type === "playCard" && isCard(command.cardInstanceId));
+  await act((command) => command.type === "useAbility" && isCard(command.cardInstanceId));
+  // Whom to heal comes first; the Board makes that pick when only one character is damaged.
+  while (pendingOf(store).prompt.kind === "chooseTarget")
+    await store.resolveChoice([pendingOf(store).options[0]!.optionId]);
+  const source = Object.values(store.state.game!.instances).find((i) => (i.cardId as string) === "44057")!.instanceId;
+  return { store, source };
+}
+
+const withToken = (game: GameState, source: string, cell: string): GameState => ({
+  ...game,
+  instances: {
+    ...game.instances,
+    [source]: { ...game.instances[source as never]!, counters: { [cell]: 1 } },
+  },
+});
+
+describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
+  test("a use from the resource to the space: every answer is on the grid, and the card that paid is found", async () => {
+    const { store, source } = await used();
+    const type = gridOf(store);
+    expect(type).toMatchObject({ source, step: "type" });
+    const offered = pendingOf(store).options.length;
+    expect(type.spaces.filter((space) => space.state === "open")).toHaveLength(offered * 3);
+    // Each space has a stop of its own, and each option's id is one of them.
+    const stops = type.spaces.flatMap((space) => space.stop ?? []);
+    expect(new Set(stops).size).toBe(offered * 3);
+    for (const option of pendingOf(store).options) expect(stops).toContain(option.optionId);
+
+    const space = type.spaces.find((at) => at.state === "open" && at.column === 3)!;
+    const tapped = { source: type.source, choiceId: pendingOf(store).choiceId, row: space.row, column: 3 };
+    expect(pickedSpace(type, [space.optionId!], tapped)).toBe(space);
+    expect(pickedSpace(type, [space.optionId!], null)).toMatchObject({ row: space.row, column: 1 });
+    expect(pickedSpace(type, [], tapped)).toBeNull();
+    await store.resolveChoice([space.optionId!]);
+
+    const spend = pendingOf(store);
+    expect(spend.prompt.kind).toBe("spendResources");
+    const shown = payableForGrid(store.state.game!, spend, gameDeps());
+    expect(shown.options.length).toBeGreaterThan(0);
+    const paid = shown.options.find((option) => option.optionId.startsWith("hand:"))!;
+    await store.resolveChoice([paid.optionId]);
+    while (pendingOf(store).prompt.kind === "chooseTarget")
+      await store.resolveChoice([pendingOf(store).options[0]!.optionId]);
+
+    const place = gridOf(store);
+    expect(place.step).toBe("space");
+    expect(place.spaces.filter((at) => at.state === "open").map((at) => at.row)).toEqual(Array(3).fill(space.row));
+    const trail = store.state.commandTrail;
+    expect(carriedSelection(place, tapped, trail)).toEqual([
+      place.spaces.find((at) => at.state === "open" && at.column === 3)!.optionId,
+    ]);
+    expect(carriedSelection(place, null, trail)).toEqual([]);
+    // A pick left over from a use that was given up: this use never answered that question.
+    const again = trail.find((entry) => entry.command.type === "useAbility")!;
+    expect(carriedSelection(place, tapped, [...trail, again])).toEqual([]);
+    expect(gridPaidWith(store.state.commandTrail, place.source)).toEqual([paid.optionId.slice("hand:".length)]);
+    await store.resolveChoice(carriedSelection(place, tapped, trail));
+    expect(store.state.game!.instances[place.source]!.counters[`r${space.row}c3`]).toBe(1);
+  });
+
+  test("a filled space is not offered, and the option moves to the row's next space", async () => {
+    const { store, source } = await used();
+    const choice = pendingOf(store);
+    const first = gridOf(store).spaces.find((at) => at.state === "open")!;
+    const grid = ticTacToeGridOf(withToken(store.state.game!, source, `r${first.row}c1`), choice)!;
+    const at = grid.spaces.indexOf(grid.spaces.find((s) => s.row === first.row)!);
+    expect(states(grid).slice(at, at + 3)).toEqual(["filled", "open", "open"]);
+    expect(grid.spaces[at + 1]!.stop).toBe(first.optionId);
+  });
+
+  test("only what pays the type is offered: the type, a wild, never another type", async () => {
+    const { store } = await used();
+    const game = store.state.game!;
+    const spend = {
+      ...pendingOf(store),
+      prompt: { kind: "spendResources", requirement: { energy: 1 } },
+      options: game.players[0]!.hand.map((id) => ({
+        optionId: `hand:${id}`,
+        label: id,
+        ref: { kind: "card", instanceId: id },
+      })),
+      minSelections: 0,
+      maxSelections: game.players[0]!.hand.length,
+    } as unknown as PendingChoice;
+    const pays = (optionId: string): boolean => {
+      const pool = printedResources(cardOf(game, optionId.slice("hand:".length) as InstanceId)!);
+      return pool.energy > 0 || pool.wild > 0;
+    };
+    const expected = spend.options.filter((option) => pays(option.optionId)).map((option) => option.optionId);
+    expect(expected.length, "the hand holds both kinds").toBeGreaterThan(0);
+    expect(expected.length).toBeLessThan(spend.options.length);
+    expect(payableForGrid(game, spend, gameDeps()).options.map((option) => option.optionId)).toEqual(expected);
+  });
+
+  test("a card that pays only by exhausting another keeps its place, so its way of paying is still on the sheet", async () => {
+    const { store } = await used();
+    const base = store.state.game!;
+    const [support, ally, ...others] = base.players[0]!.hand;
+    // Organizational Support prints a mental; Headpool, who shares a Trait with Deadpool, prints a physical.
+    const as = (id: InstanceId, cardId: string) => ({ ...base.instances[id]!, cardId: cardId as never });
+    const game: GameState = {
+      ...base,
+      players: base.players.map((player) => ({
+        ...player,
+        hand: [support!, ...others],
+        playArea: [...player.playArea, ally!],
+      })),
+      instances: { ...base.instances, [support!]: as(support!, "50014"), [ally!]: as(ally!, "44014") },
+    };
+    const way = `hand:${support}:50014.organizational-support-interrupt@exhausted=${ally}`;
+    const player = base.players[0]!.playerId;
+    expect(paymentOptionsPool(game, gameDeps(), player, [`hand:${support}`], null)?.physical).toBe(0);
+    expect(paymentOptionsPool(game, gameDeps(), player, [way], null)?.physical).toBe(1);
+    const spend = {
+      ...pendingOf(store),
+      prompt: { kind: "spendResources", requirement: { physical: 1 } },
+      options: [`hand:${support}`, way].map((optionId) => ({
+        optionId,
+        label: optionId,
+        ref: { kind: "card", instanceId: support },
+      })),
+      minSelections: 0,
+      maxSelections: 2,
+    } as unknown as PendingChoice;
+    const shown = shownSpendChoice(payableForGrid(game, spend, gameDeps()));
+    expect(shown.options.map((option) => option.optionId)).toContain(`hand:${support}`);
+    expect(shown.options.length).toBe(2);
+  });
+
+  test("any other choice keeps its rows", async () => {
+    const { store } = await used();
+    const choice = pendingOf(store);
+    const game = store.state.game!;
+    const other = { ...choice, options: [{ ...choice.options[0]!, label: "Draw 1 card" }] };
+    expect(ticTacToeGridOf(game, other)).toBeNull();
+    expect(payableForGrid(game, choice, gameDeps())).toBe(choice);
+  });
+
+  test("the grid is square with spaces a finger can press, the card beside it, or not drawn at all", () => {
+    const phone = ticTacToeLayout({ x: 20, y: 200, width: 335, height: 260 }, 1)!;
+    expect(phone.grid.width).toBe(phone.grid.height);
+    expect(phone.spaces[0]!.width).toBeGreaterThanOrEqual(44);
+    const [card] = phone.cards;
+    expect(card!.x).toBeGreaterThanOrEqual(phone.grid.x + phone.grid.width);
+    expect(card!.x + card!.width).toBeLessThanOrEqual(355);
+    expect(card!.y + card!.height).toBeLessThanOrEqual(460);
+    // A phone held sideways: shorter than a square grid needs, so the spaces are wider than tall.
+    const sideways = ticTacToeLayout({ x: 310, y: 126, width: 488, height: 122 }, 1)!;
+    expect(sideways.spaces[0]!.height).toBeGreaterThanOrEqual(36);
+    expect(sideways.spaces[0]!.width).toBeGreaterThanOrEqual(60);
+    expect(sideways.cards[0]!.x + sideways.cards[0]!.width).toBeLessThanOrEqual(798);
+    expect(sideways.cards[0]!.y + sideways.cards[0]!.height).toBeLessThanOrEqual(248);
+    expect(ticTacToeLayout({ x: 0, y: 0, width: 600, height: 100 }, 0)).toBeNull();
+  });
+});
