@@ -31,6 +31,7 @@ import {
   endMediaRestart,
   forgetMediaChoices,
   markPartChoice,
+  markWaitForWifi,
   minutesLeft,
   missingCardPacks,
   percentLabel,
@@ -40,6 +41,7 @@ import {
 import {
   ALL_MEDIA_PAGE,
   mediaSettingsParts,
+  partialBytes,
   roomShort,
   type MediaSettingsPart,
 } from "../../view/media-settings-model.js";
@@ -118,7 +120,17 @@ export function mediaRow(
   const inputs: SettingsMediaPartInput[] = parts.map((part) => {
     // The installer already carries its own languages' cards, the art and the music: only the other languages are offered.
     const bundled = partBundled(part.part, part.part === "keepEnglish" ? "en" : (part.language ?? lang));
-    const download = bundled ? null : downloadAction(part, Number.isFinite(state?.freeBytes) ? free : null, busy);
+    const download = bundled
+      ? null
+      : downloadAction(
+          part,
+          Number.isFinite(state?.freeBytes) ? free : null,
+          partialBytes(
+            store.packs.filter((p) => part.packs.includes(p.name)),
+            state,
+          ),
+          busy,
+        );
     const remove = removeAction(part, busy);
     const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
     if (download && part.part !== "otherCards") {
@@ -131,6 +143,7 @@ export function mediaRow(
       if (metered) {
         press[`media:${id}:wifi`] = () => {
           markPartChoice(wanted, true);
+          markWaitForWifi();
           void store.start(lang, new Set([wanted]), { wifiOnly: true });
         };
       }
@@ -230,6 +243,9 @@ export function mediaRow(
   const secs = store.secondsLeft.get();
   const minutes = secs === null ? null : minutesLeft(secs);
   const failed = !running && summary.failed.length > 0;
+  // A wait for Wi-Fi can be called off too: it would download by itself later.
+  const waiting = store.waitingForWifi.get();
+  const { doneBytes, fraction } = store.arrived.get();
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
   const repaired = store.repaired.get();
@@ -241,7 +257,10 @@ export function mediaRow(
     ? t("media.settings.removeFailed")
     : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
       failed && !(store.runFromFile && fileAdded === "failed")
-      ? stopped
+      ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
+        waiting
+        ? ""
+        : stopped
       : metered && canDownload
         ? t("media.parts.metered")
         : cardsMissing && !running
@@ -259,22 +278,29 @@ export function mediaRow(
     title: "",
     detail: t("media.settings.detail"),
     parts: inputs,
-    progress: running
-      ? {
-          fraction: summary.fraction,
-          percent: percentLabel(summary.fraction, lang),
-          line: [
-            `${bytesLabel(summary.doneBytes, lang)} / ${bytesLabel(summary.totalBytes, lang)}`,
-            speed === null ? "" : speedLabel(speed, lang),
-            secs === null ? "" : minutes === null ? t("media.splash.leftSoon") : t("media.splash.left", { minutes }),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          note: store.outlivesGame ? t("media.settings.stays") : "",
-          label: t("media.strip.label"),
-          cancelLabel: t("media.settings.cancel"),
-        }
-      : null,
+    progress:
+      running || waiting
+        ? {
+            fraction,
+            percent: percentLabel(fraction, lang),
+            line: [
+              `${bytesLabel(doneBytes, lang)} / ${bytesLabel(summary.totalBytes, lang)}`,
+              speed === null ? "" : speedLabel(speed, lang),
+              secs === null ? "" : minutes === null ? t("media.splash.leftSoon") : t("media.splash.left", { minutes }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            note: waiting
+              ? stopped
+              : store.outlivesGame
+                ? t("media.settings.stays")
+                : state?.resumes && !store.runFromFile
+                  ? t("media.settings.resumes")
+                  : "",
+            label: t("media.strip.label"),
+            cancelLabel: t("media.settings.cancel"),
+          }
+        : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
     file: {
@@ -341,9 +367,14 @@ function statusOf(part: MediaSettingsPart, lang: Parameters<typeof bytesLabel>[1
 }
 
 /** Download, for a part with something missing; off while another download runs or the room is short. */
-function downloadAction(part: MediaSettingsPart, free: number | null, running: boolean): SettingsMediaAction | null {
+function downloadAction(
+  part: MediaSettingsPart,
+  free: number | null,
+  have: number,
+  running: boolean,
+): SettingsMediaAction | null {
   if (part.state === "installed") return null;
-  const noRoom = free !== null && roomShort(part.missingBytes, free);
+  const noRoom = free !== null && roomShort(part.missingBytes, free, have);
   return {
     label: t("media.parts.download", { size: bytesLabel(part.missingBytes, artLanguageNow()) }),
     disabled: running || part.downloading || noRoom,

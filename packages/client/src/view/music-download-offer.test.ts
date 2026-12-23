@@ -13,6 +13,7 @@ function storeOf(over: {
   running?: boolean;
   metered?: boolean;
   free?: number;
+  partials?: Record<string, number>;
   music?: { state: "queued" | "active"; doneBytes: number };
   failed?: { name: string; error: string }[];
 }) {
@@ -28,7 +29,7 @@ function storeOf(over: {
     plan: value(over.running ? [PACKS[1]] : []),
     summary: value({ fraction: 0.9, failed: over.failed ?? [] }),
     parts: value(over.music ? [{ part: "music", bytes: 4_000_000, packs: 1, packsDone: 0, ...over.music }] : []),
-    mediaState: value({ metered: over.metered ?? false, freeBytes: over.free ?? 1e12 }),
+    mediaState: value({ metered: over.metered ?? false, freeBytes: over.free ?? 1e12, partials: over.partials }),
     start,
   } as unknown as MediaDownloadStore;
   return { store, start };
@@ -83,6 +84,11 @@ describe("the Music player's download offer", () => {
     expect(active.progress?.line).toContain("25%");
     const full = musicDownloadOffer(storeOf({ free: 1 }).store, "en", false)!;
     expect(full.download?.disabled).toBeTruthy();
+    // What an unfinished download left on disk is room it has already.
+    const short = { free: 6_000_000 };
+    expect(musicDownloadOffer(storeOf(short).store, "en", false)!.download?.disabled).toBeTruthy();
+    const begun = musicDownloadOffer(storeOf({ ...short, partials: { b: 3_000_000 } }).store, "en", false)!;
+    expect(begun.download?.disabled).toBeFalsy();
   });
 
   it("says it waits for Wi-Fi after Wait for Wi-Fi, and offers Try again after a failure, but nothing after a cancel", () => {

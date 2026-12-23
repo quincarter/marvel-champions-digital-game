@@ -7,8 +7,8 @@ import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import type { MediaDownloadStore } from "../shared/stores/media-download.store.js";
 import { CANCELLED, METERED } from "./media-download-model.js";
-import { mediaSettingsParts, roomShort } from "./media-settings-model.js";
-import { bytesLabel, markPartChoice, percentLabel } from "./media-setup-model.js";
+import { mediaSettingsParts, partialBytes, roomShort } from "./media-settings-model.js";
+import { bytesLabel, markPartChoice, markWaitForWifi, percentLabel } from "./media-setup-model.js";
 
 export interface MusicDownloadOffer {
   readonly text: string;
@@ -54,7 +54,11 @@ export function musicDownloadOffer(
   const state = store.mediaState.get();
   const metered = state?.metered === true;
   const busy = running || store.removing.get() || state?.running === true;
-  const noRoom = state !== null && state.freeBytes !== null && roomShort(music.missingBytes, state.freeBytes);
+  const have = partialBytes(
+    store.packs.filter((p) => music.packs.includes(p.name)),
+    state,
+  );
+  const noRoom = state !== null && state.freeBytes !== null && roomShort(music.missingBytes, state.freeBytes, have);
   const reason = noRoom ? t("media.settings.noRoom") : busy ? t("media.settings.downloading") : undefined;
   // How the last run that carried the music ended, as Settings says it: a cancel is no failure.
   const musicPacks = new Set(music.packs);
@@ -84,6 +88,7 @@ export function musicDownloadOffer(
 /** Starts the music download: `wifiOnly` for Wait for Wi-Fi, else on mobile data only when that is the connection now. */
 export function startMusicDownload(store: MediaDownloadStore, lang: CardLanguage, waitForWifi: boolean): void {
   markPartChoice("music", true);
+  if (waitForWifi) markWaitForWifi();
   const wifiOnly = waitForWifi || store.mediaState.get()?.metered !== true;
   void store.start(lang, new Set(["music"]), { wifiOnly });
 }
