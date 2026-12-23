@@ -95,6 +95,13 @@ describe("the deck a campaign seat plays", () => {
     expect(await played(campaigns, await campaigns.storage.put(old))).toEqual([[], []]);
   });
 
+  test("a community deck signed for a seat goes by its published name, for whoever plays it", async () => {
+    const campaigns = service();
+    const deck = { ...hawkeye, id: deckId("community:7"), name: "Tested" };
+    const run = withSeatDeckSource(await signed(campaigns), 1, seatDeckSourceOf(deck));
+    expect((await played(campaigns, run, () => false))[0]).toEqual(["community:7", "Tested"]);
+  });
+
   test("null forgets a seat's deck, undefined leaves it", async () => {
     const record = await signed(service());
     expect(withSeatDeckSource(record, 1, undefined)).toBe(record);

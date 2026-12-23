@@ -14,7 +14,8 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 export interface SeatDeckSource {
   readonly deckId: string;
   /**
-   * What the player calls the deck, for a saved deck of this device's player only. A precon goes by its own name, and
+   * What the player calls the deck, for a saved deck of this device's player only (or a community deck's
+   * published name). A precon goes by its own name, and
    * another player's deck (a guest's edit, a copy of someone else's run) by its id alone, as in a room's own games.
    */
   readonly deckName?: string;
@@ -28,7 +29,7 @@ export interface SeatDeckSource {
 /** The source of a seat that plays `deck`. A precon keeps its starter deck id, as a room's seat does (`roomDeckOf`). */
 export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source">): SeatDeckSource {
   if (deck.source.kind === "precon") return { deckId: deck.source.starterDeckId as string, shared: true };
-  if (isCommunityDeckId(deck.id as string)) return { deckId: deck.id as string, shared: true };
+  if (isCommunityDeckId(deck.id as string)) return { deckId: deck.id as string, deckName: deck.name, shared: true };
   return { deckId: deck.id as string, deckName: deck.name };
 }
 
@@ -38,7 +39,7 @@ export function seatDeckSourceKnown(
   isPrecon: (deckId: string) => boolean,
 ): SeatDeckSource | null | undefined {
   if (!source || !(isCommunityDeckId(source.deckId) || isPrecon(source.deckId))) return source;
-  return { deckId: source.deckId, shared: true };
+  return { ...source, shared: true };
 }
 
 /** `CampaignRecord.seatDecks` for a new run's seats, numbered from 1 as the log numbers them. */
@@ -100,7 +101,7 @@ export function withSeatDecksNamed(
     const source = record.seatDecks?.[String(seatNumber)];
     if (seatNumber === undefined || !source || "starterDeckId" in player) return player;
     const { deckId, deckName, shared } = source;
-    if (shared) return { ...player, deckId };
+    if (shared) return { ...player, deckId, ...(deckName ? { deckName } : {}) };
     const own = deckName !== undefined;
     if (own !== mine(seatNumber)) return player;
     return own ? { ...player, deckId, deckName } : { ...player, deckId };
