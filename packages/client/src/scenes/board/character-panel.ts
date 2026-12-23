@@ -540,6 +540,11 @@ export function drawCharacter(
   for (const thumbHeight of chipPlan.shown.length > 0 && allPictured ? CHIP_THUMB_HEIGHTS : []) {
     const thumb = chipThumbSize(textWidth, thumbHeight);
     if (!thumb) continue;
+    const holdsWith = (plan: typeof chipPlan): boolean =>
+      plan.shown.length === chipPlan.shown.length && plan.countRow === chipPlan.countRow;
+    // A picture only makes a chip taller, so a size whose pictures alone do not fit needs no text built to rule it out.
+    const least = specs.map((spec) => ({ ...spec, height: Math.max(spec.height, thumb.height + 4) }));
+    if (!holdsWith(planFor(least, roomyFits))) continue;
     const pictured = specs.map((spec) =>
       measureAttachmentChip(
         scene,
@@ -552,7 +557,7 @@ export function drawCharacter(
       ),
     );
     const plan = planFor(pictured, roomyFits);
-    const holds = plan.shown.length === chipPlan.shown.length && plan.countRow === chipPlan.countRow;
+    const holds = holdsWith(plan);
     for (const spec of holds ? chipSpecs : pictured) {
       spec.name.destroy();
       spec.icons?.destroy();

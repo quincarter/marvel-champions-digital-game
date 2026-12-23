@@ -43,15 +43,14 @@ const isPlayerCard = (game: GameState, id: InstanceId): boolean => {
 };
 
 /**
- * The removals in a batch of events that get no reveal: the player's own doing (a card that was played, or one a player
- * card's ability took, by the source the engine names on the move), or straight out of a discard pile, where nothing
+ * The removals in a batch of events that get no reveal: the player's own doing (the rules or a player card's ability
+ * took it, by the source the engine names on the move), or straight out of a discard pile, where nothing
  * hidden was lost.
  */
 export function quietRemovalsOf(events: readonly GameEvent[], game: GameState): readonly InstanceId[] {
   const byPlayer = (source: InstanceId): boolean =>
     isPlayerCard(game, source) || game.players.some((player) => player.identity.instanceId === source);
   return events.flatMap((event) => {
-    if (event.type === "cardPlayed") return [event.instanceId];
     if (event.type !== "cardMoved") return [];
     const { to, from, why } = event;
     const taken = to.kind === "removedFromGame" || (to.kind === "scenarioArea" && to.name === COLLECTION_AREA);
@@ -66,7 +65,7 @@ export function quietRemovalsOf(events: readonly GameEvent[], game: GameState): 
  * Whether two hosts are the two cards of one player's identity (SP//dr): what is on one goes to the other with a form
  * change, which hands nothing to anyone.
  */
-const sameIdentity = (game: GameState, a: InstanceId, b: InstanceId): boolean =>
+export const sameIdentity = (game: GameState, a: InstanceId, b: InstanceId): boolean =>
   game.players.some(({ identity }) => {
     const cards = [identity.instanceId, identity.separatedCardInstanceId];
     return cards.includes(a) && cards.includes(b);

@@ -119,14 +119,20 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
         why: { kind: "takenByEffect", sourceInstanceId: by },
       }) as GameEvent;
 
-    test("a player card's ability, and a card that was played, are the player's own", () => {
+    test("a player card's ability is the player's own doing", () => {
       const [played, other] = lackey.before.players[0]!.hand as [InstanceId, InstanceId];
       const identity = lackey.before.players[0]!.identity.instanceId;
       expect(quietRemovalsOf([removedMove(other, identity)], lackey.before)).toEqual([other]);
       expect(quietRemovalsOf([removedMove(other, played)], lackey.before)).toEqual([other]);
-      expect(quietRemovalsOf([{ type: "cardPlayed", instanceId: played } as GameEvent], lackey.before)).toEqual([
-        played,
-      ]);
+    });
+
+    test("a card played earlier in the phase is still told when an encounter card takes it later", () => {
+      const played = lackey.before.players[0]!.hand[0]!;
+      const events = [
+        { type: "cardPlayed", instanceId: played } as GameEvent,
+        removedMove(played, lackey.before.villains[0]!.instanceId, "deck"),
+      ];
+      expect(quietRemovalsOf(events, lackey.before)).toEqual([]);
     });
 
     test("an interrupt of the player's in the middle of the villain's ability does not hide what the villain took", () => {

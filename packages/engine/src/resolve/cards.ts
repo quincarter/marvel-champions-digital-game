@@ -356,7 +356,7 @@ export function moveCardsTo(
   player?: PlayerId | null,
 ): void {
   /** Named on a move out of the game, so the player can be told whose doing it was (`CardMoveWhy takenByEffect`). */
-  const takenBy = deckDiscardBy.grantedByInstanceId ?? deckDiscardBy.sourceInstanceId;
+  const takenBy = deckDiscardBy.sourceInstanceId;
   const taken: CardMoveWhy | undefined =
     takenBy !== null ? { kind: "takenByEffect", sourceInstanceId: takenBy } : undefined;
   // Empty scenario decks reset once the whole batch has moved (`Ctx.scenarioResetsHeld`), not at its first card.

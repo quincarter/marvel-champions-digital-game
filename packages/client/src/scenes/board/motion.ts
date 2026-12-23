@@ -115,6 +115,7 @@ import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
+import { sameIdentity } from "../../view/table-changes.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 /** A status pip/tag just stamped on or fading off — `character-panel.ts` reads this to animate in place. */
@@ -680,14 +681,15 @@ export class BoardMotion {
     if (game) this.#loss.land(events, game);
     if (game) this.#tables.land(events, game);
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
-    // A card passing from one host to another has its own, longer flight (`observeTable`), not the chip's travel.
+    // A card passing from one character to another has its own, longer flight (`observeTable`), not the chip's travel.
     this.#pendingMoves = events.filter(
       (event) =>
         !(
           event.type === "cardMoved" &&
           event.from.kind === "attachment" &&
           event.to.kind === "attachment" &&
-          event.from.hostInstanceId !== event.to.hostInstanceId
+          event.from.hostInstanceId !== event.to.hostInstanceId &&
+          !(game && sameIdentity(game, event.from.hostInstanceId, event.to.hostInstanceId))
         ),
     );
     this.#holdDrawnCards(events, now);

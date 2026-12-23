@@ -25,6 +25,7 @@ import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
 import { peekTopClear } from "../../view/peek-banner.js";
+import { sliceWithin } from "../../view/play-area-row.js";
 import {
   FRESH_WATCH,
   quietRemovalsOf,
@@ -34,6 +35,7 @@ import {
 } from "../../view/table-changes.js";
 import { holderRect, TableMoments, type HandOverMoment } from "../../view/table-moments.js";
 import { playerName } from "../../view/names.js";
+import { tableGame } from "../../view/table-game.js";
 import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
 import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
@@ -164,7 +166,8 @@ export class TableChangeMotion {
   drawHandOvers(view: TableChangeView): boolean {
     this.#clearDrawn();
     const scene = this.#scene;
-    const game = appSession().store.state.game;
+    // The table on screen, which is behind the engine while the villain phase replays.
+    const game = tableGame(appSession().store.state.game);
     if (!game) return false;
     const reduced = appSession().settings.reducedMotion;
     const now = scene.time.now;
@@ -177,8 +180,11 @@ export class TableChangeMotion {
     }
     for (const entry of handOvers) {
       entry.from = holderRect(game, entry.handOver.from, view.frame, view.layout.zones, view.seat) ?? entry.from;
-      const holder = holderRect(game, entry.handOver.to, view.frame, view.layout.zones, view.seat);
-      entry.to = holder ?? entry.to;
+      const drawnAt = holderRect(game, entry.handOver.to, view.frame, view.layout.zones, view.seat);
+      entry.to = drawnAt ?? entry.to;
+      // A table that scrolls can have it out of the window, or partly under the pinned bars.
+      const { maxScroll, tableWindow } = view.layout;
+      const holder = drawnAt && maxScroll > 0 ? sliceWithin(drawnAt, tableWindow) : drawnAt;
       entry.startedAt ??= now;
       const elapsed = now - entry.startedAt;
       // The clock's end draws the table once more, which drops the flight or the highlight.
@@ -186,7 +192,7 @@ export class TableChangeMotion {
       this.#timers.push(scene.time.delayedCall(next - elapsed + 10, view.redraw));
       if (reduced || elapsed >= HAND_OVER_FLIGHT_MS) {
         if (holder) this.#flash(holder, reduced ? null : lasts - elapsed);
-        // No flight and no holder in sight (another phone tab): the card itself, still, at the top of the table.
+        // No flight and no holder in sight (another phone tab, or scrolled away): the card itself, still, at the top of the table.
         else if (reduced) {
           const { container, height } = this.#card(game, entry.handOver.instanceId, view.layout.viewport);
           const { x, y, width } = view.layout.tableWindow;
