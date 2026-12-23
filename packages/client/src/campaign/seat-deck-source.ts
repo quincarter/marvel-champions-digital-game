@@ -12,20 +12,18 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
 /** The deck a seat's copy was taken from: a saved deck by its own id and name, a precon by its starter deck id. */
 export interface SeatDeckSource {
   readonly deckId: string;
-  /** What the player called the deck; absent for a precon, which goes by its own name. */
-  readonly deckName?: string;
   /**
-   * A saved deck of the player who runs the campaign. Its id means nothing to another player, so a seat someone else
-   * holds is not named by it; a precon's id, and a deck its holder sent themselves, hold for everyone.
+   * What the player calls the deck, for a saved deck of this device's player only. A precon goes by its own name, and
+   * another player's deck (a guest's edit, a copy of someone else's run) by its id alone, as in a room's own games.
    */
-  readonly fromHost?: true;
+  readonly deckName?: string;
 }
 
 /** The source of a seat that plays `deck`. A precon keeps its starter deck id, as a room's seat does (`roomDeckOf`). */
 export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source">): SeatDeckSource {
   return deck.source.kind === "precon"
     ? { deckId: deck.source.starterDeckId as string }
-    : { deckId: deck.id as string, deckName: deck.name, fromHost: true };
+    : { deckId: deck.id as string, deckName: deck.name };
 }
 
 /** `CampaignRecord.seatDecks` for a new run's seats, numbered from 1 as the log numbers them. */
@@ -52,35 +50,46 @@ export function withSeatDeckSource(
   return Object.keys(next).length > 0 ? { ...rest, seatDecks: next } : rest;
 }
 
-/** `record` with each deck under the name it has now (`names`, this device's saved decks by id); a deleted one keeps its last. */
-export function withCurrentDeckNames(record: CampaignRecord, names: ReadonlyMap<string, string>): CampaignRecord {
+/**
+ * `record` with each of this device's saved decks under the name it has now; `nameOf` answers undefined for any other id.
+ * A deleted deck keeps its last name. In a copy of the run that came without names, this is what tells the player's own.
+ */
+export async function withCurrentDeckNames(
+  record: CampaignRecord,
+  nameOf: (deckId: string) => Promise<string | undefined>,
+): Promise<CampaignRecord> {
   if (!record.seatDecks) return record;
-  const seatDecks = Object.fromEntries(
-    Object.entries(record.seatDecks).map(([seat, source]) => {
-      const deckName = names.get(source.deckId);
-      return [seat, deckName === undefined ? source : { ...source, deckName }];
+  const seatDecks = await Promise.all(
+    Object.entries(record.seatDecks).map(async ([seat, source]) => {
+      const deckName = await nameOf(source.deckId).catch(() => undefined);
+      return [seat, deckName === undefined ? source : { ...source, deckName }] as const;
     }),
   );
-  return { ...record, seatDecks };
+  return { ...record, seatDecks: Object.fromEntries(seatDecks) };
 }
 
 /**
  * The game's seats, each naming the deck its campaign seat plays; `config.players` is in the order of `record.seats`.
- * `mine` says which campaign seats this device plays. A saved deck of the campaign's host names only the host's own seats:
- * not a guest's, and not the seat of a player who took the run over (their copy came without the name, and their device has
- * no such deck to give it one).
+ * A precon's id goes on any seat. A saved deck counts only for the player it belongs to:
+ * - a seat this device plays (`mine`) names this device's own decks (`SeatDeckSource.deckName`), never another player's;
+ * - another player's seat carries the id alone, for their own device to know their deck by, unless the deck is this
+ *   device's, which can be nobody else's.
  */
 export function withSeatDecksNamed(
   players: readonly CorePlayer[],
   record: Pick<CampaignRecord, "seats" | "seatDecks">,
   mine: (seatNumber: number) => boolean = () => true,
+  isPrecon: (deckId: string) => boolean = () => false,
 ): readonly CorePlayer[] {
   return players.map((player, index) => {
     const seatNumber = record.seats[index]?.seatNumber;
     const source = record.seatDecks?.[String(seatNumber)];
     if (seatNumber === undefined || !source || "starterDeckId" in player) return player;
-    if (source.fromHost && !(mine(seatNumber) && source.deckName !== undefined)) return player;
-    return { ...player, deckId: source.deckId, ...(source.deckName ? { deckName: source.deckName } : {}) };
+    const { deckId, deckName } = source;
+    if (isPrecon(deckId)) return { ...player, deckId };
+    const own = deckName !== undefined;
+    if (own !== mine(seatNumber)) return player;
+    return own ? { ...player, deckId, deckName } : { ...player, deckId };
   });
 }
 
@@ -88,5 +97,5 @@ export function withSeatDecksNamed(
 export function seatDecksWithoutNames(
   decks: Readonly<Record<string, SeatDeckSource>>,
 ): Readonly<Record<string, SeatDeckSource>> {
-  return Object.fromEntries(Object.entries(decks).map(([seat, { deckName: _typed, ...source }]) => [seat, source]));
+  return Object.fromEntries(Object.entries(decks).map(([seat, { deckId }]) => [seat, { deckId }]));
 }

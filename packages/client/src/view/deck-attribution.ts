@@ -1,11 +1,19 @@
 /**
- * Which seats of a game count for this player's decks, and the record key a seat's `deckId` files its game under. A precon dealt as an explicit card list (a campaign seat, a room
- * seat, a precon whose cards a pack changed) carries its starter deck id as its `deckId`, so it is keyed as the precon and
- * its games sit with the ones played with `{ starterDeckId }` (issue #1655). Any other id is a saved deck's.
+ * Which seats of a game count for this player's decks, and the record key a deck or a seat's `deckId` files its games
+ * under. A precon dealt as an explicit card list (a campaign seat, a room seat, a precon whose cards a pack changed)
+ * carries its starter deck id as its `deckId`, so it is keyed as the precon and its games sit with the ones played with
+ * `{ starterDeckId }` (issue #1655). Any other id is a saved deck's.
  */
+import type { Deck } from "@mc/content";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { mySeatsOf } from "../engine/room-play.js";
 import type { DeckKey } from "./results-history.js";
+
+/** `deck`'s record key: the same one its games' seats resolve to. */
+export const deckKeyOf = (deck: Pick<Deck, "id" | "source">): DeckKey =>
+  deck.source.kind === "precon"
+    ? { kind: "starter", starterDeckId: deck.source.starterDeckId as string }
+    : { kind: "custom", deckId: deck.id as string };
 
 export const deckKeyOfId = (deckId: string, isPrecon: (id: string) => boolean): DeckKey =>
   isPrecon(deckId) ? { kind: "starter", starterDeckId: deckId } : { kind: "custom", deckId };

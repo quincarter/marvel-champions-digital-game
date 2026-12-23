@@ -143,12 +143,28 @@ describe("PlayerStatsFlow: reads", () => {
   it("the first read opens on the tab and hero the visit named, as your own numbers", async () => {
     mem.source = "everyone";
     const s = setup({ tab: "cards", heroId: "01010a" });
-    const loaded = s.flow.load(true);
+    const loaded = s.flow.load();
     s.reads[0]!.resolve(stats());
     await loaded;
     expect(mem).toMatchObject({ tab: "cards", source: "you", hero: 1 });
     expect(s.st.stats).not.toBeNull();
     expect(s.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens on that tab when packs or a sync bring a newer read first, and only once", async () => {
+    mem.source = "everyone";
+    const s = setup({ tab: "cards", heroId: "01010a" });
+    void s.flow.load();
+    const newer = s.flow.load();
+    s.reads[0]!.resolve(stats());
+    s.reads[1]!.resolve(stats());
+    await newer;
+    expect(mem).toMatchObject({ tab: "cards", source: "you", hero: 1 });
+    mem.tab = "decks";
+    const later = s.flow.load();
+    s.reads[2]!.resolve(stats());
+    await later;
+    expect(mem.tab).toBe("decks");
   });
 
   it("drops a fold that answers after a newer one began", async () => {
@@ -166,7 +182,7 @@ describe("PlayerStatsFlow: reads", () => {
 
   it("a read that answers after the page left writes nothing", async () => {
     const s = setup();
-    const loaded = s.flow.load(true);
+    const loaded = s.flow.load();
     s.gone();
     s.reads[0]!.resolve(stats());
     await loaded;
@@ -502,7 +518,7 @@ describe("PlayerStatsFlow: a deck's Showcase", () => {
       const scrolled = vi.fn();
       list.querySelector<HTMLElement>('[data-stop^="showcase"]')!.scrollIntoView = scrolled;
       s.setPage({ list } as unknown as StatsFlowPage);
-      void s.flow.load(true);
+      void s.flow.load();
       s.reads[0]!.resolve(stats());
       await flush();
       await flush();

@@ -147,7 +147,7 @@ describe("McPlayerStatsRoute", () => {
     expect(route.ready).toBe(true);
     expect(route.dataset.scene).toBe("PlayerStats");
     expect(route.hasAttribute("data-hover-large")).toBe(true);
-    expect(h.flows[0]!.load).toHaveBeenCalledWith(true);
+    expect(h.flows[0]!.load).toHaveBeenCalledTimes(1);
   });
 
   it("reads the saves again on a language change: the worker words its lists in the language it was asked in", async () => {

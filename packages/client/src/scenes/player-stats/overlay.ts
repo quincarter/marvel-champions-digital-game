@@ -191,5 +191,5 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
   backdrop.draw(() => alive && onResize());
   compose();
   if (!under) fadeScreenIn(scene);
-  void flow.load(true);
+  void flow.load();
 }

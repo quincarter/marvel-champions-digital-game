@@ -239,19 +239,10 @@ export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonl
   } as DeckContents & { readonly identityPrinting?: string };
 }
 
-/**
- * The deck an edit was taken from, as its sender says: provenance for the seat holder's own stats, never a rule input.
- * `byHost`: the host covering an empty or away seat, with a deck of their own.
- */
-const sourceOf = (deck: RoomDeck, byHost: boolean): SeatDeckSource | null => {
+/** The deck a guest's edit was taken from, as it says: provenance for that player's own stats, never a rule input. */
+const sourceOf = (deck: RoomDeck): SeatDeckSource | null => {
   const id: unknown = deck.deckId;
-  const name: unknown = deck.name;
-  if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
-  return {
-    deckId: id,
-    ...(typeof name === "string" && name.length > 0 ? { deckName: name.slice(0, 80) } : {}),
-    ...(byHost ? { fromHost: true as const } : {}),
-  };
+  return typeof id === "string" && id.length > 0 && id.length <= 64 ? { deckId: id } : null;
 };
 
 /** What the host applies for an accepted edit. */
@@ -262,7 +253,7 @@ export type BetweenEditApply =
       readonly deck: DeckContents;
       /** The guest's accepted lifts, `{}` for none: what the host records on the seat (`CampaignRecord.seatLifts`). */
       readonly deckLifts: DeckLiftSettings;
-      /** The deck the guest took it from, by the id and name it sent; null when it sent no id. */
+      /** The deck the guest took it from, by the id it sent; null when it sent no id. */
       readonly source: SeatDeckSource | null;
     }
   | { readonly kind: "reward"; readonly seatNumber: number; readonly cardId: string; readonly included: boolean }
@@ -311,7 +302,7 @@ export function validateBetweenEdit(
               seatNumber,
               deck,
               deckLifts: lifts.lifts ?? {},
-              source: sourceOf(msg.payload, sender === ctx.hostId),
+              source: sourceOf(msg.payload),
             },
           };
     }
@@ -345,7 +336,7 @@ export function validateBetweenEdit(
               deck,
               offer,
               deckLifts: lifts.lifts ?? {},
-              source: sourceOf(msg.payload, sender === ctx.hostId),
+              source: sourceOf(msg.payload),
             },
           };
     }

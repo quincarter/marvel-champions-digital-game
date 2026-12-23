@@ -87,6 +87,8 @@ export class PlayerStatsFlow {
   /** The strip whose "Show more" popup is open; the page builds only its list. */
   #moreId: string | null = null;
   #decks: StatsDecks = new Map();
+  /** Whether what the visit opened on (tab, hero, focus) is still to apply: the first read to publish does it. */
+  #opening = true;
 
   constructor(deps: PlayerStatsFlowDeps) {
     this.#deps = deps;
@@ -107,17 +109,20 @@ export class PlayerStatsFlow {
     });
   }
 
-  /** Reads the saves and folds them; `first`: the visit's first read, which applies the tab and hero it opened on. */
-  async load(first = false): Promise<void> {
+  /** Reads the saves and folds them; the first read to publish also applies the tab, hero and focus the visit opened on. */
+  async load(): Promise<void> {
     const st = this.#st;
     // Only the latest read may publish: an older fold (an earlier filter) that answers last is dropped.
     const token = ++st.loads;
     const decks = this.#loadDecks();
+    let first = false;
     try {
       const stats = await this.#deps.read(mem.filter);
       if (!this.#deps.alive() || token !== st.loads) return;
       st.stats = stats;
       const data = st.data;
+      first = this.#opening;
+      this.#opening = false;
       if (first && data.tab) {
         // Opened on a named tab (Cards by hero): your own numbers.
         mem.tab = data.tab;

@@ -249,7 +249,7 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
     followStopFocus(visit, this, (key) => void this.#focus.focus(key));
     this.ready = true;
     this.#fade?.in();
-    visit.then(flow.load(true), () => undefined);
+    visit.then(flow.load(), () => undefined);
   }
 
   #key(event: KeyboardEvent): void {

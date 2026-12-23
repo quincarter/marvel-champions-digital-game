@@ -176,8 +176,10 @@ export interface CampaignServiceOptions {
   readonly now?: () => number;
   /** A fresh id for a new campaign. */
   readonly newId?: () => string;
-  /** This device's saved decks' names by id: a run's games are recorded under a deck's name now, not at signing. */
-  readonly deckNames?: () => Promise<ReadonlyMap<string, string>>;
+  /** The name of this device's saved deck of that id, if it has one: which seats' decks are its player's, and their names. */
+  readonly deckName?: (deckId: string) => Promise<string | undefined>;
+  /** Whether a deck id is a precon's, which counts for whoever plays it. */
+  readonly isPrecon?: (deckId: string) => boolean;
   readonly definitionOf?: (campaignId: string) => CampaignDefinition | undefined;
   /**
    * The content record of a campaign the base game does not ship (a loaded pack's campaign, docs/custom-content-packs.md
@@ -265,7 +267,8 @@ export class CampaignService {
   readonly #engineDeps: () => EngineDeps;
   readonly #now: () => number;
   readonly #newId: () => string;
-  readonly #deckNames: () => Promise<ReadonlyMap<string, string>>;
+  readonly #deckName: (deckId: string) => Promise<string | undefined>;
+  readonly #isPrecon: (deckId: string) => boolean;
   readonly #definitionOf: (campaignId: string) => CampaignDefinition | undefined;
   readonly #games: CampaignGames | undefined;
   /**
@@ -287,7 +290,8 @@ export class CampaignService {
     const deps = options.engineDeps;
     this.#engineDeps = typeof deps === "function" ? deps : () => deps;
     this.#now = options.now ?? Date.now;
-    this.#deckNames = options.deckNames ?? (async () => new Map());
+    this.#deckName = options.deckName ?? (async () => undefined);
+    this.#isPrecon = options.isPrecon ?? (() => false);
     this.#newId =
       options.newId ?? (() => `campaign-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     this.#definitionOf = options.definitionOf ?? campaignDefinitionOf;
@@ -433,9 +437,7 @@ export class CampaignService {
     if (record?.pack) rememberRunPack(record.pack, record.campaignId as string);
     if (record) setOpenRunPacks(carriedPacksOf(record));
     if (!record) return null;
-    const run = withRemovedCardsOutOfDecks(record);
-    if (!run.seatDecks) return run;
-    return withCurrentDeckNames(run, await this.#deckNames().catch(() => new Map<string, string>()));
+    return withCurrentDeckNames(withRemovedCardsOutOfDecks(record), this.#deckName);
   }
 
   /**
@@ -579,7 +581,7 @@ export class CampaignService {
       deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
       () => undefined,
     );
-    const players = withSeatDecksNamed(lifted, record, mine);
+    const players = withSeatDecksNamed(lifted, record, mine, this.#isPrecon);
     const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and

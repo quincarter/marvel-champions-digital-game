@@ -26,7 +26,7 @@ import { deckOptionOf } from "../view/deck-list-model.js";
 import { identityLabelOf } from "../view/deck-names.js";
 import { deckInsightsNow } from "../progression/card-play.js";
 import { deckKeyToString } from "../view/results-history.js";
-import { keyOf } from "./decks/decks-list-model.js";
+import { deckKeyOf } from "../view/deck-attribution.js";
 import {
   canSharePictures,
   copyPicture,
@@ -364,7 +364,7 @@ export class DeckCheckScene extends Phaser.Scene {
   async #deckUsage(): Promise<ShowcaseUsage | null> {
     try {
       const insights = await deckInsightsNow(() => appSession().store.listSaves());
-      const play = insights.decks[deckKeyToString(keyOf(this.#deck))];
+      const play = insights.decks[deckKeyToString(deckKeyOf(this.#deck))];
       return play && play.games > 0 ? play : null;
     } catch {
       return null;
@@ -427,6 +427,8 @@ export class DeckCheckScene extends Phaser.Scene {
 
   /** Sets the page from the deck and the filters. */
   #compose(): void {
+    // Only its Showcase was asked for: a late picture or a resize never shows the deck check behind it on the way out.
+    if (this.#showcaseOnly && this.#leaving) return;
     if (!this.#alive || !this.#page) return;
     this.#leases.begin();
     this.#glyphs.reset();

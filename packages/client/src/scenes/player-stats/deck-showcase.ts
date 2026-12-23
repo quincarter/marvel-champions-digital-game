@@ -11,7 +11,7 @@ import { deckKeyToString } from "../../view/results-history.js";
 import type { PlayerStats } from "../../view/player-stats-model.js";
 import { seatableDecksOf } from "../../view/seatable-decks.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
-import { keyOf } from "../decks/decks-list-model.js";
+import { deckKeyOf } from "../../view/deck-attribution.js";
 import { SCENES } from "../keys.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 
@@ -23,7 +23,7 @@ export async function readStatsDecks(): Promise<StatsDecks> {
   const saved = await deckStorage()
     .list()
     .catch(() => []);
-  return new Map(seatableDecksOf(saved, POOL_VERSION).map((deck) => [deckKeyToString(keyOf(deck)), deck]));
+  return new Map(seatableDecksOf(saved, POOL_VERSION).map((deck) => [deckKeyToString(deckKeyOf(deck)), deck]));
 }
 
 /**
