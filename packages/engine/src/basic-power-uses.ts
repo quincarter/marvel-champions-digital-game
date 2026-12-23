@@ -179,7 +179,8 @@ function consequentialTaken(
  * stat. A rule that asks about the target (Captain Britain, `psylocke` 41012) leaves the amount as it is, and so does a
  * tough status card, which is spent. Null for a character that takes none, and where nothing is listed but the use may
  * still cost some: a forced ability of its own adds to it (Havok, `storm` 36014), or an assault scheme is in play, where
- * a thwart costs what is listed under ATK (RRG 1.8 "Assault", p. 8). So a 0 always means a free use.
+ * a thwart costs what is listed under ATK (RRG 1.8 "Assault", p. 8). So a 0
+ * always means no consequential damage. An additional cost on the power is another matter (`additionalPowerCostFor`).
  */
 export function standingConsequentialDamage(
   state: GameState,

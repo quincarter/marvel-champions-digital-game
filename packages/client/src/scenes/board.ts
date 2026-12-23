@@ -1503,8 +1503,13 @@ export class BoardScene extends Phaser.Scene {
       // Also an Undo past a reload, which has no log to go back to below: nothing it takes back is told as a change.
       this.#motion.tableChanges.reset();
     }
-    // A catch-up brings several commands' events as history, with nothing to say whose doing each change was.
-    if (fresh && state.resumedHistory.length > 0) this.#motion.tableChanges.reset();
+    // A catch-up brings several commands at once: none is told as a change. An open villain phase still steps through
+    // them, so whose doing each removal was comes from their own events.
+    if (fresh && state.resumedHistory.length > 0) {
+      this.#motion.tableChanges.reset();
+      const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
+      this.#motion.tableChanges.land(missed, state.game);
+    }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -4530,7 +4535,9 @@ export class BoardScene extends Phaser.Scene {
     modeTap: "answer" | "own" = "answer",
     host?: InstanceId,
   ): void {
-    this.#frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), rect);
+    const key = focusKey({ kind: "card", instanceId: id });
+    // A small picture over its host leaves the focus on a card's own place, where it has one.
+    if (!host || !this.#frame.focusRects.has(key)) this.#frame.focusRects.set(key, rect);
     addTapTarget(this, rect, {
       onTap: () => {
         const answers = host ? tapAnswersFor(this.#controller.selection, id, host) : id;

@@ -717,12 +717,14 @@ export class SessionStore {
       recordSchemePeaks([{ events: update.events, states, after: game }], before);
       return;
     }
+    // The table a resumed villain phase opens on, before its first command: the replay draws that one too.
+    const opens = (command: number) => (phase?.startCommand === command ? { after: phase.before } : {});
     recordSchemePeaks([
-      { events: creation ?? [] },
+      { events: creation ?? [], ...opens(0) },
       ...trail.map(({ events }, index) => {
         const seeded = phase && index >= phase.startCommand && index < phaseEnd;
         if (seeded) return phase.commands[index - phase.startCommand]!;
-        return index === update.version - 1 ? { events, states } : { events };
+        return index === update.version - 1 ? { events, states } : { events, ...opens(index + 1) };
       }),
       ...(update.version > 0 && trail.length < update.version ? [{ events: update.events, states }] : []),
       { events: [], after: game },

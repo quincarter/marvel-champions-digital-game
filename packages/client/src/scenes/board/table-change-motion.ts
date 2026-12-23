@@ -166,6 +166,7 @@ export class TableChangeMotion {
    */
   drawHandOvers(view: TableChangeView): boolean {
     this.#clearDrawn();
+    this.#plain.clear();
     const scene = this.#scene;
     // The table on screen, which is behind the engine while the villain phase replays.
     const game = tableGame(appSession().store.state.game);
@@ -195,8 +196,12 @@ export class TableChangeMotion {
     else if (holder) this.#flash(holder, reduced ? null : lasts - elapsed);
     // No flight and no holder in sight (another phone tab, or scrolled away): the card itself, still, at the top.
     else if (reduced) {
-      const { container, height } = this.#card(game, entry.handOver.instanceId, view.layout.viewport);
-      container.setPosition(tableWindow.x + tableWindow.width / 2, tableWindow.y + height / 2 + 12);
+      const { instanceId, cardId } = entry.handOver;
+      const { container, width, height } = this.#card(game, instanceId, view.layout.viewport);
+      const [x, y] = [tableWindow.x + tableWindow.width / 2, tableWindow.y + height / 2 + 12];
+      container.setPosition(x, y);
+      if (game.instances[instanceId]?.faceup)
+        this.#plain.set(`handed:${instanceId}`, { x: x - width / 2, y: y - height / 2, width, height, cardId });
     }
     return true;
   }
@@ -313,9 +318,7 @@ export class TableChangeMotion {
     const entry = this.#moments.removal(now, REMOVED_HOLD_MS, view.visible);
     const game = appSession().store.state.game;
     if (!entry || !game || !view.visible) {
-      this.#plain.clear();
-      this.#hover?.destroy();
-      this.#hover = null;
+      this.#drawHover();
       if (entry && game) this.#wait(view.redraw);
       return entry !== null && game !== null;
     }
@@ -369,7 +372,6 @@ export class TableChangeMotion {
 
     const art = cardArt(scene);
     const startX = Math.round(panel.x + (panel.width - rowWidth) / 2);
-    this.#plain.clear();
     const parts: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Alpha)[] = [];
     row.cards.forEach((left, index) => {
       const removal = entry.cards[index]!;
@@ -479,12 +481,23 @@ export class TableChangeMotion {
         }),
       );
 
+    this.#drawHover();
+    return true;
+  }
+
+  /** The popover for the card faces this draw put over the table; none without one. */
+  #drawHover(): void {
+    if (this.#plain.size === 0) {
+      this.#hover?.destroy();
+      this.#hover = null;
+      return;
+    }
+    const scene = this.#scene;
     this.#hover ??= new HoverPreview(scene, {
       hits: () => [],
       cardIds: () => this.#plain,
       area: (pointer) => screenHoverArea(scene, pointer),
     });
     this.#hover.onDraw();
-    return true;
   }
 }
