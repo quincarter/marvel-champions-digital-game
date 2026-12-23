@@ -3154,16 +3154,19 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
   // took the scheme from some threat to none, kept on the parent frame (a thwart's, an activation's) so "If this
   // removes the last threat …" (Clear the Area 04049) reads `<bind>.removedLastThreat` after the removal's own
   // responses have run, even one that put threat back (The Search for Spiral; ruling October 10, 2025). A plain
-  // `removeThreat` has no parent frame: its own bind reads the same fact as `<bind>.lastThreatRemoved` (below).
+  // `removeThreat` has no parent frame: its own bind reads the removal's. Both frames report the fact under both of its
+  // names, so a script cannot pick the one its removal never sets.
+  const last: Readonly<Record<string, number>> =
+    after.threat === 0 ? { removedLastThreat: 1, lastThreatRemoved: 1 } : {};
   addFrameVars(ctx, event.parentFrameId, {
     threatRemoved: removed,
     ...(thwart ? { amount: removed } : {}),
-    ...(removed > 0 && after.threat === 0 ? { removedLastThreat: 1 } : {}),
+    ...last,
   });
   // "After the last threat is removed from this scheme" (docs/phase7-wave7.md §3.34): this removal took the scheme, main
   // or side, from some threat to none. A result of the removal itself, so `requireResults: { lastThreatRemoved: 1 }`
   // answers it once, whether or not the scheme is defeated for it.
-  if (after.threat === 0) addFrameVars(ctx, frameId, { lastThreatRemoved: 1 });
+  addFrameVars(ctx, frameId, last);
   const card = cardOf(ctx.state, event.schemeInstanceId);
   const isSideScheme = card?.type === "side_scheme" || card?.type === "player_side_scheme";
   // RRG 1.8 "Permanent" (p. 32): "A card with the permanent keyword cannot be defeated, leave play, or have any part of

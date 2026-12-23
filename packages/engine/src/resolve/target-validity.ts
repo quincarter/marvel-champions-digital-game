@@ -94,7 +94,8 @@
  * can affect that target"; with multiple effects, "if at least one of those effects can"), which are word for word the
  * same in RRG v1.6, under which it was answered: "replace" is one effect, not a discard plus a give. Older rulings read
  * it the same way (docs/rulings/rrg-1-0-to-1-4/17-doctor-strange.md, 18-ronan-kree-fanatic-modular-set.md). So the
- * authority order settles it (docs/phase7-wave6.md §4.0). A plain give or discard of a status card is not judged.
+ * authority order settles it (docs/phase7-wave6.md §4.0). A plain give or discard of a status card is not judged,
+ * except a give that is the whole of a player card's option (`optionGivesOnlyUntakeableStatus`).
  * An attack that also stuns its target keeps a target that cannot take its damage, and so does a piercing attack on a
  * target with a tough card (`attackPiercesTough`; ruling Jul 11, 2025).
  */
@@ -157,6 +158,7 @@ import { removalBlockOf, threatRemovalBlocked, thwartForbiddenOn, type RemovalBl
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
 import { decksToChoose } from "./deck-choice.js";
+import { isEncounterCardType } from "../villain/authority.js";
 
 /**
  * Whether this card can take damage from `source` (a `cannotTakeDamage` rule aside). `fromAttack`: the damage is an
@@ -1543,6 +1545,10 @@ function inlineSentences(effects: readonly EffectSpec[]): readonly EffectSpec[] 
   });
 }
 
+/** What an option does once its own cost is paid, read as one list (`inlineSentences`). */
+export const optionEffectsAfterCost = (option: ChoiceOption): readonly EffectSpec[] =>
+  inlineSentences(option.effects.slice(option.costEffects ?? 0));
+
 /** Whether this effect is a sentence or holds one where `inlineSentences` looks. */
 function holdsSentence(effect: EffectSpec): boolean {
   if (effect.kind === "sentence") return true;
@@ -1629,6 +1635,37 @@ export function optionLacksValidTarget(
 ): boolean {
   const { effects, costEffects = 0 } = option;
   return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null, costEffects) !== null;
+}
+
+/**
+ * Whether an option of a player card does nothing but give status cards no named character has room for: "Confuse the
+ * villain" while the villain has stalwart or is already confused (Professor X, `mut_gen` 32019; #1655). Such an option
+ * "cannot be at least partially resolved" (RRG 1.8 "Choose (Option)", p. 12; "Stalwart", p. 40; "Status Cards", p. 41),
+ * so a player card's may not be chosen. An encounter card's is barred only for want of a target. An option that chooses
+ * its character ("Stun a minion") is not read here: its script asks for one with room (`TargetQuery.canTakeStatus`), so
+ * one without is never offered either.
+ *
+ * Asked only as the choice is made, the ability's costs paid, never to refuse the ability itself: the tough status card
+ * spent as the cost of "Give your hero 2 tough status cards" (Bulletproof Protector, 32009) is what makes the room.
+ */
+export function optionGivesOnlyUntakeableStatus(
+  state: GameState,
+  deps: EngineDeps,
+  option: ChoiceOption,
+  context: EffectContext,
+): boolean {
+  if (isEncounterCardType(state, context.selfInstanceId)) return false;
+  let named = false;
+  for (const effect of optionEffectsAfterCost(option)) {
+    if (effect.kind !== "giveStatus" || effect.replacing !== undefined) return false;
+    const ids = resolveRef(state, effect.target, context);
+    if (ids.some((id) => canTakeStatus(state, id, effect.status, deps, context.selfInstanceId))) return false;
+    // A choice made before that found nobody ("choose a character" with none that has room) leaves nobody to give it
+    // to.
+    const nobodyChosen = effect.target.kind === "slot" && context.bindings[effect.target.slot]?.length === 0;
+    if (ids.length > 0 || nobodyChosen) named = true;
+  }
+  return named;
 }
 
 /** Whether this player-initiated ability cannot be initiated for want of a valid target (`abilityTargetFault`). */
@@ -2167,6 +2204,8 @@ function fixedTargetsAllInvalid(
   if (effects.length === 0) return false;
   let named = false;
   for (const effect of effects) {
+    // Naming a card for a later effect to read does nothing of its own (Hyper Thrusters, `gmw` 16164).
+    if (effect.kind === "bindTargets") continue;
     // A discard is judged only as a choice's target: a card's own "discard this card" is left to resolve as before.
     if (!isJudged(effect) || effect.kind === "discardFromPlay" || effect.target.kind === "slot") return false;
     const targets = resolveRef(state, effect.target, context);

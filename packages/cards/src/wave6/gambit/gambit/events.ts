@@ -30,9 +30,7 @@ import {
   theVillain,
   thwart,
   thwartAScheme,
-  threatOn,
   valueAtLeast,
-  valueEquals,
   varAtLeast,
   zoneCountOf,
   YOUR_IDENTITY,
@@ -61,7 +59,7 @@ const X_MEN = trait("X-MEN");
  * - **Royal Flush (37007)**: the counter goes on first, then three separately chosen instances of 0 damage; Throw de
  *   Card's bonus adds to each instance (Q27). The three are the damage of one labeled attack.
  * - **Natural Agility (37008)**: the counter is the cost, so the +DEF counts it.
- * - **Creole Charmer (37009)**: "the last threat" is read after the removal (Fly Over's shape).
+ * - **Creole Charmer (37009)**: "the last threat" is judged by the removal itself (Clear the Area, 04049).
  */
 export const GAMBIT_EVENTS = defineAbilities({
   "37006.charged-card-action": heroAction(
@@ -102,8 +100,8 @@ export const GAMBIT_EVENTS = defineAbilities({
   "37009.creole-charmer-action": alterEgoAction(
     { label: "thwart" },
     aScheme("scheme"),
-    thwart(3, chosen("scheme")),
-    ifThen(valueEquals(threatOn(chosen("scheme")), 0), confuse(theVillain)),
+    thwart(3, chosen("scheme"), { bind: "charmed" }),
+    ifThen(varAtLeast("charmed.removedLastThreat"), confuse(theVillain)),
   ),
 
   "37014.stealth-strike-action": heroAction(

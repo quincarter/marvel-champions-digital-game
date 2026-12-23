@@ -141,6 +141,7 @@ import type {
   StatName,
   TargetQuery,
   TargetRef,
+  ValueSpec,
 } from "../spec.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 
@@ -782,6 +783,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     );
     return;
   }
+  /** A `perTarget` amount, read for one target bound to `AFFECTED_SLOT`. */
+  const perTargetAmount = (amount: ValueSpec, id: InstanceId): number =>
+    resolveValue(ctx.state, amount, { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [id] } }, ctx.deps);
   switch (effect.kind) {
     case "dealDamage": {
       // "Increase the amount of damage that event deals by 2" (Embiggen!): every instance this card deals (RRG 1.8
@@ -791,13 +795,6 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const bonus = increased ? cardEffectBonus(ctx.state, ctx.deps, frame.selfInstanceId, "damage") : 0;
       // `perTarget`: the amount is read for each target, that target bound to `AFFECTED_SLOT`; a target owed none is
       // dealt no damage.
-      const amountFor = (id: InstanceId): number =>
-        resolveValue(
-          ctx.state,
-          effect.amount,
-          { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [id] } },
-          ctx.deps,
-        );
       const shared = effect.perTarget ? 0 : value(effect.amount);
       // An "(attack)" ability is one attack (RRG 1.8 "Attack (Player Ability Type)", p. 10; owner ruling Q47): once
       // its attack has dealt its own damage, damage the ability deals to an enemy is that attack's, and the enemy is
@@ -832,7 +829,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           context.event?.kind === "dealDamage" &&
           isUnpreventableDamage(context.event));
       const events = withMovedAttackTarget(ctx, attack, frame.selfInstanceId, aimed)
-        .map((to) => ({ ...to, base: effect.perTarget ? amountFor(to.named) : shared }))
+        .map((to) => ({ ...to, base: effect.perTarget ? perTargetAmount(effect.amount, to.named) : shared }))
         .filter(({ base }) => !effect.perTarget || base > 0)
         .map(({ dealtTo: id, moved, base }): Extract<TriggerEvent, { kind: "dealDamage" }> => {
           const ofAttack = attack ? abilityAttackDamage(ctx.state, ctx.deps, attack, id, moved) : null;
@@ -946,16 +943,21 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     }
     case "removeThreat": {
       // "Increase the amount of threat that event removes by 2" (Shrink): every instance this card removes.
-      const amount = value(effect.amount) + cardEffectBonus(ctx.state, ctx.deps, frame.selfInstanceId, "threatRemoved");
+      const bonus = cardEffectBonus(ctx.state, ctx.deps, frame.selfInstanceId, "threatRemoved");
+      // `perTarget`: the amount is read for each scheme, that scheme bound to `AFFECTED_SLOT` (as `dealDamage` does).
+      const shared = effect.perTarget ? 0 : value(effect.amount);
+      const schemes = targets(effect.target)
+        .map((id) => ({ id, base: effect.perTarget ? perTargetAmount(effect.amount, id) : shared }))
+        .filter(({ base }) => !effect.perTarget || base > 0);
       const by = namedBy(effect.by);
       // Replacing a removal: still that threat, removed by the same card for the same thwart (`replacesEvent`).
       const replaced = frame.replacesEvent?.kind === "removeThreat" ? frame.replacesEvent : undefined;
       pushEvents(
         ctx,
-        targets(effect.target).map((id) => ({
+        schemes.map(({ id, base }) => ({
           kind: "removeThreat",
           schemeInstanceId: id,
-          amount,
+          amount: base + bonus,
           sourceInstanceId: replaced ? replaced.sourceInstanceId : frame.selfInstanceId,
           ...(replaced?.parentFrameId ? { parentFrameId: replaced.parentFrameId } : {}),
           playerId: by === undefined ? threatRemoverOf(ctx, frame) : by,

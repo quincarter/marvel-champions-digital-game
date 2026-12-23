@@ -43,6 +43,16 @@ public class MediaPacksPluginTest {
     }
 
     @Test
+    public void saysWhatEachUnfinishedDownloadHasOnDisk() throws Exception {
+        File dir = Files.createTempDirectory("mc-partial").toFile();
+        String sha = "ab".repeat(32);
+        Files.write(new File(dir, sha + ".zip").toPath(), new byte[7]);
+        Files.write(new File(dir, "notes.zip").toPath(), new byte[3]);
+        assertEquals(Collections.singletonMap(sha, 7L), MediaPacksPlugin.partialBytes(dir));
+        assertTrue(MediaPacksPlugin.partialBytes(new File(dir, "none")).isEmpty());
+    }
+
+    @Test
     public void anAllMediaFileNamesItsPacksAndWhereTheyLie() throws Exception {
         String sha = "ab".repeat(32);
         File file = File.createTempFile("all", ".mcmedia");

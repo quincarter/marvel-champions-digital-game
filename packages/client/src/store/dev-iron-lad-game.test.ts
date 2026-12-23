@@ -1,3 +1,4 @@
+import type { GameState, PlayerId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -6,6 +7,9 @@ import { logLine } from "../view/log-lines.js";
 import { unofferedNoticesOf } from "../view/option-notice.js";
 import { ANEKA, IRON_LAD, playAllyAttack, playIronLadAttack } from "./dev-iron-lad-game.js";
 import { SessionStore } from "./session-store.js";
+
+/** One person at every seat. */
+const seatsOf = (game: GameState): readonly PlayerId[] => game.players.map((p) => p.playerId);
 
 describe("the Iron Lad dev game (#431)", () => {
   test("Iron Lad attacks alone: his interrupt is not offered, and the notice and the log say why", async () => {
@@ -16,7 +20,7 @@ describe("the Iron Lad dev game (#431)", () => {
     const notOffered = events.filter((e) => e.type === "abilityNotOffered");
     expect(notOffered).toEqual([expect.objectContaining({ instanceId: lad, reason: "cannotPay" })]);
 
-    expect(unofferedNoticesOf(events, game, null, POOL_DEPS)).toEqual([
+    expect(unofferedNoticesOf(events, game, seatsOf(game), POOL_DEPS)).toEqual([
       {
         key: `${lad}:56052.iron-lad-interrupt`,
         notice: {
@@ -34,7 +38,7 @@ describe("the Iron Lad dev game (#431)", () => {
       },
     ]);
     // Another seat's card is not this viewer's notice.
-    expect(unofferedNoticesOf(events, game, "p9" as never, POOL_DEPS)).toEqual([]);
+    expect(unofferedNoticesOf(events, game, ["p9" as never], POOL_DEPS)).toEqual([]);
 
     const line = logLine(notOffered[0]!, game, game.players[0]!.playerId, POOL_DEPS);
     expect(line?.text).toBe("Iron Lad's interrupt was not offered: you control no other ready Avenger ally.");
@@ -121,7 +125,7 @@ describe("the Iron Lad dev game (#431)", () => {
     const notOffered = events.filter((e) => e.type === "abilityNotOffered");
     expect(notOffered).toEqual([expect.objectContaining({ instanceId: aneka, reason: "noTarget" })]);
     const why = "there is no other Dora Milaje ally in play";
-    expect(unofferedNoticesOf(events, game, null, POOL_DEPS).map(({ notice }) => notice.rows)).toEqual([
+    expect(unofferedNoticesOf(events, game, seatsOf(game), POOL_DEPS).map(({ notice }) => notice.rows)).toEqual([
       [{ kind: "unavailable", label: "Aneka's response", why }],
     ]);
     const line = logLine(notOffered[0]!, game, game.players[0]!.playerId, POOL_DEPS);

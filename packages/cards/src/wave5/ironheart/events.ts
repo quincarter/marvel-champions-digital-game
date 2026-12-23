@@ -29,7 +29,6 @@ import {
   statOf,
   sum,
   thwart,
-  threatOn,
   traitNumber,
   valueEquals,
   varAtLeast,
@@ -48,11 +47,9 @@ const CHAMPION = trait("CHAMPION");
  * docblock gives ("Ironheart" in "remove 6 progress counters from Ironheart" is the identity's instance).
  *
  * **Fly Over (29005)**: "Hero Action (thwart): Remove 3 threat from a scheme and place 1 progress counter on
- * Ironheart (2 progress counters instead if this thwart removes the last threat from that scheme)." A basic thwart
- * target must still hold threat to be legal (`target-validity.ts`), so reading the chosen scheme's threat back to 0
- * after the removal (`valueEquals(threatOn(chosen("scheme")), 0)`) is exactly "removes the last threat" — the
- * Nova `28006` `unleash-nova-force-action` precedent for the same check (its own comment: "a defeated side scheme
- * has left play; its threat still reads 0", so the read is safe even for a side scheme the removal just defeated).
+ * Ironheart (2 progress counters instead if this thwart removes the last threat from that scheme)." Judged by the
+ * removal itself (`removedLastThreat`, as Clear the Area 04049), never by the threat the scheme holds afterwards: a
+ * main scheme cleared may have advanced to a stage with threat on it (issue #1655).
  *
  * **Photon Beam (29006)**: "Hero Action (attack): Deal 4 damage to an enemy and place 1 progress counter on
  * Ironheart (2 progress counters instead if this attack defeats that enemy)." The "(attack)" label means an actual
@@ -122,9 +119,9 @@ export const IRONHEART_EVENTS = defineAbilities({
   "29005.fly-over-action": heroAction(
     { label: "thwart" },
     aScheme("scheme"),
-    thwart(3, chosen("scheme")),
+    thwart(3, chosen("scheme"), { bind: "flown" }),
     ifThen(
-      valueEquals(threatOn(chosen("scheme")), 0),
+      varAtLeast("flown.removedLastThreat"),
       addCounters("progress", 2, yourIdentity),
       addCounters("progress", 1, yourIdentity),
     ),

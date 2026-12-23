@@ -19,14 +19,11 @@ export function heldElsewhere(room: RoomState, playerId: string | null, seatGame
 }
 
 /**
- * The off-turn seats this device may press Act for now (#1019 review): in a room, only heroes it holds as the room
- * stands now, so a seat taken over or given back during the same turn gains or loses its Act without an engine update.
+ * Those of `seats` this device acts for: in a room, only heroes it holds as the room stands now. Asked for the off-turn
+ * seats it may press Act for (#1019 review), so a seat taken over or given back during the same turn gains or loses its
+ * Act without an engine update, and for whose option notices it shows (#1655).
  */
-export function offTurnSeatsHere(
-  seats: readonly PlayerId[],
-  room: RoomState | null,
-  seatGame: boolean,
-): readonly PlayerId[] {
+export function seatsHere(seats: readonly PlayerId[], room: RoomState | null, seatGame: boolean): readonly PlayerId[] {
   return room ? seats.filter((playerId) => !heldElsewhere(room, playerId, seatGame)) : seats;
 }
 

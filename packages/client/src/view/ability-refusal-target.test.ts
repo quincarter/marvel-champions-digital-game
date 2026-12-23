@@ -154,12 +154,11 @@ describe("a status prohibition that is neither stalwart nor a status already hel
     },
   };
 
-  test("the engine still refuses, and no reason it has not established is given", () => {
+  test("says she cannot be confused, not that she is stalwart or already confused", () => {
     const state = withPottery(game);
     expect(state.instances[identity]!.statuses.confused).toBe(0);
-    expect(targetRefusalReason(state, workLife, me, WORK_LIFE_A, deps)).toBeNull();
     expect(inspectModel(state, workLife, legalActions(state, me, deps), me, deps).status.message).toBe(
-      "that ability has no valid target",
+      `that ability has no valid target: ${NO_ALLY}, and Jessica Jones cannot be confused`,
     );
   });
 });

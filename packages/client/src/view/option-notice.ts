@@ -2,7 +2,8 @@
  * The "only one option" notice (#412, the owner's pick of a notice over asking anyway): when a "choose one" had a single
  * option left, the engine takes it without asking (RRG 1.8 "Choose (Option)", p. 12; `optionChosen.onlyOption`), and
  * the player is shown every option on the card: the one taken, and each of the others disabled with why it was not
- * offered (`unavailableOptionReasons`, from what the engine recorded). Nothing here decides anything: it reads events.
+ * offered (`unavailableOptionReasons`, from what the engine recorded). One with no option left at all
+ * (`noOptionAvailable`, #1655) shows them all disabled. Nothing here decides anything: it reads events.
  */
 import type { EngineDeps, GameEvent, GameState, PlayerId } from "@mc/engine";
 import { t, type MessageKey } from "../i18n/translate.js";
@@ -30,19 +31,40 @@ export interface OptionNotice {
 }
 
 /**
- * One notice per "choose one" in this batch of events that took its only option with the others barred, for a choice
- * `viewer` was making (every seat, when `viewer` is null: one person plays them all). In card order.
+ * One notice per "choose one" in this batch of events that took its only option with the others barred, or had none
+ * left, for a choice one of `viewers` was making. In card order.
  */
 export function optionNoticesOf(
   events: readonly GameEvent[],
   state: GameState,
-  viewer: PlayerId | null,
+  viewers: readonly PlayerId[],
   deps: EngineDeps,
 ): OptionNotice[] {
+  const toldNone = new Set<string>();
   return events.flatMap((event): OptionNotice[] => {
+    if (event.type === "noOptionAvailable") {
+      const { unavailable } = event;
+      // Once per batch for the same choice barred the same way: "for each" (Talon Line 53012) makes it again and again.
+      const key = JSON.stringify(unavailable);
+      if (toldNone.has(key)) return [];
+      toldNone.add(key);
+      if (unavailable.chooserId !== null && !viewers.includes(unavailable.chooserId)) return [];
+      const source = unavailable.sourceInstanceId ? cardName(state, unavailable.sourceInstanceId) : null;
+      return [
+        {
+          title: source ? t("notice.noOption.titleFor", { card: source }) : t("notice.noOption.title"),
+          lead: t("notice.noOption.lead"),
+          rows: unavailableOptionReasons(state, unavailable, deps).map(({ label, why }) => ({
+            kind: "unavailable" as const,
+            label,
+            why,
+          })),
+        },
+      ];
+    }
     if (event.type !== "optionChosen" || !event.onlyOption || !event.unavailable) return [];
     const unavailable = event.unavailable;
-    if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
+    if (unavailable.chooserId !== null && !viewers.includes(unavailable.chooserId)) return [];
     const placed: { readonly at: number; readonly row: OptionNoticeRow }[] = [
       {
         at: event.index,
@@ -61,20 +83,19 @@ export function optionNoticesOf(
 
 /**
  * One notice per optional interrupt or response in this batch of events that answered what happened but was not
- * offered (`abilityNotOffered`, #431: Iron Lad attacks with no other ready Avenger ally), for `viewer`'s cards (every
- * seat when null), each with a `key` (card and ability) so a caller can show one only the first time. The log says it
- * every time.
+ * offered (`abilityNotOffered`, #431: Iron Lad attacks with no other ready Avenger ally), for `viewers`' cards, each
+ * with a `key` (card and ability) so a caller can show one only the first time. The log says it every time.
  */
 export function unofferedNoticesOf(
   events: readonly GameEvent[],
   state: GameState,
-  viewer: PlayerId | null,
+  viewers: readonly PlayerId[],
   deps: EngineDeps,
 ): { readonly key: string; readonly notice: OptionNotice }[] {
   const seen = new Set<string>();
   return events.flatMap((event) => {
     if (event.type !== "abilityNotOffered") return [];
-    if (viewer !== null && event.playerId !== viewer) return [];
+    if (!viewers.includes(event.playerId)) return [];
     const key = `${event.instanceId}:${event.abilityId}`;
     if (seen.has(key)) return [];
     seen.add(key);

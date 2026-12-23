@@ -18,6 +18,9 @@
 		35C419D5E4AF4ED488F87C20 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77C27F472044A6B8783F7F8 /* App.swift */; };
 		7E5AA68343CE4F399F4925F1 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF730B6794048449CEB3FDF /* CapacitorView.swift */; };
 		B8D42F6A1C3E5A7B9F2D4C6E /* MediaPacksPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */; };
+		C9E53A7B2D4F6B8CA03E5D7F /* MediaChunk.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F64B8C3E5A7C9DB14F6E80 /* MediaChunk.swift */; };
+		DAF64B8C3E5A7C9DB14F6E81 /* MediaRetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A75C9D4F6B8DAEC25A7F92 /* MediaRetry.swift */; };
+		DAF64B8C3E5A7C9DB14F6E82 /* MediaTransfers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A75C9D4F6B8DAEC25A7F93 /* MediaTransfers.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +36,9 @@
 		D77C27F472044A6B8783F7F8 /* App.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		3EF730B6794048449CEB3FDF /* CapacitorView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaPacksPlugin.swift; sourceTree = "<group>"; };
+		D0F64B8C3E5A7C9DB14F6E80 /* MediaChunk.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaChunk.swift; sourceTree = "<group>"; };
+		E1A75C9D4F6B8DAEC25A7F92 /* MediaRetry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaRetry.swift; sourceTree = "<group>"; };
+		E1A75C9D4F6B8DAEC25A7F93 /* MediaTransfers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MediaTransfers.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +83,9 @@
 				D77C27F472044A6B8783F7F8 /* App.swift */,
 				3EF730B6794048449CEB3FDF /* CapacitorView.swift */,
 				A7C31E5F0B2D4F6A8E1C3B5D /* MediaPacksPlugin.swift */,
+				D0F64B8C3E5A7C9DB14F6E80 /* MediaChunk.swift */,
+				E1A75C9D4F6B8DAEC25A7F92 /* MediaRetry.swift */,
+				E1A75C9D4F6B8DAEC25A7F93 /* MediaTransfers.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -166,6 +175,9 @@
 				35C419D5E4AF4ED488F87C20 /* App.swift in Sources */,
 				7E5AA68343CE4F399F4925F1 /* CapacitorView.swift in Sources */,
 				B8D42F6A1C3E5A7B9F2D4C6E /* MediaPacksPlugin.swift in Sources */,
+				C9E53A7B2D4F6B8CA03E5D7F /* MediaChunk.swift in Sources */,
+				DAF64B8C3E5A7C9DB14F6E81 /* MediaRetry.swift in Sources */,
+				DAF64B8C3E5A7C9DB14F6E82 /* MediaTransfers.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
