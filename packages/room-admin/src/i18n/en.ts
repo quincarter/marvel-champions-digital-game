@@ -481,7 +481,7 @@ export const en = {
       title: "Replace every room?",
       holds: (when: string, rooms: number) => `The backup (${when}) holds ${count(rooms, "room", "rooms")}.`,
       elsewhere:
-        "It is from another server. Hosts and players get back into their rooms only if this server has the address that one had.",
+        "It is from another server. Hosts and players get their places back only if this server has the address that one had. A host's place is kept for 12 hours after they last played.",
       erases: (rooms: number, names: string) =>
         rooms === 1
           ? `The one room now on this server is erased for good, with its game and chat: ${names}.`

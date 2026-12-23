@@ -137,6 +137,9 @@ function headerIn(start: Buffer): { readonly header: BackupHeader; readonly leng
   return { header: header as BackupHeader, length: end + 1 };
 }
 
+/** The release a version was built from: "1.11.0" for "1.11.0-dev", which may be a little newer. */
+const releaseOf = (version: string): string => version.replace(/-.*$/, "");
+
 /** A row as the store keeps it. Throws "damaged" for one that no room could have. */
 function rowOf(room: string, key: string, json: string): StagedRow {
   try {
@@ -177,7 +180,7 @@ export async function readBackup(
     const start = Buffer.alloc(MAX_HEADER_BYTES);
     const { bytesRead } = await handle.read(start, 0, start.length, 0);
     found = headerIn(start.subarray(0, bytesRead));
-    if (isNewer(found.header.version, version)) throw new BackupUnreadable("newer-backup");
+    if (isNewer(releaseOf(found.header.version), releaseOf(version))) throw new BackupUnreadable("newer-backup");
     if (size <= found.length + SUM_BYTES) throw new BackupUnreadable("damaged");
     await handle.read(sum, 0, SUM_BYTES, size - SUM_BYTES);
   } finally {

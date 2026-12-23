@@ -493,7 +493,7 @@ export const es: Text = {
       title: "¿Reemplazar todas las salas?",
       holds: (when, rooms) => `La copia (${when}) contiene ${count(rooms, "sala", "salas")}.`,
       elsewhere:
-        "Es de otro servidor. Los anfitriones y los jugadores solo pueden volver a sus salas si este servidor tiene la dirección que tenía aquel.",
+        "Es de otro servidor. Los anfitriones y los jugadores solo recuperan su sitio si este servidor tiene la dirección que tenía aquel. El sitio de un anfitrión se guarda 12 horas desde la última vez que jugó.",
       erases: (rooms, names) =>
         rooms === 1
           ? `La única sala que hay ahora en este servidor se borra para siempre, con su partida y su chat: ${names}.`

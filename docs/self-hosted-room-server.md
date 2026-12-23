@@ -533,13 +533,17 @@ someone a host kept out is known only by their device and seat, and could come b
 
 A backup can be restored on any room server, so this is also how the rooms move to another machine: install the server
 there, open its panel and restore the file. The server has to be the same version as the one that made the backup, or a
-newer one. Each player's device remembers its rooms by the server's address, so give the new machine the address the old
-one had. At another address the rooms, their chat and their games are there, but their hosts don't come back as the host,
-and players don't come back to their seats. Everyone also enters the new server's password.
+newer one. Everyone enters the new server's password.
+
+Each player's device keeps its place in a room by the server's address: a host's for 12 hours after they last played, a
+seat for 7 days. So give the new machine the address the old one had, and restore soon. Later, or at another address, the
+rooms, their chat and their games are there, but a host doesn't come back as the host, or a player to their seat. The
+times hold for a restore on the same server too.
 
 A file that is damaged or cut short is refused. A server can't tell who made or changed a file, so restore only backups
-you trust. If a reverse
-proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
+you trust.
+
+If a reverse proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
 `client_max_body_size`). An upload is given an hour. Backups
 and restores stop before they fill the server's disk.
 

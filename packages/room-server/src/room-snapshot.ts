@@ -31,10 +31,7 @@ const KEPT_OUT = "blocked";
  * room, and there are few enough addresses to try them all. Their other keys still keep them out. Null: no row is left.
  */
 function withoutAddresses(value: unknown): unknown {
-  if (!Array.isArray(value)) return null;
-  const people = (value as ({ readonly ip?: string } | null)[])
-    .map((person) => person ?? {})
-    .map(({ ip: _ip, ...keys }) => keys);
+  const people = (value as { readonly ip?: string }[]).map(({ ip: _ip, ...keys }) => keys);
   const known = people.filter((keys) => Object.keys(keys).length > 0);
   return known.length > 0 ? known : null;
 }
@@ -77,13 +74,26 @@ function assertPlain(value: unknown): void {
   for (const field of Object.values(value)) if (field !== undefined) assertPlain(field);
 }
 
-/** Whether a row from a backup can be put in the store: a room's, and its `meta` one the restore can work with. */
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Whether a row can be a room's. Looks at what the room logic reads without a check of its own: with a `lobby` of another
+ * shape, a room could be neither entered nor closed.
+ */
 export function isRoomRow({ room, key, value }: RoomRow): boolean {
   if (!ROOM_ID_PATTERN.test(room)) return false;
-  if (key !== "meta") return true;
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const { code } = value as { readonly code?: unknown };
-  return code === undefined || typeof code === "string";
+  switch (key) {
+    case "meta":
+      return isObject(value) && (value.code === undefined || typeof value.code === "string");
+    case "lobby":
+      return isObject(value) && isObject(value.settings) && Array.isArray(value.seats) && value.seats.every(isObject);
+    case "chat":
+    case KEPT_OUT:
+      return Array.isArray(value) && value.every(isObject);
+    default:
+      return true;
+  }
 }
 
 export interface RoomSnapshot {

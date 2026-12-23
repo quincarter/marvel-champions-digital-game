@@ -457,6 +457,18 @@ describe("a restore that can't be done", () => {
       [forged([[ID, "meta", "null"]]), "damaged"],
       [forged([[ID, "meta", '{"code":{}}']]), "damaged"],
       [forged([[ID, "chat", "[]"]]), "damaged"],
+      ...['"lobby":{}', '"lobby":{"settings":{},"seats":[null]}', '"chat":{}', '"blocked":[7]'].map(
+        (row): [Uint8Array, BackupProblem] => {
+          const [key, json] = [row.slice(1, row.indexOf(":") - 1), row.slice(row.indexOf(":") + 1)];
+          return [
+            forged([
+              [ID, "meta", "{}"],
+              [ID, key, json],
+            ]),
+            "damaged",
+          ];
+        },
+      ),
       [forged([[ID, "meta", serialize({}).toString("latin1")]]), "damaged"],
       [
         forged([
@@ -479,20 +491,31 @@ describe("a restore that can't be done", () => {
   });
 
   it("refuses one from a newer version, whose rooms this one may not understand", async () => {
-    const [older, newer] = ["1.11.0", "1.12.0"].map((version) => forged([[ID, "meta", "{}"]], { version }));
     const file = join(dir, "upload");
-    const read = async (bytes: Uint8Array) => {
-      writeFileSync(file, bytes);
+    const read = async (version: string, by: string) => {
+      writeFileSync(file, forged([[ID, "meta", "{}"]], { version }));
       const rooms = new StagedRooms(join(dir, "rooms-read"));
       try {
-        return await readBackup(file, "1.11.0", rooms, () => {}, new AbortController().signal);
+        return await readBackup(file, by, rooms, () => {}, new AbortController().signal);
       } finally {
         rooms.close();
         rmSync(rooms.file);
       }
     };
-    expect(await read(older!)).toMatchObject({ version: "1.11.0" });
-    await expect(read(newer!)).rejects.toMatchObject({ reason: "newer-backup" });
+    for (const [version, by] of [
+      ["1.11.0", "1.11.0"],
+      ["1.10.2", "1.11.0-dev"],
+      ["1.11.0-dev", "1.11.0"],
+    ] as const) {
+      expect(await read(version, by)).toMatchObject({ version });
+    }
+    for (const [version, by] of [
+      ["1.12.0", "1.11.0"],
+      ["1.12.0-dev", "1.11.0"],
+      ["1.12.0", "1.11.0-dev"],
+    ] as const) {
+      await expect(read(version, by)).rejects.toMatchObject({ reason: "newer-backup" });
+    }
   });
 
   it("never fills the disk the rooms are on", async () => {
