@@ -37,6 +37,7 @@ import {
   traitsOf,
   keywordsOf,
   keywordTotal,
+  playerCardOwnerOf,
   standingConsequentialDamage,
   constantAbilitiesDormant,
   printedKeywordsOf,
@@ -2111,7 +2112,8 @@ function schemeAttachmentChipsOf(
 /** An attached card's picture: its face, or the card back when it is facedown. */
 export function attachmentArt(state: GameState, id: InstanceId): ArtSource | null {
   const instance = getInstance(state, id);
-  if (instance && !instance.faceup) return instance.ownerId === null ? CARD_BACKS.encounter : CARD_BACKS.player;
+  if (instance && !instance.faceup)
+    return playerCardOwnerOf(state, id) === null ? CARD_BACKS.encounter : CARD_BACKS.player;
   return artFor(cardOf(state, id), faceOf(state, id));
 }
 
@@ -2137,7 +2139,7 @@ function attachmentChipsOf(state: GameState, instance: CardInstance, deps: Engin
       // A facedown card's text is hidden, so its threshold is too.
       damageThreshold: faceup ? breakPointOf(state, attachmentId, deps) : null,
       faceup,
-      ...(attachmentInstance?.ownerId === null ? { encounter: true as const } : {}),
+      ...(playerCardOwnerOf(state, attachmentId) === null ? { encounter: true as const } : {}),
       ...(faceup && constantAbilitiesDormant(state, attachmentId, deps) ? { dormant: true } : {}),
       ownedBy: ownedEncounterLabel(state, attachmentId, true),
       ...(faceup ? { removalCost: removalCostOf(state, deps, attachmentId) } : {}),

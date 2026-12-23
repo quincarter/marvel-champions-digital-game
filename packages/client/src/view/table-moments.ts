@@ -19,6 +19,8 @@ export interface RemovalMoment {
   readonly zone: RemovalZone;
   cards: readonly Removal[];
   shownAt: number | null;
+  /** How many of the cards were on screen before the newest joined: those do not fade in again. */
+  seen: number;
 }
 
 const live = (since: number | null, now: number, lasts: number): boolean => since === null || now - since < lasts;
@@ -38,12 +40,18 @@ export class TableMoments {
     this.#handOvers.push({ handOver, startedAt: null, from: null, to: null });
   }
 
-  /** A strip still waiting takes these in too, so several beats told late make one strip and not a queue of them. */
+  /**
+   * A strip waiting or on screen takes these in too, with its time started over: the villain phase's replay tells one
+   * ability's cards over several beats (Balance the Scales, 10 from a deck), which is one strip and not a queue.
+   */
   addRemovals(zone: RemovalZone, cards: readonly Removal[]): readonly InstanceId[] {
     if (cards.length > 0) {
-      const waiting = this.#removals.find((entry) => entry.zone === zone && entry.shownAt === null);
-      if (waiting) waiting.cards = [...waiting.cards, ...cards];
-      else this.#removals.push({ zone, cards, shownAt: null });
+      const open = this.#removals.find((entry) => entry.zone === zone && entry.shownAt !== -Infinity);
+      if (open) {
+        if (open.shownAt !== null) open.seen = open.cards.length;
+        open.shownAt = null;
+        open.cards = [...open.cards, ...cards];
+      } else this.#removals.push({ zone, cards, shownAt: null, seen: 0 });
     }
     return cards.map((card) => card.instanceId);
   }

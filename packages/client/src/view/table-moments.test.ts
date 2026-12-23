@@ -50,7 +50,7 @@ describe("cards changing holder (issue #1655)", () => {
 });
 
 describe("cards removed from the game (issue #1655)", () => {
-  test("a strip not shown yet takes in later cards; one on screen does not", () => {
+  test("a strip takes in later cards, on screen too, and starts its time over; one put away does not", () => {
     const moments = new TableMoments();
     moments.addRemovals("removedFromGame", [removal("one")]);
     moments.addRemovals("removedFromGame", [removal("two")]);
@@ -59,7 +59,12 @@ describe("cards removed from the game (issue #1655)", () => {
     strip.shownAt = 0;
     moments.addRemovals("removedFromGame", [removal("three")]);
     expect(moments.removal(100, 5000, true)).toBe(strip);
-    expect(moments.removal(5000, 5000, true)!.cards.map((card) => card.instanceId)).toEqual(["three"]);
+    expect(strip.cards.map((card) => card.instanceId)).toEqual(["one", "two", "three"]);
+    // Only the third is new on screen, and it gets the strip's whole time.
+    expect(strip).toMatchObject({ seen: 2, shownAt: null });
+    moments.dismiss(strip);
+    moments.addRemovals("removedFromGame", [removal("four")]);
+    expect(moments.removal(200, 5000, true)!.cards.map((card) => card.instanceId)).toEqual(["four"]);
   });
 
   test("a dismissed strip does not come back once the table is uncovered", () => {

@@ -86,6 +86,7 @@ import {
   getInstance,
   getPlayer,
   locateCard,
+  playerCardOwnerOf,
 } from "./query.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
 import { activeRules, rulePlayers, shownDeckTop, shownEncounterTop } from "./select.js";
@@ -226,10 +227,9 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
       return true;
     case "removedFromGame":
       // "Once it removes a card from the game, the card is not 'in the game' and is not beholden to being hidden
-      // information" (FFG ruling, October 10, 2025, on Pirate Lackey and a player's deck; RRG 1.8 "Removed from the Game", p. 36, is
-      // silent). An encounter card removed
-      // unseen keeps its flag: the ruling is about a player's card.
-      return instance.faceup || instance.ownerId !== null;
+      // information" (FFG ruling, October 10, 2025, on Pirate Lackey and a player's deck; RRG 1.8 "Removed from the
+      // Game", p. 36, is silent). An encounter card removed unseen keeps its flag: the ruling is about a player's card.
+      return instance.faceup || playerCardOwnerOf(state, id) !== null;
     case "encounterSetAside":
     case "setAside":
       return instance.faceup || offeredToViewer(state, id, view);

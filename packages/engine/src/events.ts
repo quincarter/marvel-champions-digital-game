@@ -133,7 +133,7 @@ export type CardMoveWhy =
   | { readonly kind: "playerEliminated" }
   /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
   | { readonly kind: "putIntoPlay" }
-  /** An ability took it out of play for good: removed from the game, or put in a scenario area (The Collection). */
+  /** An ability removed a card that was not in play from the game, or put it in a scenario area (The Collection). */
   | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId };
 
 export type GameEvent =

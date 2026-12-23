@@ -390,7 +390,7 @@ export class TableChangeMotion {
       strokeCardShape(frame.lineStyle(2, surface.paper.hex, 1), rect);
       if (image) {
         image.setDepth(1002);
-        parts.push(image);
+        if (index >= entry.seen) parts.push(image);
       }
       if (card) {
         const name = scene.add
