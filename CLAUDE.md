@@ -119,6 +119,20 @@ the owning specialist or the main session fixes what it finds. This applies to c
 - **Blockers and should-fixes are fixed before the commit is pushed**; a rules question the authority order cannot
   settle goes to the user as a multiple-choice question with a recommended default, like any other.
 
+#### Every PR goes through `/code-review` (the user, 2026-12-23)
+
+`/code-review` is a skill built into Claude Code, not a file in this repo. Every pull request goes through it, docs-only
+ones included, on top of the `code-reviewer` agent's passes above:
+
+- **Which review when:** the `code-reviewer` agent checks each piece before it is committed, against the rules authority
+  order and this file's conventions. `/code-review` checks the whole PR once it is open, for bugs and broken
+  `CLAUDE.md` rules. Codex, where available, is a further reviewer of the open PR (below). None replaces another.
+- **How:** fetch `origin/main` and merge it into the branch, push, then run `/code-review <pr-number>`.
+- **Until it is clean:** fix each finding at its cause, or say on the PR why it is wrong, push, and run it again. Mark
+  the PR ready only once a run on its latest changes has nothing left to fix. A later push that only merges `main`
+  without conflicts needs no new run.
+- A rules question it raises goes to the `rules-expert` first, like any other.
+
 #### Codex reviews open PRs, where Codex is available (the user, 2026-10-25)
 
 If the machine you work on has the Codex plugin for Claude Code (`openai-codex`) and a signed-in Codex CLI, Codex
