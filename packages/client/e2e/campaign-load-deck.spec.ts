@@ -126,6 +126,27 @@ const storedSeat = (page: Page): Promise<StoredSeat | null> =>
       }),
   );
 
+/** The deck the newest run says seat 1 plays, for the deck's stats (issue #1655). */
+const storedSource = (page: Page): Promise<unknown> =>
+  page.evaluate(
+    () =>
+      new Promise<unknown>((resolve, reject) => {
+        const request = indexedDB.open("mc-campaigns", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const all = request.result.transaction("campaigns", "readonly").objectStore("campaigns").getAll();
+          all.onsuccess = () => {
+            type Run = { updatedAt?: number; createdAt?: number; seatDecks?: Record<string, unknown> };
+            const stamp = (run: Run): number => run.updatedAt ?? run.createdAt ?? 0;
+            const runs = (all.result as Run[]).sort((x, y) => stamp(y) - stamp(x));
+            resolve(runs[0]?.seatDecks?.["1"] ?? null);
+            request.result.close();
+          };
+          all.onerror = () => reject(all.error);
+        };
+      }),
+  );
+
 const quantityOf = (seat: StoredSeat, cardId: string): number =>
   seat.deck.cards.filter((line) => line.cardId === cardId).reduce((sum, line) => sum + line.quantity, 0);
 
@@ -224,6 +245,10 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   const after = (await storedSeat(page))!;
   expect(after.deck.identityCardId).toBe(before.deck.identityCardId);
   expect(after.deck.aspects).toEqual(before.deck.aspects);
+  expect(await storedSource(page), "the run's games count toward the loaded deck").toEqual({
+    deckId: SAVED_ID,
+    deckName: SAVED_NAME,
+  });
   expect(quantityOf(after, ENERGY), "the saved deck has no Energy").toBe(0);
   expect(quantityOf(after, TENACITY)).toBe(quantityOf(before, TENACITY) + 1);
   expect(quantityOf(after, TECH_UPGRADE), "the campaign's Tech upgrade is kept").toBe(1);

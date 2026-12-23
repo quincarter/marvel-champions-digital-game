@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   changes: 0,
   /** The language-change listeners the route registered. */
   languages: [] as (() => void)[],
+  /** The installed packs' listeners the route registered. */
+  packs: [] as (() => void)[],
 }));
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } }));
@@ -62,6 +64,13 @@ vi.mock("../../../../language-change.js", () => ({
   onLanguageChange: (listener: () => void) => {
     h.languages.push(listener);
     return () => void h.languages.splice(h.languages.indexOf(listener), 1);
+  },
+}));
+vi.mock("../../../../packs/pack-registry.js", async (original) => ({
+  ...(await original<object>()),
+  onLoadedPacksChange: (listener: () => void) => {
+    h.packs.push(listener);
+    return () => void h.packs.splice(h.packs.indexOf(listener), 1);
   },
 }));
 vi.mock("../../../../dom/control-glyphs.js", () => ({
@@ -117,6 +126,7 @@ afterEach(() => {
   h.allocated = 0;
   h.changes = 0;
   h.languages.length = 0;
+  h.packs.length = 0;
 });
 
 const { McPlayerStatsRoute } = await import("../McPlayerStatsRoute.js");
@@ -137,7 +147,7 @@ describe("McPlayerStatsRoute", () => {
     expect(route.ready).toBe(true);
     expect(route.dataset.scene).toBe("PlayerStats");
     expect(route.hasAttribute("data-hover-large")).toBe(true);
-    expect(h.flows[0]!.load).toHaveBeenCalledWith(true);
+    expect(h.flows[0]!.load).toHaveBeenCalledTimes(1);
   });
 
   it("reads the saves again on a language change: the worker words its lists in the language it was asked in", async () => {
@@ -157,6 +167,16 @@ describe("McPlayerStatsRoute", () => {
     route.remove();
     await flush();
     expect(h.languages, "the listener goes with the visit").toHaveLength(0);
+  });
+
+  it("reads the decks again when installed packs load after the page: their precons have a Showcase too", async () => {
+    const route = new McPlayerStatsRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    // The route's own is the last: modules the page imports listen too.
+    h.packs.at(-1)!();
+    expect(h.flows[0]!.load).toHaveBeenCalledTimes(2);
   });
 
   it("allocates nothing when the page goes in the same tick as its hand-off", async () => {

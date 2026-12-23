@@ -71,6 +71,7 @@ export function reviewDeck(host: BuilderHost): void {
     ...(campaign && state.savedDeck ? { campaign, savedDeck: state.savedDeck } : {}),
     // "My deck before the load" survives the trip, so unsaved edits a load replaced can still be had back (issue #1150).
     ...(campaign && state.beforeLoad ? { beforeLoad: state.beforeLoad } : {}),
+    ...(campaign && state.loadedFrom ? { loadedFrom: state.loadedFrom } : {}),
     // A builder opened from another screen (Take your seats' Tinkerer, the room deck picker) still goes back there.
     ...(state.returnTo ? { returnTo: state.returnTo } : {}),
     // A Save this session is still the one Back reports when the trip ends (#1558).
@@ -168,8 +169,11 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
   }
   try {
     // A reward a load left out (the draft had cut it) stays out, even where the loaded deck holds its own copy of the title.
-    if (campaign.switchTo) await campaignService().switchSeatHero(record, campaign.seatNumber, deck);
-    else await campaignService().setSeatDeck(record, campaign.seatNumber, deck, campaign.grants);
+    const { seatNumber, grants } = campaign;
+    const from = state.loadedFrom;
+    if (campaign.switchTo) await campaignService().switchSeatHero(record, seatNumber, deck, undefined, from);
+    // With nothing loaded it is an edit of the deck the seat already plays, whose id the run keeps (issue #1655).
+    else await campaignService().setSeatDeck(record, seatNumber, deck, grants, undefined, from ?? undefined);
   } catch (error) {
     state.busy = false;
     state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");

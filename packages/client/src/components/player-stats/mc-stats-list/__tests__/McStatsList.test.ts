@@ -183,3 +183,24 @@ describe("mc-stats-list: Show more", () => {
     expect(seen).toEqual([{ id: "all:played:strip:0" }]);
   });
 });
+
+describe("mc-stats-list: a deck's Showcase", () => {
+  const showcase = { deckKey: "custom:d1", label: "Showcase", accessibleLabel: "Showcase: Tempo" };
+
+  it("stands beside the deck's row as its own stop and says which deck", async () => {
+    const el = await list((l) => {
+      l.blocks = [{ kind: "stat", id: "deck:custom:d1", row: row("deck:custom:d1"), showcase }];
+    });
+    const button = el.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
+    expect(button.getAttribute("data-stop")).toBe("showcase:custom:d1");
+    const said: StatsEventDetail[] = [];
+    el.addEventListener("mc-player-stats", (event) => said.push(event.detail));
+    button.click();
+    expect(said).toEqual([{ type: "showcase", deckKey: "custom:d1" }]);
+  });
+
+  it("is not there for a row with none", async () => {
+    const el = await list();
+    expect(el.shadowRoot!.querySelector("mc-button")).toBeNull();
+  });
+});

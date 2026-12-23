@@ -45,6 +45,8 @@ export interface StatsInputEnv {
   readonly looks: StatsLooks;
   /** The strip whose "Show more" popup is open. */
   readonly moreId?: string | null;
+  /** The decks whose rows carry a Showcase button, by deck key. */
+  readonly showcaseDecks?: { readonly has: (deckKey: string) => boolean };
   /** Device sync's chip, or null when this device is not synced. */
   readonly sync?: SyncChipInput | null;
 }
@@ -94,6 +96,7 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
     deps: {
       ...env.looks.deps,
       linkGames: !env.overlay,
+      hasShowcase: (deckKey) => !env.overlay && env.showcaseDecks?.has(deckKey) === true,
       cardName: (cardId, face) => {
         const card = currentCardsById().get(cardId as never);
         // The name table holds whole cards: another face goes by the name printed on it.

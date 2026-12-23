@@ -54,6 +54,14 @@ import {
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
 import {
+  seatDecksOf,
+  seatDeckSourceKnown,
+  withCurrentDeckNames,
+  withSeatDeckSource,
+  withSeatDecksNamed,
+  type SeatDeckSource,
+} from "./seat-deck-source.js";
+import {
   markRewardsLeftOut,
   reconcileRewards,
   rewardsLeftOutSince,
@@ -169,6 +177,10 @@ export interface CampaignServiceOptions {
   readonly now?: () => number;
   /** A fresh id for a new campaign. */
   readonly newId?: () => string;
+  /** The name of this device's saved deck of that id, if it has one: which seats' decks are its player's, and their names. */
+  readonly deckName?: (deckId: string) => Promise<string | undefined>;
+  /** Whether a deck id is a precon's, for a deck an online edit names by its id alone (`SeatDeckSource.shared`). */
+  readonly isPrecon?: (deckId: string) => boolean;
   readonly definitionOf?: (campaignId: string) => CampaignDefinition | undefined;
   /**
    * The content record of a campaign the base game does not ship (a loaded pack's campaign, docs/custom-content-packs.md
@@ -256,6 +268,8 @@ export class CampaignService {
   readonly #engineDeps: () => EngineDeps;
   readonly #now: () => number;
   readonly #newId: () => string;
+  readonly #deckName: (deckId: string) => Promise<string | undefined>;
+  readonly #isPrecon: (deckId: string) => boolean;
   readonly #definitionOf: (campaignId: string) => CampaignDefinition | undefined;
   readonly #games: CampaignGames | undefined;
   /**
@@ -277,6 +291,8 @@ export class CampaignService {
     const deps = options.engineDeps;
     this.#engineDeps = typeof deps === "function" ? deps : () => deps;
     this.#now = options.now ?? Date.now;
+    this.#deckName = options.deckName ?? (async () => undefined);
+    this.#isPrecon = options.isPrecon ?? (() => false);
     this.#newId =
       options.newId ?? (() => `campaign-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     this.#definitionOf = options.definitionOf ?? campaignDefinitionOf;
@@ -352,7 +368,7 @@ export class CampaignService {
         return {
           seatNumber: index + 1,
           identityCardId: seat.identityCardId,
-          // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
+          // The campaign's own copy (design Q5): only the contents. Which deck it came from is `seatDecks`, for the stats.
           deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
           // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
           ...(printing !== undefined ? { identityPrinting: printing } : {}),
@@ -375,6 +391,7 @@ export class CampaignService {
       ...(houseRules.length > 0 ? { houseRules, houseRulePacks } : {}),
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
+      seatDecks: seatDecksOf(seats.map((seat) => seat.deck)),
     };
     const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);
@@ -420,7 +437,8 @@ export class CampaignService {
     const record = await this.storage.load(id);
     if (record?.pack) rememberRunPack(record.pack, record.campaignId as string);
     if (record) setOpenRunPacks(carriedPacksOf(record));
-    return record ? withRemovedCardsOutOfDecks(record) : null;
+    if (!record) return null;
+    return withCurrentDeckNames(withRemovedCardsOutOfDecks(record), this.#deckName);
   }
 
   /**
@@ -559,11 +577,12 @@ export class CampaignService {
       const cut = "deck" in seat ? deckLiftsForDeck(own, seat.deck) : undefined;
       return { ...seat, deckLifts: cut ?? {} };
     });
-    const players = withSeatDeckLifts(
+    const lifted = withSeatDeckLifts(
       recorded,
       deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
       () => undefined,
     );
+    const players = withSeatDecksNamed(lifted, record, mine);
     const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
@@ -718,6 +737,11 @@ export class CampaignService {
     draftGrants: readonly CampaignGrant[] = [],
     /** An online guest's accepted lifts for this seat (`CampaignRecord.seatLifts`); `{}` records none, absent leaves the entry. */
     deckLifts?: DeckLiftSettings,
+    /**
+     * The deck put in place of the seat's (`CampaignRecord.seatDecks`), null for one with no id; absent for an edit, which
+     * is still the seat's deck.
+     */
+    source?: SeatDeckSource | null,
   ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
@@ -727,7 +751,11 @@ export class CampaignService {
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
     return this.#put(record, {
-      ...withSeatLifts(record, seatNumber, deckLifts),
+      ...withSeatDeckSource(
+        withSeatLifts(record, seatNumber, deckLifts),
+        seatNumber,
+        seatDeckSourceKnown(source, this.#isPrecon),
+      ),
       seats: record.seats.map((candidate) =>
         candidate.seatNumber === seatNumber
           ? {
@@ -757,6 +785,8 @@ export class CampaignService {
     seatNumber: number,
     deck: Deck,
     deckLifts?: DeckLiftSettings,
+    /** The deck the new hero plays, or null for one built for the switch: never the old hero's. */
+    source: SeatDeckSource | null = null,
   ): Promise<CampaignRecord> {
     this.#assertWritable(record);
     if (record.attempt) throw new Error("discard the composed issue before switching a hero");
@@ -778,7 +808,11 @@ export class CampaignService {
     const openPacks = openRunPacksNow();
     const outcome = await this.putIfUnchanged(
       record,
-      withSeatLifts(this.#nextRecord(record, switched, {}), seatNumber, deckLifts),
+      withSeatDeckSource(
+        withSeatLifts(this.#nextRecord(record, switched, {}), seatNumber, deckLifts),
+        seatNumber,
+        seatDeckSourceKnown(source, this.#isPrecon),
+      ),
     );
     if (outcome.status === "conflict") {
       setOpenRunPacks(openPacks);
@@ -1163,7 +1197,7 @@ export class CampaignService {
       setupVariant: _staleVariant,
       ...bare
     } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
-    // `seatLifts` rides in `bare` (the runner spreads the whole record), so a write that changes it passes its own.
+    // `seatLifts` and `seatDecks` ride in `bare` (the runner spreads the whole record), so a write that changes one passes its own.
     // A seat's rule printing no carried copy has (its hero was switched off at signing, back on since) is dropped before
     // the packs are worked out, so it pulls no pack into the run and the next game never asks the engine for it (#1443).
     const hadPacks = heroPacksCarriedBy(bare) ?? previous.heroPacks ?? [];

@@ -18,6 +18,7 @@
 import Phaser from "phaser";
 import type { Deck } from "@mc/content";
 import type { CampaignDeckContext, CampaignGrant, DeckLiftSettings } from "@mc/engine";
+import type { SeatDeckSource } from "../campaign/seat-deck-source.js";
 import type { BeforeLoad } from "../view/campaign-deck-edit-model.js";
 import type { DeckBuilderTab } from "../view/deck-builder-tabs.js";
 import { SCENES } from "./keys.js";
@@ -59,6 +60,8 @@ export interface DeckBuilderSceneData {
   readonly savedDeck?: Deck;
   /** Campaign mode: the deck before a load this visit made (issue #1150), kept through Deck check so it can be had back. */
   readonly beforeLoad?: BeforeLoad<Deck>;
+  /** Campaign mode: which deck that load put in the seat, kept with it (`CampaignRecord.seatDecks`). */
+  readonly loadedFrom?: SeatDeckSource;
   /** Open on the deck rail's From your games tab (Decks & Collection's "Build my own from this" / "Edit with these"). */
   readonly railTab?: "deck" | "games";
   /** Open on this narrow tab: coming back from Deck check, on the Deck tab that opened it. */

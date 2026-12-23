@@ -10,6 +10,7 @@ import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { runPacksOf } from "../campaign/run-packs.js";
 import { stampOf, type OnlineMark } from "../campaign/campaign-stamp.js";
+import { seatDecksWithoutNames } from "../campaign/seat-deck-source.js";
 
 /** The room's own limit on a label or a name (`room-protocol`: opaque strings of at most 80 characters). */
 export const CAMPAIGN_ROOM_TEXT_MAX = 80;
@@ -165,12 +166,14 @@ const refOf = (pack: PackRef): PackRuntime =>
 /**
  * The run as the copy carries it: the whole log, but each carried pack (`pack`, `heroPacks`, `houseRulePacks`) reduced to
  * its id, version and name. Guests have the packs (the lobby's mods check), and `hydrateCampaignRecord` puts them back from
- * what is installed; the packs' cards are what would otherwise make a modded run too large for one message.
+ * what is installed; the packs' cards are what would otherwise make a modded run too large for one message. The seats'
+ * decks go without the names their owners typed, as a shared game's do.
  */
 export function projectedCampaignRecord(record: CampaignRecord): CampaignRecord {
-  const { pack, heroPacks, houseRulePacks, ...rest } = record;
+  const { pack, heroPacks, houseRulePacks, seatDecks, ...rest } = record;
   return {
     ...rest,
+    ...(seatDecks ? { seatDecks: seatDecksWithoutNames(seatDecks) } : {}),
     ...(pack ? { pack: { ...pack, packs: pack.packs.map(refOf) } } : {}),
     ...(heroPacks ? { heroPacks: heroPacks.map(refOf) } : {}),
     ...(houseRulePacks ? { houseRulePacks: houseRulePacks.map(refOf) } : {}),
