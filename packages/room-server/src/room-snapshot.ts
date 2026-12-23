@@ -21,6 +21,7 @@ interface Meta {
   readonly endedAt?: number;
   readonly roomEndedAt?: number;
   readonly lastHostAt?: number;
+  readonly createdAt?: number;
 }
 
 /** The people a room's host kept out (`GameRoomLogic`'s `BLOCKED_KEY`), and the one field of theirs a backup is without. */
@@ -79,18 +80,24 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const isObjects = (value: unknown): boolean => Array.isArray(value) && value.every(isObject);
 const isText = (value: unknown): boolean => typeof value === "string";
+/** As many as `hashPassword` uses, at most: each guess at the door takes that long. */
+const inRange = (iterations: number): boolean => iterations > 0 && iterations <= 100_000;
 const isPassword = (value: unknown): boolean =>
-  isObject(value) && isText(value.salt) && isText(value.hash) && Number.isInteger(value.iterations);
+  isObject(value) &&
+  isText(value.salt) &&
+  isText(value.hash) &&
+  Number.isInteger(value.iterations) &&
+  inRange(value.iterations as number);
 const isMaybe = (value: unknown, is: (value: unknown) => boolean): boolean => value === undefined || is(value);
 
 /** The keys of a table's `commands` (`chunkKey` and `tailKey` in `GameRoomLogic`). */
 const COMMANDS = /:(c:\d+|tail)$/;
 
 /**
- * The longest a row's JSON may be. Far past what a room stores, also with its limits raised: a longer one in a file is
- * not from a server, and is not waited for.
+ * The longest a row's JSON may be, far past what a room stores with the limits as they come. It is read in one go, while
+ * players wait. A room with a longer one is left out of a backup, and a file with one is refused.
  */
-export const MAX_ROW_BYTES = 128 * 1024 * 1024;
+export const MAX_ROW_BYTES = 32 * 1024 * 1024;
 /** One stored byte is at most this many in JSON, where a control character is written as \u0000. */
 const JSON_GROWTH = 6;
 
@@ -254,10 +261,10 @@ export function replaceRooms(store: SqliteStore, staged: string, now: number): v
         name: string;
         value: Uint8Array;
       }[];
-      // A code can run out before its room and go to a newer one: the room last played in, which is put last, has it.
+      // A code can run out before its room and go to one made later: the newest room, which is put last, has it.
       const rooms = metas
         .map(({ name, value }) => ({ name, was: deserialize(value) as Meta }))
-        .sort((a, b) => (a.was.lastHostAt ?? 0) - (b.was.lastHostAt ?? 0));
+        .sort((a, b) => (a.was.createdAt ?? 0) - (b.was.createdAt ?? 0));
       for (const { name, was } of rooms) {
         if (!ROOM_ID_PATTERN.test(name)) throw new Error("a staged room has no proper id");
         const meta: Meta = {

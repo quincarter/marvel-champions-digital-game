@@ -457,6 +457,7 @@ describe("a restore that can't be done", () => {
       [forged([["../../etc", "meta", "{}"]]), "damaged"],
       [forged([[ID, "meta", "null"]]), "damaged"],
       [forged([[ID, "meta", '{"code":{}}']]), "damaged"],
+      [forged([[ID, "meta", '{"password":{"salt":"00","hash":"00","iterations":2000000000}}']]), "damaged"],
       [forged([[ID, "chat", "[]"]]), "damaged"],
       ...[
         '"lobby":{}',
@@ -498,13 +499,14 @@ describe("a restore that can't be done", () => {
     for (const [n, [bytes, reason]] of files.entries()) expect(await refusal(() => upload(bytes)), `${n}`).toBe(reason);
   });
 
-  it("takes two rooms that had the same code, one after the other: the one last played in has it", async () => {
-    const meta = (lastHostAt: number) => JSON.stringify({ code: "ABCDEF", lastHostAt });
+  it("takes two rooms that had the same code, one after the other: the one made last has it", async () => {
+    // The older one is still played in; a room as new as the other has no time of its host yet.
+    const meta = (more: object) => JSON.stringify({ code: "ABCDEF", ...more });
     const [older, newer] = ["mnopqrstuvwx", ID];
     const file = forged(
       [
-        [ID, "meta", meta(NOON)],
-        [older!, "meta", meta(NOON - HOUR)],
+        [ID, "meta", meta({ createdAt: NOON - 60_000 })],
+        [older!, "meta", meta({ createdAt: NOON - DAY, lastHostAt: NOON })],
       ],
       { rooms: 2 },
     );
