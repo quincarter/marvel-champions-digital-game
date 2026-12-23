@@ -17,7 +17,7 @@ import { cardTextDisplayEs } from "./card-text-display.js";
 import { cardTextReady, loadCardText } from "./card-text.js";
 import { coreV2WordingsOf } from "./core-v2-wording.js";
 import { keywordNameOf } from "./keyword-label.js";
-import { localizedFaceTextOf } from "./localized-face.js";
+import { localizedFaceTextOf, type EnglishFace } from "./localized-face.js";
 import { localizedTraitOf } from "./trait-names.js";
 
 export interface SpanishWords {
@@ -84,63 +84,33 @@ export function resetSpanishSearchForTest(): void {
   cache = new WeakMap();
 }
 
-/** What one printed face reads in English, which decides what Spanish it may show. */
-interface Face {
-  readonly face: CardFace;
-  readonly text: { readonly printed: string; readonly current: string };
-  readonly flavor: string | null;
-}
-
-interface Printed {
-  readonly text?: { readonly printed: string; readonly current: string };
-  readonly flavor?: string | undefined;
-}
-
-const faceOf = (face: CardFace, ...records: readonly (Printed | undefined)[]): Face => {
-  const first = <K extends keyof Printed>(key: K): Printed[K] | undefined =>
-    records.find((r) => r?.[key] !== undefined)?.[key];
-  return {
-    face,
-    text: first("text") ?? { printed: "", current: "" },
-    flavor: first("flavor") || null,
-  };
-};
-
-/** Every printed face of `card`, as `view/inspect-model.ts` reads each one (a test holds the two to each other). */
-export function searchFacesOf(card: AnyCard): readonly Face[] {
-  const own = card as unknown as Printed;
+/** Every printed face of `card`. What each one reads is `localized-face.ts`'s to say. */
+export function searchFacesOf(card: AnyCard): readonly CardFace[] {
   if (card.type === "hero_identity")
     return [
-      faceOf({ kind: "hero" }, card.hero as Printed, own),
-      ...(card.additionalHeroForms ?? []).map((form, i) =>
-        faceOf({ kind: "heroForm", index: i + 1 }, form as Printed, own),
-      ),
-      faceOf({ kind: "alterEgo" }, card.alterEgo as Printed, own),
+      { kind: "hero" },
+      ...(card.additionalHeroForms ?? []).map((_, i): CardFace => ({ kind: "heroForm", index: i + 1 })),
+      { kind: "alterEgo" },
     ];
   if (card.type === "villain")
     return card.sides.flatMap((side, sideIndex) =>
-      side.stages.map((stage, stageIndex) =>
-        faceOf({ kind: "villainStage", sideIndex, stageIndex }, stage as Printed, own),
-      ),
+      side.stages.map((_, stageIndex): CardFace => ({ kind: "villainStage", sideIndex, stageIndex })),
     );
   if (card.type === "main_scheme")
-    return card.stages.flatMap((stage, stageIndex) => [
-      faceOf({ kind: "mainSchemeStage", stageIndex, side: "A" }, stage.aSide as Printed, stage as Printed, own),
-      faceOf({ kind: "mainSchemeStage", stageIndex, side: "B" }, stage as Printed, own),
+    return card.stages.flatMap((_, stageIndex): CardFace[] => [
+      { kind: "mainSchemeStage", stageIndex, side: "A" },
+      { kind: "mainSchemeStage", stageIndex, side: "B" },
     ]);
-  const flip = "flipSide" in card ? (card.flipSide as Printed | undefined) : undefined;
-  return [
-    faceOf({ kind: "front" }, own),
-    ...(flip ? [faceOf({ kind: "flipSide" }, { ...flip, flavor: flip.flavor ?? own.flavor }, own)] : []),
-  ];
+  return [{ kind: "front" }, ...("flipSide" in card && card.flipSide ? [{ kind: "flipSide" } as const] : [])];
 }
 
 /** The Spanish rules text and flavor Inspect shows on this face, null where it shows English. */
 export function spanishFaceOf(
   card: AnyCard,
-  face: Pick<Face, "face" | "text" | "flavor">,
+  face: CardFace,
+  english?: EnglishFace,
 ): { readonly text: string | null; readonly flavor: string | null } {
-  const shown = localizedFaceTextOf(card, face.face, face, "es");
+  const shown = localizedFaceTextOf(card, face, "es", english);
   return { text: shown?.text ? plainSpanish(shown.text) : null, flavor: shown?.flavor ?? null };
 }
 
@@ -153,17 +123,17 @@ const TYPE_WORDS: Readonly<Record<string, readonly (MessageKey | { readonly word
   support: ["cardType.support"],
   resource: ["cardType.resource"],
   player_side_scheme: ["cardType.sideScheme"],
-  // The Spanish cards' own type words (MarvelCDB `type_name`), for the types the app words nowhere else.
+  attachment: ["setSheet.type.attachment"],
+  environment: ["setSheet.type.environment"],
+  minion: ["setSheet.type.minion"],
+  side_scheme: ["setSheet.type.sideScheme"],
+  obligation: ["setSheet.type.obligation"],
+  // "Perfidia" is the printed card's own word (MarvelCDB `type_name`), as are the ones below, which the app words nowhere.
+  treachery: ["setSheet.type.treachery", { word: "Perfidia" }],
   hero_identity: [{ word: "Héroe" }, { word: "Alter-Ego" }],
   villain: [{ word: "Villano" }],
   leader: [{ word: "Líder" }],
   main_scheme: [{ word: "Plan principal" }],
-  side_scheme: [{ word: "Plan secundario" }],
-  attachment: [{ word: "Accesorio" }],
-  environment: [{ word: "Entorno" }],
-  minion: [{ word: "Esbirro" }],
-  treachery: [{ word: "Perfidia" }],
-  obligation: [{ word: "Obligación" }],
 };
 
 const ASPECT_WORDS: Readonly<Record<string, readonly MessageKey[]>> = {
@@ -184,11 +154,12 @@ function aspectWordsOf(card: AnyCard): readonly string[] {
   return aspect === "basic" ? [...words, "Básica"] : words;
 }
 
-/** The hand-written Spanish trait and the printed cards' one: either finds the card. */
+/** The hand-written Spanish trait and the printed cards' one: either finds the card. A trait with neither keeps its English. */
 function traitWordsOf(trait: string): readonly string[] {
   const hand = localizedTraitOf(trait, "es");
   const printed = tables?.traits[trait.toUpperCase()];
-  return [...new Set([hand, printed].filter((word): word is string => !!word))];
+  const words = [...new Set([hand, printed].filter((word): word is string => !!word))];
+  return words.length > 0 ? words : [trait];
 }
 
 const keywordWordsOf = (keyword: KeywordInstance): readonly string[] => {

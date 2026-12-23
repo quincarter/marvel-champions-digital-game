@@ -110,6 +110,8 @@ export interface DecksPoolArgs {
   readonly identityId: string;
   readonly deck: Deck;
   readonly filter: PoolFilter;
+  /** The packs a pack or wave term names. */
+  readonly packs: readonly PackInfo[];
   readonly ranking: BlobRef;
   readonly deckListOnly: boolean;
   readonly byCost: boolean;

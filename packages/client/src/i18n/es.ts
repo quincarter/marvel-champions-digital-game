@@ -3278,6 +3278,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.printingStats": "INT {thw} · ATQ {atk} · DEF {def} · PV {hp} · mano {hand}",
   "deckBuilder.printingFrozen": "La impresión de la identidad de este mazo de campaña está congelada.",
   "deckBuilder.printingCampaignLocked": "Una campaña conserva la impresión de la identidad con la que empezó.",
+  "cameo.importRefused": "Cameo no puede traer a {name} en este mazo, así que no se guardó el Aliado previsto.",
   "cameo.label": "Aliado para Cameo",
   "cameo.none": "Ninguno elegido todavía.",
   "cameo.choose": "Elegir un Aliado",

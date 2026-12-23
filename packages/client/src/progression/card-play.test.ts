@@ -114,6 +114,11 @@ describe("cardAboutOf (#1135)", () => {
     expect(await loadSpanishSearch("es")).toBe(true);
     expect(tags()).toMatch(/Mejora.*Justicia.*Caja básica/i);
     expect(tags()).not.toMatch(/upgrade|justice|Core Set/);
+    // A trait the Spanish cards leave in English is still a word the search finds.
+    const shuri = { ...card, traits: ["Wakanda"] } as typeof card;
+    expect(cardAboutOf({ card: shuri, lang: "es", insights: null, deckCopies: null, names })!.lines[0]!.value).toMatch(
+      /wakanda/i,
+    );
   });
 
   test("a card outside the deck says so, and none is shown outside the deck builder", () => {

@@ -17,7 +17,8 @@ import {
   type Deck,
   type ImportProblem,
 } from "@mc/content";
-import { cameoAllyForExport } from "./cameo.js";
+import { t } from "../i18n/translate.js";
+import { cameoAllyForExport, plannedCameoAlly, setCameoAlly } from "./cameo.js";
 import { hiddenNotReadyCard } from "./not-ready-cards.js";
 import type { CardPool } from "@mc/engine";
 
@@ -78,22 +79,24 @@ export function importFromPasteText(text: string, env: ImportEnv): ImportOutcome
   const result = parseDecklistText(text, importablePool(env));
   if (!result.ok) return { ok: false, problems: result.problems };
   const now = env.now();
-  return {
-    ok: true,
-    warnings: warningsOf(result),
-    deck: {
-      id: deckId(env.newId()),
-      name: nameFor(result.deckName, result.heroName, "Imported deck", env.existingNames),
-      identityCardId: result.contents.identityCardId,
-      aspects: result.contents.aspects,
-      cards: result.contents.cards,
-      poolVersion: env.poolVersion,
-      source: { kind: "imported", site: "marvelcdb", marvelcdbDeckId: null, url: null, importedAt: now },
-      updatedAt: now,
-      ...(result.identityPrinting !== undefined ? { identityPrinting: result.identityPrinting } : {}),
-      ...(result.cameoAlly !== undefined ? { cameoAlly: result.cameoAlly } : {}),
-    },
+  const deck: Deck = {
+    id: deckId(env.newId()),
+    name: nameFor(result.deckName, result.heroName, "Imported deck", env.existingNames),
+    identityCardId: result.contents.identityCardId,
+    aspects: result.contents.aspects,
+    cards: result.contents.cards,
+    poolVersion: env.poolVersion,
+    source: { kind: "imported", site: "marvelcdb", marvelcdbDeckId: null, url: null, importedAt: now },
+    updatedAt: now,
+    ...(result.identityPrinting !== undefined ? { identityPrinting: result.identityPrinting } : {}),
   };
+  if (result.cameoAlly === undefined) return { ok: true, warnings: warningsOf(result), deck };
+  // An ally Cameo could not bring in this deck would be stored and shown nowhere: it is left out, and said.
+  const planned = setCameoAlly(deck, result.cameoAlly);
+  const cardsById = new Map(importablePool(env).map((card) => [card.id as string, card]));
+  if (plannedCameoAlly(planned, cardsById)) return { ok: true, warnings: warningsOf(result), deck: planned };
+  const name = cardsById.get(result.cameoAlly as string)?.name ?? result.cameoAlly;
+  return { ok: true, warnings: [...warningsOf(result), t("cameo.importRefused", { name })], deck };
 }
 
 /**

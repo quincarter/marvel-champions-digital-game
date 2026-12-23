@@ -66,7 +66,7 @@ import { cardHistoryOf, emptyCardHistoryLog, type CardHistoryLine, type CardHist
 import { cardName, faceUpName } from "./names.js";
 import { maskedStageInspect, type BlindReveal } from "./civil-war-blind.js";
 import { cardTextDisplay, cardTextDisplayEs } from "./card-text-display.js";
-import { localizedFaceTextOf } from "./localized-face.js";
+import { flavorOf, heroFaceOf, localizedFaceTextOf, textOf } from "./localized-face.js";
 import { howThisWorksFor } from "./how-this-works.js";
 import { resourceLimitOf } from "./resource-limit.js";
 import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-reference.js";
@@ -811,17 +811,6 @@ function deckTopPlaysOf(
 }
 
 /**
- * The hero face a `CardFace` names: `card.hero` for `{ kind: "hero" }` or anything else, or `additionalHeroForms[i
- * - 1]` for `{ kind: "heroForm", index: i }` — Spectrum's energy/density/mass forms and Ant-Man/Wasp's Giant form
- * (docs/phase7-wave2.md §3.2, docs/phase7-wave4.md §5). Falls back to `card.hero` for an out-of-range index rather
- * than throwing, the same defensive default `art-source.ts`'s own `localRefFor`/`imageRefFor` use.
- */
-function heroFaceOf(card: Extract<AnyCard, { readonly type: "hero_identity" }>, face: CardFace) {
-  if (face.kind === "heroForm") return card.additionalHeroForms?.[face.index - 1] ?? card.hero;
-  return card.hero;
-}
-
-/**
  * A face's rules text and the text shown under it: a Balanced scan's own text (issue #609), else the card's current
  * text with `errata` (its superseded printed wording) under it, plus a Core Set V2-style scan's own wording (issue
  * #1539) for the Inspect card face.
@@ -848,29 +837,6 @@ function editedText(
  */
 export const writtenRulesOf = (sheet: Pick<InspectModel, "rulesText" | "scanText">): string =>
   sheet.scanText ?? sheet.rulesText ?? "";
-
-/** Every card kind's text, since the schema keeps it in a different place per kind. */
-function textOf(
-  card: AnyCard,
-  face: CardFace = { kind: "front" },
-): { readonly printed: string; readonly current: string } {
-  // Checked before the generic `"text" in card` branch below: a flip-side face (MC27 p. 22's Enhanced S.H.I.E.L.D.
-  // Tech, Criminal Enterprise → State of Madness) still has its own top-level `text`, so that branch would
-  // otherwise always win and this face's own printed text would never be reachable.
-  if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) return card.flipSide.text;
-  if ("text" in card) return card.text;
-  if (card.type === "hero_identity") return face.kind === "alterEgo" ? card.alterEgo.text : heroFaceOf(card, face).text;
-  if (card.type === "villain") {
-    const side = face.kind === "villainStage" ? (card.sides[face.sideIndex] ?? card.sides[0]) : card.sides[0];
-    const stage = face.kind === "villainStage" ? (side.stages[face.stageIndex] ?? side.stages[0]) : side.stages[0];
-    return stage.text;
-  }
-  if (card.type === "main_scheme") {
-    const stage = face.kind === "mainSchemeStage" ? (card.stages[face.stageIndex] ?? card.stages[0]) : card.stages[0];
-    return face.kind === "mainSchemeStage" && face.side === "A" ? stage.aSide.text : stage.text;
-  }
-  return { printed: "", current: "" };
-}
 
 /** The keywords printed on one face, without a game to ask about granted ones. */
 function printedKeywordsOf(card: AnyCard, face: CardFace): readonly KeywordInstance[] {
@@ -1056,7 +1022,7 @@ function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): Insp
   // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
   const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
   const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
-  const shown = localizedFaceTextOf(card, face, { text: textOf(card, face), flavor: flavorOf(card, face) }, lang);
+  const shown = localizedFaceTextOf(card, face, lang);
   if (!shown) return sheet;
   const { named, flavor } = shown;
   const english = printedFaceNameOf(card, face);
@@ -1135,13 +1101,6 @@ function faceNameOf(card: AnyCard, face: CardFace): string {
     return (card.sides[face.sideIndex] ?? card.sides[0]).name;
   if (card.type !== "hero_identity") return card.name;
   return face.kind === "alterEgo" ? card.alterEgo.faceName : qualifiedHeroName(card, heroFaceOf(card, face).faceName);
-}
-
-function flavorOf(card: AnyCard, face: CardFace): string | null {
-  if (card.type === "hero_identity") {
-    return (face.kind === "alterEgo" ? card.alterEgo.flavor : heroFaceOf(card, face).flavor) ?? null;
-  }
-  return "flavor" in card && card.flavor ? card.flavor : null;
 }
 
 /** The printed wording, only when it differs from what the game plays by. */

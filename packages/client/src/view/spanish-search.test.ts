@@ -5,10 +5,11 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { withSearchClauses } from "./card-pool-search.js";
 import { cardNamesReady, loadCardNames } from "./card-names.js";
 import { cardTextReady, resetCardTextForTest } from "./card-text.js";
-import { browsablePool, identityOptions, type PackInfo } from "./deck-builder-model.js";
+import type { PackInfo } from "./deck-builder-model.js";
 import { prepareDocuments, rankDocuments } from "./deck-search.js";
 import { setCoreArtStyle } from "../art/art-source.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
+import { flavorOf, textOf } from "./localized-face.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
 import { searchHelpRows } from "./search-help.js";
@@ -98,25 +99,13 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     (query) => expect(found(query, "es")).toEqual(found(query, "en")),
   );
 
-  test("free words find a card by its Spanish text, trait and type, in documents and in the direct filter", () => {
+  test("free words find a card by its Spanish text, trait and type", () => {
     const docs = prepareDocuments(poolSearchDocuments(POOL_CARDS, "es", () => undefined));
     const english = prepareDocuments(poolSearchDocuments(POOL_CARDS, "en", () => undefined));
     for (const word of ["cambies", "vengador", "aliado", "liderazgo"]) {
       expect(rankDocuments(docs, word).length, word).toBeGreaterThan(0);
     }
     expect(rankDocuments(english, "cambies")).toEqual([]);
-    const hero = identityOptions(POOL_CARDS).find((c) => c.name === "Spider-Man")!;
-    const pool = (lang?: "es") =>
-      browsablePool(
-        POOL_CARDS,
-        hero,
-        ["justice"],
-        { text: "vengador aliado", ...(lang ? { lang } : {}) },
-        "name",
-        PACKS,
-      );
-    expect(pool("es").length).toBeGreaterThan(0);
-    expect(pool()).toEqual([]);
   });
 
   test("the filter carries the language only with clauses, and only when it is not English", () => {
@@ -129,9 +118,11 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     const card = POOL_CARDS.find((c) => c.type === "event" && spanishWordsOf(c).text.length > 0)!;
     const [face] = searchFacesOf(card);
     expect(spanishFaceOf(card, face!).text).not.toBeNull();
-    const current = `${face!.text.current} Draw 1 card.`;
-    expect(spanishFaceOf(card, { ...face!, text: { printed: face!.text.printed, current } }).text).toBeNull();
-    expect(spanishFaceOf(card, { ...face!, text: { printed: current, current } }).text).toBeNull();
+    const { printed, current: now } = textOf(card, face!);
+    const current = `${now} Draw 1 card.`;
+    const flavor = flavorOf(card, face!);
+    expect(spanishFaceOf(card, face!, { text: { printed, current }, flavor }).text).toBeNull();
+    expect(spanishFaceOf(card, face!, { text: { printed: current, current }, flavor }).text).toBeNull();
     // Marked for Death has errata: MarvelCDB's Spanish translates the printing, so Inspect and search keep English.
     expect(spanishWordsOf(cardOf("04028")).text).toEqual([]);
   });
@@ -140,8 +131,7 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     const english = new Map<string, string>();
     const keyOf = (card: AnyCard, face: unknown): string => `${card.id as string} ${JSON.stringify(face)}`;
     for (const card of POOL_CARDS)
-      for (const face of searchFacesOf(card))
-        english.set(keyOf(card, face.face), cardInspectModel(card, face.face).rulesText);
+      for (const face of searchFacesOf(card)) english.set(keyOf(card, face), cardInspectModel(card, face).rulesText);
     useSpanish();
     try {
       const wrong: string[] = [];
@@ -149,14 +139,14 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
       for (const card of POOL_CARDS) {
         for (const face of searchFacesOf(card)) {
           const spanish = spanishFaceOf(card, face);
-          const sheet = cardInspectModel(card, face.face);
+          const sheet = cardInspectModel(card, face);
           if (spanish.text !== null) {
             shown += 1;
-            if (sheet.rulesText.replace(/\s+/g, " ") !== spanish.text) wrong.push(`${card.id} ${face.face.kind} text`);
+            if (sheet.rulesText.replace(/\s+/g, " ") !== spanish.text) wrong.push(`${card.id} ${face.kind} text`);
           }
           if (spanish.flavor !== null && sheet.flavor !== spanish.flavor) wrong.push(`${card.id} flavor`);
           // And nothing Inspect translated is missing from the search.
-          if (spanish.text === null && sheet.rulesText !== english.get(keyOf(card, face.face)))
+          if (spanish.text === null && sheet.rulesText !== english.get(keyOf(card, face)))
             wrong.push(`${card.id} unread`);
         }
       }

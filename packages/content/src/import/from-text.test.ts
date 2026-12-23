@@ -402,9 +402,10 @@ describe("the planned Cameo ally in a decklist's text (issue #1655)", () => {
     expect(back.ok && back.contents.cards).toEqual(contents.cards);
   });
 
-  test("a deck titled like the line keeps its name", () => {
-    const back = parseDecklistText("Cameo: the Movie\nHero: Wonder Man\nAspect: Leadership\n1x Cameo", PLAYABLE_CARDS);
-    expect(back.ok && back.deckName).toBe("Cameo: the Movie");
+  test.each(["Cameo: the Movie", "Cameo: Shuri"])("a deck titled %s keeps its name and gains no plan", (title) => {
+    const back = parseDecklistText(`${title}\nHero: Wonder Man\nAspect: Leadership\n1x Cameo`, PLAYABLE_CARDS);
+    expect(back.ok && back.deckName).toBe(title);
+    expect(back.ok && back.cameoAlly).toBeUndefined();
     expect(back.ok && back.notes ? back.notes : []).toEqual([]);
   });
 

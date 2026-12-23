@@ -41,7 +41,6 @@ import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import { matchesClauses, parsePoolQuery, type QueryClause } from "./pool-query.js";
-import { spanishWordsOf } from "./spanish-search.js";
 
 export interface PoolFilter {
   readonly text?: string;
@@ -59,7 +58,7 @@ export interface PoolFilter {
   readonly resource?: ResourceIconType | null;
   /** Search terms such as `o:2` or `kw:guard` (`pool-query.ts`), each of which a card must meet. */
   readonly clauses?: readonly QueryClause[];
-  /** The card language the search reads besides English (issue #1655); absent: English alone. */
+  /** The card language `clauses` read besides English (issue #1655); absent: English alone. */
   readonly lang?: CardLanguage;
   /**
    * The Hero and Basic toggles beside the aspect buttons (issue #977): off hides the hero's own cards or the basic
@@ -224,18 +223,12 @@ export function duplicateDeck(deck: Deck, id: string, now: string, existingNames
 }
 
 /** What a text search reads on a card besides its name: subtitle, traits, type ("event") and rules text. */
-const searchWordsOf = (card: AnyCard, lang: CardLanguage): readonly string[] => [
+const searchWordsOf = (card: AnyCard): readonly string[] => [
   ...("subtitle" in card && card.subtitle ? [card.subtitle] : []),
   ...("traits" in card ? (card.traits as readonly string[]) : []),
   card.type.replace(/_/g, " "),
   ...("text" in card && card.text ? [rulesTextOf(card.text)] : []),
-  ...(lang === "es" ? spanishSearchWordsOf(card) : []),
 ];
-
-const spanishSearchWordsOf = (card: AnyCard): readonly string[] => {
-  const words = spanishWordsOf(card);
-  return [...words.traits, ...words.type, ...words.aspect, ...words.text];
-};
 
 /** A card's current rules text, as plain words: "[thwart]" reads "thwart", "S.H.I.E.L.D._Agent" reads "S.H.I.E.L.D. Agent". */
 function rulesTextOf(text: unknown): string {
@@ -249,8 +242,8 @@ export function searchTermsOf(text: string | undefined): readonly string[] {
 }
 
 // The shared fuzzy match (`queryScoreOf`): the name forgives a typo or a letter left out, as the search worker does.
-const textMatch = (card: AnyCard, text: string, lang: CardLanguage = "en"): boolean =>
-  queryScoreOf(text, { primary: [card.name], secondary: searchWordsOf(card, lang) }) !== null;
+const textMatch = (card: AnyCard, text: string): boolean =>
+  queryScoreOf(text, { primary: [card.name], secondary: searchWordsOf(card) }) !== null;
 
 const packCycles = new WeakMap<readonly PackInfo[], ReadonlyMap<string, string>>();
 
@@ -269,7 +262,7 @@ function cycleOfCard(card: AnyCard, packs: readonly PackInfo[]): string {
 
 const matchesFilter = (card: AnyCard, filter: PoolFilter, packs: readonly PackInfo[]): boolean => {
   if (filter.type && card.type !== filter.type) return false;
-  if (filter.text && !textMatch(card, filter.text, filter.lang)) return false;
+  if (filter.text && !textMatch(card, filter.text)) return false;
   if (filter.clauses?.length && !matchesClauses(card, filter.clauses, packs, filter.lang)) return false;
   if (typeof filter.cost === "number") {
     // An X, dash or star cost (stored as 0 with `specialCost`) is no number a chip names, as with the `o:` term.

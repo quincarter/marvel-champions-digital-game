@@ -218,7 +218,7 @@ function decksPool(ctx: Ctx, a: DecksPoolArgs): DecksPoolAnswer {
     a.deck.aspects,
     a.filter,
     undefined,
-    undefined,
+    a.packs,
     undefined,
     undefined,
     cardOffer(ctx),

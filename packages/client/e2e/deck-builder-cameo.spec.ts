@@ -88,7 +88,7 @@ async function swipe(page: Page, x: number, from: number, to: number): Promise<v
   await cdp.detach();
 }
 
-const inspectUp = async (page: Page): Promise<boolean> => (await activeScenes(page)).includes("InspectScene");
+const inspectUp = async (page: Page): Promise<boolean> => (await activeScenes(page)).includes("InspectOverlay");
 
 /** Inspect opened over what was up; Escape closes it alone. */
 async function inspectOpensAndCloses(page: Page): Promise<void> {

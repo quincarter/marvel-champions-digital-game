@@ -3223,6 +3223,7 @@ export const en = {
   "deckBuilder.printingStats": "THW {thw} · ATK {atk} · DEF {def} · HP {hp} · hand {hand}",
   "deckBuilder.printingFrozen": "This campaign deck's identity printing is frozen.",
   "deckBuilder.printingCampaignLocked": "A campaign keeps the identity printing it started with.",
+  "cameo.importRefused": "Cameo cannot bring {name} in this deck, so the planned ally was left out.",
   "cameo.label": "Cameo's ally",
   "cameo.none": "None chosen yet.",
   "cameo.choose": "Choose an ally",

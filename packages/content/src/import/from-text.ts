@@ -223,12 +223,11 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
       continue;
     }
     const cameo = CAMEO_LINE.exec(line);
-    const planned = cameo ? allyOfLine(cameo[1]!, names) : undefined;
-    // A first line that names no ally is the deck's own title ("Cameo: the Movie"), read below.
-    if (cameo && (planned !== undefined || seenContent || deckName !== null)) {
+    // On the first line it is the deck's own title ("Cameo: the Movie"), read below: a copied deck names its hero first.
+    if (cameo && (seenContent || deckName !== null)) {
       // Only a plan: an ally this pool does not know is said, and the deck still imports.
-      cameoAlly = planned;
-      if (planned === undefined)
+      cameoAlly = allyOfLine(cameo[1]!, names);
+      if (cameoAlly === undefined)
         notes.push({ code: "unreadable_line", message: `Could not read line ${index + 1}: ${trimmed}` });
       seenContent = true;
       continue;

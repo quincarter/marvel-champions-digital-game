@@ -11,5 +11,5 @@ import { spanishSearchReady } from "./spanish-search.js";
 export function tablesNeededBy(args: unknown): CardLanguage | null {
   const filter = (args as { readonly filter?: PoolFilter } | null)?.filter;
   if (!filter?.lang || spanishSearchReady(filter.lang)) return null;
-  return filter.text || filter.clauses?.some((clause) => readsSpanish(clause.field)) ? filter.lang : null;
+  return filter.clauses?.some((clause) => readsSpanish(clause.field)) ? filter.lang : null;
 }
