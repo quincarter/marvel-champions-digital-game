@@ -254,8 +254,6 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
     "Elige un jugador. Inflige 1 de Daño a cada Esbirro enfrentado a ese jugador.",
   "Put 1 set-aside copy of Enraged Symbiote into play engaged with the first player":
     "Pon en juego 1 copia apartada de Simbionte rabioso enfrentada al jugador inicial",
-  "Stun it": "Atúrdelo",
-  "Confuse it": "Confúndelo",
   "Shuffle up to 2 technique upgrades from your discard pile into your deck":
     "Baraja en tu mazo hasta 2 Mejoras TÉCNICA de tu pila de descartes",
   "Discard cards from the top of your deck until you discard a technique upgrade":
@@ -581,6 +579,7 @@ export const OPTION_LABELS_ES: Readonly<Record<string, string>> = {
   "Remove X threat from a scheme": "Quita X de Amenaza de un Plan",
   "Ready a character you control": "Prepara a un personaje que controles",
   "Stun an enemy": "Aturde a un enemigo",
+  "Confuse an enemy": "Confunde a un enemigo",
   "Discard the highest printed cost card from your hand and take indirect damage equal to its cost":
     "Descarta la carta de tu mano con el coste impreso más alto y sufre tanto Daño indirecto como su coste",
 

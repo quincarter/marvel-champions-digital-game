@@ -92,6 +92,13 @@ describe("Adam Warlock (identity, 21031a/b)", () => {
     );
     expect(inst(after, identity).statuses.stunned).toBe(0);
   });
+
+  it("21031b.adam-warlock-action: with no status card there is nothing to choose, so no card can be discarded for it", () => {
+    const state = adamVsRhino(2);
+    const [discarded] = payWith(state, P1, 1);
+    const command = use(P1, identityOf(state, P1), "21031b.adam-warlock-action", [], { discard: [discarded!] });
+    expect(() => runWith(WAVE4_DEPS, state, command)).toThrow();
+  });
 });
 
 describe("Pip the Troll (21032)", () => {

@@ -33,6 +33,11 @@ function fakeStore(over: {
   clearFails?: "partly" | "refused";
   files?: boolean;
   stays?: boolean;
+  resumes?: boolean;
+  waiting?: boolean;
+  arrived?: { doneBytes: number; fraction: number };
+  free?: number;
+  partials?: Record<string, number>;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
 }) {
   const calls: { start: unknown[][]; cancel: number; repair: unknown[]; file?: unknown[]; cleared: number } = {
@@ -47,7 +52,9 @@ function fakeStore(over: {
     packs: PACKS,
     mediaState: {
       get: () => ({
-        freeBytes: 50e9,
+        freeBytes: over.free ?? 50e9,
+        partials: over.partials,
+        resumes: over.resumes,
         metered: over.metered === true,
         running: over.shellRunning === true,
         installed: [],
@@ -64,6 +71,8 @@ function fakeStore(over: {
     addFromFile: async (...args: unknown[]) => void (calls.file = args),
     repairNow: async () => void calls.repair.push("now"),
     repair: async (lang: unknown) => void calls.repair.push(lang),
+    waitingForWifi: { get: () => over.waiting === true },
+    arrived: { get: () => ({ ...IDLE, ...over.summary, ...over.arrived }) },
     removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
@@ -172,6 +181,19 @@ describe("the Settings media row", () => {
   it("says that a download carries on with the game closed, where it does", () => {
     expect(rowOf({ running: true, stays: true }).media.progress?.note).toContain("You can close the game");
     expect(rowOf({ running: true }).media.progress?.note).toBe("");
+  });
+
+  it("says that a download carries on with the game in the background on iOS, but not one read from a file", () => {
+    expect(rowOf({ running: true, resumes: true }).media.progress?.note).toBe(t("media.settings.resumes"));
+    expect(rowOf({ running: true, resumes: true, fromFile: true }).media.progress?.note).toBe("");
+  });
+
+  it("counts what an unfinished download has on disk as room it has already", () => {
+    const disabled = (partials?: Record<string, number>) =>
+      rowOf({ free: 150e6, ...(partials ? { partials } : {}) }).media.parts.find((p) => p.id === "music")?.download
+        ?.disabled;
+    expect(disabled()).toBe(true);
+    expect(disabled({ aa: 60e6 })).toBe(false);
   });
 
   it("is hidden when the build carries its cards, art and music", () => {
@@ -350,6 +372,18 @@ describe("the Settings media row", () => {
     });
     expect(media.progress?.fraction).toBe(0.5);
     expect(media.parts.every((p) => p.download?.disabled !== false)).toBe(true);
+    item.press!["media:cancel"]!();
+    expect(calls.cancel).toBe(1);
+  });
+
+  it("offers Cancel while it waits for Wi-Fi, beside what is in already", () => {
+    const failed = [{ name: "music-title", error: "metered" }];
+    const arrived = { doneBytes: 67e6, fraction: 0.67 };
+    const over = { waiting: true, resumes: true, arrived, summary: { failed, totalBytes: 100e6 } };
+    const { media, item, calls } = rowOf(over);
+    expect(media.notice).toBe("");
+    expect(media.progress).toMatchObject({ fraction: 0.67, note: t("media.splash.waitingWifi") });
+    expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
     item.press!["media:cancel"]!();
     expect(calls.cancel).toBe(1);
   });

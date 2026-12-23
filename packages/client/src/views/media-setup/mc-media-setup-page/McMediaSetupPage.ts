@@ -21,13 +21,14 @@ import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
+  duePacks,
   installerBytes,
   readableBox,
   remainingBytes,
   type MediaPart,
   type PartProgress,
 } from "../../../view/media-download-model.js";
-import { roomShort } from "../../../view/media-settings-model.js";
+import { partialBytes, roomShort } from "../../../view/media-settings-model.js";
 import {
   bytesLabel,
   currentLabelOf,
@@ -268,18 +269,26 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!store) return;
     this.step = "splash";
     this.#wifiOnly = detail.wifiOnly;
-    // Closing the game here leaves the download running (#1621), so the next launch has to know what it is for. A rerun from
-    // Settings has the player's earlier record to go back to instead.
-    if (store.mediaState.get()?.stays && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
+    this.#noteChoice();
     // Everything asked for was installed already: nothing to wait for. A start queued behind another one (the music
     // player's or Settings' Download still starting) has an empty plan too, but nothing of the player's is in yet.
     if ((await store.start(this.lang, this.picked, { wifiOnly: detail.wifiOnly, replace: true })) === "nothing")
       this.#exit("done");
   }
 
+  /**
+   * Closing the game here leaves the download running, or the next launch picks it up (#1621), so that launch has to know
+   * what it is for. A rerun from Settings has the player's earlier record to go back to instead.
+   */
+  #noteChoice(): void {
+    const state = this.store?.mediaState.get();
+    if ((state?.stays || state?.resumes) && !readMediaSetup().before) markPlayNow(this.picked, this.#wifiOnly);
+  }
+
   /** Waiting for Wi-Fi, the player chose mobile data: the same parts, no Wi-Fi-only stop. */
   #mobileNow(): void {
     this.#wifiOnly = false;
+    this.#noteChoice();
     void this.store?.start(this.lang, this.picked, { wifiOnly: false });
   }
 
@@ -340,7 +349,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #partsStep(): TemplateResult {
     const store = this.store;
     const lang = this.lang;
-    const remaining = remainingBytes(store?.packs ?? [], lang, this.picked, store?.installedNames.get() ?? new Set());
+    const packs = store?.packs ?? [];
+    const installed = store?.installedNames.get() ?? new Set<string>();
+    const remaining = remainingBytes(packs, lang, this.picked, installed);
     const rows: MediaPartRow[] = [];
     let total = 0;
     for (const part of offeredParts(lang)) {
@@ -363,7 +374,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const stateNow = store?.mediaState.get() ?? null;
     const free = stateNow?.freeBytes ?? 0;
     const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
-    const blocked = known && roomShort(total, free);
+    const onDisk = partialBytes(duePacks(packs, lang, this.picked, installed), stateNow);
+    const blocked = known && roomShort(total, free, onDisk);
+    const adds = Math.max(0, total - onDisk);
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}
@@ -371,8 +384,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .totalLabel=${this.#t("media.parts.total")}
       .total=${bytesLabel(total, lang)}
       .freeLabel=${this.#t("media.parts.freeAfter")}
-      .freeAfter=${known ? bytesLabel(Math.max(0, free - total), lang) : "—"}
-      .addShare=${known && free > 0 ? Math.min(1, total / free) : known ? 1 : 0}
+      .freeAfter=${known ? bytesLabel(Math.max(0, free - adds), lang) : "—"}
+      .addShare=${known && free > 0 ? Math.min(1, adds / free) : known ? 1 : 0}
       .metered=${store?.mediaState.get()?.metered === true}
       .meteredNotice=${this.#t("media.parts.metered")}
       .blocked=${blocked}
@@ -438,11 +451,11 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const waitingWifi = store?.waitingForWifi.get() === true;
     const failure =
       failed.length === 0 ? "" : waitingWifi ? this.#t("media.splash.waitingWifi") : this.#t("media.splash.failed");
-    const fraction = summary?.fraction ?? 0;
+    const { doneBytes, fraction } = store?.arrived.get() ?? { doneBytes: 0, fraction: 0 };
     return html`<mc-media-splash
       .heading=${this.#t("media.splash.title")}
       .percent=${percentLabel(fraction, lang)}
-      .doneLabel=${`${bytesLabel(summary?.doneBytes ?? 0, lang)} / ${bytesLabel(summary?.totalBytes ?? 0, lang)}`}
+      .doneLabel=${`${bytesLabel(doneBytes, lang)} / ${bytesLabel(summary?.totalBytes ?? 0, lang)}`}
       .fraction=${fraction}
       .progressLabel=${this.#t("media.splash.title")}
       .speed=${speed === null ? "" : speedLabel(speed, lang)}
@@ -455,7 +468,15 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .waiting=${waitingWifi}
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
-      .playNote=${this.#t(store?.outlivesGame && !readMediaSetup().before ? "media.splash.playNoteStays" : "media.splash.playNote")}
+      .playNote=${this.#t(
+        readMediaSetup().before
+          ? "media.splash.playNote"
+          : store?.outlivesGame
+            ? "media.splash.playNoteStays"
+            : store?.mediaState.get()?.resumes
+              ? "media.splash.playNoteResumes"
+              : "media.splash.playNote",
+      )}
       .confirmGlyph=${this.confirmQuietGlyph}
       @mc-media-play=${() => this.#exit("play")}
       @mc-media-retry=${() => this.#retry()}

@@ -72,7 +72,7 @@ import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
-import { heldElsewhere } from "../view/seat-gate.js";
+import { heldElsewhere, seatsHere } from "../view/seat-gate.js";
 import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
 import { TURN_ROW_HEIGHT, promptRowHeight, PROMPT_ROW_HEIGHT } from "../view/layout.js";
@@ -1668,9 +1668,10 @@ export class BoardScene extends Phaser.Scene {
     if (!replay) this.#syncChoiceOverlay(state);
     // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
-    // A choose-one that took its only option says what the others were and why they could not be chosen (#412). Every
-    // seat is this player's (one person plays them all), so no viewer narrows it.
-    if (fresh && !replay) this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, null, gameDeps()));
+    // A choose-one that took its only option says what the others were and why they could not be chosen (#412).
+    // In an online room only this device's seats' own choices do: the log tells everyone else.
+    if (fresh && !replay)
+      this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, this.#seatsHere(state.game), gameDeps()));
     // An interrupt or response that answered but could not be used says why, the first time for each card (#431).
     if (fresh && !replay) this.#openOptionNotices(this.#firstUnofferedNotices(state.lastEvents, state.game));
     this.#tryOpenCampaignBeat();
@@ -1893,10 +1894,16 @@ export class BoardScene extends Phaser.Scene {
   /** The cards and abilities whose "not offered" notice was shown this game (`unofferedNoticesOf`): once each. */
   #unofferedShown = new Set<string>();
 
+  /** The heroes this device plays: every one outside an online room, else its own and any it has taken over. */
+  #seatsHere(game: GameState): readonly PlayerId[] {
+    const seats = game.players.map(({ playerId }) => playerId);
+    return seatsHere(seats, this.#room, activeSeat() !== null);
+  }
+
   #firstUnofferedNotices(events: readonly GameEvent[], game: GameState): OptionNotice[] {
     // Turned off in Settings, or by a notice's "Don't show again": the log and Inspect still say it.
     if (!appSession().settings.notOfferedNotices) return [];
-    return unofferedNoticesOf(events, game, null, gameDeps()).flatMap(({ key, notice }) => {
+    return unofferedNoticesOf(events, game, this.#seatsHere(game), gameDeps()).flatMap(({ key, notice }) => {
       if (this.#unofferedShown.has(key)) return [];
       this.#unofferedShown.add(key);
       return [notice];

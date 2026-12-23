@@ -1813,6 +1813,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "notice.dontShowAgain": "No volver a mostrar",
   "notice.onlyOne.title": "Solo una opción",
   "notice.onlyOne.titleFor": "{card}: solo una opción",
+  "notice.noOption.title": "Ninguna opción posible",
+  "notice.noOption.titleFor": "{card}: ninguna opción posible",
+  "notice.noOption.lead": "No se podía elegir ninguna de estas opciones, así que se omitió la elección.",
   "notice.onlyOne.lead": "Las otras opciones no se podían elegir, así que se tomó esta.",
   "notice.row.taken": "✓ {label} (elegida)",
   "notice.row.unavailable": "{label}\nNo disponible: {why}.",
@@ -1828,8 +1831,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.idle": "{kind} no se puede usar ahora: {why}",
   "refusal.stalwart": "{name} tiene Firmeza y no puede recibir cartas de Estado «{status}»",
   "refusal.already": "{name} ya tiene una carta de Estado «{status}»",
+  "refusal.cannotHave": "{name} no puede recibir cartas de Estado «{status}»",
   "refusal.status.confused": "Confundido",
   "refusal.status.stunned": "Aturdido",
+  "refusal.status.tough": "Duro",
   "refusal.noun.ally": "aliado",
   "refusal.noun.minion": "esbirro",
   "refusal.noun.support": "apoyo",
@@ -6319,6 +6324,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.splash.playNote": "La descarga sigue mientras juegas. Verás el progreso arriba.",
   "media.splash.playNoteStays":
     "La descarga sigue mientras juegas, y también si cierras el juego. Verás el progreso arriba.",
+  "media.splash.playNoteResumes":
+    "La descarga sigue mientras juegas, usas otra aplicación o bloqueas la pantalla. Verás el progreso arriba.",
   "media.splash.failed": "Algunas partes no se descargaron. Revisa tu conexión e inténtalo de nuevo.",
   "media.splash.waitingWifi": "Esperando al wifi. La descarga empieza cuando te conectes.",
   "media.splash.retry": "Reintentar",
@@ -6380,6 +6387,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Hay archivos dañados, antiguos o que faltan, pero no hay espacio libre suficiente para volver a descargarlos.",
   "media.settings.repair.failed": "No se han podido comprobar los archivos. Vuelve a intentarlo dentro de un momento.",
   "media.settings.stays": "Puedes cerrar el juego: la descarga sigue sin él.",
+  "media.settings.resumes": "Puedes cambiar de aplicación o bloquear la pantalla: la descarga continúa.",
   "media.settings.clear": "Quitar todo",
   "media.settings.clear.detail":
     "¿Vas a eliminar el juego? Quita antes todo lo que descargó. Tus partidas guardadas y tus opciones se quedan.",

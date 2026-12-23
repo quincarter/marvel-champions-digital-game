@@ -257,6 +257,25 @@ describe("Scarlet Witch kit", () => {
     expect(gotStatus).toBe(true);
   });
 
+  it("Hex Bolt: a character holding all three status cards cannot be chosen for the 3+ bullet (#1655)", () => {
+    const hero = runWave2(scwVsRhino(), toHero());
+    const villain = hero.villains[0]!.instanceId;
+    const patched = { ...hero, cardPool: { ...hero.cardPool, "01186": { ...hero.cardPool["01186"]!, boostIcons: 3 } } };
+    const full = (id: InstanceId, tough: number) => ({
+      ...inst(patched, id),
+      statuses: { stunned: 1, confused: 1, tough },
+    });
+    const identity = identityOf(patched);
+    // Everyone is full except for the hero's tough card, so that is the only thing left to give.
+    // The 3-icon card comes first: the 0-icon ones damage the villain, which would cost it its tough card.
+    const staged = {
+      ...patched,
+      instances: { ...patched.instances, [villain]: full(villain, 1), [identity]: full(identity, 0) },
+    };
+    const { state } = playFromHand(stackEncounterDeck(staged, "01186", "01104", "01105"), "15004", 2);
+    expect(inst(state, identity).statuses.tough).toBe(1);
+  });
+
   // docs/phase7-wave2.md §4 Q8: a card effect's own count of boost icons on an encounter card opens the same "would
   // be counted" window an activation's boost step does (`countBoostIcons`).
   const hexBoltSetup = () => {

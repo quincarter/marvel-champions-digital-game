@@ -132,6 +132,7 @@ import {
 import {
   attackUsesAtk,
   canHaveAttached,
+  cannotBeHealed,
   cannotChooseToDiscard,
   cannotEnterPlay,
   damageUsedStat,
@@ -3966,6 +3967,10 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
     }
     case "exists":
       return selectTargets(state, predicate.query, context).length > 0;
+    case "canHeal":
+      return resolveRef(state, predicate.character, context).some(
+        (id) => !cannotBeHealed(state, context.deps ?? DEFAULT_DEPS, id, context.selfInstanceId),
+      );
     case "canRemoveThreatFrom": {
       const deps = context.deps ?? DEFAULT_DEPS;
       return resolveRef(state, predicate.scheme, context).some(

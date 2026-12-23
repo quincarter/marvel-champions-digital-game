@@ -4,7 +4,7 @@
  * installed, what it weighs, whether it can be removed now, and the words of the strip. Nothing here touches the page.
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
-import type { MediaPackRequest } from "../platform/native-media.js";
+import type { MediaPackRequest, MediaState } from "../platform/native-media.js";
 import { coveredFills, packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
 
 /** Where the all-media files are published (`.github/workflows/all-media.yml`), for the player to download by hand. */
@@ -104,7 +104,20 @@ export function stripBox(current: string | null): string | null {
 /** Unpacking holds the zip and its files at once: a download needs about this many times its size free. */
 export const UNPACK_ROOM_FACTOR = 2;
 
-/** Whether `free` bytes are too few to download and unpack `download` bytes. A free space of 0 is short; only unknown skips the check. */
-export function roomShort(download: number, free: number): boolean {
-  return download * UNPACK_ROOM_FACTOR > free;
+/** What of `packs` is on disk already in unfinished downloads, where the shell says. */
+export function partialBytes(
+  packs: readonly Pick<MediaPackRequest, "sha256" | "size">[],
+  state: Pick<MediaState, "partials"> | null,
+): number {
+  const partials = state?.partials;
+  if (!partials) return 0;
+  return packs.reduce((sum, p) => sum + Math.min(p.size, partials[p.sha256.toLowerCase()] ?? 0), 0);
+}
+
+/**
+ * Whether `free` bytes are too few to download and unpack `download` bytes, `have` of which are on disk already
+ * (`partialBytes`). A free space of 0 is short; only unknown skips the check.
+ */
+export function roomShort(download: number, free: number, have = 0): boolean {
+  return download * UNPACK_ROOM_FACTOR - have > free;
 }

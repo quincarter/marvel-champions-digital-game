@@ -101,7 +101,13 @@ export const ELEKTRA_AGGRESSION: AbilityRegistry = defineAbilities({
     { label: "attack" },
     anAttackableEnemy(),
     attack(2, chosen("enemy")),
-    chooseOne(option("Stun that enemy", stun(chosen("enemy"))), option("Confuse that enemy", confuse(chosen("enemy")))),
+    // An enemy the attack defeated has left play: there is no "that enemy" to ask about.
+    ifThen(refMatches(chosen("enemy"), query("enemy")), [
+      chooseOne(
+        option("Stun that enemy", stun(chosen("enemy"))),
+        option("Confuse that enemy", confuse(chosen("enemy"))),
+      ),
+    ]),
   ),
 
   "63020.flow-of-battle-response": heroResponse(

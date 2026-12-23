@@ -40,6 +40,11 @@ nothing on screen, and the game then ends by itself. Open the game again at any 
 was. Two exceptions: a game started from Steam closes for good, so that Steam does not count it as being played, and so
 does Quit (Cmd+Q) on a Mac. Either way nothing is lost: the download carries on the next time the game runs.
 
+On an iPhone or iPad you can switch to another app or lock the screen: iOS carries on with the download, on Wi-Fi only if
+that is what you chose (it waits for Wi-Fi by itself, also if you opened the game on mobile data in between), and the game
+unpacks what arrived when you come back to it. Swiping the game away in the app
+switcher stops the download; what has arrived is kept for the next time the game downloads.
+
 ## Uninstalling
 
 The game keeps the pictures and music it downloads (over a gigabyte) apart from your saves, and removing them never
