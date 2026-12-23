@@ -16,7 +16,6 @@ import {
   cardOf,
   cardsInPlay,
   controllerOf,
-  hasKeyword,
   matchesQuery,
   removalBlockOf,
   resolveValue,
@@ -27,6 +26,8 @@ import {
   inPlayPicksOf,
   type InPlayCostMode,
   type InstanceId,
+  noStatusRoomCause,
+  type NoStatusRoomCause,
   type OptionUnavailableReason,
   type Predicate,
   type PlayerId,
@@ -94,6 +95,18 @@ function clausesOf(predicate: Predicate): readonly Predicate[] {
   return predicate.kind === "and" ? predicate.of.flatMap(clausesOf) : [predicate];
 }
 
+/**
+ * The resource spends one of which the controller must pay for this clause to hold: its own, or those of an `or` every
+ * branch of which asks for one. None when there is another way to meet it, or when another player pays.
+ */
+function spendsOf(predicate: Predicate): readonly Predicate[] {
+  if (predicate.kind === "canPayResources") return predicate.player.kind === "controller" ? [predicate] : [];
+  if (predicate.kind === "and") return predicate.of.flatMap(spendsOf);
+  if (predicate.kind !== "or") return [];
+  const branches = predicate.of.map(spendsOf);
+  return branches.every((spends) => spends.length > 0) ? branches.flat() : [];
+}
+
 /** The reason one clause fails, or null when it holds or cannot be worded. */
 function failedClause(
   state: GameState,
@@ -102,6 +115,13 @@ function failedClause(
 ): string | null {
   const read = (value: ValueSpec): number =>
     resolveValue(state, value, { ...context, event: null, bindings: {} }, context.deps);
+  // "Spend 1 resource of any type" as a condition (Tic-Tac-Toe, `deadpool` 44057): said when none of its spends can be
+  // paid. With one that can, what fails is another part of it, which is not worded.
+  const spends = spendsOf(clause);
+  const holds = (predicate: Predicate): boolean =>
+    read({ kind: "conditional", if: predicate, then: { kind: "const", value: 1 }, else: { kind: "const", value: 0 } }) >
+    0;
+  if (spends.length > 0) return holds(clause) || spends.some(holds) ? null : t("refusal.reason.cannotPay");
   if (clause.kind === "not" && clause.of.kind === "exists") {
     const card = queryCard(state, clause.of.query as Query);
     if (!card) return null;
@@ -159,35 +179,45 @@ type TargetContext = { selfInstanceId: InstanceId; controllerId: PlayerId; deps:
 /**
  * Why a choice of target has nothing to choose, from the query's own data: "you control no ally", or, for a character
  * a status card cannot be placed on (`canTakeStatus`), "Jessica Jones is stalwart and cannot be confused" (RRG 1.8
- * "Stalwart", p. 40) or, when it holds one, "Jessica Jones is already confused". Null while the query has a match, for any
- * other blocker, or for a shape not listed.
+ * "Stalwart", p. 40), "Jessica Jones is already confused" or "Jessica Jones cannot be confused". Null while the query
+ * has a match, for any other blocker, or for a shape not listed.
  */
 function noTargetClause(state: GameState, query: TargetQuery, context: TargetContext): string | null {
   const engineContext = { ...context, event: null, bindings: {} };
   const matches = (q: TargetQuery) => cardsInPlay(state).filter((id) => matchesQuery(state, id, q, engineContext));
   if (matches(query).length > 0) return null;
   const { canTakeStatus: status, ...rest } = query;
-  if (status === "confused" || status === "stunned") {
-    // Only a single candidate is named: with several, the first one's reason need not be every one's.
+  if (status !== undefined) {
     const candidates = matches(rest);
+    if (candidates.length === 0) return noMatchClause(rest);
+    // Only a single candidate is named: with several, the first one's reason need not be every one's.
     if (candidates.length !== 1) return null;
     const blocked = candidates[0]!;
     const name = cardName(state, blocked);
-    if (hasKeyword(state, blocked, "stalwart", context.deps)) return stalwartWords(name, status);
-    // Said only when the card holds one: another rule ("cannot be stunned", `cannotHaveStatus`) is not worded here.
-    if ((state.instances[blocked]?.statuses[status] ?? 0) > 0) return alreadyWords(name, status);
-    return null;
+    const cause = noStatusRoomCause(state, context.deps, blocked, status, context.selfInstanceId);
+    return cause && NO_ROOM_WORDS[cause](name, status);
   }
   return noMatchClause(query);
 }
 
+type StatusWord = "confused" | "stunned" | "tough";
 /** "Jessica Jones is stalwart and cannot be confused" (RRG 1.8 "Stalwart", p. 40). */
-const stalwartWords = (name: string, status: "confused" | "stunned"): string =>
+const stalwartWords = (name: string, status: StatusWord): string =>
   t("refusal.stalwart", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** "Jessica Jones is already confused". */
-const alreadyWords = (name: string, status: "confused" | "stunned"): string =>
+const alreadyWords = (name: string, status: StatusWord): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
+
+/** "Magneto cannot be confused" (`cannotHaveStatus`: Magneto's Helmet, `mut_gen` 32147). */
+const cannotHaveWords = (name: string, status: StatusWord): string =>
+  t("refusal.cannotHave", { name, status: t(`refusal.status.${status}` as MessageKey) });
+
+const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusWord) => string>> = {
+  stalwart: stalwartWords,
+  statusHeld: alreadyWords,
+  cannotHave: cannotHaveWords,
+};
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */
 export const traitWord = (trait: string): string =>
@@ -472,8 +502,8 @@ export function unavailableOptionReasons(
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;
       const name = cardName(state, instanceId);
-      why = cause === "stalwart" ? stalwartWords(name, status) : alreadyWords(name, status);
-    } else if (reason === "noTarget" && missing) {
+      why = NO_ROOM_WORDS[cause](name, status);
+    } else if (reason === "noTarget" && missing?.target) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }
     // The label is shown in the app language; the card script's English found its option above (#1560).

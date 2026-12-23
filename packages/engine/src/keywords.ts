@@ -33,6 +33,7 @@ import {
   type EffectContext,
   reachOf,
 } from "./select.js";
+import type { NoStatusRoomCause } from "./choices.js";
 import type { AttackKeyword, StatusName } from "./spec.js";
 import type { GameState } from "./state.js";
 import { holdStateMemos, releaseStateMemos, stateMemo } from "./state-memo.js";
@@ -572,6 +573,25 @@ export function canTakeStatus(
   if (instance === undefined || !categoriesOf(state, id).includes("character")) return false;
   if (!cardsInPlay(state).includes(id)) return false;
   return instance.statuses[status] < statusCapacity(state, id, status, deps, sourceInstanceId);
+}
+
+/**
+ * Why `id` has no room for a `status` card `sourceInstanceId` would give it (`canTakeStatus`); null when it has room,
+ * and for a card out of play, which no rule about status cards is what stops.
+ */
+export function noStatusRoomCause(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  status: StatusName,
+  sourceInstanceId: InstanceId | null,
+): NoStatusRoomCause | null {
+  if (!cardsInPlay(state).includes(id)) return null;
+  if (status !== "tough" && hasKeyword(state, id, "stalwart", deps)) return "stalwart";
+  // Held first: a steady villain with one of its two cards is not "already confused", only a rule can bar the second.
+  const held = getInstance(state, id)?.statuses[status] ?? 0;
+  if (held >= heldStatusCapacity(state, id, status, deps)) return "statusHeld";
+  return cannotHaveStatus(state, deps, id, status, sourceInstanceId) ? "cannotHave" : null;
 }
 
 /** RRG "Steady": a steady character is not stunned/confused until it holds two of that card. */

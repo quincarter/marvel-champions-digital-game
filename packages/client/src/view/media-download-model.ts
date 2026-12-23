@@ -104,6 +104,17 @@ export function planFor(
     .filter((pack) => !(wholeEnglish && isEnglishFill(pack.name)));
 }
 
+/** The packs a download of `parts` still has to fetch: its plan, less what is installed or covered. */
+export function duePacks(
+  packs: readonly MediaPackRequest[],
+  lang: CardLanguage,
+  parts: ReadonlySet<MediaPart>,
+  installed: ReadonlySet<string>,
+): MediaPackRequest[] {
+  const covered = coveredFills(packs, lang, installed);
+  return planFor(packs, lang, parts).filter((p) => !installed.has(p.name) && !covered.has(p.name));
+}
+
 /**
  * The bytes each part still has to fetch with the parts in `picked`, counted as the store plans a download (`planFor`
  * less what is installed or covered): the English fill-in is left out when the English set is picked or installed. A part
@@ -115,10 +126,9 @@ export function remainingBytes(
   picked: ReadonlySet<MediaPart>,
   installed: ReadonlySet<string>,
 ): Record<MediaPart, number> {
-  const covered = coveredFills(packs, lang, installed);
   const bytes = (part: MediaPart): number =>
-    planFor(packs, lang, new Set([...picked, part]))
-      .filter((p) => partOf(p, lang) === part && !installed.has(p.name) && !covered.has(p.name))
+    duePacks(packs, lang, new Set([...picked, part]), installed)
+      .filter((p) => partOf(p, lang) === part)
       .reduce((sum, p) => sum + p.size, 0);
   return { cards: bytes("cards"), keepEnglish: bytes("keepEnglish"), art: bytes("art"), music: bytes("music") };
 }

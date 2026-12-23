@@ -6,6 +6,7 @@ import {
   anEnemy,
   attackAnEnemy,
   attacksGainKeywords,
+  canTakeStatus,
   cards,
   chooseCards,
   chooseOne,
@@ -121,8 +122,10 @@ export const NEBULA_KIT = defineAbilities({
   // keyword, and the crisis icon (§3.24). Special: Choose to either stun or confuse an enemy.
   "22005.evasive-maneuvering-constant": constant(ignores(YOUR_IDENTITY, ["guard", "patrol", "crisis"], isHero())),
   "22005.evasive-maneuvering-constant-2": special(
-    anEnemy("enemy"),
-    chooseOne(option("Stun it", stun(chosen("enemy"))), option("Confuse it", confuse(chosen("enemy")))),
+    chooseOne(
+      option("Stun an enemy", anEnemy("enemy", canTakeStatus("stunned")), stun(chosen("enemy"))),
+      option("Confuse an enemy", anEnemy("enemy", canTakeStatus("confused")), confuse(chosen("enemy"))),
+    ),
   ),
 
   // Unyielding Persistence (upgrade, 22006) — While in hero form, Nebula gets +1 THW, +1 ATK, and gains stalwart.

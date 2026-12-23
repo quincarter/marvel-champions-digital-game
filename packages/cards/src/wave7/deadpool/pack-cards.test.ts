@@ -1565,6 +1565,19 @@ describe("Blackout (44053): Hero Action, spend 1 resource to move 1 threat to an
     expect(countersOn(r.state, g.card, "mental")).toBe(1);
     expect(countersOn(r.state, g.card, "energy")).toBe(2);
   });
+  it("the resource is spent before the scheme is chosen (#1655)", () => {
+    const g = stage([ENERGY_CARD, MENTAL_CARD]);
+    const state = patchInstance(withoutSideSchemes(g.state, 5), mainOf(g.state), { threat: 5 });
+    const other = withScheme(state, BREAKIN, 3);
+    const log: Say["log"] = { prompts: [] };
+    useAbility(other.state, g.card, BLACKOUT, { targets: { scheme: other.id }, option: "[mental]", log });
+    expect(log.prompts.map((p) => p.kind)).toEqual(["chooseOption", "spendResources", "chooseTarget"]);
+  });
+  it("it cannot be used when the only resource in hand matches no empty space", () => {
+    const g = stage([ENERGY_CARD]);
+    const full = patchInstance(g.state, g.card, { counters: { energy: 2 } });
+    expect(useRefused(full, g.card, BLACKOUT)).toBe(true);
+  });
   it("it cannot be used with no resource in hand, or with no scheme holding threat", () => {
     expect(useRefused(stage([]).state, stage([]).card, BLACKOUT)).toBe(true);
     const g = stage([ENERGY_CARD]);
@@ -1728,6 +1741,17 @@ describe("Tic-Tac-Toe (44057): Hero Action, spend 1 resource to move 1 damage to
     expect(inst(r.state, m.id).damage).toBe(1);
     expect(damageOn(r.state)).toBe(3);
     expect(cellsHeld(r.state, g.card)).toEqual(["r2c1"]);
+  });
+  it("the resource is spent before the character is chosen, and the column last (#1655)", () => {
+    const g = stage([ENERGY_CARD, MENTAL_CARD]);
+    const m = withMinion(g.state, MERCENARY, { damage: 2 });
+    const log: Say["log"] = { prompts: [] };
+    run({ ...g, state: m.state }, "mental", 1, { log });
+    expect(log.prompts.map((p) => p.kind)).toEqual(["chooseOption", "spendResources", "chooseTarget", "chooseOption"]);
+  });
+  it("it cannot be used when the only resource in hand matches a full row", () => {
+    const g = stage([ENERGY_CARD], ["r1c1", "r1c2", "r1c3"]);
+    expect(useRefused(g.state, g.card, TIC_TAC_TOE)).toBe(true);
   });
   it("it cannot be used with no damaged character, nor with no resource in hand", () => {
     const g = stage([ENERGY_CARD]);

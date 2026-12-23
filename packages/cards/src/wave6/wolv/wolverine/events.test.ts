@@ -411,6 +411,9 @@ describe("Wolverine events (35008-35012)", () => {
       expect(labels(hurt(0, { confused: 1 })).some((l) => l.includes("Heal 4"))).toBe(false);
       expect(labels(hurt(3, { confused: 1 })).some((l) => l.includes("Discard each"))).toBe(true);
     });
+    it("cannot be played with no damage and neither status card", () => {
+      expect(() => cast(hurt(0), "35012", 1, firstLegal)).toThrow();
+    });
     it("is an Action, playable in alter-ego form too", () => {
       const base = wolverineGame("rhino", { seed: 1 });
       const id = identityOf(base, P1);

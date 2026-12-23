@@ -495,6 +495,14 @@ export const notMatching = (excluded: TargetQuery): Pick<TargetQuery, "not"> => 
  */
 export const canTakeStatus = (status: StatusName): Pick<TargetQuery, "canTakeStatus"> => ({ canTakeStatus: status });
 /**
+ * "Give a status card of your choice to a character": one that has room for at least one of the three types
+ * (`canTakeStatus`). For a card that chooses the character before the type of status card (The Pericles, `aos` 50020;
+ * Hex Bolt, `scw` 15004; #1655).
+ */
+export const canTakeAnyStatus = (): Pick<TargetQuery, "anyOf"> => ({
+  anyOf: [canTakeStatus("stunned"), canTakeStatus("confused"), canTakeStatus("tough")],
+});
+/**
  * "… a card from the [X] Nemesis set" (Yellowjacket's Plan, `ant` 12029): `query(categories, encounterSetOf(self))`
  * — every printed "a card from the <X> set" in cycle 1 sits on a card that is itself a member of that set, so
  * `self` says it without naming the set anywhere in `@mc/cards`. Reads `encounterSetIds` off card data, so it
@@ -1563,6 +1571,12 @@ export const canRemoveThreatFrom = (scheme: TargetRef, opts: { readonly ignoreCr
   scheme,
   ...(opts.ignoreCrisis ? { ignoreCrisis: true as const } : {}),
 });
+/**
+ * This card can heal at least one character `character` names (engine `canHeal`: no "cannot be healed" rule stops it).
+ * `canRemoveThreatFrom` for damage: `{ while: canHeal(each(query("character", { damaged: true }))) }` (Tic-Tac-Toe,
+ * `deadpool` 44057).
+ */
+export const canHeal = (character: TargetRef): Predicate => ({ kind: "canHeal", character });
 /**
  * `player` could pay `spendDifferentResources(count, …)`: `count` resources of `count` different types (a wild being
  * any one type). Director's Directions (`mojo` 39033), pending default Q51: `option("Spend 2 different resources",

@@ -101,7 +101,9 @@ import { NEBULAS_SHIP_GUARD_ABILITY, toggleIsOn } from "../../campaigns/gmw-bala
  * **The Power Stone's Forced Response** is `on.damage("host", { fromAttack: true, dealt: 3 })`: "deals
  * 3 or more damage … with a single attack" is damage **dealt** (RRG 1.8 "Prevent", p. 35; owner ruling 2026-10-07,
  * docs/dealt-vs-taken-audit.md), so the stone moves when a tough status card or a prevention kept the attached
- * character from taking it. The shape `packages/engine/src/power-stone.test.ts` (docs/phase7-wave3.md §3.19) proves.
+ * character from taking it. The attacker has to be a hero or a villain: an ally's attack is the ally's, not its
+ * controller's (RRG 1.8 "Ally", p. 7; "You, Your", p. 49), and an identity in alter-ego form is no hero ("Form",
+ * p. 21). The shape `packages/engine/src/power-stone.test.ts` (docs/phase7-wave3.md §3.19) proves.
  *
  * **DSL builders added this pass:** `resolveSpecialsOf` (`dsl/effects.ts`) — the engine's `resolveSpecials` already
  * carried an `of: TargetRef` field (a card named directly, not found by query) for exactly this shape, needed
@@ -374,9 +376,10 @@ export const NEBULA = defineAbilities({
 
   // "Setup. Attach to the villain." is data-driven (module docblock). Permanent (data).
   // Forced Response: After a hero or villain deals 3 or more damage to attached character with a single attack,
-  // attach Power Stone to the attacking hero or villain (module docblock: damage dealt, not taken).
+  // attach Power Stone to the attacking hero or villain (module docblock: damage dealt, not taken). An ally's, a
+  // minion's or an alter-ego's attack leaves it where it is (issue #1655).
   "16149.power-stone-forced-response": forcedResponse(
-    on.damage("host", { fromAttack: true, dealt: 3 }),
+    { ...on.damage("host", { fromAttack: true, dealt: 3 }), sourceIs: query(["hero", "villain"]) },
     attachCard(self, eventSource),
   ),
 });

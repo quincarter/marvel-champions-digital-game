@@ -730,4 +730,7 @@ export const LOG_LINES_ES: Readonly<Partial<Record<keyof typeof LOG_LINES_EN, st
   "logLine.onlyOption": "Única opción posible: {label}. No disponible: {why}",
   "logLine.onlyOption.forYou": "Única opción posible para ti: {label}. No disponible: {why}",
   "logLine.onlyOption.for": "Única opción posible para {who}: {label}. No disponible: {why}",
+  "logLine.noOption": "No queda ninguna opción que elegir. No disponible: {why}",
+  "logLine.noOption.forYou": "No te queda ninguna opción que elegir. No disponible: {why}",
+  "logLine.noOption.for": "A {who} no le queda ninguna opción que elegir. No disponible: {why}",
 };

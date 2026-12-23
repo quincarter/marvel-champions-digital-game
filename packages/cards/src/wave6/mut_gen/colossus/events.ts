@@ -1,4 +1,5 @@
 import {
+  refMatches,
   alterEgoInterrupt,
   attackAnEnemy,
   changeForm,
@@ -18,6 +19,7 @@ import {
   ready,
   removeStatus,
   stun,
+  canTakeStatus,
   confuse,
   ifThen,
   varAtLeast,
@@ -57,15 +59,18 @@ export const COLOSSUS_EVENTS = defineAbilities({
   "32008.steel-fist-action": heroAction(
     { label: "attack" },
     attackAnEnemy(5),
-    chooseOne(
-      option(
-        "Discard a tough status card from your hero to stun and confuse that enemy",
-        { when: hasStatus(yourIdentity, "tough") },
-        removeStatus(yourIdentity, "tough", { count: 1, bind: "discarded" }),
-        ifThen(varAtLeast("discarded.amount"), [stun(chosen("enemy")), confuse(chosen("enemy"))]),
+    // Asked only while that enemy has room for either card, which one the attack defeated never has.
+    ifThen(refMatches(chosen("enemy"), { anyOf: [canTakeStatus("stunned"), canTakeStatus("confused")] }), [
+      chooseOne(
+        option(
+          "Discard a tough status card from your hero to stun and confuse that enemy",
+          { when: hasStatus(yourIdentity, "tough") },
+          removeStatus(yourIdentity, "tough", { count: 1, bind: "discarded" }),
+          ifThen(varAtLeast("discarded.amount"), [stun(chosen("enemy")), confuse(chosen("enemy"))]),
+        ),
+        option("Do not discard a tough status card"),
       ),
-      option("Do not discard a tough status card"),
-    ),
+    ]),
   ),
 
   "32009.bulletproof-protector-action": heroAction(

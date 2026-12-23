@@ -30,6 +30,7 @@ import {
   type Picker,
 } from "../../testing/harness.js";
 import { driveEvents } from "../../testing/staging.js";
+import { withPlainMinion } from "../../testing/wave10-engine-qa-bench.js";
 import { WAVE4_DEPS } from "../index.js";
 import { playFromHand, startWave4Game } from "../testing.js";
 import { nebulaScenario } from "./support.js";
@@ -208,8 +209,18 @@ describe("Technique upgrades (22004–22008)", () => {
     const hero = runWith(WAVE4_DEPS, nebulaVsRhino(7), toHero());
     const { state: withTech } = playFromHand(hero, "22005", 1);
     const villain = activeVillain(withTech).instanceId;
-    const after = resolveSpecialViaLethalIntent(withTech, accepting(villain, "Stun it"));
+    const after = resolveSpecialViaLethalIntent(withTech, accepting(villain, "Stun an enemy"));
     expect(inst(after, villain).statuses.stunned).toBe(1);
+  });
+
+  it("Evasive Maneuvering offers only an enemy with room for the card (#1655)", () => {
+    const hero = runWith(WAVE4_DEPS, nebulaVsRhino(7), toHero());
+    const { state: withTech } = playFromHand(hero, "22005", 1);
+    const villain = activeVillain(withTech).instanceId;
+    const full = patchInstance(withTech, villain, { statuses: { stunned: 1, confused: 1, tough: 0 } });
+    const { state, id: minion } = withPlainMinion(full);
+    const after = resolveSpecialViaLethalIntent(state, accepting(villain, "Stun an enemy"));
+    expect(inst(after, minion).statuses.stunned).toBe(1);
   });
 
   it("Evasive Maneuvering (22005.evasive-maneuvering-constant): in hero form Nebula attacks past guard and thwarts the main scheme past patrol and the crisis icon", () => {
