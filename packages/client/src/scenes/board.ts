@@ -72,7 +72,7 @@ import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { hostPromptPress, promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { hostPromptEntry, onHostPromptEntry } from "../view/room-host-prompt.js";
-import { heldElsewhere } from "../view/seat-gate.js";
+import { heldElsewhere, seatsHere } from "../view/seat-gate.js";
 import { handVisibleTo, perilHidesHandsOf } from "../view/hand-privacy.js";
 import { markChatRead, resetChatRead, unreadChatCount } from "../view/room-chat-unread.js";
 import { TURN_ROW_HEIGHT, promptRowHeight, PROMPT_ROW_HEIGHT } from "../view/layout.js";
@@ -329,12 +329,6 @@ interface ResumedPhase {
   readonly endOfTurn: EndOfTurnDraws | null;
 }
 
-/** The seats of an online room held by this device; null outside one, where one person plays every seat. */
-function localSeats(): readonly PlayerId[] | null {
-  const room = seatContext()?.room;
-  return room ? (localPlayersOf(room) as readonly PlayerId[]) : null;
-}
-
 /**
  * The seat whose side the table draws: a looked-at teammate's (`SessionState.peekSeat`), else the board's own. In a
  * two-team game on a device that holds seats (a Competitive room), the board follows whoever must act only while that
@@ -343,7 +337,8 @@ function localSeats(): readonly PlayerId[] | null {
  */
 function shownSeat(state: SessionState): PlayerId | null {
   if (state.peekSeat) return state.peekSeat;
-  const local = localSeats() ?? [];
+  const room = seatContext()?.room;
+  const local = room ? (localPlayersOf(room) as readonly PlayerId[]) : [];
   if (state.game?.teams && state.perspectiveId !== null && local.length > 0 && !local.includes(state.perspectiveId)) {
     return local[0] ?? state.perspectiveId;
   }
@@ -1666,7 +1661,7 @@ export class BoardScene extends Phaser.Scene {
     // A choose-one that took its only option says what the others were and why they could not be chosen (#412).
     // In an online room only this device's seats' own choices do: the log tells everyone else.
     if (fresh && !replay)
-      this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, localSeats(), gameDeps()));
+      this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, this.#seatsHere(state.game), gameDeps()));
     // An interrupt or response that answered but could not be used says why, the first time for each card (#431).
     if (fresh && !replay) this.#openOptionNotices(this.#firstUnofferedNotices(state.lastEvents, state.game));
     this.#tryOpenCampaignBeat();
@@ -1889,10 +1884,16 @@ export class BoardScene extends Phaser.Scene {
   /** The cards and abilities whose "not offered" notice was shown this game (`unofferedNoticesOf`): once each. */
   #unofferedShown = new Set<string>();
 
+  /** The heroes this device plays: every one outside an online room, else its own and any it has taken over. */
+  #seatsHere(game: GameState): readonly PlayerId[] {
+    const seats = game.players.map(({ playerId }) => playerId);
+    return seatsHere(seats, this.#room, activeSeat() !== null);
+  }
+
   #firstUnofferedNotices(events: readonly GameEvent[], game: GameState): OptionNotice[] {
     // Turned off in Settings, or by a notice's "Don't show again": the log and Inspect still say it.
     if (!appSession().settings.notOfferedNotices) return [];
-    return unofferedNoticesOf(events, game, localSeats(), gameDeps()).flatMap(({ key, notice }) => {
+    return unofferedNoticesOf(events, game, this.#seatsHere(game), gameDeps()).flatMap(({ key, notice }) => {
       if (this.#unofferedShown.has(key)) return [];
       this.#unofferedShown.add(key);
       return [notice];

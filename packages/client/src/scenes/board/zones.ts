@@ -133,7 +133,7 @@ import { clipToViewport } from "../../ui/scroll-clip.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
-import { offTurnSeatsHere } from "../../view/seat-gate.js";
+import { seatsHere } from "../../view/seat-gate.js";
 import { fillCardShape, strokeCardShape, paintCardPanel } from "../../ui/card-frame.js";
 
 export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -2209,7 +2209,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const room = seatContext();
     const acts =
       !seat.eliminated &&
-      offTurnSeatsHere(appSession().store.state.offTurnSeats, room?.room ?? null, room?.seatGame ?? false).includes(
+      seatsHere(appSession().store.state.offTurnSeats, room?.room ?? null, room?.seatGame ?? false).includes(
         seat.playerId,
       );
     // View: only from an idle table the board's own seat is on (a selection in progress, or acting off turn, keeps it).
