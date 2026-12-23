@@ -114,6 +114,8 @@ import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
 import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "../../view/travel.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
+import { TableChangeMotion } from "./table-change-motion.js";
+import { quietRemovalsOf } from "../../view/table-changes.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
 /** A status pip/tag just stamped on or fading off — `character-panel.ts` reads this to animate in place. */
@@ -221,6 +223,8 @@ export class BoardMotion {
   #millHits: HoverCardHit[] = [];
   /** Cards going toward a loss (issue #1343, `./loss-callout.ts`): drawn in the mill strip's place, after any mill. */
   readonly #loss: LossCalloutStrip;
+  /** An attached card changing host, and a player card removed from the game (issue #1655, `./table-change-motion.ts`). */
+  readonly #tables: TableChangeMotion;
 
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
   #phaseTransition: (WipeEntry & { readonly transition: PhaseTransition }) | null = null;
@@ -254,6 +258,34 @@ export class BoardMotion {
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
     this.#loss = new LossCalloutStrip(scene);
+    this.#tables = new TableChangeMotion(scene);
+  }
+
+  /** The hand-overs and removed-card reveals, for the Board to draw and for its debug hooks. */
+  get tableChanges(): TableChangeMotion {
+    return this.#tables;
+  }
+
+  /**
+   * Takes in the table now drawn (`view/table-changes.ts`); true when it has something new to draw. A card shown as
+   * removed from the game leaves any mill strip waiting, so it is shown once.
+   */
+  observeTable(drawn: GameState, replayOpen: boolean): boolean {
+    const { changed, removed } = this.#tables.observe(drawn, replayOpen);
+    if (removed.size > 0) {
+      const kept = (card: { readonly instanceId: InstanceId }): boolean => !removed.has(card.instanceId);
+      this.#mills = this.#mills
+        .map((mill) => ({
+          ...mill,
+          reveal: {
+            ...mill.reveal,
+            discarded: mill.reveal.discarded.filter(kept),
+            toHand: mill.reveal.toHand.filter(kept),
+          },
+        }))
+        .filter((mill) => mill.reveal.discarded.length > 0);
+    }
+    return changed;
   }
 
   /** The loss-pile callouts, for the board's debug hooks (`__mcBoardDebug.lossCallout`). */
@@ -324,6 +356,7 @@ export class BoardMotion {
     this.#millHover?.destroy();
     this.#millHover = null;
     this.#loss.reset();
+    this.#tables.reset();
     this.#phaseTransition = null;
     this.#landed = false;
     this.#wipeStart?.remove();
@@ -349,11 +382,13 @@ export class BoardMotion {
    * covering the table (`visible` false) — checks back shortly so it appears
    * the moment the table is uncovered. A tap anywhere dismisses it early.
    */
-  drawBanners(area: Rect, visible: boolean, redraw: () => void): void {
+  drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken: boolean = false): void {
     const scene = this.#scene;
     const now = scene.time.now;
     // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
-    if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
+    // A removed-card strip (`table-change-motion.ts`) has the slot first: the mill and loss strips wait for it.
+    if (stripTaken) this.#loss.yieldSlot();
+    else if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
     else this.#loss.draw(area, visible, redraw);
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
@@ -617,8 +652,18 @@ export class BoardMotion {
   land(events: readonly GameEvent[], game?: GameState): void {
     const now = this.#scene.time.now;
     if (game) this.#loss.land(events, game);
+    if (game) this.#tables.quiet(quietRemovalsOf(events, game));
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
-    this.#pendingMoves = events;
+    // A card passing from one host to another has its own, longer flight (`observeTable`), not the chip's travel.
+    this.#pendingMoves = events.filter(
+      (event) =>
+        !(
+          event.type === "cardMoved" &&
+          event.from.kind === "attachment" &&
+          event.to.kind === "attachment" &&
+          event.from.hostInstanceId !== event.to.hostInstanceId
+        ),
+    );
     this.#holdDrawnCards(events, now);
     this.queueMills(events);
 

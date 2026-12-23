@@ -731,6 +731,15 @@ export class BoardScene extends Phaser.Scene {
 
   /** The hand's flick coasts frame by frame; everything else on the table moves by tween or by redraw. */
   override update(_time: number, deltaMs: number): void {
+    // An attachment that changed hands, or a card removed from the game (#1655): read once a frame, after every
+    // subscriber has had its say, so a draw made before the villain phase set its beat is never taken for the table.
+    if (
+      this.#model &&
+      this.#drawnGame &&
+      !this.#walkthroughLaunching &&
+      this.#motion.observeTable(this.#drawnGame, this.#villainReplay !== null)
+    )
+      this.#draw();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
@@ -808,6 +817,7 @@ export class BoardScene extends Phaser.Scene {
     this.#pageWord = null;
     this.#hints.setLayer(this.#padLayer);
     this.#outcomeHeld = false;
+    this.#drawnGame = null;
     this.#villainReplay = null;
     holdTableGame(null);
     // Phaser reuses this one instance for every game — "Run it back" and
@@ -1329,6 +1339,9 @@ export class BoardScene extends Phaser.Scene {
           const ids = this.#controller.pickIds();
           return ids === null ? null : { ids, offset: this.#controller.pickOffset() };
         },
+        // Issue #1655: the last attachment hand-over and the last removed-from-game reveal the table queued.
+        lastHandOver: () => this.#motion.tableChanges.lastHandOver,
+        lastRemovedReveal: () => this.#motion.tableChanges.lastRemoved,
         phaseBand: () => this.#motion.debugPhaseBand(),
         phaseBandLog: () => this.#motion.debugPhaseBandLog(),
         pendingChoice: () => appSession().store.state.game?.pendingChoice ?? null,
@@ -1560,6 +1573,7 @@ export class BoardScene extends Phaser.Scene {
       appSession().gameLog = this.#log;
       this.#noteTabChanges(state);
       this.#motion.land(state.lastEvents, state.game);
+      if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
       if (!state.game.outcome) {
@@ -2190,6 +2204,26 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
+   * Whether the player can see the table now, for the hand-over and removed-card moments (#1655): no sheet or
+   * full-screen overlay over it, and a villain phase only where it is docked beside the table (the rail) or peeked past.
+   */
+  #tableInSight(): boolean {
+    const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
+    if (this.#choiceOpen || this.#walkthroughLaunching) return false;
+    if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
+    return ![
+      SCENES.roundDebrief,
+      SCENES.teamUpSplash,
+      SCENES.campaignBeat,
+      SCENES.inspect,
+      SCENES.pileView,
+      SCENES.pause,
+      SCENES.rules,
+      SCENES.settings,
+    ].some((key) => this.scene.isActive(key));
+  }
+
+  /**
    * Counts what happened on the tabs the player isn't looking at, so a phone
    * board never changes silently off screen. Only meaningful on phone, but the
    * counting is cheap and keeps the badge correct if the window is narrowed
@@ -2370,6 +2404,7 @@ export class BoardScene extends Phaser.Scene {
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
+    this.#drawnGame = hold?.game ?? appSession().store.state.game ?? null;
     this.#playAreaScroll.beginDraw();
     this.#environmentScroll.beginDraw();
 
@@ -2722,11 +2757,29 @@ export class BoardScene extends Phaser.Scene {
       ? { x: guideRail.width, y: 0, width: width - guideRail.width, height }
       : { x: 0, y: 0, width, height };
     this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
+    // They wait out the phase band too, which would cross them and use up their time.
+    const visible = this.#tableInSight() && !this.#motion.isTransitioning();
+    const changeView = { frame: this.#frame, layout, visible, redraw: () => this.#draw() };
+    this.#motion.tableChanges.drawHandOvers(changeView);
+    const revealUp = this.#motion.tableChanges.drawReveal(
+      { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
+      changeView,
+      (playerId) =>
+        handVisibleTo(
+          {
+            room: this.#room,
+            watching: this.#replay?.live != null,
+            handsHidden: appSession().store.state.config?.roomHandsHidden === true,
+          },
+          playerId,
+        ),
+    );
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners(
       { x: 0, y: 0, width, height },
       !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase),
       () => this.#draw(),
+      revealUp,
     );
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
@@ -4712,6 +4765,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The villain phase is replaying (not a review): its table chrome while it is behind the engine, null once it has caught up. */
   #villainReplay: { readonly hold: TableHold | null } | null = null;
+  /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
+  #drawnGame: GameState | null = null;
   /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
   #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */

@@ -1489,6 +1489,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=space-pirates[&card=commander]` (#1655): `store/dev-space-pirates-game.ts`; end the turn to see the removal.
+  if (screen === "board" && params.get("fixture") === "space-pirates") {
+    const { startDevSpacePiratesGame } = await import("../store/dev-space-pirates-game.js");
+    await startDevSpacePiratesGame(params.get("card"));
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=play-area-order[&order=played|type|cost|aspect|name][&copies=1]` (#768, #1584) and `&fixture=surge` (#764):
   // `store/dev-order-surge-game.ts`.
   if (screen === "board" && params.get("fixture") === "play-area-order") {
