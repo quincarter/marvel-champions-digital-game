@@ -1641,7 +1641,6 @@ export class BoardScene extends Phaser.Scene {
       // The engine finished the game inside the command; the rail may still be replaying the beats that ended it, so the
       // outcome waits for it (`releaseOutcome`). A command that ran the whole villain phase to the end opens it too.
       if (fresh) this.#openVillainWalkthrough(state.lastEvents, previousGame, logBefore, state, null);
-      if (forward) this.#openGridSpotlight(state, previousGame);
       // An attack on a player's turn that ended the game: its boost card is spotlit before Game over (#1404).
       if (forward) this.#openTurnBoostSpotlight(state, previousGame);
       if (this.#villainReplayHoldsOutcome() || this.#turnSpotlightUp()) {
@@ -1958,8 +1957,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * Tic-Tac-Toe's three in a line (#1655). Off the state, before its trail entry exists: the line can end the game, and
-   * Game over waits for a scene that is already queued.
+   * Tic-Tac-Toe's three in a line (#1655), queued as the line is made: the damage it deals is the next command (the
+   * enemy is always asked for), and a game that ends waits for this scene before Game over (`releaseOutcome`).
    */
   #openGridSpotlight(state: SessionState, previousGame: GameState | null): void {
     if (!previousGame) return;

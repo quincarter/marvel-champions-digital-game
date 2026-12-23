@@ -58,9 +58,8 @@ export function isLastSpaceTaken(event: GameEvent, game: GameState): boolean {
 }
 
 /**
- * The scene for a command's `events`, or null when they made no line. `before` is the game as it stood before them: the
- * card is discarded with its tokens in the same command, and one that ends the game has no later moment to be shown in.
- * `trail` is the commands so far, with or without this one: the payment may be some answers back.
+ * The scene for a command's `events`, or null when they made no line. `before` is the game as it stood before them, and
+ * `trail` the commands so far, with or without this one: the payment may be some answers back.
  */
 export function gridSpotlightOf(
   events: readonly GameEvent[],

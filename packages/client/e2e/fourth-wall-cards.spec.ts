@@ -12,18 +12,19 @@ import { boardUp, press } from "./x-men-helpers.js";
 
 /**
  * The game with `code` played and used from Deadpool's side. `pick` is the hand card chosen up front, by its code;
- * `spaces` are the columns of Tic-Tac-Toe's energy row filled by earlier uses, before the board is up.
+ * `spaces` are the columns of Tic-Tac-Toe's energy row filled by earlier uses, before the board is up. `lastBlow` leaves
+ * Rhino alone on his last stage with 2 hit points, by Manual adjust.
  */
 const useCard = async (
   page: Page,
   which: string,
   code: string,
-  { pick, spaces = [] }: { pick?: string; spaces?: readonly number[] } = {},
+  { pick, spaces = [], lastBlow = false }: { pick?: string; spaces?: readonly number[]; lastBlow?: boolean } = {},
 ): Promise<void> => {
   await installWave6Helpers(page);
   await openApp(page);
   await page.evaluate(
-    async ({ w, card, columns }) => {
+    async ({ w, card, columns, last }) => {
       const { appSession } = (await import("/src/session.ts")) as any;
       const mod = (await import(/* @vite-ignore */ "/src/store/dev-qa-deadpool-game.ts" as string)) as any;
       const { store } = appSession();
@@ -45,11 +46,26 @@ const useCard = async (
           await store.resolveChoice([answer.optionId]);
         }
       }
+      if (last) {
+        const cards = (): any[] => Object.values(store.state.game.instances);
+        const adjust = async (adjustment: object): Promise<void> => {
+          await store.dispatch({ type: "adjust", playerId: store.state.game.players[0].playerId, adjustment });
+          for (let n = 0; n < 10 && store.state.game.pendingChoice; n++)
+            await store.resolveChoice([store.state.game.pendingChoice.options[0].optionId]);
+        };
+        const rhino = cards().find((c) => c.cardId === "01094").instanceId;
+        const minions = store.state.game.players[0].playArea.filter(
+          (id: string) => store.state.game.instances[id].controllerId === null,
+        );
+        for (const instanceId of minions) await adjust({ kind: "discardFromPlay", instanceId });
+        await adjust({ kind: "damage", instanceId: rhino, amount: 14 });
+        await adjust({ kind: "damage", instanceId: rhino, amount: 13 });
+      }
       const scenes = (window as any).__mcGame.scene;
       for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
       scenes.start("Board");
     },
-    { w: which, card: code, columns: spaces },
+    { w: which, card: code, columns: spaces, last: lastBlow },
   );
   await boardUp(page);
   await page.evaluate(
@@ -164,6 +180,36 @@ test("Tic-Tac-Toe: the last space of a row is taken without asking, and shown on
     "the scene goes at a press",
     3000,
   );
+});
+
+test("Tic-Tac-Toe: a line that wins the game is shown before Game over", async ({ page }) => {
+  test.setTimeout(180_000);
+  await useCard(page, "ticTacToe", "44057", { spaces: [1, 2], lastBlow: true });
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as any;
+    const { store } = appSession();
+    for (let n = 0; n < 10 && store.state.game.pendingChoice; n++) {
+      const { options } = store.state.game.pendingChoice;
+      const energy = options.find((option: any) => option.label.startsWith("Spend an [energy]"));
+      const hand = options.find((option: any) => option.optionId.startsWith("hand:"));
+      await store.resolveChoice([(energy ?? hand ?? options[0]).optionId]);
+    }
+  });
+  // The board may answer the lone enemy itself, so the win can land a moment after the last answer here.
+  await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts")) as any;
+        return appSession().store.state.game.outcome;
+      }),
+    "the line ended the game",
+    3000,
+  );
+  await waitFor(() => page.evaluate(() => (window as any).__mcGridPlacedDebug?.placed ?? null), "the line", 3000);
+  const gameOver = (): Promise<true | null> =>
+    page.evaluate(() => (window as any).__mcGame.scene.isActive("GameOver") || null);
+  expect(await gameOver(), "Game over waits for the scene").toBeNull();
+  await waitFor(gameOver, "Game over, once the scene is done", 15000);
 });
 
 test("Rock, Paper, Scissors: both cards are on screen side by side, and the scene goes by itself", async ({ page }) => {
