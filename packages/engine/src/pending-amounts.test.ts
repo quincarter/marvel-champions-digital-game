@@ -44,7 +44,10 @@ function statedAndDealt(...after: readonly EffectSpec[]) {
     deps,
   );
   if (!picked.ok) throw new Error(picked.error.message);
-  return { stated, dealt: picked.state.instances[villain]!.damage - used.state.instances[villain]!.damage };
+  return {
+    stated: stated && { kind: stated.kind, amount: stated.amounts.get(villain) },
+    dealt: picked.state.instances[villain]!.damage - used.state.instances[villain]!.damage,
+  };
 }
 
 describe("pendingTargetAmount", () => {

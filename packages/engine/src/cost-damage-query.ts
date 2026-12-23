@@ -3,8 +3,10 @@
  * a view to warn before an interrupt lessens it (issue #1655). RRG 1.8 "Cost", p. 14: a cost of taking damage is not
  * paid unless all of it was taken; a cost of dealing damage stays paid, so it answers null here.
  *
- * It is read off the stack: a cost of taking damage is followed, in the effects frames right under its event, by the
- * step that settles it. There are three, one for each place such a cost is asked:
+ * A cost of taking damage reports what was taken (`ReportTarget`) to the effects frame whose next steps settle it, so
+ * the damage is a cost when a step still to come there reads that report. Such a step may be waiting for other damage
+ * instead (a "deal damage" resource ability paying for the same ability), which is why the report is followed rather
+ * than any settling step found below. There are three, one for each place such a cost is asked:
  * - `settleCostDamage` (`cost-damage.ts`): an ability's or a card's cost.
  * - `settleBasicThwartCost` (`thwart-cost.ts`): a scheme's additional cost to a basic thwart.
  * - an `if` on `THWART_COST_DAMAGE` that cancels the thwart (`askThwartCost`, `resolve/event.ts`): the same scheme cost
@@ -14,31 +16,40 @@
 import type { AbilityDefinition } from "./abilities.js";
 import type { FrameId } from "./ids.js";
 import type { EffectSpec } from "./spec.js";
+import { resultsDestinations } from "./stack.js";
 import type { GameState } from "./state.js";
 import { THWART_COST_DAMAGE } from "./thwart-cost.js";
 
 /** What does not happen when the cost is left unpaid. */
 export type DamageCostPaysFor = "ability" | "thwart";
 
-function settles(effect: EffectSpec): DamageCostPaysFor | null {
-  if (effect.kind === "settleCostDamage") return "ability";
+/** What `effect` settles from the damage recorded under `bind`. */
+function settles(effect: EffectSpec, bind: string): DamageCostPaysFor | null {
+  if (effect.kind === "settleCostDamage") return effect.bind === bind ? "ability" : null;
+  if (bind !== THWART_COST_DAMAGE) return null;
   if (effect.kind === "settleBasicThwartCost") return effect.indirectDamage > 0 ? "thwart" : null;
   if (effect.kind !== "if" || effect.condition.kind !== "not") return null;
   const { of } = effect.condition;
-  return of.kind === "varAtLeast" && of.name === `${THWART_COST_DAMAGE}.amount` ? "thwart" : null;
+  return of.kind === "varAtLeast" && of.name === `${bind}.amount` ? "thwart" : null;
 }
 
 /** See the file header. `eventFrameId`: the frame of the damage's own event. */
 export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null): DamageCostPaysFor | null {
-  const eventAt = state.stack.findIndex((frame) => frame.frameId === eventFrameId);
-  if (eventAt < 0) return null;
-  // The top of the stack is first. Damage dealt by something else on the way (a window, another event) is not the cost.
-  for (const frame of state.stack.slice(eventAt + 1)) {
-    if (frame.kind === "damageGroup") continue;
-    if (frame.kind !== "effects") return null;
-    for (const effect of frame.effects.slice(frame.cursor)) {
-      const paysFor = settles(effect);
-      if (paysFor) return paysFor;
+  const frameOf = (id: FrameId | undefined) => state.stack.find((frame) => frame.frameId === id);
+  const event = state.stack.find((frame) => frame.frameId === eventFrameId);
+  if (event?.kind !== "event") return null;
+  // A member of a simultaneous damage group (indirect damage) reports nowhere itself; its group does.
+  const group = event.group ? frameOf(event.group.frameId) : undefined;
+  const report = event.reportTo ?? (group?.kind === "damageGroup" ? group.reportTo : null);
+  for (const { frameId, prefix } of resultsDestinations(report)) {
+    let frame = frameOf(frameId);
+    while (frame?.kind === "effects") {
+      for (const effect of frame.effects.slice(frame.cursor)) {
+        const paysFor = settles(effect, prefix);
+        if (paysFor) return paysFor;
+      }
+      // A branch ("if the resources were spent, take the damage") hands what it recorded back to the frame it is in.
+      frame = frame.returnBindingsPrefix === undefined ? frameOf(frame.returnBindingsTo) : undefined;
     }
   }
   return null;
@@ -53,12 +64,33 @@ const LESSENS: ReadonlySet<unknown> = new Set<EffectSpec["kind"]>([
   "replaceTriggeringEvent",
 ]);
 
-const lessens = (node: unknown): boolean => {
-  if (Array.isArray(node)) return node.some(lessens);
+type Node = { readonly [key: string]: unknown };
+
+/** Whether `test` holds for any effect in `node`, however deep. */
+const anyEffect = (node: unknown, test: (effect: Node) => boolean): boolean => {
+  if (Array.isArray(node)) return node.some((child) => anyEffect(child, test));
   if (typeof node !== "object" || node === null) return false;
-  return LESSENS.has((node as { readonly kind?: unknown }).kind) || Object.values(node).some(lessens);
+  return test(node as Node) || Object.values(node).some((child) => anyEffect(child, test));
 };
 
-/** Whether an interrupt to damage could leave some of it untaken, so a cost of taking it unpaid (`damageCostPaysFor`). */
-export const couldLessenDamage = (ability: AbilityDefinition | undefined): boolean =>
-  ability !== undefined && lessens(ability.effects);
+const movesItself = ({ kind, cards }: Node): boolean =>
+  kind === "moveCards" && anyEffect(cards, (node) => node.kind === "ref" && (node.ref as Node).kind === "self");
+
+/**
+ * Whether an interrupt to damage could leave some of it untaken, so a cost of taking it unpaid (`damageCostPaysFor`).
+ * Besides what lessens the damage: a tough status card given first, and the damaged character leaving play (Starhawk,
+ * 16012, "return him to your hand"), which goes before the damage is placed on it (RRG 1.8 "Damage", p. 14, steps 4 and
+ * 5; "Interrupt", p. 25).
+ */
+export function couldLessenDamage(ability: AbilityDefinition | undefined): boolean {
+  if (!ability) return false;
+  const { trigger, effects } = ability;
+  const onItself = "on" in trigger && (trigger.on as { readonly selfIs?: unknown }).selfIs === "target";
+  return anyEffect(
+    effects,
+    (effect) =>
+      LESSENS.has(effect.kind) ||
+      (effect.kind === "giveStatus" && effect.status === "tough") ||
+      (onItself && movesItself(effect)),
+  );
+}

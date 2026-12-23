@@ -40,7 +40,14 @@ const THWARTS = robot("thwarts.action", {
     },
   ] as never,
 });
-const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS);
+/** "Deal 1 damage to your identity and take 2 damage →": the first cost stays paid whatever is prevented. */
+const BOTH = robot("both.action", {
+  cost: {
+    damageCards: { slot: "hit", query: { categories: ["identity"] }, min: 1, max: 1, amount: 1 },
+    damageSelf: 2,
+  } as never,
+});
+const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS, BOTH);
 const wall = stubSupport({ id: "wall", cost: 0, abilities: [WALL.ref] });
 const cat = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
 
@@ -110,6 +117,10 @@ describe("damageCostPaysFor", () => {
     expect(windowsOf(THWARTS)).toEqual(["thwart"]);
   });
 
+  it("is null for damage dealt as a cost, though damage taken as one still waits under it", () => {
+    expect([...windowsOf(BOTH)].sort()).toEqual(["ability", null]);
+  });
+
   it("is null for damage that is an effect", () => {
     expect(windowsOf(HURTS)).toEqual([null]);
   });
@@ -122,16 +133,30 @@ describe("couldLessenDamage", () => {
     expect(couldLessenDamage(WALL.definition)).toBe(true);
     expect(couldLessenDamage(effects({ kind: "reduceDamage", amount: n(1) }))).toBe(true);
     expect(couldLessenDamage(effects({ kind: "if", then: [{ kind: "replaceTriggeringEvent", with: [] }] }))).toBe(true);
+    expect(couldLessenDamage(effects({ kind: "giveStatus", status: "tough", target: you }))).toBe(true);
     expect(couldLessenDamage(HURTS.definition)).toBe(false);
     expect(couldLessenDamage(undefined)).toBe(false);
   });
 
-  it("a cost whose damage is replaced is settled unpaid, as one whose damage is prevented is", () => {
+  it("a cost whose damage is replaced, even by the same damage to another, is settled unpaid like a prevented one", () => {
     for (const effect of [
       { kind: "preventDamage", amount: n(1) },
       { kind: "replaceTriggeringEvent", with: [] },
+      // Scarlet Spider's "takes that damage instead" (52013), here on the villain.
+      {
+        kind: "replaceTriggeringEvent",
+        with: [
+          {
+            kind: "dealDamage",
+            target: { kind: "each", query: { categories: ["villain"] } },
+            amount: { kind: "eventAmount" },
+            sourceFromEvent: true,
+          },
+        ],
+      },
     ]) {
       const stop = robot("wall.interrupt", { trigger: WALL.definition.trigger, effects: [effect] as never });
+      expect(couldLessenDamage(stop.definition)).toBe(true);
       expect(settledWith(stop)).toEqual([false]);
     }
   });

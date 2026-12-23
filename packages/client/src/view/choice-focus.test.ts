@@ -26,6 +26,11 @@ describe("choice sheet Confirm", () => {
     expect(initialChoiceSelection({ options: one, maxSelections: 0 })).toEqual([]);
   });
 
+  test("a lone interrupt that would undo a cost being paid starts unpicked", () => {
+    expect(initialChoiceSelection({ options: one, minSelections: 0, maxSelections: 1 }, true)).toEqual([]);
+    expect(initialChoiceSelection({ options: one, minSelections: 0, maxSelections: 1 }, false)).toEqual(["a"]);
+  });
+
   test("a discard never starts with an optional card picked; only a forced, choiceless amount does", () => {
     const discard = { kind: "discardDownToHandSize", handSize: 4 } as const;
     // One card in hand, hand size 4: nothing is owed, so the lone card is not preselected.

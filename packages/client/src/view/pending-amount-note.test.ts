@@ -1,6 +1,6 @@
 /** Issue #1655: In Harm's Way (60050) states "Deal X damage" and "Remove X threat" as its targets are picked. */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { action, attacksDealAdditionalDamageUntil, coreScenario, query, WAVE11_DEPS, YOUR_IDENTITY } from "@mc/cards";
 import { firstLegal, patchInstance, settle, withForm } from "@mc/cards/testing";
 import { abilityId, PLAYABLE_CARDS } from "@mc/content";
@@ -74,6 +74,8 @@ function atPick(state: GameState, event: InstanceId, slot: string, deps: EngineD
 
 const noteOf = (state: GameState) => pendingAmountNoteOf(state, state.pendingChoice!, DEPS);
 
+afterEach(useEnglish);
+
 describe("pendingAmountNoteOf, In Harm's Way", () => {
   test("the enemy pick says the damage and the scheme pick the threat, X = DEF", () => {
     const { state, event } = setUp();
@@ -84,8 +86,7 @@ describe("pendingAmountNoteOf, In Harm's Way", () => {
     expect(noteOf(scheme)).toBe("Remove 2 threat");
     useSpanish();
     expect(noteOf(enemy)).toBe("Inflige 2 de daño");
-    expect(noteOf(scheme)).toBe("Quita 2 de amenaza");
-    useEnglish();
+    expect(noteOf(scheme)).toBe("Retira 2 de amenaza");
   });
 
   test("additional damage is in the stated amount, and is what the pick is then dealt (Captain Marvel, DEF 1)", () => {

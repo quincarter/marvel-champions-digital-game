@@ -54,25 +54,40 @@ test("damage that pays a cost says so, and the interrupt that would undo it is n
   expect(errors).toEqual([]);
 });
 
-test("a phone on its side, too short for cards, still says the damage is a cost and lists the option", async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  await page.setViewportSize({ width: 860, height: 360 });
-  const errors = await openSheet(page, "prompt-cost-damage");
-  const [note] = await findText(page, "This damage is a cost.", "ChoiceOverlay");
-  const [row] = await findText(page, "3 reflection counters", "ChoiceOverlay");
-  expect(note).toBeDefined();
-  expect(row).toBeDefined();
-  expect(errors).toEqual([]);
-});
-
-for (const sideways of [false, true]) {
-  test(`the villain phase's interrupt window warns that the damage is a cost${sideways ? ", on a phone on its side" : ""}`, async ({
+for (const [width, height] of [
+  [860, 360],
+  [740, 360],
+  [667, 375],
+] as const) {
+  test(`a phone on its side (${width}x${height}) says the damage is a cost and lets the option be picked`, async ({
     page,
   }) => {
     test.setTimeout(180_000);
-    if (sideways) await page.setViewportSize({ width: 860, height: 360 });
+    await page.setViewportSize({ width, height });
+    const errors = await openSheet(page, "prompt-cost-damage");
+    const [note] = await findText(page, "This damage is a cost.", "ChoiceOverlay");
+    const [row] = await findText(page, "prevents all 1", "ChoiceOverlay");
+    const [decline] = await findText(page, "Decline", "ChoiceOverlay");
+    // Both above the buttons, not behind them; the row may scroll, so it is pressed on the part that shows.
+    const buttonsTop = decline!.y - 26;
+    expect(note!.y).toBeLessThan(row!.y);
+    expect(note!.y).toBeLessThan(buttonsTop - 44);
+    await page.mouse.click(row!.x, Math.min(row!.y, buttonsTop - 20));
+    await clickText(page, "Confirm", { sceneKey: "ChoiceOverlay" });
+    const settled = await waitFor(
+      async () => (await answeredEvents(page)).find((event) => event.type === "costDamageSettled"),
+      "Focused Rage's cost settled",
+    );
+    expect(settled.paid).toBe(false);
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const size of [null, [860, 360], [1024, 768]] as const) {
+  const at = size ? ` at ${size.join("x")}` : "";
+  test(`the villain phase's interrupt window warns that the damage is a cost${at}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    if (size) await page.setViewportSize({ width: size[0], height: size[1] });
     const errors = trackErrors(page);
     await page.addInitScript(() =>
       localStorage.setItem(
@@ -102,7 +117,9 @@ for (const sideways of [false, true]) {
     );
     await settle(page, { quietMs: 600, maxMs: 6000 });
     const [warning] = await findText(page, "This damage is a cost.", "VillainPhaseOverlay");
-    expect(warning).toBeDefined();
+    // Above the answer it warns about, not behind it.
+    const [use] = await findText(page, "Use Energy Barrier", "VillainPhaseOverlay");
+    expect(warning!.y + warning!.h / 2).toBeLessThanOrEqual(use!.y - use!.h / 2);
     expect(errors).toEqual([]);
   });
 }

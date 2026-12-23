@@ -1020,14 +1020,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
-      // A lone interrupt is picked for the player, but not one that would leave a cost unpaid (#1655).
       const game = this.#sessionState().game;
       const undoesCost = game !== null && costDamageWarningOf(game, choice, gameDeps()) !== null;
       this.#selected = report
         ? [...reportAnswerOf(report, report.start)]
-        : undoesCost && choice.minSelections === 0
-          ? []
-          : [...initialChoiceSelection(choice)];
+        : [...initialChoiceSelection(choice, undoesCost)];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
@@ -1147,11 +1144,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
+    // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
+    // strip would push the cards on offer, and what the prompt says of them (#1655), under the buttons.
+    const smallSideways = formFactor === "phone" && width > height;
+    const noPanelRoom = !docked && asCards && smallSideways;
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
         : null
-      : sourcePanel || instruction
+      : (sourcePanel || instruction) && !noPanelRoom
         ? sourcePanelModeFor(formFactor)
         : null;
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
@@ -1202,7 +1203,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // On a tabbed layout PEEK AT TABLE takes a thumb strip under the sheet: the title bar sits where the Now playing
     // toast slides in, which covered it there.
     // Portrait only: a phone on its side has no height to spare under the sheet, so it keeps the title bar's control.
-    const peekStrip = canPeek && (formFactor === "phone" || formFactor === "tabletPortrait") ? CHOICE_PEEK_STRIP : 0;
+    const peekStrip =
+      canPeek && !smallSideways && (formFactor === "phone" || formFactor === "tabletPortrait") ? CHOICE_PEEK_STRIP : 0;
     // Over the table the chrome buttons stay on its top bar (`view/report-button.ts`), so the sheet starts below the
     // bar: on a phone it used to reach the top edge, and the buttons covered its title (#514).
     const margin = phone ? 8 : 40;

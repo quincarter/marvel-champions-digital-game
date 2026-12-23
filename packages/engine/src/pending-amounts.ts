@@ -6,8 +6,10 @@
  * out its amount with the same pieces the instruction applies with (`resolveValue`, `cardEffectBonus`,
  * `attackAdditionalDamage`). It is the amount the card states as things stand, not the outcome: a tough status card, a
  * prevention or an interrupt still to come is not in it. Null whenever the amount cannot be known yet (it reads
- * something bound later, more than one instruction aims at the slot, the instruction is nested in a branch, the
- * legal targets would take different amounts).
+ * something bound later, more than one instruction aims at the slot, the instruction is nested in a branch).
+ *
+ * The amount is given for each legal target, since they can differ ("Attacks against attached minion deal 2 additional
+ * damage", Cruisin' for a Bruisin', 62009).
  */
 
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
@@ -33,8 +35,8 @@ import type { GameState } from "./state.js";
 
 export interface PendingAmount {
   readonly kind: "damage" | "threatRemoved";
-  /** What each chosen target is dealt, or has removed. Always above 0. */
-  readonly amount: number;
+  /** What each legal target would be dealt, or have removed. At least one is above 0. */
+  readonly amounts: ReadonlyMap<InstanceId, number>;
 }
 
 type AmountEffect = Extract<EffectSpec, { kind: "attack" | "dealDamage" | "thwart" | "removeThreat" }>;
@@ -190,8 +192,12 @@ export function pendingTargetAmount(state: GameState, deps: EngineDeps = DEFAULT
   if (!boundNow(effect.amount, context)) return null;
 
   const targets = choice.options.flatMap((option) => (option.ref.kind === "card" ? [option.ref.instanceId] : []));
-  const amounts = new Set(targets.map((id) => amountAgainst(state, deps, frame, context, effect, id)));
-  const [amount] = amounts;
-  if (amounts.size !== 1 || amount === null || amount === undefined || amount <= 0) return null;
-  return { kind: effect.kind === "attack" || effect.kind === "dealDamage" ? "damage" : "threatRemoved", amount };
+  const amounts = new Map<InstanceId, number>();
+  for (const id of targets) {
+    const amount = amountAgainst(state, deps, frame, context, effect, id);
+    if (amount === null) return null;
+    amounts.set(id, amount);
+  }
+  if (![...amounts.values()].some((amount) => amount > 0)) return null;
+  return { kind: effect.kind === "attack" || effect.kind === "dealDamage" ? "damage" : "threatRemoved", amounts };
 }

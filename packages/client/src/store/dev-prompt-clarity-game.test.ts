@@ -1,11 +1,20 @@
 /** Issue #1655's prompts on real games: the cost-damage warning, In Harm's Way's amount and Mitigated Threat's hosts. */
 import { afterEach, describe, expect, test } from "vitest";
-import type { AbilityDefinition, EffectSpec, GameState, InstanceId } from "@mc/engine";
+import {
+  applyCommand,
+  couldLessenDamage,
+  legalActions,
+  type AbilityDefinition,
+  type EffectSpec,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { gameDeps } from "../content/game-deps.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { attackAmountsOf } from "../view/attack-amount.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
+import { optionCounterNotesOf } from "../view/choice-tile-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { cardName } from "../view/names.js";
 import { targetingPanelOf, targetOrderOf } from "../view/targeting-panel.js";
@@ -47,11 +56,14 @@ describe("the #1655 prompt fixtures", () => {
     const settle = { kind: "settleBasicThwartCost", indirectDamage: 2 } as unknown as EffectSpec;
     const thwart: GameState = {
       ...game,
-      stack: game.stack.map((frame) =>
-        frame.kind === "effects"
-          ? { ...frame, effects: frame.effects.map((effect) => (effect.kind === "settleCostDamage" ? settle : effect)) }
-          : frame,
-      ),
+      stack: game.stack.map((frame) => {
+        if (frame.kind === "effects")
+          return { ...frame, effects: frame.effects.map((e) => (e.kind === "settleCostDamage" ? settle : e)) };
+        // What a scheme's cost binds its damage to (`THWART_COST_DAMAGE`).
+        if (frame.kind === "event" && frame.reportTo)
+          return { ...frame, reportTo: { ...frame.reportTo, prefix: "thwartCostDamage" } };
+        return frame;
+      }),
     };
     expect(costDamageWarningOf(thwart, thwart.pendingChoice, gameDeps())).toBe(
       "This damage is a cost. Unless you take all of it, the thwart won't happen.",
@@ -130,6 +142,55 @@ describe("the #1655 prompt fixtures", () => {
     expect(lines.get("Shocker")).toContain("4 damage with this attack");
     expect(lines.get("Rhino")).toContain("2 damage with this attack");
   }, 60_000);
+
+  test("Haymaker with Cruisin' on Shocker: each enemy says its own damage, and is dealt it", async () => {
+    const { game } = await at("prompt-additional");
+    const { playerId, hand, deck } = game.players[0]!;
+    const [event, ...pay] = [...hand, ...deck].slice(0, 4) as InstanceId[];
+    const cards = [event!, ...pay].map((id, i) => [
+      id,
+      { ...game.instances[id]!, cardId: i === 0 ? "01087" : "01088" },
+    ]);
+    const start = {
+      ...game,
+      instances: { ...game.instances, ...Object.fromEntries(cards) },
+      players: [
+        { ...game.players[0]!, hand: [event!, ...pay], deck: deck.filter((id) => id !== event && !pay.includes(id)) },
+      ],
+    } as GameState;
+    const actions = legalActions(start, playerId, gameDeps());
+    if (actions.kind !== "turn") throw new Error("expected a turn");
+    const play = actions.legal.find((e) => e.action.kind === "playCard" && e.action.instanceId === event)!;
+    const asked = applyCommand(start, play.example, gameDeps());
+    if (!asked.ok) throw new Error(asked.error.message);
+    const choice = asked.state.pendingChoice!;
+    // No one line is true of both, so none is drawn above them.
+    expect(choiceSheetNoteOf(asked.state, choice, gameDeps())).toBeNull();
+    const notes = optionCounterNotesOf(asked.state, choice, gameDeps());
+    for (const [name, damage] of [
+      ["Shocker", 5],
+      ["Rhino", 3],
+    ] as const) {
+      const option = choice.options.find((o) => o.ref.kind === "card" && cardName(game, o.ref.instanceId) === name)!;
+      const id = (option.ref as { instanceId: InstanceId }).instanceId;
+      expect(notes.get(option.optionId)).toBe(`Deal ${damage} damage`);
+      const dealt = applyCommand(
+        asked.state,
+        { type: "resolveChoice", playerId, choiceId: choice.choiceId, selectedOptionIds: [option.optionId] },
+        gameDeps(),
+      );
+      if (!dealt.ok) throw new Error(dealt.error.message);
+      const hits = dealt.events.flatMap((e) =>
+        e.type === "damageDealt" && e.targetInstanceId === id ? [e.amount] : [],
+      );
+      expect(hits).toEqual([damage]);
+    }
+  }, 60_000);
+
+  test("the interrupts that leave damage untaken without preventing it: Starhawk, Scarlet Spider", () => {
+    for (const id of ["16012.starhawk-interrupt", "52013.scarlet-spider-interrupt"])
+      expect(couldLessenDamage(gameDeps().abilities[id])).toBe(true);
+  });
 
   test("an attacker holding a facedown boost card gets no firm total: its icons are not known yet", async () => {
     const { store, game } = await at("prompt-additional");

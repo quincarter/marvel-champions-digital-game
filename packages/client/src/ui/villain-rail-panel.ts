@@ -922,8 +922,6 @@ function drawInterrupt(
   // Name, tags and the ability on offer, beside the card.
   const model = inspectModel(game, first.instanceId, null, viewerId, gameDeps(), { face });
   const { x, y, width, height } = layout.text;
-  const from = offeredFrom(game, first.instanceId);
-  const inHand = from === "hand";
   const name = scene.add
     .text(
       x,
@@ -934,56 +932,23 @@ function drawInterrupt(
     .setOrigin(0, 0);
   fitText(name, width, 18);
   let cursor = y + name.height + 6;
-  let tx = x;
-  const kindTag = first.abilityId
-    ? from !== null
-      ? "Card ability"
-      : "Hero ability"
-    : (model.typeLine.split(" · ")[0] ?? "Card");
-  const costTag = model.cost !== null && inHand ? `${kindTag} · cost ${model.currentCost ?? model.cost}` : kindTag;
-  tx += tag(scene, tx, cursor, costTag, true, signal.caution.hex) + 6;
-  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
-  const fromTag = inHand
-    ? "From your hand"
-    : from === "deckTop"
-      ? "From your deck"
-      : first.abilityId
-        ? "In play"
-        : "Free";
-  // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
-  // running off the panel (#394).
-  if (tx + tagWidth(scene, fromTag) > x + width) {
-    tx = x;
-    cursor += 24;
-  }
-  tx += tag(scene, tx, cursor, fromTag, false, surface.paper.hex) + 6;
-  // Which copy is on its last counter (issue #1262): three Energy Barriers on offer read the same without it. A third
-  // tag where the row has room (the band's short text column), else a line of its own under the tags.
-  const firstCounters = inPlayCounterNote(game, first.instanceId);
-  const shortCounters = firstCounters ? tileCounterNote(firstCounters) : null;
-  const countersTagged = shortCounters !== null && tx + tagWidth(scene, shortCounters) <= x + width;
-  if (shortCounters && countersTagged) tag(scene, tx, cursor, shortCounters, false, signal.caution.hex);
-  cursor += 30;
-  // The hit point line can sit inside the text column (the band): the counters line stops short of it.
-  const textBottom =
-    layout.hpLine && layout.hpLine.y > cursor && layout.hpLine.x < x + width ? layout.hpLine.y : y + height;
-  if (firstCounters && !countersTagged && cursor + 16 <= textBottom) {
-    const countersLine = scene.add
-      .text(x, cursor, firstCounters, textStyle({ ...typeRole.label, size: 12 }, signal.caution.hex))
-      .setOrigin(0, 0);
-    fitText(countersLine, width, 12);
-    cursor += countersLine.height + 6;
-  }
+  const toggleHeight = multi ? 40 : 0;
+  // Damage taken as a cost, which the interrupt would leave unpaid (#1655). A window too short for it under the tags
+  // (the band, a phone on its side) gives it their room and the hit point line's: neither matters as much.
+  const costWarning = costDamageWarningOf(game, game.pendingChoice, gameDeps());
+  const warning = costWarning
+    ? scene.add
+        .text(x, cursor, costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
+        .setOrigin(0, 0)
+    : null;
+  if (warning) fitWrapped(warning, width, 3, 13);
+  const tagsEnd = warning ? y + height - toggleHeight - warning.height : Infinity;
+  const tagsFit = cursor + INTERRUPT_TAGS_HEIGHT <= tagsEnd;
+  if (tagsFit) cursor = drawInterruptTags(scene, layout, game, first, model, cursor);
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
   const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
-  // Damage taken as a cost, which the interrupt would leave unpaid (#1655): its own line, so a short rail cuts the card's text and not this.
-  const costWarning = costDamageWarningOf(game, game.pendingChoice, gameDeps());
-  const toggleHeight = multi ? 40 : 0;
-  if (costWarning) {
-    const warning = scene.add
-      .text(x, cursor, costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
-      .setOrigin(0, 0);
-    fitWrapped(warning, width, 3, 13);
+  if (warning) {
+    warning.setY(cursor);
     cursor += warning.height + 6;
   }
   const rules = scene.add
@@ -995,7 +960,7 @@ function drawInterrupt(
   if (lines < 1) rules.setVisible(false);
   else if (rules.getWrappedText(rulesText).length > lines) rules.setMaxLines(lines);
   const hp = interrupt.prevention?.hp;
-  if (layout.hpLine && hp) {
+  if (layout.hpLine && hp && tagsFit) {
     // What the player is choosing between, in hit points (#394): where the hero is, and where letting it resolve
     // leaves them; with the interrupt too, when it would not keep them where they are (a partial prevention).
     const parts = [`${hp.targetName}: ${hp.now} HP now`, `${hp.ifResolves} HP if it resolves`];
@@ -1057,6 +1022,65 @@ function drawInterrupt(
     ...(args.hint ? { hint: args.hint } : {}),
     ...(args.hintSecondary ? { hintSecondary: args.hintSecondary } : {}),
   });
+}
+
+/** The most the tags under the interrupt's name take: two rows of them, the second only on a narrow column. */
+const INTERRUPT_TAGS_HEIGHT = 54;
+
+/** What the interrupt is, where it is offered from and the counters it holds, from `top`; returns where they end. */
+function drawInterruptTags(
+  scene: Phaser.Scene,
+  layout: VillainRailInterruptLayout,
+  game: GameState,
+  first: InlineInterruptOption,
+  model: ReturnType<typeof inspectModel>,
+  top: number,
+): number {
+  const { x, y, width, height } = layout.text;
+  const from = offeredFrom(game, first.instanceId);
+  const inHand = from === "hand";
+  let cursor = top;
+  let tx = x;
+  const kindTag = first.abilityId
+    ? from !== null
+      ? "Card ability"
+      : "Hero ability"
+    : (model.typeLine.split(" · ")[0] ?? "Card");
+  const costTag = model.cost !== null && inHand ? `${kindTag} · cost ${model.currentCost ?? model.cost}` : kindTag;
+  tx += tag(scene, tx, cursor, costTag, true, signal.caution.hex) + 6;
+  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
+  const fromTag = inHand
+    ? "From your hand"
+    : from === "deckTop"
+      ? "From your deck"
+      : first.abilityId
+        ? "In play"
+        : "Free";
+  // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
+  // running off the panel (#394).
+  if (tx + tagWidth(scene, fromTag) > x + width) {
+    tx = x;
+    cursor += 24;
+  }
+  tx += tag(scene, tx, cursor, fromTag, false, surface.paper.hex) + 6;
+  // Which copy is on its last counter (issue #1262): three Energy Barriers on offer read the same without it. A third
+  // tag where the row has room (the band's short text column), else a line of its own under the tags.
+  const firstCounters = inPlayCounterNote(game, first.instanceId);
+  const shortCounters = firstCounters ? tileCounterNote(firstCounters) : null;
+  const countersTagged = shortCounters !== null && tx + tagWidth(scene, shortCounters) <= x + width;
+  if (shortCounters && countersTagged) tag(scene, tx, cursor, shortCounters, false, signal.caution.hex);
+  cursor += 30;
+  // The hit point line can sit inside the text column (the band): the counters line stops short of it.
+  const textBottom =
+    layout.hpLine && layout.hpLine.y > cursor && layout.hpLine.x < x + width ? layout.hpLine.y : y + height;
+  if (firstCounters && !countersTagged && cursor + 16 <= textBottom) {
+    const countersLine = scene.add
+      .text(x, cursor, firstCounters, textStyle({ ...typeRole.label, size: 12 }, signal.caution.hex))
+      .setOrigin(0, 0);
+    fitText(countersLine, width, 12);
+    cursor += countersLine.height + 6;
+  }
+  return cursor;
 }
 
 /**

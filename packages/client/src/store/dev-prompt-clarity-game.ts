@@ -1,6 +1,6 @@
 /**
- * The `?screen=board&fixture=prompt-*` dev jumps (`scenes/boot-dev-jump.ts`, issue #1655): real Rhino games stopped where
- * a prompt's wording shows, played forward through the store on the engine's own example commands, never a state edit.
+ * The `?screen=board&fixture=prompt-*` dev jumps (`scenes/boot-dev-jump.ts`, issue #1655): real Rhino games stopped
+ * where a prompt's wording shows, played forward through the store on the engine's own example commands, never a state edit.
  *
  * - `prompt-cost-damage`: She-Hulk pays Focused Rage's 1 damage with an Energy Barrier in play, whose interrupt would
  *   leave the cost unpaid.
@@ -8,7 +8,8 @@
  *   Get Behind Me!, with an Energy Barrier in play.
  * - `prompt-harms-way`: Echo's In Harm's Way, asking which enemy takes its X damage.
  * - `prompt-mitigated`: She-Hulk's turn with Mitigated Threat in hand and Breakin' & Takin' (a hazard icon) in play.
- * - `prompt-additional`: Luke Cage's turn with Cruisin' for a Bruisin' (his attacks deal 2 more) on Shocker and not on Rhino.
+ * - `prompt-additional`: Luke Cage's turn with Cruisin' for a Bruisin' (his attacks deal 2 more) on Shocker
+ *   and not on Rhino.
  */
 import type { SessionConfig } from "../engine/host.js";
 import { codeOf, copies, ids, nextTurn } from "./dev-game-steps.js";
@@ -130,7 +131,10 @@ async function toVillainCost(store: SessionStore): Promise<void> {
   }
 }
 
-/** Starts the fixture. The returned function plays what must wait for the board, which collects the villain phase's beats. */
+/**
+ * Starts the fixture. The returned function plays what must wait for the board, which collects the villain phase's
+ * beats.
+ */
 export async function startPromptClarityGame(store: SessionStore, fixture: string): Promise<() => Promise<void>> {
   if (fixture !== "prompt-cost-villain") {
     await toPrompt(store, fixture);

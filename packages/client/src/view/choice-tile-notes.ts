@@ -31,6 +31,7 @@ import { engagedChipWords } from "./engaged-chips.js";
 import { cardName } from "./ability-refusal.js";
 import { playedCardOf } from "./payment-sheet.js";
 import { exhaustTileOptionsOf, isSpendChoice, spendOptionNote } from "./spend-choice.js";
+import { pendingAmountNotesOf } from "./pending-amount-note.js";
 
 /**
  * Prompts whose tiles already speak for themselves: one point of a division (its band names the card, and who a
@@ -68,7 +69,8 @@ function picksToughTarget(state: GameState, choice: PendingChoice, deps: EngineD
 /**
  * What each option's card in play holds, by option id; an option with no such card, or no counters, has no entry. A
  * character that already has a tough status, offered by a pick that gives one, says so (a neutral note: tough status
- * cards stack, RRG 1.8 "Tough", so it is the player's call).
+ * cards stack, RRG 1.8 "Tough", so it is the player's call). A target that would take another amount than the others
+ * says its own first ("Deal 5 damage", `pendingAmountNotesOf`).
  */
 export function optionCounterNotesOf(
   state: GameState,
@@ -79,11 +81,12 @@ export function optionCounterNotesOf(
   if (WORDED_PROMPTS.has(choice.prompt.kind)) return notes;
   const inPlay = new Set(cardsInPlay(state));
   const givesTough = picksToughTarget(state, choice, deps);
+  const amounts = pendingAmountNotesOf(state, choice, deps);
   for (const option of choice.options) {
     const id = refInstanceId(option.ref);
     const counters = id && inPlay.has(id) ? counterNote(countersOf(state, id)) : null;
     const tough = givesTough && id && (state.instances[id]?.statuses?.tough ?? 0) > 0 ? t("choice.alreadyTough") : null;
-    const note = [counters, tough].filter(Boolean).join(" · ");
+    const note = [id ? amounts.get(id) : null, counters, tough].filter(Boolean).join(" · ");
     if (note) notes.set(option.optionId, note);
   }
   return notes;

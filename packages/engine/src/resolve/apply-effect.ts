@@ -1,5 +1,6 @@
 /** Applying one non-interactive effect from an effects frame. */
 
+import { damageCostPaysFor } from "../cost-damage-query.js";
 import { resolveDefeatReplacement } from "./damage-defeat-replacement.js";
 import {
   creatingTeamOf,
@@ -4025,7 +4026,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     case "replaceTriggeringEvent": {
       if (!frame.eventFrameId) return;
       // Read before it is cancelled: where the replaced damage would have reported (`Frame<"effects">.replacesReport`).
-      const replacesReport = frame.event?.kind === "dealDamage" ? replacedDamageReport(ctx, frame.eventFrameId) : null;
+      // Not for damage taken as a cost: RRG 1.8 "Cost" (p. 14), it is paid only if all of that damage was taken, and "you"
+      // take it on your identity ("You, Your", p. 49). "X takes that damage instead" (Scarlet Spider, 52013) replaces that
+      // ("Replacement Effect", p. 37), so none of it counts and the cost is unpaid; ruling January 24, 2025, #64: a player
+      // whose damage goes to another character has not "taken damage". Indirect damage assigned to one character and
+      // taken by another the payer controls is read the same way (engine reading, #1655; no source answers it).
+      const asCost = damageCostPaysFor(ctx.state, frame.eventFrameId) !== null;
+      const replacesReport =
+        frame.event?.kind === "dealDamage" && !asCost ? replacedDamageReport(ctx, frame.eventFrameId) : null;
       updateFrame(ctx, frame.eventFrameId, (target) =>
         target.kind === "event" ? { ...target, cancelled: true } : target,
       );
