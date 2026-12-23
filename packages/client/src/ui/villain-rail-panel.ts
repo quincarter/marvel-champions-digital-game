@@ -987,10 +987,12 @@ function drawInterrupt(
     stops.set(`interrupt:${option.optionId}`, { rect, activate: onClick });
   };
   if (layout.picks) {
-    // No row to say it on: each button carries how many uses its card has left ("Use Energy Barrier · 3").
+    // No row to say it on: each button carries the uses its card has left, a narrow one the number.
     layout.picks.forEach((rect, i) => {
       const counters = inPlayCounterNote(game, options[i]!.instanceId);
-      pickButton(options[i]!, rect, counters ? tileCounterNote(counters).split(" ")[0]! : null);
+      const note = counters ? tileCounterNote(counters) : null;
+      const short = note && rect.width < 260 ? note.split(" ")[0]! : note;
+      pickButton(options[i]!, rect, short);
     });
   } else if (multi) {
     pickButton(first, { x, y: y + height - toggleHeight + 2, width, height: toggleHeight - 4 });

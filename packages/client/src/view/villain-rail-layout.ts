@@ -119,8 +119,8 @@ export interface VillainRailInterruptLayout {
   /** "This damage is a cost…", under the card or the name; null without it (#1655). */
   readonly warning: Rect | null;
   /**
-   * Every option's button side by side, where a short window has no room for a row each: then there is no card, name
-   * or `extraRows`. Null otherwise.
+   * Every option's button, where a short window has no room for the first one's card and name: then those and
+   * `extraRows` are empty. Null otherwise.
    */
   readonly picks: readonly Rect[] | null;
   /** The yellow USE / PLAY button. */
@@ -218,8 +218,8 @@ export function villainRailInterruptLayout(
 
 /**
  * A short window (the tablet band, T1; a laptop's rail with several options): no height to stack the card over the
- * buttons, so the card runs the window's full height on the left, and the text, any further options and the two buttons stand beside it. The warning comes
- * before the hit point line, and with several options before the card and the rows (`picks`).
+ * buttons, so the card runs the window's full height on the left, and the text, any further options and the two buttons
+ * stand beside it. The warning comes before the hit point line, and every option before the card (`picksLayout`).
  */
 function shortInterruptLayout(
   frame: Rect,
@@ -253,10 +253,10 @@ function shortInterruptLayout(
   const warningRoom = withWarning ? SHORT_WARNING + 4 : 0;
   // The first of several options is picked by a button under its name (`hit.target` with its gap).
   const textFloor = SHORT_NAME + (extras > 0 ? hit.target : 0);
-  if (withWarning && extras > 0 && hpBottom - 2 - warningRoom - cardTop < textFloor) {
-    return shortPicksLayout(frame, extras + 1, inner, title);
+  if (extras > 0 && hpBottom - 2 - warningRoom - cardTop < textFloor) {
+    return picksLayout(frame, extras + 1, inner, null, withHpLine, withWarning);
   }
-  const hpFits = !withWarning || hpBottom - HP_LINE_ROOM - warningRoom - cardTop >= textFloor;
+  const hpFits = hpBottom - HP_LINE_ROOM - warningRoom - cardTop >= textFloor;
   const hpLine: Rect | null =
     withHpLine && hpFits
       ? { x: right.x, y: hpBottom - INTERRUPT_HP_LINE, width: right.width, height: INTERRUPT_HP_LINE }
@@ -282,35 +282,56 @@ function shortInterruptLayout(
   };
 }
 
-/** A short window that must warn and offer several options: the warning, then the options, then the answers. */
-function shortPicksLayout(
+/** What the title takes at the top of a window of picks, and the least such a window holds: that and one row. */
+const PICKS_TOP = 32;
+const PICKS_MIN = PICKS_TOP + hit.target + 4;
+
+/**
+ * Several options in a window with no room for a card: the lines and one button per option, as wide as the height
+ * allows (a row each, two to a row, or all in one), over the answers. `answers` are its own, or on a tab the action
+ * bar's, outside the frame. The hit point line goes when the options would not fit two to a row with it.
+ */
+function picksLayout(
   frame: Rect,
   options: number,
   inner: { readonly x: number; readonly width: number },
-  title: Rect,
+  answers: Pick<VillainRailInterruptLayout, "use" | "resolve"> | null,
+  withHpLine: boolean,
+  withWarning: boolean,
 ): VillainRailInterruptLayout {
-  const none: Rect = { x: inner.x, y: title.y + title.height, width: 0, height: 0 };
-  const buttonsY = frame.y + frame.height - 8 - hit.primary;
-  const pickHeight = hit.target - 4;
-  const picksY = buttonsY - 4 - pickHeight;
-  const pickWidth = (inner.width - 8 * (options - 1)) / options;
+  const foot = frame.y + frame.height - 8;
+  const buttonsY = foot - hit.primary;
   const resolveWidth = Math.round(inner.width * 0.4);
+  const bottom = answers ? foot : buttonsY - 4;
+  const room = bottom - frame.y - PICKS_TOP - (withWarning ? SHORT_WARNING + 4 : 0);
+  const rowsAt = (perRow: number): number => Math.ceil(options / perRow);
+  const fits = (perRow: number, hp: boolean): boolean => rowsAt(perRow) * hit.target + (hp ? HP_LINE_ROOM : 0) <= room;
+  const hp = withHpLine && fits(2, true);
+  const perRow = [1, 2].find((n) => fits(n, hp)) ?? options;
+  const picksY = bottom - rowsAt(perRow) * hit.target + 4;
+  const pickWidth = (inner.width - 8 * (perRow - 1)) / perRow;
+  const none: Rect = { x: inner.x, y: frame.y + PICKS_TOP, width: 0, height: 0 };
+  const hpY = picksY - HP_LINE_ROOM;
   return {
     frame,
-    title: { ...title, y: frame.y + 10 },
+    title: { x: inner.x, y: frame.y + 10, width: inner.width, height: 18 },
     card: none,
     text: none,
     extraRows: [],
-    hpLine: null,
-    warning: { x: inner.x, y: picksY - 4 - SHORT_WARNING, width: inner.width, height: SHORT_WARNING },
+    hpLine: hp ? { x: inner.x, y: hpY, width: inner.width, height: INTERRUPT_HP_LINE } : null,
+    warning: withWarning
+      ? { x: inner.x, y: (hp ? hpY : picksY) - 4 - SHORT_WARNING, width: inner.width, height: SHORT_WARNING }
+      : null,
     picks: Array.from({ length: options }, (_, i) => ({
-      x: inner.x + i * (pickWidth + 8),
-      y: picksY,
+      x: inner.x + (i % perRow) * (pickWidth + 8),
+      y: picksY + Math.floor(i / perRow) * hit.target,
       width: pickWidth,
-      height: pickHeight,
+      height: hit.target - 4,
     })),
-    use: { x: inner.x, y: buttonsY, width: inner.width - resolveWidth - 10, height: hit.primary },
-    resolve: { x: inner.x + inner.width - resolveWidth, y: buttonsY, width: resolveWidth, height: hit.primary },
+    ...(answers ?? {
+      use: { x: inner.x, y: buttonsY, width: inner.width - resolveWidth - 10, height: hit.primary },
+      resolve: { x: inner.x + inner.width - resolveWidth, y: buttonsY, width: resolveWidth, height: hit.primary },
+    }),
   };
 }
 
@@ -615,9 +636,15 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
   // lines under them (#394).
   const notes = noteRoom(input.interruptHpLine, input.interruptWarning);
   const interruptWanted = input.interruptOptions > 0 ? 220 + extras * hit.target + notes : 0;
-  // On the smallest phone the lines take their room from the card rather than run under the answers.
+  // On the smallest phone the lines and the options take their room from the card rather than run under the answers,
+  // and past what its name needs, all of it (`picksLayout`). A phone on its side has room for neither (issue #1381):
+  // there the window keeps its size, cut off at the foot.
   const aboveAnswers = footer.y - 6 - cursor - 10; // the gap under the body, which may have no height
-  const interruptHeight = aboveAnswers > 0 ? Math.min(interruptWanted, aboveAnswers) : interruptWanted;
+  const nameNeeds = 54 + SHORT_NAME + (extras > 0 ? hit.target : 0) + extras * hit.target + notes;
+  const picksNeed = PICKS_MIN + (input.interruptWarning ? SHORT_WARNING + 4 : 0);
+  const asPicks = extras > 0 && aboveAnswers < nameNeeds && aboveAnswers >= picksNeed;
+  const interruptHeight =
+    asPicks || aboveAnswers >= nameNeeds ? Math.min(interruptWanted, aboveAnswers) : interruptWanted;
   const room = Math.max(0, bottom - cursor - (interruptHeight > 0 ? interruptHeight + 10 : 0));
   const scale = input.cardScale ?? 1;
   const cardBody = input.cardBody ?? revealing;
@@ -649,21 +676,28 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
       Math.round((cardBottom - cardTop) * CARD_RATIO),
       Math.round(width * scaledShare(0.3, scale, 0.42)),
     );
-    const card: Rect = { x: x + pad, y: cardTop, width: cardWidth, height: Math.round(cardWidth / CARD_RATIO) };
+    const cardHeight = Math.min(cardBottom - cardTop, Math.round(cardWidth / CARD_RATIO));
+    const card: Rect = { x: x + pad, y: cardTop, width: cardWidth, height: cardHeight };
     const textX = card.x + card.width + 14;
     // The answer is the action bar's: USE / PLAY on the left, RESOLVE ▸ on the right, at the thumb.
     const resolveWidth = Math.round((footer.width - 24) * 0.38);
-    interrupt = {
+    const answerHeight = Math.max(hit.target, footer.height - 12);
+    const answers = {
+      use: { x: footer.x + 8, y: footer.y + 6, width: footer.width - 24 - resolveWidth, height: answerHeight },
+      resolve: {
+        x: footer.x + footer.width - 8 - resolveWidth,
+        y: footer.y + 6,
+        width: resolveWidth,
+        height: answerHeight,
+      },
+    };
+    const inner = { x: x + pad, width: width - pad * 2 };
+    const withCard: VillainRailInterruptLayout = {
       frame,
       title: titleRect,
       card,
       text: { x: textX, y: cardTop, width: Math.max(0, x + width - pad - textX), height: cardBottom - cardTop },
-      ...noteRects(
-        { x: x + pad, width: width - pad * 2 },
-        cardBottom + 6,
-        input.interruptHpLine,
-        input.interruptWarning,
-      ),
+      ...noteRects(inner, cardBottom + 6, input.interruptHpLine, input.interruptWarning),
       picks: null,
       extraRows: Array.from({ length: extras }, (_, i) => ({
         x: x + pad,
@@ -671,19 +705,11 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
         width: width - pad * 2,
         height: hit.target - 4,
       })),
-      use: {
-        x: footer.x + 8,
-        y: footer.y + 6,
-        width: footer.width - 24 - resolveWidth,
-        height: Math.max(hit.target, footer.height - 12),
-      },
-      resolve: {
-        x: footer.x + footer.width - 8 - resolveWidth,
-        y: footer.y + 6,
-        width: resolveWidth,
-        height: Math.max(hit.target, footer.height - 12),
-      },
+      ...answers,
     };
+    interrupt = asPicks
+      ? picksLayout(frame, extras + 1, inner, answers, input.interruptHpLine === true, input.interruptWarning === true)
+      : withCard;
     cursor += interruptHeight + 10;
   }
 

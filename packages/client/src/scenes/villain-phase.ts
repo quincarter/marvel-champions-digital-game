@@ -447,6 +447,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #inlineShown: InlineShown | null = null;
   /** PEEK AT TABLE on a phone or tablet in portrait (P3): the board's tabs show, the phase keeps a banner. */
   #peeking = false;
+  /** The choice whose cost warning already brought the panel out of a peek. */
+  #costWarnedFor: string | null = null;
   /** Encounter cards the player has moved past under "Hold encounter cards" (`#heldCard`). */
   #released = new Set<string>();
   /** Facedown encounter cards the player has flipped (`#flipGate`, #287). */
@@ -2182,6 +2184,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#hidden = false;
       this.#hiddenChoice = null;
       this.#leavePeek();
+    }
+    // So does an interrupt that would leave a cost unpaid (#1655), once: the peek's banner has no room for the warning.
+    // The player may peek again after reading it.
+    const { pendingChoice } = game;
+    if (pendingChoice && this.#shownPause() && this.#costWarnedFor !== pendingChoice.choiceId) {
+      if (costDamageWarningOf(game, pendingChoice, gameDeps())) {
+        this.#costWarnedFor = pendingChoice.choiceId;
+        this.#hidden = false;
+        this.#leavePeek();
+      }
     }
 
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): on desktop/tablet landscape this full-bleed panel

@@ -58,7 +58,7 @@ describe("the #1655 prompt fixtures", () => {
     )();
     const game = store.state.game!;
     expect(costDamageWarningOf(game, game.pendingChoice, gameDeps())).toBe(
-      "This damage is a cost. Unless you take all of it, the card generates no resources.",
+      "This damage is a cost. Unless you take all of it, the ability generates no resources.",
     );
   }, 60_000);
 

@@ -284,51 +284,74 @@ describe("the hit points line under the interrupt's card (#394)", () => {
   });
 });
 
-describe("the cost warning in the interrupt window (#1655)", () => {
-  /** 1280x720 and 1024x768: the shortest rail and band the game docks. */
+describe("the lines and options of the interrupt window (#1655)", () => {
+  /** 1280x720 and 1280x650 desktops. */
   const LAPTOP: Rect = { x: 858, y: 64, width: 422, height: 656 };
-  /** 375x667. */
+  const LOW: Rect = { ...LAPTOP, height: 586 };
+  /** 375x667 and 360x640. */
   const SMALL = { panel: { x: 0, y: 64, width: 375, height: 373 }, footer: { x: 0, y: 570, width: 375, height: 97 } };
+  const LEAST = { panel: { x: 0, y: 64, width: 360, height: 346 }, footer: { x: 0, y: 543, width: 360, height: 97 } };
   const make = {
-    rail: (o: number) => villainRailLayout({ panel: LAPTOP, revealing: false, interruptOptions: o, ...NOTES }),
-    "rail, revealing": (o: number) =>
-      villainRailLayout({ panel: LAPTOP, revealing: true, interruptOptions: o, ...NOTES }),
-    tall: (o: number) => villainRailLayout({ panel: TALL, revealing: false, interruptOptions: o, ...NOTES }),
-    band: (o: number) => villainBandLayout({ panel: BAND, revealing: false, interruptOptions: o, ...NOTES }),
-    small: (o: number) => villainTabLayout({ ...SMALL, revealing: true, interruptOptions: o, ...NOTES }),
-    phone: (o: number) => villainTabLayout({ ...PHONE, revealing: false, interruptOptions: o, ...NOTES }),
-    portrait: (o: number) => villainTabLayout({ ...PORTRAIT, revealing: false, interruptOptions: o, ...NOTES }),
+    laptop: (input: VillainRailInput) => villainRailLayout({ ...input, panel: LAPTOP }),
+    low: (input: VillainRailInput) => villainRailLayout({ ...input, panel: LOW }),
+    tall: (input: VillainRailInput) => villainRailLayout({ ...input, panel: TALL }),
+    band: (input: VillainRailInput) => villainBandLayout({ ...input, panel: BAND }),
+    least: (input: VillainRailInput) => villainTabLayout({ ...input, ...LEAST }),
+    small: (input: VillainRailInput) => villainTabLayout({ ...input, ...SMALL }),
+    phone: (input: VillainRailInput) => villainTabLayout({ ...input, ...PHONE }),
+    portrait: (input: VillainRailInput) => villainTabLayout({ ...input, ...PORTRAIT }),
   };
   const NOTES = { interruptHpLine: true, interruptWarning: true };
+  const at = (kind: keyof typeof make, input: Partial<VillainRailInput>) =>
+    make[kind]({ panel: LAPTOP, revealing: true, interruptOptions: 1, ...input });
 
-  it.each(
-    Object.keys(make).flatMap((kind) => [1, 2, 3].map((options) => [kind as keyof typeof make, options] as const)),
-  )("has its own room, clear of everything else (%s, %i options)", (kind, options) => {
-    const layout = make[kind](options);
+  const cases = (Object.keys(make) as (keyof typeof make)[]).flatMap((kind) =>
+    [1, 2, 3, 4].flatMap((interruptOptions) =>
+      [true, false].flatMap((revealing) =>
+        [NOTES, { interruptHpLine: true }, {}].map((notes) => ({ kind, interruptOptions, revealing, ...notes })),
+      ),
+    ),
+  );
+
+  it.each(cases)("keep clear of each other and of the footer: %j", ({ kind, ...input }) => {
+    const layout = at(kind, input);
     const w = layout.interrupt!;
-    const parts = [w.title, w.card, w.text, w.use, w.resolve, ...w.extraRows, ...(w.picks ?? [])];
+    const answers = [w.use, w.resolve];
+    const several = input.interruptOptions > 1;
+    // The first of several options has its button at the foot of the text (`drawInterrupt`).
+    const parts = [w.title, w.card, w.text, ...w.extraRows, ...(w.picks ?? []), ...answers];
     if (w.hpLine) parts.push(w.hpLine);
-    expect(inside(w.warning!, w.frame)).toBe(true);
-    for (const part of parts) expect(overlaps(w.warning!, part)).toBe(false);
-    for (const control of [w.use, w.resolve, ...w.extraRows]) expect(overlaps(w.card, control)).toBe(false);
+    if (w.warning) parts.push(w.warning);
+    expect(w.warning !== null).toBe("interruptWarning" in input);
+    parts.forEach((part, i) => {
+      expect(part.width >= 0 && part.height >= 0).toBe(true);
+      if (layout.kind !== "tab" || !answers.includes(part)) expect(inside(part, w.frame)).toBe(true);
+      for (const other of parts.slice(i + 1)) expect(overlaps(part, other)).toBe(false);
+    });
     // The window stops above the footer, or above the answers where they take the action bar's place.
     const foot = layout.kind === "tab" ? w.use : layout.kind === "rail" ? layout.footer : null;
     if (foot) expect(w.frame.y + w.frame.height).toBeLessThanOrEqual(foot.y);
-    if (layout.kind !== "tab") for (const part of [w.use, w.resolve]) expect(inside(part, w.frame)).toBe(true);
-    // Every option can still be picked.
-    expect(w.picks ? w.picks.length : 1 + w.extraRows.length).toBe(options);
+    // Every option can be picked, and the text holds the name and the first one's button.
+    expect(w.picks ? w.picks.length : 1 + w.extraRows.length).toBe(input.interruptOptions);
+    if (!w.picks) expect(w.text.height).toBeGreaterThanOrEqual(several ? 66 : 20);
   });
 
   it("leaves no sliver of the revealed card over the window on a short rail", () => {
-    const { body, interrupt } = villainRailLayout({ panel: LAPTOP, revealing: true, interruptOptions: 1, ...NOTES });
+    const { body, interrupt } = at("laptop", NOTES);
     expect(body.height === 0 || body.height >= 60).toBe(true);
     expect(overlaps(body, interrupt!.frame)).toBe(false);
   });
 
-  it("keeps the hit points line on a rail or a tab, and gives it up on a band", () => {
-    for (const kind of ["rail", "tall", "small", "phone", "portrait"] as const) {
-      expect(make[kind](1).interrupt!.hpLine).not.toBeNull();
+  it("keeps the hit points line beside the warning on a rail or a tab, and gives it up on a band", () => {
+    for (const kind of ["laptop", "tall", "small", "phone", "portrait"] as const) {
+      expect(at(kind, NOTES).interrupt!.hpLine).not.toBeNull();
     }
-    expect(make.band(1).interrupt!.hpLine).toBeNull();
+    expect(at("band", NOTES).interrupt!.hpLine).toBeNull();
+  });
+
+  it("keeps the card on a phone on its side, where nothing fits above the answers (#1381)", () => {
+    const side = { panel: { x: 0, y: 64, width: 667, height: 145 }, footer: { x: 0, y: 278, width: 667, height: 97 } };
+    const w = villainTabLayout({ ...side, revealing: false, interruptOptions: 2, ...NOTES }).interrupt!;
+    expect(w.card.height).toBeGreaterThan(100);
   });
 });

@@ -2227,7 +2227,7 @@ export function schemeAreaNote(area: ScenarioAreaPanel): SchemeAreaNote {
     count: area.count,
     limit: area.limit,
     instanceIds: area.instanceIds,
-    caption: area.limit === null ? label : `${label} · lose at ${area.limit}`,
+    caption: area.limit === null ? label : `${label} · ${t("lossCallout.loseAt", { count: area.limit })}`,
     urgent: area.limit !== null && area.count >= area.limit - 1,
   };
 }

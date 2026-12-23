@@ -124,6 +124,43 @@ for (const size of [null, [860, 360], [1024, 768]] as const) {
   });
 }
 
+test("a player peeking at the table is brought back to an interrupt that would leave a cost unpaid", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "the villain phase peeks at the table on a phone's tabbed board");
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({
+        version: 1,
+        villainAutoAdvance: "on",
+        villainBeatSpeed: "slow",
+        flipEncounterCards: false,
+        holdEncounterCards: false,
+      }),
+    ),
+  );
+  const press = async (name: string): Promise<void> => {
+    const rect = await waitFor(() => villainDebugRect(page, name), name, 120_000);
+    await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  };
+  await page.goto("/?screen=board&fixture=prompt-cost-villain");
+  await press("peekRect");
+  await waitFor(
+    async () => ((await findText(page, "This damage is a cost.", "VillainPhaseOverlay")).length > 0 ? true : null),
+    "the warning, out of the peek",
+    60_000,
+  );
+  expect(await villainDebugRect(page, "bannerRect")).toBeNull();
+  // Having read it, the player may look at the table again.
+  await press("peekRect");
+  await waitFor(() => villainDebugRect(page, "bannerRect"), "the peek banner again", 10_000);
+  expect(errors).toEqual([]);
+});
+
 test("In Harm's Way's pick says how much damage it deals", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = await openSheet(page, "prompt-harms-way");

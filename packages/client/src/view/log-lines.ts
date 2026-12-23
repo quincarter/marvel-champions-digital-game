@@ -33,6 +33,7 @@ import { gameEncounterSetName } from "../content/game-deps.js";
 import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
+import { scenarioAreaLabel } from "./scenario-area-pile.js";
 import { facedownRoleName, facedownUntilLater, staysInPlay } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
 import { unavailableOptionLines, unofferedReason } from "./ability-refusal.js";
@@ -653,10 +654,16 @@ function describe(
       if (event.to.kind === "scenarioArea") {
         return redirected
           ? {
-              text: t("logLine.intoAreaInstead", { card: card(event.instanceId), area: event.to.name }),
+              text: t("logLine.intoAreaInstead", {
+                card: card(event.instanceId),
+                area: scenarioAreaLabel(event.to.name),
+              }),
               voice: "villain",
             }
-          : { text: t("logLine.intoArea", { card: card(event.instanceId), area: event.to.name }), voice: "villain" };
+          : {
+              text: t("logLine.intoArea", { card: card(event.instanceId), area: scenarioAreaLabel(event.to.name) }),
+              voice: "villain",
+            };
       }
       // The mission area (wave 8 §3.33): in play, under no player's control. A move into it that the area's own
       // `scenarioPlayAreaEntered` already words (the event beside it) is left to that line.
