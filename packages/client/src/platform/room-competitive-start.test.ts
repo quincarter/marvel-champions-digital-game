@@ -221,19 +221,12 @@ describe("startCompetitive when the room moves", () => {
     expect(h.built[0]).toMatchObject({ tableRules: { sameNameHeroAllyConflict: true } });
   });
 
-  it("keeps the first of two house rules pressed before the room answers", () => {
-    const at = (tableRules: object) =>
-      h.publish!({ ...room({ rev: 5 }), connection: "connected", settings: { tableRules } } as unknown as RoomState);
-    at({});
-    setLobby({ settings: { tableRules: { a: true } } });
-    setLobby({ settings: { tableRules: { b: true } } });
-    expect(h.commands.at(-1)).toMatchObject({ settings: { tableRules: { a: true, b: true } } });
-    at({ a: true });
-    at({ a: true, b: true });
-    // Settled: a later change starts from what the room shows.
-    at({ b: true });
-    setLobby({ settings: { tableRules: { b: true, c: true } } });
-    expect(h.commands.at(-1)).toMatchObject({ settings: { tableRules: { b: true, c: true } } });
+  it("sends a rules change with the rules it was worked out from", () => {
+    h.publish!({ ...room({ rev: 5 }), settings: { tableRules: { a: true } } } as unknown as RoomState);
+    setLobby({ settings: { tableRules: { a: true, b: true } } });
+    expect(h.commands.at(-1)).toMatchObject({ settings: { tableRules: { a: true, b: true } }, rulesSeen: { a: true } });
+    setLobby({ settings: { cheats: true } });
+    expect(h.commands.at(-1)).not.toHaveProperty("rulesSeen");
   });
 
   it("does not start the engine when the mapping update is never accepted", async () => {

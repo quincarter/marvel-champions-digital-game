@@ -315,9 +315,10 @@ export interface SessionConfig {
    */
   readonly outsideFacts?: readonly OutsideFacts[];
   /**
-   * The table's own rules (`GameSetupConfig.tableRules`; `TableRules` lists them), as the game was created with them: sent straight through `scenarioFor` into setup, so they are part of the
-   * save and the replay baseline. Additive, like `stack`: absent on every save written before the option existed (and
-   * for a new game with every option off), which then replays exactly as it was created.
+   * The table's own rules (`GameSetupConfig.tableRules`; `TableRules` lists them), as the game was created with them:
+   * sent straight through `scenarioFor` into setup, so they are part of the save and the replay baseline. Additive, like
+   * `stack`: absent on every save written before the option existed (and for a new game with every option off), which
+   * then replays exactly as it was created.
    */
   readonly tableRules?: TableRules;
   /**

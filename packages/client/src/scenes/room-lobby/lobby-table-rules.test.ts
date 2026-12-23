@@ -47,6 +47,11 @@ describe("a room's house rules", () => {
       { pressable: true },
       { pressable: true },
     ]);
+    // An Epic room fixes them for every table once it starts, even when this one is done.
+    expect(rulesOf(undefined, { started: true, gameOver: true, epic: { start: { id: "g", seed: 1 } } })).toMatchObject([
+      { pressable: false },
+      { pressable: false },
+    ]);
     expect(rulesOf({ runId: "r", campaignId: "gmw", name: "N", heroes: ["A"] })).toBeUndefined();
   });
 });

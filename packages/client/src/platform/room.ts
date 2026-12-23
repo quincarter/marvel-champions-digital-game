@@ -94,7 +94,6 @@ import {
   competitiveSeatOrder,
   type SealedScenarios,
 } from "../live/competitive-start.js";
-import { type LobbyRules, rulesOnTopOf, rulesStillSent } from "../live/lobby-rules-patch.js";
 import { setSeatContextSource } from "../view/seat-context.js";
 import { cursorToSend, someoneArrived } from "../view/villain-pacing.js";
 import { selfAnswered } from "../view/room-notices.js";
@@ -342,8 +341,6 @@ let lastPlan: TablePlan | null = null;
  * (`view/host-settings-memory.ts`), never the change as sent (the room may normalize or refuse it).
  */
 let hostEdited = false;
-/** The table rules this device last sent, until the room shows them (`live/lobby-rules-patch.ts`). */
-let sentRules: LobbyRules | null = null;
 /** Guests' Undo requests this host's device already answered by itself (`selfAnswered`). */
 const selfAnsweredIds = new Set<string>();
 let resendPlan = false;
@@ -416,11 +413,6 @@ function syncTakeoverPacks(next: RoomState): void {
 function publish(next: RoomState): void {
   const prev = state;
   state = next;
-  sentRules = rulesStillSent(sentRules, {
-    shown: next.settings?.tableRules,
-    refused: next.refusal != null && next.refusal.seq !== prev.refusal?.seq,
-    connected: next.connection === "connected",
-  });
   syncTakeoverPacks(next);
   trackPlay(next);
   trackTalk(next);
@@ -1089,11 +1081,9 @@ export function setLobby(change: {
   readonly keep?: false;
 }): void {
   const { keep, ...sent } = change;
-  const wanted = sent.settings?.tableRules;
-  if (wanted) {
-    sentRules = rulesOnTopOf(sentRules, state.settings?.tableRules ?? {}, wanted);
-    postRoomCommand({ kind: "room-lobby", ...sent, settings: { ...sent.settings, tableRules: sentRules } });
-  } else postRoomCommand({ kind: "room-lobby", ...sent });
+  // A rules change goes with the rules it was worked out from: the room session sends only what it changes in them.
+  const rulesSeen = sent.settings?.tableRules && state.settings?.tableRules;
+  postRoomCommand({ kind: "room-lobby", ...sent, ...(rulesSeen ? { rulesSeen } : {}) });
   // The host's own choice: what the room makes of it (normalized, or refused) is kept once it comes back (`publish`).
   if (state.role === "host" && keep !== false) hostEdited = true;
 }

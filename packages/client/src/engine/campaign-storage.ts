@@ -105,8 +105,8 @@ export interface CampaignRecord extends CampaignLog {
    */
   readonly adjusted?: true;
   /**
-   * The table's own rules this run was signed with (`TableRules` lists them), applied to every issue of the run (`launchConfig`). Stored with the run rather than read from Settings each
-   * time, so changing the setting later never changes a run in progress. Optional: a record written before the option
+   * The table's own rules this run was signed with (`TableRules` lists them), applied to every issue of the run
+   * (`launchConfig`). Stored with the run rather than read from Settings each time, so changing the setting later never changes a run in progress. Optional: a record written before the option
    * existed has none, and its games are created exactly as they always were.
    */
   readonly tableRules?: TableRules;
