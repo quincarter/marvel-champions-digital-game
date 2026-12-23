@@ -474,7 +474,15 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
   });
 
-  it("tells an iPhone player that the download goes on in another app or with the screen locked", async () => {
+  it.each([
+    ["the first launch", false],
+    ["a rerun, whose choice a launch after iOS ended the game does not know", true],
+  ])("says on an iPhone that the download goes on in another app or with the screen locked: %s", async (_, rerun) => {
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+    if (rerun) {
+      markSetupFinished(new Set(["cards"]));
+      restartMediaSetup();
+    }
     const { page, store } = setup({ resumes: true });
     await store.refresh();
     document.body.append(page);
@@ -483,7 +491,7 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     inside(page, "[data-stop=download]").click();
     await settle(page);
-    expect(step(page).shadowRoot!.textContent).toContain("lock the screen");
+    expect(step(page).shadowRoot!.textContent!.includes("lock the screen")).toBe(!rerun);
     localStorage.removeItem(MEDIA_SETUP_KEY);
   });
 

@@ -37,19 +37,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     static let parallel = 3
-    /// Tries after the first, after 2, 4 and 8 seconds.
-    static let retries = 3
     static let cancelled = "cancelled"
     static let meteredError = "metered"
-    static let checksumMismatch = "checksum mismatch"
-    static let sizeMismatch = MediaChunk.sizeMismatch
-    static let notInFile = "not in the file"
 
-    /// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
-    /// out of step with the release), so trying again would only download the whole pack again.
-    static func isFinal(_ message: String) -> Bool {
-        message.hasPrefix(checksumMismatch) || message.hasPrefix(sizeMismatch) || message.hasPrefix(notInFile)
-    }
     /// The only place packs come from: the content repo's releases (`assets/manifest.json` `repo`).
     static let releases = "https://github.com/quincarter/marvel-champions-content/releases/download/"
     static let installedFile = "installed.json"
@@ -57,19 +47,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// player stopped and will ask for again, so it stays to resume. The other shells use the same rule.
     static let stalePartial: TimeInterval = 7 * 24 * 60 * 60
 
-    /// How long no byte may arrive, with the app in front, before a try counts as failed.
-    static let stall: TimeInterval = 30
-    /// The same once a pack has failed that way, connected or not (`shortStall`), and nothing has arrived since.
-    static let secondStall: TimeInterval = 15
-    /// The same with no connection, once a pack has failed that way and nothing has arrived since: the rest must not each
-    /// take as long.
-    static let shortStall: TimeInterval = 5
-    /// Tries for one pack, those that brought something in included.
-    static let mostTries = 20
-    static let offline = "no connection"
-    /// A download begun in an earlier try had the wrong checksum: it was dropped, and the next try starts over.
-    static let damaged = "damaged partial download"
-    static let timedOut = "the connection timed out"
     /// How long after the app comes up the page has to ask for what an earlier launch left transferring.
     static let leftoverTime: TimeInterval = 60
 
@@ -233,6 +210,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "freeBytes": free,
                     "metered": self.metered(),
                     "partials": MediaFiles.partialBytes(MediaPacksPlugin.partialDir(root)),
+                    "mobileData": self.transfers.onMobileData(),
                     "resumes": true
                 ])
             } catch {
@@ -828,59 +806,39 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 continue
             }
             let dir = MediaPacksPlugin.partialDir(root)
-            var best = MediaFiles.partialBytes(dir)[sha] ?? 0
-            var attempt = hasGivenUp() ? MediaPacksPlugin.retries : 0
-            // A connection or a release that never gets a pack done must end some time.
-            var tries = 0
-            var dropped = 0
+            var retry = MediaRetry(have: MediaFiles.partialBytes(dir)[sha] ?? 0, gaveUp: hasGivenUp())
             while true {
                 let began = Date()
-                tries += 1
                 do {
                     try installOne(root, pack)
                     dropUnasked(sha)
                     break
                 } catch {
                     let message = MediaPacksPlugin.message(error)
-                    // A try that brought something in does not count: a patchy connection gets there in the end.
                     let got = MediaFiles.partialBytes(dir)[sha] ?? 0
-                    let moved = got > best || (message == MediaPacksPlugin.timedOut && transfers.lastNews() > began)
-                    if moved && tries < MediaPacksPlugin.mostTries {
-                        attempt = 0
+                    // Mobile data stops only what still needs the network: with all of it in, a full disk is what failed.
+                    let stop = { self.isCancelled() || got < pack.size ? self.stopReason() : nil }
+                    let pause = retry.pause(after: message, have: got, heard: transfers.lastNews() > began)
+                    var why = stop()
+                    if why == nil && (message == MediaPacksPlugin.cancelled || message == MediaPacksPlugin.meteredError) {
+                        why = message
                     }
-                    // Less than before when a damaged download was dropped: what comes in from here on counts again, once.
-                    if message.hasPrefix(MediaPacksPlugin.damaged) {
-                        dropped += 1
-                    }
-                    best = got
-                    let stop = stopReason()
-                    let stopped = message == MediaPacksPlugin.cancelled
-                        || message == MediaPacksPlugin.meteredError
-                        || stop != nil
-                    // `fetch` waited for a connection already before it said there is none.
-                    if stopped || MediaPacksPlugin.isFinal(message) || message == MediaPacksPlugin.offline || dropped > 1
-                        || attempt >= MediaPacksPlugin.retries
-                    {
-                        if message == MediaPacksPlugin.offline || message == MediaPacksPlugin.timedOut {
-                            flags.lock()
-                            gaveUpAt = Date()
-                            flags.unlock()
+                    if why == nil, let pause = pause {
+                        emit(pack, "retry", 0, message)
+                        let until = Date().addingTimeInterval(pause)
+                        while Date() < until && stop() == nil {
+                            Thread.sleep(forTimeInterval: 0.25)
                         }
-                        stopTransfers(sha, why: stop ?? message)
-                        emit(pack, "failed", 0, stop ?? message)
-                        break
+                        why = stop()
+                        if why == nil { continue }
+                    } else if message == MediaRetry.offline || message == MediaRetry.timedOut {
+                        flags.lock()
+                        gaveUpAt = Date()
+                        flags.unlock()
                     }
-                    emit(pack, "retry", 0, message)
-                    let until = Date().addingTimeInterval(TimeInterval(2 << attempt))
-                    while Date() < until && stopReason() == nil {
-                        Thread.sleep(forTimeInterval: 0.25)
-                    }
-                    if let after = stopReason() {
-                        stopTransfers(sha, why: after)
-                        emit(pack, "failed", 0, after)
-                        break
-                    }
-                    attempt += 1
+                    stopTransfers(sha, why: why ?? message)
+                    emit(pack, "failed", 0, why ?? message)
+                    break
                 }
             }
         }
@@ -912,6 +870,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let from = source
         flags.unlock()
         if let from = from {
+            // What a download had of it would only take the room twice.
+            dropPartial(partialDir, sha)
             try copyFromFile(from, pack, sha: sha, to: part)
         }
 
@@ -945,7 +905,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             do {
                 (have, hasher) = try fetch(pack, sha: sha, to: part, have: have, hasher: hasher)
             } catch {
-                if MediaPacksPlugin.message(error).hasPrefix(MediaPacksPlugin.sizeMismatch) {
+                if MediaPacksPlugin.message(error).hasPrefix(MediaChunk.sizeMismatch) {
                     dropPartial(partialDir, sha)
                 }
                 throw error
@@ -956,9 +916,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let got = hasher.finalize().map { String(format: "%02x", $0) }.joined()
         if got != sha {
             dropPartial(partialDir, sha)
-            let mismatch = "\(MediaPacksPlugin.checksumMismatch) (\(got))"
+            let mismatch = "\(MediaRetry.checksumMismatch) (\(got))"
             // Only a mismatch over one whole fresh download is final; over a resumed partial, the next try starts over.
-            throw MediaError(fromPartial ? "\(MediaPacksPlugin.damaged), starting over (\(mismatch))" : mismatch)
+            throw MediaError(fromPartial ? "\(MediaRetry.damaged), starting over (\(mismatch))" : mismatch)
         }
 
         emit(pack, "unpack", have, nil)
@@ -1042,10 +1002,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     private func copyFromFile(_ from: URL, _ pack: Pack, sha: String, to part: URL) throws {
         try MediaPacksPlugin.reading(from) { handle in
             guard let entry = try MediaPacksPlugin.packsInFile(handle)[sha] else {
-                throw MediaError("\(MediaPacksPlugin.notInFile): \(pack.name)")
+                throw MediaError("\(MediaRetry.notInFile): \(pack.name)")
             }
             guard entry.size == pack.size else {
-                throw MediaError("\(MediaPacksPlugin.sizeMismatch) (\(entry.size) bytes, expected \(pack.size))")
+                throw MediaError("\(MediaChunk.sizeMismatch) (\(entry.size) bytes, expected \(pack.size))")
             }
             var last = Date.distantPast
             try StoreZip.copy(entry, from: handle, to: part.path) { have in
@@ -1107,6 +1067,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             if MediaFiles.fileSize(dir.appendingPathComponent(chunk.sha + ".zip").path) >= chunk.end { continue }
             if case .missing = transfers.status(chunk, in: dir) {
                 transfers.request(chunk, from: url)
+                // A `cancel` between the two did not see this one yet.
+                if isCancelled() { transfers.cancel(pack: chunk.sha) }
             }
         }
     }
@@ -1181,12 +1143,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 if let front = front {
                     let news = max(transfers.lastNews(), began, front)
-                    let gaveUp = hasGivenUp()
-                    let online = gaveUp ? MediaPacksPlugin.secondStall : MediaPacksPlugin.stall
-                    if let since = offlineSince {
-                        let limit = gaveUp ? MediaPacksPlugin.shortStall : MediaPacksPlugin.stall
-                        if now.timeIntervalSince(max(news, since)) > limit { throw MediaError(MediaPacksPlugin.offline) }
-                    } else if now.timeIntervalSince(max(news, onlineSince)) > online {
+                    let verdict = MediaRetry.stalled(
+                        now: now, news: news, offlineSince: offlineSince, onlineSince: onlineSince, gaveUp: hasGivenUp())
+                    if verdict == MediaRetry.timedOut {
                         // Connected, yet nothing comes: these may be dead connections. Asked for anew at once, not at the
                         // next try, as the app may leave the front before that.
                         transfers.cancel(pack: sha)
@@ -1195,8 +1154,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                                 transfers.request(later, from: url, first: true)
                             }
                         }
-                        throw MediaError(MediaPacksPlugin.timedOut)
                     }
+                    if let verdict = verdict { throw MediaError(verdict) }
                 }
                 transfers.wait()
             }
@@ -1439,6 +1398,28 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         }
     }
 
+    /// The checksums of the packs with a transfer the player allowed on mobile data, one an earlier launch left included.
+    /// Not on the main thread.
+    func onMobileData() -> [String] {
+        let listed = DispatchSemaphore(value: 0)
+        let found = NSLock()
+        var out: Set<String> = []
+        session.getAllTasks { tasks in
+            found.lock()
+            for task in tasks where task.state == .running || task.state == .suspended {
+                if let chunk = MediaChunk(key: task.taskDescription), !chunk.wifiOnly {
+                    out.insert(chunk.sha)
+                }
+            }
+            found.unlock()
+            listed.signal()
+        }
+        _ = listed.wait(timeout: .now() + 5)
+        found.lock()
+        defer { found.unlock() }
+        return Array(out)
+    }
+
     /// `first`: ahead of what other packs have waiting, for a pack a worker is on.
     func request(_ chunk: MediaChunk, from url: URL, first: Bool = false) {
         var request = URLRequest(url: url)
@@ -1601,7 +1582,7 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
             let bytes = max(totalBytesWritten, totalBytesExpectedToWrite)
             if status / 100 == 2 && bytes > Int64(chunk.count) {
                 tooMuch = true
-                let what = chunk.isWholeFile ? MediaPacksPlugin.sizeMismatch : "wrong part"
+                let what = chunk.isWholeFile ? MediaChunk.sizeMismatch : "wrong part"
                 failures[chunk.key] = "\(what) (\(bytes) bytes, expected \(chunk.count))"
                 live[chunk.key] = nil
                 received[chunk.key] = nil

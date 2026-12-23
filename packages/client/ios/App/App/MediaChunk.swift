@@ -100,14 +100,23 @@ enum MediaFiles {
         }
     }
 
-    /// The bytes each unfinished download in `dir` has on disk, by the pack's checksum.
+    /// The bytes each unfinished download in `dir` has on disk, by the pack's checksum: its joined part, and of its chunks
+    /// what lies past that (the one being joined is in both).
     static func partialBytes(_ dir: URL) -> [String: Int] {
-        var out: [String: Int] = [:]
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
-            let sha = String(name.prefix(64))
-            if validSha256(sha) {
-                out[sha, default: 0] += fileSize(dir.appendingPathComponent(name).path)
-            }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        var joined: [String: Int] = [:]
+        for name in names where name.hasSuffix(".zip") && validSha256(String(name.dropLast(4))) {
+            joined[String(name.dropLast(4))] = fileSize(dir.appendingPathComponent(name).path)
+        }
+        var out = joined
+        for name in names where name.hasSuffix(".chunk") {
+            // `<sha>.<start>-<end>.chunk`
+            let parts = name.split(separator: ".")
+            guard parts.count == 3, validSha256(String(parts[0])),
+                  let start = parts[1].split(separator: "-").first.flatMap({ Int($0) }) else { continue }
+            let sha = String(parts[0])
+            let end = start + fileSize(dir.appendingPathComponent(name).path)
+            out[sha, default: 0] += max(0, end - max(start, joined[sha] ?? 0))
         }
         return out
     }

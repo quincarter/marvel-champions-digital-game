@@ -354,6 +354,33 @@ describe("when the media flow is due", () => {
     fake.packs.pop();
   });
 
+  it("keeps mobile data for a part iOS was still transferring on it when it ended the game, and only for that", async () => {
+    markSetupFinished(new Set(["cards", "music"]));
+    const [cards, music] = fake.packs;
+    const launch = async (mobile: string[], installed: string[]) => {
+      resetMediaSetupForTests();
+      music!.sha256 = "bb";
+      fake.started = [];
+      fake.installed = installed.map((name) => ({ name, sha256: "aa" }));
+      fake.state = { installed: [], mobileData: mobile };
+      await mountMediaSetup(() => scene, router("title") as never);
+      return fake.started;
+    };
+    try {
+      expect(await launch(["bb"], [cards!.name])).toEqual([["en", new Set(["cards", "music"]), { wifiOnly: false }]]);
+      expect(await launch(["bb"], [])).toEqual([
+        ["en", new Set(["cards"]), { wifiOnly: true }],
+        ["en", new Set(["music"]), { wifiOnly: false }],
+      ]);
+      expect(await launch(["aa"], [])).toEqual([
+        ["en", new Set(["cards"]), { wifiOnly: false }],
+        ["en", new Set(["music"]), { wifiOnly: true }],
+      ]);
+    } finally {
+      music!.sha256 = "aa";
+    }
+  });
+
   it("waits for a cancelled run to finish, however long, before the new language's cards start", async () => {
     vi.useFakeTimers();
     try {

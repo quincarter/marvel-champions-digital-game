@@ -374,8 +374,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const stateNow = store?.mediaState.get() ?? null;
     const free = stateNow?.freeBytes ?? 0;
     const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
-    const blocked =
-      known && roomShort(total, free, partialBytes(duePacks(packs, lang, this.picked, installed), stateNow));
+    const onDisk = partialBytes(duePacks(packs, lang, this.picked, installed), stateNow);
+    const blocked = known && roomShort(total, free, onDisk);
+    const adds = Math.max(0, total - onDisk);
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}
@@ -383,8 +384,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .totalLabel=${this.#t("media.parts.total")}
       .total=${bytesLabel(total, lang)}
       .freeLabel=${this.#t("media.parts.freeAfter")}
-      .freeAfter=${known ? bytesLabel(Math.max(0, free - total), lang) : "—"}
-      .addShare=${known && free > 0 ? Math.min(1, total / free) : known ? 1 : 0}
+      .freeAfter=${known ? bytesLabel(Math.max(0, free - adds), lang) : "—"}
+      .addShare=${known && free > 0 ? Math.min(1, adds / free) : known ? 1 : 0}
       .metered=${store?.mediaState.get()?.metered === true}
       .meteredNotice=${this.#t("media.parts.metered")}
       .blocked=${blocked}
@@ -468,11 +469,13 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
       .playNote=${this.#t(
-        store?.outlivesGame && !readMediaSetup().before
-          ? "media.splash.playNoteStays"
-          : store?.mediaState.get()?.resumes
-            ? "media.splash.playNoteResumes"
-            : "media.splash.playNote",
+        readMediaSetup().before
+          ? "media.splash.playNote"
+          : store?.outlivesGame
+            ? "media.splash.playNoteStays"
+            : store?.mediaState.get()?.resumes
+              ? "media.splash.playNoteResumes"
+              : "media.splash.playNote",
       )}
       .confirmGlyph=${this.confirmQuietGlyph}
       @mc-media-play=${() => this.#exit("play")}

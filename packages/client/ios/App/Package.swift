@@ -11,7 +11,7 @@ let package = Package(
             name: "MediaRules",
             path: "App",
             exclude: ["Assets.xcassets", "Base.lproj", "Info.plist"],
-            sources: ["MediaChunk.swift"]
+            sources: ["MediaChunk.swift", "MediaRetry.swift"]
         ),
         .testTarget(name: "MediaRulesTests", dependencies: ["MediaRules"], path: "MediaRulesTests")
     ]

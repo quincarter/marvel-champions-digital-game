@@ -75,6 +75,11 @@ export interface MediaState {
    * counts that room, so a check whether a download fits takes it off what is needed.
    */
   readonly partials?: Readonly<Record<string, number>>;
+  /**
+   * iOS: the checksums of the packs still transferring that the player allowed on mobile data, also from before the system
+   * ended the app: the launch that takes them over keeps that choice.
+   */
+  readonly mobileData?: readonly string[];
 }
 
 export interface MediaProgress {

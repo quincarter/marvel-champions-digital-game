@@ -98,9 +98,11 @@ final class MediaFilesTests: XCTestCase {
     func testCountsAPacksJoinedPartAndItsChunksTogether() throws {
         try put("\(sha).zip", 10)
         try put("\(sha).16-20.chunk", 4)
+        // iOS ended the app while this one was being joined: six of its eight bytes are in the zip already.
+        try put("\(sha).4-12.chunk", 8)
         try put("\(other).0-3.chunk", 3)
         try put("notes.txt", 99)
-        XCTAssertEqual(MediaFiles.partialBytes(dir), [sha: 14, other: 3])
+        XCTAssertEqual(MediaFiles.partialBytes(dir), [sha: 16, other: 3])
         XCTAssertEqual(MediaFiles.partialBytes(dir.appendingPathComponent("none")), [:])
     }
 

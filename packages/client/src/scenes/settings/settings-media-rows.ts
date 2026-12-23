@@ -241,6 +241,10 @@ export function mediaRow(
   const secs = store.secondsLeft.get();
   const minutes = secs === null ? null : minutesLeft(secs);
   const failed = !running && summary.failed.length > 0;
+  // A wait for Wi-Fi can be called off too: it would download by itself later.
+  const waiting = store.waitingForWifi.get();
+  const doneBytes = summary.doneBytes + (waiting ? partialBytes(store.plan.get(), state) : 0);
+  const fraction = waiting ? doneBytes / Math.max(1, summary.totalBytes) : summary.fraction;
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
   const repaired = store.repaired.get();
@@ -270,26 +274,30 @@ export function mediaRow(
     title: "",
     detail: t("media.settings.detail"),
     parts: inputs,
-    progress: running
-      ? {
-          fraction: summary.fraction,
-          percent: percentLabel(summary.fraction, lang),
-          line: [
-            `${bytesLabel(summary.doneBytes, lang)} / ${bytesLabel(summary.totalBytes, lang)}`,
-            speed === null ? "" : speedLabel(speed, lang),
-            secs === null ? "" : minutes === null ? t("media.splash.leftSoon") : t("media.splash.left", { minutes }),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          note: store.outlivesGame
-            ? t("media.settings.stays")
-            : state?.resumes && !store.runFromFile
-              ? t("media.settings.resumes")
-              : "",
-          label: t("media.strip.label"),
-          cancelLabel: t("media.settings.cancel"),
-        }
-      : null,
+    progress:
+      running || waiting
+        ? {
+            fraction,
+            percent: percentLabel(fraction, lang),
+            line: [
+              `${bytesLabel(doneBytes, lang)} / ${bytesLabel(summary.totalBytes, lang)}`,
+              speed === null ? "" : speedLabel(speed, lang),
+              secs === null ? "" : minutes === null ? t("media.splash.leftSoon") : t("media.splash.left", { minutes }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            // The notice above says what a wait is for.
+            note: waiting
+              ? ""
+              : store.outlivesGame
+                ? t("media.settings.stays")
+                : state?.resumes && !store.runFromFile
+                  ? t("media.settings.resumes")
+                  : "",
+            label: t("media.strip.label"),
+            cancelLabel: t("media.settings.cancel"),
+          }
+        : null,
     free: free > 0 ? t("media.settings.free", { size: bytesLabel(free, lang) }) : "",
     notice,
     file: {

@@ -53,7 +53,7 @@ function stateKey(s: MediaState | null): string {
   if (!s) return "";
   const installed = s.installed.map((p) => `${p.name}:${p.sha256}`).join(",");
   const partial = Object.values(s.partials ?? {}).reduce((sum, bytes) => sum + bytes, 0);
-  return `${s.root}|${partial}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
+  return `${s.root}|${partial}|${s.mobileData ?? ""}|${s.running}|${s.checking}|${s.freeBytes}|${s.metered}|${s.files}|${s.stays}|${installed}`;
 }
 
 interface NetworkInfo extends EventTarget {
@@ -409,7 +409,11 @@ export class MediaDownloadStore {
     this.#error.set(null);
     // Already running (the app reopened while Android's download carried on): follow its progress events. A pack the
     // shell's run does not carry never reports; `#settle` ends it when the shell's run does.
-    if (plan.length === 0 || (alreadyRunning && listenError === null)) return plan.length;
+    if (plan.length === 0 || (alreadyRunning && listenError === null)) {
+      // No install follows to stop what a wait for Wi-Fi, over now, left with the shell.
+      if (plan.length === 0 && !alreadyRunning && this.#queued.length === 0) this.#dropHeld();
+      return plan.length;
+    }
     if (this.#cancelPending) {
       this.#progress.set(
         new Map(plan.map((p) => [p.name, { phase: "failed", received: 0, total: p.size, error: CANCELLED }])),
@@ -429,6 +433,7 @@ export class MediaDownloadStore {
       );
       this.#progress.set(failed);
       this.#error.set(String(error));
+      this.#dropHeld();
     }
     return plan.length;
   }
@@ -477,6 +482,16 @@ export class MediaDownloadStore {
     this.#queued = this.#queued.filter((q) => q.waited);
     this.#cancels += 1;
     if (this.#starting) this.#cancelPending = true;
+    else if (this.waitingForWifi.get()) {
+      // Nothing runs, so no finish comes to say it: the wait ends here.
+      this.#stopWifiWatch();
+      this.#endRepair();
+      this.#progress.set(
+        new Map(
+          [...this.#progress.get()].map(([name, p]) => [name, p.phase === "failed" ? { ...p, error: CANCELLED } : p]),
+        ),
+      );
+    }
     await this.#bridge?.cancel();
   }
 
@@ -495,8 +510,8 @@ export class MediaDownloadStore {
   }
 
   /**
-   * iOS keeps the transfers of a download that waits for Wi-Fi, to go on with the game away: when the wait ends another way
-   * than by downloading, they must end too.
+   * iOS keeps the transfers of a download that waits for Wi-Fi, to go on with the game away. They last only as long as the
+   * page waits: an install takes them over (and stops those it has no use for), and any other end of the wait stops them.
    */
   #dropHeld(): void {
     if (this.#state.get()?.resumes) void this.#bridge?.cancel().catch(() => undefined);
@@ -541,10 +556,13 @@ export class MediaDownloadStore {
     });
     const bridge = this.#bridge;
     const removed = await this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
-    // The shell holds transfers for the removed part too. What still waits is asked for again without it.
+    // The shell holds transfers for the removed part too: an install of what still waits keeps only its own. With no network
+    // that install would fail and end the wait, so they all go, and the watch asks again.
     if (waited && this.#state.get()?.resumes && this.waitingForWifi.get()) {
-      this.#dropHeld();
-      await this.#resume();
+      if (browserOnline()) {
+        this.#stopWifiWatch();
+        await this.#resume();
+      } else this.#dropHeld();
     }
     return removed;
   }
@@ -726,6 +744,7 @@ export class MediaDownloadStore {
       roomShort(
         adding.reduce((sum, p) => sum + p.size, 0),
         free,
+        partialBytes(adding, this.#state.get()),
       )
     )
       return ends("noRoom");
@@ -851,6 +870,8 @@ export class MediaDownloadStore {
         this.#settle();
         this.#fileEnds();
         this.#watchWifi();
+        // Some waited for Wi-Fi and others failed: that is a failure with a Retry, not a wait.
+        if (!this.waitingForWifi.get() && this.summary.get().failed.some((f) => f.error === METERED)) this.#dropHeld();
         this.#runQueued();
       });
     });

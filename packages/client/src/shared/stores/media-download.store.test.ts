@@ -211,6 +211,14 @@ describe("media download store", () => {
   });
 
   describe("where the shell keeps the transfers of a download that waits for Wi-Fi (iOS)", () => {
+    const CARDS_IN = {
+      name: "card-art-core",
+      sha256: "bb",
+      dir: "assets/card-art/bundles/cards",
+      bytes: 30,
+      files: [],
+    };
+    const MUSIC_IN = { name: "music-title", sha256: "aa", dir: "music/title", bytes: 4, files: [] };
     async function waiting(shell: Partial<MediaState> = { resumes: true }) {
       vi.useFakeTimers();
       const fake = fakeBridge();
@@ -234,7 +242,7 @@ describe("media download store", () => {
       await stopForMobileData("card-art-core", "music-gameplay");
       expect(store.waitingForWifi.get()).toBe(true);
       calls.length = 0;
-      return { store, calls, now };
+      return { store, calls, now, fake };
     }
 
     it("ends them when the wait ends without a download", async () => {
@@ -246,10 +254,46 @@ describe("media download store", () => {
       expect(other.calls).toEqual([]);
     });
 
-    it("asks again without a part the player removes", async () => {
+    it("asks again without a part the player removes, or once there is a network", async () => {
       const { store, calls } = await waiting();
       await store.remove(["music-title"]);
-      expect(calls).toEqual(["cancel", "install card-art-core"]);
+      expect(calls).toEqual(["install card-art-core"]);
+
+      vi.stubGlobal("navigator", { onLine: false });
+      const offline = await waiting();
+      await offline.store.remove(["music-title"]);
+      expect(offline.calls).toEqual(["cancel"]);
+      expect(offline.store.waitingForWifi.get()).toBe(true);
+      vi.unstubAllGlobals();
+    });
+
+    it("ends them when the first-launch flow turns off the part that waited", async () => {
+      const { store, calls } = await waiting({ resumes: true, installed: [CARDS_IN, MUSIC_IN] });
+      await store.start("en", new Set(["cards"]), { wifiOnly: true, replace: true });
+      expect(calls).toEqual(["cancel"]);
+      expect(store.waitingForWifi.get()).toBe(false);
+    });
+
+    it("ends them when other packs of the run failed, which is a failure with a Retry and no wait", async () => {
+      const { store, calls, fake } = await waiting();
+      await store.retry();
+      fake.emit({ name: "card-art-core", phase: "failed", received: 0, total: 1, error: "metered" });
+      fake.emit({ name: "music-gameplay", phase: "failed", received: 0, total: 1, error: "no room" });
+      expect(calls).toEqual(["install card-art-core music-gameplay"]);
+      fake.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls.at(-1)).toBe("cancel");
+    });
+
+    it("calls a wait off for good on Cancel", async () => {
+      const { store, calls, now } = await waiting();
+      await store.cancel();
+      expect(calls).toEqual(["cancel"]);
+      expect(store.waitingForWifi.get()).toBe(false);
+      expect(store.cancelled.get()).toBe(true);
+      now.state = { ...now.state, metered: false };
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(calls).toEqual(["cancel"]);
     });
 
     it("installs what arrived with the game away without waiting for Wi-Fi itself", async () => {
@@ -448,7 +492,7 @@ describe("media download store", () => {
     expect(store.fileAdded.get()).toBe("nothing");
     sums.delete("card-art-core");
     sums.delete("card-art-es");
-    set({ freeBytes: 1 });
+    set({ freeBytes: 1, partials: { ee: 1 } });
     await add(["bb", "ee"]);
     expect(store.fileAdded.get()).toBe("noRoom");
     expect(installs).toEqual([]);
