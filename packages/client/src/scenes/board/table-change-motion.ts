@@ -10,7 +10,7 @@
  * clock starts only once the table is uncovered.
  */
 import type Phaser from "phaser";
-import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, type GameState, type InstanceId } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
@@ -301,7 +301,7 @@ export class TableChangeMotion {
    * Draws the oldest removed-card strip in `area`, under its title bar. True while one waits or shows: the strip's slot
    * is taken, so the mill and loss strips wait.
    */
-  drawReveal(area: Rect, view: TableChangeView, faceShown: (playerId: PlayerId) => boolean): boolean {
+  drawReveal(area: Rect, view: TableChangeView): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
     this.#reveals = this.#reveals.filter((entry) => entry.shownAt === null || now - entry.shownAt < REMOVED_HOLD_MS);
@@ -373,8 +373,10 @@ export class TableChangeMotion {
         width: cardWidth,
         height: cardHeight,
       };
-      // A seat whose hand this device may not see keeps its card face down here too (`view/hand-privacy.ts`).
-      const card = faceShown(removal.playerId) ? cardOf(game, removal.instanceId) : undefined;
+      // A card removed from the game is not hidden information, even out of a hand or a deck, so every player sees its
+      // face (FFG ruling, October 10, 2025, on Pirate Lackey; RRG 1.8 "Removed from the Game", p. 36, is silent). The
+      // Collection is faceup by its cards' text (MC16 p. 10).
+      const card = cardOf(game, removal.instanceId);
       const source = card ? artFor(card, defaultFaceFor(card)) : CARD_BACKS.player;
       const image = drawArt(scene, art.request(scene, source), rect, { fit: "cover" });
       const frame = scene.add.graphics().setDepth(1002);

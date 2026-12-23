@@ -2764,15 +2764,6 @@ export class BoardScene extends Phaser.Scene {
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       changeView,
-      (playerId) =>
-        handVisibleTo(
-          {
-            room: this.#room,
-            watching: this.#replay?.live != null,
-            handsHidden: appSession().store.state.config?.roomHandsHidden === true,
-          },
-          playerId,
-        ),
     );
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners(
