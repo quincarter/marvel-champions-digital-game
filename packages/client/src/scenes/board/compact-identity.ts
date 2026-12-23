@@ -12,7 +12,7 @@ import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
-import { drawStatusClearFlash } from "./character-panel.js";
+import { drawAttachmentThumb, drawStatusClearFlash, hasPicture } from "./character-panel.js";
 
 export function drawCompactIdentity(
   ctx: BoardDrawContext,
@@ -37,7 +37,17 @@ export function drawCompactIdentity(
   drawArt(scene, ctx.art.request(scene, panel.art), thumb, { fit: "contain", alpha: 1 });
   strokeCardShape(g.lineStyle(2, surface.ink.hex, 1), thumb);
 
-  const left = thumb.x + thumb.width + 10;
+  // An encounter card on the hero (the Power Stone) stays in sight beside the hero's own picture.
+  const held = panel.attachments
+    .filter((attachment) => attachment.encounter && hasPicture(ctx, attachment))
+    .slice(0, rect.width >= 260 ? 2 : 1)
+    .map((attachment, index) => ({
+      attachment,
+      at: { ...thumb, x: thumb.x + (index + 1) * (thumb.width + 4) } satisfies Rect,
+    }));
+  for (const { attachment, at } of held) drawAttachmentThumb(ctx, at, attachment, 1, true);
+
+  const left = thumb.x + thumb.width + 10 + held.length * (thumb.width + 4);
   const right = rect.x + rect.width - 8;
   const nameRow = rect.y + Math.round(rect.height * 0.3);
   let nameRight = right;
@@ -85,4 +95,8 @@ export function drawCompactIdentity(
   // This row shows no status pips, so a status card leaving the hero is seen as the row's flash (and the beat).
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
+  for (const { attachment, at } of held) {
+    ctx.frame.hitRects.set(attachment.instanceId, at);
+    ctx.makeTapTarget(at, attachment.instanceId, () => controller.onCharacterTap(attachment.instanceId));
+  }
 }

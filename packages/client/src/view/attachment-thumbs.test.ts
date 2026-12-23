@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHIP_WORDS_MIN_WIDTH,
   THUMB_MIN_WIDTH,
-  badgeObstacle,
+  badgeObstacles,
   cardThumbLayout,
   chipThumbSize,
   overlaps,
@@ -11,15 +11,21 @@ import {
   type ThumbRoom,
 } from "./attachment-thumbs.js";
 import type { AttachmentChip } from "./board-model.js";
-import { cardStatColumn, type Rect } from "./layout.js";
+import { CARD_ASPECT, cardStatColumn, type Rect } from "./layout.js";
+import { STAT_BADGE_STROKE, chipReach, estimatedBadgeText, statBadgeGeometry } from "../ui/stat-badge-geometry.js";
 
-const room = (face: Rect, count: number, marked = true): ThumbRoom => {
+const STATS = ["THW", "ATK"] as const;
+
+const room = (face: Rect, count: number, star = false, bonus = 0): ThumbRoom => {
   const column = cardStatColumn(face, 2, true);
   return {
     face,
     top: face.y + 30,
     bottom: column.hp!.y - 3,
-    obstacles: column.badges.map((slot) => badgeObstacle(slot, marked)),
+    obstacles: badgeObstacles(
+      column.badges,
+      STATS.map((stat) => ({ stat, bonus, star, consequential: true })),
+    ),
     count,
   };
 };
@@ -67,10 +73,32 @@ describe("cardThumbLayout", () => {
   });
 });
 
-describe("badgeObstacle", () => {
-  it("reaches further right for a consequential damage plate", () => {
-    const slot = { cx: 20, cy: 60, size: 40 };
-    expect(badgeObstacle(slot, true).width).toBeGreaterThan(badgeObstacle(slot, false).width);
+describe("a picture beside an ally's consequential damage plates", () => {
+  const cases = [false, true].flatMap((star) => [0, 1, -1].map((bonus) => [star, bonus] as const));
+  it.each(cases)("covers none of them on any card size (star %s, bonus %s)", (star, bonus) => {
+    let pictured = 0;
+    for (let width = 64; width <= 240; width += 4) {
+      const face: Rect = { x: 0, y: 0, width, height: Math.round(width / CARD_ASPECT) };
+      for (const count of [1, 2, 3]) {
+        const layout = cardThumbLayout(room(face, count, star, bonus));
+        if (!layout) continue;
+        pictured += 1;
+        for (const { cx, cy, size } of cardStatColumn(face, 2, true).badges) {
+          const parts = { size, star, consequential: true, ...estimatedBadgeText(size, "THW", bonus) };
+          const stackChip = chipReach(statBadgeGeometry(parts).chip);
+          const plate = statBadgeGeometry({ ...parts, stackChip }).consequential!;
+          const edge = STAT_BADGE_STROKE.consequential / 2;
+          const drawn: Rect = {
+            x: cx + plate.x - edge,
+            y: cy + plate.y - edge,
+            width: plate.width + 2 * edge,
+            height: plate.height + 2 * edge,
+          };
+          for (const box of layout.thumbs) expect(overlaps(box, drawn), `${width}px, ${count}`).toBe(false);
+        }
+      }
+    }
+    expect(pictured).toBeGreaterThan(0);
   });
 });
 
@@ -104,6 +132,7 @@ describe("which attachments keep their words (issue #1655)", () => {
       faceup: true,
       ownedBy: null,
       tuckedCount: 0,
+      tuckedNote: null,
       ...over,
     }) as AttachmentChip;
   const cost = { phrase: "spend 2 physical", free: false, heroOnly: true };
@@ -118,6 +147,10 @@ describe("which attachments keep their words (issue #1655)", () => {
     expect(pictureHidesWords(chip({ removalCost: { ...cost, phrase: null, free: true } }))).toBe(true);
     expect(pictureHidesWords(chip({ removalCost: { ...cost, conditional: true } }))).toBe(true);
     expect(pictureHidesWords(chip({ removalCost: { ...cost, icons: "ppg" }, damage: 1 }))).toBe(true);
+  });
+
+  it("keeps the words for room to tuck cards under it, none there yet", () => {
+    expect(pictureHidesWords(chip({ tuckedNote: "0 of 3 tucked" }))).toBe(true);
   });
 
   it("keeps the words for a counter goal with none placed yet, and for an owner", () => {

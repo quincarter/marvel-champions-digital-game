@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { swipeOver } from "./global-stats-helpers.js";
 import { activeScenes, isPhonePage, settle, waitFor } from "./helpers.js";
 import { trackErrors } from "./wave6-helpers-a.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
@@ -93,4 +94,40 @@ test("an attachment's hover spot moves with a crowded play area as it scrolls", 
   const moved = await waitFor(async () => (await scrollX()) || null, "the row scrolled");
   const after = await waitFor(() => hitRect(page, worn!), "the attachment is still in view");
   expect(after.x).toBeCloseTo(before.x - moved, 0);
+});
+
+test("on a phone, a swipe of the play area that lifts on an attachment presses nothing; a tap opens it", async ({
+  page,
+}) => {
+  test.skip(!isPhonePage(page), "a finger's swipe");
+  test.setTimeout(180_000);
+  await openApp(page, "screen=board&fixture=ally-attachments", { landing: "Board" });
+  const [worn] = await waitFor(async () => {
+    const ids = await attachedTo(page, "12014");
+    return ids.length === 2 ? ids : null;
+  }, "Stinger holds two upgrades");
+  await page.evaluate(() =>
+    (
+      window as unknown as { __mcBoardDebug: { setBoardPad(pad: { playArea: number }): void } }
+    ).__mcBoardDebug.setBoardPad({ playArea: 13 }),
+  );
+  await settle(page);
+  const scrollX = (): Promise<number> =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __mcBoardDebug: { playAreaScroll(): { scrollX: number } } }
+        ).__mcBoardDebug.playAreaScroll().scrollX,
+    );
+  const scenes = await activeScenes(page);
+  const start = await waitFor(() => hitRect(page, worn!), "the attachment is in view");
+  // The row follows the finger, so it lifts over the attachment it went down on.
+  await swipeOver(page, start, { ...start, x: start.x - 45 });
+  await settle(page);
+  expect(await scrollX()).toBeGreaterThan(0);
+  expect(await activeScenes(page)).toEqual(scenes);
+
+  const at = await waitFor(() => hitRect(page, worn!), "the attachment is still in view");
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect opens");
 });

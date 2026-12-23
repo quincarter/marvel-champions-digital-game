@@ -21,8 +21,9 @@ import { SessionStore } from "../store/session-store.js";
 import { carrySchemePeaks, recordSchemePeaks, sideSchemeMeterMax } from "./scheme-peak-threat.js";
 
 const ID = "scheme-1" as InstanceId;
-/** Only its identity matters: the peaks are kept against the table object. */
-const table = (): GameState => ({}) as GameState;
+/** Only its identity and what the scheme holds matter: the peaks are kept against the table object. */
+const table = (threat?: number): GameState =>
+  ({ instances: threat === undefined ? {} : { [ID]: { threat } } }) as unknown as GameState;
 const placed = (amount: number): GameEvent => ({
   type: "threatPlaced",
   schemeInstanceId: ID,
@@ -43,7 +44,7 @@ const moved = (from: ZoneId, to: ZoneId): GameEvent => ({
   to,
 });
 const maxAfter = (events: readonly GameEvent[], printed: number, threat: number): number => {
-  const after = table();
+  const after = table(threat);
   recordSchemePeaks([{ events, after }]);
   return sideSchemeMeterMax(after, ID, printed, threat);
 };
@@ -69,16 +70,35 @@ describe("what a side scheme's bar is measured against (issue #1655)", () => {
   });
 
   test("a table from the middle of a command does not count threat placed after it", () => {
-    const [middle, after] = [table(), table()];
+    const [middle, after] = [table(2), table(8)];
     recordSchemePeaks([{ events: [placed(3), removed(1), placed(6)], states: [{ at: 1, state: middle }], after }]);
     expect(sideSchemeMeterMax(middle, ID, 2, 2)).toBe(3);
     expect(sideSchemeMeterMax(after, ID, 2, 8)).toBe(8);
   });
 
   test("a table drawn from another keeps its peaks", () => {
-    const [from, to] = [table(), table()];
-    recordSchemePeaks([{ events: [placed(7)], after: from }]);
+    const [from, to] = [table(1), table(1)];
+    recordSchemePeaks([{ events: [placed(7), removed(6)], after: from }]);
     expect(sideSchemeMeterMax(carrySchemePeaks(from, to), ID, 2, 1)).toBe(7);
+  });
+
+  test("a log joined part way reads what the scheme holds then, and drains from there", () => {
+    const [joined, later] = [table(8), table(5)];
+    recordSchemePeaks([{ events: [], after: joined }]);
+    recordSchemePeaks([{ events: [removed(3)], after: later }], joined);
+    expect(sideSchemeMeterMax(later, ID, 4, 5)).toBe(8);
+  });
+
+  test("a side scheme that flips to another one starts over from the threat it keeps", () => {
+    const flip: GameEvent = {
+      type: "cardFlippedToOtherFace",
+      instanceId: ID,
+      from: "27102a" as CardId,
+      to: "27102b" as CardId,
+      typeChanged: false,
+    };
+    expect(maxAfter([placed(20), removed(20), flip, placed(15)], 5, 15)).toBe(15);
+    expect(maxAfter([placed(20), removed(14), flip, placed(5)], 5, 11)).toBe(11);
   });
 
   test("with nothing recorded it is the printed or the current threat, whichever is more", () => {

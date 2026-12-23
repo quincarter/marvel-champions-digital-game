@@ -367,6 +367,33 @@ interface BoardPad {
   /** Indexes into the padded play area row drawn exhausted; every other card ready (issue #1519). */
   readonly playAreaExhausted?: readonly number[];
 }
+
+/**
+ * Every sheet, splash and notice that opens over the table, but for the villain phase, the decision sheet and the boost
+ * spotlight, which the Board asks about on their own.
+ */
+const TABLE_OVERLAYS: readonly string[] = [
+  SCENES.inspect,
+  SCENES.pileView,
+  SCENES.deckLeft,
+  SCENES.schemeFan,
+  SCENES.evidence,
+  SCENES.pause,
+  SCENES.rules,
+  SCENES.settings,
+  SCENES.roundDebrief,
+  SCENES.campaignBeat,
+  SCENES.teamUpSplash,
+  SCENES.teamUpInfo,
+  SCENES.holdOn,
+  SCENES.optionNotice,
+  SCENES.endTurnConfirm,
+  SCENES.roomChat,
+  SCENES.roomGive,
+  SCENES.epicSheet,
+  SCENES.choosingSides,
+];
+
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
@@ -2210,24 +2237,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */
   #overlayUp(): boolean {
-    return (
-      this.#turnSpotlightUp() ||
-      [
-        SCENES.inspect,
-        SCENES.pileView,
-        SCENES.deckLeft,
-        SCENES.schemeFan,
-        SCENES.pause,
-        SCENES.rules,
-        SCENES.settings,
-        SCENES.roundDebrief,
-        SCENES.campaignBeat,
-        SCENES.teamUpSplash,
-        SCENES.teamUpInfo,
-        SCENES.holdOn,
-        SCENES.optionNotice,
-      ].some((key) => this.scene.isActive(key))
-    );
+    return this.#turnSpotlightUp() || TABLE_OVERLAYS.some((key) => this.scene.isActive(key));
   }
 
   /**
@@ -4345,23 +4355,10 @@ export class BoardScene extends Phaser.Scene {
     const docked = this.#villainDock?.request === "rail";
     return (
       (this.scene.isActive(SCENES.villainPhase) && !docked) ||
-      this.scene.isActive(SCENES.inspect) ||
-      this.scene.isActive(SCENES.pause) ||
-      this.scene.isActive(SCENES.rules) ||
-      this.scene.isActive(SCENES.settings) ||
-      this.scene.isActive(SCENES.roundDebrief) ||
-      this.scene.isActive(SCENES.campaignBeat) ||
-      this.scene.isActive(SCENES.teamUpSplash) ||
       // The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live.
       this.#turnSpotlightLaunch !== null ||
       this.scene.isActive(SCENES.turnBoostSpotlight) ||
-      this.scene.isActive(SCENES.teamUpInfo) ||
-      this.scene.isActive(SCENES.evidence) ||
-      this.scene.isActive(SCENES.pileView) ||
-      this.scene.isActive(SCENES.deckLeft) ||
-      this.scene.isActive(SCENES.schemeFan) ||
-      this.scene.isActive(SCENES.holdOn) ||
-      this.scene.isActive(SCENES.optionNotice)
+      TABLE_OVERLAYS.some((key) => this.scene.isActive(key))
     );
   }
 

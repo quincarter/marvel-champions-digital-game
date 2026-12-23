@@ -5,7 +5,14 @@
  * the left. Pure layout: `scenes/board/character-panel.ts` draws what this decides.
  */
 import { attachmentChipDamage, type AttachmentChip } from "./board-model.js";
-import { CARD_ASPECT, badgeExtent, type BadgeSlot, type Rect } from "./layout.js";
+import {
+  STAT_BADGE_STROKE,
+  chipReach,
+  estimatedBadgeText,
+  statBadgeGeometry,
+  type ChipReach,
+} from "../ui/stat-badge-geometry.js";
+import { CARD_ASPECT, type BadgeSlot, type Rect } from "./layout.js";
 
 /** Narrower than this a picture is a smudge: the attachment keeps its words instead. */
 export const THUMB_MIN_WIDTH = 24;
@@ -46,7 +53,7 @@ export function pictureHidesWords(chip: AttachmentChip): boolean {
     chip.dormant === true ||
     chip.counters.length > 0 ||
     Object.keys(chip.counterGoals ?? {}).length > 0 ||
-    chip.tuckedCount > 0 ||
+    chip.tuckedNote !== null ||
     chip.ownedBy !== null ||
     // Free, conditional or worded costs have no icons to tag; with damage on it, the tag's one place is taken.
     (removalCost != null && (!removalCost.icons || attachmentChipDamage(chip) !== null))
@@ -56,13 +63,55 @@ export function pictureHidesWords(chip: AttachmentChip): boolean {
 export const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** What a stat badge takes up, its bonus chip and (for an ally) its consequential damage plate included. */
-export function badgeObstacle(slot: BadgeSlot, consequential: boolean): Rect {
-  const { above, below } = badgeExtent(slot.size);
-  const left = slot.cx - Math.max(slot.size, 32) / 2;
-  const plate = consequential ? Math.max(14, Math.round(slot.size * 0.42)) + 4 : 0;
-  const right = slot.cx + Math.max(Math.max(slot.size, 32) / 2 + plate, slot.size * 0.95);
-  return { x: left, y: slot.cy - above, width: right - left, height: above + below };
+/** What a stat badge shows, as far as its size goes. */
+export interface BadgeFace {
+  readonly stat: string;
+  readonly bonus: number;
+  readonly star: boolean;
+  readonly consequential: boolean;
+}
+
+/**
+ * What each stat badge of a stack takes up, by the badge's own geometry: its number, name, star, bonus chip and (for an
+ * ally) its consequential damage plate, which keeps clear of the whole stack's bonus chips.
+ */
+export function badgeObstacles(slots: readonly BadgeSlot[], faces: readonly BadgeFace[]): readonly Rect[] {
+  const shown = slots.slice(0, faces.length).map((slot, index) => ({ slot, face: faces[index]! }));
+  const geometry = ({ slot, face }: (typeof shown)[number], stackChip: ChipReach | null) => {
+    const { labelWidth, bonusText } = estimatedBadgeText(slot.size, face.stat, face.bonus);
+    return statBadgeGeometry({ ...face, size: slot.size, labelWidth, bonusText, stackChip });
+  };
+  const widest = shown
+    .map((badge) => chipReach(geometry(badge, null).chip))
+    .reduce((a, b) => (b && (!a || b.right > a.right) ? b : a), null);
+  return shown.map((badge) => {
+    const { slot } = badge;
+    const at = geometry(badge, widest);
+    const half = slot.size / 2;
+    const grown = (rect: Rect, stroke: number): Rect => ({
+      x: rect.x - stroke / 2,
+      y: rect.y - stroke / 2,
+      width: rect.width + stroke,
+      height: rect.height + stroke,
+    });
+    const parts: Rect[] = [{ x: -half, y: -half, width: slot.size, height: slot.size }, at.ribbon];
+    if (at.chip) parts.push(grown(at.chip, STAT_BADGE_STROKE.chip));
+    if (at.consequential) parts.push(grown(at.consequential, STAT_BADGE_STROKE.consequential));
+    if (at.star) {
+      const { x, y, radius } = at.star;
+      parts.push(
+        grown({ x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius }, STAT_BADGE_STROKE.star),
+      );
+    }
+    const left = Math.min(...parts.map((part) => part.x));
+    const top = Math.min(...parts.map((part) => part.y));
+    return {
+      x: slot.cx + left,
+      y: slot.cy + top,
+      width: Math.max(...parts.map((part) => part.x + part.width)) - left,
+      height: Math.max(...parts.map((part) => part.y + part.height)) - top,
+    };
+  });
 }
 
 /**

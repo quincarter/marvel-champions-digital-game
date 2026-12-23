@@ -3,24 +3,12 @@ import { CARD_ASPECT, cardStatColumn, type BadgeSlot, type Rect } from "../view/
 import { desktopTypeSize } from "../view/desktop-type.js";
 import {
   chipReach,
+  estimatedTextSize,
   STAT_BADGE_STROKE,
   statBadgeGeometry,
   type ChipReach,
   type StatBadgeGeometry,
 } from "./stat-badge-geometry.js";
-
-/**
- * A label's drawn size, a little generous, for texts the widget measures in the browser: Public Sans is at most 0.7em a
- * character at this weight, plus the label type's 1.2px letter spacing, on a 0.95em ascent and a 0.225em descent.
- * Small type is drawn a size up on desktop (`ui/desktop-type.ts`).
- */
-function textSize(words: string, font: number, desktop: boolean): { width: number; height: number } {
-  const drawn = desktopTypeSize(font, desktop);
-  return {
-    width: words.length * (drawn * 0.7 + 1.2),
-    height: Math.ceil(drawn * 0.95) + Math.ceil(drawn * 0.225),
-  };
-}
 
 interface Stat {
   readonly bonus: "" | "+1" | "-1" | "+10";
@@ -30,8 +18,8 @@ interface Stat {
 function geometryOf(size: number, stat: Stat, desktop: boolean, stackChip: ChipReach | null = null): StatBadgeGeometry {
   return statBadgeGeometry({
     size,
-    labelWidth: textSize("THW", 8, desktop).width,
-    bonusText: stat.bonus ? textSize(stat.bonus, Math.max(8, Math.round(size * 0.28)), desktop) : null,
+    labelWidth: estimatedTextSize("THW", 8, desktop).width,
+    bonusText: stat.bonus ? estimatedTextSize(stat.bonus, Math.max(8, Math.round(size * 0.28)), desktop) : null,
     star: stat.star,
     consequential: true,
     stackChip,
@@ -144,7 +132,7 @@ describe("statBadgeGeometry", () => {
       expect(alone.star!.y + alone.star!.radius).toBeGreaterThan(0);
       const { chip, star } = geometryOf(size, { bonus: "+1", star: true }, false);
       expect(star!.x - star!.radius).toBeGreaterThan(chip!.x);
-      expect(star!.x + star!.radius).toBeLessThan(chip!.textX - textSize("+1", 8, false).width / 2);
+      expect(star!.x + star!.radius).toBeLessThan(chip!.textX - estimatedTextSize("+1", 8, false).width / 2);
       expect(star!.y - star!.radius).toBeGreaterThan(chip!.y);
       expect(star!.y + star!.radius).toBeLessThan(chip!.y + chip!.height);
     }

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { waitFor } from "./helpers.js";
+import { isPhonePage, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts } from "./wave6-helpers-a.js";
-import { openApp } from "./wave6-helpers-b.js";
+import { openApp, type Rect } from "./wave6-helpers-b.js";
 import { boardUp } from "./x-men-helpers.js";
 
 /**
@@ -18,7 +18,11 @@ const REPLAY = JSON.parse(
 interface Debug {
   lastHandOver(): { instanceId: string; from: string; to: string } | null;
   lastRemovedReveal(): { instanceIds: string[]; zone: string } | null;
+  hitRect(id: string): Rect | null;
 }
+
+const hitRect = (page: Page, id: string): Promise<Rect | null> =>
+  page.evaluate((key) => (window as unknown as { __mcBoardDebug: Debug }).__mcBoardDebug.hitRect(key), id);
 
 const handOver = (page: Page) =>
   page.evaluate(() => (window as unknown as { __mcBoardDebug?: Debug }).__mcBoardDebug?.lastHandOver() ?? null);
@@ -77,7 +81,56 @@ test("the Power Stone moving from Nebula to Gamora is told as a hand-over", asyn
   // The last of these may be answered by the board itself (its only option): the second answer is refused, harmlessly.
   await play(page, 10, 12, false);
   const told = await waitFor(() => handOver(page), "the hand-over record", 30_000);
-  expect(told.from).not.toBe(told.to);
+  const { stone, nebula, gamora } = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            game: {
+              instances: Record<string, { cardId: string }>;
+              villains: { instanceId: string }[];
+              players: { identity: { instanceId: string } }[];
+            };
+          };
+        };
+      };
+    };
+    const { instances, villains, players } = appSession().store.state.game;
+    return {
+      stone: Object.entries(instances).find(([, card]) => card.cardId === "16149")![0],
+      nebula: villains[0]!.instanceId,
+      gamora: players[0]!.identity.instanceId,
+    };
+  });
+  expect(told).toEqual({ instanceId: stone, from: nebula, to: gamora });
+
+  // And it stays in sight on its holder: in Gamora's own panel, or on her row while another seat has the board.
+  if (isPhonePage(page)) return;
+  for (const seat of [1, 0]) {
+    await page.evaluate(async (index) => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as {
+        appSession: () => {
+          store: { state: { game: { players: { playerId: string }[] } }; peekAtSeat(id: string): boolean };
+        };
+      };
+      const { store } = appSession();
+      store.peekAtSeat(store.state.game.players[index]!.playerId);
+    }, seat);
+    await waitFor(
+      async () => {
+        const [card, holder] = [await hitRect(page, stone), await hitRect(page, gamora)];
+        if (!card || !holder) return null;
+        const inside =
+          card.x >= holder.x &&
+          card.y >= holder.y &&
+          card.x + card.width <= holder.x + holder.width + 1 &&
+          card.y + card.height <= holder.y + holder.height + 1;
+        return inside ? true : null;
+      },
+      `the stone is drawn on Gamora from seat ${seat + 1}`,
+      30_000,
+    );
+  }
 });
 
 test("a card Pirate Lackey removes from the game is shown by name", async ({ page }) => {

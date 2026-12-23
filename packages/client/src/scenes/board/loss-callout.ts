@@ -248,7 +248,7 @@ export class LossCalloutStrip {
       entry.shownAt = now;
       scene.time.delayedCall(lossCalloutHoldMs(callout) + 20, redraw);
     }
-    const formFactor = formFactorFor(area.width, area.height);
+    const formFactor = formFactorFor(scene.scale.gameSize.width, scene.scale.gameSize.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     // The card whose text loses, then the card that sent the cards (Collector), then the card an amount is kept on
     // when that is another card (the growth counters on Atlas, for Grow Invulnerable).

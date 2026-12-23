@@ -502,7 +502,7 @@ export class BoardMotion {
     }
     const { reveal } = entry;
     // A phone held sideways (about 860 x 360) is a phone too: small cards, so the strip leaves most of the table.
-    const formFactor = formFactorFor(area.width, area.height);
+    const formFactor = formFactorFor(scene.scale.gameSize.width, scene.scale.gameSize.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     const layout = millStripLayout(
       area,

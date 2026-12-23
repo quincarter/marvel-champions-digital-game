@@ -360,6 +360,8 @@ export interface AttachmentChip {
    * any more than the table's own picture of it does (`faceOf`'s own `back` branch).
    */
   readonly faceup: boolean;
+  /** An encounter card, so no player's own (the Power Stone): said on a teammate's row and the compact hero row too. */
+  readonly encounter?: true;
   /**
    * Its constant ability is conditional and the condition is false now (Ronin's "while you do not control any allies"):
    * the chip is dimmed and says "inactive". Absent when it is on, or has no condition.
@@ -797,6 +799,8 @@ export interface SeatRow {
   readonly done: boolean;
   /** The seat's identity card, so a beat or a target on this hero lands on its row. */
   readonly identityInstanceId: InstanceId;
+  /** The encounter cards attached to this hero, so the row says who holds the Power Stone (issue #1655). */
+  readonly attachments: readonly AttachmentChip[];
   /** Lasting effects aimed at this seat ("next card costs 1 less"). */
   readonly effects: readonly string[];
   /** Cards this seat controls that another player owns: "Heroic Intuition · from Black Panther". */
@@ -2130,6 +2134,7 @@ function attachmentChipsOf(state: GameState, instance: CardInstance, deps: Engin
       // A facedown card's text is hidden, so its threshold is too.
       damageThreshold: faceup ? breakPointOf(state, attachmentId, deps) : null,
       faceup,
+      ...(attachmentInstance?.ownerId === null ? { encounter: true as const } : {}),
       ...(faceup && constantAbilitiesDormant(state, attachmentId, deps) ? { dormant: true } : {}),
       ownedBy: ownedEncounterLabel(state, attachmentId, true),
       ...(faceup ? { removalCost: removalCostOf(state, deps, attachmentId) } : {}),
@@ -2614,6 +2619,7 @@ export function seatRow(state: GameState, playerId: PlayerId, deps: EngineDeps):
         ? step.activePlayerId !== playerId && !step.remainingPlayerIds.includes(playerId)
         : false,
     identityInstanceId: identity,
+    attachments: instance ? attachmentChipsOf(state, instance, deps).filter((chip) => chip.encounter) : [],
     effects: seatEffectsOf(state, playerId),
     borrowed: player.playArea.flatMap((id) => {
       const ownerId = getInstance(state, id)?.ownerId ?? null;

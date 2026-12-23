@@ -5,6 +5,7 @@
  * draws what this lays out.
  */
 
+import { desktopTypeSize } from "../view/desktop-type.js";
 import { badgeExtent, ribbonHeight, type Rect } from "../view/layout.js";
 
 interface Size {
@@ -87,6 +88,32 @@ export function statBadgeGeometry(parts: StatBadgeParts): StatBadgeGeometry {
     consequential: marked
       ? consequentialPlate(size, ribbon, chipY, chip ? null : star, [chipReach(chip), stackChip])
       : null,
+  };
+}
+
+/**
+ * A label's drawn size, a little generous, for a layout made before the widget measures its texts: Public Sans is at
+ * most 0.7em a character at this weight, plus the label type's 1.2px letter spacing, on a 0.95em ascent and a 0.225em
+ * descent. Small type is drawn a size up on desktop (`ui/desktop-type.ts`).
+ */
+export function estimatedTextSize(words: string, font: number, desktop: boolean): Size {
+  const drawn = desktopTypeSize(font, desktop);
+  return {
+    width: words.length * (drawn * 0.7 + 1.2),
+    height: Math.ceil(drawn * 0.95) + Math.ceil(drawn * 0.225),
+  };
+}
+
+/** The texts of a `size` badge as `McStatBadge` sets them, at their largest (desktop) size. */
+export function estimatedBadgeText(
+  size: number,
+  stat: string,
+  bonus: number,
+): Pick<StatBadgeParts, "labelWidth" | "bonusText"> {
+  return {
+    labelWidth: estimatedTextSize(stat, 8, true).width,
+    bonusText:
+      bonus === 0 ? null : estimatedTextSize(`+${Math.abs(bonus)}`, Math.max(8, Math.round(size * 0.28)), true),
   };
 }
 

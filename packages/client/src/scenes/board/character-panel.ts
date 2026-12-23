@@ -31,7 +31,7 @@ import { appSession } from "../../session.js";
 import { tableGame } from "../../view/table-game.js";
 import {
   CHIP_THUMB_HEIGHTS,
-  badgeObstacle,
+  badgeObstacles,
   cardThumbLayout,
   chipThumbSize,
   pictureHidesWords,
@@ -1132,11 +1132,14 @@ function drawCardShapedPanel(
       // Under the status marks, and under the card's printed name.
       top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
-      obstacles: (column?.badges ?? []).map((slot, index) =>
-        badgeObstacle(
-          slot,
-          marked.some((mark) => mark.stat === stats[index]?.label),
-        ),
+      obstacles: badgeObstacles(
+        column?.badges ?? [],
+        stats.map((tile) => ({
+          stat: tile.label,
+          bonus: tile.bonus,
+          star: tile.star ?? false,
+          consequential: marked.some((mark) => mark.stat === tile.label),
+        })),
       ),
       count: pictured.length,
     });
@@ -1621,7 +1624,7 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
  * Whether an attachment's picture is on hand. While it loads, or in an install without card pictures, the attachment
  * keeps its name (the board draws again when art arrives).
  */
-function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
+export function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return ctx.art.request(ctx.scene, attachmentArt(attachment)) !== null;
 }
 
@@ -1662,7 +1665,7 @@ function attachmentArt(attachment: CharacterPanel["attachments"][number]): ArtSo
  * One attachment as a small card (#1655). `tagged` (a picture standing alone, with no chip around it) writes its damage
  * count, or the icons that discard it, along its foot.
  */
-function drawAttachmentThumb(
+export function drawAttachmentThumb(
   ctx: BoardDrawContext,
   rect: Rect,
   attachment: CharacterPanel["attachments"][number],

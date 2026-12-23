@@ -22,7 +22,7 @@ import { onTap } from "../../ui/tap.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
-import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js";
+import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
 import { peekTopClear } from "../../view/peek-banner.js";
 import {
@@ -47,8 +47,6 @@ const HAND_OVER_FLASH_MS = 600;
 const HAND_OVER_STILL_MS = 1800;
 /** How long the removed-card strip stays once on screen. */
 export const REMOVED_HOLD_MS = 5000;
-
-const CARD_ASPECT = 0.716;
 
 interface HandOverEntry {
   readonly handOver: HandOver;
@@ -188,6 +186,8 @@ export class TableChangeMotion {
     const reduced = appSession().settings.reducedMotion;
     const now = scene.time.now;
     const lasts = reduced ? HAND_OVER_STILL_MS : HAND_OVER_FLIGHT_MS + HAND_OVER_FLASH_MS;
+    // Covered part way through: it starts again once the table is back, so it is not spent unseen.
+    if (!view.visible) for (const entry of this.#handOvers) entry.startedAt = null;
     this.#handOvers = this.#handOvers.filter((entry) => entry.startedAt === null || now - entry.startedAt < lasts);
     if (this.#handOvers.length === 0) return;
     if (!view.visible) {
@@ -314,6 +314,8 @@ export class TableChangeMotion {
   drawReveal(area: Rect, view: TableChangeView): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
+    // Covered part way through (one already dismissed stays dismissed): its hold starts again once the table is back.
+    if (!view.visible) for (const entry of this.#reveals) if (entry.shownAt !== -Infinity) entry.shownAt = null;
     this.#reveals = this.#reveals.filter((entry) => entry.shownAt === null || now - entry.shownAt < REMOVED_HOLD_MS);
     const entry = this.#reveals[0];
     const game = appSession().store.state.game;
@@ -328,7 +330,8 @@ export class TableChangeMotion {
     if (first) entry.shownAt = now;
     this.#timers.push(scene.time.delayedCall(REMOVED_HOLD_MS - (now - entry.shownAt!) + 20, view.redraw));
 
-    const formFactor = formFactorFor(area.width, area.height);
+    // The screen's own shape: `area` is only the table beside a docked villain phase or a guide rail.
+    const { formFactor } = view.layout;
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     const pad = 8;
     const titleHeight = 22;

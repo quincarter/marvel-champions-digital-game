@@ -38,6 +38,13 @@ export function recordSchemePeaks(stretches: readonly PeakStretch[], from?: Game
   const threat = new Map<InstanceId, number>(start?.threat);
   const peaks = new Map<InstanceId, number>(start?.peaks);
   const note = (state: GameState): void => {
+    // The table is the truth: a fold that started part way (a guest with no history) learns what each scheme holds.
+    for (const id of new Set([...threat.keys(), ...(Object.keys(state.instances) as InstanceId[])])) {
+      const held = state.instances[id]?.threat ?? 0;
+      if (held === 0 && !threat.has(id)) continue;
+      threat.set(id, held);
+      peaks.set(id, Math.max(peaks.get(id) ?? 0, held));
+    }
     foldByGame.set(state, { peaks: new Map(peaks), threat: new Map(threat) });
   };
   const forget = (id: InstanceId): void => {
@@ -56,8 +63,10 @@ export function recordSchemePeaks(stretches: readonly PeakStretch[], from?: Game
       } else if (event.type === "cardMoved") {
         // A scheme that leaves play and comes back starts over.
         if (!SCHEME_ZONES.has(event.from.kind) || !SCHEME_ZONES.has(event.to.kind)) forget(event.instanceId);
-      } else if (event.type === "cardFlippedToOtherFace" && event.typeChanged) {
-        forget(event.instanceId);
+      } else if (event.type === "cardFlippedToOtherFace") {
+        // The new face starts over, from the threat the card keeps when it is still the same type (Trap! to Chase!).
+        if (event.typeChanged) forget(event.instanceId);
+        else peaks.set(event.instanceId, threat.get(event.instanceId) ?? 0);
       }
       for (; next < states.length && states[next]!.at <= index; next++) {
         note(states[next]!.state);
@@ -76,7 +85,7 @@ export function carrySchemePeaks<T extends GameState>(from: GameState, to: T): T
 
 /**
  * The threat a side scheme's bar is full at: the most it has held, never less than what it was printed with or holds
- * now. A table nothing was recorded for (a preview, a guest with no history) has only those two to go by.
+ * now. A table nothing was recorded for (a preview) has only those two to go by.
  */
 export function sideSchemeMeterMax(state: GameState, id: InstanceId, printed: number, threat: number): number {
   return Math.max(printed, threat, foldByGame.get(state)?.peaks.get(id) ?? 0);
