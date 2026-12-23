@@ -7,7 +7,7 @@
  */
 import type { GameState } from "@mc/engine";
 import type { MessageKey, Params } from "../i18n/translate.js";
-import { seatOfPlayerIn, type RoomSeat, type RoomState } from "../live/room-state.js";
+import { seatOfPlayerIn, seatsOfMyTable, type RoomSeat, type RoomState } from "../live/room-state.js";
 
 /** `turn`: it is that hero's turn to act. `choice`: the game waits on a decision addressed to them (a villain-phase choice). */
 export type TurnKind = "turn" | "choice";
@@ -57,7 +57,7 @@ export const hostAwayOf = (room: RoomState): boolean =>
 /** How many heroes this device acts for: when more than one, the line names the hero. */
 function heldHeroes(room: RoomState): number {
   let held = 0;
-  for (const seat of room.seats) {
+  for (const seat of seatsOfMyTable(room)) {
     if (seat.player !== null && seatOfPlayerIn(room, seat.player)?.mine) held += 1;
   }
   return held;
