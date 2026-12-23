@@ -61,3 +61,36 @@ test("issue #1655: an attachment on an ally or a minion opens the card popover a
   );
   expect(errors).toEqual([]);
 });
+
+test("an attachment's hover spot moves with a crowded play area as it scrolls", async ({ page }) => {
+  test.skip(isPhonePage(page), "the hover popover is desktop and mouse only");
+  test.setTimeout(180_000);
+  await openApp(page, "screen=board&fixture=ally-attachments", { landing: "Board" });
+  const [worn] = await waitFor(async () => {
+    const ids = await attachedTo(page, "12014");
+    return ids.length === 2 ? ids : null;
+  }, "Stinger holds two upgrades");
+  // Thirteen copies of Stinger; the hover spot is on the first one's attachment.
+  await page.evaluate(() =>
+    (
+      window as unknown as { __mcBoardDebug: { setBoardPad(pad: { playArea: number }): void } }
+    ).__mcBoardDebug.setBoardPad({ playArea: 13 }),
+  );
+  await settle(page);
+  const scrollX = (): Promise<number> =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __mcBoardDebug: { playAreaScroll(): { scrollX: number } } }
+        ).__mcBoardDebug.playAreaScroll().scrollX,
+    );
+  expect(await scrollX()).toBe(0);
+  const before = await waitFor(() => hitRect(page, worn!), "the attachment is in view");
+
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  // A little, so the first card's attachment stays on screen.
+  await page.mouse.wheel(0, 30);
+  const moved = await waitFor(async () => (await scrollX()) || null, "the row scrolled");
+  const after = await waitFor(() => hitRect(page, worn!), "the attachment is still in view");
+  expect(after.x).toBeCloseTo(before.x - moved, 0);
+});
