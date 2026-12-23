@@ -403,6 +403,7 @@ export const en = {
   "gameOver.blow.leftPlay": "{card} left play",
   "gameOver.blow.sourceEnds": "{source} ends the game.",
   "gameOver.blow.endedTitle": "{source} ended the game",
+  "gameOver.blow.ownTextWon": "Its own text says the players win, and its condition was met in round {round}.",
   "gameOver.blow.ownText": "Its own text says the players lose, and its condition was met in round {round}.",
   "gameOver.playersLose": "The players lose the game.",
   "gameOver.reached.facedown_one": "{count} facedown card under it",

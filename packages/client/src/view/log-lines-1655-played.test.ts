@@ -17,6 +17,7 @@ import { ARMOR_PLATING, UNIVERSAL_WEAPON, recardFromDeck } from "../store/dev-we
 import { SessionStore } from "../store/session-store.js";
 import { appendCardHistory, cardHistoryOf, emptyCardHistoryLog } from "./card-history.js";
 import { PAST_GAME_NAMES } from "./game-label-names.js";
+import { gameOverModel } from "./game-over-model.js";
 import { fullLogLines } from "./log-export.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
@@ -263,9 +264,13 @@ describe("Escape the Museum", () => {
     expect(won.es.at(-1)).toMatch(/ terminó la partida\. Victoria\.$/);
 
     // Past games keeps which card won with the game, by the stage that did, and the final blow stats read it too.
-    const summary = summarizeGame(won.state, recordEvents(emptyRecord(), won.events, won.state, POOL_DEPS), POOL_DEPS)!;
+    const record = recordEvents(emptyRecord(), won.events, won.state, POOL_DEPS);
+    const summary = summarizeGame(won.state, record, POOL_DEPS)!;
     expect(summary.wonBy).toEqual({ cardId: "16082a", stageIndex: 2 });
-    expect(PAST_GAME_NAMES.cardName!(summary.wonBy!.cardId, summary.wonBy!.stageIndex)).toBe("The Great Escape");
+    expect(PAST_GAME_NAMES.wonByName!(summary.wonBy!)).toBe("The Great Escape");
+    const over = gameOverModel(won.state, record, null, POOL_DEPS, "en");
+    expect(over.headline).toBe("The players win");
+    expect(over.finalBlow).toMatchObject({ title: "The Great Escape ended the game", cardInstanceId: scheme });
 
     // A reload during the villain phase words the game in two parts, each reading what came after it.
     const all = [...second.events, ...third.events, ...won.events];

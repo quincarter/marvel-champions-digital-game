@@ -416,6 +416,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "gameOver.blow.leftPlay": "{card} salió de juego",
   "gameOver.blow.sourceEnds": "{source} termina la partida.",
   "gameOver.blow.endedTitle": "{source} terminó la partida",
+  "gameOver.blow.ownTextWon":
+    "Su propio texto dice que los jugadores ganan, y su condición se cumplió en la ronda {round}.",
   "gameOver.blow.ownText":
     "Su propio texto dice que los jugadores pierden, y su condición se cumplió en la ronda {round}.",
   "gameOver.playersLose": "Los jugadores pierden la partida.",

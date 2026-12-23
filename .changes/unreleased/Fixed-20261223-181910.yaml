@@ -1,0 +1,3 @@
+kind: Fixed
+body: The Game Over screen names the card whose text won the game, and Your stats no longer counts a final blow for those wins (#1655, reported by @bluefireF5ran)
+time: 2026-12-23T18:19:10.5459909-05:00

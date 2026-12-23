@@ -700,7 +700,7 @@ export class GameOverScene extends Phaser.Scene {
       column,
     );
     y = headline.y + headline.height + 10;
-    // A loss a card's own text caused: that card and the few words on why, ahead of the round summary. The scan
+    // A game a card's own text ended: that card and the few words on why, ahead of the round summary. The scan
     // opens Inspect, where the whole text is.
     if (model.cause) {
       const scan = model.finalBlow?.cardInstanceId

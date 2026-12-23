@@ -37,11 +37,7 @@ export function heroFaceNameAt(identity: HeroIdentityCard, index: number): strin
   return own ? `${own.charAt(0)}${own.slice(1).toLowerCase()} ${name}` : name;
 }
 
-/**
- * Any card's display name: a hero identity qualified as above, everything else its printed name. `stageIndex` names a
- * main scheme's stage; the first stage prints the card's own name, so the data gives it none.
- */
-export function cardDisplayName(card: AnyCard, stageIndex?: number): string {
-  if (card.type === "main_scheme" && stageIndex !== undefined) return card.stages[stageIndex]?.name ?? card.name;
+/** Any card's display name: a hero identity qualified as above, everything else its printed name. */
+export function cardDisplayName(card: AnyCard): string {
   return card.type === "hero_identity" ? qualifiedHeroName(card) : card.name;
 }

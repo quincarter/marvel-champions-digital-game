@@ -19,6 +19,7 @@ import type { PastGameNames } from "./past-games-model.js";
 import type { TrackerExportNames } from "./tracker-export.js";
 import { scenarioCardIdOf } from "./random-villain.js";
 import { cardDisplayName } from "./hero-names.js";
+import { cardWinName } from "./card-win-name.js";
 import { hasSetAsideModularChoice, setAsideCandidateIdsFor } from "./hood-modular-sets.js";
 
 export const GAME_LABEL_NAMES: GamesListNames = {
@@ -36,9 +37,13 @@ export const GAME_LABEL_NAMES: GamesListNames = {
 /** The Past games catalog's names (#706): the label's, and each game's pictures. */
 export const PAST_GAME_NAMES: PastGameNames = {
   ...GAME_LABEL_NAMES,
-  cardName: (id, stageIndex) => {
+  cardName: (id) => {
     const card = CARDS_BY_ID.get(id);
-    return card ? cardDisplayName(card, stageIndex) : undefined;
+    return card ? cardDisplayName(card) : undefined;
+  },
+  wonByName: (win) => {
+    const card = CARDS_BY_ID.get(win.cardId);
+    return card ? cardWinName(card, win.stageIndex) : undefined;
   },
   starterIdentity: (id) => currentStarterDecks().find((deck) => (deck.id as string) === id)?.identityCardId as string,
   starterAspects: (id) =>
@@ -84,9 +89,13 @@ export function pastGameNamesForPacks(packs: readonly PackRuntime[]): PastGameNa
   const decks = (): readonly StarterDeck[] => [...POOL_STARTER_DECKS, ...packs.flatMap((pack) => pack.decks)];
   names = {
     ...PAST_GAME_NAMES,
-    cardName: (id, stageIndex) => {
+    cardName: (id) => {
       const card = cardInPacks(packs, id);
-      return card ? cardDisplayName(card, stageIndex) : undefined;
+      return card ? cardDisplayName(card) : undefined;
+    },
+    wonByName: (win) => {
+      const card = cardInPacks(packs, win.cardId);
+      return card ? cardWinName(card, win.stageIndex) : undefined;
     },
     starterDeckName: (id) => decks().find((deck) => (deck.id as string) === id)?.name,
     starterIdentity: (id) => decks().find((deck) => (deck.id as string) === id)?.identityCardId as string | undefined,

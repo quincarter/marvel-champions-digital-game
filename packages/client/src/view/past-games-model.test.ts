@@ -255,7 +255,7 @@ describe("pastGameRowsOf", () => {
   test("a win a card's text brought about names the card (#1655); one saved before that, or by a defeat, the villain", () => {
     const names: PastGameNames = {
       ...NAMES,
-      cardName: (id, stage) => (id === "museum" ? `Stage ${stage}` : undefined),
+      wonByName: ({ cardId, stageIndex }) => (cardId === "museum" ? `Stage ${stageIndex}` : undefined),
     };
     const rowOf = (summary: object | undefined) => {
       const [row] = pastGameRowsOf([save("w", 1, summary ? { summary: summary as never } : {})], names);

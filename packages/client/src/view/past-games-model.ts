@@ -12,6 +12,7 @@
  * fell is the game summary's (`engine/game-summary.ts`), written when a game ends; a game with no summary (one left
  * unfinished, or one from before summaries) says only what its save knows.
  */
+import type { CardWin } from "../engine/game-record.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import {
   isCompetitiveSave,
@@ -61,11 +62,10 @@ export interface PastGameNames extends GamesListNames {
   readonly starterAspects?: (starterDeckId: string) => readonly string[] | undefined;
   /** The card that pictures a scenario (its villain, `scenarioCardIdOf`), or undefined when the pool has no such scenario. */
   readonly scenarioCardId: (scenarioId: string) => string | undefined;
-  /**
-   * A card's display name, for the cards a seat played most and the card that won; absent: the card id stands in.
-   * `stageIndex`: a main scheme's stage, by the name that stage prints.
-   */
-  readonly cardName?: (cardId: string, stageIndex?: number) => string | undefined;
+  /** A card's display name, for the cards a seat played most; absent: the card id stands in. */
+  readonly cardName?: (cardId: string) => string | undefined;
+  /** The name of the card whose text won the game (`cardWinName`), or undefined when the pool has no such card. */
+  readonly wonByName?: (win: CardWin) => string | undefined;
   /**
    * The names for a game that carries its own packs (`SessionConfig.packs`: a custom hero, scenario or set, embedded at
    * save time): the base names plus those packs' cards and scenarios, whether or not the packs are installed now, so a
@@ -292,7 +292,7 @@ export function pastGameRowsOf(
         campaign: save.campaignId === null ? null : (names.campaignName(save.campaignId) ?? save.campaignId),
         result,
         reason: reasonOf(save, result),
-        wonByName: (wonBy && names.cardName?.(wonBy.cardId, wonBy.stageIndex)) ?? null,
+        wonByName: (wonBy && names.wonByName?.(wonBy)) ?? null,
         round: save.round,
         endedAt: save.updatedAt,
         playedMs: save.playedMs ?? null,

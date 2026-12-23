@@ -122,6 +122,20 @@ describe("game over model, won", () => {
     expect(summarizeGame(state, through)?.wonBy, "the villain's defeat won, no card's text").toBeNull();
   });
 
+  test("a card whose text won is what the screen names, though the villain is defeated too (#1655)", () => {
+    const { game, record, config } = store.state;
+    const { cardId } = game!.instances[game!.mainScheme.instanceId]!;
+    const won = { ...record, wonBy: { cardId: cardId as string } };
+    const model = gameOverModel(game!, won, config, CORE_DEPS);
+    expect(model.headline).toBe("The players win");
+    expect(model.finalBlow).toMatchObject({
+      title: `${game!.cardPool[cardId]!.name} ended the game`,
+      cardInstanceId: game!.mainScheme.instanceId,
+    });
+    expect(model.cause).toContain("the players win");
+    expect(model.stats[0]!.value).toMatch(/cleared$/);
+  });
+
   test("the phone's MVP row names the seat that did the damage", () => {
     const { game, record, config } = store.state;
     const model = gameOverModel(game!, record, config, CORE_DEPS);

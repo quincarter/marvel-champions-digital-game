@@ -8,6 +8,7 @@ import type { PastGamesEventDetail } from "../../../components/past-games/shared
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { forgetDeckInsights } from "../../../progression/card-play.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
+import { onBackfillProgress } from "../../../progression/stats-backfill.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
@@ -213,7 +214,10 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
     this.#fade?.in();
     // The words measured before the fonts were in: lay the bar out again once they are.
     if (typeof document !== "undefined" && document.fonts?.ready) visit.then(document.fonts.ready, changed);
-    visit.then(appSession().store.listSaves(), (saves) => flow.loaded(saves));
+    const load = (): void => visit.then(appSession().store.listSaves(), (saves) => flow.loaded(saves));
+    load();
+    // An older game's row can say more once the backfill has read its log (which card won): read the saves again.
+    visit.add(onBackfillProgress((progress) => (!progress.running && progress.written > 0 ? load() : undefined)));
   }
 
   #measure(): void {
