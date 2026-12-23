@@ -7,6 +7,7 @@ import {
   mergeRoomPlay,
   progressOf,
   recordOf,
+  seatedAtGame,
   trackChatSent,
   trackHostChange,
   trackLogCount,
@@ -111,6 +112,39 @@ describe("a seat that moves to the player's other device and back, in Epic Multi
     const back = { ...here, seatMove: { ...NO_SEAT_MOVE, arrived: ["s1"] } };
     const { finished } = run([here, away, back, { ...back, gameOver: true }]);
     expect(finished).toMatchObject({ mySeats: ["p1"], friends: ["Ava"], tookOver: [] });
+  });
+});
+
+describe("who is seated at the game a device follows, in Epic Multiplayer (#1665)", () => {
+  // An organizer who has taken over an absent player's seat at t2.
+  const organizer = (hostsTable: string | null, tableId: string) =>
+    room({
+      role: "host",
+      mode: "epic",
+      tableId,
+      epic: {
+        hostsTable,
+        myTable: hostsTable,
+        tables: [
+          { id: "t1", pod: "a", seats: ["s1"] },
+          { id: "t2", pod: "a", seats: ["s2"] },
+        ],
+        pods: [{ id: "a", name: "a", tables: ["t1", "t2"] }],
+      } as unknown as RoomState["epic"],
+      seats: [friendSeat("s1", "p1", "Ava"), friendSeat("s2", "p1", "Zed", { away: true, takenOver: true })],
+    });
+
+  test("a seat taken over counts for the device that runs its table's game, and no other table's", () => {
+    expect(seatedAtGame(organizer("t2", "t2"))).toBe(true);
+    expect(seatedAtGame(organizer("t1", "t1"))).toBe(false);
+  });
+
+  test("an organizer who runs no table watches whichever one they follow, and gets no record of it", () => {
+    for (const table of ["t1", "t2"]) {
+      const watched = organizer(null, table);
+      expect(seatedAtGame(watched)).toBe(false);
+      expect(run([watched, { ...watched, gameOver: true }]).finished).toBeNull();
+    }
   });
 });
 
