@@ -18,7 +18,14 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
-import type { BoardLayout, FormFactor, Rect } from "./layout.js";
+import {
+  boardLayout,
+  scrollLayout,
+  type BoardLayout,
+  type FormFactor,
+  type LayoutOptions,
+  type Rect,
+} from "./layout.js";
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
@@ -149,4 +156,20 @@ export function villainDockRects(
       };
     }
   }
+}
+
+/**
+ * The rail's or the tall band's panel on a table laid out with `options`, before the phase asks for that shape. The
+ * table may be scrolled (`scrollY`), which moves the hero row the band ends at.
+ */
+export function villainPanelOn(
+  request: "rail" | "band",
+  viewport: Rect,
+  { villainDock: _dock, villainBand: _band, ...options }: LayoutOptions,
+  scrollY: number,
+  dockWidth: number,
+): Rect | null {
+  const shape = request === "rail" ? { villainDock: dockWidth } : { villainBand: { tall: true } };
+  return villainDockRects(request, scrollLayout(boardLayout(viewport, { ...options, ...shape }), scrollY), dockWidth)
+    .panel;
 }

@@ -124,6 +124,37 @@ for (const size of [null, [860, 360], [1024, 768]] as const) {
   });
 }
 
+test("a dock too low for the interrupt goes full screen for it, and docks again after", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a low landscape window");
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 800, height: 500 });
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "mc-settings",
+      JSON.stringify({ version: 1, villainAutoAdvance: "on", flipEncounterCards: false, holdEncounterCards: false }),
+    ),
+  );
+  const shape = (): Promise<string | null> =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __mcVillainPhaseDebug?: { presentation?(): string } }
+        ).__mcVillainPhaseDebug?.presentation?.() ?? null,
+    );
+  const inPhase = (text: string) => findText(page, text, "VillainPhaseOverlay");
+  await page.goto("/?screen=board&fixture=prompt-cost-villain");
+  await waitFor(async () => (await inPhase("This damage is a cost.")).length > 0 || null, "the warning", 120_000);
+  // Only the full screen shows the main scheme itself: docked, the table is there to show it.
+  expect(await inPhase("MAIN SCHEME")).toHaveLength(1);
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const [resolve] = await inPhase("Let it resolve");
+  await page.mouse.click(resolve!.x + resolve!.w / 2, resolve!.y + resolve!.h / 2);
+  await waitFor(async () => (await shape()) === "band" || null, "the band, once answered", 20_000);
+  expect(errors).toEqual([]);
+});
+
 test("a player peeking at the table is brought back to an interrupt that would leave a cost unpaid", async ({
   page,
 }, info) => {

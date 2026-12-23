@@ -8,8 +8,8 @@ import { mustPlayer } from "./query.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubSideScheme, stubSupport } from "./testing/fixtures.js";
-import { defaultPick } from "./testing/scenario.js";
+import { stubEvent, stubSideScheme, stubSupport } from "./testing/fixtures.js";
+import { defaultPick, giveCard } from "./testing/scenario.js";
 import { encounterCardInVillainArea, gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
 
 const n = (value: number) => ({ kind: "const", value }) as const;
@@ -78,6 +78,20 @@ function settledWith(stop: typeof WALL): readonly boolean[] {
   return events.flatMap((e) => (e.type === "costDamageSettled" ? [e.paid] : []));
 }
 
+/** What `damageCostPaysFor` says of each window on damage, with every interrupt declined, resolving `command`. */
+function paysForDuring(state: GameState, command: Command) {
+  const seen: (string | null)[] = [];
+  driveSession(startSession(state), deps, [command], (s: GameState) => {
+    const { pendingChoice: choice } = s;
+    if (choice?.prompt.kind === "spendResources") return [choice.options[0]!.optionId];
+    if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(s);
+    const window = s.stack.find((frame) => frame.frameId === choice.frameId);
+    if (window?.kind === "window") seen.push(damageCostPaysFor(s, window.eventFrameId));
+    return [];
+  });
+  return seen;
+}
+
 /** What each window on damage said, playing `command` with every interrupt declined. */
 function windowsOf(ability: typeof PAYS | null, cat = CAT_CARD) {
   const source = stubSupport({ id: "source", cost: 0, abilities: ability ? [ability.ref] : [] });
@@ -104,21 +118,20 @@ function windowsOf(ability: typeof PAYS | null, cat = CAT_CARD) {
           schemeInstanceId: scheme,
         }
   ) as Command;
-  const seen: (string | null)[] = [];
-  driveSession(startSession(state), deps, [command], (s: GameState) => {
-    const { pendingChoice: choice } = s;
-    if (choice?.prompt.kind === "spendResources") return [choice.options[0]!.optionId];
-    if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(s);
-    const window = s.stack.find((frame) => frame.frameId === choice.frameId);
-    if (window?.kind === "window") seen.push(damageCostPaysFor(s, window.eventFrameId));
-    return [];
-  });
-  return seen;
+  return paysForDuring(state, command);
 }
 
 describe("damageCostPaysFor", () => {
   it("says an ability's 'take 2 damage' cost pays for the ability", () => {
     expect(windowsOf(PAYS)).toEqual(["ability"]);
+  });
+
+  it("says a played card's 'take 2 damage' cost pays for the card, which is lost with it", () => {
+    const blast = stubEvent({ id: "blast", cost: 0, abilities: [PAYS.ref] });
+    const start = gameAtFirstTurn({ cards: [wall, blast], deps, deck: [wall.id, blast.id] });
+    const given = giveCard(playerCardIntoPlay(start, wall.id as never).state, P1, blast.id);
+    const play = { type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null };
+    expect(paysForDuring(given.state, play as Command)).toEqual(["card"]);
   });
 
   it("says a scheme's damage cost pays for the thwart, basic or by a card's effect", () => {

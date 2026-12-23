@@ -1,6 +1,8 @@
 /**
- * "Is the damage of this event being taken as a cost, and what is lost if it is not all taken?", a read-only query for
- * a view to warn before an interrupt lessens it (issue #1655). RRG 1.8 "Cost", p. 14: a cost of taking damage is not
+ * "Is the damage of this event being taken as a cost, and what is lost if it is not all taken?" (issue #1655). A view
+ * asks it to warn before an interrupt lessens the damage, and the engine to leave the cost unpaid when an interrupt
+ * moves the damage to another character (`replaceTriggeringEvent`), so `settles` must know every step that settles one.
+ * RRG 1.8 "Cost", p. 14: a cost of taking damage is not
  * paid unless all of it was taken; a cost of dealing damage stays paid, so it answers null here.
  *
  * A cost of taking damage reports what was taken (`ReportTarget`) to the effects frame whose next steps settle it, so
@@ -20,8 +22,8 @@ import { resultsDestinations } from "./stack.js";
 import type { GameState } from "./state.js";
 import { THWART_COST_DAMAGE } from "./thwart-cost.js";
 
-/** What does not happen when the cost is left unpaid. */
-export type DamageCostPaysFor = "ability" | "thwart" | "resources";
+/** What does not happen when the cost is left unpaid; a card being played is then discarded unplayed. */
+export type DamageCostPaysFor = "ability" | "card" | "thwart" | "resources";
 
 /** What `effect` settles from the damage recorded under `bind`. */
 function settles(effect: EffectSpec, bind: string): DamageCostPaysFor | null {
@@ -51,7 +53,13 @@ export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null
     while (frame?.kind === "effects") {
       for (const effect of frame.effects.slice(frame.cursor)) {
         const paysFor = settles(effect, prefix);
-        if (paysFor) return paysFor === "ability" && ofResources(frame) ? "resources" : paysFor;
+        if (paysFor !== "ability") {
+          if (paysFor) return paysFor;
+          continue;
+        }
+        if (ofResources(frame)) return "resources";
+        const paid = effect.kind === "settleCostDamage" ? frameOf(effect.paidFor ?? undefined) : undefined;
+        return paid?.kind === "playCard" ? "card" : "ability";
       }
       // A branch ("if the resources were spent, take the damage") hands what it recorded back to the frame it is in.
       frame = frame.returnBindingsPrefix === undefined ? frameOf(frame.returnBindingsTo) : undefined;

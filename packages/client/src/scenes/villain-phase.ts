@@ -440,6 +440,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #hiddenChoice: string | null = null;
   /** How the phase was drawn last (`view/villain-dock.ts`), for the debug hook and the dump. */
   #presentation: VillainDockKind | "hidden" = "full";
+  /** `#presentation` is "full" only until the open interrupt is answered (`dockHoldsInterrupt`). */
+  #dockTooLow = false;
   /** False until this phase's first draw has set `#presentation`; before that the hold asks `#dockedShape` instead. */
   #shaped = false;
   /**
@@ -535,6 +537,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#hidden = false;
     this.#hiddenChoice = null;
     this.#presentation = "full";
+    this.#dockTooLow = false;
     this.#shaped = false;
     this.#released = new Set();
     this.#flipped = new Set();
@@ -1095,7 +1098,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     );
   }
 
-  /** What the open window says when its damage is a cost an interrupt would leave unpaid (#1655); null when it is not. */
+  /** What the open window says when its damage is a cost an interrupt would leave unpaid (#1655); null for others. */
   #costWarning(game: GameState): string | null {
     return costDamageWarningOf(game, game.pendingChoice, gameDeps());
   }
@@ -1708,7 +1711,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!settings.holdEncounterCards || this.#shownPause() || activeReplay() || this.#following()) return null;
     if (this.#flipGate(revealed) !== null || this.#flipTurning() !== null) return null;
     // The first catch-up of a phase runs before its first draw, while `#presentation` is still create's "full".
-    const shape = this.#shaped ? this.#presentation : this.#dockedShape();
+    // One gone full screen only for an interrupt the dock was too low for is a docked phase again after the answer.
+    const shape = this.#shaped && !this.#dockTooLow ? this.#presentation : this.#dockedShape();
     if (shape === "full" || shape === "hidden") return null;
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
     const game = this.#latest?.game;
@@ -2282,6 +2286,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         cardScale: cardSizeFactor(settings.cardSize),
       });
     const kind = fits ? docking : "full";
+    this.#dockTooLow = !fits;
+    // The interrupts are on screen, so a hidden phase is back, as it is when the dock has room for them.
+    if (!fits) {
+      this.#hidden = false;
+      this.#hiddenChoice = null;
+    }
     // The hand stays in view beside every docked shape, so it says when each card can answer (#129, #138).
     const docked = kind !== "full" && !(this.#hidden && (kind === "rail" || kind === "band"));
     boardScene?.setVillainHandTags(docked ? this.#handTags(game, actor) : null);
@@ -3337,7 +3347,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const cg = this.add.graphics();
       paintPanel(cg, slot.card, "card", "rest");
 
-      if (slot.art.width > 0 && slot.art.height > 0) {
+      if (slot.art.width >= 24 && slot.art.height > 0) {
         const artFill = this.add.graphics();
         fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, boost.instanceId), { kind: "front" }));
@@ -3736,7 +3746,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const cg = this.add.graphics();
       paintPanel(cg, slot.card, "card", "rest");
 
-      if (slot.art.width > 0 && slot.art.height > 0) {
+      if (slot.art.width >= 24 && slot.art.height > 0) {
         const artFill = this.add.graphics();
         fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, option.instanceId), face));

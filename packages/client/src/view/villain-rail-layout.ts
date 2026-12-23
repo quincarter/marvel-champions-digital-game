@@ -348,7 +348,7 @@ function picksLayout(
 const needsRoom = ({ interruptOptions, interruptWarning }: VillainRailInput): boolean =>
   interruptOptions > 1 || interruptWarning === true;
 
-/** No room for the first card's name, for the options, or for the warning under the title, or buttons too narrow to read. */
+/** No room for the first card's name, the options or the warning under the title, or buttons too narrow to read. */
 const isCramped = ({ picks, text, title, warning }: VillainRailInterruptLayout): boolean =>
   (warning !== null && warning.y < title.y + title.height) ||
   (picks

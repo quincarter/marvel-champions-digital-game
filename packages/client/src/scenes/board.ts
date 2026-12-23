@@ -152,7 +152,12 @@ import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
 import { choicePeeking, noteTableLogShut, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
-import { villainDockRects, type VillainDockRects, type VillainDockRequest } from "../view/villain-dock.js";
+import {
+  villainDockRects,
+  villainPanelOn,
+  type VillainDockRects,
+  type VillainDockRequest,
+} from "../view/villain-dock.js";
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
@@ -4964,19 +4969,11 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
-  /** Where the villain phase would draw in the rail or the tall band, before it asks for one; null before a first draw. */
+  /** Where the villain phase would draw in the rail or the tall band (`villainPanelOn`); null before a first draw. */
   villainPanelFor(request: "rail" | "band", dockWidth: number): Rect | null {
     if (!this.#layoutOptions) return null;
     const { width, height } = this.scale.gameSize;
-    const { villainDock: _dock, villainBand: _band, ...options } = this.#layoutOptions;
-    const layout = boardLayout(
-      { x: 0, y: 0, width, height },
-      {
-        ...options,
-        ...(request === "rail" ? { villainDock: dockWidth } : { villainBand: { tall: true } }),
-      },
-    );
-    return villainDockRects(request, layout, dockWidth).panel;
+    return villainPanelOn(request, { x: 0, y: 0, width, height }, this.#layoutOptions, this.#tableScroll, dockWidth);
   }
 
   /** Where the docked villain phase draws, as of the Board's last draw; null when it is not docked. */
