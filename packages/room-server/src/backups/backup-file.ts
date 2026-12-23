@@ -16,15 +16,20 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createGunzip, createGzip } from "node:zlib";
-import { isRoomRow, type RoomRow, type RoomSnapshot, type StagedRooms, type StagedRow } from "../room-snapshot.js";
+import {
+  isRoomRow,
+  MAX_ROW_BYTES,
+  type RoomRow,
+  type RoomSnapshot,
+  type StagedRooms,
+  type StagedRow,
+} from "../room-snapshot.js";
 import { isNewer } from "../updates.js";
 
 const KIND = "mc-room-backup";
 /** Raised when an older server could no longer read what a newer one writes. */
 const FORMAT = 1;
 const SUM_BYTES = 32;
-/** Far past the largest row a room writes: a length above it is not from a server, and is not waited for. */
-export const MAX_ROW_BYTES = 32 * 1024 * 1024;
 /** The first line is far shorter; a file without a line end in this much is something else. */
 const MAX_HEADER_BYTES = 1024;
 /** The last time a `Date` can hold. */

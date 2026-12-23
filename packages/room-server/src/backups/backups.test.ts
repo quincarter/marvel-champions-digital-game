@@ -272,7 +272,8 @@ describe("a backup", () => {
     const room = await createRoom();
     const db = new DatabaseSync(join(dir, "rooms.sqlite"));
     const put = db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, ?, ?)");
-    for (let n = 0; n < 8; n += 1) put.run(room.roomId, `t1:c:${n}`, serialize("x".repeat(1024 * 1024)));
+    for (let n = 0; n < 8; n += 1)
+      put.run(room.roomId, `t1:c:${n}`, serialize({ commands: ["x".repeat(1024 * 1024)] }));
     db.close();
     let turns = 0;
     let next: ReturnType<typeof setImmediate>;
@@ -457,18 +458,25 @@ describe("a restore that can't be done", () => {
       [forged([[ID, "meta", "null"]]), "damaged"],
       [forged([[ID, "meta", '{"code":{}}']]), "damaged"],
       [forged([[ID, "chat", "[]"]]), "damaged"],
-      ...['"lobby":{}', '"lobby":{"settings":{},"seats":[null]}', '"chat":{}', '"blocked":[7]'].map(
-        (row): [Uint8Array, BackupProblem] => {
-          const [key, json] = [row.slice(1, row.indexOf(":") - 1), row.slice(row.indexOf(":") + 1)];
-          return [
-            forged([
-              [ID, "meta", "{}"],
-              [ID, key, json],
-            ]),
-            "damaged",
-          ];
-        },
-      ),
+      ...[
+        '"lobby":{}',
+        '"lobby":{"settings":{},"seats":[null]}',
+        '"chat":{}',
+        '"blocked":[7]',
+        '"lobby":{"settings":{},"seats":[],"tables":{}}',
+        '"lobby":{"settings":{},"seats":[],"pods":{}}',
+        '"t1:c:000000":{}',
+        '"t1:b:tail":[]',
+      ].map((row): [Uint8Array, BackupProblem] => {
+        const [key, json] = [row.slice(1, row.indexOf('":')), row.slice(row.indexOf('":') + 2)];
+        return [
+          forged([
+            [ID, "meta", "{}"],
+            [ID, key, json],
+          ]),
+          "damaged",
+        ];
+      }),
       [forged([[ID, "meta", serialize({}).toString("latin1")]]), "damaged"],
       [
         forged([
@@ -488,6 +496,24 @@ describe("a restore that can't be done", () => {
       [sealed({}, Buffer.alloc(0), Buffer.from("not gzip")), "damaged"],
     ];
     for (const [n, [bytes, reason]] of files.entries()) expect(await refusal(() => upload(bytes)), `${n}`).toBe(reason);
+  });
+
+  it("takes two rooms that had the same code, one after the other: the one last played in has it", async () => {
+    const meta = (lastHostAt: number) => JSON.stringify({ code: "ABCDEF", lastHostAt });
+    const [older, newer] = ["mnopqrstuvwx", ID];
+    const file = forged(
+      [
+        [ID, "meta", meta(NOON)],
+        [older!, "meta", meta(NOON - HOUR)],
+      ],
+      { rooms: 2 },
+    );
+    backups.restore((await upload(file)).id, []);
+    expect([...server.storage.ids()].sort()).toEqual([newer, older].sort());
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    const { value } = db.prepare("SELECT value FROM kv WHERE ns = 'ROOM_CODE'").get() as { value: Uint8Array };
+    db.close();
+    expect(deserialize(value)).toMatchObject({ roomId: newer });
   });
 
   it("refuses one from a newer version, whose rooms this one may not understand", async () => {

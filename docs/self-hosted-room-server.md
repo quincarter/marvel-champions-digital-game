@@ -524,7 +524,8 @@ and backs them up while people play.
   names the rooms it would erase and asks, and a room opened after you were asked stops it until you have read the list
   again. Everyone connected is cut off, and the game reconnects those whose room is in the backup. Nothing is erased
   unless the whole backup could be put in place. A game that its host still has open on their device goes on from where the
-  host is, not from the backup: the host's game sends the room what it is missing.
+  host is, not from the backup: the host's game sends the room what it is missing. A Competitive game that started after
+  the backup can't: end it and start again in the room.
 
 A backup holds the rooms with their games and chat. A room's own password is in it as a hash only, so a locked room is
 still locked afterwards. It does not hold the panel's admins, the server's password, its settings, or who is blocked.

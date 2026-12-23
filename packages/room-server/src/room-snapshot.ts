@@ -77,6 +77,23 @@ function assertPlain(value: unknown): void {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isObjects = (value: unknown): boolean => Array.isArray(value) && value.every(isObject);
+const isText = (value: unknown): boolean => typeof value === "string";
+const isPassword = (value: unknown): boolean =>
+  isObject(value) && isText(value.salt) && isText(value.hash) && Number.isInteger(value.iterations);
+const isMaybe = (value: unknown, is: (value: unknown) => boolean): boolean => value === undefined || is(value);
+
+/** The keys of a table's `commands` (`chunkKey` and `tailKey` in `GameRoomLogic`). */
+const COMMANDS = /:(c:\d+|tail)$/;
+
+/**
+ * The longest a row's JSON may be. Far past what a room stores, also with its limits raised: a longer one in a file is
+ * not from a server, and is not waited for.
+ */
+export const MAX_ROW_BYTES = 128 * 1024 * 1024;
+/** One stored byte is at most this many in JSON, where a control character is written as \u0000. */
+const JSON_GROWTH = 6;
+
 /**
  * Whether a row can be a room's. Looks at what the room logic reads without a check of its own: with a `lobby` of another
  * shape, a room could be neither entered nor closed.
@@ -85,14 +102,21 @@ export function isRoomRow({ room, key, value }: RoomRow): boolean {
   if (!ROOM_ID_PATTERN.test(room)) return false;
   switch (key) {
     case "meta":
-      return isObject(value) && (value.code === undefined || typeof value.code === "string");
+      return isObject(value) && isMaybe(value.code, isText) && isMaybe(value.password, isPassword);
     case "lobby":
-      return isObject(value) && isObject(value.settings) && Array.isArray(value.seats) && value.seats.every(isObject);
+      return (
+        isObject(value) &&
+        isObject(value.settings) &&
+        isObjects(value.seats) &&
+        isMaybe(value.tables, isObjects) &&
+        isMaybe(value.pods, isObjects)
+      );
     case "chat":
     case KEPT_OUT:
-      return Array.isArray(value) && value.every(isObject);
+      return isObjects(value);
     default:
-      return true;
+      // A table's log, in chunks and a tail.
+      return !COMMANDS.test(key) || (isObject(value) && Array.isArray(value.commands));
   }
 }
 
@@ -129,6 +153,12 @@ export async function openSnapshot(file: string): Promise<RoomSnapshot> {
           const data: unknown = deserialize(value);
           assertPlain(data);
           if (!isRoomRow({ room: name, key: row.key as string, value: data })) throw new Error("not a room's row");
+          if (
+            value.length * JSON_GROWTH > MAX_ROW_BYTES &&
+            Buffer.byteLength(JSON.stringify(data)) > MAX_ROW_BYTES - 1024
+          ) {
+            throw new Error("too long for a backup");
+          }
           looked += value.length;
           if (looked < CHECK_BYTES) continue;
           looked = 0;
@@ -219,14 +249,17 @@ export function replaceRooms(store: SqliteStore, staged: string, now: number): v
       }
       db.prepare("INSERT INTO kv (ns, name, key, value) SELECT ?, name, key, value FROM staged.kv").run(ROOMS);
       const put = db.prepare("INSERT OR REPLACE INTO kv (ns, name, key, value) VALUES (?, ?, ?, ?)");
-      const alarm = db.prepare("INSERT INTO alarms (ns, name, at) VALUES (?, ?, ?)");
+      const alarm = db.prepare("INSERT OR REPLACE INTO alarms (ns, name, at) VALUES (?, ?, ?)");
       const metas = db.prepare("SELECT name, value FROM staged.kv WHERE key = 'meta'").all() as {
         name: string;
         value: Uint8Array;
       }[];
-      for (const { name, value } of metas) {
+      // A code can run out before its room and go to a newer one: the room last played in, which is put last, has it.
+      const rooms = metas
+        .map(({ name, value }) => ({ name, was: deserialize(value) as Meta }))
+        .sort((a, b) => (a.was.lastHostAt ?? 0) - (b.was.lastHostAt ?? 0));
+      for (const { name, was } of rooms) {
         if (!ROOM_ID_PATTERN.test(name)) throw new Error("a staged room has no proper id");
-        const was = deserialize(value) as Meta;
         const meta: Meta = {
           ...was,
           lastHostAt: now,
