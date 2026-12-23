@@ -9,12 +9,14 @@ const cardNameOf = (card: AnyCard, lang: CardLanguage): string =>
 
 /**
  * The name one stage of a main scheme prints, in `lang` where the card text table has that stage's own scan ("La gran
- * fuga"). Every stage shares one card id, so the id's own entry names only the first.
+ * fuga"). Every stage shares one card id, so the id's own entry names only the first. Some scans are named without
+ * the side's letter (Klaw's stage 2: 01117) where the table has one entry a side (01117b).
  */
 export function mainSchemeStageName(card: MainSchemeCard, stageIndex: number, lang: CardLanguage): string {
   const code = printedFaceCodeOf(card, { kind: "mainSchemeStage", stageIndex, side: "B" });
   const name = card.stages[stageIndex]?.name ?? card.name;
-  return localizedFaceOf(code, lang)?.n ?? (name === card.name ? cardNameOf(card, lang) : name);
+  const own = localizedFaceOf(code, lang) ?? (code === null ? null : localizedFaceOf(`${code}b`, lang));
+  return own?.n ?? (name === card.name ? cardNameOf(card, lang) : name);
 }
 
 /** The name of the card that won the game (`GameRecord.wonBy`), in `lang`: a main scheme by the stage that won. */

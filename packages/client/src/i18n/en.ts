@@ -357,6 +357,7 @@ export const en = {
   "gameOver.backToVillains": "Back to villains",
   "gameOver.backToRoom": "Back to the room",
   "gameOver.finalBlow": "Final blow",
+  "gameOver.whatEndedIt": "What ended the game",
   "gameOver.theTable": "The table",
   "gameOver.tableMvp": "Table MVP",
   "gameOver.noTurningPoint": "Nothing in the log stood out as a turning point.",

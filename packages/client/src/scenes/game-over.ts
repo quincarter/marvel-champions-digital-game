@@ -470,7 +470,7 @@ export class GameOverScene extends Phaser.Scene {
         this,
         box.x + 16,
         box.y + 16,
-        t("gameOver.finalBlow"),
+        t(model.finalBlow.cardInstanceId ? "gameOver.whatEndedIt" : "gameOver.finalBlow"),
         typeRole.label,
         surface.paper.hex,
         ink.meta,

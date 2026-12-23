@@ -135,6 +135,16 @@ describe("game over model, won", () => {
     expect(model.cause).toContain("the players win");
     expect(model.summary, "no villain at 0 hit points left").toMatch(/ ended the game in round \d+\.$/);
     expect(model.stats[0]!.value).toMatch(/cleared$/);
+
+    // The Sinister Six: a defeated villain is set aside with no damage on him, and may keep the active counter.
+    const villainId = game!.activeVillainId;
+    const healed = { ...game!.instances[villainId]!, damage: 0 };
+    const setAside: GameState = {
+      ...game!,
+      instances: { ...game!.instances, [villainId]: healed },
+      villains: game!.villains.map((villain) => ({ ...villain, defeated: true })),
+    };
+    expect(gameOverModel(setAside, won, config, CORE_DEPS).summary).toBe(model.summary);
   });
 
   test("the phone's MVP row names the seat that did the damage", () => {

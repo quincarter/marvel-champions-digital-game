@@ -15,6 +15,8 @@ describe("cardWinName", () => {
     ["27102b", undefined, "Light at the End", "La luz al final del túnel"],
     ["39004a", undefined, "The Challengers", "Los aspirantes"],
     ["60112", undefined, "Disturbed Psyche", "Mente perturbada"],
+    // Named by the same helper when it beats the players, from a scan with no side letter.
+    ["01116a", 1, "Secret Rendezvous", "Reunión secreta"],
   ])("names %s (stage index %s) in English and Spanish", (id, stage, en, es) => {
     const card = CARDS_BY_ID.get(id)!;
     expect(cardWinName(card, stage, "en")).toBe(en);

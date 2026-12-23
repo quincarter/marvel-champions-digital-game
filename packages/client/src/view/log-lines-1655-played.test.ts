@@ -270,7 +270,11 @@ describe("Escape the Museum", () => {
     expect(PAST_GAME_NAMES.wonByName!(summary.wonBy!)).toBe("The Great Escape");
     const over = gameOverModel(won.state, record, null, POOL_DEPS, "en");
     expect(over.headline).toBe("The players win");
-    expect(over.finalBlow).toMatchObject({ title: "The Great Escape ended the game", cardInstanceId: scheme });
+    expect(over.finalBlow).toMatchObject({
+      title: "The Great Escape ended the game",
+      body: "If there is no threat here, the players win the game.",
+      cardInstanceId: scheme,
+    });
 
     // A reload during the villain phase words the game in two parts, each reading what came after it.
     const all = [...second.events, ...third.events, ...won.events];

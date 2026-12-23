@@ -368,6 +368,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "gameOver.backToVillains": "Volver a los villanos",
   "gameOver.backToRoom": "Volver a la sala",
   "gameOver.finalBlow": "Golpe final",
+  "gameOver.whatEndedIt": "Qué terminó la partida",
   "gameOver.theTable": "La mesa",
   "gameOver.tableMvp": "MVP de la mesa",
   "gameOver.noTurningPoint": "Nada en el registro destacó como punto de inflexión.",

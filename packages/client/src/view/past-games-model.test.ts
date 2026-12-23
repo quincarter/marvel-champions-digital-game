@@ -264,6 +264,8 @@ describe("pastGameRowsOf", () => {
     const won = { lossReason: null };
     const card = (cardId: string) => ({ ...won, wonBy: { cardId, stageIndex: 2 } });
     expect(rowOf(card("museum"))).toEqual(["cardWin", "Stage 2", "Stage 2 ended the game"]);
+    const [museum] = pastGameRowsOf([save("w", 1, { summary: card("museum") as never })], names);
+    expect(pastGameMatches(museum!, "stage 2"), "the search finds the card the row names").toBe(true);
     expect(rowOf(card("x.gone"))).toEqual(["cardWin", null, "A card's text won the game"]);
     expect(inLanguage("es", () => rowOf(card("museum"))[2])).toBe("Stage 2 terminó la partida");
     for (const summary of [undefined, won, { ...won, wonBy: null }])
