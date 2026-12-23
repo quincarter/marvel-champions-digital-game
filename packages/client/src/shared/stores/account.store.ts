@@ -8,9 +8,10 @@
  * - The page's own state (`AccountStore`): what the player has typed and which step of a sign-in or a rename is open. It
  *   holds no account data: the status and the devices are the controller's, read on every draw.
  */
-import type { AccountController, AccountStatus } from "./account.store.types.js";
+import type { AccountController, AccountStatus, SignInMethodsStatus } from "./account.store.types.js";
 import { loadAccountSession } from "../../sync/account/account-session.js";
 import type { SaveDataStatus } from "../../view/save-data-model.js";
+import { AccountDataState } from "./account-data.state.js";
 import { RevisionStore } from "./revision-store.js";
 import { state } from "./signals.js";
 
@@ -58,6 +59,12 @@ export function accountStatus(): AccountStatus {
   return controller.get()?.status() ?? { kind: "unavailable" };
 }
 
+/** The sign-in methods section's state; `idle` and `none` without a controller. A tracked read, like the status. */
+export function signInMethodsStatus(): SignInMethodsStatus {
+  void changes.get();
+  return controller.get()?.signInMethods?.() ?? { list: { kind: "idle" }, add: { kind: "none" } };
+}
+
 /** What the player has typed and which step is open. */
 export class AccountState {
   /** "Email me a code" was pressed: the address field shows. */
@@ -81,6 +88,8 @@ export class AccountState {
   /** "Save a backup file first" is running, and what it said when it finished. */
   backingUp = false;
   backupStatus: SaveDataStatus | null = null;
+  /** "Your data": export, and the import under way. */
+  readonly data = new AccountDataState();
 }
 
 export class AccountStore extends RevisionStore<AccountState> {

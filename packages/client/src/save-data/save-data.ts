@@ -78,7 +78,11 @@ export function settle<T>(request: IDBRequest<T>): Promise<T> {
 export function committed(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
+    // A failed request bubbles here before the transaction has an error of its own (a full storage, say).
+    transaction.onerror = (event) =>
+      reject(
+        transaction.error ?? (event.target as IDBRequest | null)?.error ?? new Error("IndexedDB transaction failed"),
+      );
     transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
   });
 }

@@ -61,7 +61,8 @@ export class McAccountExistingSaves extends LitElement {
         <p class="device">${m.device}</p>
         <p class="account">${m.account}</p>
       </div>
-      ${this.#choice("replace", m.replace)} ${this.#choice("merge", m.merge)} ${this.#choice("cancel", m.cancel)}
+      ${this.#choice("replace", m.replace)} ${m.merge ? this.#choice("merge", m.merge) : nothing}
+      ${this.#choice("cancel", m.cancel)}
       <div class="backup">
         ${this.#button("existing-backup", m.backup, "secondary", { type: "existing-backup" })}
         <p class="status" role="status" data-tone=${m.status?.tone ?? "info"}>${m.status?.text ?? nothing}</p>

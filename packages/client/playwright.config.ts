@@ -120,6 +120,9 @@ export default defineConfig({
       // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
       // here unchanged.
       testMatch: [
+        "account-import-swipe.spec.ts",
+        "account-move-games-swipe.spec.ts",
+        "account-sign-in-methods-swipe.spec.ts",
         "app-sign-in.spec.ts",
         "attack-targets-loading.spec.ts",
         "killer-instinct-boost-card.spec.ts",

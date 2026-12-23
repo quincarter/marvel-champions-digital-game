@@ -13,6 +13,8 @@ import { appSession } from "../session.js";
 import { setBeforeResume } from "../store/resume-hook.js";
 import { t } from "../i18n/translate.js";
 import { setSaveRemovalGuard } from "../store/save-removal-guard.js";
+import { moveGuard } from "../account-move/move-guard.js";
+import { IdbParcelStore, type ParcelStore } from "../account-move/parcel-store.js";
 import { cardDisplayName } from "../view/hero-names.js";
 import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -29,6 +31,25 @@ import { SyncLockRefused, SyncService } from "./sync-service.js";
 import { IdbSyncStateStore } from "./sync-state.js";
 
 let service: SyncService | null = null;
+let localSaves: IdbLocalSaveData | null = null;
+let parcels: ParcelStore | null = null;
+
+/** This device's saves as sync reads and writes them. */
+export function syncLocalSaveData(): IdbLocalSaveData {
+  localSaves ??= new IdbLocalSaveData({
+    indexedDB,
+    localStorage,
+    // The game on the table is never overwritten by a sync; once the player leaves the table it is fair game again.
+    openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
+  });
+  return localSaves;
+}
+
+/** The "Move to another account" parcel (#1159). */
+export function syncParcelStore(): ParcelStore {
+  parcels ??= new IdbParcelStore();
+  return parcels;
+}
 /** Whether a game is on the table or being dealt right now (set by `main.ts`, which can see the scenes). */
 let gameOnScreen: () => boolean = () => true;
 /** The game Continue is opening, held until the table has been and gone (`sync/open-game.ts`). */
@@ -57,15 +78,13 @@ export function describeGameMeta(meta: unknown): string | null {
 
 /** The one service. Built on first use, so a player who never opens sync pays nothing for it. */
 export function syncService(): SyncService {
-  service ??= new SyncService({
+  if (service) return service;
+  const state = new IdbSyncStateStore();
+  service = new SyncService({
     storage: localStorage,
-    local: new IdbLocalSaveData({
-      indexedDB,
-      localStorage,
-      // The game on the table is never overwritten by a sync; once the player leaves the table it is fair game again.
-      openGameId: () => openGame.current(gameOnScreen(), appSession().store.state.gameId),
-    }),
-    state: new IdbSyncStateStore(),
+    local: syncLocalSaveData(),
+    state,
+    move: moveGuard(syncParcelStore(), state, localStorage),
     replaceStaging: new IdbReplaceStaging(),
     describeGame: describeGameMeta,
     contentVersion: POOL_VERSION,
@@ -91,6 +110,21 @@ export function syncService(): SyncService {
 }
 
 /**
+ * After saves were written past the app's in-memory copies (another device's, by sync; a file's, by the Account page):
+ * unlocks and guide prefs are read again so the next local edit builds on what is stored, then the screens that list
+ * saves are told.
+ */
+export function rereadSavedData(): void {
+  reloadGuidePrefsFromStorage();
+  dropUnlockCaches();
+  void refreshUnlocks().catch(() => false);
+  const branding = appSession().settings.serverBranding;
+  appSession().settingsSynced();
+  if (branding && !appSession().settings.serverBranding) serverBrandingChanged(false);
+  emitSyncApplied();
+}
+
+/**
  * Boot: starts the service and makes Continue check the other devices first.
  * `onTable` says whether a game is on screen (the Board or its deal), so sync leaves that one alone.
  */
@@ -104,26 +138,16 @@ export function startDeviceSync(onTable: () => boolean): void {
     return result;
   });
   // Past games' removal writes a game's kept progress, then deletes it: no sync run may fall between the two.
-  setSaveRemovalGuard(async (work) => {
+  setSaveRemovalGuard(async (work, removing) => {
     try {
-      return await sync.whileSyncPaused(work);
+      return await sync.whileSyncPaused(work, removing);
     } catch (error) {
       // Another tab's sync could not be waited for: nothing was removed, and the sheet says why.
       if (error instanceof SyncLockRefused) throw new Error(t("pastGames.remove.syncBusy"));
       throw error;
     }
   });
-  // Records another device changed were written under the in-memory copies of unlocks and guide prefs: read them again
-  // so the next local edit builds on what is stored, then tell the screens that list saves.
-  sync.onApplied(() => {
-    reloadGuidePrefsFromStorage();
-    dropUnlockCaches();
-    void refreshUnlocks().catch(() => false);
-    const branding = appSession().settings.serverBranding;
-    appSession().settingsSynced();
-    if (branding && !appSession().settings.serverBranding) serverBrandingChanged(false);
-    emitSyncApplied();
-  });
+  sync.onApplied(rereadSavedData);
   // Leaving the table: questions put off while playing are asked now (a sync raises them again), and so are the
   // remote changes the open game was waiting for.
   let wasOnTable = false;

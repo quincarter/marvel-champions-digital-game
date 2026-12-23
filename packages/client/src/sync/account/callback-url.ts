@@ -9,10 +9,23 @@ export const CALLBACK_MARKER = "mc-account";
 const CLERK_STATUS_PARAM = "__clerk_status";
 const CLERK_PARAMS = [CALLBACK_MARKER, CLERK_STATUS_PARAM, "__clerk_created_session", "__clerk_db_jwt"] as const;
 
+/** The marker of a return while adding a sign-in method: never a sign-in (`sign-in-methods.ts`). */
+const ADD_METHOD = "add";
+
 /** True for a query string (`?a=b`, with or without the `?`) a provider (or Clerk) sent the player back with. */
 export function isClerkCallbackSearch(search: string): boolean {
   const params = new URLSearchParams(search);
-  return params.get(CALLBACK_MARKER) === "return" || params.has(CLERK_STATUS_PARAM);
+  const marker = params.get(CALLBACK_MARKER);
+  return marker === "return" || marker === ADD_METHOD || params.has(CLERK_STATUS_PARAM);
+}
+
+/** True for the return of an add-a-method redirect; check it before `isClerkCallbackUrl`, which is true too. */
+export function isAddMethodReturn(url: string): boolean {
+  try {
+    return new URL(url).searchParams.get(CALLBACK_MARKER) === ADD_METHOD;
+  } catch {
+    return false;
+  }
 }
 
 /** True only for the page a provider (or Clerk) sent the player back to: never on a normal start. */
@@ -30,10 +43,10 @@ export function withoutCallbackMarker(url: string): string {
   return parsed.toString();
 }
 
-export function withCallbackMarker(url: string): string {
+export function withCallbackMarker(url: string, marker: "return" | "add" = "return"): string {
   const parsed = new URL(url);
   parsed.hash = "";
-  parsed.searchParams.set(CALLBACK_MARKER, "return");
+  parsed.searchParams.set(CALLBACK_MARKER, marker);
   return parsed.toString();
 }
 

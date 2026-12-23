@@ -76,16 +76,41 @@ needs no connection. A device signs in once, trading its Clerk sign-in for its o
 
 The sync server holds these limits against scripted abuse (Quin, 2026-12-10: kept as they are):
 
-| Limit       | Value                      | Where                                                                 | What the player sees                                                                                                                        |
-| ----------- | -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-ins    | 30 a day per IP address    | `POST /auth/session` (rate limiter Durable Object)                    | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
-| Device list | 120 an hour per IP address | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance) | The device list says to try again later                                                                                                     |
-| Devices     | 20 per account             | `POST /auth/session`                                                  | Signing in a 21st device signs out the device unused the longest                                                                            |
+| Limit           | Value                                                   | Where                                                                                                         | What the player sees                                                                                                                        |
+| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-ins        | 30 a day per IP address                                 | `POST /auth/session` (rate limiter Durable Object)                                                            | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
+| Device list     | 120 an hour per IP address                              | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance)                                         | The device list says to try again later                                                                                                     |
+| Sign-in methods | 120 an hour per IP address, shared with the device list | `GET /auth/methods`, `DELETE /auth/methods/<id>`, `POST /auth/methods/check` (which also counts as a sign-in) | The methods list says to try again later                                                                                                    |
+| Devices         | 20 per account                                          | `POST /auth/session`                                                                                          | Signing in a 21st device signs out the device unused the longest                                                                            |
 
 A household never reaches the sign-in limit; players sharing one public address (a campus, a convention, a mobile
 carrier's shared address) could. Turnstile also gates sign-in when it is configured. Accounts stay off (503) unless
 `ACCOUNTS_ENABLED`, `ACCOUNT_KEY_SECRET`, `CLERK_ISSUER` and `CLERK_AUTHORIZED_PARTIES` are all set; recovery-code sync
 is unaffected either way. The player-facing version is on the docs site's Saves and sync page.
+
+### Ways to sign in
+
+Clerk holds an account's sign-in methods (Google, Discord, email). The sync server lists and removes them with Clerk's
+Backend API ([`account-methods.ts`](../../packages/sync-worker/src/account-methods.ts)); each route carries the device
+session:
+
+- `GET /auth/methods` answers the verified methods, each with whether it can be removed.
+- `DELETE /auth/methods/<id>` removes one and answers the new list. It is refused (409 `last-method`) unless another
+  verified method that works on its own would remain. An email that belongs to a linked Google or Discord account can't
+  be removed by itself (409 `linked-email`) and doesn't count as that other method. Removals run one at a time for each
+  account, and one that may still be landing at Clerk (a timeout, a 5xx) is not counted as that other method for five
+  minutes.
+- `POST /auth/methods/check` with a Clerk token answers 204 when that sign-in is this account's, else 409
+  `other-account`. The game asks it before letting a player add a method. It creates nothing.
+
+Listing and removing need `CLERK_SECRET_KEY` (503 `methods-unavailable` without it).
+
+The signed-in Account page lists them with **Remove** (or why one can't be removed), asking first; devices already
+signed in stay signed in. It also adds one: the player first confirms with a way they already use. An installed app
+sends them to the website's Account page for that.
+
+The same page says how much cloud space the saves use, from the space's `bytes` and `maxBytes`, and from 80 percent
+says to remove old games under Past games. It says nothing when signed out, offline or unable to read it.
 
 ### Signing in on a device that already has saves
 
@@ -101,6 +126,66 @@ syncing by recovery code ([`account-service.ts`](../../packages/client/src/sync/
 
 "Save a backup file first" is the same export as Settings > Save data. With games, campaigns or decks on only one side
 there is nothing to choose between, and nothing is asked: settings and unlocks merge as they always do.
+
+### Exporting and importing with an account
+
+The signed-in Account page has a "Your data" section.
+
+- **Export my data** syncs first when a link is on, then writes the same file as Save data > Export. If the sync fails,
+  the export still happens and says that the file holds what is on this device.
+- **Import a save file** shows what the file holds beside what is on this device, then offers **Add everything**,
+  **Choose games** or **Replace my account's data**. The first two only add ([`add-save-data.ts`](../../packages/client/src/save-data/add-save-data.ts)): a save
+  already here is never replaced or removed, and sync is paused while the file goes in and pushes it afterwards.
+  Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing.
+- **Replace my account's data** asks first: it names what is deleted and what takes its place, and offers an export of
+  the current saves. It deletes the account's games, campaigns, decks, unlocks and progress on every signed-in device
+  and can't be undone; settings (the unlock switches and guide preferences too) and mods stay. A replace that fails changes nothing. An empty file is never offered it.
+- What an import joins besides saves: earned unlocks, progress kept from removed games, deck feats, tutorial lessons
+  done and achievements already announced. This device's "Unlock everything" and other unlock switches and its guide
+  preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
+  this device lacks are named, with a button to the same reinstall step Save data > Import has.
+
+### Replace my account's data
+
+It makes this device, the account and every other signed-in device hold the file's saves
+([`replace-save-data.ts`](../../packages/client/src/save-data/replace-save-data.ts)). The app syncs first, then asks,
+naming what goes and what takes its place; it asks again if the saves change before the answer.
+
+- **Deleted:** the account's games, campaigns, decks, unlocks and progress that the file doesn't have.
+- **Kept:** settings (the unlock switches and guide preferences too), installed mods, the language, and online campaign
+  copies, which don't sync. The file's copies are added up to the cap. Another device's unsent new save joins the
+  file's, and a game played on there after the replace comes back.
+- **Recovery:** the old saves are set aside before anything is written. A failure, or an app closed part way, puts them
+  back, at once or at the next start. A game played in between is left as it is, and the replaced one comes back beside
+  it. A lost connection after the write leaves this device done; the account follows at the next sync.
+- **Refused, with nothing changed:** offline; a game open here or in another tab, or a browser that can't tell; a game
+  still uploading from another device or waiting on your answer; saves only a newer version of the app can read; a file
+  from a newer version, with no games, campaigns or decks, or too big for the account's space; a full disk.
+
+### Moving saves to another account
+
+For two people whose saves were mixed in one account. On the signed-in Account page, **Move to another account**:
+
+1. Choose games (with Past games' device, platform and date filters), campaigns and decks. They are copied into a
+   device-only parcel after a finished sync, and the device signs out. Sync, export, import and replace leave the parcel
+   alone.
+2. Sign in to the other account. After one confirmation, this device's saves are replaced by that account's. That
+   happens only if every one of them is confirmed to be in the account you signed out of, which needs a sign-out made
+   online. Otherwise nothing changes: sign back in to that account, let it sync and sign out again, or cancel the move.
+   What the app writes by itself (which achievements, ranks and splashes were shown, how lists were left, closed
+   notices) needs no confirming: it is rewritten even signed out, and is removed with the rest, never carried over.
+3. Confirm the add. The parcel is added there, and counts as delivered only once the cloud copy is read back. A save the
+   other account already holds differently is left as it is.
+4. Back on the first account, **Remove the moved games** (never by itself, and on every device), or keep both. The
+   question says when they were last seen in the other account and offers a backup: if that account has been deleted,
+   or those saves removed or replaced there since, keep both. Replacing the other account's data, or removing moved games
+   from its Past games, on this device counts them as not added again; another device's changes can't be seen.
+
+If something in the move is nowhere else for certain, the parcel is kept after a removal, and the page says what was
+removed and what stayed. Remove is offered only while it would take something.
+
+Campaigns and decks are copied: they stay in the first account. So does progress (unlocks, champion points and
+achievements). A device that still plays a removed game can bring it back. Cancel drops the parcel and changes no save.
 
 ### Signing in from the installed apps (#1482)
 

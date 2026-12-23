@@ -34,6 +34,20 @@ export const McAccountPageStyles = css`
     gap: 16px;
     padding: 16px var(--gutter) var(--gutter);
   }
+  /* The games checklist scrolls its own list, so its buttons stay put. */
+  .body[data-fill] {
+    overflow: hidden;
+  }
+  mc-account-game-pick {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  @container mc-screen (max-height: 500px) {
+    .body[data-fill] {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+  }
   .optional {
     margin: 0;
     font-size: 15px;
