@@ -139,7 +139,14 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
 import { offTurnSeatsHere } from "../../view/seat-gate.js";
-import { fillCardShape, strokeCardShape, paintCardPanel } from "../../ui/card-frame.js";
+import {
+  fillCardShape,
+  fillPlate,
+  plateRadius,
+  strokeCardShape,
+  strokePlate,
+  paintCardPanel,
+} from "../../ui/card-frame.js";
 
 export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const g = ctx.scene.add.graphics();
@@ -765,11 +772,14 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
     const barRect = tile.bar;
     const ratio = hpRatio(panel.hp.current, panel.hp.max);
     const bar = scene.add.graphics();
-    bar.fillStyle(surface.parchment.hex, dim).fillRect(barRect.x, barRect.y, barRect.width, barRect.height);
+    const radius = plateRadius(barRect);
+    fillPlate(bar.fillStyle(surface.parchment.hex, dim), barRect, radius);
     // `signal.heal` fills proportional to *remaining* HP, matching `McHpPlate`'s own meter — the same "how much is
     // left" reading, just in a strip thin enough to fit a compact panel's foot.
-    bar.fillStyle(signal.heal.hex, dim).fillRect(barRect.x, barRect.y, barRect.width * ratio, barRect.height);
-    bar.lineStyle(1.5, surface.ink.hex, dim).strokeRect(barRect.x, barRect.y, barRect.width, barRect.height);
+    const filled = barRect.width * ratio;
+    if (filled > 0)
+      fillPlate(bar.fillStyle(signal.heal.hex, dim), { ...barRect, width: filled }, Math.min(radius, filled / 2));
+    strokePlate(bar.lineStyle(1.5, surface.ink.hex, dim), barRect, radius);
     scene.add
       .text(
         tile.hpLine.x + tile.hpLine.width,

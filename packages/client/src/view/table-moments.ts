@@ -1,0 +1,68 @@
+/**
+ * What waits to be shown over the table and what is showing (issue #1655): cards changing holder, and cards removed from
+ * the game. Only the queue and its clocks; `scenes/board/table-change-motion.ts` draws it. A clock starts when its
+ * moment is first drawn and goes back to the start when something covers the table, so none is spent unseen.
+ */
+import type { InstanceId } from "@mc/engine";
+import type { Rect } from "./layout.js";
+import type { HandOver, Removal, RemovalZone } from "./table-changes.js";
+
+export interface HandOverMoment {
+  readonly handOver: HandOver;
+  startedAt: number | null;
+  /** Where each end was last drawn, for a holder that stops being drawn mid-flight. */
+  from: Rect | null;
+  to: Rect | null;
+}
+
+export interface RemovalMoment {
+  readonly zone: RemovalZone;
+  cards: readonly Removal[];
+  shownAt: number | null;
+}
+
+const live = (since: number | null, now: number, lasts: number): boolean => since === null || now - since < lasts;
+
+export class TableMoments {
+  #handOvers: HandOverMoment[] = [];
+  #removals: RemovalMoment[] = [];
+
+  clear(): void {
+    this.#handOvers = [];
+    this.#removals = [];
+  }
+
+  /** A card that moves again before its last move was shown keeps only the newer one. */
+  addHandOver(handOver: HandOver): void {
+    this.#handOvers = this.#handOvers.filter((entry) => entry.handOver.instanceId !== handOver.instanceId);
+    this.#handOvers.push({ handOver, startedAt: null, from: null, to: null });
+  }
+
+  /** A strip still waiting takes these in too, so several beats told late make one strip and not a queue of them. */
+  addRemovals(zone: RemovalZone, cards: readonly Removal[]): readonly InstanceId[] {
+    if (cards.length > 0) {
+      const waiting = this.#removals.find((entry) => entry.zone === zone && entry.shownAt === null);
+      if (waiting) waiting.cards = [...waiting.cards, ...cards];
+      else this.#removals.push({ zone, cards, shownAt: null });
+    }
+    return cards.map((card) => card.instanceId);
+  }
+
+  /** The hand-overs still to show at `now`, each lasting `lasts` ms. Covered, their clocks go back to the start. */
+  handOvers(now: number, lasts: number, visible: boolean): readonly HandOverMoment[] {
+    if (!visible) for (const entry of this.#handOvers) entry.startedAt = null;
+    this.#handOvers = this.#handOvers.filter((entry) => live(entry.startedAt, now, lasts));
+    return this.#handOvers;
+  }
+
+  /** The strip to show at `now`, the oldest first. One already dismissed stays dismissed when the table is covered. */
+  removal(now: number, lasts: number, visible: boolean): RemovalMoment | null {
+    if (!visible) for (const entry of this.#removals) if (entry.shownAt !== -Infinity) entry.shownAt = null;
+    this.#removals = this.#removals.filter((entry) => live(entry.shownAt, now, lasts));
+    return this.#removals[0] ?? null;
+  }
+
+  dismiss(entry: RemovalMoment): void {
+    entry.shownAt = -Infinity;
+  }
+}

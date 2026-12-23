@@ -50,7 +50,7 @@ import type {
 import { setGamePacks } from "../content/game-deps.js";
 import type { BackOutTrailEntry } from "../view/back-out.js";
 import { creationEventsOf } from "../view/creation-events.js";
-import { recordSchemePeaks } from "../view/scheme-peak-threat.js";
+import { hasSchemePeaks, recordSchemePeaks } from "../view/scheme-peak-threat.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 
@@ -702,13 +702,19 @@ export class SessionStore {
     const phase = update.villainPhase;
     const phaseEnd = phase ? phase.startCommand + phase.commands.length : 0;
     const states = update.states ?? [];
+    // The next command of the game on the table: only its own events are new.
+    const before = update.version === this.#state.version + 1 ? this.#state.game : null;
+    const resumes = update.history || update.trail || phase || update.rewound;
+    if (before && !resumes && hasSchemePeaks(before)) {
+      recordSchemePeaks([{ events: update.events, states, after: game }], before);
+      return;
+    }
     if (update.history && !update.trail) {
       recordSchemePeaks([{ events: update.history }, { events: update.events, states, after: game }]);
       return;
     }
     if (update.version > 0 && trail.length < update.version - 1) {
-      const last = update.version === this.#state.version + 1 ? this.#state.game : null;
-      recordSchemePeaks([{ events: update.events, states, after: game }], last);
+      recordSchemePeaks([{ events: update.events, states, after: game }], before);
       return;
     }
     recordSchemePeaks([

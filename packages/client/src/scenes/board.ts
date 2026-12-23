@@ -2765,18 +2765,17 @@ export class BoardScene extends Phaser.Scene {
     // They wait out the phase band too, which would cross them and use up their time.
     const visible = this.#tableInSight() && !this.#motion.bandShowing();
     const changeView = { frame: this.#frame, layout, visible, redraw: () => this.#draw() };
-    this.#motion.tableChanges.drawHandOvers(changeView);
+    // An announcement ("Spider-Man is down") dims the whole table. A card on the move is let finish before one starts;
+    // the removed-card strip waits until it is over.
+    const announces = !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase);
+    const banner = announces ? this.#motion.banner() : null;
+    const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
-      changeView,
+      { ...changeView, visible: visible && banner === null },
     );
     // Held back while an overlay covers the table, so it isn't spent unseen.
-    this.#motion.drawBanners(
-      { x: 0, y: 0, width, height },
-      !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase),
-      () => this.#draw(),
-      revealUp,
-    );
+    this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
     this.#guide?.draw(layout, viewport);

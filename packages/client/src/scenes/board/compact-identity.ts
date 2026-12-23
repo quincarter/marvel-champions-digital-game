@@ -12,7 +12,7 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
-import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
+import { fillCardShape, fillPlate, plateRadius, strokeCardShape, strokePlate } from "../../ui/card-frame.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "./character-panel.js";
 
 export function drawCompactIdentity(
@@ -83,8 +83,10 @@ export function drawCompactIdentity(
     if (text.x - text.width - 8 - left < 30) fitText(text, Math.max(20, right - left - 38), typeRole.statSmall.size);
     const bar: Rect = { x: left, y: barY, width: barWidth, height: barHeight };
     const ratio = Math.max(0, Math.min(1, panel.hp.current / Math.max(1, panel.hp.max)));
-    g.fillStyle(surface.parchment.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
-    g.fillStyle(signal.heal.hex, 1).fillRect(bar.x, bar.y, Math.round(bar.width * ratio), bar.height);
+    const radius = plateRadius(bar);
+    fillPlate(g.fillStyle(surface.parchment.hex, 1), bar, radius);
+    const filled = Math.round(bar.width * ratio);
+    if (filled > 0) fillPlate(g.fillStyle(signal.heal.hex, 1), { ...bar, width: filled }, Math.min(radius, filled / 2));
     const low = note?.hpAfter?.low;
     if (low !== undefined && low < panel.hp.current) {
       // The part the attack might take: hatched in the hero red, so it reads without the colour.
@@ -92,7 +94,7 @@ export function drawCompactIdentity(
       const to = Math.round(bar.width * ratio);
       hatchRect(g, { x: bar.x + from, y: bar.y, width: to - from, height: bar.height }, accent.heroRed.hex, 1, 5, 2);
     }
-    g.lineStyle(2, surface.ink.hex, ink.body).strokeRect(bar.x, bar.y, bar.width, bar.height);
+    strokePlate(g.lineStyle(2, surface.ink.hex, ink.body), bar, radius);
   }
   // This row shows no status pips, so a status card leaving the hero is seen as the row's flash (and the beat).
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));

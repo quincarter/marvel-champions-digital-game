@@ -29,11 +29,11 @@ import {
   FRESH_WATCH,
   quietRemovalsOf,
   watchTable,
-  type HandOver,
-  type Removal,
   type RemovalZone,
   type TableWatch,
 } from "../../view/table-changes.js";
+import { TableMoments, type HandOverMoment } from "../../view/table-moments.js";
+import { playerName } from "../../view/names.js";
 import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
 import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
@@ -48,20 +48,6 @@ const HAND_OVER_STILL_MS = 1800;
 /** How long the removed-card strip stays once on screen. */
 export const REMOVED_HOLD_MS = 5000;
 const REMOVED_FADE_MS = 260;
-
-interface HandOverEntry {
-  readonly handOver: HandOver;
-  startedAt: number | null;
-  /** Where each end was last drawn, for a holder that stops being drawn mid-flight. */
-  from: Rect | null;
-  to: Rect | null;
-}
-
-interface RevealEntry {
-  readonly zone: RemovalZone;
-  cards: readonly Removal[];
-  shownAt: number | null;
-}
 
 /** What the last draw of each needs from the Board. */
 export interface TableChangeView {
@@ -78,8 +64,7 @@ export class TableChangeMotion {
   #quiet = new Set<InstanceId>();
   /** Whose ability resolved last, for a removal a later command brings (`quietRemovalsOf`). */
   #source: InstanceId | null = null;
-  #handOvers: HandOverEntry[] = [];
-  #reveals: RevealEntry[] = [];
+  readonly #moments = new TableMoments();
   #flights: Phaser.Tweens.Tween[] = [];
   #poll: Phaser.Time.TimerEvent | null = null;
   #timers: Phaser.Time.TimerEvent[] = [];
@@ -106,8 +91,7 @@ export class TableChangeMotion {
     this.#watch = FRESH_WATCH;
     this.#quiet.clear();
     this.#source = null;
-    this.#handOvers = [];
-    this.#reveals = [];
+    this.#moments.clear();
     this.#lastHandOver = null;
     this.#lastRemoved = null;
     this.#clearDrawn();
@@ -147,18 +131,13 @@ export class TableChangeMotion {
       ? changes.removals.filter((removal) => removal.zone !== "collection")
       : changes.removals;
     for (const handOver of changes.handOvers) {
-      this.#handOvers = this.#handOvers.filter((entry) => entry.handOver.instanceId !== handOver.instanceId);
-      this.#handOvers.push({ handOver, startedAt: null, from: null, to: null });
+      this.#moments.addHandOver(handOver);
       this.#lastHandOver = { instanceId: handOver.instanceId, from: handOver.from, to: handOver.to };
     }
     for (const zone of ["removedFromGame", "collection"] as const) {
       const cards = told.filter((removal) => removal.zone === zone);
       if (cards.length === 0) continue;
-      // One still waiting takes these in too, so several beats told late make one strip and not a queue of them.
-      const waiting = this.#reveals.find((entry) => entry.zone === zone && entry.shownAt === null);
-      if (waiting) waiting.cards = [...waiting.cards, ...cards];
-      else this.#reveals.push({ zone, cards, shownAt: null });
-      this.#lastRemoved = { instanceIds: cards.map((card) => card.instanceId), zone };
+      this.#lastRemoved = { instanceIds: this.#moments.addRemovals(zone, cards), zone };
     }
     return {
       changed: changes.handOvers.length > 0 || told.length > 0,
@@ -181,37 +160,46 @@ export class TableChangeMotion {
     });
   }
 
-  /** Draws every live hand-over at its current moment. Called once per Board draw, over the table. */
-  drawHandOvers(view: TableChangeView): void {
+  /**
+   * Draws every live hand-over at its current moment. Called once per Board draw, over the table. True while one is
+   * playing, which an announcement across the table waits for.
+   */
+  drawHandOvers(view: TableChangeView): boolean {
     this.#clearDrawn();
     const scene = this.#scene;
     const game = appSession().store.state.game;
-    if (!game) return;
+    if (!game) return false;
     const reduced = appSession().settings.reducedMotion;
     const now = scene.time.now;
     const lasts = reduced ? HAND_OVER_STILL_MS : HAND_OVER_FLIGHT_MS + HAND_OVER_FLASH_MS;
-    // Covered part way through: it starts again once the table is back, so it is not spent unseen.
-    if (!view.visible) for (const entry of this.#handOvers) entry.startedAt = null;
-    this.#handOvers = this.#handOvers.filter((entry) => entry.startedAt === null || now - entry.startedAt < lasts);
-    if (this.#handOvers.length === 0) return;
+    const handOvers = this.#moments.handOvers(now, lasts, view.visible);
+    if (handOvers.length === 0) return false;
     if (!view.visible) {
       this.#wait(view.redraw);
-      return;
+      return false;
     }
-    for (const entry of this.#handOvers) {
+    for (const entry of handOvers) {
       entry.from = holderRect(game, entry.handOver.from, view) ?? entry.from;
-      entry.to = holderRect(game, entry.handOver.to, view) ?? entry.to;
+      const holder = holderRect(game, entry.handOver.to, view);
+      entry.to = holder ?? entry.to;
       entry.startedAt ??= now;
       const elapsed = now - entry.startedAt;
       // The clock's end draws the table once more, which drops the flight or the highlight.
       const next = !reduced && elapsed < HAND_OVER_FLIGHT_MS ? HAND_OVER_FLIGHT_MS : lasts;
       this.#timers.push(scene.time.delayedCall(next - elapsed + 10, view.redraw));
       if (reduced || elapsed >= HAND_OVER_FLIGHT_MS) {
-        if (entry.to) this.#flash(entry.to, reduced ? null : lasts - elapsed);
+        if (holder) this.#flash(holder, reduced ? null : lasts - elapsed);
+        // No flight and no holder in sight (another phone tab): the card itself, still, at the top of the table.
+        else if (reduced) {
+          const { container, height } = this.#card(game, entry.handOver.instanceId, view.layout.viewport);
+          const { x, y, width } = view.layout.tableWindow;
+          container.setPosition(x + width / 2, y + height / 2 + 12);
+        }
         continue;
       }
       this.#fly(game, entry, elapsed, view.layout.viewport);
     }
+    return true;
   }
 
   /** The new holder's highlight: fading over `fadeMs`, or still when null. */
@@ -242,28 +230,19 @@ export class TableChangeMotion {
       );
   }
 
-  /** The card in flight: it grows off the old holder, crosses at reading size and settles onto the new one. */
-  #fly(game: GameState, entry: HandOverEntry, elapsed: number, viewport: Rect): void {
+  /** An attachment as a card of its own, at reading size, centered on its container. */
+  #card(
+    game: GameState,
+    instanceId: InstanceId,
+    viewport: Rect,
+  ): { readonly container: Phaser.GameObjects.Container; readonly width: number; readonly height: number } {
     const scene = this.#scene;
-    const { instanceId } = entry.handOver;
     // A facedown attachment crosses as its back, unnamed.
     const card = game.instances[instanceId]?.faceup ? cardOf(game, instanceId) : undefined;
     const back = game.instances[instanceId]?.ownerId != null ? CARD_BACKS.player : CARD_BACKS.encounter;
     const width = Math.round(Math.max(100, Math.min(180, Math.min(viewport.width, viewport.height) * 0.3)));
     const height = Math.round(width / CARD_ASPECT);
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
-    // A holder that is not on screen (another phone tab) still has a direction: the card comes from, or goes to, the
-    // top.
-    const centerOf = (rect: Rect | null): { x: number; y: number } =>
-      rect
-        ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
-        : { x: viewport.x + viewport.width / 2, y: viewport.y + height / 2 };
-    const from = centerOf(entry.from);
-    const to = centerOf(entry.to);
-    // The whole card stays on screen at its full size, wherever its holders sit.
-    const inside = (value: number, half: number, size: number): number =>
-      Math.max(half + 4, Math.min(size - half - 4, value));
-
     const image = drawArt(
       scene,
       cardArt(scene).request(scene, card ? artFor(card, defaultFaceFor(card)) : back),
@@ -284,7 +263,25 @@ export class TableChangeMotion {
       .setOrigin(0.5, 0)
       .setVisible(card !== undefined);
     fitText(name, width, typeRole.emphasis.size);
-    const container = scene.add.container(from.x, from.y, [...(image ? [image] : []), frame, name]).setDepth(995);
+    const container = scene.add.container(0, 0, [...(image ? [image] : []), frame, name]).setDepth(995);
+    return { container, width, height };
+  }
+
+  /** The card in flight: it grows off the old holder, crosses at reading size and settles onto the new one. */
+  #fly(game: GameState, entry: HandOverMoment, elapsed: number, viewport: Rect): void {
+    const scene = this.#scene;
+    const { container, width, height } = this.#card(game, entry.handOver.instanceId, viewport);
+    // A holder that is not on screen (another phone tab) still has a direction: the card comes from, or goes to, the
+    // top.
+    const centerOf = (rect: Rect | null): { x: number; y: number } =>
+      rect
+        ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+        : { x: viewport.x + viewport.width / 2, y: viewport.y + height / 2 };
+    const from = centerOf(entry.from);
+    const to = centerOf(entry.to);
+    // The whole card stays on screen at its full size, wherever its holders sit.
+    const inside = (value: number, half: number, size: number): number =>
+      Math.max(half + 4, Math.min(size - half - 4, value));
 
     const place = (at: number): void => {
       if (!container.active) return;
@@ -320,17 +317,14 @@ export class TableChangeMotion {
   drawReveal(area: Rect, view: TableChangeView): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
-    // Covered part way through (one already dismissed stays dismissed): its hold starts again once the table is back.
-    if (!view.visible) for (const entry of this.#reveals) if (entry.shownAt !== -Infinity) entry.shownAt = null;
-    this.#reveals = this.#reveals.filter((entry) => entry.shownAt === null || now - entry.shownAt < REMOVED_HOLD_MS);
-    const entry = this.#reveals[0];
+    const entry = this.#moments.removal(now, REMOVED_HOLD_MS, view.visible);
     const game = appSession().store.state.game;
     if (!entry || !game || !view.visible) {
       this.#plain.clear();
       this.#hover?.destroy();
       this.#hover = null;
       if (entry && game) this.#wait(view.redraw);
-      return entry !== undefined && game !== null;
+      return entry !== null && game !== null;
     }
     entry.shownAt ??= now;
     this.#timers.push(scene.time.delayedCall(REMOVED_HOLD_MS - (now - entry.shownAt) + 20, view.redraw));
@@ -356,7 +350,7 @@ export class TableChangeMotion {
       height: pad * 2 + titleHeight + cardHeight + nameHeight,
     };
     const dismiss = (): void => {
-      entry.shownAt = -Infinity;
+      this.#moments.dismiss(entry);
       view.redraw();
     };
 
@@ -420,13 +414,12 @@ export class TableChangeMotion {
           Math.min(panel.width - 2 * pad, count === 1 ? panel.width - 2 * pad : cardWidth),
           typeRole.label.size,
         );
-        const owner = owned ? game.players.find((player) => player.playerId === removal.playerId) : undefined;
-        if (owner) {
+        if (owned) {
           const whose = scene.add
             .text(
               rect.x + rect.width / 2,
               rect.y + rect.height + 19,
-              cardOf(game, owner.identity.instanceId)?.name ?? "",
+              playerName(game, removal.playerId),
               textStyle(typeRole.label, surface.paper.hex),
             )
             .setOrigin(0.5, 0)

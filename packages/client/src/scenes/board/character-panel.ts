@@ -87,7 +87,7 @@ import type {
   StatusClearFlashState,
   StatusStampState,
 } from "./motion.js";
-import { dimAlpha, targetState } from "./selection.js";
+import { dimAlpha, tapAnswersFor, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -806,7 +806,12 @@ function openTucked(
 ): void {
   const first = ids[0];
   if (!first) return;
-  const open = (): void => openTuckedCards(ctx, ids, title);
+  const open = (): void => {
+    // A target or a payment only the host can answer is its own, as it is for each picture beside the box.
+    const { controller } = ctx;
+    const forHost = ids.every((id) => tapAnswersFor(controller.selection, id, host) === host);
+    if (!forHost || !controller.tapInMode(host)) openTuckedCards(ctx, ids, title);
+  };
   if (ids.length > 1) ctx.makeTapTarget(rect, first, open, undefined, undefined, undefined, "own");
   else makeAttachedTap(ctx, rect, first, host, open);
 }

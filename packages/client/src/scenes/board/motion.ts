@@ -380,6 +380,13 @@ export class BoardMotion {
     this.#threatTicks.clear();
   }
 
+  /** An announcement on screen (`"up"`), or one still to come. */
+  banner(): "up" | "waiting" | null {
+    const now = this.#scene.time.now;
+    const next = this.#banners.find(({ shownAt }) => shownAt === null || now - shownAt < BANNER_MS);
+    return next ? (next.shownAt === null ? "waiting" : "up") : null;
+  }
+
   announce(title: string, detail: string): void {
     this.#banners.push({ title, detail, shownAt: null });
   }
@@ -387,9 +394,10 @@ export class BoardMotion {
   /**
    * Draws the oldest announcement across the table, or — while something is
    * covering the table (`visible` false) — checks back shortly so it appears
-   * the moment the table is uncovered. A tap anywhere dismisses it early.
+   * the moment the table is uncovered. A tap anywhere dismisses it early. `held` keeps only the announcement back, for a card
+   * still changing holder.
    */
-  drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken: boolean = false): void {
+  drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken = false, held = false): void {
     const scene = this.#scene;
     const now = scene.time.now;
     // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
@@ -402,7 +410,7 @@ export class BoardMotion {
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
     if (!banner) return;
-    if (!visible) {
+    if (!visible || held) {
       if (this.#bannerPoll !== null) return;
       this.#bannerPoll = scene.time.delayedCall(400, () => {
         this.#bannerPoll = null;

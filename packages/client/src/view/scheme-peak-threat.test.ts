@@ -69,6 +69,11 @@ describe("what a side scheme's bar is measured against (issue #1655)", () => {
     expect(maxAfter([placed(9), out, back, placed(3)], 3, 3)).toBe(3);
   });
 
+  test("a scheme whose tokens are discarded while it stays in play starts over", () => {
+    const discarded: GameEvent = { type: "tokensDiscarded", instanceId: ID, damage: 0, threat: 5 };
+    expect(maxAfter([placed(5), discarded, placed(3)], 0, 3)).toBe(3);
+  });
+
   test("a table from the middle of a command does not count threat placed after it", () => {
     const [middle, after] = [table(2), table(8)];
     recordSchemePeaks([{ events: [placed(3), removed(1), placed(6)], states: [{ at: 1, state: middle }], after }]);

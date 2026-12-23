@@ -60,6 +60,8 @@ export function recordSchemePeaks(stretches: readonly PeakStretch[], from?: Game
         peaks.set(event.schemeInstanceId, Math.max(peaks.get(event.schemeInstanceId) ?? 0, now));
       } else if (event.type === "threatRemoved") {
         threat.set(event.schemeInstanceId, Math.max(0, (threat.get(event.schemeInstanceId) ?? 0) - event.amount));
+      } else if (event.type === "tokensDiscarded") {
+        forget(event.instanceId);
       } else if (event.type === "cardMoved") {
         // A scheme that leaves play and comes back starts over.
         if (!SCHEME_ZONES.has(event.from.kind) || !SCHEME_ZONES.has(event.to.kind)) forget(event.instanceId);
@@ -75,6 +77,9 @@ export function recordSchemePeaks(stretches: readonly PeakStretch[], from?: Game
     if (after) note(after);
   }
 }
+
+/** Whether a table's peaks were recorded, so the next command's events can go on from it. */
+export const hasSchemePeaks = (state: GameState): boolean => foldByGame.has(state);
 
 /** Gives a table derived from another (the same game with some cards still facedown) that one's peaks. */
 export function carrySchemePeaks<T extends GameState>(from: GameState, to: T): T {
