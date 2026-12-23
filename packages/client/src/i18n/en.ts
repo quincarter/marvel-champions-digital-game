@@ -1794,6 +1794,7 @@ export const en = {
   "refusal.idle": "{kind} can't be used right now: {why}",
   "refusal.stalwart": "{name} is stalwart and cannot be {status}",
   "refusal.already": "{name} is already {status}",
+  "refusal.cannotHave": "{name} cannot be {status}",
   "refusal.status.confused": "confused",
   "refusal.status.stunned": "stunned",
   "refusal.status.tough": "tough",

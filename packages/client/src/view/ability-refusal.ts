@@ -27,6 +27,7 @@ import {
   inPlayPicksOf,
   type InPlayCostMode,
   type InstanceId,
+  type NoStatusRoomCause,
   type OptionUnavailableReason,
   type Predicate,
   type PlayerId,
@@ -94,10 +95,16 @@ function clausesOf(predicate: Predicate): readonly Predicate[] {
   return predicate.kind === "and" ? predicate.of.flatMap(clausesOf) : [predicate];
 }
 
-/** The resource spends a clause asks for, through its `and` and `or` parts. */
+/**
+ * The resource spends one of which the controller must pay for this clause to hold: its own, or those of an `or` every
+ * branch of which asks for one. None when there is another way to meet it, or when another player pays.
+ */
 function spendsOf(predicate: Predicate): readonly Predicate[] {
-  if (predicate.kind === "and" || predicate.kind === "or") return predicate.of.flatMap(spendsOf);
-  return predicate.kind === "canPayResources" ? [predicate] : [];
+  if (predicate.kind === "canPayResources") return predicate.player.kind === "controller" ? [predicate] : [];
+  if (predicate.kind === "and") return predicate.of.flatMap(spendsOf);
+  if (predicate.kind !== "or") return [];
+  const branches = predicate.of.map(spendsOf);
+  return branches.every((spends) => spends.length > 0) ? branches.flat() : [];
 }
 
 /** The reason one clause fails, or null when it holds or cannot be worded. */
@@ -202,6 +209,16 @@ const stalwartWords = (name: string, status: StatusWord): string =>
 /** "Jessica Jones is already confused". */
 const alreadyWords = (name: string, status: StatusWord): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
+
+/** "Magneto cannot be confused" (`cannotHaveStatus`: Magneto's Helmet, `mut_gen` 32147). */
+const cannotHaveWords = (name: string, status: StatusWord): string =>
+  t("refusal.cannotHave", { name, status: t(`refusal.status.${status}` as MessageKey) });
+
+const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: StatusWord) => string>> = {
+  stalwart: stalwartWords,
+  statusHeld: alreadyWords,
+  cannotHave: cannotHaveWords,
+};
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */
 export const traitWord = (trait: string): string =>
@@ -486,7 +503,7 @@ export function unavailableOptionReasons(
     if (reason === "noTarget" && missing?.blocked) {
       const { instanceId, status, cause } = missing.blocked;
       const name = cardName(state, instanceId);
-      why = cause === "stalwart" ? stalwartWords(name, status) : alreadyWords(name, status);
+      why = NO_ROOM_WORDS[cause](name, status);
     } else if (reason === "noTarget" && missing?.target) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }

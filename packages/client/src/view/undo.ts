@@ -231,6 +231,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   minionHeld: [ALLOWED, "table state, face up"],
   moleIdentified: [STOPS, "a hidden identity revealed"],
   momentRaised: [ALLOWED, "table state, face up"],
+  noOptionAvailable: [ALLOWED, "says why nothing could be chosen, from public state"],
   numberChosen: [ALLOWED, "a choice among public options"],
   optionChosen: [ALLOWED, "a choice among public options"],
   overkillSpilled: [ALLOWED, "combat, all face up"],

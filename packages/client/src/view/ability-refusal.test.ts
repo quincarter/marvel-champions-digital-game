@@ -152,7 +152,21 @@ describe("Tic-Tac-Toe (44057) with nothing to spend (#1655)", () => {
   test("an empty hand: you cannot pay its cost", () => {
     expect(reason(table([]))).toBe("you cannot pay its cost");
   });
-  test("with a hand that can pay, the condition is not blamed on the cost", () => {
-    expect(reason(table(game.players[0]!.hand))).toBe(CONDITION_UNMET);
+  test("only an energy resource, and the energy row is full: the condition fails, but not for the cost", () => {
+    // One card of the hand printed as a single [energy] resource, so no other row can be paid for.
+    const spend = game.players[0]!.hand[0]!;
+    const { state, card } = table([spend]);
+    const code = state.instances[spend]!.cardId;
+    const energy = { ...state.cardPool[code]!, resourceIcons: { energy: 1 } } as (typeof state.cardPool)[string];
+    const full = {
+      ...state,
+      cardPool: { ...state.cardPool, [code]: energy },
+      instances: {
+        ...state.instances,
+        [card]: { ...state.instances[card]!, counters: { r1c1: 1, r1c2: 1, r1c3: 1 } },
+      },
+    } as GameState;
+    expect(reason({ state: full, card })).toBe(CONDITION_UNMET);
+    expect(reason(table([]))).not.toBe(CONDITION_UNMET);
   });
 });

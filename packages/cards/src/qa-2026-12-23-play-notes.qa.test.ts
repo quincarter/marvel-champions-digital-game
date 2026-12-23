@@ -332,6 +332,31 @@ describe("Professor X (32019): an option that would only give a status card with
       { instanceId: only, status: "stunned", cause: "statusHeld" },
     ]);
   });
+  it("a steady villain with one confused card who then cannot be confused is not called already confused", () => {
+    const base = withPlainMinion(rhino(1, "colossus-protection")).state;
+    const villain = villainOf(base);
+    const steady = withKeyword(status(base, villain, "confused"), villain, "steady");
+    const helmet = attach(steady, "32147", villain); // Magneto's Helmet: "Magneto cannot be … confused."
+    const given = conjure(patchInstance(helmet.state, identityOf(base), { exhausted: true }), "32019");
+    const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
+    const causes = played.events.flatMap((e) =>
+      e.type === "choiceRequested" && e.choice.prompt.kind === "chooseOption"
+        ? (e.choice.prompt.unavailable?.options ?? []).map((o) => o.missing?.blocked?.cause)
+        : [],
+    );
+    expect(causes).toEqual(["cannotHave"]);
+  });
+  it("no option at all: nothing is chosen, and the reasons for all three are reported", () => {
+    const base = rhino(1, "colossus-protection");
+    const given = conjure(status(base, villainOf(base), "confused"), "32019");
+    const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
+    expect(played.accepted).toBe(true);
+    expect(played.events.filter((e) => e.type === "optionChosen")).toEqual([]);
+    const none = played.events.flatMap((e) => (e.type === "noOptionAvailable" ? [e.unavailable] : []));
+    expect(none.map((u) => [u.sourceInstanceId, u.options.map((o) => o.label)])).toEqual([
+      [given.id, [CONFUSE, STUN, READY]],
+    ]);
+  });
   it("a tough status card with no room says why too: New and Improved (29007) with Ironheart already tough", () => {
     const base = rhino(1, "ironheart-leadership");
     const me = identityOf(base);

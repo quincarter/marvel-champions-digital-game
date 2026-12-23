@@ -137,6 +137,7 @@ export type {
   DecisionAuthority,
   PendingChoice,
   MissingTarget,
+  NoStatusRoomCause,
   OptionUnavailableReason,
   UnavailableOptions,
 } from "./choices.js";

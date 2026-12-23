@@ -31,11 +31,14 @@ export interface CardPosition {
  */
 export type OptionUnavailableReason = "condition" | "cannotChoose" | "cannotPay" | "noTarget";
 
+/** Why a character has no room for a status card (`MissingTarget.blocked`). */
+export type NoStatusRoomCause = "stalwart" | "statusHeld" | "cannotHave";
+
 /**
  * For a `noTarget` option, what was missing, read when the option was barred so a later reader never re-judges it
  * against a different state: the option's opening target query (`target`), and, when that query asks for room for a
  * status card and exactly one card would match without that, the card and why it had none (`blocked`: it is stalwart,
- * RRG 1.8 "Stalwart" p. 40, or it already holds that status card). An option that opens by giving a status card to a
+ * RRG 1.8 "Stalwart" p. 40; it already holds all it may; or a rule says it cannot have one, `cannotHaveStatus`). An option that opens by giving a status card to a
  * named character ("Confuse the villain"), or to the one character it could choose ("Stun a minion"), has `blocked` and
  * no `target`. Absent when the option opens with none of these.
  */
@@ -44,7 +47,7 @@ export interface MissingTarget {
   readonly blocked?: {
     readonly instanceId: InstanceId;
     readonly status: "stunned" | "confused" | "tough";
-    readonly cause: "stalwart" | "statusHeld";
+    readonly cause: NoStatusRoomCause;
   };
 }
 

@@ -1825,6 +1825,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.idle": "{kind} no se puede usar ahora: {why}",
   "refusal.stalwart": "{name} tiene Firmeza y no puede recibir cartas de Estado «{status}»",
   "refusal.already": "{name} ya tiene una carta de Estado «{status}»",
+  "refusal.cannotHave": "{name} no puede recibir cartas de Estado «{status}»",
   "refusal.status.confused": "Confundido",
   "refusal.status.stunned": "Aturdido",
   "refusal.status.tough": "Duro",

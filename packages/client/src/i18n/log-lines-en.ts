@@ -699,4 +699,7 @@ export const LOG_LINES_EN = {
   "logLine.onlyOption": "Only option left: {label}. Not available: {why}",
   "logLine.onlyOption.forYou": "Only option left for you: {label}. Not available: {why}",
   "logLine.onlyOption.for": "Only option left for {who}: {label}. Not available: {why}",
+  "logLine.noOption": "No option left to choose. Not available: {why}",
+  "logLine.noOption.forYou": "No option left for you to choose. Not available: {why}",
+  "logLine.noOption.for": "No option left for {who} to choose. Not available: {why}",
 } as const;
