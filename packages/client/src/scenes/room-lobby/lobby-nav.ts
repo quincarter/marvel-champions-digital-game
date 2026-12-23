@@ -3,7 +3,6 @@
  * Store, the Civil War builder, the mode picker and the Epic sheets; and leaving the room (a host confirms first).
  * Also the scene-side operations the model builders' buttons call (`LobbyOps`).
  */
-import { tableRulesOn } from "@mc/engine";
 import { civilWarSidesOffer } from "@mc/cards";
 import type { CampaignStamp } from "../../campaign/campaign-stamp.js";
 import { t } from "../../i18n/translate.js";
@@ -108,7 +107,7 @@ export class LobbyNav implements LobbyOps {
   setUpTable(): void {
     const { st, host } = this.#d;
     if (!st.isHost()) return;
-    enterRoomSetup(st.room.seats.length || ROOM_SEATS_DEFAULT, tableRulesOn(st.room.settings?.tableRules));
+    enterRoomSetup(st.room.seats.length || ROOM_SEATS_DEFAULT);
     const draft = roomDraft();
     // No heroes here: every player brings their own deck, so the table has one placeholder per lobby seat.
     if (draft) {

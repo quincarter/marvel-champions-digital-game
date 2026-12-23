@@ -63,7 +63,7 @@ vi.mock("../live/competitive-start.js", async (importOriginal) => ({
   },
 }));
 
-const { startCompetitive } = await import("./room.js");
+const { setLobby, startCompetitive } = await import("./room.js");
 const { NO_ROOM } = await import("../live/room-state.js");
 
 const seat = (id: string, team: string, player: string | null, deck: unknown = null) => ({
@@ -212,6 +212,28 @@ describe("startCompetitive when the room moves", () => {
     h.publish!(room({ rev: 5, lobby: 1, players: { s1: "p2", s2: "p1" } }));
     expect(await started).toEqual({ ok: true });
     expect(h.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds the game with the room's house rules (#1655)", async () => {
+    const settings = { tableRules: { sameNameHeroAllyConflict: true, expert: true } };
+    h.publish!({ ...room({ rev: 5, players: { s1: "p2", s2: "p1" } }), settings } as unknown as RoomState);
+    expect(await startCompetitive({ seed: 1 })).toEqual({ ok: true });
+    expect(h.built[0]).toMatchObject({ tableRules: { sameNameHeroAllyConflict: true } });
+  });
+
+  it("keeps the first of two house rules pressed before the room answers", () => {
+    const at = (tableRules: object) =>
+      h.publish!({ ...room({ rev: 5 }), connection: "connected", settings: { tableRules } } as unknown as RoomState);
+    at({});
+    setLobby({ settings: { tableRules: { a: true } } });
+    setLobby({ settings: { tableRules: { b: true } } });
+    expect(h.commands.at(-1)).toMatchObject({ settings: { tableRules: { a: true, b: true } } });
+    at({ a: true });
+    at({ a: true, b: true });
+    // Settled: a later change starts from what the room shows.
+    at({ b: true });
+    setLobby({ settings: { tableRules: { b: true, c: true } } });
+    expect(h.commands.at(-1)).toMatchObject({ settings: { tableRules: { b: true, c: true } } });
   });
 
   it("does not start the engine when the mapping update is never accepted", async () => {

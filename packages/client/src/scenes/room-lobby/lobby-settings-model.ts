@@ -246,14 +246,20 @@ export function settingsModel(
       { kind: "text", text: t(CHEATS_NOTE_KEY) },
     ],
   });
-  // A campaign run keeps the house rules it was signed with, so its room has none to choose.
+  // A campaign run keeps the house rules it was signed with, so its room has none to choose. A running game keeps its
+  // own too, so they are fixed until it is over.
   if (!settings.campaign)
     groups.push({
       id: "rules",
       heading: t("room.rules.title"),
       items: tableRuleRows(settings).map((rule) =>
-        toggle(`rule:${rule.key}`, t(rule.titleKey), t(rule.detailKey), rule.on, () =>
-          set(toggleTableRulePatch(settings, rule.key)),
+        toggle(
+          `rule:${rule.key}`,
+          t(rule.titleKey),
+          t(rule.detailKey),
+          rule.on,
+          () => set(toggleTableRulePatch(settings, rule.key)),
+          state.started && !state.gameOver,
         ),
       ),
     });

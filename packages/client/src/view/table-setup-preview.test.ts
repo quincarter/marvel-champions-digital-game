@@ -295,9 +295,9 @@ describe("gameSummaryRowsOf", () => {
     expect(rows).toHaveLength(7);
     expect(rows.at(-1)).toEqual({ label: "Table rule", value: "Hero and ally of one name" });
     const both = gameSummaryRowsOf(preview, { sameNameHeroAllyConflict: true, damageCostBeforeEncounterCard: true });
-    // Still seven rows: the list draws no more (`McSetupSummary`).
+    // Still seven rows, and above any a scenario adds: the list draws no more (`McSetupSummary`).
     expect(both).toHaveLength(7);
-    expect(both.at(-1)).toEqual({ label: "Table rule", value: "Hero and ally of one name · Cost damage first" });
+    expect(both[4]).toEqual({ label: "Table rule", value: "Hero and ally of one name · Cost damage first" });
   });
 
   test("multi-villain scenario names the count, not a single villain's name", () => {

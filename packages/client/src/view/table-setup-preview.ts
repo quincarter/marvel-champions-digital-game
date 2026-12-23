@@ -338,6 +338,11 @@ export function gameSummaryRowsOf(preview: TableSetupPreview, tableRules?: Table
     },
     { label: "Starting threat", value: `${preview.startingThreat} (${preview.startingThreatPerPlayer} / player)` },
     { label: "Encounter deck", value: preview.encounterDeckSizeText },
+    // The table's own rules, only when one is on: a short row, the sentence itself lives in Settings. One row for them
+    // all, above the rows a scenario may add, because the list draws seven (`McSetupSummary`).
+    ...(rulesOn.length > 0
+      ? [{ label: "Table rule", value: rulesOn.map((key) => TABLE_RULE_WORDS[key]).join(" · ") }]
+      : []),
     ...preview.scenarioDecks.map((deck) => ({ label: `${capitalize(deck.name)} deck`, value: `${deck.count} cards` })),
     {
       label: "Obligations",
@@ -354,11 +359,6 @@ export function gameSummaryRowsOf(preview: TableSetupPreview, tableRules?: Table
       ? [{ label: "Set aside", value: setAsideValue(preview.setAsideSetNames) }]
       : []),
     { label: "Heroes", value: `${preview.playerCount}` },
-    // The table's own rules, only when one is on: a short row, the sentence itself lives in Settings.
-    // One row for them all: the list has room for seven.
-    ...(rulesOn.length > 0
-      ? [{ label: "Table rule", value: rulesOn.map((key) => TABLE_RULE_WORDS[key]).join(" · ") }]
-      : []),
   ];
 }
 

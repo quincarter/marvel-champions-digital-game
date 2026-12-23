@@ -27,9 +27,9 @@ describe("a room's house rules", () => {
   });
 
   it("are the host's to press, but not offered in a campaign room: a run keeps the ones it was signed with", () => {
-    const rulesOf = (campaign?: object) => {
+    const rulesOf = (campaign?: object, game: object = {}) => {
       const base = roomLobbyFixture("host");
-      const room = { ...base, settings: { ...base.settings!, ...(campaign ? { campaign } : {}) } };
+      const room = { ...base, ...game, settings: { ...base.settings!, ...(campaign ? { campaign } : {}) } };
       const st = { room, linkCopied: false, isHost: () => true };
       const ctx = { st, ops: {}, actions: new Map(), api: {}, installed: [], phone: false, gutter: 0 };
       return settingsModel(ctx as unknown as ModelCtx, true, false).groups.find((group) => group.id === "rules")?.items;
@@ -37,6 +37,15 @@ describe("a room's house rules", () => {
     expect(rulesOf()).toMatchObject([
       { stop: "rule:sameNameHeroAllyConflict", pressable: true },
       { stop: "rule:damageCostBeforeEncounterCard", on: false, pressable: true },
+    ]);
+    // A running game keeps the rules it was made with; the next one may change them.
+    expect(rulesOf(undefined, { started: true, gameOver: false })).toMatchObject([
+      { pressable: false },
+      { pressable: false },
+    ]);
+    expect(rulesOf(undefined, { started: true, gameOver: true })).toMatchObject([
+      { pressable: true },
+      { pressable: true },
     ]);
     expect(rulesOf({ runId: "r", campaignId: "gmw", name: "N", heroes: ["A"] })).toBeUndefined();
   });

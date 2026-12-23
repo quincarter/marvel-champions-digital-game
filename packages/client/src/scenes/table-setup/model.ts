@@ -17,14 +17,15 @@ import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
 import { installedSetupHouseRules, playersAsDealt, switchedOffCardsHeldBy } from "../../packs/game-packs.js";
 import { cardDisplayName } from "../../view/hero-names.js";
-import { illegalDecksOf } from "@mc/engine";
+import { illegalDecksOf, tableRulesOn } from "@mc/engine";
 import { progressionScope } from "../../progression/progression-scope.js";
 import type { ModularScope } from "../../view/modular-candidates.js";
 import { houseModularAllowed } from "../../view/house-modular-sets.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { seatableDeckOptionsOf } from "../../view/seatable-decks.js";
 import { corePlayerForSeat } from "../../view/deck-seat.js";
-import { roomSetupActive, roomTableRules } from "../../view/room-table-setup.js";
+import { roomSetupActive } from "../../view/room-table-setup.js";
+import { seatContext } from "../../view/seat-context.js";
 import { seatedNemesisSetIdsAmong } from "../../view/nemesis-modular-sets.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { civilWarTableSummaryOf, type CivilWarTableSummary } from "../../view/civil-war-table-summary.js";
@@ -201,7 +202,9 @@ function buildModel(
     const dealt = playersAsDealt(players);
     const held = [...new Set(players.flatMap((seat) => switchedOffCardsHeldBy(seat)))];
     // A room plays by its own house rules, set in its lobby, not by this device's settings.
-    const tableRules = roomSetupActive() ? roomTableRules() : tableRulesOf(settings);
+    const tableRules = roomSetupActive()
+      ? tableRulesOn(seatContext()?.room.settings?.tableRules)
+      : tableRulesOf(settings);
     const options = toSessionConfig(
       withHiddenSafeSetAside(draft, scope),
       dealt,
