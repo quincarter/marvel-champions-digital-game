@@ -25,7 +25,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
 import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
-import type { PendingChoice, PlayerId } from "@mc/engine";
+import { type PendingChoice, type PlayerId, tableRulesOn } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
 import { cleanOnlineName } from "../settings.js";
 import { parseJoinTarget } from "../live/room-socket.js";
@@ -1750,6 +1750,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       sealed,
       teams,
       tieBreaks: competitive.tieBreaks,
+      tableRules: tableRulesOn(state.settings?.tableRules),
     });
     if (!built) throw new Error("a sealed scenario does not read, or a team has no player for a seat");
     // The room judges guest proposals by this seat to player mapping, so the engine starts only once the room's own

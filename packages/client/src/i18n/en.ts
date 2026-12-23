@@ -3395,7 +3395,7 @@ export const en = {
     "A hero and an ally with the same name can't both be in play. Applies to new games; the ally can still be spent as a resource.",
   "settings.damageCostFirst.title": "Cost damage before the encounter card",
   "settings.damageCostFirst.detail":
-    "Universal Weapon's cost is to take 2 damage and deal yourself an encounter card. On: take the damage first, and if any of it is prevented, no card is dealt. Off: the card is dealt either way. Applies to new games.",
+    "Universal Weapon's cost is to take 2 damage and deal yourself an encounter card. On: take the damage first, and if any of it is prevented, no card is dealt. Off: the card is dealt either way. Applies to new games. A campaign keeps the choice it was started with, and an online room has its own under House rules.",
   "settings.deckCountsHero.title": "Your deck's cards left",
   "settings.deckCountsHero.detail":
     "Tap your deck to list the cards still in it, with how many of each. Never in draw order.",

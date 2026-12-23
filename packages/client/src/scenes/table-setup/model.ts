@@ -24,7 +24,7 @@ import { houseModularAllowed } from "../../view/house-modular-sets.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { seatableDeckOptionsOf } from "../../view/seatable-decks.js";
 import { corePlayerForSeat } from "../../view/deck-seat.js";
-import { roomSetupActive } from "../../view/room-table-setup.js";
+import { roomSetupActive, roomTableRules } from "../../view/room-table-setup.js";
 import { seatedNemesisSetIdsAmong } from "../../view/nemesis-modular-sets.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { civilWarTableSummaryOf, type CivilWarTableSummary } from "../../view/civil-war-table-summary.js";
@@ -200,11 +200,13 @@ function buildModel(
     // carries the player's deck builder lifts, as `withLoadedPacks` stamps them, so a lifted deck is judged as the game will.
     const dealt = playersAsDealt(players);
     const held = [...new Set(players.flatMap((seat) => switchedOffCardsHeldBy(seat)))];
+    // A room plays by its own house rules, set in its lobby, not by this device's settings.
+    const tableRules = roomSetupActive() ? roomTableRules() : tableRulesOf(settings);
     const options = toSessionConfig(
       withHiddenSafeSetAside(draft, scope),
       dealt,
       currentScenarios().find((s) => s.id === scenario.id),
-      tableRulesOf(settings),
+      tableRules,
     );
     // A builder refusal (a stale save, a house set the scenario cannot take) is shown on the screen, which keeps Deal off.
     let config: ReturnType<typeof buildScenarioWithLoadedPacks> | null = null;
@@ -245,7 +247,7 @@ function buildModel(
       if (options.blind) whatsInThereRows = blindWhatsInThereRows(whatsInThereRows);
       // Which nemesis sets come in depends on the heroes, which a room's players choose later.
       nemesis = roomSetupActive() ? null : nemesisStandbyOf(preview.encounterDeck);
-      summaryRows = gameSummaryRowsOf(preview, tableRulesOf(settings));
+      summaryRows = gameSummaryRowsOf(preview, tableRules);
       encounterDeckSize = preview.encounterDeckSize;
     }
   }

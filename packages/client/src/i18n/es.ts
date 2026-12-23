@@ -3451,7 +3451,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Un héroe y un aliado con el mismo nombre no pueden estar en juego a la vez. Se aplica a partidas nuevas; el aliado se puede seguir gastando como recurso.",
   "settings.damageCostFirst.title": "Daño del coste antes que la carta de Encuentro",
   "settings.damageCostFirst.detail":
-    "El coste de Arma universal es sufrir 2 de daño y repartirte una carta de Encuentro. Activado: primero sufres el daño y, si se evita algo de ese daño, no se reparte ninguna carta. Desactivado: la carta se reparte igualmente. Se aplica a partidas nuevas.",
+    "El coste de Arma universal es sufrir 2 de daño y repartirte una carta de Encuentro. Activado: primero sufres el daño y, si se evita algo de ese daño, no se reparte ninguna carta. Desactivado: la carta se reparte igualmente. Se aplica a partidas nuevas. Una campaña conserva la opción con la que empezó, y una sala en línea tiene la suya en Reglas de la casa.",
   "settings.deckCountsHero.title": "Cartas restantes de tu mazo",
   "settings.deckCountsHero.detail":
     "Toca tu mazo para ver las cartas que quedan en él, con cuántas hay de cada una. Nunca en orden de robo.",

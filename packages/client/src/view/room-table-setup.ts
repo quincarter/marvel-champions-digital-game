@@ -22,6 +22,8 @@ interface RoomTable {
   draft: SetupDraft | null;
   /** How many seats the lobby has now: the table is set up for that many players. */
   seats: number;
+  /** The room's house rules as its lobby had them when the flow was opened (they are changed only there). */
+  rules: TableRules | undefined;
 }
 
 /** A room seats one to four players. */
@@ -33,18 +35,22 @@ export const ROOM_SEATS_DEFAULT = 2;
 export const clampSeatCount = (count: number): number =>
   Math.min(ROOM_SEATS_MAX, Math.max(ROOM_SEATS_MIN, Math.round(count)));
 
-const table: RoomTable = { active: false, draft: null, seats: ROOM_SEATS_DEFAULT };
+const table: RoomTable = { active: false, draft: null, seats: ROOM_SEATS_DEFAULT, rules: undefined };
 
 /** The host is setting up a table for the room: Title's Back and Table setup's last button go to the lobby. */
 export const roomSetupActive = (): boolean => table.active;
 
-export function enterRoomSetup(seatCount: number = table.seats): void {
+export function enterRoomSetup(seatCount: number = table.seats, rules?: TableRules): void {
   table.active = true;
+  table.rules = rules;
   table.seats = clampSeatCount(seatCount);
 }
 
 /** The seats the table is being set up for. */
 export const roomSeatCount = (): number => table.seats;
+
+/** The table rules the room's game will have, whatever this device's own settings say. */
+export const roomTableRules = (): TableRules | undefined => table.rules;
 
 /** Leaves room mode, keeping the draft. */
 export function leaveRoomSetup(): void {

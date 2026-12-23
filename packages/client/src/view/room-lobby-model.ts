@@ -4,7 +4,7 @@
  * only words what the room reports and turns the buttons off, with the reason, where the room would refuse anyway.
  */
 import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
-import type { TableRules } from "@mc/engine";
+import { TABLE_RULE_KEYS, type TableRules } from "@mc/engine";
 import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
 import { accountsOffered } from "../sync/account/accounts-offered.js";
@@ -687,22 +687,16 @@ export interface TableRuleRow {
   readonly on: boolean;
 }
 
-export function tableRuleRows(settings: LobbySettings | null): readonly TableRuleRow[] {
-  return [
-    {
-      key: "sameNameHeroAllyConflict",
-      titleKey: "room.rule.sameName.title",
-      detailKey: "room.rule.sameName.detail",
-      on: settings?.tableRules.sameNameHeroAllyConflict === true,
-    },
-    {
-      key: "damageCostBeforeEncounterCard",
-      titleKey: "settings.damageCostFirst.title",
-      detailKey: "room.rule.damageCostFirst.detail",
-      on: settings?.tableRules.damageCostBeforeEncounterCard === true,
-    },
-  ];
-}
+const TABLE_RULE_WORDS: Readonly<Record<keyof TableRules, Pick<TableRuleRow, "titleKey" | "detailKey">>> = {
+  sameNameHeroAllyConflict: { titleKey: "room.rule.sameName.title", detailKey: "room.rule.sameName.detail" },
+  damageCostBeforeEncounterCard: {
+    titleKey: "settings.damageCostFirst.title",
+    detailKey: "room.rule.damageCostFirst.detail",
+  },
+};
+
+export const tableRuleRows = (settings: LobbySettings | null): readonly TableRuleRow[] =>
+  TABLE_RULE_KEYS.map((key) => ({ key, ...TABLE_RULE_WORDS[key], on: settings?.tableRules[key] === true }));
 
 export function toggleTableRulePatch(settings: LobbySettings, key: string): LobbySettingsPatch {
   const rules: Record<string, unknown> = { ...settings.tableRules };
