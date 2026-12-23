@@ -601,6 +601,11 @@ export class EngineSessionCore {
   #createdAt = 0;
   /** The live room's key for this game when no save id exists: the scenario, the seed and when it began. */
   #liveNonce = "";
+  /**
+   * A command was applied since `start` or `resume` was called: a game only opened to look at is not one being played.
+   * Cleared as the call begins, so while it loads the game being left no longer counts either.
+   */
+  #playedSinceOpened = false;
 
   constructor(options: CoreOptions = {}) {
     this.#storage = options.storage ?? null;
@@ -634,6 +639,7 @@ export class EngineSessionCore {
 
   /** Builds the Core scenario and runs RRG setup. Throws `SetupError` with the engine's own code and message. */
   async start(given: SessionConfig): Promise<{ readonly cardPool: CardPool; readonly snapshot: Snapshot }> {
+    this.#playedSinceOpened = false;
     // The lobby revision is for the live stream's first start only: kept out of the config that is saved and replayed.
     const { roomLobbyRev, ...unrevised } = given;
     this.#lobbyRev = roomLobbyRev;
@@ -742,6 +748,7 @@ export class EngineSessionCore {
   async resume(gameId: string): Promise<{ readonly cardPool: CardPool; readonly snapshot: Snapshot }> {
     const storage = this.#storage;
     if (!storage) throw new Error("there is no saved-games storage to resume from");
+    this.#playedSinceOpened = false;
     const stored = await storage.load(gameId);
     if (!stored) throw new Error("that saved game is no longer there");
     // A guest's copy of a room game is a record of a game the host owns: nothing here to pick back up.
@@ -922,6 +929,7 @@ export class EngineSessionCore {
     if (!result.ok) return { ok: false, error: result.error };
     this.#session = result.session;
     this.#version += 1;
+    this.#playedSinceOpened = true;
     if (command.type === "adjust") this.#adjusted = true;
     this.#record = recordEvents(this.#record, result.events, result.session.state, depsOf(this.#config));
     this.#persist(command, this.#version - 1, result.session.state, this.#played());
@@ -1314,8 +1322,16 @@ export class EngineSessionCore {
     return this.#gameId ?? this.#liveNonce;
   }
 
-  /** The game as the live room's header and log (`live/`): null with no game or when it is not `watchable`. */
-  liveGame(): { readonly gameKey: string; readonly game: LiveGame; readonly room?: string } | null {
+  /**
+   * The game as the live room's header and log (`live/`): null with no game or when it is not `watchable`. `played`
+   * tells a live-room worker that loads late that it missed the command it opens the room on.
+   */
+  liveGame(): {
+    readonly gameKey: string;
+    readonly game: LiveGame;
+    readonly room?: string;
+    readonly played?: true;
+  } | null {
     const session = this.#session;
     const config = this.#config;
     const gameKey = this.liveGameKey();
@@ -1323,6 +1339,7 @@ export class EngineSessionCore {
     return {
       gameKey,
       ...(config.room ? { room: config.room } : {}),
+      ...(this.#playedSinceOpened ? { played: true as const } : {}),
       game: liveGameOf({
         writer: {
           appVersion: this.#writer.appVersion,

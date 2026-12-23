@@ -404,6 +404,9 @@ export class LiveRoomController {
         // (the room shows it started) rather than at its first command.
         const session = this.#session;
         if (session && this.#takesGame(session, message.room)) this.#openPending(message.gameKey);
+        // Its first command came while this worker was still loading: open the room now, as hearing that command would
+        // have, and do not leave the game without a watch link until the next one. A lobby room's game waits for its room.
+        else if (message.played && message.room === undefined) this.#openPending(message.gameKey);
         else if (this.#deps.room) void this.#resumeEarly(message.gameKey);
         return;
       }

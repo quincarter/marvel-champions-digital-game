@@ -119,7 +119,8 @@ A `rewind` that cuts an ended table reopens it. `TableInfo` carries `hasHeader` 
    one begins. The setting "Always allow watchers" (Settings, More), off by default, only pre-ticks that toggle.
 2. **Live publisher:** a `live-room` worker owns the WebSocket (main thread only posts events, per the offload rule).
    The engine worker sends it the header at game start and each command as it is applied, over a `MessagePort`, the way
-   it feeds the presence worker. It creates the room on the first command of a game, reconnects with backoff, and
+   it feeds the presence worker. It creates the room on the first command of a game (at once when that
+   command came while the worker was still loading: the game's message then says `played`), reconnects with backoff, and
    answers `resend`. It posts the room's watch link and watcher count back to main and to the presence worker.
 3. **In game:** a small "watching" badge with the count on the board's top bar while anyone is watching, and "Copy
    watch link" in the pause menu while the room is open.
