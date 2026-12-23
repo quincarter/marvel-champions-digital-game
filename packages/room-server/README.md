@@ -116,6 +116,11 @@ rooms, and has the server's settings, in English or Spanish. The page is [`@mc/r
   server), `X-Forwarded-For` against the Behind a proxy setting, and for an internet address whether the players' port answers
   without HTTPS. 409 `no-address` when none is saved, 409 `test-running` while another test is under way. It follows no
   redirect, caps replies, never connects to link-local addresses, and returns only the fields of `AdminAddressTest`.
+- The Content page (owners) lists the stored rooms with their sizes (`GET /api/storage`) and backs them up
+  (`src/backups`): `POST` and `PATCH /api/backups`, `GET /api/backups/<id>` to download. A backup is one read transaction over
+  the live database, written to a `part-` file and renamed, and signed with the key in `backups.json`. A restore has two
+  steps: `PUT /api/restore` checks the file and stages it, and `POST /api/restore/<id>` with the ids of the rooms the
+  owner was shown swaps every room in one transaction, or changes nothing (409 `rooms-changed` when another has opened).
 - Owners can do everything. Moderators see the rooms, act in them and block people, but not the users, the log or the settings.
 - `node room-server.mjs reset-admin [user]` (in Docker: `docker compose exec room-server node room-server.mjs
   reset-admin`) gives an owner a new one-time password, with the server running or not. Run it in the folder the server is

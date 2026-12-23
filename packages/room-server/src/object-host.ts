@@ -34,6 +34,20 @@ export interface HostedState {
   setWebSocketAutoResponse(pair: unknown): void;
 }
 
+/** Another kind of object, as the object of `state` may call it: not once that one was replaced, from a timer, say. */
+export const stubsFor = (state: HostedState, ns: DurableObjectNamespaceLike): DurableObjectNamespaceLike => ({
+  idFromName: (name) => ns.idFromName(name),
+  get: (id) => {
+    const stub = ns.get(id);
+    return {
+      fetch: async (request) => {
+        if (state.storage.retired) throw new Error("this object was replaced");
+        return stub.fetch(request);
+      },
+    };
+  },
+});
+
 /** A real socket's slice the host needs: send, close, and a way to hear its events. */
 export interface RawSocket {
   send(text: string): void;
@@ -46,6 +60,8 @@ export class HostedSocket implements WebSocketLike {
   open = true;
   /** Cut off by the server (a flood): what it sent and is still waiting in the queue is dropped. */
   cutOff = false;
+  /** Its object was replaced (`ObjectNamespace.startOver`): the one there now never knew it, so hears nothing of it. */
+  detached = false;
 
   constructor(
     private readonly raw: RawSocket,
@@ -205,14 +221,18 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
     isUse: boolean,
   ): Promise<R> {
     entry.pending += 1;
-    const result = entry.queue.then(() => event(entry.object, entry));
+    const result = entry.queue.then(() => {
+      if (entry.storage.retired) throw new Error("this object was replaced");
+      return event(entry.object, entry);
+    });
     const settle = () => {
       entry.pending -= 1;
       if (isUse) entry.lastUsed = this.now();
     };
     entry.queue = result.then(settle, (error: unknown) => {
       settle();
-      this.onError(error, where);
+      // What an object that was replaced could not finish is no fault of anything.
+      if (!entry.storage.retired) this.onError(error, where);
     });
     return result;
   }
@@ -241,8 +261,27 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
     this.instance(name).sockets.add(ws);
   }
 
+  /**
+   * Forgets every instance, once their rows in the store were replaced: what they still do reaches nothing, and their
+   * sockets are closed as by a restart, so whoever was connected comes back to what is there now. Then arms the alarms.
+   */
+  startOver(): void {
+    for (const entry of this.instances.values()) {
+      entry.storage.retired = true;
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.timer = null;
+      for (const ws of entry.sockets) {
+        ws.detached = true;
+        ws.close(1012, "restarting");
+      }
+    }
+    this.instances.clear();
+    this.restoreAlarms();
+  }
+
   /** A socket's message, close or error, delivered to its instance in order with everything else. */
   socketMessage(name: string, ws: HostedSocket, message: string | ArrayBuffer): Promise<void> {
+    if (ws.detached) return Promise.resolve();
     // What a socket still has waiting, or sends while it closes, is dropped once the server cut it off or its object
     // closed it: someone put out of a room must not get back in by the same socket.
     return this.post(name, "webSocketMessage", (object) =>
@@ -251,6 +290,7 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
   }
 
   socketClosed(name: string, ws: HostedSocket, code?: number, reason?: string): Promise<void> {
+    if (ws.detached) return Promise.resolve();
     return this.post(name, "webSocketClose", async (object, entry) => {
       ws.open = false;
       entry.sockets.delete(ws);
@@ -259,6 +299,7 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
   }
 
   socketError(name: string, ws: HostedSocket, error: unknown): Promise<void> {
+    if (ws.detached) return Promise.resolve();
     return this.post(name, "webSocketError", async (object, entry) => {
       ws.open = false;
       entry.sockets.delete(ws);
@@ -329,7 +370,7 @@ export class ObjectNamespace<T extends HostedObject> implements DurableObjectNam
         }
         throw error;
       } finally {
-        if (!this.closed) this.store.endAlarmRun(this.kind, name);
+        if (!this.closed && !current.storage.retired) this.store.endAlarmRun(this.kind, name);
       }
     });
   }

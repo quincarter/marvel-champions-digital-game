@@ -145,6 +145,38 @@ test("a watchable game opens a room on its first command, streams to it, and sho
   expect(errors).toEqual([]);
 });
 
+test("a game whose room worker loads after the mulligans still gets its watch link, with no other move", async ({
+  page,
+  room,
+}) => {
+  test.setTimeout(150_000);
+  const errors = trackErrors(page);
+  let load!: () => void;
+  const loaded = new Promise<void>((resolve) => (load = resolve));
+  let asked = false;
+  await page.route(/live-room\.worker/, async (route) => {
+    asked = true;
+    await loaded;
+    await route.continue();
+  });
+  await openBoard(page, "scenario=rhino&deck=drs-protection&seed=3&watch=1");
+  await declineMulligans(page);
+  await page.keyboard.press("Escape");
+  await waitForScene(page, "PauseOverlay");
+  await settle(page);
+  const linkShown = async (): Promise<boolean> =>
+    ((await routeStops(page, "PauseOverlay"))?.stops ?? []).some((s) => /^(quick:)?watch-link$/.test(s.key));
+  expect(asked, "the worker's script is held back").toBe(true);
+  expect(room.creates()).toBe(0);
+  expect(await linkShown()).toBe(false);
+
+  load();
+  await waitFor(async () => ((await linkShown()) ? true : null), "Copy watch link in the open Pause menu", 30000);
+  expect(room.creates()).toBe(1);
+  await waitFor(async () => (room.room()!.logLength() > 0 ? true : null), "the room holds the mulligans", 30000);
+  expect(errors).toEqual([]);
+});
+
 test("a game that is not watchable opens no socket and shows no eye", async ({ page, room }) => {
   test.setTimeout(150_000);
   const errors = trackErrors(page);

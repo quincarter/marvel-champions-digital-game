@@ -13,7 +13,8 @@ import {
   DEVICE_ID_PATTERN,
   MIN_ACCOUNT_SECRET_LENGTH,
 } from "./account-protocol.js";
-import { removeAccountData } from "./account-delete.js";
+import { clerkSecretOf, removeAccountData } from "./account-delete.js";
+import { removeMethod } from "./account-methods.js";
 import { AppGrantLogic } from "./app-grant.js";
 import { AccountDirectoryLogic, AccountLogic, DELETE_RETRY_MS } from "./account.js";
 import type { DirectoryStateLike, DurableObjectStateLike, Env, GameRoomStateLike, WebSocketLike } from "./env.js";
@@ -767,6 +768,9 @@ export class Account {
   private readonly env: Env | undefined;
   private readonly storage: DurableObjectStateLike["storage"];
 
+  /** The last queued sign-in method removal: they run one at a time (see `removeSignInMethod`). */
+  private removals: Promise<unknown> = Promise.resolve();
+
   constructor(state: DurableObjectStateLike, env?: Env) {
     this.env = env;
     this.storage = state.storage;
@@ -818,6 +822,16 @@ export class Account {
       if (removed === null) return unauthorized();
       return new Response(null, { status: removed ? 204 : 404 });
     }
+    if (pathname === "/identities" && request.method === "GET") {
+      const identities = await this.account.identities(accountId, token, now);
+      if (identities === "deleting") return deleting();
+      if (!identities) return unauthorized();
+      return Response.json({ identities, pending: await this.account.pendingRemovals(now) });
+    }
+    const method = /^\/methods\/([^/]+)$/.exec(pathname)?.[1];
+    if (method !== undefined && request.method === "DELETE") {
+      return await this.removeSignInMethod(accountId, token, method, now);
+    }
     if (pathname === "/delete/begin" && request.method === "POST") {
       const plan = await this.account.beginDelete(accountId, token, now);
       return plan ? Response.json(plan) : unauthorized();
@@ -845,6 +859,34 @@ export class Account {
       return spaceToken ? Response.json({ spaceToken }) : unauthorized();
     }
     return new Response(null, { status: 404 });
+  }
+
+  /**
+   * Removing a sign-in method happens here, one at a time for the account: the check that another method remains and
+   * the removal are Clerk calls, and the input gate does not hold other requests back across an outbound fetch. The
+   * queue is in memory, which is enough: there is one instance per account. Every failure answers `{ reason }`.
+   */
+  private removeSignInMethod(accountId: string, token: string, methodId: string, now: number): Promise<Response> {
+    const arrived = Date.now();
+    const run = this.removals.then(async () => {
+      // Time spent waiting its turn counts: expiries are judged and set as of now, not as of arrival.
+      const startedAt = now + (Date.now() - arrived);
+      const refuse = (reason: string) => Response.json({ reason }, { status: 409 });
+      // Read inside the queue, so a device signed out while waiting is refused.
+      const identities = await this.account.identities(accountId, token, startedAt);
+      if (identities === "deleting") return refuse("deleting");
+      if (!identities) return refuse("unauthorized");
+      const secret = this.env ? clerkSecretOf(this.env) : "";
+      if (!secret) return refuse("methods-unavailable");
+      const result = await removeMethod((input, init) => fetch(input, init), secret, identities, methodId, {
+        ids: new Set(await this.account.pendingRemovals(startedAt)),
+        remember: (id) => this.account.rememberRemoval(id, startedAt),
+        forget: (id) => this.account.forgetRemoval(id),
+      });
+      return result.ok ? Response.json({ methods: result.methods }) : refuse(result.reason);
+    });
+    this.removals = run.catch(() => undefined);
+    return run;
   }
 
   /** Finishes a deletion that began and was never completed; tries again in an hour when a step fails. */

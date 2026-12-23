@@ -427,6 +427,75 @@ export const en = {
       all: "Every mod in the store is on your list.",
       more: (n: number) => `${count(n, "more mod", "more mods")}. Search to find the one you want.`,
     },
+    rooms: {
+      heading: "Stored rooms",
+      none: "No rooms are stored.",
+      failed: "What this server stores can't be shown right now. Its log may say why.",
+      lastUsed: "Last used",
+      now: "Now",
+      size: "Size",
+      actions: "Actions",
+      open: "Open",
+      openNamed: (room: string) => `Open ${room}`,
+      unreadable: "Damaged room",
+      unreadableHelp: "Its data can't be read, so it is in no backup.",
+      note: "A room is erased from this server when it closes.",
+    },
+    backups: {
+      heading: "Backups",
+      daily: "Back up every day",
+      dailyOn: (time: string, keep: number) =>
+        `At ${time}, when a room is open. ${keep === 1 ? "The last one is" : `The last ${keep} are`} kept.`,
+      dailyOff: "Off. Backups are made only when you ask for one.",
+      keep: "Backups to keep",
+      keepDetail: "Daily ones and your own together. A new backup removes the oldest past this number.",
+      save: "Save",
+      leftOut: (names: string) =>
+        `The last backup is without ${names}: the data there is damaged, so a restore would not bring it back.`,
+      failed: (when: string, why: string) => `The daily backup failed (${when}). ${why}`,
+      none: "No backups yet.",
+      unavailable: "The server can't use its backups folder. Its log says why.",
+      saved: "Saved",
+      download: "Download",
+      downloadNamed: (when: string) => `Download the backup from ${when}`,
+      now: "Back up now",
+      restore: "Restore from a file",
+      file: "Backup file",
+      making: "Backing up...",
+      reading: "Checking the file...",
+      note: "Backups hold rooms and chat. Admin users and passwords are not in them. A room's own password stays with it, but can't be read there.",
+    },
+    backedUp: "The rooms are backed up.",
+    problem: {
+      "no-rooms": "No room is open, so there is nothing to back up.",
+      "all-damaged": "The data of every open room is damaged, so there is nothing to back up.",
+      "no-space": "The server's disk is almost full. Make room on it, or keep fewer backups, and try again.",
+      failed: "The server's log says more.",
+      busy: "A backup is being made or read already. Try again in a moment.",
+      "not-a-backup": "That file is not a backup of a room server.",
+      "newer-backup": "That backup is from a newer version of the server. Update this one first.",
+      damaged: "That backup is damaged or not complete. Try downloading or copying it again.",
+      "upload-failed": "The file did not reach the server. Try again.",
+    },
+    restore: {
+      title: "Replace every room?",
+      holds: (when: string, rooms: number) => `The backup (${when}) holds ${count(rooms, "room", "rooms")}.`,
+      elsewhere:
+        "It is from another server. Hosts and players get their places back only if this server has the address that one had. A host's place is kept for 12 hours after they last played.",
+      erases: (rooms: number, names: string) =>
+        rooms === 1
+          ? `The one room now on this server is erased for good, with its game and chat: ${names}.`
+          : `All ${rooms} rooms now on this server are erased for good, with their games and chat: ${names}.`,
+      erasesNone: "There are no rooms on this server now, so nothing is erased.",
+      more: (rooms: number) => `${rooms} more`,
+      unreadable: "a damaged room",
+      cutOff:
+        "Everyone connected is cut off, and comes back only to a room that is in the backup. A game that its host still has open goes on from where the host is.",
+      button: "Replace every room",
+      done: (when: string) => `The rooms are back as they were (${when}).`,
+      changed: "Another room has opened meanwhile. Read the list again before you go on.",
+      over: "The server no longer has that file ready. Close this and pick it again.",
+    },
   },
   admins: {
     title: "Admins",
@@ -615,6 +684,15 @@ export const en = {
     "set-background": () => "Changed the background",
     "remove-logo": () => "Removed the logo",
     "remove-background": () => "Removed the background",
+    "back-up": () => "Backed up the rooms",
+    "download-backup": () => "Downloaded a backup",
+    "restore-backup": () => "Replaced every room with a backup",
+    // The server logs what is now so: "daily=on keep=7".
+    "change-backups": (target): string => {
+      const keep = /keep=(\d+)/.exec(target)?.[1];
+      const daily = /daily=on/.test(target) ? "every day" : "only when asked";
+      return keep ? `Set backups: ${daily}, ${keep} kept` : "Changed the backups";
+    },
   } satisfies Record<AdminAction, (target: string) => string>,
   rooms: {
     title: "Rooms",

@@ -31,6 +31,16 @@
  *   DELETE /api/users/<name>                    204
  *   POST   /api/users/<name>/password           200 {user, password}, a new one-time password
  *   GET    /api/log?before=<id>                 200 {entries}, newest first
+ *   GET    /api/storage                         200 AdminStorage: the rooms with their sizes, and the backups
+ *   POST   /api/backups                         201 AdminBackup, made now; 409 no-rooms, busy; 507 no-space
+ *   PATCH  /api/backups AdminBackupsChange      200 AdminBackups
+ *   GET    /api/backups/<id>                    200 the file, as a download
+ *   PUT    /api/restore                         200 AdminRestore: the body is a backup (application/octet-stream), which is read
+ *                                               and kept ready; 400 not-a-backup, newer-backup, damaged; 409
+ *                                               busy; 507 no-space
+ *   POST   /api/restore/<id> AdminRestoreYes    204, every room is replaced by the backup's; 409 rooms-changed when one is open
+ *                                               that the body doesn't name, restore-over when the backup is no longer ready
+ *   DELETE /api/restore/<id>                    204, the backup is not restored after all
  *   GET    /api/settings                        200 AdminSettings
  *   PATCH  /api/settings AdminSettingsChange    200 AdminSettings; works at once, and a new password asks every player
  *   GET    /api/mods                            200 {mods: AdminStoreMod[]}, what is in the mod store; 502 no-store when it
@@ -42,25 +52,31 @@
  * `me`, `password` and `sign-out`.
  *
  * Against other web pages open in the same browser: the cookie is `SameSite=Strict` and unreadable to scripts, no CORS
- * header is ever sent, and a change must be JSON or a picture and, when the browser names an origin, come from this one.
+ * header is ever sent, and a change must be JSON, a picture or a backup and, when the browser names an origin, come from this one.
  */
 
+import { createReadStream } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { pipeline } from "node:stream";
 import type { RoomServer } from "../server.js";
 import {
   type AdminAction,
   type AdminAddressTest,
+  type AdminBackupsChange,
   type AdminChatLine,
   type AdminChatLineRef,
   type AdminMe,
   type AdminModsChange,
   type AdminOverview,
   type AdminRemoved,
+  type AdminRestore,
   type AdminRoomChange,
   type AdminRoom,
   type AdminServerName,
   type AdminSettings,
   type AdminSettingsChange,
+  type AdminStorage,
+  type AdminStoredRoom,
   type AdminUser,
   UNATTENDED_HEADER,
 } from "@mc/room-admin/api";
@@ -80,6 +96,7 @@ import {
   roomPasswordUsable,
 } from "@mc/sync-worker/room-protocol";
 import { type AddressTestInput, testAddress } from "../address-test.js";
+import { type BackupProblem, BackupRefused, type Backups, isKeep } from "../backups/backups.js";
 import { clientAddressOf } from "../client-address.js";
 import { isWhoCanJoin } from "@mc/sync-worker/server-pass-protocol";
 import { isModRule, isReach, ROOM_LIMITS, type ServerSettings, SettingRefused } from "../settings.js";
@@ -103,6 +120,39 @@ const DEVICE_KEPT_S = 365 * 24 * 60 * 60;
  * it happens this often at most, however many panels are open.
  */
 export const ROOMS_FRESH_MS = 2_000;
+/** The same for the rooms' sizes, which are added up from every stored row. */
+const SIZES_FRESH_MS = 10_000;
+/** The answer to each thing a backup or a restore can be refused for. */
+const BACKUP_REFUSED: Record<BackupProblem, number> = {
+  "no-rooms": 409,
+  "all-damaged": 409,
+  "no-space": 507,
+  failed: 500,
+  busy: 409,
+  "not-a-backup": 400,
+  "newer-backup": 400,
+  damaged: 400,
+  "restore-over": 409,
+  "rooms-changed": 409,
+};
+/** What stands for a room whose data is damaged: a restore has to name every room it erases. */
+const UNREADABLE: Omit<AdminStoredRoom, "id" | "size"> = {
+  createdAt: 0,
+  locked: false,
+  lastHostAt: 0,
+  listed: false,
+  state: "ended",
+  seats: [],
+  people: [],
+  unreadable: true,
+};
+/** The longest a whole request may take to arrive: Node's own default, but for a backup sent over a slow connection. */
+const REQUEST_MS = 5 * 60_000;
+const UPLOAD_MS = 60 * 60_000;
+/** An upload that sends nothing for this long is over. */
+const UPLOAD_IDLE_MS = 60_000;
+/** Room ids are 12 characters, so this names some thousands of rooms. */
+const MAX_RESTORE_YES_BYTES = 256 * 1024;
 const MAX_BODY_BYTES = 8 * 1024;
 /** Each password check holds 19 MiB while it runs; past this many at once the answer is "try again". */
 const MAX_HASHES_AT_ONCE = 4;
@@ -110,8 +160,10 @@ const MAX_HASHES_AT_ONCE = 4;
 export interface AdminServerOptions {
   readonly store: AdminStore;
   /** The running room server, asked for its rooms and told its new settings. */
-  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure" | "probe" | "branding">;
+  readonly rooms: Pick<RoomServer, "health" | "admin" | "configure" | "probe" | "branding" | "storage">;
   readonly settings: ServerSettings;
+  /** The backups of the rooms; without them (rooms kept in memory) their routes are not there. */
+  readonly backups?: Backups;
   /** Addresses to suggest for players at home. */
   readonly homeAddresses?: () => readonly string[];
   readonly inContainer?: boolean;
@@ -171,6 +223,8 @@ interface Answer {
   readonly headers?: Record<string, string | string[]>;
   /** Sent as it is, with the type in `headers`, instead of `body` as JSON. */
   readonly bytes?: Buffer;
+  /** Sent from the disk, as `bytes` is. */
+  readonly file?: string;
 }
 
 const text = (value: unknown, max: number): string => {
@@ -238,23 +292,24 @@ const tokenOf = (cookie: string, req: IncomingMessage): string | null => {
  * Refuses a change another web page could have sent with this browser's cookie. A plain form can send neither JSON nor an
  * image, and a page that sets either type needs a preflight this port never answers; the origin is checked as well.
  */
-const refuseOtherSites = (req: IncomingMessage, sends: "json" | "image"): void => {
+const refuseOtherSites = (req: IncomingMessage, sends: "json" | "image" | "file"): void => {
   const type = req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() ?? "";
   if (sends === "json" && type !== "application/json") throw new Refused(415, "json-only");
   if (sends === "image" && !ROOM_PICTURE_TYPES.some((allowed) => allowed === type))
     throw new Refused(415, "image-only");
+  if (sends === "file" && type !== "application/octet-stream") throw new Refused(415, "file-only");
   const { origin, host } = req.headers;
   if (origin !== undefined && (!URL.canParse(origin) || new URL(origin).host !== host)) {
     throw new Refused(403, "other-site");
   }
 };
 
-const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
+const readBody = async (req: IncomingMessage, max: number): Promise<Record<string, unknown>> => {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new Refused(413, "too-large", { Connection: "close" });
+    if (size > max) throw new Refused(413, "too-large", { Connection: "close" });
     parts.push(chunk);
   }
   if (size === 0) return {};
@@ -761,6 +816,133 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     });
   };
 
+  /** Runs a piece of a backup's or a restore's work, with its refusals as answers. */
+  const withBackups = async <T>(work: (backups: Backups) => T | Promise<T>): Promise<T> => {
+    if (!options.backups) throw new Refused(404, "not-found");
+    try {
+      return await work(options.backups);
+    } catch (error) {
+      throw error instanceof BackupRefused ? new Refused(BACKUP_REFUSED[error.reason], error.reason) : error;
+    }
+  };
+
+  let sizes: { readonly at: number; readonly by: ReadonlyMap<string, number> } | null = null;
+  /** Said once: the page asks every few seconds. */
+  let folderSaid = "";
+  /** Null when the folder can't be read, so that the rooms are still listed. */
+  const backupsView = (): AdminStorage["backups"] => {
+    try {
+      const view = options.backups?.view() ?? null;
+      folderSaid = "";
+      return view;
+    } catch (error) {
+      if (folderSaid !== String(error)) log(`the backups folder can't be read: ${String(error)}`);
+      folderSaid = String(error);
+      return null;
+    }
+  };
+
+  const storageView = async (call: Call): Promise<AdminStorage> => {
+    let stored = await roomsFor(call);
+    const seen = (id: string): boolean => stored.some((room) => room.id === id);
+    let missing = rooms.storage.ids().filter((id) => !seen(id));
+    if (missing.length > 0) {
+      // Opened since that look, or its data is damaged: a look that began after it was there tells them apart.
+      look = null;
+      stored = await roomsFor(call);
+      const now = new Set(rooms.storage.ids());
+      missing = missing.filter((id) => !seen(id) && now.has(id));
+    }
+    if (!sizes || now() - sizes.at >= SIZES_FRESH_MS || stored.some(({ id }) => !sizes?.by.has(id))) {
+      sizes = { at: now(), by: rooms.storage.sizes() };
+    }
+    const { by } = sizes;
+    return {
+      rooms: [
+        ...stored.map((room) => ({ ...room, size: by.get(room.id) ?? 0 })),
+        ...missing.map((id) => ({ ...UNREADABLE, id, size: by.get(id) ?? 0 })),
+      ],
+      backups: backupsView(),
+    };
+  };
+
+  const backUp = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    asOwner(call, actor, () => ({}));
+    const made = await withBackups((backups) => backups.create());
+    store.log(actor.name, "back-up", now());
+    return { status: 201, body: made };
+  };
+
+  const changeBackups = (call: Call, actor: AdminUser): Promise<Answer> => {
+    const { daily, keep } = call.body;
+    if (daily !== undefined && typeof daily !== "boolean") throw new Refused(400, "bad-request");
+    if (keep !== undefined && !isKeep(keep)) throw new Refused(400, "keep-range");
+    const change: AdminBackupsChange = { ...(daily === undefined ? {} : { daily }), ...(keep ? { keep } : {}) };
+    return withBackups((backups) =>
+      asOwner(call, actor, () => {
+        // The log's target says what is now so: "daily=on keep=7".
+        if (backups.change(change)) {
+          const view = backups.view();
+          store.log(actor.name, "change-backups", now(), `daily=${view.daily ? "on" : "off"} keep=${view.keep}`);
+        }
+        return { body: backups.view() };
+      }),
+    );
+  };
+
+  const download = async (actor: AdminUser, id: string): Promise<Answer> => {
+    const kept = found(await withBackups((backups) => backups.file(id)));
+    store.log(actor.name, "download-backup", now(), id);
+    const headers = {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(kept.size),
+      "Content-Disposition": `attachment; filename="${kept.name}"`,
+    };
+    return { file: kept.path, headers };
+  };
+
+  /** Takes the file only from an owner, as `setPicture` does. */
+  const uploadBackup = async (call: Call, actor: AdminUser): Promise<Answer> => {
+    asOwner(call, actor, () => ({}));
+    return withBackups(async (backups) => {
+      const { req } = call;
+      req.setTimeout(UPLOAD_IDLE_MS, () => req.destroy());
+      // From then on the wait is for the server, which is reading the file.
+      req.once("end", () => req.setTimeout(0));
+      const staged = await backups.stage(req.iterator({ destroyOnReturn: false })).catch(async (error: unknown) => {
+        // An answer while the file is still on its way would be lost with the connection: a full disk has to be said.
+        if (error instanceof BackupRefused) for await (const _ of req);
+        throw error;
+      });
+      try {
+        return asOwner(call, actor, () => ({ body: staged satisfies AdminRestore }));
+      } catch (error) {
+        backups.forget(staged.id);
+        throw error;
+      }
+    });
+  };
+
+  const restore = (call: Call, actor: AdminUser, id: string): Promise<Answer> => {
+    const shown = call.body.rooms;
+    if (!Array.isArray(shown) || shown.some((room) => typeof room !== "string")) throw new Refused(400, "bad-request");
+    return withBackups((backups) => {
+      asOwner(call, actor, () => ({}));
+      const madeAt = backups.restore(id, shown as string[]);
+      // Every look at the rooms from before is of rooms that are gone.
+      look = null;
+      sizes = null;
+      removedLines.clear();
+      try {
+        store.log(actor.name, "restore-backup", now(), String(madeAt));
+      } catch (error) {
+        // The rooms are replaced: an answer that says otherwise would be worse than a gap in the log.
+        log(`the restore by ${actor.name} is not in the admin log: ${String(error)}`);
+      }
+      return { status: 204 };
+    });
+  };
+
   const route = async (call: Call): Promise<Answer> => {
     const { req, url, token } = call;
     const at = `${req.method} ${url.pathname}`;
@@ -806,14 +988,36 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     }
 
     const one = /^\/api\/users\/([^/]+)(\/password)?$/.exec(url.pathname);
-    const owners = ["/api/users", "/api/log", "/api/settings", "/api/network/test", "/api/mods"];
-    if (!one && !owners.includes(url.pathname)) throw new Refused(404, "not-found");
+    const owners = [
+      "/api/users",
+      "/api/log",
+      "/api/settings",
+      "/api/network/test",
+      "/api/storage",
+      "/api/backups",
+      "/api/restore",
+      "/api/mods",
+    ];
+    const backup = /^\/api\/backups\/([^/]+)$/.exec(url.pathname)?.[1];
+    const restoring = /^\/api\/restore\/([^/]+)$/.exec(url.pathname)?.[1];
+    if (!one && backup === undefined && restoring === undefined && !owners.includes(url.pathname))
+      throw new Refused(404, "not-found");
     if (user.role !== "owner") throw new Refused(403, "owners-only");
     if (at === "GET /api/users") return { body: { users: store.users() } };
     if (at === "POST /api/users") return addUser(call, user);
     if (at === "GET /api/settings") return { body: settingsView() };
     if (at === "PATCH /api/settings") return saveSettings(call, user);
     if (at === "POST /api/network/test") return testNetwork(call, user);
+    if (at === "GET /api/storage") return { body: await storageView(call) };
+    if (at === "POST /api/backups") return backUp(call, user);
+    if (at === "PATCH /api/backups") return changeBackups(call, user);
+    if (backup !== undefined && req.method === "GET") return download(user, backup);
+    if (at === "PUT /api/restore") return uploadBackup(call, user);
+    if (restoring !== undefined && req.method === "POST") return restore(call, user, restoring);
+    if (restoring !== undefined && req.method === "DELETE") {
+      await withBackups((backups) => backups.forget(restoring));
+      return { status: 204 };
+    }
     if (at === "GET /api/mods") {
       const mods = await modStore.list();
       if (!mods) throw new Refused(502, "no-store");
@@ -842,12 +1046,20 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
       const url = new URL(req.url ?? "/", base);
       const reads = req.method === "GET";
       const sendsPicture = req.method === "PUT" && url.pathname.startsWith("/api/branding/");
-      if (!reads) refuseOtherSites(req, sendsPicture ? "image" : "json");
-      const body = reads || sendsPicture ? {} : await readBody(req);
-      return await route({ req, url, body, picture: (max) => readPicture(req, max), token: tokenOf(cookieName, req) });
+      const sendsBackup = req.method === "PUT" && url.pathname === "/api/restore";
+      if (!reads) refuseOtherSites(req, sendsPicture ? "image" : sendsBackup ? "file" : "json");
+      const max = url.pathname.startsWith("/api/restore/") ? MAX_RESTORE_YES_BYTES : MAX_BODY_BYTES;
+      const body = reads || sendsPicture || sendsBackup ? {} : await readBody(req, max);
+      return await route({
+        req,
+        url,
+        body,
+        picture: (most) => readPicture(req, most),
+        token: tokenOf(cookieName, req),
+      });
     } catch (error) {
       if (error instanceof Refused) {
-        // A picture that is refused may still be on its way: the connection is closed on it, not read to the end.
+        // A picture or a backup that is refused may still be on its way: the connection is closed on it, not read to the end.
         const headers = req.method === "PUT" ? { Connection: "close", ...error.headers } : error.headers;
         return { status: error.status, body: { reason: error.reason }, headers };
       }
@@ -857,14 +1069,19 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
     }
   };
 
-  const http = createServer((req, res) => {
+  const http = createServer({ requestTimeout: UPLOAD_MS }, (req, res) => {
+    if (req.method !== "PUT" || req.url !== "/api/restore") {
+      const late = setTimeout(() => void (req.complete || req.destroy()), REQUEST_MS);
+      late.unref();
+      req.once("close", () => clearTimeout(late));
+    }
     const file = panelAnswer(panel, req);
     if (file) {
       res.writeHead(file.status, file.headers);
       res.end(file.body);
       return;
     }
-    void answer(req).then(({ status = 200, body, bytes, headers }) => {
+    void answer(req).then(({ status = 200, body, bytes, file: path, headers }) => {
       if (res.destroyed) return;
       res.writeHead(status, {
         "Cache-Control": "no-store",
@@ -874,6 +1091,8 @@ export function createAdminServer(options: AdminServerOptions): AdminServer {
         ...(body === undefined ? {} : { "Content-Type": "application/json; charset=utf-8" }),
         ...headers,
       });
+      // A download that breaks off is the browser's to try again; a file that can't be read ends the connection short.
+      if (path !== undefined) return pipeline(createReadStream(path), res, () => {});
       res.end(bytes ?? (body === undefined ? undefined : JSON.stringify(body)));
     });
   });

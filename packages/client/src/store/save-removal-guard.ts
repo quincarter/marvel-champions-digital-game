@@ -4,7 +4,7 @@
  * apply lands between a removed game's kept progress being written and the game being deleted (Codex review, PR #1403).
  * With none registered (sync never started, a test), the removal just runs.
  */
-type RemovalGuard = <T>(work: () => Promise<T>) => Promise<T>;
+type RemovalGuard = <T>(work: () => Promise<T>, removing: readonly string[]) => Promise<T>;
 
 let guard: RemovalGuard | null = null;
 
@@ -12,7 +12,7 @@ export function setSaveRemovalGuard(next: RemovalGuard | null): void {
   guard = next;
 }
 
-/** Runs a removal's `work` inside the registered guard, if any. */
-export function guardSaveRemoval<T>(work: () => Promise<T>): Promise<T> {
-  return guard ? guard(work) : work();
+/** Runs a removal's `work` inside the registered guard, if any. `removing`: the games it is to delete. */
+export function guardSaveRemoval<T>(work: () => Promise<T>, removing: readonly string[] = []): Promise<T> {
+  return guard ? guard(work, removing) : work();
 }

@@ -28,8 +28,51 @@ export interface ClerkPort {
   emailStart(address: string): Promise<void>;
   /** Checks the typed code and makes the session active. */
   emailVerify(code: string): Promise<void>;
-  /** Ends the Clerk session (the browser's Clerk cookies); our device session is separate. */
+  /**
+   * Ends the Clerk session (the browser's Clerk cookies); our device session is separate. Resolves only when Clerk's
+   * server then says no session is left, and throws otherwise.
+   */
   signOut(): Promise<void>;
+  /** What adding a sign-in method needs (`sign-in-methods.ts`); the real loader always has it. */
+  readonly methods?: ClerkMethodsPort;
+}
+
+/** A new email address waiting for its code. */
+export interface ClerkNewEmail {
+  verify(code: string): Promise<void>;
+  /** Takes the address back off the user (the player cancelled); one verified meanwhile is left alone. */
+  remove(): Promise<void>;
+}
+
+/** What became of an added provider account, read after the player comes back from the provider. */
+export type ClerkExternalResult = { readonly added: true } | { readonly added: false; readonly code: string | null };
+
+/** The provider sign-in's first factor after its return: Clerk reports a refusal here rather than throwing. */
+export interface ClerkConfirmResult {
+  readonly status: string | null;
+  readonly error: string | null;
+}
+
+/** An attempt Clerk says is unfinished. Anything else, a missing verification too, is never destroyed. */
+const unfinished = (status: string | null | undefined): boolean =>
+  status === "unverified" || status === "failed" || status === "expired";
+
+/**
+ * Confirming the player with a way they already have, and adding one. Errors thrown are Clerk's (`errors[0].code`).
+ * Nothing here removes a method the user has verified: removal is the Worker's alone (`DELETE /auth/methods/<id>`),
+ * which knows what would be left. What is destroyed here is only an unfinished attempt, checked afresh first.
+ */
+export interface ClerkMethodsPort {
+  /** The Clerk user of the active session, or null. */
+  readonly userId: string | null;
+  /** Sends the sign-in code to an existing account's address. Never signs up: an unknown address throws. */
+  emailConfirmStart(address: string): Promise<void>;
+  /** Completes a provider sign-in's return without letting an unknown provider account become a sign-up. */
+  finishConfirm(): Promise<ClerkConfirmResult>;
+  /** Starts adding a provider account to the active user; answers its id and the provider's address. */
+  addExternal(strategy: OAuthStrategy, returnUrl: string): Promise<{ readonly id: string; readonly url: string }>;
+  externalResult(id: string): Promise<ClerkExternalResult>;
+  addEmail(address: string): Promise<ClerkNewEmail>;
 }
 
 export type ClerkLoader = (publishableKey: string) => Promise<ClerkPort>;
@@ -50,6 +93,8 @@ const errorCode = (error: unknown): string | undefined =>
 export const CLERK_LOAD_OPTIONS = {
   routerPush: () => undefined,
   routerReplace: () => undefined,
+  // Without this a failed request can resolve as null, and a sign-out that never reached Clerk would read as done.
+  experimental: { rethrowOfflineNetworkErrors: true },
 } as const;
 
 /** Loads the real SDK. Called only from `AccountService.open()`, and only with a publishable key. */
@@ -65,7 +110,98 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
     await clerk.setActive({ session: attempt.createdSessionId });
   };
 
+  const user = () => {
+    if (!clerk.user) throw new Error("Not signed in.");
+    return clerk.user;
+  };
+  const clerkError = (code: string) => Object.assign(new Error(code), { errors: [{ code }] });
+
+  const methods: ClerkMethodsPort = {
+    get userId() {
+      return clerk.user?.id ?? null;
+    },
+    async emailConfirmStart(address) {
+      const client = clerk.client;
+      if (!client) throw new Error("Sign-in is not ready.");
+      await client.signIn.create({ strategy: "email_code", identifier: address });
+      pending = "sign-in";
+    },
+    async finishConfirm() {
+      await clerk.handleRedirectCallback({ transferable: false }, async () => undefined);
+      const factor = clerk.client?.signIn.firstFactorVerification;
+      return { status: factor?.status ?? null, error: factor?.error?.code ?? null };
+    },
+    async addExternal(strategy, returnUrl) {
+      const me = user();
+      const provider = strategy.replace(/^oauth_/, "");
+      const create = () => me.createExternalAccount({ strategy, redirectUrl: clerk.buildUrlWithAuth(returnUrl) });
+      let account;
+      try {
+        account = await create();
+      } catch (error) {
+        if (errorCode(error) !== "external_account_exists") throw error;
+        // An attempt left unfinished refuses the next one as already there: cleared only when it is in the way.
+        await me.reload();
+        const left = me.externalAccounts.filter((a) => a.provider === provider && unfinished(a.verification?.status));
+        if (left.length === 0) throw error;
+        for (const stale of left) await stale.destroy().catch(() => undefined);
+        account = await create();
+      }
+      const address = account.verification?.externalVerificationRedirectURL;
+      if (!address) throw new Error("Adding did not start.");
+      return { id: account.id, url: address.href };
+    },
+    async externalResult(id) {
+      await user().reload();
+      const account = user().externalAccounts.find((candidate) => candidate.id === id);
+      if (account?.verification?.status === "verified") return { added: true };
+      const code = account?.verification?.error?.code ?? null;
+      if (unfinished(account?.verification?.status)) await account!.destroy().catch(() => undefined);
+      return { added: false, code };
+    },
+    async addEmail(address) {
+      const me = user();
+      const existing = me.emailAddresses.find((e) => e.emailAddress.toLowerCase() === address.toLowerCase());
+      if (existing?.verification.status === "verified") throw clerkError("form_identifier_exists");
+      const email = existing ?? (await me.createEmailAddress({ email: address }));
+      const remove = async () => {
+        // An address that was there before this attempt stays. Read again first: a verified one is a way in.
+        if (existing) return;
+        const fresh = await email.reload();
+        if (unfinished(fresh.verification.status)) await fresh.destroy();
+      };
+      try {
+        await email.prepareVerification({ strategy: "email_code" });
+      } catch (error) {
+        await remove().catch(() => undefined);
+        throw error;
+      }
+      return {
+        async verify(code) {
+          const result = await email.attemptVerification({ code });
+          if (result.verification.status !== "verified") throw clerkError("form_code_incorrect");
+        },
+        remove,
+      };
+    },
+  };
+
+  /**
+   * How many sessions could still sign in, as the server says now (not this tab's copy, which misses another tab's
+   * sign-in, and is empty when its load failed). Throws when the server can't be asked.
+   */
+  const sessionsLeft = async (): Promise<number> => {
+    const client = clerk.client;
+    if (!client || globalThis.navigator?.onLine === false) throw new Error("Clerk can't be reached.");
+    // The client resource's own read (`GET /v1/client`); `fetch` is on the SDK's class, not on its public type.
+    await (client as unknown as { fetch(options: { fetchMaxTries: number }): Promise<unknown> }).fetch({
+      fetchMaxTries: 1,
+    });
+    return client.signedInSessions.length;
+  };
+
   return {
+    methods,
     get session() {
       return clerk.session;
     },
@@ -110,7 +246,10 @@ export const loadClerk: ClerkLoader = async (publishableKey) => {
       pending = null;
     },
     async signOut() {
+      // Read first: `clerk.signOut()` does nothing for a copy with no session, and resolves when its request fails.
+      await sessionsLeft();
       await clerk.signOut();
+      if ((await sessionsLeft()) > 0) throw new Error("Clerk still holds a session.");
     },
   };
 };

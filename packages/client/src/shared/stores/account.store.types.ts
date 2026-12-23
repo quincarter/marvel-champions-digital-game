@@ -5,7 +5,7 @@
  * a way in (opening the page itself loads nothing and asks nothing, except to finish a provider's return or to read a
  * stored session's devices), and recovery-code sync keeps working beside it.
  */
-import type { DevicePlatform } from "@mc/sync-worker/account-protocol";
+import type { AccountMethod, DevicePlatform } from "@mc/sync-worker/account-protocol";
 import type { JoinPreview } from "../../sync/join-preview.js";
 import type { JoinChoice } from "../../sync/sync-service.js";
 
@@ -69,6 +69,11 @@ export type AccountErrorCode =
   | "existing-changed"
   /** The same, because a newer version of the game wrote some of the account's saves: updating fixes it. */
   | "existing-needs-update"
+  /**
+   * A move to another account is under way and this device's saves are not all proven to be in the account used last
+   * (or a game is open, or a recovery code is in use): the sign-in was not kept, and nothing changed.
+   */
+  | "move-unproven"
   /** A replace that failed could not put all of this device's saves back yet: the game's next start does. */
   | "saves-not-restored";
 
@@ -105,14 +110,127 @@ export type AccountStatus =
    */
   | { readonly kind: "recovery-link" }
   /**
-   * Signed in with the provider, but this device and the account both hold saves. The page asks which to keep
-   * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device.
+   * Signed in with the provider, but this device holds saves that must not be mixed into the account unasked: the
+   * account holds saves too, or this device last synced with another account. The page asks which to keep
+   * (`resolveExistingSaves`); until it answers nothing is synced, changed or kept on this device. `accountEmpty`: the
+   * account is known to hold no saves (`AccountJoinQuestion.accountEmpty`); never guess that from `preview.spaceBytes`.
    */
-  | { readonly kind: "existing-saves"; readonly preview: JoinPreview }
+  | {
+      readonly kind: "existing-saves";
+      readonly preview: JoinPreview;
+      readonly accountEmpty?: true;
+      /** A move to another account is under way: replacing is the only way in ("merge" is ignored). */
+      readonly move?: true;
+    }
   | { readonly kind: "error"; readonly message: string; readonly code?: AccountErrorCode };
 
+/**
+ * The account's sign-in methods as the page draws them.
+ */
+export type SignInMethodsList =
+  /** Not asked: signed out, or `loadMethods` has not run. Draw nothing. */
+  | { readonly kind: "idle" }
+  | { readonly kind: "loading" }
+  /** The server has no sign-in methods routes (older, or not set up): hide the whole section. */
+  | { readonly kind: "unavailable" }
+  /** Nothing to show yet; Try again is `loadMethods`. */
+  | { readonly kind: "failed"; readonly reason: "offline" | "unreachable" | "rate-limited" }
+  | {
+      readonly kind: "ready";
+      readonly methods: readonly AccountMethod[];
+      /** The id being removed: draw its button busy and the others inert. */
+      readonly removing?: string;
+      /** Why the last removal or reload did not happen; the list is what was last read. */
+      readonly problem?: SignInMethodsProblem;
+    };
+
+export type SignInMethodsProblem =
+  | "offline"
+  | "unreachable"
+  | "rate-limited"
+  /** It is the only sure way in: add another first. */
+  | "last-method"
+  /** An email that comes with a linked Google or Discord account: not removable on its own. */
+  | "linked-email"
+  | "method-refused";
+
+export type AddMethodFailure =
+  /** The sign-in used to confirm is not this account's (or no account at all). */
+  | "other-account"
+  /** The new Google, Discord or email is already used by an account. */
+  | "already-used"
+  /** The player said no on the provider's page. */
+  | "declined"
+  /** Clerk wants a newer sign-in: start again. */
+  | "reconfirm"
+  /** More than ten minutes passed. */
+  | "expired"
+  | "offline"
+  | "rate-limited"
+  | "general";
+
+/**
+ * Adding a sign-in method (`adding` is the kind being added). Every state but `none` can be left with
+ * `cancelAddMethod`, which also dismisses `added`, `failed` and `in-app`.
+ */
+export type AddMethodStatus =
+  | { readonly kind: "none" }
+  /** The player confirms with a way they already use: `confirmWith(google|discord)` or `confirmEmail(address)`. */
+  | { readonly kind: "confirm"; readonly adding: SignInMethod }
+  /** A request is out, or the browser is leaving for a provider. */
+  | { readonly kind: "working"; readonly adding: SignInMethod }
+  /**
+   * `confirmCode(code)`; `wrongCode` after one that did not match. `codeExpired`: it can't work any more, so ask for a
+   * new one with `confirmEmail(sentTo)`.
+   */
+  | {
+      readonly kind: "confirm-code";
+      readonly adding: SignInMethod;
+      readonly sentTo: string;
+      readonly wrongCode?: true;
+      readonly codeExpired?: true;
+    }
+  /** Confirmed: the address to add, `newEmail(address)`. */
+  | { readonly kind: "new-email"; readonly adding: "email" }
+  /** `newEmailCode(code)`; on `codeExpired` ask for a new one with `newEmail(sentTo)`. */
+  | {
+      readonly kind: "new-code";
+      readonly adding: "email";
+      readonly sentTo: string;
+      readonly wrongCode?: true;
+      readonly codeExpired?: true;
+    }
+  | { readonly kind: "added"; readonly adding: SignInMethod }
+  | { readonly kind: "failed"; readonly adding: SignInMethod; readonly reason: AddMethodFailure }
+  /** An installed app: methods are added on the website's Account page, `url`; `openAccountSite()` opens it. */
+  | { readonly kind: "in-app"; readonly adding: SignInMethod; readonly url: string };
+
+export interface SignInMethodsStatus {
+  readonly list: SignInMethodsList;
+  readonly add: AddMethodStatus;
+}
+
+/**
+ * Sign-in methods (issue #1159), beside `AccountController` and never part of sign-in, sync or play. Every action
+ * resolves; failures land in the status. `onChange` fires as for the account's status.
+ */
+export interface SignInMethodsController {
+  signInMethods(): SignInMethodsStatus;
+  /** Reads the list. Asks nothing when signed out or offline. */
+  loadMethods(): Promise<void>;
+  removeMethod(id: string): Promise<void>;
+  addMethod(kind: SignInMethod): Promise<void>;
+  confirmWith(provider: "google" | "discord"): Promise<void>;
+  confirmEmail(address: string): Promise<void>;
+  confirmCode(code: string): Promise<void>;
+  newEmail(address: string): Promise<void>;
+  newEmailCode(code: string): Promise<void>;
+  cancelAddMethod(): Promise<void>;
+  openAccountSite(): Promise<void>;
+}
+
 /** What the Account page reads and calls. Every action resolves; failures land in `status` as `error`. */
-export interface AccountController {
+export interface AccountController extends Partial<SignInMethodsController> {
   /** Read on every draw (a signal underneath). */
   status(): AccountStatus;
   /**

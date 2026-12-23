@@ -1,4 +1,11 @@
-import { ALARM_RETRIES, HostedSocket, IDLE_EVICT_MS, ObjectNamespace, type HostedState } from "./object-host.js";
+import {
+  ALARM_RETRIES,
+  HostedSocket,
+  IDLE_EVICT_MS,
+  ObjectNamespace,
+  type HostedState,
+  stubsFor,
+} from "./object-host.js";
 import { SqliteStore } from "./sqlite-store.js";
 
 /** A stand-in object: `/set?at=` sets its alarm, `/slow` takes a while; it records what ran, in order. */
@@ -172,4 +179,17 @@ describe("the object host", () => {
     await call(probes, "b", "/set?at=999999");
     expect(probes.sweep(clock.now + 10 * IDLE_EVICT_MS)).toBe(1); // only "a"; "b" waits for its alarm
   });
+});
+
+it("lets a replaced object reach no other object any more, from a timer it left running", async () => {
+  const others = ns();
+  const namespace = ns();
+  const { object } = namespace.instance("room");
+  const own = stubsFor(object.state, others);
+  const ask = () => own.get(own.idFromName("list")).fetch(new Request("https://probe/fast"));
+  await ask();
+  expect(Probe.log).toEqual(["fast"]);
+  namespace.startOver();
+  await expect(ask()).rejects.toThrow("replaced");
+  expect(Probe.log).toEqual(["fast"]);
 });

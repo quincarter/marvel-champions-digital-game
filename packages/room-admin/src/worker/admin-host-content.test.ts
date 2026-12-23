@@ -35,6 +35,8 @@ function setUp(over: Partial<AdminSettings> = {}, user: AdminMe = OWNER) {
         return json({ user });
       case "GET /api/rooms":
         return json({ rooms: [] });
+      case "GET /api/storage":
+        return json({ rooms: [], backups: null });
       case "GET /api/settings":
         return state.hold ? new Promise<Response>(() => {}) : json(state.settings);
       case "PATCH /api/settings":

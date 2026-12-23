@@ -508,8 +508,50 @@ save.
 
 ## Back up and update
 
+### Back up the rooms from the panel
+
+The panel's **Content** page (owners only) lists the rooms the server stores, with when each was last used and its size,
+and backs them up while people play.
+
+- **Back up every day** is off at first. When it is on, the server makes a backup at 09:00 by its own clock (`TZ` sets the
+  time zone in Docker), or as it starts if it was off then. A day with no room open makes none.
+  Once on, it goes on even when the server is started without `ADMIN_PORT`.
+- **Backups to keep** is 7 at first, from 1 to 30, and counts the daily ones and your own together. A new backup removes
+  the oldest past that number.
+- **Back up now** makes one at once, and **Download** gives you the file. Backups are kept in the `backups` folder of the data
+  volume, so download one now and then: a copy on the same disk doesn't help when the disk is lost.
+- **Restore from a file** puts every room back as it was in that backup. **It replaces every room on the server.** It first
+  names the rooms it would erase and asks, and a room opened after you were asked stops it until you have read the list
+  again. Everyone connected is cut off, and the game reconnects those whose room is in the backup. Nothing is erased
+  unless the whole backup could be put in place. A game that its host still has open on their device goes on from where the
+  host is, not from the backup: the host's game sends the room what it is missing. A Competitive game that started after
+  the backup can't: end it and start again in the room.
+
+A backup holds the rooms with their games and chat. A room's own password is in it as a hash only, so a locked room is
+still locked afterwards. It does not hold the panel's admins, the server's password, its settings, or who is blocked.
+Rooms whose data is damaged are left out, and the page names them. No network address is in it, so after a restore
+someone a host kept out is known only by their device and seat, and could come back from a new device on the same network. Chat stays in a backup after its room has closed, so treat the files as private.
+
+A backup can be restored on any room server, so this is also how the rooms move to another machine: install the server
+there, open its panel and restore the file. The server has to be the same version as the one that made the backup, or a
+newer one. Everyone enters the new server's password.
+
+Each player's device keeps its place in a room by the server's address: a host's for 12 hours after they last played, a
+seat for 7 days. So give the new machine the address the old one had, and restore soon. Later, or at another address, the
+rooms, their chat and their games are there, but a host doesn't come back as the host, or a player to their seat. The
+times hold for a restore on the same server too.
+
+A file that is damaged or cut short is refused. A server can't tell who made or changed a file, so restore only backups
+you trust.
+
+If a reverse proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
+`client_max_body_size`). An upload is given an hour. Backups
+and restores stop before they fill the server's disk.
+
+### Copy everything
+
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), the backups and their settings (`backups` and `backups.json`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server

@@ -427,6 +427,8 @@ export type LiveGameMessage =
       readonly gameKey: string;
       readonly game: LiveGame;
       readonly room?: string;
+      /** A command was applied since the game was started or resumed here (`EngineSessionCore.liveGame`). */
+      readonly played?: true;
       /** Epic Multiplayer: a group of a pod with a remote coordinator (`EngineSessionCore.livePodGame`). */
       readonly pod?: LivePodGame;
     }

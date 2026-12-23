@@ -57,10 +57,20 @@ export class McAdminApp extends SignalWatcher(LitElement) {
 
   #signOut = (): void => send({ type: "sign-out" });
 
+  #about(): { readonly about?: string } {
+    const key = adminStore.dialog.get()?.key;
+    return key === undefined ? {} : { about: key };
+  }
+
   #answer = ({ detail }: CustomEvent<AdminAnswerDetail>): void =>
     send(
       detail.yes
-        ? { type: "confirm", block: detail.block, ...(detail.values ? { values: detail.values } : {}) }
+        ? {
+            type: "confirm",
+            block: detail.block,
+            ...this.#about(),
+            ...(detail.values ? { values: detail.values } : {}),
+          }
         : { type: "ask", question: null },
     );
 
@@ -132,10 +142,15 @@ export class McAdminApp extends SignalWatcher(LitElement) {
           .error=${error}
           .done=${adminStore.dialog.get() ? "" : adminStore.form.get().done}
         ></mc-admin-admins-view>`;
+      case "content":
+        return html`<mc-admin-content-view
+          .view=${view}
+          .state=${adminStore.form.get()}
+          .storing=${adminStore.storing.get()}
+          .stored=${adminStore.stored.get()}
+        ></mc-admin-content-view>`;
       case "network":
         return html`<mc-admin-network-view .view=${view} .state=${adminStore.form.get()}></mc-admin-network-view>`;
-      case "content":
-        return html`<mc-admin-content-view .view=${view} .state=${adminStore.form.get()}></mc-admin-content-view>`;
       case "settings":
         return html`<mc-admin-settings-view
           .view=${view}

@@ -311,6 +311,64 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     }
   }
 
+  async copiesAt(keys: readonly string[]): Promise<readonly Write[]> {
+    const found: Write[] = [];
+    await this.#onCampaignRows(keys, "readonly", (rows, at, key) => {
+      const read = rows.get(at) as IDBRequest<object | undefined>;
+      read.onsuccess = () => {
+        if (read.result && isOnlineCopy(read.result)) found.push({ key, value: read.result });
+      };
+    });
+    return found;
+  }
+
+  async removeCopies(keys: readonly string[]): Promise<void> {
+    await this.#onCampaignRows(keys, "readwrite", (rows, at) => {
+      const read = rows.get(at) as IDBRequest<object | undefined>;
+      read.onsuccess = () => {
+        if (read.result && isOnlineCopy(read.result)) rows.delete(at);
+      };
+    });
+  }
+
+  async restoreCopies(copies: readonly Write[]): Promise<void> {
+    const values = new Map(copies.map((copy) => [copy.key, copy.value]));
+    await this.#onCampaignRows([...values.keys()], "readwrite", (rows, at, key) => {
+      const read = rows.get(at) as IDBRequest<object | undefined>;
+      read.onsuccess = () => {
+        if (read.result === undefined) rows.put(values.get(key));
+      };
+    });
+  }
+
+  /** Runs `each` for every one of `keys` that names a campaign row, in one transaction per store. */
+  async #onCampaignRows(
+    keys: readonly string[],
+    mode: IDBTransactionMode,
+    each: (rows: IDBObjectStore, at: IDBValidKey, key: string) => void,
+  ): Promise<void> {
+    for (const spec of this.#specs) {
+      for (const store of spec.stores) {
+        if (!isCampaignRows(spec.name, store.name)) continue;
+        const mine = keys.flatMap((key) => {
+          const parsed = parseDbKey(key);
+          return parsed?.database === spec.name && parsed.store === store.name ? [{ key, at: parsed.key }] : [];
+        });
+        if (mine.length === 0) continue;
+        const db = await open(this.#deps.indexedDB, spec);
+        try {
+          const transaction = db.transaction(store.name, mode);
+          const done = committed(transaction);
+          const rows = transaction.objectStore(store.name);
+          for (const { key, at } of mine) each(rows, storeKey(store, at), key);
+          await done;
+        } finally {
+          db.close();
+        }
+      }
+    }
+  }
+
   async keptKeys(): Promise<ReadonlySet<string>> {
     const keys = new Set<string>();
     for (const spec of this.#specs) {
@@ -676,16 +734,21 @@ export class IdbLocalSaveData implements ReplaceableLocalSaveData {
     }
   }
 
-  async copyGame(records: readonly Write[]): Promise<string> {
+  async copyGame(records: readonly Write[], under?: string): Promise<string> {
     if (isCampaignGame(records)) throw new Error("a campaign game can't be kept as a second copy");
     const spec = this.#specs.find(isSavesSpec);
     if (!spec) throw new Error("no saved-games database to copy into");
-    const id = (this.#deps.newId ?? (() => crypto.randomUUID()))();
+    const id = under ?? (this.#deps.newId ?? (() => crypto.randomUUID()))();
     const db = await open(this.#deps.indexedDB, spec);
     try {
       const transaction = db.transaction(["games", "baselines", "commands"], "readwrite");
       const done = committed(transaction);
       try {
+        // Already copied under this id, and maybe played since: left as it is.
+        if (under !== undefined && (await settle(transaction.objectStore("games").get(under))) !== undefined) {
+          await done;
+          return under;
+        }
         const renamed: { parsed: GameKey; value: unknown }[] = [];
         for (const { key, value } of records) {
           const parsed = parseGameKey(key);

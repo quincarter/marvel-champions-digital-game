@@ -439,6 +439,75 @@ export const es: Text = {
       all: "Todos los mods de la tienda están en tu lista.",
       more: (n) => `${count(n, "mod más", "mods más")}. Busca para encontrar el que quieres.`,
     },
+    rooms: {
+      heading: "Salas guardadas",
+      none: "No hay ninguna sala guardada.",
+      failed: "Ahora mismo no se puede mostrar lo que guarda este servidor. Puede que su registro diga por qué.",
+      lastUsed: "Último uso",
+      now: "Ahora",
+      size: "Tamaño",
+      actions: "Acciones",
+      open: "Abrir",
+      openNamed: (room) => `Abrir ${room}`,
+      unreadable: "Sala dañada",
+      unreadableHelp: "Sus datos no se pueden leer, así que no está en ninguna copia.",
+      note: "Una sala se borra de este servidor cuando se cierra.",
+    },
+    backups: {
+      heading: "Copias de seguridad",
+      daily: "Hacer una copia cada día",
+      dailyOn: (time, keep) =>
+        `A las ${time}, si hay alguna sala abierta. Se ${keep === 1 ? "guarda la última" : `guardan las últimas ${keep}`}.`,
+      dailyOff: "Desactivado. Solo se hacen copias cuando las pides.",
+      keep: "Copias que se guardan",
+      keepDetail: "Las diarias y las tuyas juntas. Una copia nueva quita las más antiguas que pasen de este número.",
+      save: "Guardar",
+      leftOut: (names) =>
+        `La última copia no incluye ${names}: sus datos están dañados, así que una restauración no los recuperaría.`,
+      failed: (when, why) => `La copia diaria falló (${when}). ${why}`,
+      none: "Todavía no hay copias.",
+      unavailable: "El servidor no puede usar su carpeta de copias. Su registro dice por qué.",
+      saved: "Guardada",
+      download: "Descargar",
+      downloadNamed: (when) => `Descargar la copia (${when})`,
+      now: "Hacer una copia ahora",
+      restore: "Restaurar desde un archivo",
+      file: "Archivo de la copia",
+      making: "Haciendo la copia...",
+      reading: "Comprobando el archivo...",
+      note: "Las copias contienen las salas y su chat. Los administradores y sus contraseñas no están en ellas. La contraseña de una sala va con ella, pero ahí no se puede leer.",
+    },
+    backedUp: "La copia de las salas está hecha.",
+    problem: {
+      "no-rooms": "No hay ninguna sala abierta, así que no hay nada que copiar.",
+      "all-damaged": "Los datos de todas las salas abiertas están dañados, así que no hay nada que copiar.",
+      "no-space": "El disco del servidor está casi lleno. Haz sitio o guarda menos copias, y prueba otra vez.",
+      failed: "El registro del servidor dice más.",
+      busy: "Ya se está haciendo o leyendo una copia. Prueba otra vez en un momento.",
+      "not-a-backup": "Ese archivo no es una copia de un servidor de salas.",
+      "newer-backup": "Esa copia es de una versión más nueva del servidor. Actualiza este primero.",
+      damaged: "Esa copia está dañada o incompleta. Prueba a descargarla o copiarla otra vez.",
+      "upload-failed": "El archivo no llegó al servidor. Prueba otra vez.",
+    },
+    restore: {
+      title: "¿Reemplazar todas las salas?",
+      holds: (when, rooms) => `La copia (${when}) contiene ${count(rooms, "sala", "salas")}.`,
+      elsewhere:
+        "Es de otro servidor. Los anfitriones y los jugadores solo recuperan su sitio si este servidor tiene la dirección que tenía aquel. El sitio de un anfitrión se guarda 12 horas desde la última vez que jugó.",
+      erases: (rooms, names) =>
+        rooms === 1
+          ? `La única sala que hay ahora en este servidor se borra para siempre, con su partida y su chat: ${names}.`
+          : `Las ${rooms} salas que hay ahora en este servidor se borran para siempre, con sus partidas y su chat: ${names}.`,
+      erasesNone: "Ahora no hay ninguna sala en este servidor, así que no se borra nada.",
+      more: (rooms) => `${rooms} más`,
+      unreadable: "una sala dañada",
+      cutOff:
+        "Se corta la conexión de todos, y solo pueden volver a una sala que esté en la copia. Una partida que el anfitrión aún tenga abierta sigue desde el punto que tenga en su dispositivo.",
+      button: "Reemplazar todas las salas",
+      done: (when) => `Las salas vuelven a estar como estaban (${when}).`,
+      changed: "Mientras tanto se ha abierto otra sala. Vuelve a leer la lista antes de seguir.",
+      over: "El servidor ya no tiene preparado ese archivo. Cierra esto y elígelo otra vez.",
+    },
   },
   admins: {
     title: "Administradores",
@@ -625,6 +694,14 @@ export const es: Text = {
     "set-background": () => "Cambió el fondo",
     "remove-logo": () => "Quitó el logotipo",
     "remove-background": () => "Quitó el fondo",
+    "back-up": () => "Hizo una copia de las salas",
+    "download-backup": () => "Descargó una copia de seguridad",
+    "restore-backup": () => "Reemplazó todas las salas con una copia",
+    "change-backups": (target): string => {
+      const keep = /keep=(\d+)/.exec(target)?.[1];
+      const daily = /daily=on/.test(target) ? "cada día" : "solo si se piden";
+      return keep ? `Ajustó las copias: ${daily}, se guardan ${keep}` : "Cambió las copias de seguridad";
+    },
   },
   rooms: {
     title: "Salas",
