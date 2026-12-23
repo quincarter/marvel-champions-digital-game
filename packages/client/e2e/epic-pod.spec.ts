@@ -100,7 +100,7 @@ test("two table hosts start a pod, Loki's damage on t1 shows on t2's strip, and 
     // Both tables' hero is `p1`: each host's own turn is its own to play, the second table's as well as the first's.
     for (const page of [north.page, south.page]) {
       await waitFor(
-        async () => ((await visibleTexts(page)).some((t) => t.text === "Your turn") ? true : null),
+        async () => ((await visibleTexts(page)).some((t) => /^\W*Your turn$/.test(t.text)) ? true : null),
         "the host's own turn on its board",
         30000,
       );
