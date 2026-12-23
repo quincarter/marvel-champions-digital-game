@@ -15,6 +15,7 @@
  * which card to say it over; the scene knows where that card currently is.
  */
 
+import { shownCounterName } from "./grid-space-name.js";
 import type { GameEvent, InstanceId } from "@mc/engine";
 
 /** Which of the design's signal colors a beat speaks in. */
@@ -97,10 +98,11 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
         push(event.toInstanceId, `−${event.amount} OVERKILL`, "damage");
         break;
       case "counterAdded":
-        if (event.amount > 0) push(event.instanceId, `+${event.amount} ${event.counterType}`, "heal");
+        if (event.amount > 0) push(event.instanceId, `+${event.amount} ${shownCounterName(event.counterType)}`, "heal");
         break;
       case "counterRemoved":
-        if (event.amount > 0) push(event.instanceId, `−${event.amount} ${event.counterType}`, "damage");
+        if (event.amount > 0)
+          push(event.instanceId, `−${event.amount} ${shownCounterName(event.counterType)}`, "damage");
         break;
       /**
        * A resolved ability's own effects usually produce their own beats

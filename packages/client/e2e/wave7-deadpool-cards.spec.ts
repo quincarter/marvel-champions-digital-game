@@ -240,7 +240,7 @@ test("Blackout (44053): pick a resource type, the resource card and a scheme; th
   expect(after, "one threat left the scheme").toBe(before - 1);
 });
 
-test("Tic-Tac-Toe (44057): pick a resource type, the resource card, a damaged character and a column; the damage moves onto the card", async ({
+test("Tic-Tac-Toe (44057): tap a space on the grid, pay with a card that fits it, and the damage moves onto that space (#1655)", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -255,20 +255,36 @@ test("Tic-Tac-Toe (44057): pick a resource type, the resource card, a damaged ch
   const type = await asks(page, "chooseOption");
   await shot(page, "tic-tac-toe-prompt");
   expect(type.options.every((o) => /^Spend an \[(energy|mental|physical)\] resource$/.test(o))).toBe(true);
-  await answer(page, "option:0");
-  await asks(page, "spendResources");
-  await answer(page);
+  // The energy row's second space: the first one wears the option's own id, the others a stop of their own.
+  await answer(page, "option:grid:r1c2");
+  const spend = await asks(page, "spendResources");
+  await shot(page, "tic-tac-toe-payment");
+  const offered = (await sheet(page)).keys.filter((key: string) => key.startsWith("option:hand:"));
+  const pays = await stateOf(page, (g) =>
+    (g.players[0].hand as string[]).map((id) => [id, g.instances[id].cardId as string]),
+  );
+  expect(offered.length, "a card pays for it").toBeGreaterThan(0);
+  expect(offered.length, "Headpool (physical) cannot pay an energy resource, so he is not offered").toBeLessThan(
+    spend.options.length,
+  );
+  const headpool = pays.find(([, code]) => code === "44014")![0];
+  expect(offered).not.toContain(`option:hand:${headpool}`);
+  await answer(page, offered[0]);
   const column = await asks(page, "chooseOption");
   expect(column.options, "the space is a column of the resource's row").toEqual(["Column 1", "Column 2", "Column 3"]);
   await shot(page, "tic-tac-toe-column");
-  await answer(page, "option:0");
+  expect((await sheet(page)).texts, "the card spent is shown beside the grid").toContainEqual(
+    expect.stringMatching(/^paid with$/i),
+  );
+  // The space tapped first is already picked: Confirm places the damage there.
+  await pressChoice(page, "confirm");
   await waitFor(async () => ((await pending(page)) === null ? true : null), "the game continues", 15000);
   await shot(page, "tic-tac-toe-done");
   expect(await dmg(page), "one damage was healed").toBe(before - 1);
-  expect((await instanceOfCode(page, "44057")).counters["r1c1"]).toBe(1);
+  expect((await instanceOfCode(page, "44057")).counters).toMatchObject({ r1c2: 1 });
 });
 
-test("Rock, Paper, Scissors (44056): the hand card is picked up front on the board, then the top card is discarded and compared", async ({
+test("Rock, Paper, Scissors (44056): the hand card is picked up front on the board, then faces the top card of the deck in a versus scene (#1655)", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -284,17 +300,40 @@ test("Rock, Paper, Scissors (44056): the hand card is picked up front on the boa
   const deckBefore = await stateOf(page, (g) => g.players[0].deck.length as number);
   const handBefore = await handOf(page);
   const pick = (await visibleTexts(page)).find(
-    (t) => t.scene === "Board" && /^healing factor$/i.test(t.text.trim()) && t.y > 250,
+    (t) => t.scene === "Board" && /^headpool$/i.test(t.text.trim()) && t.y > 250,
   )!;
   await press(page, false, pick.x, pick.y);
-  await settle(page, { quietMs: 600, maxMs: 4000 });
+  const versus = await waitFor(
+    () =>
+      page.evaluate(() => {
+        const shown = (window as any).__mcRpsVersusDebug;
+        return shown
+          ? { result: shown.result, why: shown.why, chosen: shown.chosen, discarded: shown.discarded }
+          : null;
+      }),
+    "the versus scene",
+    10000,
+  );
+  await shot(page, "rock-paper-scissors-versus");
+  // Headpool is physical and Armed to the Teeth, on top of the deck, is energy.
+  expect(versus).toMatchObject({ result: "win", why: { winner: "physical", loser: "energy" } });
+  const said = (await visibleTexts(page)).filter((t) => t.scene === "TurnBoostSpotlightOverlay").map((t) => t.text);
+  expect(said).toContain("Physical beats Energy");
+  expect(said).toContain("Armed to the Teeth is added to your hand");
+  // A press off the cards sends it on.
+  await press(page, false, 720, 860);
+  await waitFor(
+    async () => ((await page.evaluate(() => (window as any).__mcRpsVersusDebug ?? null)) === null ? true : null),
+    "the versus scene goes",
+    5000,
+  );
   await shot(page, "rock-paper-scissors-done");
   expect(await stateOf(page, (g) => g.players[0].deck.length as number), "the top card left the deck").toBe(
     deckBefore - 1,
   );
   expect((await instanceOfCode(page, "44056")).exhausted, "the upgrade is exhausted").toBe(true);
-  expect(await handOf(page), "the picked card stays in hand; the discarded card joins it only if it lost").toEqual(
-    expect.arrayContaining(handBefore),
+  expect(await handOf(page), "the picked card stays in hand, and the discarded card it beat joins it").toEqual(
+    expect.arrayContaining([...handBefore, versus.discarded]),
   );
 });
 

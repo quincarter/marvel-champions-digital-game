@@ -15,6 +15,7 @@ import {
 } from "./choice-tile-notes.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { counterNote } from "./board-model.js";
 import { playerName } from "./names.js";
 
 const game = {
@@ -34,6 +35,11 @@ describe("two copies of a Uses card (issue #571)", () => {
   test("a tile fits the short form of the note", () => {
     expect(tileCounterNote("1 backup counter")).toBe("1 backup");
     expect(tileCounterNote("2 backup counters")).toBe("2 backup");
+    const space = [{ name: "r1c3", count: 1 }];
+    expect(tileCounterNote(counterNote(space)!)).toBe("1 top-right");
+    useSpanish();
+    expect(tileCounterNote(counterNote(space)!)).toBe("1 superior derecha");
+    useEnglish();
   });
 
   test("a divided or ordered prompt has no notes", () => {
