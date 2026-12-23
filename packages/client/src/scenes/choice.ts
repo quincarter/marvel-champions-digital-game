@@ -1179,8 +1179,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
-    // Tic-Tac-Toe's sheets and Blackout's payment on a phone held sideways: the source strip and the "Your decision" line give their height to
-    // the grid, which has the card's name over it and says what it asks for.
+    // Tic-Tac-Toe's sheets and Blackout's payment on a phone held sideways: the source strip and the "Your decision"
+    // line give their height to the grid, or to the cards that pay. The title has the card's name, and the note says
+    // what it asks for, and of whom when that is another player.
     const tight =
       height < PHONE_LANDSCAPE_MAX_HEIGHT &&
       (ticTacToeGridOf(state.game, choice) !== null || spendTypeOf(state.game, choice) !== null);
@@ -1539,7 +1540,12 @@ export class ChoiceOverlay extends Phaser.Scene {
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
             pickCapNoteOf(choice) ??
-            typedSpendNoteOf(state.game, choice, this.#selected.length > 0) ??
+            typedSpendNoteOf(
+              state.game,
+              choice,
+              this.#selected.length > 0,
+              tight && choice.playerId !== state.perspectiveId ? reason : null,
+            ) ??
             requiredPaymentNoteOf(state.game, choice) ??
             selectNote),
       typeRole.label,
@@ -4871,8 +4877,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 }
 
 /**
- * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/tic-tac-toe-grid.ts`, `view/spend-choice.ts`);
- * answers are still the engine's ids.
+ * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/typed-spend.ts`, `view/spend-choice.ts`); answers
+ * are still the engine's ids.
  */
 const shownChoiceOf = (choice: PendingChoice, game: GameState | null | undefined): PendingChoice => {
   // Asked every frame (`update`), and pricing a payment's cards is not free: the last answer is kept while it holds.
@@ -4888,14 +4894,23 @@ let lastShown: {
   readonly shown: PendingChoice;
 } | null = null;
 
-/** What Tic-Tac-Toe's grid, and its payment or Blackout's, ask for, in place of "select 1". */
-function typedSpendNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {
+/**
+ * What Tic-Tac-Toe's grid, and its payment or Blackout's, ask for, in place of "select 1". `whose` says whose decision
+ * it is, where the sheet has no line of its own for that.
+ */
+function typedSpendNoteOf(
+  game: GameState,
+  choice: PendingChoice,
+  picked: boolean,
+  whose: string | null,
+): string | null {
   const paying = spendTypeOf(game, choice);
-  if (paying) return t("spend.payType", { type: resourceName(paying) });
-  const grid = ticTacToeGridOf(game, choice);
-  if (!grid) return null;
-  if (grid.step === "type") return t("ticTacToe.pickResource");
-  return t(picked ? "ticTacToe.confirmSpace" : "ticTacToe.pickSpace");
+  const grid = paying ? null : ticTacToeGridOf(game, choice);
+  if (!paying && !grid) return null;
+  const asks = paying
+    ? t("spend.payType", { type: resourceName(paying) })
+    : t(grid!.step === "type" ? "ticTacToe.pickResource" : picked ? "ticTacToe.confirmSpace" : "ticTacToe.pickSpace");
+  return whose === null ? asks : `${whose} · ${asks}`;
 }
 
 /** `#drawnBackOut` for the Board's own question: Back out (and B) cancel it, with no command to rewind. */
