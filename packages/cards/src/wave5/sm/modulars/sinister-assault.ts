@@ -51,8 +51,7 @@ export const SINISTER_ASSAULT = defineAbilities({
   // Forced Response: After Electro engages you or activates against you, discard cards from the top of your deck
   // until you discard a [energy] or [wild] resource. "Engages" is a separate event from an activation (RRG 1.8
   // "Engage", p. 18, vs. "Activation" p. 6), so the trigger is a raw multi-kind pattern over `minionEngaged` plus
-  // the activation events — the same shape `wave3/gmw/badoon.ts` Badoon Engineer (16065) and Badoon Assassin
-  // (16117) already use for "engages you or activates against you". None of these three events carries a
+  // the activation events — the same shape `wave3/gmw/badoon.ts` Badoon Engineer (16065) uses for "engages you or activates against you". None of these three events carries a
   // controller, so "your deck" resolves through the same "an encounter card's 'you' is the player the event is
   // about" rule (`resolve/triggers.ts` `actingPlayerOf`) the Badoon cards rely on too; `playerIs` keeps it from
   // resolving for a player the activation eliminated, and `usesAttackedPlayer` makes "you" the defending player

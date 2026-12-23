@@ -64,11 +64,13 @@ const FOUR_PLAYERS: readonly (readonly [string, number, string, number, number[]
     1,
     "mainSchemeCompleted",
     6,
+    // Re-pinned 2026-12-23: in round 4 Ultron's attack eliminates p3, who no longer resolves "After Ultron attacks you"
+    // (RRG v1.8 "Player Elimination", p. 34; FFG's Metal Shards ruling), so the round places 1 threat fewer.
     [
       [1, 0, 7, 0, 12, 11],
       [2, 2, 9, 0, 4, 28],
       [3, 0, 14, 0, 1, 13],
-      [4, 0, 16, 0, 1, 12],
+      [4, 0, 15, 0, 1, 12],
       [5, 0, 23, 0, 2, 9],
       [6, 0, 7, 0, 0, 0],
     ],

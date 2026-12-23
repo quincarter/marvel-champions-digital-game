@@ -37,7 +37,7 @@ import {
 const BATROC = "Batroc";
 
 /** "When Batroc engages you": the minion is the event's target, the player it engaged the event's player. */
-const BATROC_ENGAGES: EventPattern = { on: "minionEngaged", selfIs: "target" };
+const BATROC_ENGAGES: EventPattern = { on: "minionEngaged", selfIs: "target", playerIs: "controller" };
 /** "When a minion engages a player" (any minion, any player). */
 const A_MINION_ENGAGES: EventPattern = { on: "minionEngaged" };
 
