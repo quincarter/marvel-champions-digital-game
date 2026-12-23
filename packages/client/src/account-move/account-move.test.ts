@@ -12,7 +12,7 @@ import { AccountService } from "../sync/account/account-service.js";
 import { accountCredentials, loadAccountSession } from "../sync/account/account-session.js";
 import type { ClerkPort } from "../sync/account/clerk-port.js";
 import { LAST_SPACE_STORAGE_KEY } from "../sync/last-space.js";
-import { newRecoveryCode, saveSyncCode } from "../sync/sync-credentials.js";
+import { saveSyncCode } from "../sync/sync-credentials.js";
 import { SyncEngine } from "../sync/sync-engine.js";
 import { FakeLocal, FakeServer, FakeState } from "../sync/sync-fakes.js";
 import { recordKeyOf, sealRecord } from "../sync/sync-records.js";
@@ -673,7 +673,8 @@ describe("move to another account", () => {
       const w = await mixed();
       await w.move.start(SELECTION);
       await w.signOut();
-      saveSyncCode(w.storage, newRecoveryCode());
+      // A fixed code, whose space (it starts "a") is none of the fake servers: a random one can fall on one.
+      saveSyncCode(w.storage, "9KJK3KV2U9ZNVBN7B933Z6SST");
       await w.restart();
       const service = w.accountFor("b");
       await service.open();
@@ -1346,11 +1347,33 @@ describe("move to another account", () => {
       await w.signIn("a");
       for (const key of [...w.local.values.keys()]) if (key.startsWith("game:done:")) w.local.values.delete(key);
       expect(await w.move.removeMoved()).toMatchObject({ ok: true, report: { removed: ["open"] } });
-      expect(await w.move.state()).toMatchObject({
+      const after = await w.move.state();
+      expect(after).toMatchObject({
         phase: "delivered",
         onlyInParcel: 1,
+        removable: 0,
+        report: { removed: ["open"], kept: [{ id: "done", reason: "not-proven" }] },
         items: [{ id: "done", delivery: "waiting" }, { kind: "deck" }],
       });
+    });
+  });
+
+  describe("what the app writes by itself", () => {
+    test.each([
+      "mc-achievements-seen",
+      "mc-rank-seen",
+      "mc-unlock-splash-seen",
+      "mc-deck-list-last",
+      "mc-shelf-folds-title",
+      "mc-trophy-room-view",
+    ])("%s changed after the sign-out does not stop the replace, and never reaches B", async (name) => {
+      const w = await mixed();
+      await w.move.start(SELECTION);
+      await w.signOut();
+      w.local.values.set(`ls:${name}`, "[]");
+      expect((await w.signIn("b")).status).toBe("signed-in");
+      expect(w.shown.code).toBeUndefined();
+      expect(await w.holds("b", `ls:${name}`)).toBe(false);
     });
   });
 });

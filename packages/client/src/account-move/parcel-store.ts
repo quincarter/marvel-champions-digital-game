@@ -42,6 +42,8 @@ export type Parcel =
       readonly confirmedAt?: number;
       /** Spaces of accounts the player deleted here while this parcel was pending: nothing can be asked of them. */
       readonly gone?: readonly string[];
+      /** What a removal did that kept the parcel (something in it is nowhere else for certain). */
+      readonly report?: RemovalReport;
     }
   | { readonly phase: "finished"; readonly report: RemovalReport };
 

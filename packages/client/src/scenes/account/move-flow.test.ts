@@ -521,3 +521,26 @@ describe("what a lost item is called", () => {
     expect(lines).not.toMatch(/stays in the first one/);
   });
 });
+
+describe("a removal that kept the parcel", () => {
+  const report = {
+    removed: ["g1"],
+    kept: [{ id: "g2", reason: "not-proven" as const }],
+    copied: { campaigns: 0, decks: 1 },
+  };
+
+  it("says what was removed and what stayed, and offers Remove only when it would do something", async () => {
+    const state = parcel("delivered", "source", items(["game", "delivered"], ["game", "waiting"])) as Exclude<
+      MoveState,
+      { phase: "none" | "finished" }
+    >;
+    const t = setup({ ...state, report, removable: 0, onlyInParcel: 1 });
+    await t.read();
+    const panel = t.model().move!;
+    expect(panel.lines.join(" ")).toMatch(/Removed 1 game.*Rhino g2 stayed/);
+    expect(panel.buttons.map((b) => b.action)).toEqual(["keep"]);
+    const more = setup({ ...state, removable: 1 });
+    await more.read();
+    expect(more.model().move!.buttons.map((b) => b.action)).toContain("remove");
+  });
+});

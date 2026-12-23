@@ -113,6 +113,10 @@ export type MoveState =
       readonly onlyInParcel?: number;
       /** The account they came from was deleted here. */
       readonly sourceDeleted?: true;
+      /** A removal ran and kept the parcel: what it removed and what stayed. */
+      readonly report?: RemovalReport;
+      /** Moved games "Remove" would take now; only with `here: "source"` once delivered. */
+      readonly removable?: number;
       readonly items: readonly ParcelItemState[];
     }
   | { readonly phase: "finished"; readonly report: RemovalReport };

@@ -150,6 +150,38 @@ function saveOf(key: string, saves: Saves): UnsyncedSave {
   return { kind: "other", id: key };
 }
 
+type Outcome =
+  | { readonly kind: "gone" }
+  | { readonly kind: "kept"; readonly reason: KeptReason }
+  | { readonly kind: "remove"; readonly meta: SaveMeta };
+
+/** What "Remove the moved games" would do with each game of the parcel, in A's saves as they are. */
+function removalOf(
+  items: readonly ParcelItem[],
+  saves: Saves,
+  open: string | null,
+): { readonly item: ParcelItem; readonly outcome: Outcome }[] {
+  const settled = settledGameIdsOf(
+    [...saves.campaigns.values()].map((c) => c.row),
+    [...saves.metas.values()],
+  );
+  const outcomeOf = (item: ParcelItem): Outcome => {
+    if (item.delivery !== "delivered") {
+      return { kind: "kept", reason: item.delivery === "conflict" ? "not-delivered" : "not-proven" };
+    }
+    const now = saves.games.get(item.id);
+    const meta = saves.metas.get(item.id);
+    if (!now) return { kind: "gone" };
+    const was = new Map(item.records.map((r) => [r.key, r.hash]));
+    const same = now.length === was.size && now.every((r) => was.get(r.key) === r.hash);
+    if (!same || !meta) return { kind: "kept", reason: "changed" };
+    if (item.id === open) return { kind: "kept", reason: "game-open" };
+    if (isUnfoldedCampaignGame(meta, settled)) return { kind: "kept", reason: "unfolded-campaign" };
+    return { kind: "remove", meta };
+  };
+  return items.filter((item) => item.kind === "game").map((item) => ({ item, outcome: outcomeOf(item) }));
+}
+
 const movable = (meta: SaveMeta, openId: string | null): boolean =>
   meta.id !== openId && !isLessonSave(meta) && !writtenByNewerApp(meta, CLIENT_VERSION);
 
@@ -177,11 +209,19 @@ export class AccountMoveService implements AccountMoveController {
         : parcel.target === null || parcel.target.spaceId === account.spaceId
           ? "target"
           : "other";
-    const onDevice = new Map((await this.#d.local.snapshot()).map((record) => [record.key, record.hash]));
+    const records = await this.#d.local.snapshot();
+    const onDevice = new Map(records.map((record) => [record.key, record.hash]));
+    const removable =
+      here === "source" && parcel.phase === "delivered"
+        ? removalOf(parcel.items, savesOf(records), this.#d.local.openGameId()).filter((r) => r.outcome.kind !== "kept")
+            .length
+        : null;
     const onlyInParcel = parcel.items.filter(
       (item) => item.delivery !== "delivered" && !holdsItem(onDevice, item),
     ).length;
     return {
+      ...(removable === null ? {} : { removable }),
+      ...(parcel.report ? { report: parcel.report } : {}),
       ...(onlyInParcel > 0 ? { onlyInParcel } : {}),
       ...(parcel.gone?.includes(parcel.source.spaceId) ? { sourceDeleted: true as const } : {}),
       phase: parcel.phase,
@@ -391,33 +431,13 @@ export class AccountMoveService implements AccountMoveController {
       if (run && run.ok && unfinishedRun(run)) return fail("sync-incomplete");
 
       const saves = savesOf(await this.#d.local.snapshot());
-      const metas = [...saves.metas.values()];
-      const settled = settledGameIdsOf(
-        [...saves.campaigns.values()].map((c) => c.row),
-        metas,
-      );
-      const open = this.#d.local.openGameId();
       const removed: string[] = [];
       const kept: { id: string; reason: KeptReason }[] = [];
       const doomed: { item: ParcelItem; meta: SaveMeta }[] = [];
-      for (const item of parcel.items) {
-        if (item.kind !== "game") continue;
-        const now = saves.games.get(item.id);
-        const meta = saves.metas.get(item.id);
-        if (item.delivery !== "delivered") {
-          kept.push({ id: item.id, reason: item.delivery === "conflict" ? "not-delivered" : "not-proven" });
-          continue;
-        }
-        if (!now) {
-          removed.push(item.id);
-          continue;
-        }
-        const was = new Map(item.records.map((r) => [r.key, r.hash]));
-        const same = now.length === was.size && now.every((r) => was.get(r.key) === r.hash);
-        if (!same || !meta) kept.push({ id: item.id, reason: "changed" });
-        else if (item.id === open) kept.push({ id: item.id, reason: "game-open" });
-        else if (isUnfoldedCampaignGame(meta, settled)) kept.push({ id: item.id, reason: "unfolded-campaign" });
-        else doomed.push({ item, meta });
+      for (const { item, outcome } of removalOf(parcel.items, saves, this.#d.local.openGameId())) {
+        if (outcome.kind === "gone") removed.push(item.id);
+        else if (outcome.kind === "kept") kept.push({ id: item.id, reason: outcome.reason });
+        else doomed.push({ item, meta: outcome.meta });
       }
       if (doomed.length > 0) {
         // Kept before anything is deleted. A game in progress earned nothing, so nothing is recorded for it.
@@ -438,7 +458,8 @@ export class AccountMoveService implements AccountMoveController {
         }
       }
       const report: RemovalReport = {
-        removed,
+        // With what an earlier removal that kept the parcel had taken.
+        removed: [...new Set([...(parcel.report?.removed ?? []), ...removed])],
         kept,
         copied: {
           campaigns: parcel.items.filter((i) => i.kind === "campaign" && i.delivery === "delivered").length,
@@ -452,7 +473,7 @@ export class AccountMoveService implements AccountMoveController {
         const gone = new Set(removed);
         const items = parcel.items.filter((item) => item.kind !== "game" || !gone.has(item.id));
         const phase = items.some((item) => item.delivery === "delivered") ? "delivered" : "waiting";
-        await this.#d.parcels.putParcel({ ...parcel, items, phase });
+        await this.#d.parcels.putParcel({ ...parcel, items, phase, report });
       } else await this.#d.parcels.putParcel({ phase: "finished", report });
       await this.#d.parcels.putNote(null);
       // The deletes go out now; one that does not get through goes with a later run.

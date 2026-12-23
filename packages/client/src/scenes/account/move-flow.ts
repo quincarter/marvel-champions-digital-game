@@ -87,7 +87,7 @@ export class AccountMoveFlow {
       const state = await service.state();
       if (read !== this.#read) return;
       // Names for the report's games, which the state gives only by id.
-      if (state.phase === "finished" && state.report.kept.length > 0) await this.#load(service);
+      if (state.phase !== "none" && (state.report?.kept.length ?? 0) > 0) await this.#load(service);
       if (read !== this.#read) return;
       st.state = state;
     } catch {

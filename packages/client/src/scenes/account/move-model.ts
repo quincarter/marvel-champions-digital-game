@@ -1,5 +1,11 @@
 /** "Move to another account" (issue #1159), pure: the service's state and what is picked in, words and models out. */
-import type { MovableItem, MoveFailure, MoveState, KeptReason } from "../../account-move/account-move.types.js";
+import type {
+  MovableItem,
+  MoveFailure,
+  MoveState,
+  KeptReason,
+  RemovalReport,
+} from "../../account-move/account-move.types.js";
 import type {
   AccountMovePanelModel,
   AccountMovePickModel,
@@ -267,10 +273,8 @@ export function moveEntryModel(move: AccountMoveState, off: boolean): AccountMov
   };
 }
 
-function reportModel(
-  move: AccountMoveState,
-  report: Extract<MoveState, { phase: "finished" }>["report"],
-): AccountMovePanelModel {
+/** What a removal did: how many games went, each that stayed and why, and what was only copied. */
+function reportLines(move: AccountMoveState, report: RemovalReport): string[] {
   const names = new Map(
     (move.items ?? []).flatMap((item) => (item.kind === "game" ? [[item.id, gameName(move, item.save)]] : [])),
   );
@@ -278,18 +282,22 @@ function reportModel(
     ...(report.copied.campaigns ? [tPlural("sync.joinExisting.campaigns", report.copied.campaigns)] : []),
     ...(report.copied.decks ? [tPlural("sync.joinExisting.decks", report.copied.decks)] : []),
   ];
+  return [
+    tPlural("account.move.done.removed", report.removed.length),
+    ...report.kept.map(({ id, reason }) =>
+      t("account.move.done.kept", {
+        name: names.get(id) ?? t("account.data.game.unnamed"),
+        reason: t(KEPT[reason]),
+      }),
+    ),
+    ...(copied.length ? [t("account.move.done.copied", { what: listAnd(copied) })] : []),
+  ];
+}
+
+function reportModel(move: AccountMoveState, report: RemovalReport): AccountMovePanelModel {
   return {
     heading: t("account.move.done.heading"),
-    lines: [
-      tPlural("account.move.done.removed", report.removed.length),
-      ...report.kept.map(({ id, reason }) =>
-        t("account.move.done.kept", {
-          name: names.get(id) ?? t("account.data.game.unnamed"),
-          reason: t(KEPT[reason]),
-        }),
-      ),
-      ...(copied.length ? [t("account.move.done.copied", { what: listAnd(copied) })] : []),
-    ],
+    lines: reportLines(move, report),
     buttons: [{ action: "cancel", label: t("account.move.done.close"), disabled: move.busy !== null }],
     status: statusOf(move),
   };
@@ -304,7 +312,7 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const cancel = { action: "cancel" as const, label: t("account.move.cancel"), disabled: off };
   if (state.phase === "waiting") {
     const what = countsOf(state.items);
-    const lines = [t("account.move.waiting", { what })];
+    const lines = [...(state.report ? reportLines(move, state.report) : []), t("account.move.waiting", { what })];
     const buttons: AccountMovePanelModel["buttons"][number][] = [cancel];
     if (state.here === "target") {
       lines.push(
@@ -331,7 +339,10 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const unproven = state.items.filter((item) => item.delivery === "waiting").length;
   // Only games are ever removed from the first account.
   const games = arrived.filter((item) => item.kind === "game").length;
+  // Not offered when it would do nothing: every game left has a reason to stay.
+  const removable = state.removable ?? games;
   const lines = [
+    ...(state.report ? reportLines(move, state.report) : []),
     ...(arrived.length ? [t("account.move.arrived", { what: countsOf(arrived) })] : []),
     ...(conflicts ? [tPlural("account.move.conflicts", conflicts)] : []),
     // "It stays in the first account" only of one that is there: else it is set aside and nowhere else for certain.
@@ -345,7 +356,7 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const buttons: AccountMovePanelModel["buttons"][number][] = [
     { action: "keep", label: t(games ? "account.move.keep" : "account.move.done.close"), disabled: off },
   ];
-  if (state.here === "source" && games) {
+  if (state.here === "source" && games && removable) {
     buttons.unshift({ action: "remove", label: t("account.move.remove"), primary: true, disabled: off });
   }
   if (state.here === "target" && unproven) {
@@ -378,5 +389,5 @@ export const movedMissionAmong = (state: MoveState | null): boolean =>
 /** The games "Remove the moved games" would take. */
 export const movedGameCount = (state: MoveState | null): number =>
   state?.phase === "delivered"
-    ? state.items.filter((item) => item.kind === "game" && item.delivery === "delivered").length
+    ? (state.removable ?? state.items.filter((item) => item.kind === "game" && item.delivery === "delivered").length)
     : 0;

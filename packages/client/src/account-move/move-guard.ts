@@ -37,15 +37,39 @@ export const provenOf = (entries: ReadonlyMap<string, SyncedEntry>): Map<string,
       .map((entry) => [entry.key, entry.hash]),
   );
 
+/**
+ * What the player has been shown, and how screens were left: the app writes these by itself, at any time, signed in or
+ * not (opening a screen records the achievements already earned), so none can be asked to be in the account. A replace
+ * still deletes them unproven, so they never reach the other account, and nothing the player made goes with them.
+ */
+const REWRITTEN_BY_THE_APP: readonly string[] = [
+  "mc-achievements-seen",
+  "mc-rank-seen",
+  "mc-unlock-splash-seen",
+  "mc-deck-builder-view",
+  "mc-deck-list-last",
+  "mc-room-deck-view",
+  "mc-saga-view",
+  "mc-trophy-room-view",
+  "mc-replay-bar-top",
+  "mc-mod-notice-seen",
+  "mc-old-save-notice-dismissed",
+  // Where the player's online seat is (#886) is written by playing alone.
+  SEAT_BEACON_KEY,
+];
+const REWRITTEN_PREFIXES: readonly string[] = ["mc-shelf-folds-", "mc-villain-phase-open:"];
+
+const rewrittenByTheApp = (key: string): boolean =>
+  key.startsWith("ls:") &&
+  (REWRITTEN_BY_THE_APP.includes(key.slice(3)) || REWRITTEN_PREFIXES.some((prefix) => key.slice(3).startsWith(prefix)));
+
 /** The records a replace would delete that `proven` does not hold as they are now. */
 export function unprovenIn(
   records: readonly LogicalRecord[],
   proven: ReadonlyMap<string, string>,
   ownMods: ReadonlySet<string>,
 ): readonly string[] {
-  const doomed = new Set(keysToReplace(records, null, ownMods));
-  // Where the player's online seat is (#886) is no save, and is written by playing alone.
-  doomed.delete(`ls:${SEAT_BEACON_KEY}`);
+  const doomed = new Set(keysToReplace(records, null, ownMods).filter((key) => !rewrittenByTheApp(key)));
   return records.filter(({ key, hash }) => doomed.has(key) && proven.get(key) !== hash).map((record) => record.key);
 }
 
