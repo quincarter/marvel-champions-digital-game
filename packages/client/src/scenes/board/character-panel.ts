@@ -34,6 +34,7 @@ import {
   badgeObstacle,
   cardThumbLayout,
   chipThumbSize,
+  pictureHidesWords,
   turnedRect,
   type ThumbLayout,
 } from "../../view/attachment-thumbs.js";
@@ -1628,17 +1629,14 @@ function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["attachmen
 }
 
 /**
- * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, exhausted, inactive,
- * counters, or cards tucked under it. One without a picture (`hasPicture`) can only be named.
+ * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, or any of
+ * `pictureHidesWords`. One without a picture (`hasPicture`) can only be named.
  */
 function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return (
     (ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false)) ||
     (ctx.marks?.owed?.has(attachment.instanceId) ?? false) ||
-    attachment.exhausted ||
-    attachment.dormant === true ||
-    attachment.counters.length > 0 ||
-    attachment.tuckedCount > 0 ||
+    pictureHidesWords(attachment) ||
     !hasPicture(ctx, attachment)
   );
 }

@@ -54,7 +54,7 @@ test("the Power Stone moving from Nebula to Gamora is told as a hand-over", asyn
   test.setTimeout(180_000);
   await installWave6Helpers(page);
   await openApp(page);
-  await play(page, 0, 11, true);
+  await play(page, 0, 10, true);
   await page.evaluate(() => {
     const scenes = (
       window as unknown as {
@@ -74,7 +74,8 @@ test("the Power Stone moving from Nebula to Gamora is told as a hand-over", asyn
   // A game that opens with the stone already where it is tells nothing.
   expect(await handOver(page)).toBeNull();
 
-  await play(page, 11, REPLAY.commands.length, false);
+  // The last of these may be answered by the board itself (its only option): the second answer is refused, harmlessly.
+  await play(page, 10, 12, false);
   const told = await waitFor(() => handOver(page), "the hand-over record", 30_000);
   expect(told.from).not.toBe(told.to);
 });

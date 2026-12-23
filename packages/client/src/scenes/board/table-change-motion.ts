@@ -33,6 +33,9 @@ import {
   type RemovalZone,
   type TableWatch,
 } from "../../view/table-changes.js";
+import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
+import { SCENES } from "../keys.js";
+import type { PileViewData } from "../pile-view.js";
 import type { BoardFrame } from "./context.js";
 
 /** The hand-over's flight: much longer than a chip's travel (`motion.cardMoveMs`), so the card can be read. */
@@ -321,15 +324,13 @@ export class TableChangeMotion {
     const formFactor = formFactorFor(area.width, area.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
     const pad = 8;
-    const gap = 6;
     const titleHeight = 22;
     const nameHeight = 18;
     const count = entry.cards.length;
     const room = area.width - 2 * (pad + 6);
     const height0 = phone ? Math.min(128, area.height * 0.2) : Math.min(220, area.height * 0.28);
-    const cardWidth = Math.floor(Math.min(height0 * CARD_ASPECT, (room - (count - 1) * gap) / count));
-    const cardHeight = Math.round(cardWidth / CARD_ASPECT);
-    const rowWidth = count * cardWidth + (count - 1) * gap;
+    const row = removedRow(count, room, height0);
+    const { cardWidth, cardHeight, width: rowWidth } = row;
     const panelWidth = Math.round(Math.min(area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
     const panel: Rect = {
       x: Math.round(area.x + (area.width - panelWidth) / 2),
@@ -366,9 +367,10 @@ export class TableChangeMotion {
     const startX = Math.round(panel.x + (panel.width - rowWidth) / 2);
     this.#plain.clear();
     const parts: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Alpha)[] = [];
-    entry.cards.forEach((removal, index) => {
+    row.cards.forEach((left, index) => {
+      const removal = entry.cards[index]!;
       const rect: Rect = {
-        x: startX + index * (cardWidth + gap),
+        x: startX + left,
         y: panel.y + pad + titleHeight,
         width: cardWidth,
         height: cardHeight,
@@ -411,6 +413,45 @@ export class TableChangeMotion {
         onTap(own, dismiss, `removed-card:${removal.instanceId}`);
       }
     });
+    if (row.more) {
+      const rect = {
+        x: startX + row.more.x,
+        y: panel.y + pad + titleHeight,
+        width: REMOVED_MORE_W,
+        height: cardHeight,
+      };
+      const tile = scene.add.graphics().setDepth(1002);
+      tile.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+      const words = scene.add
+        .text(
+          rect.x + rect.width / 2,
+          rect.y + rect.height / 2,
+          t("mill.more", { count: row.more.count }).replace(" ", "\n"),
+          { ...textStyle(typeRole.label, surface.ink.hex), align: "center" },
+        )
+        .setOrigin(0.5)
+        .setDepth(1003);
+      fitText(words, rect.width - 4, typeRole.label.size);
+      const all = scene.add
+        .zone(rect.x, rect.y, rect.width, rect.height)
+        .setOrigin(0, 0)
+        .setDepth(1004)
+        .setInteractive({ useHandCursor: true });
+      // Every card of the reveal in the pile view, as the mill strip's own tile does; the strip closes, the pile stays.
+      onTap(
+        all,
+        () => {
+          dismiss();
+          if (!scene.scene.isActive(SCENES.pileView))
+            scene.scene.launch(SCENES.pileView, {
+              from: SCENES.board,
+              name: title.text,
+              ids: entry.cards.map((removal) => removal.instanceId),
+            } satisfies PileViewData);
+        },
+        "removed-more",
+      );
+    }
     if (first && !appSession().settings.reducedMotion)
       this.#flights.push(scene.tweens.add({ targets: parts, alpha: { from: 0, to: 1 }, duration: 260 }));
 

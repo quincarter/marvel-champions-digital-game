@@ -1487,7 +1487,11 @@ export class BoardScene extends Phaser.Scene {
     /** A new command played forward (not an undo, a seek or a redraw): its boost card flips may be spotlit (#1404). */
     const forward = fresh && state.version > this.#version;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
-    if (fresh && state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
+    if (fresh && state.version < this.#version) {
+      this.#soleTarget.rewoundTo(state.version);
+      // Also an Undo past a reload, which has no log to go back to below: nothing it takes back is told as a change.
+      this.#motion.tableChanges.reset();
+    }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -1699,21 +1703,8 @@ export class BoardScene extends Phaser.Scene {
   #tipBlocked(): boolean {
     return (
       this.#choiceOpen ||
-      this.scene.isActive(SCENES.inspect) ||
-      this.scene.isActive(SCENES.pileView) ||
-      this.scene.isActive(SCENES.deckLeft) ||
-      this.scene.isActive(SCENES.schemeFan) ||
       this.scene.isActive(SCENES.villainPhase) ||
-      this.scene.isActive(SCENES.pause) ||
-      this.scene.isActive(SCENES.rules) ||
-      this.scene.isActive(SCENES.settings) ||
-      this.scene.isActive(SCENES.roundDebrief) ||
-      this.scene.isActive(SCENES.campaignBeat) ||
-      this.scene.isActive(SCENES.teamUpSplash) ||
-      this.#turnSpotlightUp() ||
-      this.scene.isActive(SCENES.teamUpInfo) ||
-      this.scene.isActive(SCENES.holdOn) ||
-      this.scene.isActive(SCENES.optionNotice) ||
+      this.#overlayUp() ||
       (this.#guide?.hasCurrentStep() ?? false)
     );
   }
@@ -2211,16 +2202,29 @@ export class BoardScene extends Phaser.Scene {
     const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
     if (this.#choiceOpen || this.#walkthroughLaunching) return false;
     if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
-    return ![
-      SCENES.roundDebrief,
-      SCENES.teamUpSplash,
-      SCENES.campaignBeat,
-      SCENES.inspect,
-      SCENES.pileView,
-      SCENES.pause,
-      SCENES.rules,
-      SCENES.settings,
-    ].some((key) => this.scene.isActive(key));
+    return !this.#overlayUp();
+  }
+
+  /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */
+  #overlayUp(): boolean {
+    return (
+      this.#turnSpotlightUp() ||
+      [
+        SCENES.inspect,
+        SCENES.pileView,
+        SCENES.deckLeft,
+        SCENES.schemeFan,
+        SCENES.pause,
+        SCENES.rules,
+        SCENES.settings,
+        SCENES.roundDebrief,
+        SCENES.campaignBeat,
+        SCENES.teamUpSplash,
+        SCENES.teamUpInfo,
+        SCENES.holdOn,
+        SCENES.optionNotice,
+      ].some((key) => this.scene.isActive(key))
+    );
   }
 
   /**

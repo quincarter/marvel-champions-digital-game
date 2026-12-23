@@ -4,6 +4,7 @@
  * the status marks above, the HP plate and strips below, and the stat badges with their consequential damage plates on
  * the left. Pure layout: `scenes/board/character-panel.ts` draws what this decides.
  */
+import { attachmentChipDamage, type AttachmentChip } from "./board-model.js";
 import { CARD_ASPECT, badgeExtent, type BadgeSlot, type Rect } from "./layout.js";
 
 /** Narrower than this a picture is a smudge: the attachment keeps its words instead. */
@@ -32,6 +33,24 @@ export interface ThumbRoom {
   readonly count: number;
   /** The widest a picture is asked to be, as a share of the face's width. */
   readonly share?: number;
+}
+
+/**
+ * Whether an attachment has something to say that its picture, with one short tag along the foot (its damage, or the
+ * icons that discard it), would leave out. It then keeps its strip of words.
+ */
+export function pictureHidesWords(chip: AttachmentChip): boolean {
+  const { removalCost } = chip;
+  return (
+    chip.exhausted ||
+    chip.dormant === true ||
+    chip.counters.length > 0 ||
+    Object.keys(chip.counterGoals ?? {}).length > 0 ||
+    chip.tuckedCount > 0 ||
+    chip.ownedBy !== null ||
+    // Free, conditional or worded costs have no icons to tag; with damage on it, the tag's one place is taken.
+    (removalCost != null && (!removalCost.icons || attachmentChipDamage(chip) !== null))
+  );
 }
 
 export const overlaps = (a: Rect, b: Rect): boolean =>

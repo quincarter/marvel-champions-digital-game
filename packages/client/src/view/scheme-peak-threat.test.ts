@@ -1,7 +1,21 @@
 import type { CardId } from "@mc/content";
-import { cardOf, getInstance, type GameEvent, type GameState, type InstanceId, type ZoneId } from "@mc/engine";
+import {
+  cardOf,
+  getInstance,
+  type Command,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type ZoneId,
+} from "@mc/engine";
 import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { MemoryGameStorage } from "../engine/game-storage.js";
+import type { SessionConfig } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { EngineSessionCore } from "../engine/session-core.js";
+import { ReplayCore } from "../replay/replay-core.js";
+import { LocalReplayBackend, ReplayHost } from "../replay/replay-host.js";
 import { startCrowdedGame } from "../store/dev-crowded-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { carrySchemePeaks, recordSchemePeaks, sideSchemeMeterMax } from "./scheme-peak-threat.js";
@@ -80,5 +94,51 @@ describe("what a side scheme's bar is measured against (issue #1655)", () => {
     const id = game.villainArea.find((candidate) => cardOf(game, candidate)?.name === "Breakin' & Takin'")!;
     expect(getInstance(game, id)!.threat).toBe(5);
     expect(sideSchemeMeterMax(game, id, 2, 2)).toBe(5);
+  }, 120_000);
+
+  test("a replay's bars read as they did in the game, stepped through or jumped to", async () => {
+    const { config, commands } = JSON.parse(
+      readFileSync(new URL("./fixtures/issue-678-replay.json", import.meta.url), "utf8"),
+    ) as { config: SessionConfig; commands: { command: Command }[] };
+    /** Every scheme's measure, with nothing printed or held to hide a missing one. */
+    const measures = (store: SessionStore): Record<string, number> => {
+      const game = store.state.game!;
+      return Object.fromEntries(game.villainArea.map((id) => [id, sideSchemeMeterMax(game, id, 0, 0)]));
+    };
+
+    const storage = new MemoryGameStorage();
+    const core = new EngineSessionCore({ storage });
+    await core.start(config);
+    const played = new SessionStore(new LocalEngineHost());
+    await played.start(config);
+    const inPlay = [measures(played)];
+    for (const { command } of commands) {
+      expect(core.dispatch(command).ok).toBe(true);
+      await played.dispatch(command);
+      inPlay.push(measures(played));
+    }
+    await core.flushed();
+    // Some scheme has lost threat, or a bar that only reads what is there now would pass too.
+    const end = played.state.game!;
+    expect(end.villainArea.some((id) => sideSchemeMeterMax(end, id, 0, 0) > (getInstance(end, id)?.threat ?? 0))).toBe(
+      true,
+    );
+
+    const host = new ReplayHost(
+      new LocalReplayBackend(new ReplayCore({ appVersion: "1.0.0", contentVersion: "pool-a" }, storage)),
+    );
+    await host.open({ kind: "stored", gameId: (await storage.list())[0]!.id });
+    const replayed = new SessionStore(host);
+    await replayed.resume("replay");
+    await host.seek(0);
+    expect(measures(replayed)).toEqual(inPlay[0]);
+    for (let n = 1; n <= commands.length; n++) {
+      await host.step();
+      expect(measures(replayed), `stepped to ${n}`).toEqual(inPlay[n]);
+    }
+    for (const n of [12, 3, commands.length]) {
+      await host.seek(n);
+      expect(measures(replayed), `jumped to ${n}`).toEqual(inPlay[n]);
+    }
   }, 120_000);
 });

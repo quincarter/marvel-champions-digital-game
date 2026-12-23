@@ -21,12 +21,25 @@ export interface PeakStretch {
 
 const SCHEME_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["playArea", "villainArea", "scenarioPlayArea"]);
 
-const peaksByGame = new WeakMap<GameState, SchemePeaks>();
+/** Where the fold stands at a table: the peaks, and the threat there now, so a later stretch can go on from it. */
+interface PeakFold {
+  readonly peaks: SchemePeaks;
+  readonly threat: SchemePeaks;
+}
 
-/** Walks the log from the game's creation and notes the peaks on every table it passes. */
-export function recordSchemePeaks(stretches: readonly PeakStretch[]): void {
-  const threat = new Map<InstanceId, number>();
-  const peaks = new Map<InstanceId, number>();
+const foldByGame = new WeakMap<GameState, PeakFold>();
+
+/**
+ * Walks the log and notes the peaks on every table it passes: from the game's creation, or on from `from`, a table
+ * already recorded (a replay's step brings only its own command's events).
+ */
+export function recordSchemePeaks(stretches: readonly PeakStretch[], from?: GameState | null): void {
+  const start = from ? foldByGame.get(from) : undefined;
+  const threat = new Map<InstanceId, number>(start?.threat);
+  const peaks = new Map<InstanceId, number>(start?.peaks);
+  const note = (state: GameState): void => {
+    foldByGame.set(state, { peaks: new Map(peaks), threat: new Map(threat) });
+  };
   const forget = (id: InstanceId): void => {
     threat.delete(id);
     peaks.delete(id);
@@ -47,17 +60,17 @@ export function recordSchemePeaks(stretches: readonly PeakStretch[]): void {
         forget(event.instanceId);
       }
       for (; next < states.length && states[next]!.at <= index; next++) {
-        peaksByGame.set(states[next]!.state, new Map(peaks));
+        note(states[next]!.state);
       }
     });
-    if (after) peaksByGame.set(after, new Map(peaks));
+    if (after) note(after);
   }
 }
 
 /** Gives a table derived from another (the same game with some cards still facedown) that one's peaks. */
 export function carrySchemePeaks<T extends GameState>(from: GameState, to: T): T {
-  const peaks = peaksByGame.get(from);
-  if (peaks && from !== to) peaksByGame.set(to, peaks);
+  const fold = foldByGame.get(from);
+  if (fold && from !== to) foldByGame.set(to, fold);
   return to;
 }
 
@@ -66,5 +79,5 @@ export function carrySchemePeaks<T extends GameState>(from: GameState, to: T): T
  * now. A table nothing was recorded for (a preview, a guest with no history) has only those two to go by.
  */
 export function sideSchemeMeterMax(state: GameState, id: InstanceId, printed: number, threat: number): number {
-  return Math.max(printed, threat, peaksByGame.get(state)?.get(id) ?? 0);
+  return Math.max(printed, threat, foldByGame.get(state)?.peaks.get(id) ?? 0);
 }

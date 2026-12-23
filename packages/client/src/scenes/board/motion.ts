@@ -387,8 +387,10 @@ export class BoardMotion {
     const now = scene.time.now;
     // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
     // A removed-card strip (`table-change-motion.ts`) has the slot first: the mill and loss strips wait for it.
-    if (stripTaken) this.#loss.yieldSlot();
-    else if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
+    if (stripTaken) {
+      this.#yieldMills();
+      this.#loss.yieldSlot();
+    } else if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
     else this.#loss.draw(area, visible, redraw);
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
@@ -458,6 +460,15 @@ export class BoardMotion {
         ease: "Back.easeOut",
       });
     }
+  }
+
+  /** The removed-card strip has the slot: no hover over cards not drawn, and a mill cut short starts its time over. */
+  #yieldMills(): void {
+    this.#millHits = [];
+    this.#millHover?.destroy();
+    this.#millHover = null;
+    const mill = this.#mills[0];
+    if (mill && mill.shownAt !== null && mill.shownAt !== -Infinity) mill.shownAt = null;
   }
 
   /**

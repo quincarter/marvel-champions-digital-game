@@ -6,9 +6,11 @@ import {
   cardThumbLayout,
   chipThumbSize,
   overlaps,
+  pictureHidesWords,
   turnedRect,
   type ThumbRoom,
 } from "./attachment-thumbs.js";
+import type { AttachmentChip } from "./board-model.js";
 import { cardStatColumn, type Rect } from "./layout.js";
 
 const room = (face: Rect, count: number, marked = true): ThumbRoom => {
@@ -88,5 +90,38 @@ describe("turnedRect", () => {
     expect(turned.width).toBeCloseTo(100);
     expect(turned.height).toBeCloseTo((100 * 100) / 140);
     expect(turned.y + turned.height / 2).toBeCloseTo(70);
+  });
+});
+
+describe("which attachments keep their words (issue #1655)", () => {
+  const chip = (over: Partial<AttachmentChip> = {}): AttachmentChip =>
+    ({
+      name: "Vibranium Armor",
+      exhausted: false,
+      counters: [],
+      damage: 0,
+      damageThreshold: null,
+      faceup: true,
+      ownedBy: null,
+      tuckedCount: 0,
+      ...over,
+    }) as AttachmentChip;
+  const cost = { phrase: "spend 2 physical", free: false, heroOnly: true };
+
+  it("lets a picture stand in for a plain attachment, its damage, or a cost with icons", () => {
+    expect(pictureHidesWords(chip())).toBe(false);
+    expect(pictureHidesWords(chip({ damage: 2, damageThreshold: 5 }))).toBe(false);
+    expect(pictureHidesWords(chip({ removalCost: { ...cost, icons: "ppg" } }))).toBe(false);
+  });
+
+  it("keeps the words for a removal with no icons, or with damage taking the tag", () => {
+    expect(pictureHidesWords(chip({ removalCost: { ...cost, phrase: null, free: true } }))).toBe(true);
+    expect(pictureHidesWords(chip({ removalCost: { ...cost, conditional: true } }))).toBe(true);
+    expect(pictureHidesWords(chip({ removalCost: { ...cost, icons: "ppg" }, damage: 1 }))).toBe(true);
+  });
+
+  it("keeps the words for a counter goal with none placed yet, and for an owner", () => {
+    expect(pictureHidesWords(chip({ counterGoals: { charm: 5 } }))).toBe(true);
+    expect(pictureHidesWords(chip({ ownedBy: "Labor (Hercules)" }))).toBe(true);
   });
 });

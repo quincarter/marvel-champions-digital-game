@@ -690,6 +690,7 @@ export class SessionStore {
   /**
    * Notes the most threat each scheme has held on every table this update brings (`view/scheme-peak-threat.ts`), before
    * anything draws one. This store's own command joins the trail only after its update lands, so its events come last.
+   * A replay or a watched game keeps no trail: a seek brings the whole log so far, and a step goes on from the last table.
    */
   #recordSchemePeaks(
     update: EngineUpdate,
@@ -700,6 +701,15 @@ export class SessionStore {
     const phase = update.villainPhase;
     const phaseEnd = phase ? phase.startCommand + phase.commands.length : 0;
     const states = update.states ?? [];
+    if (update.history && !update.trail) {
+      recordSchemePeaks([{ events: update.history }, { events: update.events, states, after: game }]);
+      return;
+    }
+    if (update.version > 0 && trail.length < update.version - 1) {
+      const last = update.version === this.#state.version + 1 ? this.#state.game : null;
+      recordSchemePeaks([{ events: update.events, states, after: game }], last);
+      return;
+    }
     recordSchemePeaks([
       { events: creation ?? [] },
       ...trail.map(({ events }, index) => {
