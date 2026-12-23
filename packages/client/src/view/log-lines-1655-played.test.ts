@@ -152,7 +152,7 @@ describe("Nebula", () => {
 
   test.each([
     ["Pirate Commander", "16138", "hand", "from your hand", "desde tu mano"],
-    ["Pirate Lackey", "16139", "deck", "from the top of your deck", "desde la parte superior de tu mazo"],
+    ["Pirate Lackey", "16139", "deck", "from your deck", "desde tu mazo"],
   ])("%s names the card it removes from the game", (_name, code, from, en, es) => {
     const run = played(engaged(game, code), endTurn(game));
     const removed = run.events.find(

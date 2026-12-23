@@ -4,6 +4,7 @@
  * hidden again (Execution), and what must stay hidden. Built from the events the engine emits; the rest is played in
  * `log-lines-1655-played.test.ts`.
  */
+import { PLAYABLE_CARDS } from "@mc/content";
 import { activeVillain, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
@@ -144,6 +145,59 @@ describe("a card hidden by the end of the command", () => {
     const first = (more: { wasFaceup?: true }) => lines([damage, moved(encounterCard, from, encounterDeck, more)])[0];
     expect(first({ wasFaceup: true })).toContain(`from ${nameOf(encounterCard)}`);
     expect(first({})).not.toContain(nameOf(encounterCard));
+  });
+});
+
+describe("a card put into play from a deck or discard pile", () => {
+  /** The top of the deck re-carded as a player card or an obligation of the pool, faceup. */
+  const as = (type: string, faceup = true): GameState => {
+    const card = PLAYABLE_CARDS.find((other) => other.type === type)!;
+    const at = withInstance(deckCard, { cardId: card.id, faceup });
+    return { ...at, cardPool: { ...at.cardPool, [card.id]: card } };
+  };
+  const entry = (at: GameState, from: "deck" | "discard", to: "playArea" | "attachment"): GameEvent => ({
+    type: "cardMoved",
+    instanceId: deckCard,
+    cardId: at.instances[deckCard]!.cardId,
+    from: { kind: from, playerId: me },
+    to: to === "playArea" ? { kind: to, playerId: me } : { kind: to, hostInstanceId: identity },
+  });
+  const nameIn = (at: GameState) => at.cardPool[at.instances[deckCard]!.cardId]!.name;
+
+  test.each([
+    ["support", "discard", "playArea", "from your discard pile"],
+    ["upgrade", "deck", "attachment", "from your deck"],
+    ["upgrade", "discard", "attachment", "from your discard pile"],
+  ] as const)("a %s from the %s to the %s is told", (type, from, to, where) => {
+    const at = as(type);
+    expect(lines([entry(at, from, to)], at)).toEqual([`You put ${nameIn(at)} into play ${where}.`]);
+  });
+
+  test("an obligation drawn from the deck was not put into play by the player", () => {
+    const at = as("obligation");
+    expect(lines([entry(at, "deck", "playArea")], at)).toEqual([]);
+  });
+
+  test("a card attached facedown is not told by name", () => {
+    const at = as("upgrade", false);
+    expect(lines([entry(at, "deck", "attachment")], at)).toEqual([]);
+  });
+});
+
+describe("a win by a card's text", () => {
+  const won = (by: InstanceId): GameEvent => ({
+    type: "gameEnded",
+    outcome: { result: "win", reason: "villainDefeated" },
+    wonByInstanceId: by,
+  });
+  const defeated = (): GameEvent =>
+    ({ type: "characterDefeated", instanceId: villain, cardId: cardIdOf(villain) }) as GameEvent;
+
+  test("names the card, but not when the villain's defeat won it (Kang, Escaping with Hope)", () => {
+    const scheme = state.mainScheme.instanceId;
+    expect(lines([won(scheme)]).at(-1)).toMatch(/ ended the game\. You win\.$/);
+    expect(lines([won(villain)]).at(-1)).toBe("The villain is defeated. You win.");
+    expect(lines([defeated(), won(scheme)]).at(-1)).toBe("The villain is defeated. You win.");
   });
 });
 

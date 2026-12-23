@@ -2829,7 +2829,8 @@ export type GameEvent =
   /**
    * `wonByInstanceId`: the card whose own text won the game ("If there is no threat here, the players win the game",
    * The Great Escape 3B). Its outcome reads `villainDefeated` like any win, so a log needs this to say what happened
-   * (issue #1655). Absent for a win by defeating the villain, and for every other ending.
+   * (issue #1655). Also set when that text answers a villain's defeat (Kang III's "When Defeated"). Absent for a win by
+   * defeating the last villain stage, and for every other ending.
    */
   | { readonly type: "gameEnded"; readonly outcome: GameOutcome; readonly wonByInstanceId?: InstanceId }
   /**
