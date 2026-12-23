@@ -763,6 +763,22 @@ describe("Decks tab: the deck of every seat at the table (#756)", () => {
     expect(cap.detail).toBe("Captain America · Leadership · 2 games · 50% won");
   });
 
+  test("a precon dealt as a list (a campaign or room seat) counts with the precon's other games (issue #1655)", () => {
+    const listed = (withSummary: boolean): SaveMeta =>
+      meta({
+        config: {
+          ...CONFIG,
+          players: [{ identityCardId: "spidey", deck: [], aspects: ["justice"], deckId: "spidey-justice" }],
+        },
+        summary: withSummary ? summary({ seats: [seat({ deckId: "spidey-justice" })] }) : null,
+      });
+    const stats = playerStatsOf([table("won", {}), listed(true), listed(false)], names);
+    expect(stats.decks.map((d) => [d.id, d.games])).toEqual([
+      ["starter:spidey-justice", 3],
+      ["custom:d-cap", 1],
+    ]);
+  });
+
   test("a renamed deck shows the newest game's name, falling back to an older game when the newest has none", () => {
     const game = (updatedAt: number, deckName: string | null): SaveMeta =>
       meta({

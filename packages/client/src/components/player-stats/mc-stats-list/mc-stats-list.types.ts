@@ -8,13 +8,27 @@ import type { StatsShelfModel } from "../mc-stats-matchup-shelf/mc-stats-matchup
 import type { StatsTileModel } from "../mc-stats-overview/mc-stats-overview.types.js";
 import type { StatsRowModel } from "../mc-stats-row/mc-stats-row.types.js";
 
+/** A deck row's Showcase button: its focus stop is `showcase:<deckKey>`. */
+export interface StatsShowcaseButton {
+  readonly deckKey: string;
+  readonly label: string;
+  /** What a screen reader says: the word and the deck's name. */
+  readonly accessibleLabel: string;
+}
+
 /** One block of a tab's list, in reading order. Each kind is drawn by its own element. */
 export type StatsBlock =
   /** The Overview's tiles. */
   | { readonly kind: "tiles"; readonly id: string; readonly tiles: readonly StatsTileModel[] }
   | { readonly kind: "heading"; readonly id: string; readonly title: string }
   | { readonly kind: "note"; readonly id: string; readonly text: string }
-  | { readonly kind: "stat"; readonly id: string; readonly row: StatsRowModel }
+  /** A row; a deck's carries its Showcase button beside it (under it where the list is narrow). */
+  | {
+      readonly kind: "stat";
+      readonly id: string;
+      readonly row: StatsRowModel;
+      readonly showcase?: StatsShowcaseButton | null;
+    }
   /** The Aspects tab's donut and legend. */
   | {
       readonly kind: "donut";

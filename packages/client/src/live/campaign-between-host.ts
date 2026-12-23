@@ -555,9 +555,22 @@ export function startBetweenHost(deps: BetweenHostDeps): BetweenHost {
   async function writeEdit(current: CampaignRecord, edit: ValidatedEdit): Promise<CampaignRecord> {
     switch (edit.kind) {
       case "deck":
-        return service.setSeatDeck(current, edit.seatNumber, edit.deck as unknown as Deck, [], edit.deckLifts);
+        return service.setSeatDeck(
+          current,
+          edit.seatNumber,
+          edit.deck as unknown as Deck,
+          [],
+          edit.deckLifts,
+          edit.source,
+        );
       case "switch":
-        return service.switchSeatHero(current, edit.seatNumber, edit.deck as unknown as Deck, edit.deckLifts);
+        return service.switchSeatHero(
+          current,
+          edit.seatNumber,
+          edit.deck as unknown as Deck,
+          edit.deckLifts,
+          edit.source,
+        );
       case "reward":
         return service.setSeatRewardIncluded(current, edit.seatNumber, edit.cardId as CardId, edit.included);
       case "freeze":

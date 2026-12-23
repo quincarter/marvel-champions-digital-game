@@ -6,6 +6,7 @@
 import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
 import type { GlobalVillainCards } from "@mc/sync-worker/global-protocol";
 import { artLanguageNow } from "../../art/art-source.js";
+import type { SeatDeckSource } from "../../campaign/seat-deck-source.js";
 import { appSession } from "../../session.js";
 import { campaignPool } from "../../content/campaign-pool.js";
 import { poolSourceOf, poolSpecOf } from "../../content/pool-spec.js";
@@ -81,6 +82,8 @@ export class BuilderState {
   loadDecksFailed = false;
   /** The deck as it stood before this visit's first load, unsaved edits and all: Load a deck offers it back first. */
   beforeLoad: BeforeLoad<Deck> | null = null;
+  /** The deck this visit loaded over the seat's, so Save says which one the seat now plays; null with none loaded. */
+  loadedFrom: SeatDeckSource | null = null;
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;
@@ -325,8 +328,13 @@ export class BuilderState {
   /** The open deck differs from what storage holds (or was never saved), so leaving would lose something. */
   isDirty(): boolean {
     if (this.deck === null || this.identity === null) return false;
-    // A reward a load left out is only in the builder until Save, even where the cards match the saved deck (issue #1150).
-    return hasUnsavedChanges(this.deck, this.savedDeck) || (this.beforeLoad?.loadCut.length ?? 0) > 0;
+    // A reward a load left out (issue #1150), and which deck was loaded (issue #1655), are only in the builder until Save,
+    // even where the cards match the saved deck.
+    return (
+      hasUnsavedChanges(this.deck, this.savedDeck) ||
+      (this.beforeLoad?.loadCut.length ?? 0) > 0 ||
+      this.loadedFrom !== null
+    );
   }
 
   /** Cards this screen must never offer to *add*: RRG 1.8 p. 29 removals from the campaign; null outside campaign mode. */

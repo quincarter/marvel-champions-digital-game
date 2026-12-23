@@ -1,3 +1,4 @@
+import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { SignalWatcher } from "@lit-labs/signals";
 import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "@mc/ui";
@@ -22,6 +23,7 @@ import { playerStatsVisits, type PlayerStatsData } from "../../../scenes/player-
 import { pickStatsArt } from "../../../scenes/player-stats-art.js";
 import { installStatsDebug } from "../../../scenes/player-stats-debug.js";
 import { watchStatsArt } from "../../../scenes/player-stats-looks.js";
+import { readStatsDecks } from "../../../scenes/player-stats/deck-showcase.js";
 import { PlayerStatsFlow } from "../../../scenes/player-stats/flow.js";
 import { readPlayerStats } from "../../../scenes/player-stats/read.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
@@ -178,6 +180,7 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       afterDraw: () => draws.next(() => visit.alive),
       alive: () => visit.alive,
       read: readPlayerStats,
+      decks: readStatsDecks,
       byKeys: () => {
         const mode = glyphs.snapshot?.state.mode;
         return mode === "keyboard" || mode === "pad";
@@ -212,6 +215,8 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       visit.setTimeout(fn, 0),
     ))
       visit.add(off);
+    // Installed packs load on their own (a reload on this page can come first): their precons have Showcase buttons too.
+    visit.add(onLoadedPacksChange(() => void flow.load()));
     // A sync that brings in games from another device counts them at once.
     visit.add(onSyncApplied(() => void flow.load()));
     // A language change redraws the page's own words, and reads the saves again: the lists the worker builds (its
@@ -244,7 +249,7 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
     followStopFocus(visit, this, (key) => void this.#focus.focus(key));
     this.ready = true;
     this.#fade?.in();
-    visit.then(flow.load(true), () => undefined);
+    visit.then(flow.load(), () => undefined);
   }
 
   #key(event: KeyboardEvent): void {

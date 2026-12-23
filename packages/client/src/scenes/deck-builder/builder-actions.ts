@@ -403,6 +403,7 @@ export class BuilderActions {
       // The campaign's copies come back as the draft held them, moved by any reward choice made since the load.
       const undone = undoLoad(state.beforeLoad, campaign.grants);
       state.beforeLoad = null;
+      state.loadedFrom = null;
       if (undone.grants !== campaign.grants)
         state.campaign = {
           ...campaign,
@@ -436,6 +437,7 @@ export class BuilderActions {
         context: campaignDeckContextWithGrants(campaign.context, load.grants),
       };
     state.beforeLoad = load.before;
+    state.loadedFrom = choice.source;
     this.#host.resetScrolls();
     this.#host.setDeck({ ...deck, aspects: [...choice.aspects], cards: load.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });
