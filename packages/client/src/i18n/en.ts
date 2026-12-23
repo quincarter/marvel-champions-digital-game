@@ -6174,6 +6174,8 @@ export const en = {
   "media.splash.playNote": "The download keeps going while you play. Its progress stays at the top.",
   "media.splash.playNoteStays":
     "The download keeps going while you play, and if you close the game. Its progress stays at the top.",
+  "media.splash.playNoteResumes":
+    "The download keeps going while you play, use another app or lock the screen. Its progress stays at the top.",
   "media.splash.failed": "Some parts did not download. Check your connection and try again.",
   "media.splash.waitingWifi": "Waiting for Wi-Fi. The download starts when you connect.",
   "media.splash.retry": "Try again",
@@ -6235,6 +6237,7 @@ export const en = {
     "Some files are damaged, missing or out of date, but there is not enough free space to download them again.",
   "media.settings.repair.failed": "The files could not be checked. Try again in a moment.",
   "media.settings.stays": "You can close the game: the download carries on without it.",
+  "media.settings.resumes": "You can switch to another app or lock the screen: the download carries on.",
   "media.settings.clear": "Remove all",
   "media.settings.clear.detail":
     "Deleting the game? Remove everything it downloaded first. Your saved games and settings stay.",

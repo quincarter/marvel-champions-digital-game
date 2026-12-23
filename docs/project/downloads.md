@@ -41,7 +41,8 @@ was. Two exceptions: a game started from Steam closes for good, so that Steam do
 does Quit (Cmd+Q) on a Mac. Either way nothing is lost: the download carries on the next time the game runs.
 
 On an iPhone or iPad you can switch to another app or lock the screen: iOS carries on with the download, on Wi-Fi only if
-that is what you chose, and the game unpacks what arrived when you come back to it. Swiping the game away in the app
+that is what you chose (it waits for Wi-Fi by itself, also if you opened the game on mobile data in between), and the game
+unpacks what arrived when you come back to it. Swiping the game away in the app
 switcher stops the download; what has arrived is kept for the next time the game downloads.
 
 ## Uninstalling

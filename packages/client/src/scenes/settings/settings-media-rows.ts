@@ -281,7 +281,11 @@ export function mediaRow(
           ]
             .filter(Boolean)
             .join(" · "),
-          note: store.outlivesGame ? t("media.settings.stays") : "",
+          note: store.outlivesGame
+            ? t("media.settings.stays")
+            : state?.resumes && !store.runFromFile
+              ? t("media.settings.resumes")
+              : "",
           label: t("media.strip.label"),
           cancelLabel: t("media.settings.cancel"),
         }

@@ -15,8 +15,8 @@ import zlib
 /// its SHA-256, unpacked, and only then recorded as installed, so a pack is all there or not listed. A failed pack is
 /// tried again after 2, 4 and 8 seconds, each try resuming where the last stopped. `cancel` stops every download at
 /// once and keeps the chunks that arrived; `install({ wifiOnly: true })` stops by itself when the connection turns
-/// expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with "metered" (in
-/// the background nothing fails: iOS holds the transfer until there is Wi-Fi again). The page gets `progress` and
+/// expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with "metered",
+/// while iOS holds the transfers until there is Wi-Fi again (in the background nothing fails). The page gets `progress` and
 /// `finished` events and never handles the bytes.
 ///
 /// The files go under Application Support/media, kept out of iCloud backups, and the page reads them through
@@ -42,7 +42,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     static let cancelled = "cancelled"
     static let meteredError = "metered"
     static let checksumMismatch = "checksum mismatch"
-    static let sizeMismatch = "size mismatch"
+    static let sizeMismatch = MediaChunk.sizeMismatch
     static let notInFile = "not in the file"
 
     /// An error another try can't mend: the release's file is not the one the page named (a bad upload, or a manifest
@@ -73,7 +73,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     /// How long after the app comes up the page has to ask for what an earlier launch left transferring.
     static let leftoverTime: TimeInterval = 60
 
-    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft`, `inFront`, `frontSince`, `networkRun` and `gaveUpAt`.
+    /// Guards `running`, `cancelRequested`, `wifiOnly`, `workersLeft`, `inFront`, `frontSince`, `networkRun`, `gaveUpAt` and
+    /// `unasked`.
     private let flags = NSLock()
     private var running = false
     /// What runs is a check: it downloads nothing.
@@ -96,6 +97,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     private var networkRun = false
     /// When a pack last failed for good because nothing arrived.
     private var gaveUpAt: Date?
+    /// The chunks the run needs that iOS has not been asked for, as the app left the screen first (`askForRest`).
+    private var unasked: [(chunk: MediaChunk, url: URL)] = []
     private let transfers = MediaTransfers.shared
 
     /// Guards installed.json and `claimed`.
@@ -124,7 +127,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             self.watchLeftovers()
             // iOS woke the app because its transfers ended: the workers go on with what arrived.
             self.transfers.onWake = { [weak self] in
-                guard let self = self, self.isRunning() else { return }
+                guard let self = self, self.isInstalling() else { return }
                 self.beginBackgroundTime()
             }
         }
@@ -133,11 +136,15 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc private func becameActive() {
         setInFront(true)
         // The time asked for last may have run out in the background: ask again, ready for the next time.
-        if isRunning() {
+        if isInstalling() {
             beginBackgroundTime()
         }
         // Nothing stops for mobile data in the background, so a Wi-Fi-only install looks again now.
         networkChanged()
+        // What the app was away for when the run asked for its chunks.
+        DispatchQueue.global(qos: .utility).async {
+            self.askForRest()
+        }
         watchLeftovers()
     }
 
@@ -177,7 +184,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         flags.unlock()
         transfers.cancelUnclaimed()
         if let root = try? self.root() {
-            MediaPacksPlugin.prunePartials(
+            MediaFiles.prunePartials(
                 MediaPacksPlugin.partialDir(root), wanted: [], now: Date(), maxAge: MediaPacksPlugin.stalePartial)
         }
     }
@@ -225,7 +232,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     "checking": self.isChecking(),
                     "freeBytes": free,
                     "metered": self.metered(),
-                    "partials": MediaPacksPlugin.partialBytes(MediaPacksPlugin.partialDir(root)),
+                    "partials": MediaFiles.partialBytes(MediaPacksPlugin.partialDir(root)),
                     "resumes": true
                 ])
             } catch {
@@ -237,6 +244,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func cancel(_ call: CAPPluginCall) {
         flags.lock()
         cancelRequested = true
+        unasked = []
         flags.unlock()
         transfers.cancel { _ in true }
         // Those an earlier launch left, which this one has not taken over yet, too.
@@ -262,6 +270,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         wifiOnly = call.getBool("wifiOnly") ?? false
         source = fromFile ? picked : nil
         gaveUpAt = nil
+        unasked = []
         flags.unlock()
 
         let fail: (String) -> Void = { message in
@@ -277,7 +286,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 fail("not a media release: \(pack.url)")
                 return
             }
-            if !MediaPacksPlugin.validSha256(pack.sha256) {
+            if !MediaFiles.validSha256(pack.sha256) {
                 fail("bad checksum for \(pack.name): \(pack.sha256)")
                 return
             }
@@ -305,7 +314,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         // Partial downloads of versions no longer asked for would stay forever; a pack the player stopped and left out
         // of this install is kept, to resume.
         let wanted = Set(todo.map { $0.sha256.lowercased() })
-        MediaPacksPlugin.prunePartials(
+        MediaFiles.prunePartials(
             MediaPacksPlugin.partialDir(root),
             wanted: wanted,
             now: Date(),
@@ -465,6 +474,13 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         return running
     }
 
+    /// Workers are putting packs together: not a check or a removal, which end without `workerDone`.
+    private func isInstalling() -> Bool {
+        flags.lock()
+        defer { flags.unlock() }
+        return workersLeft > 0
+    }
+
     private func isChecking() -> Bool {
         flags.lock()
         defer { flags.unlock() }
@@ -568,10 +584,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         return nil
     }
 
-    /// A Wi-Fi-only install stops as soon as the connection turns metered, not at the next chunk.
+    /// The workers look at the connection again at once: a Wi-Fi-only install stops when it turns metered.
     private func networkChanged() {
-        guard isRunning(), stopReason() == MediaPacksPlugin.meteredError else { return }
-        transfers.cancel { _ in true }
+        transfers.nudge()
     }
 
     // MARK: - Storage
@@ -696,10 +711,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         store.unlock()
     }
 
-    /// Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped,
-    /// unless another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are
-    /// among its claims). Gives the pack's claim back once it is recorded, or if recording fails, under the same lock
-    /// the removals take, so no removal finds a file in neither place.
     /// After an unpack fails partway (a full disk, most likely): deletes the files it placed that no installed pack lists
     /// and no other pack has claimed, since nothing records them and nothing else could ever reclaim their space. Gives
     /// the claim back.
@@ -714,6 +725,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Records an unpacked pack in installed.json, then removes the files its old version had and this one dropped,
+    /// unless another installed pack holds them or a pack still unpacking has claimed them (this pack's own files are
+    /// among its claims). Gives the pack's claim back once it is recorded, or if recording fails, under the same lock
+    /// the removals take, so no removal finds a file in neither place.
     private func recordInstalled(_ root: String, _ record: [String: Any], claimed paths: [String]) throws {
         store.lock()
         defer { store.unlock() }
@@ -737,33 +752,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Deletes the partial downloads in `dir` that belong to no pack in `wanted` (their checksums, which the file names
-    /// start with) and that nothing touched for `maxAge`.
-    static func prunePartials(_ dir: URL, wanted: Set<String>, now: Date, maxAge: TimeInterval) {
-        let keys: [URLResourceKey] = [.contentModificationDateKey]
-        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else {
-            return
-        }
-        for file in files where !wanted.contains(String(file.lastPathComponent.prefix(64))) {
-            let modified = (try? file.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? now
-            if now.timeIntervalSince(modified) > maxAge {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
-    }
-
-    /// The bytes each unfinished download in `dir` has on disk, by the pack's checksum.
-    static func partialBytes(_ dir: URL) -> [String: Int] {
-        var out: [String: Int] = [:]
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
-            let sha = String(name.prefix(64))
-            if validSha256(sha) {
-                out[sha, default: 0] += fileSize(dir.appendingPathComponent(name).path)
-            }
-        }
-        return out
-    }
-
     // MARK: - Rules
 
     /// True for a release asset of the content repo: under `releases`, as one tag and one file, with no `..`, escaped
@@ -780,14 +768,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") { return false }
         }
         return true
-    }
-
-    /// A SHA-256 in ASCII hex. It names the partial file, so nothing else may pass.
-    static func validSha256(_ sha: String) -> Bool {
-        let bytes = Array(sha.utf8)
-        return bytes.count == 64 && bytes.allSatisfy { byte in
-            (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102)
-        }
     }
 
     /// The parts of a relative path, with no `..`, root, backslash or NUL in it, or nil.
@@ -838,7 +818,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func runWorker(_ root: URL, _ work: WorkQueue) {
         while let pack = work.next() {
-            // Whatever ends a pack ends its transfers too: none may run on after the page heard "failed".
+            // Whatever ends a pack ends its transfers too, so that none runs on after the page heard "failed"; but not
+            // mobile data (`stopTransfers`).
             let sha = pack.sha256.lowercased()
             // Mobile data alone does not stop a pack here: all of it may be in already (`fetch` looks).
             if isCancelled() {
@@ -847,7 +828,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 continue
             }
             let dir = MediaPacksPlugin.partialDir(root)
-            var best = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
+            var best = MediaFiles.partialBytes(dir)[sha] ?? 0
             var attempt = hasGivenUp() ? MediaPacksPlugin.retries : 0
             // A connection or a release that never gets a pack done must end some time.
             var tries = 0
@@ -857,11 +838,12 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 tries += 1
                 do {
                     try installOne(root, pack)
+                    dropUnasked(sha)
                     break
                 } catch {
                     let message = MediaPacksPlugin.message(error)
                     // A try that brought something in does not count: a patchy connection gets there in the end.
-                    let got = MediaPacksPlugin.partialBytes(dir)[sha] ?? 0
+                    let got = MediaFiles.partialBytes(dir)[sha] ?? 0
                     let moved = got > best || (message == MediaPacksPlugin.timedOut && transfers.lastNews() > began)
                     if moved && tries < MediaPacksPlugin.mostTries {
                         attempt = 0
@@ -884,7 +866,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                             gaveUpAt = Date()
                             flags.unlock()
                         }
-                        transfers.cancel(pack: sha)
+                        stopTransfers(sha, why: stop ?? message)
                         emit(pack, "failed", 0, stop ?? message)
                         break
                     }
@@ -894,7 +876,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         Thread.sleep(forTimeInterval: 0.25)
                     }
                     if let after = stopReason() {
-                        transfers.cancel(pack: sha)
+                        stopTransfers(sha, why: after)
                         emit(pack, "failed", 0, after)
                         break
                     }
@@ -902,6 +884,21 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+
+    /// Ends the transfers of a pack that failed. Those of a Wi-Fi-only install that met mobile data stay with iOS, which
+    /// holds them until there is Wi-Fi again, so the download goes on even if the game is not opened by then. The page says
+    /// that it waits; its next install takes them over, and `cancel` stops them.
+    private func stopTransfers(_ sha: String, why: String) {
+        if why == MediaPacksPlugin.meteredError { return }
+        dropUnasked(sha)
+        transfers.cancel(pack: sha)
+    }
+
+    private func dropUnasked(_ sha: String) {
+        flags.lock()
+        unasked.removeAll { $0.chunk.sha == sha }
+        flags.unlock()
     }
 
     private func installOne(_ root: URL, _ pack: Pack) throws {
@@ -921,7 +918,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         var hasher = SHA256()
         var have = 0
         if fm.fileExists(atPath: part.path) {
-            if MediaPacksPlugin.fileSize(part.path) > pack.size {
+            if MediaFiles.fileSize(part.path) > pack.size {
                 try? fm.removeItem(at: part)
             } else {
                 let reader = try FileHandle(forReadingFrom: part)
@@ -1023,7 +1020,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         var out: [String: StoreZip.Entry] = [:]
         for entry in try StoreZip.entries(handle, fileSize: size) where entry.name.hasSuffix(".zip") {
             let sha = String(entry.name.dropLast(4))
-            if validSha256(sha) {
+            if MediaFiles.validSha256(sha) {
                 out[sha.lowercased()] = entry
             }
         }
@@ -1074,7 +1071,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         for pack in todo {
             guard let url = URL(string: pack.url) else { continue }
             let sha = pack.sha256.lowercased()
-            let size = MediaPacksPlugin.fileSize(dir.appendingPathComponent(sha + ".zip").path)
+            let size = MediaFiles.fileSize(dir.appendingPathComponent(sha + ".zip").path)
             // A partial longer than its pack is dropped by `installOne`.
             let have = size > pack.size ? 0 : size
             for chunk in MediaChunk.missing(sha: sha, total: pack.size, have: have, wifiOnly: onlyWifi) {
@@ -1087,9 +1084,27 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         for pack in todo {
             transfers.forgetFailures(pack: pack.sha256.lowercased())
         }
-        for (chunk, url) in wanted {
-            // What is not asked for here, `fetch` asks for when its turn comes.
-            guard inFrontSince() != nil, stopReason() == nil else { return }
+        flags.lock()
+        unasked = cancelRequested ? [] : wanted
+        flags.unlock()
+        askForRest()
+    }
+
+    /// Asks iOS for what it was not asked for yet, while the app is in front; the rest waits until it is again
+    /// (`becameActive`). On mobile data too: iOS holds a Wi-Fi-only transfer until there is Wi-Fi.
+    private func askForRest() {
+        guard let root = try? self.root() else { return }
+        let dir = MediaPacksPlugin.partialDir(root)
+        while true {
+            flags.lock()
+            guard inFront, !cancelRequested, !unasked.isEmpty else {
+                flags.unlock()
+                return
+            }
+            let (chunk, url) = unasked.removeFirst()
+            flags.unlock()
+            // A worker may have asked for it and joined it meanwhile.
+            if MediaFiles.fileSize(dir.appendingPathComponent(chunk.sha + ".zip").path) >= chunk.end { continue }
             if case .missing = transfers.status(chunk, in: dir) {
                 transfers.request(chunk, from: url)
             }
@@ -1218,7 +1233,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let fm = FileManager.default
         let reader = try FileHandle(forReadingFrom: zipURL)
         defer { try? reader.close() }
-        let entries = try StoreZip.entries(reader, fileSize: UInt64(MediaPacksPlugin.fileSize(zipURL.path)))
+        let entries = try StoreZip.entries(reader, fileSize: UInt64(MediaFiles.fileSize(zipURL.path)))
         let paths = try entries.map { try MediaPacksPlugin.safeChild(target, $0.name) }
         claim(paths)
         var files: [String] = []
@@ -1247,11 +1262,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         return (files, paths)
     }
-
-    static func fileSize(_ path: String) -> Int {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-        return (attributes?[.size] as? NSNumber)?.intValue ?? 0
-    }
 }
 
 extension MediaPacksPlugin: UIDocumentPickerDelegate {
@@ -1279,14 +1289,6 @@ extension MediaPacksPlugin: UIDocumentPickerDelegate {
 }
 
 // MARK: - Helpers
-
-struct MediaError: Error {
-    let message: String
-
-    init(_ message: String) {
-        self.message = message
-    }
-}
 
 /// One pack the page asked for.
 struct Pack {
@@ -1325,49 +1327,6 @@ final class WorkQueue {
     }
 }
 
-/// One stretch of a pack's zip, fetched by one transfer. Chunks rather than whole packs, because GitHub hands a download
-/// on to a link that lasts about an hour: a pack of hundreds of megabytes could not be resumed after that, while each
-/// chunk asks GitHub anew. They start at multiples of `size`, so every launch cuts a pack the same way.
-struct MediaChunk {
-    static let size = 16 * 1024 * 1024
-
-    let sha: String
-    let start: Int
-    /// The byte after the last.
-    let end: Int
-    /// The whole zip's size.
-    let total: Int
-    let wifiOnly: Bool
-
-    var count: Int { end - start }
-    var isWholeFile: Bool { start == 0 && end == total }
-    var fileName: String { "\(sha).\(start)-\(end).chunk" }
-    /// Kept with the transfer (`taskDescription`), so a later launch knows what it is.
-    var key: String { "\(sha).\(start).\(end).\(total).\(wifiOnly ? "wifi" : "any")" }
-
-    /// The chunks of a pack that hold a byte past `have`.
-    static func missing(sha: String, total: Int, have: Int, wifiOnly: Bool) -> [MediaChunk] {
-        var out: [MediaChunk] = []
-        var start = (have / size) * size
-        while start < total {
-            let end = min(start + size, total)
-            out.append(MediaChunk(sha: sha, start: start, end: end, total: total, wifiOnly: wifiOnly))
-            start = end
-        }
-        return out
-    }
-}
-
-extension MediaChunk {
-    init?(key: String?) {
-        let parts = (key ?? "").split(separator: ".").map { String($0) }
-        guard parts.count == 5, MediaPacksPlugin.validSha256(parts[0]),
-              let start = Int(parts[1]), let end = Int(parts[2]), let total = Int(parts[3]),
-              start >= 0, end > start, total >= end else { return nil }
-        self.init(sha: parts[0], start: start, end: end, total: total, wifiOnly: parts[4] == "wifi")
-    }
-}
-
 /// The transfers iOS runs for the app, in a process of its own (#1621): they go on while the app is suspended and after
 /// iOS ends it, but not once the player swipes the app away, which cancels them.
 ///
@@ -1390,6 +1349,8 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     var onWake: (() -> Void)?
     /// Tells iOS the app is done with what it was woken for. Main thread only.
     private var finishEvents: (() -> Void)?
+    /// Which wake `finishEvents` belongs to. Main thread only.
+    private var wake = 0
 
     /// Guards everything below, and is signalled when a transfer ends.
     private let gate = NSCondition()
@@ -1421,11 +1382,17 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
 
     /// iOS woke or launched the app for this session. `done` is called once what arrived has been handed over.
     func woken(_ done: @escaping () -> Void) {
+        // An earlier wake iOS never said the end of: its own `done` is due as well.
+        finishWake()
+        wake += 1
+        let mine = wake
         finishEvents = done
         onWake?()
         // Should iOS never say that it was the last of them: it must be told in the end all the same.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
-            self.finishWake()
+            if self.wake == mine {
+                self.finishWake()
+            }
         }
     }
 
@@ -1559,6 +1526,13 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         return news
     }
 
+    /// Ends every `wait` now.
+    func nudge() {
+        gate.lock()
+        gate.broadcast()
+        gate.unlock()
+    }
+
     /// Waits a moment, or until a transfer ends.
     func wait() {
         gate.lock()
@@ -1570,31 +1544,11 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
 
     /// Checks that `file` is the chunk it was asked for, and puts it in `.partial`.
     private static func land(_ chunk: MediaChunk, _ response: HTTPURLResponse?, _ file: URL) throws {
-        let status = response?.statusCode ?? 0
-        // Asked for bytes past its end: the release's file is shorter than the manifest says.
-        if status == 416 {
-            throw MediaError("\(MediaPacksPlugin.sizeMismatch) (HTTP 416, expected \(chunk.total))")
-        }
-        guard status == 206 || (chunk.isWholeFile && status / 100 == 2) else { throw MediaError("HTTP \(status)") }
-        if status == 206 {
-            let range = response?.value(forHTTPHeaderField: "Content-Range") ?? ""
-            // `bytes <first>-<last>/<total>`
-            let numbers = range.split(whereSeparator: { !("0"..."9").contains($0) }).compactMap { Int($0) }
-            let total = range.split(separator: "/").last.flatMap { Int($0) }
-            if let total = total, total != chunk.total {
-                throw MediaError("\(MediaPacksPlugin.sizeMismatch) (\(total) bytes, expected \(chunk.total))")
-            }
-            // A transfer iOS took up again itself may answer for its last stretch only: a later start is right, and the
-            // file's size below and the pack's checksum tell whether it was joined right.
-            guard numbers.count == 3, numbers[0] >= chunk.start, numbers[0] < chunk.end, numbers[1] == chunk.end - 1 else {
-                throw MediaError("wrong part (\(range))")
-            }
-        }
-        let size = MediaPacksPlugin.fileSize(file.path)
-        guard size == chunk.count else {
-            let what = chunk.isWholeFile ? MediaPacksPlugin.sizeMismatch : "incomplete"
-            throw MediaError("\(what) (\(size) bytes, expected \(chunk.count))")
-        }
+        try chunk.check(
+            status: response?.statusCode ?? 0,
+            contentRange: response?.value(forHTTPHeaderField: "Content-Range"),
+            size: MediaFiles.fileSize(file.path)
+        )
         let dir = MediaPacksPlugin.partialDir(try MediaPacksPlugin.mediaRoot())
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let place = dir.appendingPathComponent(chunk.fileName)

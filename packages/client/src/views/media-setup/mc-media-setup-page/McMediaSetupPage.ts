@@ -21,12 +21,12 @@ import { en } from "../../../i18n/en.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
 import type { MediaDownloadStore } from "../../../shared/stores/media-download.store.js";
 import {
+  duePacks,
   installerBytes,
   readableBox,
   remainingBytes,
   type MediaPart,
   type PartProgress,
-  planFor,
 } from "../../../view/media-download-model.js";
 import { partialBytes, roomShort } from "../../../view/media-settings-model.js";
 import {
@@ -349,7 +349,9 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   #partsStep(): TemplateResult {
     const store = this.store;
     const lang = this.lang;
-    const remaining = remainingBytes(store?.packs ?? [], lang, this.picked, store?.installedNames.get() ?? new Set());
+    const packs = store?.packs ?? [];
+    const installed = store?.installedNames.get() ?? new Set<string>();
+    const remaining = remainingBytes(packs, lang, this.picked, installed);
     const rows: MediaPartRow[] = [];
     let total = 0;
     for (const part of offeredParts(lang)) {
@@ -373,7 +375,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const free = stateNow?.freeBytes ?? 0;
     const known = stateNow !== null && Number.isFinite(stateNow.freeBytes);
     const blocked =
-      known && roomShort(total, free, partialBytes(planFor(store?.packs ?? [], lang, this.picked), stateNow));
+      known && roomShort(total, free, partialBytes(duePacks(packs, lang, this.picked, installed), stateNow));
     return html`<mc-media-parts
       .heading=${this.#t("media.parts.title")}
       .body=${this.#t("media.parts.body")}
@@ -465,7 +467,13 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       .waiting=${waitingWifi}
       .mobileLabel=${this.#t("media.splash.mobileNow")}
       .play=${this.#t("media.splash.play")}
-      .playNote=${this.#t(store?.outlivesGame && !readMediaSetup().before ? "media.splash.playNoteStays" : "media.splash.playNote")}
+      .playNote=${this.#t(
+        store?.outlivesGame && !readMediaSetup().before
+          ? "media.splash.playNoteStays"
+          : store?.mediaState.get()?.resumes
+            ? "media.splash.playNoteResumes"
+            : "media.splash.playNote",
+      )}
       .confirmGlyph=${this.confirmQuietGlyph}
       @mc-media-play=${() => this.#exit("play")}
       @mc-media-retry=${() => this.#retry()}

@@ -88,7 +88,10 @@ export interface MediaProgress {
 }
 
 export interface InstallOptions {
-  /** Stop when the connection turns metered (Android and iOS). */
+  /**
+   * Stop when the connection turns metered (Android and iOS). iOS keeps the transfers then and goes on with them once there
+   * is Wi-Fi, game or no game: the next install takes them over, and `cancel` ends them.
+   */
   readonly wifiOnly?: boolean;
   /** Read the packs from the file `pick` chose, not the network. */
   readonly fromFile?: boolean;

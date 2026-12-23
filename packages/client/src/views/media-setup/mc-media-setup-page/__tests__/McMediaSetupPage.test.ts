@@ -474,6 +474,19 @@ describe("mc-media-setup-page", () => {
     expect(inside(page, "[data-stop=download]").hasAttribute("disabled")).toBe(true);
   });
 
+  it("tells an iPhone player that the download goes on in another app or with the screen locked", async () => {
+    const { page, store } = setup({ resumes: true });
+    await store.refresh();
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop=download]").click();
+    await settle(page);
+    expect(step(page).shadowRoot!.textContent).toContain("lock the screen");
+    localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+
   it("counts what a stopped download left on disk as room it has already", async () => {
     const blocked = async (state: Partial<MediaState>) => {
       const { page } = setup({ freeBytes: 1.5e9, ...state });

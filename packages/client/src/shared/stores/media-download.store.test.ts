@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MediaDownloadStore } from "./media-download.store.js";
-import type { MediaPackRequest, MediaProgress, NativeMediaBridge } from "../../platform/native-media.js";
+import type { MediaPackRequest, MediaProgress, MediaState, NativeMediaBridge } from "../../platform/native-media.js";
 
 function fakeBridge() {
   let progress: (p: MediaProgress) => void = () => {};
@@ -208,6 +208,59 @@ describe("media download store", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(second.installs).toHaveLength(1);
     expect(other.plan.get()).toEqual([]);
+  });
+
+  describe("where the shell keeps the transfers of a download that waits for Wi-Fi (iOS)", () => {
+    async function waiting(shell: Partial<MediaState> = { resumes: true }) {
+      vi.useFakeTimers();
+      const fake = fakeBridge();
+      const base = fake.bridge.state;
+      const now: { state: Partial<MediaState> } = { state: { metered: true, ...shell } };
+      const calls: string[] = [];
+      fake.bridge.state = async () => ({ ...(await base()), ...now.state });
+      const install = fake.bridge.install;
+      fake.bridge.install = async (packs, o) => {
+        calls.push(`install ${packs.map((p) => p.name).join(" ")}`);
+        await install(packs, o);
+      };
+      fake.bridge.cancel = async () => void calls.push("cancel");
+      const store = new MediaDownloadStore(fake.bridge, PACKS_TWO);
+      const stopForMobileData = async (...names: string[]) => {
+        for (const name of names) fake.emit({ name, phase: "failed", received: 0, total: 1, error: "metered" });
+        fake.finish();
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await store.start("en", new Set(["cards", "music"]), { wifiOnly: true });
+      await stopForMobileData("card-art-core", "music-gameplay");
+      expect(store.waitingForWifi.get()).toBe(true);
+      calls.length = 0;
+      return { store, calls, now };
+    }
+
+    it("ends them when the wait ends without a download", async () => {
+      const { store, calls } = await waiting();
+      store.cancelWait();
+      expect(calls).toEqual(["cancel"]);
+      const other = await waiting({});
+      other.store.cancelWait();
+      expect(other.calls).toEqual([]);
+    });
+
+    it("asks again without a part the player removes", async () => {
+      const { store, calls } = await waiting();
+      await store.remove(["music-title"]);
+      expect(calls).toEqual(["cancel", "install card-art-core"]);
+    });
+
+    it("installs what arrived with the game away without waiting for Wi-Fi itself", async () => {
+      const { calls, now } = await waiting();
+      now.state = { ...now.state, partials: { bb: 30, cc: 7 } };
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(calls).toEqual([]);
+      now.state = { ...now.state, partials: { bb: 30, cc: 8 } };
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(calls).toEqual(["install card-art-core music-gameplay"]);
+    });
   });
 
   it("does not resume with no network, backs its checks off, and checks at once on the browser's online event", async () => {
@@ -492,11 +545,18 @@ describe("media download store", () => {
   });
 
   it("says there is no room for the damaged packs, or that the check failed, and downloads nothing", async () => {
-    const { bridge, installs, found, set } = installedBridge(ALL);
+    const { bridge, installs, found, set, emit, finish } = installedBridge(ALL);
     const store = new MediaDownloadStore(bridge, ALL);
     found.push("music-gameplay");
     set({ freeBytes: 10 });
     expect(await store.repair("en")).toBe("noRoom");
+    // Most of it is on disk already, from a repair that was stopped.
+    set({ freeBytes: 10, partials: { cc: 8 } });
+    expect(await store.repair("en")).toBe("repairing");
+    expect(installs.splice(0)).toEqual([["music-gameplay"]]);
+    emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "network" });
+    finish();
+    await tick();
     bridge.check = async () => Promise.reject(new Error("installing"));
     expect(await store.repair("en")).toBe("failed");
     expect(store.repaired.get()).toBe("failed");

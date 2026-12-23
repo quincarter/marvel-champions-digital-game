@@ -488,9 +488,18 @@ export class MediaDownloadStore {
     this.#queued = this.#queued.filter((q) => !q.waited);
     if (!this.waitingForWifi.get()) return;
     this.#stopWifiWatch();
+    this.#dropHeld();
     this.#endRepair();
     this.#plan.set([]);
     this.#progress.set(new Map());
+  }
+
+  /**
+   * iOS keeps the transfers of a download that waits for Wi-Fi, to go on with the game away: when the wait ends another way
+   * than by downloading, they must end too.
+   */
+  #dropHeld(): void {
+    if (this.#state.get()?.resumes) void this.#bridge?.cancel().catch(() => undefined);
   }
 
   /**
@@ -500,7 +509,8 @@ export class MediaDownloadStore {
   async remove(names: readonly string[]): Promise<boolean> {
     if (!this.#bridge) return false;
     // A removed pack is not resumed when Wi-Fi returns.
-    if (this.waitingForWifi.get()) {
+    const waited = this.waitingForWifi.get();
+    if (waited) {
       // The whole part goes, not only its packs already in: the waiting rest of it must not come back with the Wi-Fi.
       const lang = this.#lang.get();
       const gone = new Set<MediaPart>();
@@ -530,7 +540,13 @@ export class MediaDownloadStore {
       return kept.size === 0 ? [] : [{ ...q, parts: kept }];
     });
     const bridge = this.#bridge;
-    return this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+    const removed = await this.#runRemoval(names.map((name) => ({ name, run: () => bridge.remove(name) })));
+    // The shell holds transfers for the removed part too. What still waits is asked for again without it.
+    if (waited && this.#state.get()?.resumes && this.waitingForWifi.get()) {
+      this.#dropHeld();
+      await this.#resume();
+    }
+    return removed;
   }
 
   /**
@@ -738,7 +754,8 @@ export class MediaDownloadStore {
 
   /**
    * While waiting for Wi-Fi, asks the shell whether the connection changed (with growing pauses, and at once on the
-   * browser's `online` and connection `change` events), and resumes when a network is up and not metered.
+   * browser's `online` and connection `change` events), and resumes when a network is up and not metered, or when all of it
+   * is on disk already (iOS brought it in while the game was away), which leaves only the unpacking.
    */
   #watchWifi(): void {
     if (this.#wifiTimer !== null || this.#wifiStop !== null || !this.waitingForWifi.get()) return;
@@ -768,10 +785,17 @@ export class MediaDownloadStore {
   async #checkWifi(): Promise<void> {
     if (!this.waitingForWifi.get()) return this.#stopWifiWatch();
     await this.refresh();
-    if (this.#state.get()?.metered === false && browserOnline() && this.waitingForWifi.get()) {
+    const online = this.#state.get()?.metered === false && browserOnline();
+    if ((online || this.#allArrived()) && this.waitingForWifi.get()) {
       this.#stopWifiWatch();
       void this.#resume();
     }
+  }
+
+  #allArrived(): boolean {
+    const installed = this.installedNames.get();
+    const due = this.#plan.get().filter((p) => !installed.has(p.name) && !this.#dropped.has(p.name));
+    return due.length > 0 && partialBytes(due, this.#state.get()) >= due.reduce((sum, p) => sum + p.size, 0);
   }
 
   /** The Wi-Fi came back: the same start, minus the packs the player removed while it waited. */
