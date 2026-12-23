@@ -119,7 +119,7 @@ import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
-import { dimAlpha, focusKey, targetState } from "./selection.js";
+import { dimAlpha, focusKey, tapAnswersFor, targetState } from "./selection.js";
 import {
   formStackLayout,
   formColumnWidth,
@@ -2265,7 +2265,9 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
       ctx.frame.hitRects.set(id, at);
-      ctx.makeTapTarget(at, id, () => ctx.inspect(id));
+      ctx.makeTapTarget(at, tapAnswersFor(ctx.controller.selection, id, seat.identityInstanceId), () =>
+        ctx.inspect(id),
+      );
     }
     if (!seat.eliminated)
       drawDealtPile(ctx, drawn, "seat", seat.playerId, seat.dealtFacedown, layout.rowStyle === "one-line");
@@ -2677,7 +2679,8 @@ function drawLiveSeat(
     const room = Math.max(0, row.x + row.width - 6 - cursor - chipReserve);
     const cg = scene.add.graphics();
     const words = label(scene, cursor + 7, lineY + 8, notes.join(" · "), typeRole.label, signal.caution.hex, dim);
-    // Beside a pictured card there is room for a second line (unless the blurb has it), so a narrow row does not cut the card's name.
+    // Beside a pictured card there is room for a second line (unless the blurb has it), so a narrow row does not cut
+    // the card's name.
     const oneLine = words.height;
     let height = 16;
     if (pictures.length > 0 && !blurb && words.width > room - 10) {

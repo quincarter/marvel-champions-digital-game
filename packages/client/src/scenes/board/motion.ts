@@ -222,7 +222,7 @@ export class BoardMotion {
   #millHits: HoverCardHit[] = [];
   /** Cards going toward a loss (issue #1343, `./loss-callout.ts`): drawn in the mill strip's place, after any mill. */
   readonly #loss: LossCalloutStrip;
-  /** An attached card changing host, and a player card removed from the game (issue #1655, `./table-change-motion.ts`). */
+  /** An attached card changing host, and a player card removed from the game (#1655, `./table-change-motion.ts`). */
   readonly #tables: TableChangeMotion;
 
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
@@ -311,6 +311,14 @@ export class BoardMotion {
    */
   isTransitioning(): boolean {
     return this.#wipeRunning(this.#phaseTransition) || this.#wipeRunning(this.#levelUp);
+  }
+
+  /**
+   * Whether a band is on screen or about to be. One held back until an overlay closes is not: beside a docked villain
+   * phase it waits out the whole phase, while the table's own moments play at their beats.
+   */
+  bandShowing(): boolean {
+    return [this.#phaseTransition, this.#levelUp].some((entry) => !entry?.deferred && this.#wipeRunning(entry));
   }
 
   #wipeRunning(entry: WipeEntry | null): boolean {

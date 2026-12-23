@@ -370,7 +370,8 @@ interface BoardPad {
 
 /**
  * Every sheet, splash and notice that opens over the table, but for the villain phase, the decision sheet and the boost
- * spotlight, which the Board asks about on their own.
+ * spotlight, which the Board asks about on their own. The one list for what blocks the table's keys, what stops it
+ * scrolling, and what a table moment waits out: a new overlay goes here.
  */
 const TABLE_OVERLAYS: readonly string[] = [
   SCENES.inspect,
@@ -392,6 +393,12 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.roomGive,
   SCENES.epicSheet,
   SCENES.choosingSides,
+  SCENES.roomAsk,
+  SCENES.seatMove,
+  SCENES.roomServer,
+  SCENES.roomText,
+  SCENES.syncConflict,
+  SCENES.reportIssue,
 ];
 
 export class BoardScene extends Phaser.Scene {
@@ -1082,37 +1089,9 @@ export class BoardScene extends Phaser.Scene {
         // paused to look around the table (#735): then they are the table's, read-only.
         (this.#replay !== null && !this.#lookingAround()) ||
         this.#choiceOpen ||
-        this.scene.isActive(SCENES.inspect) ||
         this.scene.isActive(SCENES.villainPhase) ||
-        this.scene.isActive(SCENES.pause) ||
-        this.scene.isActive(SCENES.roomChat) ||
-        this.scene.isActive(SCENES.roomAsk) ||
-        this.scene.isActive(SCENES.roomGive) ||
-        this.scene.isActive(SCENES.seatMove) ||
-        this.scene.isActive(SCENES.epicSheet) ||
-        // The campaign beat splash closes on A, B, Start, View, Y and Enter: the same press must not also act on the table.
-        this.scene.isActive(SCENES.campaignBeat) ||
-        this.scene.isActive(SCENES.rules) ||
-        this.scene.isActive(SCENES.settings) ||
-        this.scene.isActive(SCENES.roundDebrief) ||
-        this.scene.isActive(SCENES.teamUpSplash) ||
-        this.#turnSpotlightUp() ||
-        this.scene.isActive(SCENES.teamUpInfo) ||
-        this.scene.isActive(SCENES.evidence) ||
-        this.scene.isActive(SCENES.pileView) ||
-        this.scene.isActive(SCENES.deckLeft) ||
-        this.scene.isActive(SCENES.schemeFan) ||
-        // Device sync's "which copy?" question owns the keyboard and pad (`conflictPromptOwnsInput`).
-        this.scene.isActive(SCENES.syncConflict) ||
-        // "Hold on!" owns Escape (it dismisses with nothing sent); without this the board's own Escape opened Pause
-        // on top of it.
-        this.scene.isActive(SCENES.holdOn) ||
-        // The "You can still…" question owns the keys too: a shortcut must not act on the table beneath it.
-        this.scene.isActive(SCENES.endTurnConfirm) ||
-        this.scene.isActive(SCENES.roomServer) ||
-        this.scene.isActive(SCENES.roomText) ||
-        // The only-option notice (#412) owns its keys too.
-        this.scene.isActive(SCENES.optionNotice) ||
+        // Every sheet over the table owns the keys and the pad: a press that closes it must not also act on the table.
+        this.#overlayUp() ||
         // The opened achievements list owns B (it collapses on it): the same press must not also reach the table. The
         // toast scene itself runs all the time (boot.ts), so it is the open list that counts, not the scene.
         (this.scene.get(SCENES.achievementToast) as AchievementToastScene | null)?.listOpen === true,
@@ -1522,6 +1501,8 @@ export class BoardScene extends Phaser.Scene {
       // Also an Undo past a reload, which has no log to go back to below: nothing it takes back is told as a change.
       this.#motion.tableChanges.reset();
     }
+    // A catch-up brings several commands' events as history, with nothing to say whose doing each change was.
+    if (fresh && state.resumedHistory.length > 0) this.#motion.tableChanges.reset();
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -2226,7 +2207,8 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * Whether the player can see the table now, for the hand-over and removed-card moments (#1655): no sheet or
-   * full-screen overlay over it, and a villain phase only where it is docked beside the table (the rail) or peeked past.
+   * full-screen overlay over it, and a villain phase only where it is docked beside the table (the rail) or peeked
+   * past.
    */
   #tableInSight(): boolean {
     const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
@@ -2775,7 +2757,7 @@ export class BoardScene extends Phaser.Scene {
       : { x: 0, y: 0, width, height };
     this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
     // They wait out the phase band too, which would cross them and use up their time.
-    const visible = this.#tableInSight() && !this.#motion.isTransitioning();
+    const visible = this.#tableInSight() && !this.#motion.bandShowing();
     const changeView = { frame: this.#frame, layout, visible, redraw: () => this.#draw() };
     this.#motion.tableChanges.drawHandOvers(changeView);
     const revealUp = this.#motion.tableChanges.drawReveal(

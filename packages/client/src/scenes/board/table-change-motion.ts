@@ -58,7 +58,7 @@ interface HandOverEntry {
 
 interface RevealEntry {
   readonly zone: RemovalZone;
-  readonly cards: readonly Removal[];
+  cards: readonly Removal[];
   shownAt: number | null;
 }
 
@@ -153,7 +153,10 @@ export class TableChangeMotion {
     for (const zone of ["removedFromGame", "collection"] as const) {
       const cards = told.filter((removal) => removal.zone === zone);
       if (cards.length === 0) continue;
-      this.#reveals.push({ zone, cards, shownAt: null });
+      // One still waiting takes these in too, so several beats told late make one strip and not a queue of them.
+      const waiting = this.#reveals.find((entry) => entry.zone === zone && entry.shownAt === null);
+      if (waiting) waiting.cards = [...waiting.cards, ...cards];
+      else this.#reveals.push({ zone, cards, shownAt: null });
       this.#lastRemoved = { instanceIds: cards.map((card) => card.instanceId), zone };
     }
     return {
@@ -248,7 +251,8 @@ export class TableChangeMotion {
     const width = Math.round(Math.max(100, Math.min(180, Math.min(viewport.width, viewport.height) * 0.3)));
     const height = Math.round(width / CARD_ASPECT);
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
-    // A holder that is not on screen (another phone tab) still has a direction: the card comes from, or goes to, the top.
+    // A holder that is not on screen (another phone tab) still has a direction: the card comes from, or goes to, the
+    // top.
     const centerOf = (rect: Rect | null): { x: number; y: number } =>
       rect
         ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
@@ -290,9 +294,10 @@ export class TableChangeMotion {
       const x = lerp(from.x, to.x, eased);
       const y = lerp(from.y, to.y, eased);
       // Held inside the screen while it is large; free to reach the holder's own center as it shrinks onto it.
+      const held = (scale - 0.45) / 0.55;
       container.setPosition(
-        lerp(x, inside(x, width / 2, viewport.width), scale === 1 ? 1 : 0),
-        lerp(y, inside(y, height / 2 + 12, viewport.height), scale === 1 ? 1 : 0),
+        lerp(x, inside(x, width / 2, viewport.width), held),
+        lerp(y, inside(y, height / 2 + 12, viewport.height), held),
       );
       container.setScale(scale);
     };

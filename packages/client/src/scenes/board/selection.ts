@@ -273,6 +273,15 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
  * something you can spend" — a resource ability in play is, and the villain
  * is not.
  */
+/**
+ * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
+ * and not the card over it, so a picture never leaves a dead spot on a target.
+ */
+export function tapAnswersFor(selection: Selection, id: InstanceId, host: InstanceId): InstanceId {
+  const open = (card: InstanceId): boolean => targetState(selection, card) !== "unavailable";
+  return !open(id) && open(host) ? host : id;
+}
+
 export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }

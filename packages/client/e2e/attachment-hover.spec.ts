@@ -91,9 +91,12 @@ test("an attachment's hover spot moves with a crowded play area as it scrolls", 
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   // A little, so the first card's attachment stays on screen.
   await page.mouse.wheel(0, 30);
-  const moved = await waitFor(async () => (await scrollX()) || null, "the row scrolled");
-  const after = await waitFor(() => hitRect(page, worn!), "the attachment is still in view");
-  expect(after.x).toBeCloseTo(before.x - moved, 0);
+  await waitFor(async () => (await scrollX()) || null, "the row scrolled");
+  // Both read once the row is at rest: on a slow machine the scroll and its redraw land a frame apart.
+  await waitFor(async () => {
+    const [scrolled, after] = [await scrollX(), await hitRect(page, worn!)];
+    return after && Math.abs(after.x - (before.x - scrolled)) < 0.5 ? true : null;
+  }, "the attachment's spot moved with the row");
 });
 
 test("on a phone, a swipe of the play area that lifts on an attachment presses nothing; a tap opens it", async ({

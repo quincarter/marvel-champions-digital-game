@@ -1,9 +1,9 @@
 /**
  * The `?screen=board&fixture=space-pirates[&card=commander]` dev jump (`scenes/boot-dev-jump.ts`, issue #1655): a real
- * Nebula game with the Space Pirates set, stopped at the hero's turn with a Pirate Lackey (or Pirate Commander) the next
- * encounter card. Ending the turn reveals it, its Quickstrike attack lands and its Forced Response removes a card of the
- * player's deck (Commander: of their hand) from the game, which the table shows. Nothing here edits a state, so it
- * replays byte for byte from its seed and commands.
+ * Nebula game with the Space Pirates set, stopped at the hero's turn with a Pirate Lackey (or Pirate Commander) the
+ * next encounter card. Ending the turn reveals it, its Quickstrike attack lands and its Forced Response removes a card
+ * of the player's deck (Commander: of their hand) from the game, which the table shows. Nothing here edits a state, so
+ * it replays byte for byte from its seed and commands.
  */
 import { cardId } from "@mc/content";
 import type { SessionConfig } from "../engine/host.js";

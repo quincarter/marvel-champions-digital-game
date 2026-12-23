@@ -156,13 +156,15 @@ test("a card Pirate Lackey removes from the game is shown by name", async ({ pag
     }
   });
 
-  // The villain phase may cover the table (a phone): close it so the table is in sight.
+  // On a desktop the villain phase is docked beside the table, which tells it at its own beat. On a phone the phase
+  // covers the table: close it so the table is in sight.
+  const phone = isPhonePage(page);
   const reveal = await waitFor(
     async () => {
       const found = await removedReveal(page);
       if (found) return found;
       const walkthrough = (await visibleTexts(page)).some((text) => text.scene === "VillainPhaseOverlay");
-      if (walkthrough) await page.keyboard.press("Escape");
+      if (phone && walkthrough) await page.keyboard.press("Escape");
       return null;
     },
     "the removed-card reveal record",
@@ -173,8 +175,9 @@ test("a card Pirate Lackey removes from the game is shown by name", async ({ pag
   await waitFor(
     async () => {
       const texts = await visibleTexts(page);
-      if (texts.some((text) => text.text === "Removed from the game")) return true;
-      if (texts.some((text) => text.scene === "VillainPhaseOverlay")) await page.keyboard.press("Escape");
+      if (texts.some((text) => text.text === "Removed from the game"))
+        return phone || texts.some((text) => text.scene === "VillainPhaseOverlay") ? true : null;
+      if (phone && texts.some((text) => text.scene === "VillainPhaseOverlay")) await page.keyboard.press("Escape");
       return null;
     },
     "the reveal's title",

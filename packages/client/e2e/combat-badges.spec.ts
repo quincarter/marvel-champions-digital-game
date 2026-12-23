@@ -148,7 +148,9 @@ test("an ally's tile shows its consequential damage beside ATK and THW, and no d
   expect(errors).toEqual([]);
 });
 
-/** Issue #1655: a stat that costs an ally nothing wears its own green 0, and only that stat (Black Cat: ATK 0, THW 1). */
+/**
+ * Issue #1655: a stat that costs an ally nothing wears its own green 0, and only that stat (Black Cat: ATK 0, THW 1).
+ */
 test("an ally's free stat is marked with a 0 of its own", async ({ page }) => {
   test.setTimeout(240_000);
   const errors = trackErrors(page);

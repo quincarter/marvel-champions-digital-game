@@ -119,6 +119,12 @@ describe("turnedRect", () => {
     expect(turned.height).toBeCloseTo((100 * 100) / 140);
     expect(turned.y + turned.height / 2).toBeCloseTo(70);
   });
+
+  it("turns clockwise, as the card does: what was at the bottom right lands at the bottom left", () => {
+    const turned = turnedRect({ x: 70, y: 110, width: 20, height: 20 }, { x: 0, y: 0, width: 100, height: 140 });
+    expect(turned.x + turned.width).toBeLessThan(50);
+    expect(turned.y).toBeGreaterThan(70);
+  });
 });
 
 describe("which attachments keep their words (issue #1655)", () => {

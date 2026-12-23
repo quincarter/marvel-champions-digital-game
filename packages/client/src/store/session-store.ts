@@ -690,7 +690,8 @@ export class SessionStore {
   /**
    * Notes the most threat each scheme has held on every table this update brings (`view/scheme-peak-threat.ts`), before
    * anything draws one. This store's own command joins the trail only after its update lands, so its events come last.
-   * A replay or a watched game keeps no trail: a seek brings the whole log so far, and a step goes on from the last table.
+   * A replay or a watched game keeps no trail: a seek brings the whole log so far, and a step goes on from the last
+   * table.
    */
   #recordSchemePeaks(
     update: EngineUpdate,

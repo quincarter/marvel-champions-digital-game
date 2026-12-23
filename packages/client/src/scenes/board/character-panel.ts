@@ -87,7 +87,7 @@ import type {
   StatusClearFlashState,
   StatusStampState,
 } from "./motion.js";
-import { dimAlpha, targetState } from "./selection.js";
+import { dimAlpha, tapAnswersFor, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -763,7 +763,9 @@ export function drawCharacter(
     // the removal cost in words beside the chip's icons. A card already placed on the table keeps its own rect.
     if (!ctx.frame.hitRects.has(target.instanceId)) ctx.frame.hitRects.set(target.instanceId, target.rect);
     // A tap shows the card; its sheet offers any ability it has, so nothing is used by a stray tap.
-    ctx.makeTapTarget(target.rect, target.instanceId, () => controller.onCharacterTap(target.instanceId));
+    ctx.makeTapTarget(target.rect, tapAnswersFor(controller.selection, target.instanceId, panel.instanceId), () =>
+      controller.onCharacterTap(target.instanceId),
+    );
   }
   for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, target.title);
   tuckedRow?.addTapTargets();
@@ -1001,8 +1003,9 @@ function drawCardShapedPanel(
         inspectIds: panel.tucked.map((card) => card.instanceId),
       });
     }
-    // The keyword tag comes after the attachments (below), where it can be left off when the strips would squeeze the stat
-    // badges. A keyword that is off (a held minion's Guard) is not a strip: the tile's chip says so (`drawEngagedChip`).
+    // The keyword tag comes after the attachments (below), where it can be left off when the strips would squeeze the
+    // stat badges. A keyword that is off (a held minion's Guard) is not a strip: the tile's chip says so
+    // (`drawEngagedChip`).
     // Counters the card itself holds — Quinjet's time counters (`03019`), the
     // reason it has a support-shaped slot in the play area at all: "put an
     // Avenger ally into play with cost <= the number of time counters on
@@ -1021,8 +1024,8 @@ function drawCardShapedPanel(
     // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
     const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
     if (rect.height >= 80 && listed.length > 0) {
-      // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech attachments
-      // would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
+      // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech
+      // attachments would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
       const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
       // The chips the player must act on (usable, owed) or whose number is watched (damage, a removal cost) are placed
       // before the plain ones, so it is a plain chip that collapses into the count row (#1135).
@@ -1062,7 +1065,8 @@ function drawCardShapedPanel(
         });
       }
     }
-    // The active keyword tag is the least of the strips: it takes its row only while the stat badges keep a readable size.
+    // The active keyword tag is the least of the strips: it takes its row only while the stat badges keep a readable
+    // size.
     const keywordNote =
       rect.height >= 40
         ? activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(inner.width))
@@ -1075,7 +1079,8 @@ function drawCardShapedPanel(
         strips.push({ text: keywordNote, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
       else droppedTag = keywordNote;
     }
-    // A bonus the card gets from a trait it has (Captain Marvel's Aerial): a one-row strip while the stats keep their size.
+    // A bonus the card gets from a trait it has (Captain Marvel's Aerial): a one-row strip while the stats keep their
+    // size.
     if (rect.height >= 80) {
       for (const note of panel.traitNotes ?? []) {
         const reservedSoFar =
@@ -1216,7 +1221,9 @@ function drawCardShapedPanel(
   for (const target of stripTargets) {
     // Mouseover opens the card hover popover on the attachment (the card hover rule), as on a wide panel's chip.
     if (!ctx.frame.hitRects.has(target.instanceId)) ctx.frame.hitRects.set(target.instanceId, target.rect);
-    ctx.makeTapTarget(target.rect, target.instanceId, () => controller.onCharacterTap(target.instanceId));
+    ctx.makeTapTarget(target.rect, tapAnswersFor(controller.selection, target.instanceId, panel.instanceId), () =>
+      controller.onCharacterTap(target.instanceId),
+    );
   }
   for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, target.title);
 }

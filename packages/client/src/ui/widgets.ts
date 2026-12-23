@@ -1884,8 +1884,8 @@ export class McStatBadge {
 
   /**
    * The consequential damage plate, with a paper edge and the number in the stat face: hero red for damage, heal green
-   * for a free "0" (#1655). The number says it without the colour; the printed scan shows the damage icons in the card's
-   * own art. The free plate has its own name (`combat-free-`), so it is never read as damage.
+   * for a free "0" (#1655). The number says it without the colour; the printed scan shows the damage icons in the
+   * card's own art. The free plate has its own name (`combat-free-`), so it is never read as damage.
    */
   #drawConsequential(rect: Rect | null, value: number | null, stat: StatKey, alpha: number): void {
     if (!rect || value === null) {

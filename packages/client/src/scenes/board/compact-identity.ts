@@ -1,7 +1,8 @@
 /**
  * The mini identity panel of the tall villain band's player row (TB1, `BoardLayout.compactPlayerRow`): a thumbnail,
  * the hero's name, the villain phase's status tag (DEFENDING) and the HP bar with the projected range. The full panel's
- * numbers, attachments and rules text are one tap away (the whole panel is the card's tap target).
+ * numbers, attachments and rules text are one tap away: the whole panel is the card's tap target, but for the picture
+ * of an encounter card on the hero.
  */
 import { drawArt } from "../../art/card-art.js";
 import { accent, ink, signal, surface, typeRole } from "../../tokens.js";
@@ -11,6 +12,7 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
+import { tapAnswersFor } from "./selection.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture } from "./character-panel.js";
 
@@ -97,6 +99,8 @@ export function drawCompactIdentity(
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
   for (const { attachment, at } of held) {
     ctx.frame.hitRects.set(attachment.instanceId, at);
-    ctx.makeTapTarget(at, attachment.instanceId, () => controller.onCharacterTap(attachment.instanceId));
+    ctx.makeTapTarget(at, tapAnswersFor(controller.selection, attachment.instanceId, panel.instanceId), () =>
+      controller.onCharacterTap(attachment.instanceId),
+    );
   }
 }

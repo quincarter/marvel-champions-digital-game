@@ -4,7 +4,8 @@
  * carries Spider-Man's Spider-Tracer. `dev-ally-attachments-game.test.ts` proves it reaches the state.
  *
  * Played forward through the store with `SessionConfig.stack` and the engine's own example commands, never a state
- * edit, so it replays byte for byte like any saved game. Ant-Man flips to hero form (Stinger needs an Avenger identity).
+ * edit, so it replays byte for byte like any saved game. Ant-Man flips to hero form (Stinger needs an Avenger
+ * identity).
  */
 import type { GameState } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
