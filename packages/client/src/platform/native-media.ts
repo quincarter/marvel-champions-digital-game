@@ -65,6 +65,21 @@ export interface MediaState {
   readonly files?: boolean;
   /** Desktop: a download carries on when the player closes the game (not one started from Steam). */
   readonly stays?: boolean;
+  /**
+   * The system may end the app during a download that the next launch then picks up (iOS), so the choice is recorded as
+   * the download starts. Not `stays`: swiping the app away does stop the download there.
+   */
+  readonly resumes?: boolean;
+  /**
+   * The phones: the bytes each unfinished download already has on disk, by the pack's checksum (lower case). `freeBytes` no longer
+   * counts that room, so a check whether a download fits takes it off what is needed.
+   */
+  readonly partials?: Readonly<Record<string, number>>;
+  /**
+   * iOS: the checksums of the packs still transferring that the player allowed on mobile data, also from before the system
+   * ended the app: the launch that takes them over keeps that choice.
+   */
+  readonly mobileData?: readonly string[];
 }
 
 export interface MediaProgress {
@@ -73,13 +88,18 @@ export interface MediaProgress {
   readonly phase: "queued" | "download" | "retry" | "verify" | "unpack" | "done" | "failed";
   readonly received: number;
   readonly total: number;
-  /** On `failed`, `"cancelled"` after `cancel()`, `"metered"` when a Wi-Fi-only install met mobile data. */
+  /** On `failed`, `"cancelled"` after `cancel()`, `"metered"` when a Wi-Fi-only install met mobile data (iOS: or no network). */
   readonly error?: string | null;
 }
 
 export interface InstallOptions {
-  /** Stop when the connection turns metered (Android and iOS). */
+  /**
+   * Stop when the connection turns metered (Android and iOS). iOS keeps the transfers then and goes on with them once there
+   * is Wi-Fi, game or no game: the next install takes them over, and `cancel` ends them.
+   */
   readonly wifiOnly?: boolean;
+  /** iOS: checksums of packs to be installed after these ones, whose transfers go on meanwhile. */
+  readonly keep?: readonly string[];
   /** Read the packs from the file `pick` chose, not the network. */
   readonly fromFile?: boolean;
 }
@@ -134,7 +154,12 @@ function tauriBridge(): NativeMediaBridge {
 
 interface CapacitorMediaPlugin {
   state(): Promise<MediaState>;
-  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean; fromFile: boolean }): Promise<void>;
+  install(options: {
+    packs: readonly MediaPackRequest[];
+    wifiOnly: boolean;
+    fromFile: boolean;
+    keep: readonly string[];
+  }): Promise<void>;
   pick(): Promise<{ packs: readonly string[] | null }>;
   cancel(): Promise<void>;
   remove(options: { name: string }): Promise<void>;
@@ -158,6 +183,7 @@ function capacitorBridge(): NativeMediaBridge {
       (await holder()).plugin.install({
         packs,
         wifiOnly: options?.wifiOnly ?? false,
+        keep: options?.keep ?? [],
         fromFile: options?.fromFile ?? false,
       }),
     cancel: async () => (await holder()).plugin.cancel(),

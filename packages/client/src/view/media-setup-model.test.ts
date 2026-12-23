@@ -4,6 +4,7 @@ import {
   endStaleMediaRestart,
   resetMediaRestartForTests,
   markPartChoice,
+  markWaitForWifi,
   onMediaRestartEnd,
   openingLanguage,
   bytesLabel,
@@ -204,6 +205,14 @@ describe("a finished setup", () => {
     expect(readMediaSetup(s)).toMatchObject({ parts: ["cards"], removed: ["music"] });
     markPartChoice("music", true, s);
     expect(readMediaSetup(s)).toMatchObject({ parts: ["cards", "music"], removed: [] });
+  });
+
+  it("takes a Play now off mobile data once the player waits for Wi-Fi for another part", () => {
+    const s = storage();
+    markPlayNow(new Set(["cards"]), false, s);
+    markPartChoice("music", true, s);
+    markWaitForWifi(s);
+    expect(readMediaSetup(s)).toMatchObject({ playNow: true, wifiOnly: true, parts: ["cards", "music"] });
   });
 
   it("opens the language step on the device language when the flow offers it", () => {

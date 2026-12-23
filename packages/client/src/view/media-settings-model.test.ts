@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MediaPackRequest } from "../platform/native-media.js";
-import { mediaSettingsParts, roomShort, stripBox, stripKind } from "./media-settings-model.js";
+import { mediaSettingsParts, partialBytes, roomShort, stripBox, stripKind } from "./media-settings-model.js";
 
 const pack = (name: string, dir: string, size = 100e6): MediaPackRequest => ({
   name,
@@ -70,6 +70,18 @@ describe("roomShort", () => {
     expect(roomShort(100, 250)).toBe(false);
     expect(roomShort(100, 150)).toBe(true);
     expect(roomShort(100, 0)).toBe(true);
+  });
+
+  it("takes off what an unfinished download already has on disk, never more than the pack", () => {
+    const packs = [
+      { sha256: "AA", size: 100 },
+      { sha256: "bb", size: 50 },
+    ];
+    expect(partialBytes(packs, { partials: { aa: 80, bb: 70, cc: 999 } })).toBe(130);
+    expect(partialBytes(packs, {})).toBe(0);
+    expect(partialBytes(packs, null)).toBe(0);
+    expect(roomShort(150, 180)).toBe(true);
+    expect(roomShort(150, 180, 130)).toBe(false);
   });
 });
 

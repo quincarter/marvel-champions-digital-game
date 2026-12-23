@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  duePacks,
   remainingBytes,
   formatBytes,
   installerBytes,
@@ -172,5 +173,8 @@ describe("what is left to fetch", () => {
     expect(left(["cards"])).toMatchObject({ cards: 100, keepEnglish: 100 });
     expect(left(["cards", "keepEnglish"])).toMatchObject({ cards: 80, keepEnglish: 100 });
     expect(left(["cards"], ["card-art-core"])).toMatchObject({ cards: 80, keepEnglish: 0 });
+    // So that room is not taken for granted for a fill-in begun earlier and no longer needed.
+    const due = duePacks(packs, "es", new Set(["cards"]), new Set(["card-art-core"]));
+    expect(due.map((p) => p.name)).toEqual(["card-art-es"]);
   });
 });
