@@ -1,7 +1,9 @@
 import type { EffectSpec, Predicate, TargetQuery, TargetRef } from "@mc/engine";
 import {
+  allOf,
   andThen,
   attack,
+  bindTargets,
   cancelRevealedCard,
   cards,
   chooseCards,
@@ -44,6 +46,7 @@ import {
   query,
   ready,
   reduceNextCardCost,
+  refMatches,
   removeStatus,
   removeThreat,
   removeThreatFromAScheme,
@@ -51,6 +54,8 @@ import {
   selectCards,
   self,
   stun,
+  sum,
+  theAffectedCard,
   theMainScheme,
   theVillain,
   topOfDeck,
@@ -84,6 +89,9 @@ const refMatchesAnywhere = (ref: TargetRef, q: TargetQuery): Predicate => ({
  * Targeting Screen): the Milano (16142, `gmw/ship-command.ts`) is unique, and `16142.milano-constant` makes the
  * first player its controller, so this reads simply as "the Milano is in play and you are its controller". */
 const MILANO_CONTROLLED: Predicate = exists(query("support", { name: "Milano", controller: "you" }));
+/** 1 for each target, 2 for the card bound to `slot` while you control the Milano: a `perTarget` amount. */
+const oneMoreWithMilano = (slot: string) =>
+  sum(1, ifElse(allOf(MILANO_CONTROLLED, refMatches(chosen(slot), theAffectedCard)), 1, 0));
 
 /** "Cancel that card's 'Boost' ability" (Close Call, 16158) / "…and all of its boost icons" — landed engine
  * primitives with no `dsl/effects.ts` wrapper yet (`packages/cards/src/wave1/bkw/local.ts`'s own copies, Target
@@ -291,20 +299,23 @@ export const MARKET = defineAbilities({
   "16162.armor-plating-constant": partOf("16162.armor-plating-interrupt"),
 
   // Heavy Cannon (16163, upgrade, MILANO MOD/WEAPON) — Hero Action: Exhaust Heavy Cannon → deal 1 damage to each
-  // enemy. If you control the Milano, deal 1 additional damage to the villain.
+  // enemy. If you control the Milano, deal 1 additional damage to the villain. The additional damage is part of the
+  // villain's one instance (RRG 1.8 "Alteration Effect", p. 7: "resolved simultaneously with any ability it is
+  // modifying"), so one tough status card stops all of it.
   "16163.heavy-cannon-action": heroAction(
     { cost: exhaustThis },
-    dealDamage(1, each(query("enemy"))),
-    ifThen(MILANO_CONTROLLED, dealDamage(1, theVillain)),
+    bindTargets("villain", theVillain),
+    dealDamage(oneMoreWithMilano("villain"), each(query("enemy")), { perTarget: true }),
   ),
   "16163.heavy-cannon-constant": partOf("16163.heavy-cannon-action"),
 
   // Hyper Thrusters (16164, upgrade, MILANO MOD/TECH) — Hero Action: Exhaust Hyper Thrusters → remove 1 threat
-  // from each scheme. If you control the Milano, remove 1 additional threat from the main scheme.
+  // from each scheme. If you control the Milano, remove 1 additional threat from the main scheme (one removal, as
+  // Heavy Cannon's damage is one instance).
   "16164.hyper-thrusters-action": heroAction(
     { cost: exhaustThis },
-    removeThreat(1, each(query("scheme"))),
-    ifThen(MILANO_CONTROLLED, removeThreat(1, theMainScheme)),
+    bindTargets("main", theMainScheme),
+    removeThreat(oneMoreWithMilano("main"), each(query("scheme")), { perTarget: true }),
   ),
   "16164.hyper-thrusters-constant": partOf("16164.hyper-thrusters-action"),
 

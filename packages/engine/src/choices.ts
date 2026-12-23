@@ -35,10 +35,11 @@ export type OptionUnavailableReason = "condition" | "cannotChoose" | "cannotPay"
  * For a `noTarget` option, what was missing, read when the option was barred so a later reader never re-judges it
  * against a different state: the option's opening target query (`target`), and, when that query asks for room for a
  * status card and exactly one card would match without that, the card and why it had none (`blocked`: it is stalwart,
- * RRG 1.8 "Stalwart" p. 40, or it already holds that status card). Absent when the option opens with no target choice.
+ * RRG 1.8 "Stalwart" p. 40, or it already holds that status card). An option that opens by giving a status card to a
+ * named character ("Confuse the villain") has `blocked` and no `target`. Absent when the option opens with neither.
  */
 export interface MissingTarget {
-  readonly target: TargetQuery;
+  readonly target?: TargetQuery;
   readonly blocked?: {
     readonly instanceId: InstanceId;
     readonly status: "stunned" | "confused";

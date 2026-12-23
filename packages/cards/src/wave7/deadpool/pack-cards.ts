@@ -115,8 +115,9 @@ import { NEXT_EVOL_PRECON_CABLE_DECK } from "../next_evol/precon-cable-deck.js";
  *   is live (a stat bonus's amount stays live) and capped at +4.
  * - **Blackout (44053), Tic-Tac-Toe (44057)**: spaces are counters on the card (§3.84). One Action offers one option
  *   per resource type (the spend names its type, so a wild resource is spent as that type: Q51 = A); a type is offered
- *   only while a space of it is empty and a source exists. The move is a removal of threat or healing of damage, never
- *   a thwart or an attack; a move that moved nothing (no valid source) places no token.
+ *   only while a space of it is empty and a source exists. "Spend 1 resource" is the cost, so it is paid before the
+ *   scheme or character is chosen (RRG 1.8 "Initiating Abilities", p. 24; issue #1655). The move is a removal of threat
+ *   or healing of damage, never a thwart or an attack; a move that moved nothing places no token.
  * - **Rock, Paper, Scissors (44056)**: the diagram is energy > mental > physical > energy, wild beats those three and
  *   nothing beats wild (§3.87). Choosing the card and discarding the top card are both costs.
  * - **War (44058)**: the encounter discard is not a reveal; the damage taken counts star and boost icons.
@@ -148,22 +149,32 @@ const ANOTHER_DEFENDS = anyOf(
 );
 
 const BLACKOUT_FULL = allOf(...TYPES.map((type) => valueAtLeast(countersOn(self, type), 2)));
-/**
- * One option of a type-by-type spend: the spend names its type, and the option records which type was paid (`as.<type>`)
- * for the effects after the choice. `spaces` are the counters of that type's row on the card, each holding `capacity`
- * tokens: the option is offered only while one has room.
- */
-const spendAs = (type: (typeof TYPES)[number], spaces: readonly string[], capacity: number) =>
-  option(
-    labelOf(type),
-    {
-      when: allOf(
-        canPayResources({ [type]: 1 }),
-        anyOf(...spaces.map((space) => valueAtMost(countersOn(self, space), capacity - 1))),
-      ),
-    },
-    [spendResources({ [type]: 1 }, "spent"), setVar(`as.${type}`, 1)],
+/** The spaces of one resource type on the card, each a counter holding up to `capacity` tokens. */
+interface SpaceRow {
+  readonly type: (typeof TYPES)[number];
+  readonly spaces: readonly string[];
+  readonly capacity: number;
+}
+/** The row's type can be paid and one of its spaces has room. */
+const canSpendInto = ({ type, spaces, capacity }: SpaceRow) =>
+  allOf(
+    canPayResources({ [type]: 1 }),
+    anyOf(...spaces.map((space) => valueAtMost(countersOn(self, space), capacity - 1))),
   );
+/**
+ * "Spend 1 resource of any type", the printed cost: one option per row. The spend names its type, and the option records
+ * which type was paid (`as.<type>`) for the effects after it.
+ */
+const spendInto = (rows: readonly SpaceRow[]) =>
+  chooseOne(
+    ...rows.map((row) =>
+      option(labelOf(row.type), { when: canSpendInto(row) }, [
+        spendResources({ [row.type]: 1 }, "spent"),
+        setVar(`as.${row.type}`, 1),
+      ]),
+    ),
+  );
+const BLACKOUT_ROWS: readonly SpaceRow[] = TYPES.map((type) => ({ type, spaces: [type], capacity: 2 }));
 
 const COLUMNS = [1, 2, 3] as const;
 const cell = (row: number, column: number): string => `r${row}c${column}`;
@@ -173,6 +184,11 @@ const LINES: readonly (readonly string[])[] = [
   [cell(1, 1), cell(2, 2), cell(3, 3)],
   [cell(1, 3), cell(2, 2), cell(3, 1)],
 ];
+const TIC_TAC_TOE_ROWS: readonly SpaceRow[] = TYPES.map((type, row) => ({
+  type,
+  spaces: COLUMNS.map((c) => cell(row + 1, c)),
+  capacity: 1,
+}));
 const ALL_CELLS = [1, 2, 3].flatMap((r) => COLUMNS.map((c) => cell(r, c)));
 /** A printed resource on the chosen card beats one on the discarded card. */
 const beats = (winner: string, loser: string) =>
@@ -257,13 +273,15 @@ export const DEADPOOL_PACK_CARDS: AbilityRegistry = defineAbilities({
 
   "44053.blackout-action": heroAction(
     // With no scheme the threat can be taken from (the only threat on the main scheme under a crisis icon) the Action
-    // cannot be started and nothing is spent: the payment stands between the choice and the removal, so the gate says
-    // it (owner ruling 2026-10-06, docs/phase7-wave7.md §4.1; RRG 1.8 "Move", p. 30).
-    { while: canRemoveThreatFrom(each(HAS_THREAT)) },
-    // The scheme comes first. The removal is the amount paid (1, or 0 if the payment was declined).
+    // cannot be started and nothing is spent (owner ruling 2026-10-06, docs/phase7-wave7.md §4.1; RRG 1.8 "Move",
+    // p. 30). Nor can it with no resource that matches an empty space.
+    {
+      while: allOf(canRemoveThreatFrom(each(HAS_THREAT)), anyOf(...BLACKOUT_ROWS.map(canSpendInto))),
+      costEffects: 1,
+    },
+    spendInto(BLACKOUT_ROWS),
     chooseTarget("scheme", HAS_THREAT),
-    chooseOne(...TYPES.map((type) => spendAs(type, [type], 2))),
-    removeThreat(varOf("spent.made"), chosen("scheme"), { bind: "moved" }),
+    removeThreat(1, chosen("scheme"), { bind: "moved" }),
     ...TYPES.map((type) => ifThen(allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)), addCounters(type, 1))),
     ifThen(BLACKOUT_FULL, [discard(self), confuse(theVillain)]),
   ),
@@ -280,18 +298,10 @@ export const DEADPOOL_PACK_CARDS: AbilityRegistry = defineAbilities({
   ),
 
   "44057.tic-tac-toe-action": heroAction(
-    { while: exists(DAMAGED) },
+    { while: allOf(exists(DAMAGED), anyOf(...TIC_TAC_TOE_ROWS.map(canSpendInto))), costEffects: 1 },
+    spendInto(TIC_TAC_TOE_ROWS),
     chooseTarget("source", DAMAGED),
-    chooseOne(
-      ...TYPES.map((type, row) =>
-        spendAs(
-          type,
-          COLUMNS.map((c) => cell(row + 1, c)),
-          1,
-        ),
-      ),
-    ),
-    heal(varOf("spent.made"), chosen("source"), { bind: "moved" }),
+    heal(1, chosen("source"), { bind: "moved" }),
     ...TYPES.map((type, row) =>
       ifThen(
         allOf(varAtLeast("moved.amount"), varAtLeast(`as.${type}`)),

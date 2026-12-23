@@ -3,7 +3,6 @@ import {
   addCounters,
   after,
   alterEgoResponse,
-  allOf,
   anEnemy,
   chooseTarget,
   chosen,
@@ -31,9 +30,7 @@ import {
   removeThreat,
   response,
   scaled,
-  threatOn,
-  valueAtLeast,
-  valueEquals,
+  varAtLeast,
   varOf,
   YOUR_IDENTITY,
   yourIdentity,
@@ -58,8 +55,8 @@ const thiefExtraordinaireResolved: EventPattern = {
  * - **Rogue (37002)**: costs 1 less for each charge counter on your identity, read in hand (the Knife Leap shape); the
  *   cost cannot go below 0.
  * - **The Thieves Guild (37003)**: heard after Remy's Thief Extraordinaire resolves (`abilityResolved` by ability id), the
- *   exhaust is the cost. Removing threat is not a thwart. "The last threat" is read after the removal: something was
- *   removed and the scheme holds none (a crisis-blocked or empty scheme draws nothing).
+ *   exhaust is the cost. Removing threat is not a thwart. "The last threat" is judged by the removal itself
+ *   (`lastThreatRemoved`), so a crisis-blocked or empty scheme draws nothing.
  * - **Gambit's Staff (37004)**: any enemy's attack, on any player; 1 damage to that attacker.
  * - **Gambit's Guild Armor (37005)**: Gambit's own defense with no damage taken, part of the trigger (`takingNoDamage`), so
  *   the exhaust is never paid when he took damage.
@@ -86,7 +83,7 @@ export const GAMBIT_SUPPORT_UPGRADES_ALLIES = defineAbilities({
     { cost: exhaustThis },
     chooseTarget("scheme", query("scheme")),
     removeThreat(1, chosen("scheme"), { bind: "removed" }),
-    ifThen(allOf(valueAtLeast(varOf("removed.amount"), 1), valueEquals(threatOn(chosen("scheme")), 0)), draw(1)),
+    ifThen(varAtLeast("removed.lastThreatRemoved"), draw(1)),
   ),
 
   "37004.gambits-staff-interrupt": heroInterrupt(

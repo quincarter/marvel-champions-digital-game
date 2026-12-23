@@ -21,9 +21,7 @@ import {
   repeatWhile,
   takeDamage,
   thwart,
-  threatOn,
   valueAtLeast,
-  valueEquals,
   varAtLeast,
   yourIdentity,
   aScheme,
@@ -48,7 +46,7 @@ const TAKE_TWO: EffectSpec = { ...(takeDamage(2) as Extract<EffectSpec, { kind: 
  *   how the card was played (`playedVia`, §3.42): the Claws' action records itself on the play. Played any other way
  *   (from hand, or by another card's effect) it is a plain attack.
  * - **Slice and Dice (35009)**: two attacks in order, each choosing its own enemy (the Dance of Death shape, FAQ p. 59).
- * - **Track by Scent (35011)**: "removes the last threat" reads the scheme's threat after the thwart (Fly Over shape).
+ * - **Track by Scent (35011)**: "removes the last threat" is judged by the removal itself (Clear the Area, 04049).
  * - **Regenerative Healing (35012)**: a player card cannot choose an option it cannot at least partially resolve (RRG
  *   1.8 "Choose (Option)", p. 12), so each option is offered only while it can change something.
  */
@@ -90,8 +88,8 @@ export const WOLVERINE_EVENTS = defineAbilities({
   "35011.track-by-scent-action": heroAction(
     { label: "thwart" },
     aScheme("scheme"),
-    thwart(3, chosen("scheme")),
-    ifThen(valueEquals(threatOn(chosen("scheme")), 0), draw(2)),
+    thwart(3, chosen("scheme"), { bind: "tracked" }),
+    ifThen(varAtLeast("tracked.removedLastThreat"), draw(2)),
   ),
 
   "35012.regenerative-healing-action": action(

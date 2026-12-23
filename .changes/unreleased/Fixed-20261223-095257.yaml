@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Cards that ask whether the last threat was removed now go by the removal itself, so they still pay off when the main scheme advances or a side scheme refills: Track by Scent, Fly Over, Creole Charmer, The Thieves Guild, Feline Senses, Impersonation, Electromagnetic Blast, Making an Entrance, Unleash Nova Force and Waylay (#1655, thanks @bluefireF5ran)'
+time: 2026-12-23T09:52:57.0863197-05:00

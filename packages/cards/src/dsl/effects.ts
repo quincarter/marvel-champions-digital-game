@@ -226,11 +226,18 @@ export const placeThreat = (
 export const removeThreat = (
   n: Amount,
   target: TargetRef,
-  opts: { readonly bind?: string; readonly ignoreCrisis?: boolean; readonly by?: PlayerRef } = {},
+  opts: {
+    readonly bind?: string;
+    readonly ignoreCrisis?: boolean;
+    readonly by?: PlayerRef;
+    /** `n` is read once per scheme, that scheme bound to `chosen("affected")`; as `dealDamage`'s `perTarget`. */
+    readonly perTarget?: boolean;
+  } = {},
 ): EffectSpec => ({
   kind: "removeThreat",
   target,
   amount: amount(n),
+  ...(opts.perTarget ? { perTarget: true as const } : {}),
   ...(opts.ignoreCrisis ? { ignoreCrisis: true } : {}),
   ...withBind(opts.bind),
   ...(opts.by ? { by: opts.by } : {}),

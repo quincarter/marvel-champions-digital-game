@@ -6,9 +6,9 @@
 
 import { describe, expect, it } from "vitest";
 import { action } from "./abilities.js";
-import { dealDamage, removeEachCounterFrom } from "./effects.js";
+import { dealDamage, removeEachCounterFrom, removeThreat } from "./effects.js";
 import { validateDefinition } from "./validate.js";
-import { chosen, each, query, scaled, varFor } from "./values.js";
+import { chosen, countersOn, each, query, scaled, varFor } from "./values.js";
 
 const bombed = each(query([], { hasCounter: "bomb" }));
 
@@ -60,6 +60,15 @@ describe("a per-target damage amount", () => {
     );
     expect(validateDefinition(unbound)).toContain(
       'effects[1] dealDamage: var "removed.amount" is read before it is bound',
+    );
+  });
+
+  it("removeThreat perTarget: the affected slot is bound for its amount; refused in a (thwart)-labeled ability", () => {
+    const perScheme = removeThreat(countersOn(chosen("affected"), "bomb"), each(query("scheme")), { perTarget: true });
+    expect(perScheme).toMatchObject({ kind: "removeThreat", perTarget: true });
+    expect(validateDefinition(action(perScheme))).toEqual([]);
+    expect(validateDefinition(action({ label: "thwart" }, perScheme))).toContain(
+      "removeThreat perTarget is not read in a (thwart)-labeled ability",
     );
   });
 });

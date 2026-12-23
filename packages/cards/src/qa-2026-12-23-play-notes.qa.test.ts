@@ -1,0 +1,296 @@
+/**
+ * Play notes of 2026-12-23 (issue #1655, bluefireF5ran), the cards that judged "the last threat" by what the scheme
+ * holds afterwards, Power Stone's attacker and Professor X's options, on real cards at the Rhino table
+ * (`testing/qa-bench.ts`).
+ *
+ * Sources:
+ * - FFG rulings Oct 10, 2025 and Dec 4, 2026 (2): the last threat was removed when a removal took it, whatever threat
+ *   the scheme (or the stage it advanced to) holds right after. The Search for Spiral (39016) puts its own back.
+ * - RRG 1.8 "Ally" (p. 7), "You, Your" (p. 49): an ally's attack is the ally's, not its controller's hero's.
+ * - RRG 1.8 "Choose (Option)" (p. 12), "Stalwart" (p. 40), "Status Cards" (p. 41): an option of a player card that
+ *   cannot be at least partially resolved cannot be chosen.
+ */
+import { cardId } from "@mc/content";
+import { activeEncounterDeck, type Command, type GameState, type InstanceId } from "@mc/engine";
+import { describe, expect, it } from "vitest";
+import { endTurn, identityOf, inst, P1, patchInstance, payWith, play, playerOf } from "./testing/harness.js";
+import { conjure, drive, intoPlay, type Picks, rhino } from "./testing/qa-bench.js";
+import { encounterCardInVillainArea, withForm } from "./testing/staging.js";
+import { withPlainMinion } from "./testing/wave10-engine-qa-bench.js";
+
+const SPIRAL = "39016";
+const villainOf = (s: GameState): InstanceId => s.villains[0]!.instanceId;
+const handOf = (s: GameState): number => playerOf(s, P1).hand.length;
+
+/** The top encounter card relabeled `code` and put into the villain area with `threat`. */
+function scheme(state: GameState, code: string, threat: number): { state: GameState; id: InstanceId } {
+  const top = activeEncounterDeck(state).deck[0]!;
+  return encounterCardInVillainArea(patchInstance(state, top, { cardId: cardId(code) }), code, threat);
+}
+
+/** The top encounter card relabeled `code` and attached to `host`. */
+function attach(state: GameState, code: string, host: InstanceId): { state: GameState; id: InstanceId } {
+  const id = activeEncounterDeck(state).deck[0]!;
+  const deckId = Object.keys(state.encounterDecks)[0]!;
+  const pile = state.encounterDecks[deckId]!;
+  const moved: GameState = {
+    ...state,
+    encounterDecks: { ...state.encounterDecks, [deckId]: { ...pile, deck: pile.deck.filter((i) => i !== id) } },
+  };
+  const attached = patchInstance(moved, id, { cardId: cardId(code), attachedTo: host, faceup: true });
+  return { state: patchInstance(attached, host, { attachments: [...inst(attached, host).attachments, id] }), id };
+}
+
+interface Case {
+  readonly code: string;
+  readonly name: string;
+  readonly deck?: string;
+  readonly cost: number;
+  readonly form?: "alterEgo";
+  /** Threat the card's own thwart or removal takes. */
+  readonly takes: number;
+  readonly labels?: readonly string[];
+  /** Whether the "last threat" part happened, read from the table before the card is played and after. */
+  readonly happened: (before: GameState, after: GameState, minion: InstanceId) => boolean;
+}
+const EVENTS: readonly Case[] = [
+  {
+    code: "35011",
+    name: "Track by Scent",
+    cost: 2,
+    takes: 3,
+    happened: (before, after) => handOf(after) === handOf(before) - 3 + 2,
+  },
+  {
+    code: "29005",
+    name: "Fly Over",
+    deck: "ironheart-leadership",
+    cost: 2,
+    takes: 3,
+    happened: (before, after) => {
+      const progress = (s: GameState) => inst(s, identityOf(s)).counters.progress ?? 0;
+      return progress(after) === progress(before) + 2;
+    },
+  },
+  {
+    code: "37009",
+    name: "Creole Charmer",
+    deck: "gambit-justice",
+    cost: 2,
+    form: "alterEgo",
+    takes: 3,
+    happened: (_, after) => inst(after, villainOf(after)).statuses.confused === 1,
+  },
+  {
+    code: "56009",
+    name: "Feline Senses",
+    deck: "tigra-aggression",
+    cost: 2,
+    takes: 3,
+    happened: (_, after, minion) => inst(after, minion).statuses.stunned === 1,
+  },
+  {
+    code: "56039",
+    name: "Impersonation",
+    deck: "hulkling-protection",
+    cost: 2,
+    takes: 4,
+    labels: ["Change to alter-ego form"],
+    happened: (_, after) => playerOf(after, P1).identity.form === "alterEgo",
+  },
+];
+
+describe("'if this removes the last threat' is judged by the removal, not by the threat the scheme holds afterwards", () => {
+  const stage = (c: Case, code: string, threat: number) => {
+    const base = withPlainMinion(rhino(1, c.deck));
+    const placed = scheme(c.form ? withForm(base.state, c.form) : base.state, code, threat);
+    const given = conjure(placed.state, c.code);
+    const command = play(P1, given.id, payWith(given.state, P1, c.cost, [given.id]));
+    const played = drive(given.state, command, { target: placed.id, ...(c.labels ? { labels: c.labels } : {}) });
+    expect(played.accepted).toBe(true);
+    return { before: given.state, after: played.state, scheme: placed.id, minion: base.id };
+  };
+  describe.each(EVENTS)("$name ($code)", (c) => {
+    it("The Search for Spiral refills after its last threat is removed: it still counts", () => {
+      const r = stage(c, SPIRAL, c.takes);
+      expect(inst(r.after, r.scheme).threat).toBeGreaterThan(0);
+      expect(c.happened(r.before, r.after, r.minion)).toBe(true);
+    });
+    it("one threat more than it takes: nothing", () => {
+      const r = stage(c, SPIRAL, c.takes + 1);
+      expect(inst(r.after, r.scheme).threat).toBe(1);
+      expect(c.happened(r.before, r.after, r.minion)).toBe(false);
+    });
+  });
+
+  it.each([
+    [0, 0],
+    [1, 1],
+  ])("Electromagnetic Blast (49008): %i threat left, %i of the villain's Azazel's Swords kept", (left, kept) => {
+    const base = rhino(1, "magneto-leadership");
+    const sword = attach(base, "48029", villainOf(base)); // Azazel's Sword: Hero Response
+    const placed = scheme(sword.state, SPIRAL, 3 + left);
+    const given = conjure(placed.state, "49008");
+    const command = play(P1, given.id, payWith(given.state, P1, 2, [given.id]));
+    const played = drive(given.state, command, { target: placed.id, use: [sword.id] });
+    expect(played.accepted).toBe(true);
+    expect(inst(played.state, placed.id).threat).toBeGreaterThan(0);
+    expect(inst(played.state, villainOf(base)).attachments.filter((id) => id === sword.id)).toHaveLength(kept);
+  });
+
+  describe("cards that answer the hero's thwart", () => {
+    /** The hero makes a basic thwart against The Search for Spiral, whose threat is what the thwart takes, plus `left`. */
+    const thwart = (state: GameState, thw: number, left: number, picks: Picks) => {
+      const placed = scheme(state, SPIRAL, thw + left);
+      const command: Command = {
+        type: "basicThwart",
+        playerId: P1,
+        thwarterInstanceId: identityOf(placed.state),
+        schemeInstanceId: placed.id,
+      };
+      const played = drive(placed.state, command, picks);
+      expect(played.accepted).toBe(true);
+      expect(inst(played.state, placed.id).threat).toBeGreaterThan(0);
+      return played.state;
+    };
+
+    it.each([
+      [0, 2],
+      [1, 4],
+    ])("Making an Entrance (20013): %i threat left, the hero has %i damage", (left, damage) => {
+      const base = rhino(1, "venom-justice");
+      const given = conjure(patchInstance(base, identityOf(base), { damage: 4 }), "20013");
+      const after = thwart(given.state, 3, left, { use: ["20013"], pay: 1 });
+      expect(playerOf(after, P1).discard).toContain(given.id);
+      expect(inst(after, identityOf(after)).damage).toBe(damage);
+    });
+
+    it.each([
+      [0, false, 1],
+      [1, true, 0],
+    ])("Unleash Nova Force (28006): %i threat left, exhausted %s, %i drawn", (left, exhausted, drawn) => {
+      const base = rhino(1, "nova-aggression");
+      const given = conjure(base, "28006");
+      const cast = drive(given.state, play(P1, given.id, payWith(given.state, P1, 1, [given.id]))).state;
+      const after = thwart(cast, 1, left, {});
+      expect(inst(after, identityOf(after)).exhausted).toBe(exhausted);
+      expect(handOf(after)).toBe(handOf(cast) + drawn);
+    });
+
+    it.each([
+      [0, 7],
+      [1, 4],
+    ])("Waylay (47014): %i threat left, %i damage", (left, damage) => {
+      const given = conjure(rhino(1, "jubilee-justice"), "47014");
+      const villain = villainOf(given.state);
+      const thw = 1;
+      const after = thwart(given.state, thw, left, { use: ["47014"], pay: 3 });
+      expect(inst(after, villain).damage).toBe(damage);
+    });
+  });
+});
+
+describe("Power Stone (16149): only a hero or a villain takes it by dealing 3 damage with an attack", () => {
+  const stoneOn = (state: GameState, host: InstanceId) => attach(state, "16149", host);
+  const attackBy = (s: GameState, attacker: InstanceId): Command => ({
+    type: "basicAttack",
+    playerId: P1,
+    attackerInstanceId: attacker,
+    targetInstanceId: villainOf(s),
+  });
+
+  it("an ally that deals the villain 3 damage leaves it where it is; a hero that does takes it", () => {
+    const hulk = intoPlay(rhino(), "01050"); // Hulk: 3 ATK
+    const stone = stoneOn(hulk.state, villainOf(hulk.state));
+    const byAlly = drive(stone.state, attackBy(stone.state, hulk.id));
+    expect(inst(byAlly.state, villainOf(byAlly.state)).damage).toBeGreaterThanOrEqual(3);
+    expect(inst(byAlly.state, stone.id).attachedTo).toBe(villainOf(stone.state));
+
+    const swing = conjure(stone.state, "01005"); // Swinging Web Kick: 8 damage
+    const command = play(P1, swing.id, payWith(swing.state, P1, 3, [swing.id]));
+    const byHero = drive(swing.state, command, { target: villainOf(swing.state) });
+    expect(inst(byHero.state, stone.id).attachedTo).toBe(identityOf(stone.state));
+  });
+
+  it("a minion that deals the hero 3 damage leaves it on the hero", () => {
+    const base = withPlainMinion(rhino());
+    const sandman = patchInstance(base.state, base.id, { cardId: cardId("01102") }); // Sandman: 3 ATK
+    const quiet = patchInstance(sandman, villainOf(sandman), {
+      statuses: { ...inst(sandman, villainOf(sandman)).statuses, stunned: 1 },
+    });
+    const calm = patchInstance(quiet, quiet.mainScheme.instanceId, { threat: 0 });
+    const stone = stoneOn(calm, identityOf(calm));
+    const after = drive(stone.state, endTurn(), { defend: "decline" });
+    expect(after.accepted).toBe(true);
+    expect(inst(after.state, identityOf(after.state)).damage).toBeGreaterThanOrEqual(3);
+    expect(inst(after.state, stone.id).attachedTo).toBe(identityOf(after.state));
+  });
+});
+
+describe("Professor X (32019): an option that would only give a status card with no room is not offered", () => {
+  const offered = (change: (s: GameState, minion: InstanceId) => GameState): readonly string[] => {
+    const base = withPlainMinion(rhino(1, "colossus-protection"));
+    const tired = patchInstance(base.state, identityOf(base.state), { exhausted: true });
+    const given = conjure(change(tired, base.id), "32019");
+    const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
+    expect(played.accepted).toBe(true);
+    return played.events.flatMap((e) =>
+      e.type === "choiceRequested" && e.choice.prompt.kind === "chooseOption"
+        ? e.choice.options.map((o) => o.label)
+        : [],
+    );
+  };
+  const status = (s: GameState, id: InstanceId, name: "confused" | "stunned") =>
+    patchInstance(s, id, { statuses: { ...inst(s, id).statuses, [name]: 1 } });
+  /** The villain card behind `id` printed with one more keyword in this game's pool. */
+  const withKeyword = (s: GameState, id: InstanceId, name: "stalwart" | "steady"): GameState => {
+    const code = inst(s, id).cardId;
+    const card = s.cardPool[code]!;
+    if (card.type !== "villain") throw new Error("not a villain");
+    const sides = card.sides.map((side) => ({
+      ...side,
+      stages: side.stages.map((printed) => ({ ...printed, keywords: [...printed.keywords, { name }] })),
+    })) as unknown as typeof card.sides;
+    return { ...s, cardPool: { ...s.cardPool, [code]: { ...card, sides } } };
+  };
+  const CONFUSE = "Confuse the villain";
+  const STUN = "Stun a minion";
+  const READY = "Ready an X-MEN character";
+
+  it("all three with room for each", () => {
+    expect(offered((s) => s)).toEqual([CONFUSE, STUN, READY]);
+  });
+  it("a confused villain, or one with stalwart, cannot be chosen to be confused", () => {
+    expect(offered((s) => status(s, villainOf(s), "confused"))).toEqual([STUN, READY]);
+    expect(offered((s) => withKeyword(s, villainOf(s), "stalwart"))).toEqual([STUN, READY]);
+  });
+  it("the sheet is told why: the villain, already confused or stalwart", () => {
+    const why = (change: (s: GameState) => GameState) => {
+      const base = change(withPlainMinion(rhino(1, "colossus-protection")).state);
+      const given = conjure(patchInstance(base, identityOf(base), { exhausted: true }), "32019");
+      const played = drive(given.state, play(P1, given.id, payWith(given.state, P1, 3, [given.id])));
+      return played.events.flatMap((e) =>
+        e.type === "choiceRequested" && e.choice.prompt.kind === "chooseOption"
+          ? (e.choice.prompt.unavailable?.options ?? []).map((o) => o.missing?.blocked)
+          : [],
+      );
+    };
+    const blocked = (s: GameState, cause: string) => ({ instanceId: villainOf(s), status: "confused", cause });
+    const plain = rhino(1, "colossus-protection");
+    expect(why((s) => status(s, villainOf(s), "confused"))).toEqual([blocked(plain, "statusHeld")]);
+    expect(why((s) => withKeyword(s, villainOf(s), "stalwart"))).toEqual([blocked(plain, "stalwart")]);
+  });
+  it("a villain with steady that is confused once has room for a second", () => {
+    expect(offered((s) => withKeyword(status(s, villainOf(s), "confused"), villainOf(s), "steady"))).toEqual([
+      CONFUSE,
+      STUN,
+      READY,
+    ]);
+  });
+  it("the only minion is already stunned: Stun a minion is not offered", () => {
+    expect(offered((s, minion) => status(s, minion, "stunned"))).toEqual([CONFUSE, READY]);
+  });
+  it("no exhausted X-MEN character: Ready is not offered", () => {
+    expect(offered((s) => patchInstance(s, identityOf(s), { exhausted: false }))).toEqual([CONFUSE, STUN]);
+  });
+});

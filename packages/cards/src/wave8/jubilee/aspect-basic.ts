@@ -1,6 +1,7 @@
 import { trait } from "@mc/content";
 import type { AbilityDefinition, AbilityRegistry } from "@mc/engine";
 import {
+  eventResult,
   YOUR_HERO,
   YOUR_IDENTITY,
   aScheme,
@@ -22,7 +23,6 @@ import {
   dealDamage,
   defineAbilities,
   eachPlayer,
-  eventTarget,
   exhaustEachCost,
   exhaustThis,
   exhaustYourHero,
@@ -60,9 +60,7 @@ import {
   theAffectedCard,
   thwart,
   thwartInProgress,
-  threatOn,
   valueAtLeast,
-  valueEquals,
   when,
   whenDefeated,
   you,
@@ -134,8 +132,8 @@ const stepInstance = (k: number) =>
  * **Waylay (47014)** is an (attack)-labeled ability that only deals damage. Q48 = A makes it an attack: the engine
  * resolves it as one attack by the identity (attack damage, retaliate, "after you attack"). Written the natural way,
  * the target chosen among the enemies the identity may attack (guard).
- * The 7 damage is read from the thwarted scheme: the thwart left it with no threat (a thwart's own event carries no
- * `lastThreatRemoved`, which only the removal records).
+ * The 7 damage is read from the thwart's own result (`removedLastThreat`), not the threat the scheme holds by then: a
+ * main scheme may have advanced to a stage with threat on it.
  *
  * **Three Steps Ahead (47015)** is one (thwart)-labeled ability: every removal is an instance of the one thwart
  * (RRG 1.8 "Thwart", p. 44), the same scheme may be chosen again.
@@ -194,7 +192,7 @@ export const JUBILEE_ASPECT_BASIC: AbilityRegistry = defineAbilities({
     on.thwarts(YOUR_HERO),
     { label: "attack" },
     anAttackableEnemy("enemy"),
-    dealDamage(ifElse(valueEquals(threatOn(eventTarget), 0), 7, 4), chosen("enemy")),
+    dealDamage(ifElse(valueAtLeast(eventResult("removedLastThreat"), 1), 7, 4), chosen("enemy")),
   ),
 
   "47015.three-steps-ahead-action": heroAction(

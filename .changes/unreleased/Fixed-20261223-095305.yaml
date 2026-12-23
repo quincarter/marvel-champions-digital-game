@@ -1,0 +1,3 @@
+kind: Fixed
+body: Tic-Tac-Toe and Blackout ask for the resource first, then for the character or scheme (#1655, thanks @bluefireF5ran)
+time: 2026-12-23T09:53:05.2439777-05:00

@@ -277,6 +277,7 @@ import {
   isRequiredChoice,
   isOptionalSearch,
   isRequiredSearch,
+  optionGivesOnlyUntakeableStatus,
   optionLacksValidTarget,
   readsDeck,
   slotTargetValid,
@@ -3540,10 +3541,16 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
 /**
  * What a `noTarget` option was missing, read now (`MissingTarget`): its opening required target choice's query, and, for
  * one that asks for room for a stunned or confused card, the single card that would match without that and why it has
- * none. Null when the option opens with no required target choice, or when that choice has a match (a later step barred it).
+ * none. An option that opens by giving a status card to one named character ("Confuse the villain") records that
+ * character. Null when the option opens with neither, or when its choice has a match (a later step barred it).
  */
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
+  if (first?.kind === "giveStatus" && first.status !== "tough" && first.target.kind !== "slot") {
+    const named = resolveRef(ctx.state, first.target, context);
+    const cause = named.length === 1 ? noRoomCauseOf(ctx, named[0]!, first.status) : null;
+    return cause ? { blocked: { instanceId: named[0]!, status: first.status, cause } } : null;
+  }
   if (first?.kind !== "chooseTarget" || first.optional || first.upTo) return null;
   if (typeof first.count === "number" && first.count < 1) return null;
   // Only when this choice is what has nothing to choose: a later step can bar the option instead (a dead second choice,
@@ -3554,12 +3561,14 @@ function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: Effe
   const candidates = selectTargets(ctx.state, rest, context);
   const only = candidates.length === 1 ? candidates[0]! : null;
   if (only === null) return { target: first.query };
-  const cause = hasKeyword(ctx.state, only, "stalwart", ctx.deps)
-    ? "stalwart"
-    : (getInstance(ctx.state, only)?.statuses[status] ?? 0) > 0
-      ? "statusHeld"
-      : null;
+  const cause = noRoomCauseOf(ctx, only, status);
   return cause ? { target: first.query, blocked: { instanceId: only, status, cause } } : { target: first.query };
+}
+
+/** Why this card has no room for that status card, as far as the record can say it. */
+function noRoomCauseOf(ctx: Ctx, id: InstanceId, status: "stunned" | "confused"): "stalwart" | "statusHeld" | null {
+  if (hasKeyword(ctx.state, id, "stalwart", ctx.deps)) return "stalwart";
+  return (getInstance(ctx.state, id)?.statuses[status] ?? 0) > 0 ? "statusHeld" : null;
 }
 
 function executeChooseOne(
@@ -3610,7 +3619,12 @@ function executeChooseOne(
     // RRG 1.8 "Choose (Option)" (p. 12): an option that requires a target and has no valid one cannot be chosen
     // ("Remove 2 threat from a scheme" with no threat on any scheme). Read once, before the choice is asked: the
     // answer is checked against the options that were offered.
-    if (frame.answer === null && optionLacksValidTarget(ctx.state, ctx.deps, option, context)) return "noTarget";
+    if (
+      frame.answer === null &&
+      (optionLacksValidTarget(ctx.state, ctx.deps, option, context) ||
+        optionGivesOnlyUntakeableStatus(ctx.state, ctx.deps, option, context))
+    )
+      return "noTarget";
     return null;
   };
   const judged = effect.options.map((option, index) => ({ option, index, reason: barredBy(option) }));

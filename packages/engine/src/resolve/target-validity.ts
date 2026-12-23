@@ -157,6 +157,7 @@ import { removalBlockOf, threatRemovalBlocked, thwartForbiddenOn, type RemovalBl
 import { thwartCostPayable } from "../thwart-cost.js";
 import { isAttackInstruction } from "./attack-ability.js";
 import { decksToChoose } from "./deck-choice.js";
+import { isEncounterCardType } from "../villain/authority.js";
 
 /**
  * Whether this card can take damage from `source` (a `cannotTakeDamage` rule aside). `fromAttack`: the damage is an
@@ -1631,6 +1632,42 @@ export function optionLacksValidTarget(
   return effectsTargetFault(state, deps, effects, context, context.controllerId ?? null, costEffects) !== null;
 }
 
+/**
+ * Whether an option of a player card does nothing but give status cards no named character has room for: "Confuse the villain" while
+ * the villain has stalwart or is already confused (Professor X, `mut_gen` 32019; #1655). Such an option "cannot be at
+ * least partially resolved" (RRG 1.8 "Choose (Option)", p. 12; "Stalwart", p. 40; "Status Cards", p. 41), so a player
+ * card's may not be chosen. An encounter card's is barred only for want of a target, which its script asks for
+ * (`TargetQuery.canTakeStatus`). "Stun a minion" is read by its opening choice: no minion it could name has room.
+ *
+ * Asked only as the choice is made, the ability's costs paid, never to refuse the ability itself: the tough status card
+ * spent as the cost of "Give your hero 2 tough status cards" (Bulletproof Protector, 32009) is what makes the room.
+ */
+export function optionGivesOnlyUntakeableStatus(
+  state: GameState,
+  deps: EngineDeps,
+  option: ChoiceOption,
+  context: EffectContext,
+): boolean {
+  if (isEncounterCardType(state, context.selfInstanceId)) return false;
+  const flat = inlineSentences(option.effects.slice(option.costEffects ?? 0));
+  const [first] = flat;
+  const choice =
+    first?.kind === "chooseTarget" && isRequiredChoice(first) && !readsBindings(first.query) ? first : undefined;
+  const gives = choice ? flat.slice(1) : flat;
+  if (gives.length === 0) return false;
+  let named = false;
+  for (const effect of gives) {
+    if (effect.kind !== "giveStatus" || effect.replacing !== undefined) return false;
+    const ids =
+      choice && isSlotRef(effect.target, choice.slot)
+        ? selectTargets(state, choice.query, context)
+        : resolveRef(state, effect.target, context);
+    if (ids.some((id) => canTakeStatus(state, id, effect.status, deps, context.selfInstanceId))) return false;
+    if (ids.length > 0) named = true;
+  }
+  return named;
+}
+
 /** Whether this player-initiated ability cannot be initiated for want of a valid target (`abilityTargetFault`). */
 export const abilityLacksValidTarget = (
   state: GameState,
@@ -2167,6 +2204,8 @@ function fixedTargetsAllInvalid(
   if (effects.length === 0) return false;
   let named = false;
   for (const effect of effects) {
+    // Naming a card for a later effect to read does nothing of its own (Hyper Thrusters, `gmw` 16164).
+    if (effect.kind === "bindTargets") continue;
     // A discard is judged only as a choice's target: a card's own "discard this card" is left to resolve as before.
     if (!isJudged(effect) || effect.kind === "discardFromPlay" || effect.target.kind === "slot") return false;
     const targets = resolveRef(state, effect.target, context);

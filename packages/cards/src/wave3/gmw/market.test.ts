@@ -405,6 +405,19 @@ describe("Heavy Cannon (16163)", () => {
     );
     expect(inst(used, villain).damage).toBe(before + 2); // 1 (each enemy) + 1 (Milano bonus)
   });
+
+  it("the additional damage is part of the villain's one instance: a tough status card stops both (#1655)", () => {
+    const hero = runWave3(brotherhoodOfBadoonWithMarket("16163"), toHero());
+    const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16163", 0);
+    const villain = withUpgrade.villains[0]!.instanceId;
+    const tough = patchInstance(withUpgrade, villain, {
+      damage: 0,
+      statuses: { ...inst(withUpgrade, villain).statuses, tough: 1 },
+    });
+    const { state: used } = driveEvents(WAVE3_DEPS, tough, use(P1, upgrade, "16163.heavy-cannon-action"));
+    expect(inst(used, villain).damage).toBe(0);
+    expect(inst(used, villain).statuses.tough).toBe(0);
+  });
 });
 
 describe("Hyper Thrusters (16164)", () => {
@@ -432,6 +445,18 @@ describe("Hyper Thrusters (16164)", () => {
       WAVE3_DEPS,
     );
     expect(mainThreat(used)).toBe(3); // -1 (each scheme) -1 (Milano bonus, same scheme here)
+  });
+
+  it("the additional threat is part of the main scheme's one removal (#1655)", () => {
+    const hero = runWave3(brotherhoodOfBadoonWithMarket("16164"), toHero());
+    const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16164", 1);
+    const main = withUpgrade.mainScheme.instanceId;
+    const withThreat = patchInstance(withUpgrade, main, { threat: 5 });
+    const { events } = driveEvents(WAVE3_DEPS, withThreat, use(P1, upgrade, "16164.hyper-thrusters-action"));
+    const removals = events.flatMap((e) =>
+      e.type === "threatRemoved" && e.schemeInstanceId === main ? [e.amount] : [],
+    );
+    expect(removals).toEqual([2]);
   });
 });
 

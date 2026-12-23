@@ -473,7 +473,7 @@ export function unavailableOptionReasons(
       const { instanceId, status, cause } = missing.blocked;
       const name = cardName(state, instanceId);
       why = cause === "stalwart" ? stalwartWords(name, status) : alreadyWords(name, status);
-    } else if (reason === "noTarget" && missing) {
+    } else if (reason === "noTarget" && missing?.target) {
       why = missing.target.canTakeStatus === undefined ? noMatchClause(missing.target) : null;
     }
     // The label is shown in the app language; the card script's English found its option above (#1560).
