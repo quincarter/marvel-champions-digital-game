@@ -2358,6 +2358,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "epic.mode.epic": "Épico",
   "room.modes.pick": "Elige un modo de juego",
   "room.modes.change": "Cambiar modo de juego",
+  "room.modes.locked": "El modo de juego no se puede cambiar una vez empezada una partida.",
+  "room.modes.epicNeedsNewRoom":
+    "En esta sala ya se ha jugado una partida. Crea una sala nueva para jugar en modo Épico.",
   "room.modes.use": "Jugar {mode}",
   "room.modes.current": "Ahora: {mode}",
   "room.modes.who": "Quién juega",

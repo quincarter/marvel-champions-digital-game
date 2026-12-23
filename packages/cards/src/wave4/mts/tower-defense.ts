@@ -268,7 +268,7 @@ export const TOWER_DEFENSE = defineAbilities({
   // Black Order Besieger — Forced Response: after it engages you, choose either 1 damage to Avengers Tower or 2 to
   // your identity.
   "21102.black-order-besieger-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     chooseOne(
       option("Deal 1 damage to Avengers Tower", dealDamage(1, AVENGERS_TOWER)),
       option("Deal 2 damage to your identity", takeDamage(2)),

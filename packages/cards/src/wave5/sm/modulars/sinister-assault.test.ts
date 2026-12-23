@@ -1,18 +1,22 @@
 import { encounterSetId } from "@mc/content";
-import type { GameEvent, GameState, InstanceId } from "@mc/engine";
+import { maxHitPoints, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   endTurn,
+  firstLegal,
   identityOf,
   inst,
   instancesOf,
   P1,
+  P2,
   patchInstance,
   playerOf,
   stackEncounterDeck,
   toHero,
+  type Picker,
 } from "../../../testing/harness.js";
-import { driveEvents } from "../../../testing/staging.js";
+import { driveEvents, driveEventsPicking } from "../../../testing/staging.js";
+import { engageMinion } from "../../../wave6/mut_gen/project-wideawake-testing.js";
 import { WAVE5_CARDS } from "../../index.js";
 import { playFromHand, runWave5, startWave5Game, WAVE5_DEPS } from "../../testing.js";
 import { ghostSpiderScenario } from "../ghost-spider/support.js";
@@ -136,6 +140,67 @@ describe("Electro (27159)", () => {
     expect(hasEnergyOrWild(last.instanceId)).toBe(true);
     for (const m of moved.slice(0, -1)) expect(hasEnergyOrWild(m.instanceId)).toBe(false);
     expect(inst(revealed, id).engagedWith).toBe(P1);
+  });
+
+  /** Two heroes, Electro engaged with P1: one villain phase, with the decks each player had discarded from. */
+  const electroAttacks = (setup: (state: GameState) => GameState, p2Defends: boolean) => {
+    const start = startWave5Game(
+      ghostSpiderScenario("venom", {
+        seed: 1,
+        modularSetIds: [encounterSetId("sinister_assault")],
+        extraPlayers: [{ starterDeckId: "core-captain-marvel-leadership" }],
+      }),
+    );
+    const { state, id } = engageMinion(start, "27159");
+    const defender = identityOf(state, P2);
+    const pick: Picker = (s) => {
+      const choice = s.pendingChoice!;
+      const defend = choice.options.find((o) => o.optionId.includes(defender));
+      return choice.prompt.kind === "declareDefender" &&
+        p2Defends &&
+        JSON.stringify(choice.prompt).includes(id) &&
+        defend
+        ? [defend.optionId]
+        : firstLegal(s);
+    };
+    const { events } = driveEventsPicking(
+      WAVE5_DEPS,
+      stackEncounterDeck(setup(state), ADVANCE, "01187", "01188", "01186"),
+      pick,
+      toHero(P1),
+      endTurn(P1),
+      toHero(P2),
+      endTurn(P2),
+    );
+    const milled = events.flatMap((e) =>
+      e.type === "cardMoved" && e.from.kind === "deck" && e.to.kind === "discard" ? [e.to.playerId] : [],
+    );
+    return { events, milled: [...new Set(milled)] };
+  };
+
+  it("after an undefended attack, 'you' is the attacked player", () => {
+    expect(electroAttacks((s) => s, false).milled).toEqual([P1]);
+  });
+
+  it("after another player defends, 'you' is the defending player (RRG 1.8 p. 16)", () => {
+    expect(electroAttacks((s) => s, true).milled).toEqual([P2]);
+  });
+
+  it("does not resolve for the player its attack eliminated", () => {
+    // Venom's attack takes the tough status card; Electro's then deals the last hit point.
+    const { events } = electroAttacks((s) => {
+      const id = identityOf(s, P1);
+      return patchInstance(s, id, {
+        damage: maxHitPoints(s, id, WAVE5_DEPS)! - 1,
+        statuses: { ...inst(s, id).statuses, tough: 1 },
+      });
+    }, false);
+    expect(events.filter((e) => e.type === "playerEliminated")).toMatchObject([{ playerId: P1 }]);
+    // Not for P1. Electro then engages P2 (RRG 1.8 p. 34) and attacks them: once for each.
+    const resolvedBy = events.flatMap((e) =>
+      e.type === "abilityResolved" && e.abilityId === "27159.electro-forced-response" ? [e.controllerId] : [],
+    );
+    expect(resolvedBy).toEqual([P2, P2]);
   });
 });
 

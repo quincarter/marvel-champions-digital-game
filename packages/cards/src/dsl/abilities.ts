@@ -4815,9 +4815,10 @@ export const on = {
   /**
    * "After you resolve a boost card during [enemy]'s activation" (Mysterio I–III, `sm` 27084–27086; docs/phase7-wave5.md
    * §3.5): after its Boost ability and its icon count, before it is discarded. "That card" is `eventTarget`, "you"
-   * `eventPlayer`.
+   * `eventPlayer`, who does not resolve it if that card eliminated them (RRG 1.8 "Player Elimination", p. 34).
    */
-  boostCardResolved: (during: Who): EventPattern => pattern("boostCardResolved", asSource(during)),
+  boostCardResolved: (during: Who): EventPattern =>
+    pattern("boostCardResolved", asSource(during), { playerIs: "controller" }),
   /**
    * "After [an attacking enemy] is given a facedown boost card" (Up, Up, and Away, `falcon` 53005;
    * docs/phase7-wave9.md §3.44): each facedown boost card given, one event and one response window per card: the

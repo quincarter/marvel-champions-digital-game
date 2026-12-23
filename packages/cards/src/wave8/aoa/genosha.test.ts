@@ -5,6 +5,7 @@ import {
   createGame,
   hasKeyword,
   legalActions,
+  maxHitPoints,
   type EngineDeps,
   type GameEvent,
   type GameState,
@@ -262,6 +263,26 @@ describe("Armored Unibike (45135)", () => {
     const run = round(s, { reveals: [], hero: [P1], boosts: [BLANK, BLANK_2] });
     expect(attacksBy(run.state, run.events, UNIBIKE)).toHaveLength(1);
     expect(specialThreat(run, inPlayCards(s, GENOSHA_ENV)[0]!)).toBe(1);
+  });
+
+  it("names no 'you', so an attack that eliminates the attacked player still resolves the Special", () => {
+    const s = withMinion(UNIBIKE, [SPIDER_MAN, CAPTAIN_MARVEL]);
+    const spidey = identityOf(s, P1);
+    // 4 hit points left: Rhino's attack (2 ATK, 1 boost icon) leaves 1, and the Unibike's 2 ATK eliminates them.
+    const doomed = patchInstance(s, spidey, { damage: maxHitPoints(s, spidey, DEPS)! - 4 });
+    const { state, events } = driveEventsPicking(
+      DEPS,
+      // P2 is first this round: Rhino schemes against them, then attacks P1, then the Unibike does.
+      stackEncounterDeck(doomed, BLANK_2, BLANK, FILLERS[1]!),
+      firstLegal,
+      endTurn(P2),
+      toHero(P1),
+      endTurn(P1),
+    );
+    const attack = events.findIndex((e) => e.type === "attackResolved" && codeOf(state, e.enemyInstanceId) === UNIBIKE);
+    expect(attack).toBeGreaterThan(-1);
+    expect(types(events, "playerEliminated")).toMatchObject([{ playerId: P1 }]);
+    expect(specialThreat({ state, events }, inPlayCards(s, GENOSHA_ENV)[0]!)).toBe(1);
   });
 
   it("[star] with Genosha not in play, the Special has nothing to resolve: no threat", () => {

@@ -1,6 +1,7 @@
 import { AOA_CARDS, CORE_CARDS, encounterSetId } from "@mc/content";
 import {
   createGame,
+  maxHitPoints,
   type EngineDeps,
   type GameEvent,
   type GameState,
@@ -347,6 +348,27 @@ describe("Pursued by the Past (45075a/b)", () => {
 });
 
 describe("Dark Designs (45076)", () => {
+  // The same shape as FFG's Metal Shards ruling (docs/rulings/rrg-1-0-to-1-4/48-mutant-genesis.md): the counter is
+  // placed, but an eliminated player does not resolve "after you place a pursuit counter here".
+  it.each([
+    ["eliminated by the attack: the counter is placed and Pursued by the Past does not resolve", 1, [P1], 0, 5],
+    ["still in the game: Pursued by the Past resolves", 9, [], 1, 0],
+  ])("boost, its player %s", (_name, hitPointsLeft, eliminated, resolved, left) => {
+    const s = withCounters(setupGame([SPIDER_MAN, CAPTAIN_MARVEL]), 4);
+    const spidey = playerOf(s, P1).identity.instanceId;
+    const start = patchInstance(s, spidey, { damage: maxHitPoints(s, spidey, DEPS)! - hitPointsLeft });
+    const { state, events } = driveEvents(
+      DEPS,
+      stackEncounterDeck(start, DARK_DESIGNS, BOOST_1, FILLER, "01187"),
+      toHero(P1),
+      endTurn(P1),
+      endTurn(P2),
+    );
+    expect(events.filter((e) => e.type === "playerEliminated").map((e) => e.playerId)).toEqual(eliminated);
+    expect(events.filter((e) => e.type === "abilityResolved" && e.abilityId === REFS[0])).toHaveLength(resolved);
+    expect(counters(state)).toBe(left);
+  });
+
   it("is data: a treachery with the star icon and no boost icon", () => {
     expect(dataOf(DARK_DESIGNS)).toMatchObject({ type: "treachery", boostIcons: 0, starIcon: true });
   });

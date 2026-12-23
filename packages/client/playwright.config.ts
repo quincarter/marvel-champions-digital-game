@@ -276,6 +276,7 @@ export default defineConfig({
         "chip-info-swipe.spec.ts",
         "deck-builder-tabs.spec.ts",
         "room-lobby-swipe.spec.ts",
+        "room-change-game-mode.spec.ts",
         "room-deck-picker-lit-panel.spec.ts",
         "room-lit-regressions.spec.ts",
         "room-lobby-lit-panel.spec.ts",

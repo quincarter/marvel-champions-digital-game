@@ -3,7 +3,7 @@
  * lobby, starting the composed issue, and sending the run to the room after a write. `platform/campaign-room.ts` wires
  * these to the real room, storage and engine; the tests wire them to fakes. No DOM, no imports of `platform/`.
  */
-import type { LobbySeatSpec } from "@mc/sync-worker/room-protocol";
+import type { LobbyMode, LobbySeatSpec } from "@mc/sync-worker/room-protocol";
 import type { SessionConfig } from "../engine/host.js";
 import { isCloudRunCopy, type CampaignRecord } from "../engine/campaign-storage.js";
 import type { Words } from "../view/room-lobby-model.js";
@@ -32,6 +32,8 @@ export interface CampaignRoomView extends CampaignStartRoom {
   /** The campaign summary and the allowed mods the room's settings show now. */
   readonly campaign: LobbyCampaignSummary | null;
   readonly mods: readonly { readonly id: string; readonly version: string }[];
+  /** The room's mode: a run is played in a standard room, so binding one from another mode changes it. */
+  readonly mode: LobbyMode;
 }
 
 export type HostCampaignResult =
@@ -45,6 +47,7 @@ export interface CampaignLobbyChange {
   readonly settings?: {
     readonly campaign?: LobbyCampaignSummary;
     readonly mods?: readonly { readonly id: string; readonly version: string }[];
+    readonly mode?: "standard";
   };
   readonly seats?: readonly LobbySeatSpec[];
 }
@@ -63,7 +66,7 @@ export interface CampaignLobbyNames {
  */
 export function campaignLobbyChange(
   record: CampaignRecord,
-  room: Pick<CampaignRoomView, "campaign" | "mods" | "modsAllowed" | "seats">,
+  room: Pick<CampaignRoomView, "campaign" | "mods" | "modsAllowed" | "seats" | "mode">,
   names: CampaignLobbyNames,
 ): CampaignLobbyChange | null {
   const summary = lobbyCampaignOf(record, {
@@ -83,6 +86,8 @@ export function campaignLobbyChange(
   const settings = {
     ...(JSON.stringify(room.campaign) === JSON.stringify(summary) ? {} : { campaign: summary }),
     ...(JSON.stringify(room.mods) === JSON.stringify(mods) ? {} : { mods }),
+    // The room refuses a run while it is Epic or Competitive (#1651).
+    ...(room.mode === "standard" ? {} : { mode: "standard" as const }),
   };
   const hasSettings = Object.keys(settings).length > 0;
   if (!hasSettings && sameSeats) return null;

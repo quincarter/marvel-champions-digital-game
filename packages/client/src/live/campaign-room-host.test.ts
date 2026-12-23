@@ -44,6 +44,7 @@ const view = (over: Partial<CampaignRoomView> = {}): CampaignRoomView => ({
   campaign: null,
   mods: [],
   modsAllowed: null,
+  mode: "standard",
   ...over,
 });
 

@@ -78,6 +78,23 @@ export function clearRoomTable(): void {
 export const seatSpecsOf = (count: number): readonly LobbySeatSpec[] =>
   Array.from({ length: clampSeatCount(count) }, (_, index) => ({ id: `s${index + 1}` }));
 
+/**
+ * The lobby's seats at another count: the ones that stay keep their ids and labels (the room keeps a seat's holder and
+ * deck by its id, and a room that was Epic or Competitive has ids of its own), the last ones go, new ones are open.
+ */
+export function withSeatCount(
+  seats: readonly { readonly id: string; readonly label: string }[],
+  count: number,
+): readonly LobbySeatSpec[] {
+  const wanted = clampSeatCount(count);
+  const next: LobbySeatSpec[] = seats
+    .slice(0, wanted)
+    .map(({ id, label }) => ({ id, ...(label === "" ? {} : { label }) }));
+  const taken = new Set(next.map((seat) => seat.id));
+  for (let n = 1; next.length < wanted; n++) if (!taken.has(`s${n}`)) next.push({ id: `s${n}` });
+  return next;
+}
+
 /** The draft's seats while the table is set up: one placeholder per lobby seat, standing for a deck nobody has chosen yet. */
 export const placeholderSeats = (count: number): readonly string[] =>
   Array.from({ length: clampSeatCount(count) }, (_, index) => `room-seat-${index + 1}`);

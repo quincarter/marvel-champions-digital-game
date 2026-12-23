@@ -83,6 +83,7 @@ import {
   hearersOf,
   leaderAttacksLeader,
   stillAnswers,
+  youEliminatedSince,
   stillOffered,
   unofferedAbilities,
 } from "./triggers.js";
@@ -676,6 +677,9 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // card: it has nothing left to act on, and is not initiated (issue #928). One that answers several discards at once
     // (`EventPattern.together`) still has the others to act on.
     if (lostWithDiscardedCard(ctx.state, ctx.deps, next, answered(ctx, frame, next).event))
+      return setFrame(ctx, { ...picking, queue: rest });
+    // Its "you" was eliminated by an ability of this window that resolved first (`youEliminatedSince`).
+    if (youEliminatedSince(ctx.state, ctx.deps, next, answered(ctx, frame, next).event))
       return setFrame(ctx, { ...picking, queue: rest });
     // The engine's defeat replacement (#1221), ordered or picked after an interrupt that healed the character or held
     // its defeat off: the character would no longer be defeated, so there is nothing to replace and it is not

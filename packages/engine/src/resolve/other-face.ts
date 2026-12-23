@@ -48,6 +48,7 @@ import { engagedEvent } from "./apply-effect.js";
 import { announceNewFaceEntersPlay, eventFrame, pushEvents } from "./frames.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 import { matchingCardInPlay } from "../unique.js";
+import { engagingPlayerFor } from "../team-phases.js";
 import { attachmentHostCandidates, revealNewFaceFrame } from "./reveal.js";
 import { settleUpgradeControl } from "./attach.js";
 
@@ -223,10 +224,12 @@ function relocate(
     return;
   }
   switch (to.type) {
-    case "minion":
-      moveCard(ctx, id, { kind: "playArea", playerId });
-      updateInstance(ctx, id, (i) => ({ ...i, engagedWith: playerId, controllerId: null }));
+    case "minion": {
+      const engaging = engagingPlayerFor(ctx.state, playerId);
+      moveCard(ctx, id, { kind: "playArea", playerId: engaging });
+      updateInstance(ctx, id, (i) => ({ ...i, engagedWith: engaging, controllerId: null }));
       break;
+    }
     case "ally":
     case "support":
       moveCard(ctx, id, { kind: "playArea", playerId });

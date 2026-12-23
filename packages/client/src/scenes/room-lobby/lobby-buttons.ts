@@ -11,6 +11,8 @@ import type { LobbyState } from "./lobby-state.js";
 
 /** What a model builder's buttons do that needs the scene: sending a plan, opening another screen or sheet. */
 export interface LobbyOps {
+  /** A line in the footer for a few seconds: why a press did nothing. */
+  say(text: string): void;
   sendPlan(plan: EpicPlan): void;
   sendCompetitive(plan: CompetitivePlan): void;
   epicSheet(data: EpicSheetData): void;

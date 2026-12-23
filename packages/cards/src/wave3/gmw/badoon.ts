@@ -166,7 +166,12 @@ export const BADOON = defineAbilities({
   // Badoon Engineer — [star] Forced Response: After Badoon Engineer engages you or activates against you, resolve
   // the Badoon Ship's "Charge Up" ability.
   "16065.badoon-engineer-forced-response": forcedResponse(
-    { on: ["minionEngaged", "enemyAttack", "enemyScheme"], selfIs: "source" },
+    {
+      on: ["minionEngaged", "enemyAttack", "enemyScheme"],
+      selfIs: "source",
+      playerIs: "controller",
+      usesAttackedPlayer: true,
+    },
     chargeUp(),
   ),
   // Badoon Engineer — [star] Boost: Resolve the Badoon Ship's "Charge Up" ability.
@@ -193,7 +198,7 @@ export const BADOON = defineAbilities({
 
   // Badoon Assassin — Forced Response: After Badoon Assassin engages your hero, it attacks you with +2 ATK.
   "16117.badoon-assassin-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     ifThen(isHero(), enemyAttack(self, { against: you, atkBonus: 2 })),
   ),
   // Badoon Assassin — [star] Boost: If this activation is an attack, this attack gains overkill, piercing, and
@@ -203,7 +208,7 @@ export const BADOON = defineAbilities({
   // Badoon Grunt — Forced Response: After Badoon Grunt engages you, if there are no other minions engaged with
   // you, deal yourself 1 facedown encounter card.
   "16118.badoon-grunt-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     ifThen(not(exists(query("minion", { engagedWith: "you", excluding: self }))), dealEncounterCard(you)),
   ),
   // Badoon Grunt — [star] Boost: Put Badoon Grunt into play engaged with you.

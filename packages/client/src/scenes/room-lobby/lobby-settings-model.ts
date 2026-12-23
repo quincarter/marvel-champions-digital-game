@@ -8,7 +8,7 @@ import type {
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
-import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
+import { competitivePlanFrom, expertOn, expertPatch, tieBreaksOn } from "../../view/competitive-lobby-model.js";
 import { isLanRoom } from "../../view/lan-room.js";
 import { newEpicPlan } from "../../view/epic-lobby-model.js";
 import { hostSeesHandsOf, openHandsOf, perilHidesHandsOf } from "../../view/hand-privacy.js";
@@ -116,9 +116,11 @@ export function settingsModel(
       // Campaign always opens the run picker (the same mode again changes the run); the picker binds the run itself.
       if (mode === "campaign") return ops.openRunPicker();
       if (mode === modeNow) return;
+      // The room keeps a finished game on its one table, so it can no longer become an Epic room.
+      if (mode === "epic" && st.room.started) return ops.say(t("room.modes.epicNeedsNewRoom"));
       const take = (): void => {
         if (mode === "epic") ops.sendPlan(newEpicPlan());
-        else if (mode === "competitive") ops.sendCompetitive(newCompetitivePlan(1));
+        else if (mode === "competitive") ops.sendCompetitive(competitivePlanFrom(st.room.seats));
         else set({ mode: "standard" });
       };
       // Leaving a campaign frees the seats and mods the run set first (the room refuses Epic and Competitive while it holds one).
@@ -126,6 +128,10 @@ export function settingsModel(
       else take();
     };
     const copy = ROOM_MODE_COPY[modeNow];
+    // The room holds its mode for as long as a game runs, and an Epic one for good once its tables have been started.
+    const locked = epicOn
+      ? state.epic!.start !== null || state.epic!.tables.some((table) => table.status !== "lobby")
+      : state.started && !state.gameOver;
     modeItems.push({
       kind: "mode",
       pictures: copy.art.map((id): PictureSource => {
@@ -134,8 +140,14 @@ export function settingsModel(
       }),
       title: t(copy.title),
       tagline: t(copy.tagline),
-      change: keyed(ctx, "setting", LOBBY_STOP.modeChange, t("room.modes.change"), "secondary", () =>
-        ops.openModePicker(modeNow, choose),
+      change: keyed(
+        ctx,
+        "setting",
+        LOBBY_STOP.modeChange,
+        t("room.modes.change"),
+        "secondary",
+        () => ops.openModePicker(modeNow, choose),
+        locked ? { enabled: false, reason: t("room.modes.locked") } : {},
       ),
     });
     if (state.competitive) {

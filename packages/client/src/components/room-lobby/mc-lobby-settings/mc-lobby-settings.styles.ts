@@ -61,6 +61,7 @@ export const McLobbySettingsStyles = css`
   }
   .mode {
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: center;
     margin: 6px 0 10px;
@@ -76,8 +77,9 @@ export const McLobbySettingsStyles = css`
     width: 44px;
     height: 60px;
   }
+  /* The words take the row's spare room; where the button does not fit beside them it has a row of its own to fill. */
   .mode-text {
-    flex: 1;
+    flex: 100 1 140px;
     min-width: 0;
   }
   .mode-title {
@@ -91,8 +93,7 @@ export const McLobbySettingsStyles = css`
     opacity: 0.85;
   }
   .mode mc-lobby-button {
-    flex: none;
-    width: 104px;
+    flex: 1 0 176px;
   }
   .mod {
     display: flex;
