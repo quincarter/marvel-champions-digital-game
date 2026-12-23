@@ -1147,7 +1147,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
     // strip would push the cards on offer, and what the prompt says of them (#1655), under the buttons.
     const smallSideways = formFactor === "phone" && width > height;
-    const noPanelRoom = !docked && asCards && smallSideways;
+    // A setup instruction keeps its strip: nowhere else on the sheet says its rule.
+    const noPanelRoom = !docked && asCards && smallSideways && sourcePanel !== null;
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"

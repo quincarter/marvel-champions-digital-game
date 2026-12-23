@@ -55,14 +55,10 @@ export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null
   return null;
 }
 
-/** The effects of an interrupt to damage that leave less of it taken: prevented, reduced, or cancelled or replaced. */
-const LESSENS: ReadonlySet<unknown> = new Set<EffectSpec["kind"]>([
-  "preventDamage",
-  "reduceDamage",
-  "reduceDamageTo",
-  "cancelTriggeringEvent",
-  "replaceTriggeringEvent",
-]);
+/** The effects of an interrupt to damage that prevent or reduce it, which unpreventable damage passes. */
+const PREVENTS: ReadonlySet<unknown> = new Set<EffectSpec["kind"]>(["preventDamage", "reduceDamage", "reduceDamageTo"]);
+/** Those that stop it happening to the damaged character at all, unpreventable or not. */
+const REPLACES: ReadonlySet<unknown> = new Set<EffectSpec["kind"]>(["cancelTriggeringEvent", "replaceTriggeringEvent"]);
 
 type Node = { readonly [key: string]: unknown };
 
@@ -76,21 +72,28 @@ const anyEffect = (node: unknown, test: (effect: Node) => boolean): boolean => {
 const movesItself = ({ kind, cards }: Node): boolean =>
   kind === "moveCards" && anyEffect(cards, (node) => node.kind === "ref" && (node.ref as Node).kind === "self");
 
+/** "Give that character / your hero a tough status card": to who takes the damage, not to another character. */
+const givesItTough = ({ kind, status, target }: Node, onItself: boolean): boolean => {
+  if (kind !== "giveStatus" || status !== "tough") return false;
+  const to = (target as Node).kind;
+  return to === "eventTarget" || to === "identityOf" || (onItself && to === "self");
+};
+
 /**
  * Whether an interrupt to damage could leave some of it untaken, so a cost of taking it unpaid (`damageCostPaysFor`).
  * Besides what lessens the damage: a tough status card given first, and the damaged character leaving play (Starhawk,
  * 16012, "return him to your hand"), which goes before the damage is placed on it (RRG 1.8 "Damage", p. 14, steps 4 and
- * 5; "Interrupt", p. 25).
+ * 5; "Interrupt", p. 25). `unpreventable`: the damage is, so only what moves it or the character matters.
  */
-export function couldLessenDamage(ability: AbilityDefinition | undefined): boolean {
+export function couldLessenDamage(ability: AbilityDefinition | undefined, unpreventable = false): boolean {
   if (!ability) return false;
   const { trigger, effects } = ability;
   const onItself = "on" in trigger && (trigger.on as { readonly selfIs?: unknown }).selfIs === "target";
   return anyEffect(
     effects,
     (effect) =>
-      LESSENS.has(effect.kind) ||
-      (effect.kind === "giveStatus" && effect.status === "tough") ||
-      (onItself && movesItself(effect)),
+      REPLACES.has(effect.kind) ||
+      (onItself && movesItself(effect)) ||
+      (!unpreventable && (PREVENTS.has(effect.kind) || givesItTough(effect, onItself))),
   );
 }

@@ -943,7 +943,9 @@ function drawInterrupt(
     : null;
   if (warning) fitWrapped(warning, width, 3, 13);
   const tagsEnd = warning ? y + height - toggleHeight - warning.height : Infinity;
-  const tagsFit = cursor + INTERRUPT_TAGS_HEIGHT <= tagsEnd;
+  const tagsHeight =
+    INTERRUPT_TAGS_HEIGHT + (inPlayCounterNote(game, first.instanceId) ? INTERRUPT_COUNTERS_HEIGHT : 0);
+  const tagsFit = cursor + tagsHeight <= tagsEnd;
   if (tagsFit) cursor = drawInterruptTags(scene, layout, game, first, model, cursor);
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
   const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
@@ -1026,6 +1028,8 @@ function drawInterrupt(
 
 /** The most the tags under the interrupt's name take: two rows of them, the second only on a narrow column. */
 const INTERRUPT_TAGS_HEIGHT = 54;
+/** The counters line under them, for a card that holds counters. */
+const INTERRUPT_COUNTERS_HEIGHT = 22;
 
 /** What the interrupt is, where it is offered from and the counters it holds, from `top`; returns where they end. */
 function drawInterruptTags(

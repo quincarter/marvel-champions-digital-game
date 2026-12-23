@@ -29,6 +29,13 @@ const WALL = robot("wall.interrupt", {
 const CAT = robot("cat.constant", {
   trigger: { kind: "constant", rules: [{ kind: "additionalThwartCost", scheme: { self: true }, indirectDamage: 2 }] },
 });
+/** The same with a resource to spend first, so the damage is taken inside a branch. */
+const TOLL = robot("toll.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "additionalThwartCost", scheme: { self: true }, resources: { generic: 1 }, indirectDamage: 2 }],
+  },
+});
 const PAYS = robot("pays.action", { cost: { damageSelf: 2 } as never });
 const HURTS = robot("hurts.action", { effects: [{ kind: "dealDamage", amount: n(2), target: you }] as never });
 const THWARTS = robot("thwarts.action", {
@@ -47,9 +54,10 @@ const BOTH = robot("both.action", {
     damageSelf: 2,
   } as never,
 });
-const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS, BOTH);
+const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS, BOTH, TOLL);
 const wall = stubSupport({ id: "wall", cost: 0, abilities: [WALL.ref] });
-const cat = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
+const CAT_CARD = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
+const TOLL_CARD = stubSideScheme({ id: "toll", startingThreat: 6, abilities: [TOLL.ref] });
 
 /** Whether the 2 damage cost of `PAYS` was settled as paid, with `stop` used on it. */
 function settledWith(stop: typeof WALL): readonly boolean[] {
@@ -71,7 +79,7 @@ function settledWith(stop: typeof WALL): readonly boolean[] {
 }
 
 /** What each window on damage said, playing `command` with every interrupt declined. */
-function windowsOf(ability: typeof PAYS | null) {
+function windowsOf(ability: typeof PAYS | null, cat = CAT_CARD) {
   const source = stubSupport({ id: "source", cost: 0, abilities: ability ? [ability.ref] : [] });
   const start = gameAtFirstTurn({
     cards: [wall, source, cat],
@@ -99,6 +107,7 @@ function windowsOf(ability: typeof PAYS | null) {
   const seen: (string | null)[] = [];
   driveSession(startSession(state), deps, [command], (s: GameState) => {
     const { pendingChoice: choice } = s;
+    if (choice?.prompt.kind === "spendResources") return [choice.options[0]!.optionId];
     if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(s);
     const window = s.stack.find((frame) => frame.frameId === choice.frameId);
     if (window?.kind === "window") seen.push(damageCostPaysFor(s, window.eventFrameId));
@@ -115,6 +124,8 @@ describe("damageCostPaysFor", () => {
   it("says a scheme's damage cost pays for the thwart, basic or by a card's effect", () => {
     expect(windowsOf(null)).toEqual(["thwart"]);
     expect(windowsOf(THWARTS)).toEqual(["thwart"]);
+    expect(windowsOf(null, TOLL_CARD)).toEqual(["thwart"]);
+    expect(windowsOf(THWARTS, TOLL_CARD)).toEqual(["thwart"]);
   });
 
   it("is null for damage dealt as a cost, though damage taken as one still waits under it", () => {
@@ -134,6 +145,11 @@ describe("couldLessenDamage", () => {
     expect(couldLessenDamage(effects({ kind: "reduceDamage", amount: n(1) }))).toBe(true);
     expect(couldLessenDamage(effects({ kind: "if", then: [{ kind: "replaceTriggeringEvent", with: [] }] }))).toBe(true);
     expect(couldLessenDamage(effects({ kind: "giveStatus", status: "tough", target: you }))).toBe(true);
+    const another = { kind: "each", query: { categories: ["ally"] } };
+    expect(couldLessenDamage(effects({ kind: "giveStatus", status: "tough", target: another }))).toBe(false);
+    // Unpreventable damage passes a prevention, but can still be moved.
+    expect(couldLessenDamage(WALL.definition, true)).toBe(false);
+    expect(couldLessenDamage(effects({ kind: "replaceTriggeringEvent", with: [] }), true)).toBe(true);
     expect(couldLessenDamage(HURTS.definition)).toBe(false);
     expect(couldLessenDamage(undefined)).toBe(false);
   });

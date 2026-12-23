@@ -14,9 +14,9 @@ export function costDamageWarningOf(
 ): string | null {
   if (choice?.prompt.kind !== "chooseTriggers" || choice.prompt.timing !== "interrupt") return null;
   const { event } = choice.prompt;
-  if (event.kind !== "dealDamage" || event.unpreventable) return null;
+  if (event.kind !== "dealDamage") return null;
   const lessens = choice.options.some(
-    ({ ref }) => ref.kind === "ability" && couldLessenDamage(deps.abilities[ref.abilityId]),
+    ({ ref }) => ref.kind === "ability" && couldLessenDamage(deps.abilities[ref.abilityId], event.unpreventable),
   );
   if (!lessens) return null;
   const window = state.stack.find((frame) => frame.frameId === choice.frameId);
