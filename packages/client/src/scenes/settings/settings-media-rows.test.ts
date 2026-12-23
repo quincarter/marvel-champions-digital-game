@@ -381,8 +381,8 @@ describe("the Settings media row", () => {
     const arrived = { doneBytes: 67e6, fraction: 0.67 };
     const over = { waiting: true, resumes: true, arrived, summary: { failed, totalBytes: 100e6 } };
     const { media, item, calls } = rowOf(over);
-    expect(media.notice).toContain("Waiting for Wi-Fi");
-    expect(media.progress).toMatchObject({ fraction: 0.67, note: "" });
+    expect(media.notice).toBe("");
+    expect(media.progress).toMatchObject({ fraction: 0.67, note: t("media.splash.waitingWifi") });
     expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
     item.press!["media:cancel"]!();
     expect(calls.cancel).toBe(1);

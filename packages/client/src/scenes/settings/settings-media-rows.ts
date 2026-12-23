@@ -257,7 +257,10 @@ export function mediaRow(
     ? t("media.settings.removeFailed")
     : // A file that could not be read says so beside its own button: nothing is wrong with the connection.
       failed && !(store.runFromFile && fileAdded === "failed")
-      ? stopped
+      ? // A wait says so under its bar, beside its Cancel: on a phone this notice is far above them.
+        waiting
+        ? ""
+        : stopped
       : metered && canDownload
         ? t("media.parts.metered")
         : cardsMissing && !running
@@ -287,9 +290,8 @@ export function mediaRow(
             ]
               .filter(Boolean)
               .join(" · "),
-            // The notice above says what a wait is for.
             note: waiting
-              ? ""
+              ? stopped
               : store.outlivesGame
                 ? t("media.settings.stays")
                 : state?.resumes && !store.runFromFile
