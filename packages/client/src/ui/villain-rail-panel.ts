@@ -21,7 +21,6 @@ import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js
 import { abilityFirst } from "../view/choice-source-panel.js";
 import { inspectModel, triggerLabel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
-import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { preventedAmountLine, type PreventionPreview } from "../view/interrupt-prevention.js";
 import { BOOST_THUMB_HEIGHT, boostThumbsLayout } from "../view/villain-phase-boosts.js";
 import { isLandscapeCard } from "../view/civil-war-builder-art.js";
@@ -96,6 +95,8 @@ export interface RailInterrupt {
   readonly pause: Pause;
   /** What the first option would prevent of the damage about to be dealt, for the green stamp (#394); null if none. */
   readonly prevention?: PreventionPreview | null;
+  /** What to say when the damage is a cost the interrupt would leave unpaid (#1655); null when it is not. */
+  readonly costWarning: string | null;
   readonly picks: readonly string[];
   readonly onPick: (optionId: string) => void;
   readonly onResolve: (optionIds: readonly string[]) => void;
@@ -936,11 +937,10 @@ function drawInterrupt(
   let cursor = y + name.height + 6;
   const toggleHeight = multi ? 40 : 0;
   // Damage taken as a cost, which the interrupt would leave unpaid (#1655).
-  const costWarning = layout.warning ? costDamageWarningOf(game, game.pendingChoice, gameDeps()) : null;
-  if (layout.warning && costWarning) {
+  if (layout.warning && interrupt.costWarning) {
     const { x: left, y: top, width: across, height: high } = layout.warning;
     const warning = scene.add
-      .text(left, top + high / 2, costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
+      .text(left, top + high / 2, interrupt.costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
       .setOrigin(0, 0.5);
     fitWrapped(warning, across, 2, high < 36 ? 12 : 13);
   }
@@ -1022,8 +1022,11 @@ function drawInterrupt(
     });
   }
 
+  // The window in the revealed card's place has no line for the uses the card has left: its answer says them.
+  const left = layout.picks?.length === 0 ? inPlayCounterNote(game, first.instanceId) : null;
   drawInterruptAnswer(scene, { use: layout.use, resolve: layout.resolve }, game, interrupt, args.buttons, stops, {
     thumb: args.layout.kind === "tab",
+    note: left ? tileCounterNote(left) : null,
     ...(args.hint ? { hint: args.hint } : {}),
     ...(args.hintSecondary ? { hintSecondary: args.hintSecondary } : {}),
   });
@@ -1106,6 +1109,8 @@ export function drawInterruptAnswer(
   stops: Map<string, FocusStop>,
   options: {
     readonly thumb: boolean;
+    /** Said after a single answer's label: the uses its card has left, where the window has no other place for it. */
+    readonly note?: string | null;
     readonly hint?: RailHint;
     readonly hintSecondary?: (button: McButton, stop: string) => void;
   },
@@ -1123,7 +1128,8 @@ export function drawInterruptAnswer(
     ground.fillStyle(surface.ink.hex, 1).fillRect(left, top, right - left, bottom - top);
   }
   const use = (): void => interrupt.onResolve(multi ? picks : [first.optionId]);
-  const useLabel = multi ? inlineConfirmLabel(game, interrupt.options, picks) : interruptActionLabel(game, first);
+  const action = multi ? inlineConfirmLabel(game, interrupt.options, picks) : interruptActionLabel(game, first);
+  const useLabel = options.note ? `${action} · ${options.note}` : action;
   const useEnabled = !multi || picks.length > 0;
   const useButton = new McButton(scene, {
     kind: "primary",
@@ -1139,7 +1145,7 @@ export function drawInterruptAnswer(
   stops.set(useStop, { rect: rects.use, activate: use });
   // Use (or the pick list's Confirm) is the window's forward answer: A with nothing focused, and Start from anywhere.
   // Not a single Use that would leave a cost unpaid (#1655): then the player picks an answer.
-  const undoesCost = !multi && costDamageWarningOf(game, game.pendingChoice, gameDeps()) !== null;
+  const undoesCost = !multi && interrupt.costWarning !== null;
   if (useEnabled && !undoesCost) options.hint?.(useButton, ["activate"], "ink", useStop);
   const letItResolve = (): void => interrupt.onResolve([]);
   const resolveButton = new McButton(scene, {

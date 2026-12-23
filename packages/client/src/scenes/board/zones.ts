@@ -1377,6 +1377,7 @@ export function drawEncounter(
     if (listsLeft && ctx.deckLeftTabs()[0] === "encounter") drawDeckLeftGlyph(ctx, box);
     if (count > 0 && instanceId) {
       ctx.frame.hitRects.set(instanceId, box);
+      if (areaName) ctx.frame.focusRects.set(focusKey({ kind: "scenarioArea", name: areaName }), box);
       const open = (): void => ctx.inspect(instanceId, siblings.length > 0 ? siblings : undefined);
       // A discard pile, the victory display or a scenario area fans out; a hold still reads the top card.
       addTapTarget(scene, box, {

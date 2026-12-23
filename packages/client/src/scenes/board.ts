@@ -142,6 +142,7 @@ import {
   isTabbed,
   scrollLayout,
   type BoardLayout,
+  type LayoutOptions,
   type PhoneTab,
   type Rect,
 } from "../view/layout.js";
@@ -552,6 +553,11 @@ export class BoardScene extends Phaser.Scene {
     openVictoryDisplay: () => {
       if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
     },
+    scenarioAreaStops: () =>
+      (this.#model?.scenarioAreas ?? [])
+        .map((area) => area.name)
+        .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
+    openScenarioArea: (name) => this.#openScenarioArea(name),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
       if (stop?.enabled) stop.press();
@@ -2434,7 +2440,7 @@ export class BoardScene extends Phaser.Scene {
     this.#turnRowShown = Boolean(roomView.turn || competitiveTurn);
     this.#chatShown = roomView.chatOn;
     this.#chromeExtra = chromeExtra;
-    const atRest = boardLayout(viewport, {
+    const layoutOptions: LayoutOptions = {
       ...(chromeExtra > 0 ? { chromeExtra } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
@@ -2452,7 +2458,9 @@ export class BoardScene extends Phaser.Scene {
       ...(cardScale > 1 ? { cardScale } : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
       ...(this.#replayBarTop ? { replayBar: REPLAY_BAR_TOP_RESERVE } : {}),
-    });
+    };
+    this.#layoutOptions = layoutOptions;
+    const atRest = boardLayout(viewport, layoutOptions);
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -4678,6 +4686,8 @@ export class BoardScene extends Phaser.Scene {
   #dockShown: { readonly width: number; readonly grow: number } = { width: 0, grow: 0 };
   #dockTween: Phaser.Tweens.Tween | null = null;
   #villainDockRects: VillainDockRects | null = null;
+  /** What the last draw laid the table out with. */
+  #layoutOptions: LayoutOptions | null = null;
 
   /**
    * Lays the table out around the docked villain phase (`view/villain-dock.ts`), or back to the whole screen with
@@ -4952,6 +4962,21 @@ export class BoardScene extends Phaser.Scene {
     if (sameHandTags(this.#villainHandTags, tags)) return;
     this.#villainHandTags = tags;
     this.#draw();
+  }
+
+  /** Where the villain phase would draw in the rail or the tall band, before it asks for one; null before a first draw. */
+  villainPanelFor(request: "rail" | "band", dockWidth: number): Rect | null {
+    if (!this.#layoutOptions) return null;
+    const { width, height } = this.scale.gameSize;
+    const { villainDock: _dock, villainBand: _band, ...options } = this.#layoutOptions;
+    const layout = boardLayout(
+      { x: 0, y: 0, width, height },
+      {
+        ...options,
+        ...(request === "rail" ? { villainDock: dockWidth } : { villainBand: { tall: true } }),
+      },
+    );
+    return villainDockRects(request, layout, dockWidth).panel;
   }
 
   /** Where the docked villain phase draws, as of the Board's last draw; null when it is not docked. */

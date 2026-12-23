@@ -152,7 +152,7 @@ import type { FormFactor, Rect } from "../view/layout.js";
 import { formFactorFor, isTabbed } from "../view/layout.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { abilityFaceOf } from "../view/board-model.js";
-import { inPlayCounterNote } from "../view/choice-tile-notes.js";
+import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { cardName, playerName, seatName, shortSeatName } from "../view/names.js";
 import { abilityFirst, sourceCardPanelFor } from "../view/choice-source-panel.js";
@@ -302,7 +302,12 @@ import { drawVillainDefendPanel } from "../ui/villain-defend-panel.js";
 import { logTypeFor, logWithShownBeats, shownBeatsOf } from "../view/log-dock.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { splitFocusRing } from "./focus-ring-split.js";
-import { villainBandLayout, villainRailLayout, villainTabLayout } from "../view/villain-rail-layout.js";
+import {
+  dockHoldsInterrupt,
+  villainBandLayout,
+  villainRailLayout,
+  villainTabLayout,
+} from "../view/villain-rail-layout.js";
 import { encounterStripOf, type EncounterStrip } from "../view/villain-encounter-strip.js";
 import { villainHandTagsOf } from "../view/villain-hand-tags.js";
 import { SEAT_AVATAR_READY } from "../ui/seat-avatar.js";
@@ -1090,6 +1095,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     );
   }
 
+  /** What the open window says when its damage is a cost an interrupt would leave unpaid (#1655); null when it is not. */
+  #costWarning(game: GameState): string | null {
+    return costDamageWarningOf(game, game.pendingChoice, gameDeps());
+  }
+
   /**
    * The inline window's picks and answers, bound to the decision it is drawn for. A press counts only while that
    * decision is still open and its window has been up for `INLINE_ARM_MS` (`inlinePressAnswers`): an attack dealt two
@@ -1099,7 +1109,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #inlineAnswers(
     game: GameState,
     options: readonly InlineInterruptOption[],
-  ): { picks: readonly string[]; onPick: (optionId: string) => void; onResolve: (ids: readonly string[]) => void } {
+  ): {
+    costWarning: string | null;
+    picks: readonly string[];
+    onPick: (optionId: string) => void;
+    onResolve: (ids: readonly string[]) => void;
+  } {
     const choiceId = game.pendingChoice?.choiceId ?? "";
     this.#inlineShown = inlineShownFor(this.#inlineShown, choiceId, this.time.now);
     const answers = (): boolean =>
@@ -1110,6 +1125,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.time.now,
       );
     return {
+      costWarning: this.#costWarning(game),
       picks: this.#livePicksFor(game, options),
       onPick: (optionId) => {
         if (answers()) this.#togglePick(game, options, optionId);
@@ -2209,7 +2225,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The player may peek again after reading it.
     const pausedInline = this.#ownInterrupt(game);
     const { pendingChoice } = game;
-    const costWarning = pausedInline ? costDamageWarningOf(game, pendingChoice, gameDeps()) : null;
+    const costWarning = pausedInline ? this.#costWarning(game) : null;
     if (costWarning && pendingChoice && this.#costWarnedFor !== pendingChoice.choiceId) {
       this.#costWarnedFor = pendingChoice.choiceId;
       this.#hidden = false;
@@ -2244,13 +2260,28 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A tutorial's bottom guide strip lives inside the full-screen panel on a tabbed layout, so a lesson keeps it.
     const dockedRecap =
       recapNow && !this.#recapExpanded && guideStrip === null && guideRailWidth === 0 && dockedBase !== "full";
-    const kind = villainPresentationFor({
+    const docking = villainPresentationFor({
       formFactor,
       dockTable: settings.villainDockTable,
       recap: (recapNow && !dockedRecap) || guideStrip !== null,
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });
+    // A dock too low for the interrupt window's lines and buttons gives way to the full screen (#1655).
+    const dockPanel =
+      pausedInline && (docking === "band" || docking === "rail")
+        ? boardScene?.villainPanelFor(docking, docking === "rail" ? villainDockWidthFor(width) : 0)
+        : null;
+    const fits =
+      !dockPanel ||
+      dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
+        panel: dockPanel,
+        revealing: false,
+        interruptOptions: pausedInline?.length ?? 0,
+        interruptWarning: costWarning !== null,
+        cardScale: cardSizeFactor(settings.cardSize),
+      });
+    const kind = fits ? docking : "full";
     // The hand stays in view beside every docked shape, so it says when each card can answer (#129, #138).
     const docked = kind !== "full" && !(this.#hidden && (kind === "rail" || kind === "band"));
     boardScene?.setVillainHandTags(docked ? this.#handTags(game, actor) : null);
@@ -3666,7 +3697,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
     const resolveHeight = hit.primary;
     // Damage taken as a cost, which one of these would leave unpaid (issue #1655): said once, above every card.
-    const costWarning = costDamageWarningOf(state, state.pendingChoice, gameDeps());
+    const costWarning = this.#costWarning(state);
     let headBottom = bodyText.y + bodyText.height;
     if (costWarning) {
       const warning = this.add
@@ -3781,14 +3812,18 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         }
       }
       if (typeText.y + typeText.height > textY + textHeight) typeText.setVisible(false);
+      // Several on a low panel leave no line over the button: it takes the whole row, and says the uses left too.
+      const buttonOnly = nameText.height > textHeight;
+      if (buttonOnly) for (const line of [nameText, countersText]) line?.setVisible(false);
+      const button = buttonOnly ? slot.card : slot.button;
+      const action = interruptActionLabel(state, option);
+      const said = buttonOnly && counters ? `${action} · ${tileCounterNote(counters)}` : action;
 
       const optionButton = new McButton(this, {
         kind: "primary",
-        label: multi
-          ? inlinePickLabel(interruptActionLabel(state, option), picks, option.optionId)
-          : interruptActionLabel(state, option),
+        label: multi ? inlinePickLabel(said, picks, option.optionId) : said,
         type: typeRole.label,
-        rect: slot.button,
+        rect: button,
         onClick: () => (multi ? toggle(option.optionId) : answer([option.optionId])),
       });
       this.#buttons.push(optionButton);
@@ -3797,7 +3832,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (!multi && i === 0 && !costWarning)
         this.#hintButton(optionButton, ["activate"], "ink", `interrupt:${option.optionId}`);
       stops.set(`interrupt:${option.optionId}`, {
-        rect: slot.button,
+        rect: button,
         activate: () => (multi ? toggle(option.optionId) : answer([option.optionId])),
       });
     });
@@ -3866,6 +3901,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Held on a boost card with a Boost ability (#1342): the card itself, at the size a revealed card gets.
     const heldBoost = inline === null && gate === null ? this.#heldBoost() : null;
     // What the first option on offer would prevent of the damage about to be dealt (#394).
+    const costWarning = inline ? this.#costWarning(game) : null;
     const prevention = inline?.[0] ? preventionPreviewOf(game, gameDeps(), inline[0]) : null;
     const input = {
       panel,
@@ -3873,7 +3909,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       cardBody: revealing || heldBoost !== null,
       interruptOptions: inline?.length ?? (gate ? 1 : 0),
       interruptHpLine: prevention?.hp != null,
-      interruptWarning: inline !== null && costDamageWarningOf(game, game.pendingChoice, gameDeps()) !== null,
+      interruptWarning: costWarning !== null,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
     };
     const layout =

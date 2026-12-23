@@ -246,5 +246,22 @@ test("The Collection opens as a pile, the card added last first, each marked wit
   const [cannon] = await findText(page, "Particle Cannon");
   const [shield] = await findText(page, "Vine Shield");
   expect(cannon!.x).toBeLessThan(shield!.x);
+
+  // The keyboard and a controller reach the pile too.
+  if (!isPhonePage(page)) {
+    await page.keyboard.press("Escape");
+    await waitFor(async () => !(await opened()), "the pile to close");
+    const focused = (): Promise<string | null> =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
+      );
+    for (let step = 0; step < 80 && !(await focused())?.startsWith("scenarioArea:"); step += 1) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(60);
+    }
+    expect(await focused()).toMatch(/^scenarioArea:/);
+    await page.keyboard.press("Enter");
+    await waitFor(opened, "the pile to open from the keyboard");
+  }
   expect(errors).toEqual([]);
 });

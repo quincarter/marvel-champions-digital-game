@@ -348,10 +348,21 @@ function picksLayout(
 const needsRoom = ({ interruptOptions, interruptWarning }: VillainRailInput): boolean =>
   interruptOptions > 1 || interruptWarning === true;
 
-/** No room for the first card's name, or for the warning under the title, or buttons too narrow to read. */
+/** No room for the first card's name, for the options, or for the warning under the title, or buttons too narrow to read. */
 const isCramped = ({ picks, text, title, warning }: VillainRailInterruptLayout): boolean =>
   (warning !== null && warning.y < title.y + title.height) ||
-  (picks ? picks.some((pick) => pick.width < PICK_MIN_WIDTH) : text.height < SHORT_NAME - 6);
+  (picks
+    ? picks.some((pick) => pick.width < PICK_MIN_WIDTH || pick.y < title.y + title.height)
+    : text.height < SHORT_NAME - 6);
+
+/**
+ * Whether the band or the rail has room for what the interrupt window must say. Couch mode at 250% leaves a band that
+ * has not, even in the revealed card's place: the phase then takes the full screen (issue #1655).
+ */
+export function dockHoldsInterrupt(kind: "band" | "rail", input: VillainRailInput): boolean {
+  const { interrupt } = kind === "band" ? villainBandLayout(input) : villainRailLayout(input);
+  return interrupt === null || !needsRoom(input) || !isCramped(interrupt);
+}
 
 export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
   const layout = railLayout(input, input.revealing);

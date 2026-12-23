@@ -261,6 +261,9 @@ export interface BoardControllerHost {
   openDiscard?(): void;
   hasVictoryDisplayStop?(): boolean;
   openVictoryDisplay?(): void;
+  /** The scenario areas (The Collection) with a pile drawn, by name. */
+  scenarioAreaStops?(): readonly string[];
+  openScenarioArea?(name: string): void;
 }
 
 /** What the "Who attacks?" bar shows: every character that could make the power, in the engine's order. */
@@ -641,6 +644,7 @@ export class BoardController {
         ...(this.#host.hasThemeStop?.() ? { theme: true as const } : {}),
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
+        scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
@@ -725,6 +729,10 @@ export class BoardController {
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.
     if (focus.kind === "victoryDisplay") {
       this.#host.openVictoryDisplay?.();
+      return;
+    }
+    if (focus.kind === "scenarioArea") {
+      this.#host.openScenarioArea?.(focus.name);
       return;
     }
     // On a read-only table (a replay being looked around, #735) A on any other card reads it, a card in hand too, as Y does.
