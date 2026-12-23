@@ -59,6 +59,7 @@ import {
   type LineLink,
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
+import { isLastSpaceTaken } from "./grid-space-name.js";
 
 /**
  * The log's sentences are catalog messages (`i18n/log-lines-en.ts`, issue #1560): a line about a player has a `.you`
@@ -2797,7 +2798,7 @@ function describe(
     // A "choose one" that asked nobody because the other options could not be chosen: say why each was not offered, so
     // nobody thinks an option was skipped by mistake (#412). One with every option offered is the answer, not a line.
     case "optionChosen": {
-      if (!event.onlyOption || !event.unavailable) return null;
+      if (!event.onlyOption || !event.unavailable || isLastSpaceTaken(event, state)) return null;
       const unavailable = event.unavailable;
       const why = [
         helperWords(() =>

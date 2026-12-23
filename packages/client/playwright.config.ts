@@ -130,6 +130,7 @@ export default defineConfig({
         "spdr-recover-undo-1441.spec.ts",
         "attachment-hover.spec.ts",
         "table-change-moments.spec.ts",
+        "fourth-wall-cards.spec.ts",
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",

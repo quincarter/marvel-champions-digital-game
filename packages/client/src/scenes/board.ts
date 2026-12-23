@@ -279,8 +279,11 @@ import type { SchemeFanData } from "./scheme-fan.js";
 import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
-import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay } from "./turn-boost-spotlight.js";
-import type { CardSpotlight } from "../view/encounter-spotlight.js";
+import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay, TurnSpotlight } from "./turn-boost-spotlight.js";
+import { rpsVersusOf } from "../view/rps-versus.js";
+import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
+import { handVisibleHere } from "./hand-privacy-here.js";
+import { tableScenePlaysHere } from "../view/seat-gate.js";
 import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
@@ -465,9 +468,9 @@ export class BoardScene extends Phaser.Scene {
    * The boost spotlight over the table (#1404) launched but not created yet (Phaser starts a launched scene on its next
    * step), with the flips of any later command that came in meanwhile: they join its queue once it is up.
    */
-  #turnSpotlightLaunch: { spots: CardSpotlight[] } | null = null;
+  #turnSpotlightLaunch: { spots: TurnSpotlight[] } | null = null;
   /** Flips waiting for a Team-Up splash to close: one overlay holds the table at a time (`#tryOpenTurnSpotlight`). */
-  #turnSpotsWaiting: CardSpotlight[] = [];
+  #turnSpotsWaiting: TurnSpotlight[] = [];
   /**
    * The draw up to hand size that ends the player phase, folded across commands: it stops for a drawn card's ability
    * and resumes once that resolves (`view/villain-end-of-turn.ts`). `#refillEnded` is the whole refill when this
@@ -1272,6 +1275,8 @@ export class BoardScene extends Phaser.Scene {
           this.#draw();
           return picked.length;
         },
+        // The discard strips queued or showing (#1655: none for a card the versus scene shows).
+        millStrips: () => this.#motion.millStrips,
         // Issue #1343: the loss callouts queued so far, as their lines read, and what the one on screen hovers by.
         lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
         lossCalloutHovers: () => this.#motion.lossCallouts.debugHovers(),
@@ -1478,18 +1483,21 @@ export class BoardScene extends Phaser.Scene {
     // refill. Read off the command trail, which the store appends a beat after the command's state lands, so a back out
     // or a resumed game's past plays nothing.
     const trail = state.commandTrail;
-    if (this.#soundTrail >= 0 && trail.length > this.#soundTrail) {
+    const played = this.#soundTrail >= 0 ? trail.slice(this.#soundTrail) : [];
+    if (played.length > 0) {
       const game = state.game;
       appSession().music?.playEffects(
-        tableSoundsOf(
-          trail.slice(this.#soundTrail),
-          soundInfoOfCard,
-          (command) => cardOf(game, command.cardInstanceId)?.name ?? null,
-        ),
+        tableSoundsOf(played, soundInfoOfCard, (command) => cardOf(game, command.cardInstanceId)?.name ?? null),
       );
     }
     this.#soundTrail = trail.length;
     const replay = this.#replay;
+    // Rock, Paper, Scissors, as a versus scene (#1655). Off the trail, not `forward` below: only the command names the
+    // card picked. A catch-up of several commands plays none. Its own scene shows the discard, so the strip does not.
+    const versus =
+      !replay && played.length === 1
+        ? rpsVersusOf(trail, state.game, { deps: gameDeps(), seesHand: handVisibleHere })
+        : null;
     this.#applyGate(state);
     if (!replay) this.#syncGuide(state);
 
@@ -1700,8 +1708,14 @@ export class BoardScene extends Phaser.Scene {
     if (fresh) this.#guide?.noteRoundEvents(state.lastEvents);
     // A replay answers no decision: a pending choice is shown on the table as it stood, and the next command is the answer.
     if (!replay) this.#syncChoiceOverlay(state);
+    if (forward && !replay) this.#openGridSpotlight(state, previousGame);
     // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
+    // Dropped here, once `land` has queued it: another device's command brings its state and its trail in one update.
+    if (versus && tableScenePlaysHere(seatContext(), versus.playerId)) {
+      this.#motion.dropMillOf(versus.discarded);
+      this.#queueTurnSpots([versus]);
+    }
     // A choose-one that took its only option says what the others were and why they could not be chosen (#412).
     // In an online room only this device's seats' own choices do: the log tells everyone else.
     if (fresh && !replay)
@@ -1979,6 +1993,20 @@ export class BoardScene extends Phaser.Scene {
       state.perspectiveId,
       state.version,
     );
+    this.#queueTurnSpots(spots);
+  }
+
+  /**
+   * Tic-Tac-Toe's three in a line (#1655), queued as the line is made: the damage it deals is the next command (the
+   * enemy is always asked for), and a game that ends waits for this scene before Game over (`releaseOutcome`).
+   */
+  #openGridSpotlight(state: SessionState, previousGame: GameState | null): void {
+    if (!previousGame) return;
+    const spot = gridSpotlightOf(state.lastEvents, previousGame, state.commandTrail, state.version);
+    if (spot && tableScenePlaysHere(seatContext(), spot.playerId)) this.#queueTurnSpots([spot]);
+  }
+
+  #queueTurnSpots(spots: readonly TurnSpotlight[]): void {
     if (spots.length === 0) return;
     // A command that also opened the villain phase: its flips wait for the walkthrough, even with a spotlight up now.
     if (this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase)) {
@@ -2010,7 +2038,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase)) return;
     const spots = this.#turnSpotsWaiting;
     this.#turnSpotsWaiting = [];
-    const launch = { spots: [] as CardSpotlight[] };
+    const launch = { spots: [] as TurnSpotlight[] };
     this.#turnSpotlightLaunch = launch;
     this.scene.launch(SCENES.turnBoostSpotlight, { spots } satisfies TurnBoostSpotlightData);
     const overlay = this.scene.get(SCENES.turnBoostSpotlight) as TurnBoostSpotlightOverlay | null;

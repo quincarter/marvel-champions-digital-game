@@ -13,6 +13,22 @@
  */
 
 import { GlyphHints } from "../ui/glyph-hints.js";
+import { resourceName } from "../view/resource-glyphs.js";
+import { drawTicTacToeGrid } from "../ui/tic-tac-toe-grid.js";
+import {
+  carriedSelection,
+  CLOSED_BESIDE,
+  gridPaidWith,
+  gridWithClosedRows,
+  gridPaymentTypeOf,
+  payableForGrid,
+  pickedSpace,
+  ticTacToeGridOf,
+  unpayableTypes,
+  type GridLayout,
+  type GridPick,
+  type TicTacToeGrid,
+} from "../view/tic-tac-toe-grid.js";
 import { DEFEND_PICK_RESERVE, drawDenseOption } from "../ui/villain-defend-panel.js";
 import { defendSheetNoteLines } from "../view/villain-defend-layout.js";
 import type { GlyphGround } from "../ui/input-glyph.js";
@@ -108,7 +124,13 @@ import { CARD_BACKS, artFor } from "../art/art-source.js";
 import { abilityFaceOf, characterPanel, faceOf, type StatusPip } from "../view/board-model.js";
 import type { Rect } from "../view/layout.js";
 import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../view/choice-options-layout.js";
-import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
+import {
+  cardChoiceSlots,
+  formFactorFor,
+  isTabbed,
+  PHONE_LANDSCAPE_MAX_HEIGHT,
+  type FormFactor,
+} from "../view/layout.js";
 import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villain-walkthrough.js";
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
 import { t, tPlural } from "../i18n/translate.js";
@@ -298,6 +320,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #seatKeys = new Map<number, () => void>();
   /** The VIEW TABLE buttons this draw, by their focus stop's option id. */
   #viewTables = new Map<string, () => void>();
+  /** Tic-Tac-Toe's spaces this draw, by their focus stop (`view/tic-tac-toe-grid.ts`), and the space last tapped. */
+  #gridTaps = new Map<string, () => void>();
+  #gridPick: GridPick | null = null;
   /** The target tiles' bars for the sheet being drawn (`view/choice-tile-bars.ts`), rebuilt with every draw. */
   #tileBars: ReadonlyMap<string, TileBar> = new Map();
   /** Break Time: the table chose "Enter minutes instead", so the stepper stands in for the timer on this choice. */
@@ -446,7 +471,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#wasCovered = covered;
     const state = this.#sessionState();
     const pending = state.game?.pendingChoice;
-    const pendingChoiceId = pending ? choiceSheetKey(shownChoiceOf(pending)) : null;
+    const pendingChoiceId = pending ? choiceSheetKey(shownChoiceOf(pending, state.game)) : null;
     const idle =
       this.#motion.leaving && !state.inFlight && pendingChoiceId !== null && pendingChoiceId === this.#choiceId;
     if (!idle) {
@@ -1005,7 +1030,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #draw(): void {
     const state = this.#sessionState();
-    const choice = state.game?.pendingChoice ? shownChoiceOf(state.game.pendingChoice) : undefined;
+    const choice = state.game?.pendingChoice ? shownChoiceOf(state.game.pendingChoice, state.game) : undefined;
     const key = choice ? choiceSheetKey(choice) : null;
     const action = choiceSheetAction({
       leaving: this.#motion.leaving,
@@ -1037,6 +1062,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#pairCard = null;
       this.#optionScroll.reset();
       if (this.#pairing) this.#selected = [...selectionOf(this.#pairing)];
+      // Tic-Tac-Toe: the space tapped to choose the resource is already picked on the sheet that places the damage.
+      const grid = ticTacToeGridOf(state.game, choice);
+      const carried = grid ? carriedSelection(grid, this.#gridPick, state.commandTrail) : [];
+      if (carried.length > 0) this.#selected = [...carried];
     }
     this.#maxSelections = choice.maxSelections;
 
@@ -1053,6 +1082,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#pickTaps.clear();
     this.#seatKeys.clear();
     this.#viewTables.clear();
+    this.#gridTaps.clear();
     this.#scrolledRows.clear();
     this.#optionRegion = null;
     this.#guideOptionRects.clear();
@@ -1150,11 +1180,16 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
+    // Tic-Tac-Toe's sheets on a phone held sideways: the source strip and the "Your decision" line give their height to
+    // the grid, which has the card's name over it and says what it asks for.
+    const tight =
+      height < PHONE_LANDSCAPE_MAX_HEIGHT &&
+      (ticTacToeGridOf(state.game, choice) !== null || gridPaymentTypeOf(state.game, choice) !== null);
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
         : null
-      : sourcePanel || instruction
+      : (sourcePanel || instruction) && !(tight && sourcePanelModeFor(formFactor) === "strip")
         ? sourcePanelModeFor(formFactor)
         : null;
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
@@ -1484,16 +1519,19 @@ export class ChoiceOverlay extends Phaser.Scene {
           : reasonText,
         textStyle(typeRole.body, surface.ink.hex, ink.secondary),
       )
-      .setWordWrapWidth(sheet.width - 24);
+      .setWordWrapWidth(sheet.width - 24)
+      .setVisible(!tight);
+    const noteTop = tight ? bodyTop + 8 : advisory.y + advisory.height + 6;
     // Copies of one card offering the same thing are one tile or row with a count (#1135); the count line and the rows
     // read the grouped prompt, so a single ×2 tile does not say "select 0–2".
     const grouped = state.game ? groupIdenticalOptions(state.game, choice, gameDeps()) : null;
     const shown = grouped?.choice ?? choice;
     this.#tileCopies = grouped?.counts ?? new Map();
+    const selectNote = `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`;
     const countNote = label(
       this,
       sheet.x + 12,
-      advisory.y + advisory.height + 6,
+      noteTop,
       isAcknowledgeOnly(choice)
         ? lookAtAdvisoryOf(state.game, choice)
         : isBreakChoice(choice)
@@ -1502,8 +1540,9 @@ export class ChoiceOverlay extends Phaser.Scene {
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
             pickCapNoteOf(choice) ??
+            ticTacToeNoteOf(state.game, choice, this.#selected.length > 0) ??
             requiredPaymentNoteOf(state.game, choice) ??
-            `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`),
+            selectNote),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -1523,7 +1562,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
 
     // The options: every legal answer the engine listed.
-    const listTop = advisory.y + advisory.height + 26 + noteExtra;
+    const listTop = noteTop + 20 + noteExtra;
     const commitTop = sheet.y + sheet.height - hit.primary - 12;
 
     // A mulligan read as six words is not a decision a player can actually
@@ -1648,6 +1687,33 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
       return;
     }
+
+    const grid = ticTacToeGridOf(state.game, choice);
+    const paidWith = grid?.step === "space" ? gridPaidWith(state.commandTrail, grid.source).slice(0, 3) : [];
+    const gridArea = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    // Why a row can't be picked, in words with the grid (#412).
+    const closed = grid ? this.#closedRowsText(choice, grid, gridArea) : null;
+    const laid = grid && gridWithClosedRows(gridArea, paidWith.length, closed?.height ?? null);
+    const gridLayout = laid?.board;
+    if (!laid?.words) closed?.destroy();
+    else {
+      if (laid.words.place === "beside") closed!.setWordWrapWidth(CLOSED_BESIDE).setOrigin(0.5);
+      closed!.setPosition(laid.words.x, laid.words.y);
+    }
+    if (grid && gridLayout) {
+      this.#drawTicTacToe(state.game, choice, grid, gridLayout, paidWith);
+      this.#drawCommit(sheet, commitTop, choice);
+      this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
+      const guideStripRects = guideStrip
+        ? drawGuideStrip(this, { x: 0, y: height - stripHeight, width, height: stripHeight }, guideStrip)
+        : null;
+      this.#route = [...this.#route, ...this.#registerGuideStripFocus(guideStripRects)];
+      this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
+      return;
+    }
+
+    // No room for the grid at all: the rows below are not spaces to tap.
+    if (grid) countNote.setText(selectNote);
 
     const rowHeight = hit.target;
     // An option can carry a second line (Agents of S.H.I.E.L.D.'s "Flips a Board Member"), so rows are not all one height.
@@ -1897,6 +1963,71 @@ export class ChoiceOverlay extends Phaser.Scene {
       : null;
     this.#route = [...this.#route, ...this.#registerGuideStripFocus(guideStripRects)];
     this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
+  }
+
+  /** The resources the player has nothing to pay with, one line for each; null when there are none. */
+  #closedRowsText(choice: PendingChoice, grid: TicTacToeGrid, area: Rect): Phaser.GameObjects.Text | null {
+    const unavailable = choice.prompt.kind === "chooseOption" ? (choice.prompt.unavailable?.options ?? []) : [];
+    const lines = unpayableTypes(grid, unavailable).map((type) =>
+      t("ticTacToe.closedRow", { type: resourceName(type) }),
+    );
+    if (lines.length === 0) return null;
+    return this.add
+      .text(area.x + area.width / 2, area.y, lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.meta))
+      .setOrigin(0.5, 0)
+      .setAlign("center")
+      .setWordWrapWidth(area.width);
+  }
+
+  /** Tic-Tac-Toe's grid, its spaces to tap, and the cards that paid beside it (issue #1655). */
+  #drawTicTacToe(
+    game: GameState,
+    choice: PendingChoice,
+    grid: TicTacToeGrid,
+    layout: GridLayout,
+    paidWith: readonly InstanceId[],
+  ): void {
+    const picked = pickedSpace(grid, this.#selected, this.#gridPick);
+    drawTicTacToeGrid(this, grid, layout, picked);
+    grid.spaces.forEach((space, index) => {
+      const { optionId, stop } = space;
+      if (optionId === null || stop === null) return;
+      const rect = layout.spaces[index]!;
+      const tap = (): void => {
+        if (this.#motion.leaving) return;
+        this.#gridPick = { source: grid.source, choiceId: choice.choiceId, row: space.row, column: space.column };
+        // Another space of the row already picked only moves the token; the picked space itself takes it back.
+        if (picked && space !== picked && this.#selected.includes(optionId)) this.#rebuild();
+        else this.#toggle(optionId, choice.maxSelections);
+      };
+      const zone = this.add
+        .zone(rect.x, rect.y, rect.width, rect.height)
+        .setOrigin(0, 0)
+        .setInteractive({ useHandCursor: true });
+      onTap(zone, tap, `grid:${stop}`);
+      this.#gridTaps.set(stop, tap);
+      this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: stop }), rect);
+      // One combo for each option, on the space that wears its id.
+      if (stop === optionId) this.#registerTilePick(rect, optionId, tap);
+    });
+    const [first] = layout.cards;
+    if (first) label(this, first.x, layout.grid.y, t("ticTacToe.paidWith"), typeRole.label, surface.ink.hex, ink.label);
+    layout.cards.forEach((rect, index) => {
+      this.#drawScan(game, paidWith[index]!, rect);
+      this.#readableScan(paidWith[index]!, rect);
+    });
+    // The cards that paid can be read from the keys and the pad too.
+    const readable = paidWith.flatMap((id, index) => {
+      const card = cardOf(game, id);
+      if (!card) return [];
+      const stop = `${INSPECT_STOP}${card.id}`;
+      this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: stop }), layout.cards[index]!);
+      return [stop];
+    });
+    this.#route = choiceFocusOrder(
+      [...grid.spaces.flatMap((space) => (space.stop === null ? [] : [space.stop])), ...new Set(readable)],
+      canDeclineChoice(choice),
+    );
   }
 
   /**
@@ -3786,8 +3917,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #pickSlotOf(optionId: string): number | null {
     const { width, height } = this.scale.gameSize;
     if (!glyphsFitFormFactor(formFactorFor(width, height))) return null;
-    const pending = this.#sessionState().game?.pendingChoice;
-    const slot = pending ? shownChoiceOf(pending).options.findIndex((o) => o.optionId === optionId) : undefined;
+    const game = this.#sessionState().game;
+    const pending = game?.pendingChoice;
+    const slot = pending ? shownChoiceOf(pending, game).options.findIndex((o) => o.optionId === optionId) : undefined;
     return slot === undefined || slot < 0 || padPickBinding(slot) === null ? null : slot;
   }
 
@@ -4256,9 +4388,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   #onIntent(intent: GamepadIntent, source?: "key"): void {
     if (this.#fallbackStops) return this.#onFallbackIntent(intent);
     if (this.#motion.leaving) return;
-    const pending = this.#sessionState().game?.pendingChoice;
+    const game = this.#sessionState().game;
+    const pending = game?.pendingChoice;
     if (!pending) return;
-    const choice = shownChoiceOf(pending);
+    const choice = shownChoiceOf(pending, game);
     if (this.#pressPeekLog(intent, source)) return;
     switch (intent) {
       case "next":
@@ -4524,6 +4657,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#viewTables.get(focus.optionId)?.();
       return;
     }
+    const space = focus.kind === "option" ? this.#gridTaps.get(focus.optionId) : undefined;
+    if (space) {
+      space();
+      return;
+    }
     if (focus.kind === "option" && focus.optionId.startsWith(INSPECT_STOP)) {
       this.#inspectCardId(focus.optionId.slice(INSPECT_STOP.length));
       return;
@@ -4733,8 +4871,33 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 }
 
-/** The choice as the sheet draws it (`view/divide-sheet.ts`, `view/spend-choice.ts`); answers are still the engine's ids. */
-const shownChoiceOf = (choice: PendingChoice): PendingChoice => shownSpendChoice(shownDivideChoice(choice));
+/**
+ * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/tic-tac-toe-grid.ts`, `view/spend-choice.ts`);
+ * answers are still the engine's ids.
+ */
+const shownChoiceOf = (choice: PendingChoice, game: GameState | null | undefined): PendingChoice => {
+  // Asked every frame (`update`), and pricing a payment's cards is not free: the last answer is kept while it holds.
+  if (lastShown?.choice === choice && lastShown.game === game) return lastShown.shown;
+  const divided = shownDivideChoice(choice);
+  const shown = shownSpendChoice(game ? payableForGrid(game, divided, gameDeps()) : divided);
+  lastShown = { choice, game, shown };
+  return shown;
+};
+let lastShown: {
+  readonly choice: PendingChoice;
+  readonly game: GameState | null | undefined;
+  readonly shown: PendingChoice;
+} | null = null;
+
+/** What Tic-Tac-Toe asks for on its grid and its payment, in place of "select 1". */
+function ticTacToeNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {
+  const paying = gridPaymentTypeOf(game, choice);
+  if (paying) return t("ticTacToe.pay", { type: resourceName(paying) });
+  const grid = ticTacToeGridOf(game, choice);
+  if (!grid) return null;
+  if (grid.step === "type") return t("ticTacToe.pickResource");
+  return t(picked ? "ticTacToe.confirmSpace" : "ticTacToe.pickSpace");
+}
 
 /** `#drawnBackOut` for the Board's own question: Back out (and B) cancel it, with no command to rewind. */
 const LOCAL_BACK_OUT = -1;
