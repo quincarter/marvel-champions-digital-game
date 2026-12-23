@@ -764,9 +764,9 @@ export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSea
   seat.mine || state.seatMove.settling.includes(seat.id);
 
 /**
- * The seats of the game on this device: every seat outside Epic Multiplayer; in Epic, those of the table it plays at, or,
- * with no seat of its own (a watcher, or a player whose seat went to their other device), of the table it follows. Look an
- * engine player up here, never in `RoomState.seats`: every Epic table numbers its own heroes from `p1`.
+ * The seats of the game on this device: every seat outside Epic Multiplayer; in Epic, those of the table it plays at,
+ * or, with no seat of its own (a watcher, or a player whose seat went to their other device), of the table it follows.
+ * Look an engine player up here, never in `RoomState.seats`: every Epic table numbers its own heroes from `p1`.
  */
 export function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
   const { epic } = state;

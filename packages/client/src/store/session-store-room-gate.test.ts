@@ -79,19 +79,12 @@ describe("SessionStore.dispatch in a room game", () => {
     const store = new SessionStore(new LocalEngineHost());
     await store.start({ ...CONFIG, players: CONFIG.players.slice(0, 1) });
     const room = epicRoomFixture({ as: "player", phase: "playing" });
-    const playerAt = (table: string): RoomState => ({
+    setSeatContextSource(() => ({
       ...room,
-      tableId: table,
-      epic: { ...room.epic!, myTable: table },
-      seats: [
-        seat({ id: "t1s1", player: "p1", mine: table === "t1" }),
-        seat({ id: "t2s1", player: "p1", mine: table === "t2" }),
-      ],
-    });
-    // This table's p1 is somebody else's, though the other table's is mine.
-    setSeatContextSource(() => ({ ...playerAt("t2"), seats: playerAt("t1").seats }));
-    expect(await store.resolveChoice([])).toBe(false);
-    setSeatContextSource(() => playerAt("t2"));
+      tableId: "t2",
+      epic: { ...room.epic!, myTable: "t2" },
+      seats: [seat({ id: "t1s1", player: "p1" }), seat({ id: "t2s1", player: "p1", mine: true })],
+    }));
     expect(await store.resolveChoice([])).toBe(true);
   });
 

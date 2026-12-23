@@ -8,9 +8,10 @@ import { heldElsewhere, narrationViewer } from "./seat-gate.js";
 import { whoseTurnOf } from "./whose-turn.js";
 
 /**
- * (#1665) Every Epic table numbers its own heroes from `p1`, so the room's seat list holds a `p1` per table: whatever a board asks
- * about its engine's `p1` is about this table's, never the first one in the list. The states are the room model's own, for
- * two tables with two heroes each: Olga (the organizer) and Ann at t1, Theo and Ben at t2, each table's first its host.
+ * Every Epic table numbers its own heroes from `p1`, so the room's seat list holds a `p1` per table (#1665): whatever a
+ * board asks about its engine's `p1` is about this table's, never the first one in the list. The states are the room
+ * model's own, for two tables with two heroes each: Olga (the organizer) and Ann at t1, Theo and Ben at t2, each
+ * table's first its host.
  */
 const PEOPLE = {
   olga: { id: "olga", role: "host", name: "Olga", table: "t1", organizer: true },

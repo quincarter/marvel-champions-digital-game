@@ -79,10 +79,11 @@ function seenOf(seats: readonly RoomSeat[]): Record<string, SeatSeen> {
 
 /**
  * Does this device run the game in its own session? The room host of a standard or competitive game, and in Epic
- * Multiplayer each table host (a guest of the room, but it runs its table's game, #909).
+ * Multiplayer each table host (a guest of the room, but it runs its table's game, #909); an organizer with no table of
+ * its own runs none.
  */
 const runsGame = (state: RoomState): boolean =>
-  state.role === "host" || (state.role === "guest" && (state.epic?.hostsTable ?? null) !== null);
+  state.role !== "none" && (state.epic ? state.epic.hostsTable !== null : state.role === "host");
 
 /** The player's own seat: shown here, or still under the id of this device's last connection after a reconnect (#886). */
 const isOwn = (state: RoomState, seat: RoomSeat): boolean => seat.mine || state.seatMove.kept.includes(seat.id);
@@ -90,6 +91,10 @@ const isOwn = (state: RoomState, seat: RoomSeat): boolean => seat.mine || state.
 /** Does this device act for the seat's player (it holds it, or it runs the game and has taken it over)? */
 const isMine = (state: RoomState, seat: RoomSeat): boolean =>
   seat.player !== null && (isOwn(state, seat) || (runsGame(state) && seat.takenOver));
+
+/** Is this device seated at the game it follows, by a seat it holds or one it plays for somebody away? If not, it watches. */
+export const seatedAtGame = (state: RoomState): boolean =>
+  seatsOfMyTable(state).some((seat) => seat.mine || (runsGame(state) && seat.takenOver));
 
 /**
  * The game's identity: room, table and the table's persisted admission id (`gid`), which a lobby change (a seat

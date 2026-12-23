@@ -33,7 +33,6 @@ import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
 import {
   NO_ROOM,
   seatOfPlayerIn,
-  seatsOfMyTable,
   type LobbyPod,
   type LobbySeatSpec,
   type LobbySettingsPatch,
@@ -56,6 +55,7 @@ import { RoomPlayWriter } from "./room-play-writer.js";
 import {
   gameKeyOf,
   progressOf,
+  seatedAtGame,
   tapRoomHostEvents,
   trackChatSent,
   trackHostChange,
@@ -304,7 +304,7 @@ function trackPlay(next: RoomState): void {
     tableId: next.tableId,
     gid: next.gid,
     started: next.started && !next.gameOver,
-    seated: seatsOfMyTable(next).some((s) => s.mine || (next.role === "host" && s.takenOver)),
+    seated: seatedAtGame(next),
   });
   const previous = playTracker;
   if (!previous || !previous.handover) primePersisted(next);
