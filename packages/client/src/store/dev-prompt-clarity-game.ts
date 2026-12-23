@@ -1,6 +1,7 @@
 /**
  * The `?screen=board&fixture=prompt-*` dev jumps (`scenes/boot-dev-jump.ts`, issue #1655): real Rhino games stopped
- * where a prompt's wording shows, played forward through the store on the engine's own example commands, never a state edit.
+ * where a prompt's wording shows, played forward through the store on the engine's own example commands, never a state
+ * edit.
  *
  * - `prompt-cost-damage`: She-Hulk pays Focused Rage's 1 damage with an Energy Barrier in play, whose interrupt would
  *   leave the cost unpaid.
