@@ -25,6 +25,7 @@ import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
 import { peekTopClear } from "../../view/peek-banner.js";
+import { attachmentArt } from "../../view/board-model.js";
 import { sliceWithin } from "../../view/play-area-row.js";
 import {
   FRESH_WATCH,
@@ -160,7 +161,7 @@ export class TableChangeMotion {
   }
 
   /**
-   * Draws every live hand-over at its current moment. Called once per Board draw, over the table. True while one is
+   * Draws the hand-over now showing at its current moment. Called once per Board draw, over the table. True while one is
    * playing, which an announcement across the table waits for.
    */
   drawHandOvers(view: TableChangeView): boolean {
@@ -172,35 +173,30 @@ export class TableChangeMotion {
     const reduced = appSession().settings.reducedMotion;
     const now = scene.time.now;
     const lasts = reduced ? HAND_OVER_STILL_MS : HAND_OVER_FLIGHT_MS + HAND_OVER_FLASH_MS;
-    const handOvers = this.#moments.handOvers(now, lasts, view.visible);
-    if (handOvers.length === 0) return false;
+    const entry = this.#moments.handOver(now, lasts, view.visible);
+    if (!entry) return false;
     if (!view.visible) {
       this.#wait(view.redraw);
       return false;
     }
-    for (const entry of handOvers) {
-      entry.from = holderRect(game, entry.handOver.from, view.frame, view.layout.zones, view.seat) ?? entry.from;
-      const drawnAt = holderRect(game, entry.handOver.to, view.frame, view.layout.zones, view.seat);
-      entry.to = drawnAt ?? entry.to;
-      // A table that scrolls can have it out of the window, or partly under the pinned bars.
-      const { maxScroll, tableWindow } = view.layout;
-      const holder = drawnAt && maxScroll > 0 ? sliceWithin(drawnAt, tableWindow) : drawnAt;
-      entry.startedAt ??= now;
-      const elapsed = now - entry.startedAt;
-      // The clock's end draws the table once more, which drops the flight or the highlight.
-      const next = !reduced && elapsed < HAND_OVER_FLIGHT_MS ? HAND_OVER_FLIGHT_MS : lasts;
-      this.#timers.push(scene.time.delayedCall(next - elapsed + 10, view.redraw));
-      if (reduced || elapsed >= HAND_OVER_FLIGHT_MS) {
-        if (holder) this.#flash(holder, reduced ? null : lasts - elapsed);
-        // No flight and no holder in sight (another phone tab, or scrolled away): the card itself, still, at the top of the table.
-        else if (reduced) {
-          const { container, height } = this.#card(game, entry.handOver.instanceId, view.layout.viewport);
-          const { x, y, width } = view.layout.tableWindow;
-          container.setPosition(x + width / 2, y + height / 2 + 12);
-        }
-        continue;
-      }
-      this.#fly(game, entry, elapsed, view.layout.viewport);
+    entry.from = holderRect(game, entry.handOver.from, view.frame, view.layout.zones, view.seat) ?? entry.from;
+    const drawnAt = holderRect(game, entry.handOver.to, view.frame, view.layout.zones, view.seat);
+    entry.to = drawnAt ?? entry.to;
+    // A table that scrolls can have it out of the window, or partly under the pinned bars.
+    const { maxScroll, tableWindow } = view.layout;
+    const holder = drawnAt && maxScroll > 0 ? sliceWithin(drawnAt, tableWindow) : drawnAt;
+    entry.startedAt ??= now;
+    const elapsed = now - entry.startedAt;
+    const flying = !reduced && elapsed < HAND_OVER_FLIGHT_MS;
+    // The clock's end draws the table once more, which drops the flight or the highlight.
+    const next = flying ? HAND_OVER_FLIGHT_MS : lasts;
+    this.#timers.push(scene.time.delayedCall(next - elapsed + 10, view.redraw));
+    if (flying) this.#fly(game, entry, elapsed, view.layout.viewport);
+    else if (holder) this.#flash(holder, reduced ? null : lasts - elapsed);
+    // No flight and no holder in sight (another phone tab, or scrolled away): the card itself, still, at the top.
+    else if (reduced) {
+      const { container, height } = this.#card(game, entry.handOver.instanceId, view.layout.viewport);
+      container.setPosition(tableWindow.x + tableWindow.width / 2, tableWindow.y + height / 2 + 12);
     }
     return true;
   }
@@ -242,18 +238,12 @@ export class TableChangeMotion {
     const scene = this.#scene;
     // A facedown attachment crosses as its back, unnamed.
     const card = game.instances[instanceId]?.faceup ? cardOf(game, instanceId) : undefined;
-    const back = game.instances[instanceId]?.ownerId != null ? CARD_BACKS.player : CARD_BACKS.encounter;
     const width = Math.round(Math.max(100, Math.min(180, Math.min(viewport.width, viewport.height) * 0.3)));
     const height = Math.round(width / CARD_ASPECT);
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
-    const image = drawArt(
-      scene,
-      cardArt(scene).request(scene, card ? artFor(card, defaultFaceFor(card)) : back),
-      local,
-      {
-        fit: "cover",
-      },
-    );
+    const image = drawArt(scene, cardArt(scene).request(scene, attachmentArt(game, instanceId)), local, {
+      fit: "cover",
+    });
     const frame = scene.add.graphics();
     if (!image) fillCardShape(frame.fillStyle(surface.parchment.hex, 1), local);
     strokeCardShape(frame.lineStyle(4, signal.caution.hex, 1), local);

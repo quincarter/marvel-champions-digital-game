@@ -405,7 +405,6 @@ export {
 } from "./keywords.js";
 export { linkedKeywordNames, linkedKeywordsOf } from "./linked.js";
 export { constantAbilitiesDormant } from "./constant-activity.js";
-export { consequentialAmountOf } from "./consequential-amount.js";
 export { counterRoom } from "./counter-limit.js";
 export { tuckLimitOf, tuckRoom } from "./tuck-limit.js";
 export { printedResources } from "./resources.js";
@@ -846,7 +845,8 @@ export {
   zoneContents,
 } from "./query.js";
 export { getsBoostCard, legalDefenders } from "./resolve/enemy-activation.js";
-export { basicPowerStatOf, type BasicPowerStat } from "./basic-power-uses.js";
+export { consequentialAmountOf } from "./consequential-amount.js";
+export { basicPowerStatOf, standingConsequentialDamage, type BasicPowerStat } from "./basic-power-uses.js";
 export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
 export { mainSchemeCompletionLoses } from "./resolve/defeat.js";

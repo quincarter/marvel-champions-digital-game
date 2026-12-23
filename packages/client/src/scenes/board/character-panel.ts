@@ -24,11 +24,9 @@ import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js"
 import { activeKeywordTag, inactiveKeywordNote, stripKeepsStats, tagCapacity } from "../../view/keyword-tags.js";
 import { countTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
-import { cardOf, getInstance, type InstanceId, type PlayerId } from "@mc/engine";
+import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import { CARD_BACKS, artFor, type ArtSource } from "../../art/art-source.js";
-import { appSession } from "../../session.js";
-import { tableGame } from "../../view/table-game.js";
+import type { ArtSource } from "../../art/art-source.js";
 import {
   CHIP_THUMB_HEIGHTS,
   badgeObstacles,
@@ -54,7 +52,6 @@ import {
   attachmentChipDamageTag,
   attachmentChipText,
   counterNote,
-  faceOf,
   handSizeChipText,
   pipLabel,
   threatNote,
@@ -1674,7 +1671,7 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
  * keeps its name (the board draws again when art arrives).
  */
 export function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
-  return ctx.art.request(ctx.scene, attachmentArt(attachment)) !== null;
+  return ctx.art.request(ctx.scene, attachment.art) !== null;
 }
 
 const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
@@ -1713,18 +1710,6 @@ const isWatched = (attachment: CharacterPanel["attachments"][number]): boolean =
 /** The watched attachments ahead of the plain ones, so it is a plain one that folds into "+N" (#1135). */
 const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
   [...attachments].sort((first, second) => Number(isWatched(second)) - Number(isWatched(first)));
-
-/** An attachment's picture: its face, or the card back when it is facedown (never its face). */
-function attachmentArt(attachment: CharacterPanel["attachments"][number]): ArtSource | null {
-  // The table's own game: behind the engine while the villain phase replays.
-  const game = tableGame(appSession().store.state.game);
-  if (!game) return null;
-  if (!attachment.faceup) {
-    const owned = getInstance(game, attachment.instanceId)?.ownerId != null;
-    return owned ? CARD_BACKS.player : CARD_BACKS.encounter;
-  }
-  return artFor(cardOf(game, attachment.instanceId), faceOf(game, attachment.instanceId));
-}
 
 /**
  * The attachments of a compact villain tile as small cards on its scan (#1655). `worded` are the ones the tile still has
@@ -1782,7 +1767,7 @@ export function drawAttachmentThumb(
   const frame = scene.add.graphics();
   fillCardShape(frame.fillStyle(surface.ink.hex, dim), rect, 2);
   fillCardShape(frame.fillStyle(surface.paper.hex, dim), rect, 1);
-  const key = ctx.art.request(scene, attachmentArt(attachment));
+  const key = ctx.art.request(scene, attachment.art);
   drawArt(scene, key, rect, { fit: "cover", alpha: dim });
   if (!tagged) return;
   strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);

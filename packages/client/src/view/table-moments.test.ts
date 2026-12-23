@@ -23,18 +23,29 @@ describe("cards changing holder (issue #1655)", () => {
     const moments = new TableMoments();
     moments.addHandOver(move("b"));
     moments.addHandOver(move("c"));
-    expect(moments.handOvers(0, 1000, true).map((entry) => entry.handOver.to)).toEqual(["c"]);
+    expect(moments.handOver(0, 1000, true)!.handOver.to).toBe("c");
   });
 
   test("one covered part way through starts again, and one seen to its end is gone", () => {
     const moments = new TableMoments();
     moments.addHandOver(move("b"));
-    const [entry] = moments.handOvers(0, 1000, true);
+    const entry = moments.handOver(0, 1000, true);
     entry!.startedAt = 0;
-    expect(moments.handOvers(900, 1000, false)[0]!.startedAt).toBeNull();
-    expect(moments.handOvers(5000, 1000, true)).toHaveLength(1);
+    expect(moments.handOver(900, 1000, false)!.startedAt).toBeNull();
+    expect(moments.handOver(5000, 1000, true)).toBe(entry);
     entry!.startedAt = 5000;
-    expect(moments.handOvers(6000, 1000, true)).toEqual([]);
+    expect(moments.handOver(6000, 1000, true)).toBeNull();
+  });
+
+  test("two cards passing between the same holders are shown one after the other", () => {
+    const moments = new TableMoments();
+    moments.addHandOver(move("b"));
+    moments.addHandOver({ ...move("b"), instanceId: id("other") });
+    const first = moments.handOver(0, 1000, true)!;
+    expect(first.handOver.instanceId).toBe("stone");
+    first.startedAt = 0;
+    expect(moments.handOver(500, 1000, true)).toBe(first);
+    expect(moments.handOver(1000, 1000, true)!.handOver.instanceId).toBe("other");
   });
 });
 
@@ -70,8 +81,9 @@ describe("where a holder is, when it has no place of its own on screen (issue #1
   });
   const game = {
     players: [player("p1"), player("p2")],
-    instances: { scheme: { cardId: "s" }, minion: { cardId: "m" } },
-    cardPool: { s: { type: "side_scheme" }, m: { type: "minion" } },
+    instances: { scheme: { cardId: "s" }, minion: { cardId: "m" }, gone: { cardId: "a", ownerId: "p1" } },
+    villainArea: ["scheme"],
+    cardPool: { s: { type: "side_scheme" }, m: { type: "minion" }, a: { type: "ally" } },
   } as unknown as GameState;
   const nothing = { hitRects: new Map(), focusRects: new Map() };
   const at = (name: string, seat = "p1") => holderRect(game, id(name), nothing, zones, seat as PlayerId);
@@ -84,6 +96,11 @@ describe("where a holder is, when it has no place of its own on screen (issue #1
   test("while a teammate's side is drawn, my cards are on the team's rail", () => {
     expect(at("p1-ally", "p2")).toBe(zones.team);
     expect(at("p2-hero", "p2")).toBe(zones.me);
+  });
+
+  test("an ally that has left play was on its owner's side, not the villain's", () => {
+    expect(at("gone")).toBe(zones.playArea);
+    expect(at("gone", "p2")).toBe(zones.team);
   });
 
   test("a scheme is with the schemes, and an enemy with the enemies", () => {

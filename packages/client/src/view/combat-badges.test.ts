@@ -1,7 +1,7 @@
 import type { CardId } from "@mc/content";
 import { cardOf, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
-import { POOL_DEPS } from "../content/pool.js";
+import { CARDS_BY_ID, POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startStatStarsGame } from "../store/dev-stat-stars-game.js";
 import { SessionStore } from "../store/session-store.js";
@@ -60,6 +60,19 @@ describe("combat badges", () => {
       villainArea: [...free.villainArea, sideId],
     };
     expect(characterPanel(withAssault, id, POOL_DEPS).consequential).toEqual({ attack: 1 });
+  });
+
+  test("Havok's attack is not marked free: his own forced interrupt can make it cost him", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    const id = (await startStatStarsGame(store, "black-cat"))!;
+    const base = store.state.game!;
+    const havok = CARDS_BY_ID.get("36014")!;
+    const game: GameState = {
+      ...base,
+      cardPool: { ...base.cardPool, [havok.id]: havok },
+      instances: { ...base.instances, [id]: { ...base.instances[id]!, cardId: havok.id } },
+    };
+    expect(characterPanel(game, id, POOL_DEPS).consequential?.attack).toBeUndefined();
   });
 
   test("the panel carries the engine's Retaliate total (Hurricane grants 1 to every character); no ally data on a hero", async () => {

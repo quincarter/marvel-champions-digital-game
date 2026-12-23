@@ -37,7 +37,7 @@ import {
   traitsOf,
   keywordsOf,
   keywordTotal,
-  consequentialAmountOf,
+  standingConsequentialDamage,
   constantAbilitiesDormant,
   printedKeywordsOf,
   mainSchemeStageOf,
@@ -59,7 +59,6 @@ import {
   scaleIn,
   scenarioPlayAreaOf,
   schemesInPlay,
-  hasKeyword,
   sharedScheme,
   sharedVillain,
   type CardInstance,
@@ -77,7 +76,7 @@ import {
   shownEncounterTop,
   villainStageOf,
 } from "@mc/engine";
-import { artFor, type ArtSource, type CardBack, type CardFace, type StandIn } from "../art/art-source.js";
+import { artFor, CARD_BACKS, type ArtSource, type CardBack, type CardFace, type StandIn } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
 import { breakPointOf } from "./break-point.js";
@@ -343,6 +342,8 @@ export interface HeldByView {
 export interface AttachmentChip {
   readonly instanceId: InstanceId;
   readonly name: string;
+  /** Its picture: its face, or the card back when it is facedown (never its face). */
+  readonly art: ArtSource | null;
   readonly exhausted: boolean;
   /** Counters left on it ("web" ×2), so a Uses card shows how many uses remain. */
   readonly counters: readonly { readonly name: string; readonly count: number }[];
@@ -1576,15 +1577,8 @@ function combatFactsOf(
 ): Pick<CharacterPanel, "retaliate" | "consequential"> {
   const retaliate = keywordTotal(state, id, "retaliate", deps);
   const missing = characterProfile(state, id, deps)?.missing ?? [];
-  const attack = missing.includes("atk") ? null : consequentialAmountOf(state, deps, id, "attack");
-  const listed = missing.includes("thw") ? null : consequentialAmountOf(state, deps, id, "thwart");
-  // Thwarting an assault scheme costs what is listed under ATK instead (RRG 1.8 "Assault", p. 8): with one in play a
-  // thwart is not simply free, so it is not marked as free.
-  const costsOnAssault =
-    listed === 0 &&
-    (consequentialAmountOf(state, deps, id, "thwart", "attack") ?? 0) > 0 &&
-    schemesInPlay(state).some((scheme) => hasKeyword(state, scheme, "assault", deps));
-  const thwart = costsOnAssault ? null : listed;
+  const attack = missing.includes("atk") ? null : standingConsequentialDamage(state, deps, id, "attack");
+  const thwart = missing.includes("thw") ? null : standingConsequentialDamage(state, deps, id, "thwart");
   return {
     ...(retaliate > 0 ? { retaliate } : {}),
     ...(attack !== null || thwart !== null
@@ -2114,6 +2108,13 @@ function schemeAttachmentChipsOf(
   return attachmentChipsOf(state, instance, deps).filter((chip) => heldByOf(state, chip.instanceId) === null);
 }
 
+/** An attached card's picture: its face, or the card back when it is facedown. */
+export function attachmentArt(state: GameState, id: InstanceId): ArtSource | null {
+  const instance = getInstance(state, id);
+  if (instance && !instance.faceup) return instance.ownerId === null ? CARD_BACKS.encounter : CARD_BACKS.player;
+  return artFor(cardOf(state, id), faceOf(state, id));
+}
+
 /**
  * `CardInstance.attachments`, as chips — shared by `characterPanel` and `schemePanel`: Odin attached to the main
  * scheme captive-side faceup (Hela, `mts` 21139a, docs/phase7-wave4.md §3.8) and Focused Defense attached to
@@ -2129,6 +2130,7 @@ function attachmentChipsOf(state: GameState, instance: CardInstance, deps: Engin
       name: faceup
         ? (currentName(state, attachmentId) ?? cardOf(state, attachmentId)?.name ?? "Attachment")
         : "Facedown card",
+      art: attachmentArt(state, attachmentId),
       exhausted: attachmentInstance?.exhausted ?? false,
       counters: countersOf(state, attachmentId),
       damage: attachmentInstance?.damage ?? 0,

@@ -48,11 +48,14 @@ export class TableMoments {
     return cards.map((card) => card.instanceId);
   }
 
-  /** The hand-overs still to show at `now`, each lasting `lasts` ms. Covered, their clocks go back to the start. */
-  handOvers(now: number, lasts: number, visible: boolean): readonly HandOverMoment[] {
+  /**
+   * The hand-over to show at `now`, the oldest first, each lasting `lasts` ms: two cards passing between the same holders
+   * would hide each other. Covered, its clock goes back to the start.
+   */
+  handOver(now: number, lasts: number, visible: boolean): HandOverMoment | null {
     if (!visible) for (const entry of this.#handOvers) entry.startedAt = null;
     this.#handOvers = this.#handOvers.filter((entry) => live(entry.startedAt, now, lasts));
-    return this.#handOvers;
+    return this.#handOvers[0] ?? null;
   }
 
   /** The strip to show at `now`, the oldest first. One already dismissed stays dismissed when the table is covered. */
@@ -81,7 +84,12 @@ export function holderRect(
 ): Rect | null {
   const at = drawn.hitRects.get(id) ?? drawn.focusRects.get(`card:${id}`);
   if (at) return at;
-  const owner = game.players.find((player) => player.identity.instanceId === id || player.playArea.includes(id));
+  const holder = game.instances[id];
+  const leftFrom = holder && !game.villainArea.includes(id) ? (holder.controllerId ?? holder.ownerId) : null;
+  const owner =
+    game.players.find((player) => player.identity.instanceId === id || player.playArea.includes(id)) ??
+    game.players.find((player) => player.playerId === leftFrom);
+  // An ally that has left play since is on no side any more: its owner's play area is where it was, not the villain's.
   if (owner && !game.instances[id]?.engagedWith) {
     if (owner.playerId !== seat) return zones.team;
     return owner.identity.instanceId === id ? zones.me : zones.playArea;

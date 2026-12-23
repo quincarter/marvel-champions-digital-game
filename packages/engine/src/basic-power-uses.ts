@@ -23,11 +23,20 @@ import {
   resourceVars,
 } from "./actions.js";
 import type { Command } from "./commands.js";
+import { consequentialAmountOf } from "./consequential-amount.js";
 import { createCtx } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { hasKeyword, statusActive } from "./keywords.js";
 import { canPaySpend } from "./payable.js";
-import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
+import {
+  cardOf,
+  getInstance,
+  getPlayer,
+  isMinion,
+  mainSchemeStates,
+  schemesInPlay,
+  undefeatedVillains,
+} from "./query.js";
 import { combineRequirements, type ResolvedRequirement, type ResourcePool, satisfies } from "./resources.js";
 import {
   additionalPowerCostFor,
@@ -40,7 +49,7 @@ import {
   mayThwartWithAtk,
 } from "./rules.js";
 import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
-import type { BasicPowerTerms } from "./spec.js";
+import type { BasicPowerTerms, EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 
 export type BasicPowerKind = "attack" | "thwart";
@@ -129,17 +138,8 @@ function expectedConsequentialDamage(
 ): number {
   const ctx = createCtx(state, deps);
   const amount = consequentialAmount(ctx, characterId, power, column) ?? 0;
-  if (amount <= 0 || cannotTakeDamage(state, deps, characterId, [characterId])) return 0;
-  const damage: ConsequentialDamage = {
-    from: power,
-    event: consequentialDamageEvent(characterId, amount, power),
-    vars: { [`${power}.made`]: 1 },
-    slots: { [`${power}.target`]: [targetId] },
-  };
-  if (damagePreventerOf(state, deps, characterId, damage) !== null) return 0;
-  const source = { card: characterId, sources: [characterId] };
-  const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
-  const capped = Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
+  const capped = consequentialTaken(state, deps, characterId, power, amount, targetId);
+  if (capped <= 0) return 0;
   // A tough status card stops it, unless retaliate takes that card first: consequential damage comes last (RRG 1.8
   // "Consequential Damage", p. 13). A mandatory even split (Bombshell, `ironheart` 29033) attacks the other enemies too.
   const tough = getInstance(state, characterId)?.statuses.tough ?? 0;
@@ -150,6 +150,77 @@ function expectedConsequentialDamage(
     (id) => power === "attack" && expectedRetaliate(state, deps, characterId, id) > 0,
   ).length;
   return tough > retaliates ? 0 : capped;
+}
+
+/** `amount` of consequential damage after the rules that stop or change damage taken; null `targetId`, none picked yet. */
+function consequentialTaken(
+  state: GameState,
+  deps: EngineDeps,
+  characterId: InstanceId,
+  power: BasicPowerKind,
+  amount: number,
+  targetId: InstanceId | null,
+): number {
+  if (amount <= 0 || cannotTakeDamage(state, deps, characterId, [characterId])) return 0;
+  const damage: ConsequentialDamage = {
+    from: power,
+    event: consequentialDamageEvent(characterId, amount, power),
+    vars: { [`${power}.made`]: 1 },
+    slots: targetId === null ? {} : { [`${power}.target`]: [targetId] },
+  };
+  if (damagePreventerOf(state, deps, characterId, damage) !== null) return 0;
+  const source = { card: characterId, sources: [characterId] };
+  const { taken } = damageTakenBreakdown(state, deps, characterId, amount, false, damage, source);
+  return Math.min(taken, damageTakenAllowance(state, deps, characterId) ?? taken);
+}
+
+/**
+ * The consequential damage an ally takes for a basic `power`, before a target is picked: what the table shows under the
+ * stat. A rule that asks about the target (Captain Britain, `psylocke` 41012) leaves the amount as it is, and so does a
+ * tough status card, which is spent. Null for a character that takes none, and where nothing is listed but the use may
+ * still cost some: a forced ability of its own adds to it (Havok, `storm` 36014), or an assault scheme is in play, where
+ * a thwart costs what is listed under ATK (RRG 1.8 "Assault", p. 8). So a 0 always means a free use.
+ */
+export function standingConsequentialDamage(
+  state: GameState,
+  deps: EngineDeps,
+  characterId: InstanceId,
+  power: BasicPowerKind,
+): number | null {
+  const taken = (column: BasicPowerKind): number | null => {
+    const amount = consequentialAmountOf(state, deps, characterId, power, column);
+    return amount === null ? null : consequentialTaken(state, deps, characterId, power, amount, null);
+  };
+  const listed = taken(power);
+  if (listed !== 0) return listed;
+  const costsOnAssault =
+    power === "thwart" &&
+    (taken("attack") ?? 0) > 0 &&
+    schemesInPlay(state).some((scheme) => hasKeyword(state, scheme, "assault", deps));
+  return costsOnAssault || forcedToTakeMore(state, deps, characterId, power) ? null : 0;
+}
+
+/** Whether a forced ability of the character's own changes its consequential damage as it uses `power`. */
+function forcedToTakeMore(state: GameState, deps: EngineDeps, characterId: InstanceId, power: BasicPowerKind): boolean {
+  // "Do not take consequential damage" stops what such an ability adds as well: 1 more would still come to nothing.
+  if (consequentialTaken(state, deps, characterId, power, 1, null) === 0) return false;
+  return activeAbilityRefs(state, characterId, deps).some((ref) => {
+    const definition = deps.abilities[ref.id];
+    const trigger = definition?.trigger;
+    if (!definition || !trigger || !("on" in trigger) || !("forced" in trigger) || !trigger.forced) return false;
+    const kinds: readonly string[] = [trigger.on.on].flat();
+    return (
+      (kinds.includes(power) || kinds.includes("basicPowerUsing")) &&
+      hasEffectKind(definition.effects, "modifyConsequentialDamage")
+    );
+  });
+}
+
+/** Whether an effect of this kind is anywhere in `node`, inside a branch or a list too. */
+function hasEffectKind(node: unknown, kind: EffectSpec["kind"]): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  if ("kind" in node && node.kind === kind) return true;
+  return Object.values(node).some((child) => hasEffectKind(child, kind));
 }
 
 type BasicPowerCommand = Extract<Command, { type: "basicAttack" | "basicThwart" }>;

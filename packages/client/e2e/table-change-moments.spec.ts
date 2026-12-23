@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { swipeOver } from "./global-stats-helpers.js";
 import { clickText, isPhonePage, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts } from "./wave6-helpers-a.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
@@ -184,15 +185,23 @@ test("a card Pirate Lackey removes from the game is shown by name", async ({ pag
   );
   expect(reveal.zone).toBe("removedFromGame");
   expect(reveal.instanceIds).toHaveLength(1);
-  await waitFor(
+  const title = await waitFor(
     async () => {
       const texts = await visibleTexts(page);
-      if (texts.some((text) => text.text === "Removed from the game"))
-        return phone || texts.some((text) => text.scene === "VillainPhaseOverlay") ? true : null;
+      const found = texts.find((text) => text.text === "Removed from the game");
+      if (found) return phone || texts.some((text) => text.scene === "VillainPhaseOverlay") ? found : null;
       if (phone && texts.some((text) => text.scene === "VillainPhaseOverlay")) await page.keyboard.press("Escape");
       return null;
     },
     "the reveal's title",
     60_000,
   );
+  if (!phone) return;
+  // A swipe that lifts over the strip leaves it up; only a tap puts it away (#227).
+  const showing = async () => (await visibleTexts(page)).some((text) => text.text === "Removed from the game");
+  const strip = { x: title.x - 5, y: title.y - 5, width: 10, height: 10 };
+  await swipeOver(page, { ...strip, x: strip.x - 45 }, strip);
+  expect(await showing()).toBe(true);
+  await page.touchscreen.tap(title.x, title.y);
+  await waitFor(async () => ((await showing()) ? null : true), "the strip is put away by a tap", 2_000);
 });
