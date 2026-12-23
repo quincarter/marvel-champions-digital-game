@@ -55,7 +55,8 @@ export const SINISTER_ASSAULT = defineAbilities({
   // (16117) already use for "engages you or activates against you". None of these three events carries a
   // controller, so "your deck" resolves through the same "an encounter card's 'you' is the player the event is
   // about" rule (`resolve/triggers.ts` `actingPlayerOf`) the Badoon cards rely on too; `playerIs` keeps it from
-  // resolving for a player the activation eliminated.
+  // resolving for a player the activation eliminated, and `usesAttackedPlayer` makes "you" the defending player
+  // after a defended attack (RRG 1.8 "Defend, Defense", p. 16).
   "27159.electro-forced-response": forcedResponse(
     {
       on: ["minionEngaged", "enemyAttack", "enemyScheme"],

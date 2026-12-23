@@ -1,5 +1,5 @@
 import { encounterSetId } from "@mc/content";
-import { activeEncounterDeck, type GameSetupConfig } from "@mc/engine";
+import { activeEncounterDeck, maxHitPoints, type GameSetupConfig } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   firstLegal,
@@ -10,7 +10,11 @@ import {
   toHero,
   endTurn,
   P1,
+  P2,
+  identityOf,
+  patchInstance,
 } from "../../../testing/harness.js";
+import { driveEvents } from "../../../testing/staging.js";
 import { startWave5Game, runWave5, WAVE5_DEPS } from "../../testing.js";
 import { ghostSpiderScenario } from "../ghost-spider/support.js";
 
@@ -29,6 +33,34 @@ describe("Mysterio (27084-27086): Seeds of Fear / Creeping Fear / Bound by Fear"
     const card = instancesOf(after, "27089")[0]!;
     expect(playerOf(after, P1).discard).toContain(card);
     expect(activeEncounterDeck(after).discard).not.toContain(card);
+  });
+
+  it("a boost card that eliminates its player: the Forced Response names 'you', so it does not resolve", () => {
+    const base = runWave5(
+      startWave5Game(
+        ghostSpiderScenario("mysterio", {
+          seed: 1,
+          modularSetIds: [encounterSetId("bomb_scare")],
+          extraPlayers: [{ starterDeckId: "core-captain-marvel-leadership" }],
+        }),
+      ),
+      toHero(P1),
+    );
+    const spider = identityOf(base, P1);
+    const oneLeft = patchInstance(base, spider, { damage: maxHitPoints(base, spider, WAVE5_DEPS)! - 1 });
+    // Déjà Vu (27092, Illusion): its boost reveals it, and P1 takes 1 damage. The rest have no [star] ability.
+    const { events } = driveEvents(
+      WAVE5_DEPS,
+      stackEncounterDeck(oneLeft, "27092", "01186", "01187", "01188"),
+      endTurn(P1),
+      endTurn(P2),
+    );
+    expect(events.filter((e) => e.type === "playerEliminated")).toMatchObject([{ playerId: P1 }]);
+    expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === "27092.boost")).toBe(true);
+    // P2's own boost card (Advance) still answers; only the eliminated player's does not.
+    expect(
+      events.filter((e) => e.type === "abilityResolved" && e.abilityId === "27084.mysterio-constant"),
+    ).toHaveLength(1);
   });
 
   it("a boost card without the Illusion trait resolves normally, to the encounter discard pile", () => {

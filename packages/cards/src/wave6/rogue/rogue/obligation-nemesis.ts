@@ -64,7 +64,7 @@ export const ROGUE_OBLIGATION_NEMESIS = defineAbilities({
   // Forced Response: After Mystique engages you, search the encounter deck, discard pile, and set-aside area for a copy
   // of the Misled treachery and shuffle it into your deck.
   "38025.mystique-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     chooseCards("found", anyOfCards(encounterCards(["deck", "discard"], MISLED), setAside(eachPlayer, MISLED)), {
       min: 1,
       max: 1,

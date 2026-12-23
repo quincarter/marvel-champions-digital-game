@@ -33,7 +33,7 @@ const REAVER = trait("REAVER");
 const REAVER_MINION = query("minion", { trait: REAVER });
 const REAVERS_ENGAGED = query("minion", { trait: REAVER, engagedWith: "you" });
 /** "After [this minion] engages you" (RRG 1.8 "Engage", p. 18): the engagement itself, apart from any activation. */
-const afterEngagesYou = { on: "minionEngaged", selfIs: "source" } as const;
+const afterEngagesYou = { on: "minionEngaged", selfIs: "source", playerIs: "controller" } as const;
 
 /**
  * The Reavers modular set (`reavers`, `rogue` 38029-38035; docs/phase7-wave6.md §2, §6.2): five REAVER minions (Donald

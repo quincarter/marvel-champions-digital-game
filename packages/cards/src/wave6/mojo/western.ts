@@ -103,7 +103,7 @@ export const WESTERN_ABILITIES = defineAbilities({
   // quickstrike), you may spend [energy][energy] resources. If you do, deal damage to this minion equal to your hero's
   // ATK.
   "39069.gunslinger-forced-interrupt": forcedInterrupt(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     spendResources({ energy: 2 }, "spent"),
     ifThen(varAtLeast("spent.made"), dealDamage(statOf(identityOf(you), "atk"), self)),
   ),

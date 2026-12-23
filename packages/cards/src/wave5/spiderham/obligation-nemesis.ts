@@ -153,7 +153,7 @@ export const SPIDERHAM_OBLIGATION_NEMESIS = defineAbilities({
   // The Green Gobbler — Forced Response: After The Green Gobbler engages you, discard all counters from each card
   // you control.
   "30026.the-green-gobbler-forced-response": forcedResponse(
-    { on: "minionEngaged", selfIs: "source" },
+    { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
     removeAllCountersFrom(each(query([], { controlledBy: you }))),
   ),
 
