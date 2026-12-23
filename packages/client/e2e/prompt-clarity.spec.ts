@@ -7,7 +7,6 @@ import {
   focusRect,
   installPageHelpers,
   isPhonePage,
-  pressUntil,
   settle,
   waitFor,
 } from "./helpers.js";
@@ -125,15 +124,13 @@ test("The Collection opens as a pile, the card added last first, each marked wit
     const at = (await findText(page, label, "Board")).at(-1);
     if (at) await page.mouse.click(at.x + at.w / 2, at.y + at.h / 2);
   };
-  await pressUntil(
-    page,
-    async () => {
-      if (isPhonePage(page) && (await findText(page, "THE COLLECTION", "Board")).length === 0) await press("THREAT");
-      else await press("THE COLLECTION");
-    },
-    opened,
-    "The Collection's pile is open",
-  );
+  await waitFor(async () => {
+    if (await opened()) return true;
+    if (isPhonePage(page) && (await findText(page, "THE COLLECTION", "Board")).length === 0) await press("THREAT");
+    else await press("THE COLLECTION");
+    await settle(page, { quietMs: 600, maxMs: 6000 });
+    return opened();
+  }, "The Collection's pile");
   const [last] = await findText(page, "Added last");
   expect(last!.text).toMatch(/^Added last · Rocket/);
   const [cannon] = await findText(page, "Particle Cannon");
