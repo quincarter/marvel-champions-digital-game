@@ -51,7 +51,7 @@ function fakeReplay(): { readonly host: InstanceType<typeof ReplayHost>; readonl
     snapshot: async (n) =>
       ({
         version: n,
-        state: { outcome: null, firstPlayerId: "p1", players: [] },
+        state: { outcome: null, firstPlayerId: "p1", players: [], instances: {} },
         events: [],
         legal: null,
         record: {},

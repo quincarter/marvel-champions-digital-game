@@ -1221,6 +1221,8 @@ export interface DeckDiscarder {
   readonly madeBy?: FrameId | undefined;
   /** The player resolving the effect, for a discard from an encounter deck (`EncounterDeckDiscarder.playerId`). */
   readonly resolvingPlayerId?: PlayerId | null;
+  /** The card that granted the ability to `sourceInstanceId`, whose doing a removal then is (`takenByEffect`). */
+  readonly grantedByInstanceId?: InstanceId | undefined;
 }
 
 const LISTENS_FOR_TUCKED_DISCARD = new WeakMap<EngineDeps, boolean>();

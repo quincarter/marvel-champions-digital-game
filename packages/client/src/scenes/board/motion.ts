@@ -394,8 +394,8 @@ export class BoardMotion {
   /**
    * Draws the oldest announcement across the table, or — while something is
    * covering the table (`visible` false) — checks back shortly so it appears
-   * the moment the table is uncovered. A tap anywhere dismisses it early. `held` keeps only the announcement back, for a card
-   * still changing holder.
+   * the moment the table is uncovered. A tap anywhere dismisses it early. `held`
+   * keeps only the announcement back, for a card still changing holder.
    */
   drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken = false, held = false): void {
     const scene = this.#scene;

@@ -1070,12 +1070,7 @@ function drawCardShapedPanel(
       const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
       // The chips the player must act on (usable, owed) or whose number is watched (damage, a removal cost) are placed
       // before the plain ones, so it is a plain chip that collapses into the count row (#1135).
-      const isUsable = (id: InstanceId): boolean =>
-        controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
-      const isOwed = (id: InstanceId): boolean => ctx.marks?.owed?.has(id) ?? false;
-      const rank = (attachment: CharacterPanel["attachments"][number]): number =>
-        isUsable(attachment.instanceId) || isOwed(attachment.instanceId) ? 0 : isWatched(attachment) ? 1 : 2;
-      const ordered = [...listed].sort((first, second) => rank(first) - rank(second));
+      const ordered = urgentFirst(ctx, listed);
       const shownIds = new Set<InstanceId>();
       for (const attachment of ordered.slice(0, 2)) {
         const reservedSoFar =
@@ -1093,8 +1088,8 @@ function drawCardShapedPanel(
       }
       const hidden = listed.filter((attachment) => !shownIds.has(attachment.instanceId));
       if (hidden.length > 0) {
-        const hiddenUsable = hidden.some((attachment) => isUsable(attachment.instanceId));
-        const hiddenOwed = hidden.some((attachment) => isOwed(attachment.instanceId));
+        const hiddenUsable = hidden.some((attachment) => isUsable(ctx, attachment));
+        const hiddenOwed = hidden.some((attachment) => isOwed(ctx, attachment));
         strips.push({
           text: attachedRowText(hidden.length, shownIds.size > 0, hiddenUsable, hiddenOwed),
           tone: hiddenUsable || hiddenOwed ? "ability" : "note",
@@ -1698,7 +1693,8 @@ const urgentFirst = (
  */
 function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return (
-    isUsable(ctx, attachment) ||
+    // Whatever the player is doing just now, so a strip never turns into a picture while a target is being picked.
+    (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false) ||
     isOwed(ctx, attachment) ||
     pictureHidesWords(attachment) ||
     !hasPicture(ctx, attachment)

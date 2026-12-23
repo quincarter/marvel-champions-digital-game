@@ -71,6 +71,7 @@ import {
 } from "../select.js";
 import type { CardDestination, CardSelector, PlayerZone, ScenarioDeckSource, TargetQuery } from "../spec.js";
 import type { GameState, ZoneId } from "../state.js";
+import type { CardMoveWhy } from "../events.js";
 import type { HostStep, LeaveRequest, TriggerEvent } from "../trigger-events.js";
 import { announce, type Frame, pushEvent, pushEvents, pushEventsSharingResponses } from "./frames.js";
 import { runHostStep } from "./host-step.js";
@@ -354,6 +355,10 @@ export function moveCardsTo(
   /** The player paying the cost or resolving the ability, for who discards a card in play (`discarderOf`). */
   player?: PlayerId | null,
 ): void {
+  /** Named on a move out of the game, so the player can be told whose doing it was (`CardMoveWhy takenByEffect`). */
+  const takenBy = deckDiscardBy.grantedByInstanceId ?? deckDiscardBy.sourceInstanceId;
+  const taken: CardMoveWhy | undefined =
+    takenBy !== null ? { kind: "takenByEffect", sourceInstanceId: takenBy } : undefined;
   // Empty scenario decks reset once the whole batch has moved (`Ctx.scenarioResetsHeld`), not at its first card.
   ctx.scenarioResetsHeld = (ctx.scenarioResetsHeld ?? 0) + 1;
   const inPlay = new Set(cardsInPlay(ctx.state));
@@ -443,7 +448,7 @@ export function moveCardsTo(
       const area: ZoneId = { kind: "scenarioArea", name: destination.scenarioArea };
       const from = locateCard(ctx.state, id);
       if (inPlay.has(id)) leavePlay(ctx, id, area, "bottom", false, undefined, sourceCardId, asCost);
-      else moveCard(ctx, id, area, "bottom");
+      else moveCard(ctx, id, area, "bottom", undefined, taken);
       updateInstance(ctx, id, (i) => ({ ...i, faceup: !facedown }));
       if (ctx.state.scenarioAreas?.[destination.scenarioArea]?.includes(id))
         enteredArea(id, destination.scenarioArea, from);
@@ -628,7 +633,7 @@ export function moveCardsTo(
         listensForHandDiscard(ctx.deps)
           ? locateCard(ctx.state, id)
           : null;
-      moveCard(ctx, id, to, position);
+      moveCard(ctx, id, to, position, undefined, to.kind === "removedFromGame" ? taken : undefined);
       if (fromDeckOf !== null)
         recordDeckDiscard(ctx, fromDeckOf, id, { ...deckDiscardBy, how: asCost ? "cost" : "effect" });
       if (fromHand?.kind === "hand")

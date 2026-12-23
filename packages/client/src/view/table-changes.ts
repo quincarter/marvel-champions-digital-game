@@ -43,37 +43,34 @@ const isPlayerCard = (game: GameState, id: InstanceId): boolean => {
 };
 
 /**
- * The removals in a batch of events that get no reveal: by the player's own doing (a card that was played, or one whose
- * removal a player card's ability resolved), or straight out of a discard pile, where nothing hidden was lost. The
- * engine announces an ability before its effects (`abilityResolved`), so a removal belongs to the last one announced
- * before it; `source` carries that across commands, since a choice can come between the two. An encounter ability that
- * a player's ability interrupts midway is the one case this can misread, and a new step forgets the last source.
+ * The removals in a batch of events that get no reveal: the player's own doing (a card that was played, or one a player
+ * card's ability took, by the source the engine names on the move), or straight out of a discard pile, where nothing
+ * hidden was lost.
  */
-export function quietRemovalsOf(
-  events: readonly GameEvent[],
-  game: GameState,
-  source: InstanceId | null = null,
-): { readonly quiet: readonly InstanceId[]; readonly source: InstanceId | null } {
-  const quiet = new Set<InstanceId>();
-  const byPlayer = (): boolean =>
-    source !== null &&
-    (isPlayerCard(game, source) || game.players.some((player) => player.identity.instanceId === source));
-  for (const event of events) {
-    if (event.type === "cardPlayed") {
-      quiet.add(event.instanceId);
-      source = event.instanceId;
-    } else if (event.type === "abilityResolved") source = event.grantedByInstanceId ?? event.instanceId;
-    else if (event.type === "stepChanged") source = null;
-    else if (
-      event.type === "cardMoved" &&
-      (event.to.kind === "removedFromGame" ||
-        (event.to.kind === "scenarioArea" && event.to.name === COLLECTION_AREA)) &&
-      (event.from.kind === "discard" || byPlayer())
-    )
-      quiet.add(event.instanceId);
-  }
-  return { quiet: [...quiet], source };
+export function quietRemovalsOf(events: readonly GameEvent[], game: GameState): readonly InstanceId[] {
+  const byPlayer = (source: InstanceId): boolean =>
+    isPlayerCard(game, source) || game.players.some((player) => player.identity.instanceId === source);
+  return events.flatMap((event) => {
+    if (event.type === "cardPlayed") return [event.instanceId];
+    if (event.type !== "cardMoved") return [];
+    const { to, from, why } = event;
+    const taken = to.kind === "removedFromGame" || (to.kind === "scenarioArea" && to.name === COLLECTION_AREA);
+    if (!taken) return [];
+    return from.kind === "discard" || why?.kind !== "takenByEffect" || byPlayer(why.sourceInstanceId)
+      ? [event.instanceId]
+      : [];
+  });
 }
+
+/**
+ * Whether two hosts are the two cards of one player's identity (SP//dr): what is on one goes to the other with a form
+ * change, which hands nothing to anyone.
+ */
+const sameIdentity = (game: GameState, a: InstanceId, b: InstanceId): boolean =>
+  game.players.some(({ identity }) => {
+    const cards = [identity.instanceId, identity.separatedCardInstanceId];
+    return cards.includes(a) && cards.includes(b);
+  });
 
 /** The hand-overs and removals between `previous` and `next`. Setup changes nothing a player needs telling. */
 export function tableChanges(
@@ -87,6 +84,7 @@ export function tableChanges(
   for (const [key, before] of Object.entries(previous.instances)) {
     const after = next.instances[key];
     if (!after || !before.attachedTo || !after.attachedTo || before.attachedTo === after.attachedTo) continue;
+    if (sameIdentity(next, before.attachedTo, after.attachedTo)) continue;
     handOvers.push({
       instanceId: after.instanceId,
       cardId: after.cardId,

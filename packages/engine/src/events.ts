@@ -132,7 +132,9 @@ export type HandDiscardWhy =
 export type CardMoveWhy =
   | { readonly kind: "playerEliminated" }
   /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
-  | { readonly kind: "putIntoPlay" };
+  | { readonly kind: "putIntoPlay" }
+  /** An ability took it out of play for good: removed from the game, or put in a scenario area (The Collection). */
+  | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId };
 
 export type GameEvent =
   | {
@@ -181,7 +183,8 @@ export type GameEvent =
    * around it: `{ kind: "playerEliminated" }` for each card an eliminated player's hand, deck, dealt encounter cards and resolving
    * cards put in a discard pile (RRG 1.8 "Player Elimination", p. 34, step 4; issue #1118), which the `playerEliminated`
    * after them says once. `{ kind: "putIntoPlay" }` for a card an effect put into play faceup (Build Support; issue
-   * #1655). Absent for every other move.
+   * #1655). `{ kind: "takenByEffect" }` for a card not in play that an ability removed from the game or put in a scenario
+   * area, naming the card whose ability it was (issue #1655). Absent for every other move.
    *
    * `wasFaceup`: the card left play, or a host, for a zone that hides it (a deck, a deal, a boost), and was
    * faceup until then (Universal Weapon shuffled into the encounter deck by its own ability), so a log written once it

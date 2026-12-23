@@ -68,7 +68,7 @@ import {
   listensForHandDiscard,
 } from "../effects.js";
 import { ANY_COUNTER, anyCounterPickOf, anyCounterTake, landingCounterType } from "../counter-types.js";
-import { BORROWED_BOOST_ICONS_SLOT } from "../abilities.js";
+import { BORROWED_BOOST_ICONS_SLOT, GRANTED_BY_SLOT } from "../abilities.js";
 import { faceVisible } from "../visibility.js";
 import { EngineInvariantError } from "../errors.js";
 import { boundCardTotals, recountDeckDiscardIcons } from "./deck-discard.js";
@@ -4355,6 +4355,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             },
           }
         : {};
+      const grantedBy = frame.bindings[GRANTED_BY_SLOT]?.[0];
       const sourceCardId = leaveSourceOf(ctx, frame);
       // A hand card this discards waits, for its response, for the other cards of this effect (issue #922).
       const madeBy = listensForHandDiscard(ctx.deps) ? { madeBy: frame.frameId } : {};
@@ -4376,7 +4377,13 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         effect.to,
         into,
         sourceCardId,
-        { sourceInstanceId: frame.selfInstanceId, ...boundOn, ...madeBy, resolvingPlayerId: context.controllerId },
+        {
+          sourceInstanceId: frame.selfInstanceId,
+          ...boundOn,
+          ...madeBy,
+          resolvingPlayerId: context.controllerId,
+          ...(grantedBy ? { grantedByInstanceId: grantedBy } : {}),
+        },
         false,
         effect.facedown === true,
         effect.encounterTop !== undefined ? value(effect.encounterTop) : undefined,

@@ -64,8 +64,6 @@ export class TableChangeMotion {
   readonly #scene: Phaser.Scene;
   #watch: TableWatch = FRESH_WATCH;
   #quiet = new Set<InstanceId>();
-  /** Whose ability resolved last, for a removal a later command brings (`quietRemovalsOf`). */
-  #source: InstanceId | null = null;
   readonly #moments = new TableMoments();
   #flights: Phaser.Tweens.Tween[] = [];
   #poll: Phaser.Time.TimerEvent | null = null;
@@ -92,7 +90,6 @@ export class TableChangeMotion {
   reset(): void {
     this.#watch = FRESH_WATCH;
     this.#quiet.clear();
-    this.#source = null;
     this.#moments.clear();
     this.#lastHandOver = null;
     this.#lastRemoved = null;
@@ -110,9 +107,7 @@ export class TableChangeMotion {
 
   /** Takes in a command's events: which of the cards they remove get no reveal (`quietRemovalsOf`). */
   land(events: readonly GameEvent[], game: GameState): void {
-    const { quiet, source } = quietRemovalsOf(events, game, this.#source);
-    this.#source = source;
-    for (const id of quiet) this.#quiet.add(id);
+    for (const id of quietRemovalsOf(events, game)) this.#quiet.add(id);
   }
 
   /**

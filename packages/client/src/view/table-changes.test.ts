@@ -57,7 +57,7 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
   }, 60_000);
 
   test("Pirate Lackey's card is found as taken from the deck", () => {
-    const quiet = new Set(quietRemovalsOf(lackey.events, lackey.after).quiet);
+    const quiet = new Set(quietRemovalsOf(lackey.events, lackey.after));
     const { removals } = tableChanges(lackey.before, lackey.after, quiet);
     expect(removals).toHaveLength(1);
     expect(takenFrom(lackey, removals[0]!.instanceId)).toBe("deck");
@@ -66,7 +66,7 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
   });
 
   test("Pirate Commander's card is found, taken from the hand", () => {
-    const quiet = new Set(quietRemovalsOf(commander.events, commander.after).quiet);
+    const quiet = new Set(quietRemovalsOf(commander.events, commander.after));
     const { removals } = tableChanges(commander.before, commander.after, quiet);
     expect(removals).toHaveLength(1);
     expect(removals[0]).toMatchObject({ zone: "removedFromGame" });
@@ -95,33 +95,49 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
       expect(events.slice(move).find((event) => event.type === "abilityResolved")).toMatchObject({
         instanceId: identity,
       });
-      const { quiet } = quietRemovalsOf(events, after);
-      expect(tableChanges(before, after, new Set(quiet)).removals).toHaveLength(1);
+      expect(tableChanges(before, after, new Set(quietRemovalsOf(events, after))).removals).toHaveLength(1);
     },
     60_000,
   );
 
-  describe("whose doing it was, in the order the engine logs it", () => {
-    const resolved = (instanceId: InstanceId) => ({ type: "abilityResolved", instanceId }) as GameEvent;
-    const removedMove = (instanceId: InstanceId, from: "hand" | "deck" | "discard" = "hand") =>
-      ({ type: "cardMoved", instanceId, from: { kind: from }, to: { kind: "removedFromGame" } }) as GameEvent;
+  test("the engine names the pirate on each move it makes", () => {
+    for (const { events, after } of [lackey, commander]) {
+      const move = events.find((event) => event.type === "cardMoved" && event.to.kind === "removedFromGame");
+      const why = move?.type === "cardMoved" ? move.why : undefined;
+      if (why?.kind !== "takenByEffect") throw new Error("the move names no source");
+      expect([PIRATE_LACKEY, PIRATE_COMMANDER]).toContain(after.instances[why.sourceInstanceId]!.cardId);
+    }
+  });
+
+  describe("whose doing it was", () => {
+    const removedMove = (instanceId: InstanceId, by: InstanceId, from: "hand" | "deck" | "discard" = "hand") =>
+      ({
+        type: "cardMoved",
+        instanceId,
+        from: { kind: from },
+        to: { kind: "removedFromGame" },
+        why: { kind: "takenByEffect", sourceInstanceId: by },
+      }) as GameEvent;
 
     test("a player card's ability, and a card that was played, are the player's own", () => {
       const [played, other] = lackey.before.players[0]!.hand as [InstanceId, InstanceId];
       const identity = lackey.before.players[0]!.identity.instanceId;
-      expect(quietRemovalsOf([resolved(identity), removedMove(other)], lackey.before).quiet).toEqual([other]);
-      expect(
-        quietRemovalsOf([{ type: "cardPlayed", instanceId: played } as GameEvent, removedMove(played)], lackey.before)
-          .quiet,
-      ).toEqual([played]);
+      expect(quietRemovalsOf([removedMove(other, identity)], lackey.before)).toEqual([other]);
+      expect(quietRemovalsOf([removedMove(other, played)], lackey.before)).toEqual([other]);
+      expect(quietRemovalsOf([{ type: "cardPlayed", instanceId: played } as GameEvent], lackey.before)).toEqual([
+        played,
+      ]);
     });
 
-    test("a choice between the ability and the removal carries whose it is into the next command", () => {
-      const other = lackey.before.players[0]!.hand[1]!;
-      const { source } = quietRemovalsOf([resolved(lackey.before.players[0]!.identity.instanceId)], lackey.before);
-      expect(quietRemovalsOf([removedMove(other)], lackey.before, source).quiet).toEqual([other]);
-      const villain = quietRemovalsOf([resolved(lackey.before.villains[0]!.instanceId)], lackey.before, source).source;
-      expect(quietRemovalsOf([removedMove(other)], lackey.before, villain).quiet).toEqual([]);
+    test("an interrupt of the player's in the middle of the villain's ability does not hide what the villain took", () => {
+      const [mine, taken] = lackey.before.players[0]!.hand as [InstanceId, InstanceId];
+      const villain = lackey.before.villains[0]!.instanceId;
+      const events = [
+        { type: "abilityResolved", instanceId: villain } as GameEvent,
+        { type: "abilityResolved", instanceId: mine } as GameEvent,
+        removedMove(taken, villain, "deck"),
+      ];
+      expect(quietRemovalsOf(events, lackey.before)).toEqual([]);
     });
 
     test("a card shuffled out of the discard pile and then removed is told; one removed straight from it is not", () => {
@@ -140,7 +156,11 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
         players: after.players.map((p) => ({ ...p, discard: p.discard.filter((c) => c !== id) })),
       };
       const told = (from: "deck" | "discard") =>
-        tableChanges(discarded, gone, new Set(quietRemovalsOf([removedMove(id, from)], gone).quiet)).removals;
+        tableChanges(
+          discarded,
+          gone,
+          new Set(quietRemovalsOf([removedMove(id, gone.villains[0]!.instanceId, from)], gone)),
+        ).removals;
       expect(told("deck")).toEqual([expect.objectContaining({ instanceId: id })]);
       expect(told("discard")).toEqual([]);
     });
@@ -169,6 +189,17 @@ describe("an attached card changing hands (#1655)", () => {
       expect.objectContaining({ cardId: "16149", from: before.villains[0]!.instanceId }),
     ]);
     expect(tableChanges(before, after).handOvers[0]!.to).toBe(after.players[0]!.identity.instanceId);
+  });
+
+  test("SP//dr's form change moves an upgrade between her own two cards, which hands nothing over", () => {
+    const [stone] = tableChanges(before, after).handOvers;
+    const ofHers: GameState = {
+      ...after,
+      players: after.players.map((player, seat) =>
+        seat === 0 ? { ...player, identity: { ...player.identity, separatedCardInstanceId: stone!.from } } : player,
+      ),
+    };
+    expect(tableChanges(before, ofHers).handOvers).toEqual([]);
   });
 
   test("is told once by the watch, and not after a reset", () => {
