@@ -11,6 +11,7 @@ import {
   anyOf,
   attack,
   attachCard,
+  canHeal,
   canPayResources,
   canRemoveThreatFrom,
   cancelWhenRevealed,
@@ -306,7 +307,7 @@ export const DEADPOOL_PACK_CARDS: AbilityRegistry = defineAbilities({
   ),
 
   "44057.tic-tac-toe-action": heroAction(
-    { while: allOf(exists(DAMAGED), anyOf(...TIC_TAC_TOE_ROWS.map(canSpendInto))), costEffects: 1 },
+    { while: allOf(canHeal(each(DAMAGED)), anyOf(...TIC_TAC_TOE_ROWS.map(canSpendInto))), costEffects: 1 },
     spendInto(TIC_TAC_TOE_ROWS),
     ifThen(PAID, [
       chooseTarget("source", DAMAGED),

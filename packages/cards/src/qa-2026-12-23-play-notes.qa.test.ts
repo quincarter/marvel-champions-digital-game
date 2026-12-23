@@ -178,6 +178,16 @@ describe("'if this removes the last threat' is judged by the removal, not by the
     });
 
     it.each([
+      [0, false],
+      [1, true],
+    ])("Justice Served (22014): %i threat left, exhausted %s", (left, exhausted) => {
+      const served = intoPlay(rhino(), "22014");
+      const after = thwart(served.state, 1, left, { use: ["22014"] });
+      expect(inst(after, identityOf(after)).exhausted).toBe(exhausted);
+      expect(playerOf(after, P1).discard.includes(served.id)).toBe(!exhausted);
+    });
+
+    it.each([
       [0, 7],
       [1, 4],
     ])("Waylay (47014): %i threat left, %i damage", (left, damage) => {
@@ -292,6 +302,18 @@ describe("Professor X (32019): an option that would only give a status card with
   });
   it("no exhausted X-MEN character: Ready is not offered", () => {
     expect(offered((s) => patchInstance(s, identityOf(s), { exhausted: false }))).toEqual([CONFUSE, STUN]);
+  });
+});
+
+describe("Tic-Tac-Toe (44057) with only Robert Kelly (32066) damaged, whom player cards cannot heal", () => {
+  it("cannot be used, so no resource is spent; with the hero damaged too it can", () => {
+    const base = rhino(1, "core-spider-man-justice", "sabretooth");
+    const card = intoPlay(base, "44057");
+    const kelly = Object.keys(card.state.instances).find((id) => card.state.instances[id]!.cardId === "32066")!;
+    const hurt = patchInstance(card.state, kelly as InstanceId, { damage: 1 });
+    const action = use(P1, card.id, "44057.tic-tac-toe-action");
+    expect(drive(hurt, action).accepted).toBe(false);
+    expect(drive(patchInstance(hurt, identityOf(hurt), { damage: 1 }), action).accepted).toBe(true);
   });
 });
 

@@ -2851,8 +2851,9 @@ discard this card." Deadpool insert: a line is a row, a column or a diagonal.
   Abilities", p. 24; FFG ruling Nov 17, 2026 (1); #1655): the resource type (one `chooseOne` option per type, so the
   cost names its type) and its payment, marked `costEffects: 1`, then the source (a scheme with threat; a character
   with damage), then, for Tic-Tac-Toe, which empty space of that row takes the token (`choose` over the empty
-  columns). The action's `while` asks for a source and for one type that can be paid and has an empty space, so nothing
-  is spent on a move that cannot be made.
+  columns). The action's `while` asks for a source this card can take a token from (`canRemoveThreatFrom`, `canHeal`:
+  Robert Kelly's damage cannot be healed by player cards) and for one type that can be paid and has an empty space, so
+  nothing is spent on a move that cannot be made.
 - The move: `removeThreat(1, chosen scheme)` or `heal(1, chosen character)`, then `addCounters(self, space, 1)`.
   Not a thwart or an attack (no label). Whether a crisis icon stops Blackout taking threat off the main scheme, and
   what a wild resource matches, are §4.2 Q51.

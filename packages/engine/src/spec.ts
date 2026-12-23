@@ -1798,6 +1798,13 @@ export type Predicate =
    * has no valid target.
    */
   | { readonly kind: "canRemoveThreatFrom"; readonly scheme: TargetRef; readonly ignoreCrisis?: true }
+  /**
+   * This ability's card can heal at least one of the characters `character` names: no `cannotBeHealed` rule stops it
+   * (Robert Kelly, `mut_gen` 32066, "cannot be healed by player card effects"). Whether a character has damage is the
+   * ref's to say (`{ damaged: true }`). The heal's `canRemoveThreatFrom`, for a move of damage the engine cannot judge
+   * at initiation (Tic-Tac-Toe, `deadpool` 44057).
+   */
+  | { readonly kind: "canHeal"; readonly character: TargetRef }
   /** `counterType: "any"` counts every all-purpose counter on the card (docs/phase7-wave9.md §3.6). */
   | { readonly kind: "counterAtLeast"; readonly of: TargetRef; readonly counterType: string; readonly amount: number }
   | { readonly kind: "damagedAtLeast"; readonly of: TargetRef; readonly amount: number }

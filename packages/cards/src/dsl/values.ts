@@ -1564,6 +1564,12 @@ export const canRemoveThreatFrom = (scheme: TargetRef, opts: { readonly ignoreCr
   ...(opts.ignoreCrisis ? { ignoreCrisis: true as const } : {}),
 });
 /**
+ * This card can heal at least one character `character` names (engine `canHeal`: no "cannot be healed" rule stops it).
+ * `canRemoveThreatFrom` for damage: `{ while: canHeal(each(query("character", { damaged: true }))) }` (Tic-Tac-Toe,
+ * `deadpool` 44057).
+ */
+export const canHeal = (character: TargetRef): Predicate => ({ kind: "canHeal", character });
+/**
  * `player` could pay `spendDifferentResources(count, …)`: `count` resources of `count` different types (a wild being
  * any one type). Director's Directions (`mojo` 39033), pending default Q51: `option("Spend 2 different resources",
  * { when: canSpendDifferentResources(2) }, spendDifferentResources(2, "spent"))`.
