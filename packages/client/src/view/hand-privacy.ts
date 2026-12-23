@@ -8,7 +8,7 @@
  * seated device, and a seat that chose "Show my hand to the table" (`RoomSeat.showsHand`) opens its own. Single player and one person playing every seat (no room) see every hand, as before.
  * Not a security boundary: the other hands are still in the state this device holds (#924 hides them for real).
  */
-import { holdsSeat, type RoomState } from "../live/room-state.js";
+import { holdsSeat, seatsOfMyTable, type RoomState } from "../live/room-state.js";
 import { inRoomGame } from "./whose-turn.js";
 
 export interface HandPrivacy {
@@ -27,7 +27,7 @@ export function handVisibleTo(privacy: HandPrivacy, playerId: string): boolean {
   if (!room || !inRoomGame(room)) return true;
   if (room.role === "host" && room.settings?.hostSeesHands === true) return true;
   if (room.settings?.openHands === true) return true;
-  const seat = room.seats.find((s) => s.player === playerId);
+  const seat = seatsOfMyTable(room).find((s) => s.player === playerId);
   if (seat?.showsHand === true) return true;
   // A hero with no seat is the host's to run (`heldElsewhere` in `seat-gate.ts`).
   if (!seat) return room.role === "host";
@@ -61,7 +61,7 @@ export interface ShowHandToggle {
  */
 export function showHandToggleOf(room: RoomState): ShowHandToggle | null {
   if (!inRoomGame(room) || openHandsOf(room)) return null;
-  const mine = room.seats.filter((seat) => {
+  const mine = seatsOfMyTable(room).filter((seat) => {
     if (seat.mine) return true;
     return room.role === "host" && (seat.takenOver || (seat.holder === null && seat.player !== null));
   });

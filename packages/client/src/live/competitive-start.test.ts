@@ -70,6 +70,19 @@ describe("buildCompetitiveConfig", () => {
     expect(config.difficulty).toBe("expert");
   });
 
+  it("plays by the room's house rules, the same for both teams", () => {
+    const input = {
+      setup: { seed: 7, seats },
+      sealed: { registration, resistance },
+      teams: { registration: ["s2"], resistance: ["s1"] },
+      tieBreaks: true,
+    };
+    const rules = { sameNameHeroAllyConflict: true };
+    const config = buildCompetitiveConfig({ ...input, tableRules: rules })!;
+    expect(freshBaseline(config).tableRules).toEqual(rules);
+    expect(freshBaseline(buildCompetitiveConfig(input)!).tableRules).toBeUndefined();
+  });
+
   it("answers null for a scenario that does not read or a seat with no player", () => {
     const input = {
       setup: { seed: 7, seats },

@@ -116,6 +116,7 @@ export type {
   TableRules,
 } from "./state.js";
 export { NO_STATUSES } from "./state.js";
+export { TABLE_RULE_KEYS, tableRulesOn } from "./table-rules.js";
 
 export { cardTypeName, isRulesCardType, RULES_CARD_TYPES, type RulesCardType } from "./card-types.js";
 export {
