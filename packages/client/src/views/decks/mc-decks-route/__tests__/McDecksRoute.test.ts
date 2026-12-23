@@ -311,11 +311,11 @@ describe("McDecksRoute", () => {
       } as unknown as SaveMeta,
     ];
     await mount(new FocusService(), fakeScene().phaser);
-    expect(h.history?.decks[0]?.key).toEqual({ kind: "custom", deckId: "mod-precon" });
+    // The redraw is on a timer (the loads that finish together share one).
+    await vi.waitFor(() => expect(h.history?.decks[0]?.key).toEqual({ kind: "custom", deckId: "mod-precon" }));
     h.precons.push({ id: "mod-precon" });
     for (const loaded of h.packs) loaded();
-    await flush();
-    expect(h.history?.decks[0]?.key).toEqual({ kind: "starter", starterDeckId: "mod-precon" });
+    await vi.waitFor(() => expect(h.history?.decks[0]?.key).toEqual({ kind: "starter", starterDeckId: "mod-precon" }));
   });
 
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
