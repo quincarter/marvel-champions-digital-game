@@ -2321,6 +2321,8 @@ export const en = {
   "epic.mode.epic": "Epic",
   "room.modes.pick": "Choose a game mode",
   "room.modes.change": "Change game mode",
+  "room.modes.locked": "The game mode is fixed once a game has started.",
+  "room.modes.epicNeedsNewRoom": "This room has already played a game. Host a new room to play Epic.",
   "room.modes.use": "Play {mode}",
   "room.modes.current": "Now: {mode}",
   "room.modes.who": "Who plays",

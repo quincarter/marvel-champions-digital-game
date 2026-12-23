@@ -14,7 +14,7 @@ import {
   ROOM_SEATS_DEFAULT,
   roomDraft,
 } from "../../view/room-table-setup.js";
-import { clampSeatCount, seatSpecsOf } from "../../view/room-table-setup.js";
+import { clampSeatCount, withSeatCount } from "../../view/room-table-setup.js";
 import { dropTable, leaveEndedRoom, leaveRoom, setEpic } from "../../platform/room.js";
 import { keepClosedRoomGame } from "../../platform/room-continue.js";
 import { startSealing } from "../../view/competitive-seal.js";
@@ -121,7 +121,7 @@ export class LobbyNav implements LobbyOps {
     const { st, api } = this.#d;
     const next = clampSeatCount(count);
     if (next === st.room.seats.length) return;
-    api.setLobby({ seats: seatSpecsOf(next) });
+    api.setLobby({ seats: withSeatCount(st.room.seats, next) });
   }
 
   /** Opens the deck picker for a seat: mine ("Choose your deck") or, for the host, any seat ("Set deck"). */
@@ -247,6 +247,11 @@ export class LobbyNav implements LobbyOps {
   }
 
   // ---- What the host's buttons send --------------------------------------------------------------------------------
+
+  say(text: string): void {
+    this.#d.say(text);
+    this.#d.redraw();
+  }
 
   sendPlan(plan: EpicPlan): void {
     if (this.#d.st.preview) recordCall(`setEpic(${plan.tables.length}t)`);

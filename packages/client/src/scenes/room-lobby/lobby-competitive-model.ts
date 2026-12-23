@@ -94,6 +94,7 @@ export function competitiveModel(ctx: ModelCtx, titled: boolean): LobbyCompetiti
   const plan = planOf(state);
   const speaking = speakingFor(state, st.hostPick ?? "registration");
   const size = perTeamOf(plan);
+  const holderOf = (id: string): string | null => state.seats.find((seat) => seat.id === id)?.holder ?? null;
   const sizeButton = (n: 1 | 2): LobbyButtonModel =>
     keyed(
       ctx,
@@ -101,7 +102,7 @@ export function competitiveModel(ctx: ModelCtx, titled: boolean): LobbyCompetiti
       `comp:size${n}`,
       `${size === n ? "✓ " : ""}${t(n === 1 ? "comp.size.1v1" : "comp.size.2v2")}`,
       "secondary",
-      () => ops.sendCompetitive(withTeamSize(plan, n)),
+      () => ops.sendCompetitive(withTeamSize(plan, n, holderOf)),
       { enabled: size !== n },
     );
   return {

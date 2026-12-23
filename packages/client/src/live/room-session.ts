@@ -40,6 +40,7 @@ import {
 import { DoorTicket, knockAtDoor, passDoor } from "./room-door.js";
 import { EpicCoordinator, type EpicCoordinatorOptions, type EpicLogStore } from "./epic-coordinator.js";
 import { seatsAt, withEpicStart } from "./epic-start.js";
+import { seatsLeavingEpic, tablesWithoutHosts } from "./leaving-epic.js";
 import {
   LogHandoffReceiver,
   logRecordParts,
@@ -644,16 +645,37 @@ export class RoomSession {
     const frozen = this.#model.state().started && !this.#model.state().gameOver;
     const seats = frozen ? undefined : change.seats;
     if (this.role !== "host" || (!change.settings && !seats)) return;
+    const leaving = this.#leavesEpic(change.settings);
+    const ifRev = leaving ? this.#clearTableHosts(change.ifRev) : change.ifRev;
+    const nextSeats = seats ?? (leaving && !frozen ? seatsLeavingEpic(this.#model.lobby?.seats ?? []) : undefined);
     this.#say({
       ch: "room",
       kind: "lobby-set",
       ...(change.settings ? { settings: change.settings } : {}),
-      ...(change.ifRev !== undefined ? { ifRev: change.ifRev } : {}),
+      ...(ifRev !== undefined ? { ifRev } : {}),
       ...(change.listPass !== undefined && change.settings?.listed === true ? { listPass: change.listPass } : {}),
       // The room drops a seat's `player` unless every `lobby-set` repeats it: seat n plays engine player p<n> (the order
       // setup built the game's players in), so a spec without one gets it from its position.
-      ...(seats ? { seats: this.#withPlayers(seats) } : {}),
+      ...(nextSeats ? { seats: this.#withPlayers(nextSeats) } : {}),
     });
+  }
+
+  /** Whether this change takes an Epic room to another mode. */
+  #leavesEpic(settings: LobbySettingsPatch | undefined): boolean {
+    return this.#epic() && settings?.mode !== undefined && settings.mode !== "epic";
+  }
+
+  /**
+   * Before the room leaves Epic: the guests who host its tables stop hosting, in a message of its own, since the room
+   * refuses to leave while a guest hosts one and takes tables only while it is Epic. Answers the lobby revision the next
+   * change is to name: one on from `ifRev` when this one goes out. If the lobby had moved on, the room refuses this one
+   * and, with those guests still hosting, the next as well.
+   */
+  #clearTableHosts(ifRev?: number): number | undefined {
+    const tables = tablesWithoutHosts(this.#model.lobby?.tables, this.#model.state().me?.id);
+    if (!tables) return ifRev;
+    this.#say({ ch: "room", kind: "lobby-set", tables, ...(ifRev !== undefined ? { ifRev } : {}) });
+    return ifRev === undefined ? undefined : ifRev + 1;
   }
 
   /**
@@ -687,6 +709,7 @@ export class RoomSession {
   /** Host: Competitive mode with these seats (each naming its team) and, optionally, the tie-break option. */
   setCompetitive(seats: readonly LobbySeatSpec[], tieBreaks?: boolean): void {
     if (this.role !== "host") return;
+    if (this.#epic()) this.#clearTableHosts();
     this.#say({
       ch: "room",
       kind: "lobby-set",
