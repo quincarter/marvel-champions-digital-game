@@ -3347,7 +3347,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const cg = this.add.graphics();
       paintPanel(cg, slot.card, "card", "rest");
 
-      if (slot.art.width >= 24 && slot.art.height > 0) {
+      if (slot.art.width > 0 && slot.art.height > 0) {
         const artFill = this.add.graphics();
         fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, boost.instanceId), { kind: "front" }));
@@ -3746,7 +3746,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const cg = this.add.graphics();
       paintPanel(cg, slot.card, "card", "rest");
 
-      if (slot.art.width >= 24 && slot.art.height > 0) {
+      if (slot.art.width > 0 && slot.art.height > 0) {
         const artFill = this.add.graphics();
         fillCardShape(artFill.fillStyle(surface.parchment.hex, 1), slot.art);
         const key = cardArt(this).request(this, artFor(cardOf(state, option.instanceId), face));

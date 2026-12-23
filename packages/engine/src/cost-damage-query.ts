@@ -22,8 +22,8 @@ import { resultsDestinations } from "./stack.js";
 import type { GameState } from "./state.js";
 import { THWART_COST_DAMAGE } from "./thwart-cost.js";
 
-/** What does not happen when the cost is left unpaid; a card being played is then discarded unplayed. */
-export type DamageCostPaysFor = "ability" | "card" | "thwart" | "resources";
+/** What does not happen when the cost is left unpaid; a card being played is then discarded unplayed. "action": a form change. */
+export type DamageCostPaysFor = "ability" | "card" | "action" | "thwart" | "resources";
 
 /** What `effect` settles from the damage recorded under `bind`. */
 function settles(effect: EffectSpec, bind: string): DamageCostPaysFor | null {
@@ -59,7 +59,8 @@ export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null
         }
         if (ofResources(frame)) return "resources";
         const paid = effect.kind === "settleCostDamage" ? frameOf(effect.paidFor ?? undefined) : undefined;
-        return paid?.kind === "playCard" ? "card" : "ability";
+        if (paid?.kind === "playCard") return "card";
+        return paid && paid.kind !== "ability" ? "action" : "ability";
       }
       // A branch ("if the resources were spent, take the damage") hands what it recorded back to the frame it is in.
       frame = frame.returnBindingsPrefix === undefined ? frameOf(frame.returnBindingsTo) : undefined;

@@ -36,6 +36,13 @@ const TOLL = robot("toll.constant", {
     rules: [{ kind: "additionalThwartCost", scheme: { self: true }, resources: { generic: 1 }, indirectDamage: 2 }],
   },
 });
+/** "As an additional cost to change form, take 1 damage." */
+const STING = robot("sting.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "formChangeCost", player: { kind: "controller" }, cost: { damageSelf: 1 } }],
+  } as never,
+});
 const PAYS = robot("pays.action", { cost: { damageSelf: 2 } as never });
 const HURTS = robot("hurts.action", { effects: [{ kind: "dealDamage", amount: n(2), target: you }] as never });
 const THWARTS = robot("thwarts.action", {
@@ -54,7 +61,7 @@ const BOTH = robot("both.action", {
     damageSelf: 2,
   } as never,
 });
-const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS, BOTH, TOLL);
+const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS, BOTH, TOLL, STING);
 const wall = stubSupport({ id: "wall", cost: 0, abilities: [WALL.ref] });
 const CAT_CARD = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
 const TOLL_CARD = stubSideScheme({ id: "toll", startingThreat: 6, abilities: [TOLL.ref] });
@@ -132,6 +139,13 @@ describe("damageCostPaysFor", () => {
     const given = giveCard(playerCardIntoPlay(start, wall.id as never).state, P1, blast.id);
     const play = { type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null };
     expect(paysForDuring(given.state, play as Command)).toEqual(["card"]);
+  });
+
+  it("says a form change's 'take 1 damage' cost pays for an action", () => {
+    const sting = stubSupport({ id: "sting", cost: 0, abilities: [STING.ref] });
+    const start = gameAtFirstTurn({ cards: [wall, sting], deps, deck: [wall.id, sting.id] });
+    const { state } = playerCardIntoPlay(playerCardIntoPlay(start, wall.id as never).state, sting.id as never);
+    expect(paysForDuring(state, { type: "changeForm", playerId: P1 } as Command)).toEqual(["action"]);
   });
 
   it("says a scheme's damage cost pays for the thwart, basic or by a card's effect", () => {

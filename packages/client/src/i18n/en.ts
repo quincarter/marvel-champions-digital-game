@@ -3295,6 +3295,7 @@ export const en = {
   "choice.preventsAll": "prevents all {total}",
   "choice.preventsSome": "prevents {amount} of {total}",
   "choice.costDamage.thwart": "This damage is a cost. Unless you take all of it, the thwart won't happen.",
+  "choice.costDamage.action": "This damage is a cost. Unless you take all of it, what it pays for won't happen.",
   "choice.costDamage.card": "This damage is a cost. Unless you take all of it, the card is discarded without effect.",
   "choice.costDamage.resources":
     "This damage is a cost. Unless you take all of it, the ability generates no resources.",
