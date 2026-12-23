@@ -5,6 +5,7 @@ import { SCENES } from "../../scenes/keys.js";
 import { state } from "../../shared/stores/signals.js";
 import {
   endMediaRestart,
+  markPlayNow,
   markSetupFinished,
   MEDIA_SETUP_KEY,
   noteMediaSetupShown,
@@ -76,7 +77,8 @@ const store = {
 };
 vi.mock("../../shared/stores/media-download.store.js", () => ({ mediaDownload: () => store }));
 
-const { mountMediaSetup, mediaSetupDue, resetMediaSetupForTests } = await import("./mount-media-setup.js");
+const { catchUpMedia, mountMediaSetup, mediaSetupDue, resetMediaSetupForTests } =
+  await import("./mount-media-setup.js");
 
 function router(scene: string) {
   const listeners = new Set<(change: { route: { scene: string } }) => void>();
@@ -345,13 +347,72 @@ describe("when the media flow is due", () => {
     announceLanguageChange();
     await vi.waitFor(() => expect(fake.started).toHaveLength(1));
     // The new language's cards run first; the carried music waits behind them (a Cancel on it cannot drop the cards).
-    expect(fake.started[0]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true }]);
+    const keep = new Set(["music-title"]);
+    expect(fake.started[0]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true, keep }]);
     expect(fake.queued).toEqual([["es", new Set(["music"]), { wifiOnly: false }]]);
     fake.queueLikeReal = false;
     fake.running = false;
     fake.runParts = new Set();
     fake.runWifiOnly = true;
     fake.packs.pop();
+  });
+
+  it("starts a Spanish player's cards with the English set they keep, so the fill-in stays out", async () => {
+    const [english, spanish] = [fake.packs[0]!, pack("card-art-es", "assets/card-art-locales/es/bundles/cards")];
+    fake.packs.push(spanish, pack("card-art-es-fill", "assets/card-art/bundles/cards"));
+    spanish.sha256 = "cc";
+    english.sha256 = "dd";
+    artLanguage = "es";
+    markSetupFinished(new Set(["cards", "keepEnglish"]));
+    const launch = async (partials: Record<string, number>) => {
+      resetMediaSetupForTests();
+      fake.started = [];
+      fake.installed = [];
+      fake.state = { installed: [], mobileData: ["cc"], partials };
+      await catchUpMedia(store as never);
+      return fake.started;
+    };
+    try {
+      const parts = new Set(["cards", "keepEnglish"]);
+      // Mobile data was for the Spanish cards only: with the English set in already, none of it is spent on that.
+      expect(await launch({ dd: 10 })).toEqual([["es", parts, { wifiOnly: false }]]);
+      expect(await launch({ dd: 9 })).toEqual([["es", parts, { wifiOnly: true }]]);
+    } finally {
+      fake.packs.splice(2);
+      english.sha256 = "aa";
+    }
+  });
+
+  it("keeps mobile data for a part iOS was still transferring on it when it ended the game, and only for that", async () => {
+    markSetupFinished(new Set(["cards", "music"]));
+    const [cards, music] = fake.packs;
+    const launch = async (mobile: string[], installed: string[]) => {
+      resetMediaSetupForTests();
+      music!.sha256 = "bb";
+      fake.started = [];
+      fake.installed = installed.map((name) => ({ name, sha256: "aa" }));
+      fake.state = { installed: [], mobileData: mobile };
+      await mountMediaSetup(() => scene, router("title") as never);
+      return fake.started;
+    };
+    try {
+      expect(await launch(["bb"], [cards!.name])).toEqual([["en", new Set(["cards", "music"]), { wifiOnly: false }]]);
+      const split = [
+        ["en", new Set(["cards"]), { wifiOnly: true, keep: new Set([music!.name]) }],
+        ["en", new Set(["music"]), { wifiOnly: false }],
+      ];
+      expect(await launch(["bb"], [])).toEqual(split);
+      // Also while a Play now that waits for Wi-Fi is still resuming.
+      localStorage.clear();
+      markPlayNow(new Set(["cards", "music"]), true);
+      expect(await launch(["bb"], [])).toEqual(split);
+      expect(await launch(["aa"], [])).toEqual([
+        ["en", new Set(["cards"]), { wifiOnly: false, keep: new Set([music!.name]) }],
+        ["en", new Set(["music"]), { wifiOnly: true }],
+      ]);
+    } finally {
+      music!.sha256 = "aa";
+    }
   });
 
   it("waits for a cancelled run to finish, however long, before the new language's cards start", async () => {
