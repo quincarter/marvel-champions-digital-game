@@ -39,8 +39,14 @@ import type { ThreatMeterStyle } from "../settings.js";
 import { pointInRect } from "../view/drag-gesture.js";
 import type { Rect } from "../view/layout.js";
 import { PressArm, withinTapSlop } from "../view/press-arm.js";
-import { strokeShape } from "./card-frame.js";
-import { chipReach, STAT_BADGE_STROKE, statBadgeGeometry, type ChipReach } from "./stat-badge-geometry.js";
+import { fillPlate, fillPlateFoot, plateRadius, strokePlate, strokeShape } from "./card-frame.js";
+import {
+  chipReach,
+  STAT_BADGE_FREE_RING,
+  STAT_BADGE_STROKE,
+  statBadgeGeometry,
+  type ChipReach,
+} from "./stat-badge-geometry.js";
 import { noteTapFired, registerTap, tapId } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
@@ -1698,8 +1704,12 @@ export interface McStatBadgeOptions {
   readonly bonus?: number;
   /** The card prints a star beside this stat (an ability tied to it, issue #766): drawn on the burst's right shoulder. */
   readonly star?: boolean;
-  /** The consequential damage an ally takes for using this stat (#1424), drawn on a small plate beside it; 0 draws none. */
-  readonly consequential?: number;
+  /**
+   * The consequential damage an ally takes for using this stat (#1424), drawn on a small plate beside it. 0 means the
+   * stat is free to use: a green "0" plate and a green ring round the burst (#1655). Null or absent draws neither
+   * (every character but an ally, and a printed dash).
+   */
+  readonly consequential?: number | null;
   /** The widest bonus chip on the badges stacked with this one (`chipReach`): small badges put the plate past it. */
   readonly stackChip?: ChipReach | null;
   readonly alpha?: number;
@@ -1784,7 +1794,17 @@ export class McStatBadge {
   }
 
   redraw(): void {
-    const { cx, cy, size, stat, value, bonus = 0, star = false, consequential = 0, stackChip = null } = this.#options;
+    const {
+      cx,
+      cy,
+      size,
+      stat,
+      value,
+      bonus = 0,
+      star = false,
+      consequential = null,
+      stackChip = null,
+    } = this.#options;
     const { alpha = 1 } = this.#options;
     this.container.setPosition(cx, cy);
     const radius = size / 2;
@@ -1807,7 +1827,7 @@ export class McStatBadge {
       labelWidth: this.#label.width,
       bonusText: signed ? { width: this.#chipText.width, height: this.#chipText.height } : null,
       star,
-      consequential: consequential > 0,
+      consequential: consequential !== null,
       stackChip,
     });
     this.#chipReach = chipReach(at.chip);
@@ -1820,6 +1840,8 @@ export class McStatBadge {
     });
     this.#burst.clear();
     this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
+    if (consequential === 0)
+      this.#burst.lineStyle(STAT_BADGE_FREE_RING, signal.heal.hex, alpha).strokePoints(burst, true, true);
     this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
 
     // White with an ink outline, as the card prints it: legible on any hue.
@@ -1833,15 +1855,18 @@ export class McStatBadge {
     const { ribbon } = at;
     const labelSize = Math.max(CAPTION_FLOOR, Math.min(typeRole.label.size + 1, Math.round(ribbon.height * 0.74)));
     this.#ribbon.clear();
-    this.#ribbon.fillStyle(surface.ink.hex, alpha).fillRect(ribbon.x, ribbon.y, ribbon.width, ribbon.height);
+    this.#ribbon.fillStyle(surface.ink.hex, alpha);
+    fillPlate(this.#ribbon, ribbon);
     fitText(this.#label, ribbon.width - 2, labelSize);
     this.#label.setPosition(0, ribbon.y + ribbon.height / 2);
 
     this.#chip.clear();
     if (at.chip) {
       const { x, y, width, height, textX, textY } = at.chip;
-      this.#chip.fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha).fillRect(x, y, width, height);
-      this.#chip.lineStyle(STAT_BADGE_STROKE.chip, surface.paper.hex, alpha).strokeRect(x, y, width, height);
+      this.#chip.fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha);
+      fillPlate(this.#chip, { x, y, width, height });
+      this.#chip.lineStyle(STAT_BADGE_STROKE.chip, surface.paper.hex, alpha);
+      strokePlate(this.#chip, { x, y, width, height });
       this.#chipText.setPosition(textX, textY);
     }
 
@@ -1858,11 +1883,12 @@ export class McStatBadge {
   }
 
   /**
-   * The consequential damage plate: hero red with a paper edge, the number in the stat face. The number says it without
-   * the colour; the printed scan shows the same icon in the card's own art, and a 0 is never drawn.
+   * The consequential damage plate, with a paper edge and the number in the stat face: hero red for damage, heal green
+   * for a free "0" (#1655). The number says it without the colour; the printed scan shows the damage icons in the card's
+   * own art. The free plate has its own name (`combat-free-`), so it is never read as damage.
    */
-  #drawConsequential(rect: Rect | null, value: number, stat: StatKey, alpha: number): void {
-    if (!rect) {
+  #drawConsequential(rect: Rect | null, value: number | null, stat: StatKey, alpha: number): void {
+    if (!rect || value === null) {
       this.#plate?.box.destroy();
       this.#plate?.text.destroy();
       this.#plate = null;
@@ -1871,19 +1897,17 @@ export class McStatBadge {
     if (!this.#plate) {
       const { scene } = this.container;
       const box = scene.add.graphics();
-      const text = scene.add
-        .text(0, 0, "", textStyle(typeRole.statSmall, surface.paper.hex))
-        .setOrigin(0.5)
-        .setName(`combat-consequential-${stat.toUpperCase()}`);
+      const text = scene.add.text(0, 0, "", textStyle(typeRole.statSmall, surface.paper.hex)).setOrigin(0.5);
       this.container.add([box, text]);
       this.#plate = { box, text };
     }
     const { box, text } = this.#plate;
+    text.setName(`combat-${value === 0 ? "free" : "consequential"}-${stat.toUpperCase()}`);
     box.clear();
-    box.fillStyle(accent.heroRed.hex, alpha).fillRect(rect.x, rect.y, rect.width, rect.height);
-    box
-      .lineStyle(STAT_BADGE_STROKE.consequential, surface.paper.hex, alpha)
-      .strokeRect(rect.x, rect.y, rect.width, rect.height);
+    box.fillStyle(value === 0 ? signal.heal.hex : accent.heroRed.hex, alpha);
+    fillPlate(box, rect, plateRadius(rect, 0.25, 5));
+    box.lineStyle(STAT_BADGE_STROKE.consequential, surface.paper.hex, alpha);
+    strokePlate(box, rect, plateRadius(rect, 0.25, 5));
     text
       .setText(String(value))
       .setFontSize(Math.round(rect.height * 0.72))
@@ -1980,12 +2004,24 @@ export class McHpPlate {
     // infinity is used up" — and never divides Infinity by Infinity, which would otherwise leave `ratio` NaN.
     const infinite = max === Infinity;
     const ratio = infinite ? 1 : max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
+    // Small corners (never past 5px, so what is inset 2px inside stays inside them); the meter nests in them.
+    const plate: Rect = { x: 0, y: 0, width, height };
+    const radius = plateRadius(plate, 0.16, 5);
+    const footRadius = Math.max(0, radius - 2);
+    const inset = radius > 0 ? 2 : 0;
+    const track: Rect = { x: 2, y: height - meter - 2, width: width - 4, height: meter };
     this.#graphics.clear();
-    this.#graphics.fillStyle(surface.paper.hex, alpha).fillRect(0, 0, width, height);
-    if (tough) hatchRect(this.#graphics, { x: 0, y: 0, width, height }, status.tough.hex, alpha * 0.28, 9, 3);
-    this.#graphics.fillStyle(surface.parchment.hex, alpha).fillRect(2, height - meter - 2, width - 4, meter);
+    this.#graphics.fillStyle(surface.paper.hex, alpha);
+    fillPlate(this.#graphics, plate, radius);
+    if (tough) {
+      const armor: Rect = { x: inset, y: inset, width: width - inset * 2, height: height - inset * 2 };
+      hatchRect(this.#graphics, armor, status.tough.hex, alpha * 0.28, 9, 3);
+    }
+    this.#graphics.fillStyle(surface.parchment.hex, alpha);
+    fillPlateFoot(this.#graphics, track, footRadius, true, true);
     const solid = previewed && !infinite && max > 0 ? Math.max(0, Math.min(1, after / max)) : ratio;
-    this.#graphics.fillStyle(signal.heal.hex, alpha).fillRect(2, height - meter - 2, (width - 4) * solid, meter);
+    this.#graphics.fillStyle(signal.heal.hex, alpha);
+    fillPlateFoot(this.#graphics, { ...track, width: track.width * solid }, footRadius, true, solid >= 1);
     if (previewed && !infinite) {
       const lost: Rect = {
         x: 2 + (width - 4) * solid,
@@ -1993,7 +2029,8 @@ export class McHpPlate {
         width: (width - 4) * (ratio - solid),
         height: meter,
       };
-      this.#graphics.fillStyle(surface.paper.hex, alpha).fillRect(lost.x, lost.y, lost.width, lost.height);
+      this.#graphics.fillStyle(surface.paper.hex, alpha);
+      fillPlateFoot(this.#graphics, lost, footRadius, solid <= 0, ratio >= 1);
       if (best !== null && max > 0) {
         // Only the loss down to the best case is certain; the rest of the range may or may not go.
         const split = 2 + (width - 4) * Math.max(0, Math.min(1, best / max));
@@ -2004,12 +2041,17 @@ export class McHpPlate {
       } else hatchRect(this.#graphics, lost, accent.heroRed.hex, alpha, 6, 3);
     }
     if (tough) {
-      const track: Rect = { x: 2, y: height - meter - 2, width: width - 4, height: meter };
-      this.#graphics.fillStyle(surface.ink.hex, alpha * 0.9).fillRect(track.x, track.y, track.width, track.height);
+      this.#graphics.fillStyle(surface.ink.hex, alpha * 0.9);
+      fillPlateFoot(this.#graphics, track, footRadius, true, true);
       hatchRect(this.#graphics, track, status.tough.hex, alpha, 6, 3);
     }
-    this.#graphics.lineStyle(2, surface.ink.hex, alpha).strokeRect(0, 0, width, height);
-    if (tough) this.#graphics.lineStyle(3, status.tough.hex, alpha).strokeRect(2.5, 2.5, width - 5, height - 5);
+    this.#graphics.lineStyle(2, surface.ink.hex, alpha);
+    strokePlate(this.#graphics, plate, radius);
+    if (tough) {
+      this.#graphics.lineStyle(3, status.tough.hex, alpha);
+      const armorEdge: Rect = { x: 2.5, y: 2.5, width: width - 5, height: height - 5 };
+      strokePlate(this.#graphics, armorEdge, Math.max(0, radius - 2));
+    }
 
     const mid = body / 2 + 1;
     this.#caption.setColor(cssOf(surface.ink.hex, ink.label * alpha)).setPosition(6, mid);
@@ -2048,9 +2090,13 @@ export class McHpPlate {
     if (signed) {
       const chipHeight = Math.ceil(this.#chipText.height) + 2;
       const chipX = width - 4 - chipWidth / 2;
-      this.#chip
-        .fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha)
-        .fillRect(chipX - chipWidth / 2, mid - chipHeight / 2, chipWidth, chipHeight);
+      this.#chip.fillStyle(bonus > 0 ? signal.heal.hex : surface.ink.hex, alpha);
+      fillPlate(this.#chip, {
+        x: chipX - chipWidth / 2,
+        y: mid - chipHeight / 2,
+        width: chipWidth,
+        height: chipHeight,
+      });
       this.#chipText.setPosition(chipX, mid);
     }
   }

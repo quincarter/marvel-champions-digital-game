@@ -42,6 +42,9 @@ export interface StatBadgeGeometry {
 /** Outline widths, centered on the edge they draw: half of each lies outside its shape. */
 export const STAT_BADGE_STROKE = { star: 1.5, chip: 1.5, consequential: 2 } as const;
 
+/** The green ring round a free stat's burst: wide enough to show outside the burst's ink edge, inside the stack gap. */
+export const STAT_BADGE_FREE_RING = 5;
+
 /** The least gap `cardStatColumn` leaves between two stacked badges. */
 const STACK_GAP = 3;
 

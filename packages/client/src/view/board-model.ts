@@ -59,6 +59,7 @@ import {
   scaleIn,
   scenarioPlayAreaOf,
   schemesInPlay,
+  hasKeyword,
   sharedScheme,
   sharedVillain,
   type CardInstance,
@@ -324,9 +325,10 @@ export interface CharacterPanel {
   readonly retaliate?: number;
   /**
    * An ally's consequential damage under its ATK and under its THW as the engine will deal it now, standing modifiers
-   * included. Absent for a card that takes none (every other card, an ally with 0 for both).
+   * included. 0 is a stat that costs it nothing; a stat it does not have (a printed dash) is left out. Absent for a
+   * card that never takes consequential damage (every character but an ally, and a minion treated as one).
    */
-  readonly consequential?: { readonly attack: number; readonly thwart: number };
+  readonly consequential?: { readonly attack?: number; readonly thwart?: number };
 }
 
 /** What holds a character that sits on another card instead of in a play area. */
@@ -1568,11 +1570,21 @@ function combatFactsOf(
   deps: EngineDeps,
 ): Pick<CharacterPanel, "retaliate" | "consequential"> {
   const retaliate = keywordTotal(state, id, "retaliate", deps);
-  const attack = consequentialAmountOf(state, deps, id, "attack");
-  const thwart = consequentialAmountOf(state, deps, id, "thwart");
+  const missing = characterProfile(state, id, deps)?.missing ?? [];
+  const attack = missing.includes("atk") ? null : consequentialAmountOf(state, deps, id, "attack");
+  const listed = missing.includes("thw") ? null : consequentialAmountOf(state, deps, id, "thwart");
+  // Thwarting an assault scheme costs what is listed under ATK instead (RRG 1.8 "Assault", p. 8): with one in play a
+  // thwart is not simply free, so it is not marked as free.
+  const costsOnAssault =
+    listed === 0 &&
+    (consequentialAmountOf(state, deps, id, "thwart", "attack") ?? 0) > 0 &&
+    schemesInPlay(state).some((scheme) => hasKeyword(state, scheme, "assault", deps));
+  const thwart = costsOnAssault ? null : listed;
   return {
     ...(retaliate > 0 ? { retaliate } : {}),
-    ...(attack !== null && thwart !== null && (attack > 0 || thwart > 0) ? { consequential: { attack, thwart } } : {}),
+    ...(attack !== null || thwart !== null
+      ? { consequential: { ...(attack !== null ? { attack } : {}), ...(thwart !== null ? { thwart } : {}) } }
+      : {}),
   };
 }
 

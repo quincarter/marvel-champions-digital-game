@@ -1124,7 +1124,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
           value: tile.value,
           bonus: tile.bonus,
           ...(tile.star ? { star: true } : {}),
-          consequential: marks.find((mark) => mark.stat === tile.label)?.value ?? 0,
+          consequential: marks.find((mark) => mark.stat === tile.label)?.value ?? null,
           alpha: dim,
         }),
       );
