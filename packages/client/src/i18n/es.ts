@@ -5845,6 +5845,85 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "account.fail.key": "Este dispositivo no pudo usar la clave de tu cuenta, así que no se inició sesión.",
   // Spanish wording to review (#1159).
   "account.devices.delete": "Eliminar mi cuenta",
+  "account.data.heading": "Tus datos",
+  "account.data.export": "Exportar mis datos",
+  "account.data.import": "Importar un archivo de guardado",
+  "account.data.syncing": "Sincronizando antes…",
+  "account.data.notSynced": "La sincronización no terminó, así que el archivo contiene lo que hay en este dispositivo.",
+  "account.data.exportReady": "Tu archivo está listo. Pulsa Exportar mis datos otra vez para guardarlo.",
+  "account.data.import.heading": "Importar un archivo de guardado",
+  "account.data.import.file": "En el archivo",
+  "account.data.import.here": "En tu cuenta, en este dispositivo",
+  "account.data.import.savedOn": "Guardado el {when}",
+  "account.data.all": "Añadir todo",
+  "account.data.allDetail":
+    "Se añaden las partidas, campañas, mazos y desbloqueos que no tienes. No se sustituye nada.",
+  "account.data.games": "Elegir partidas",
+  "account.data.gamesDetail": "Elige qué partidas del archivo quieres añadir.",
+  "account.data.gamesNone": "Todas las partidas del archivo ya están aquí.",
+  "account.data.cancelDetail": "No se añade nada.",
+  "account.data.pick.heading": "Elegir partidas",
+  "account.data.pick.note":
+    "Solo se añaden las partidas que elijas. Las campañas, mazos y desbloqueos se quedan en el archivo.",
+  "account.data.pick.all": "Marcar todas",
+  "account.data.pick.none": "Desmarcar todas",
+  "account.data.pick.add_one": "Añadir {count} partida",
+  "account.data.pick.add_other": "Añadir {count} partidas",
+  "account.data.game.here": "Ya está aquí",
+  "account.data.game.inProgress": "En curso",
+  "account.data.game.unnamed": "Partida guardada",
+  "account.data.adding": "Añadiendo a tus datos…",
+  "account.data.added": "Se han añadido {what}.",
+  "account.data.present_one": "{count} ya estaba aquí.",
+  "account.data.present_other": "{count} ya estaban aquí.",
+  "account.data.readFailed": "No se ha podido leer el archivo: {detail}",
+  "account.data.syncBusy":
+    "La sincronización está ocupada en otra pestaña, así que no se ha añadido nada. Inténtalo de nuevo.",
+  "account.data.storageFull":
+    "No queda espacio en este dispositivo. Libera espacio e importa el archivo otra vez: lo que ya entró se omite.",
+  "account.data.addFailed": "No se ha podido añadir el archivo: {detail}",
+  "account.data.replace": "Sustituir los datos de mi cuenta",
+  "account.data.replaceDetail":
+    "Borra los datos de tu cuenta en todos los dispositivos y pone los del archivo en su lugar. Antes se te pregunta.",
+  "account.data.replace.heading": "¿Sustituir los datos de tu cuenta?",
+  "account.data.replace.deletes": "Se borra lo que hay en esta cuenta: {what}, además de sus desbloqueos y progreso.",
+  "account.data.replace.with": "En su lugar, lo que hay en el archivo: {what}, con sus desbloqueos y progreso.",
+  "account.data.replace.everywhere": "Ocurre en todos los dispositivos con la sesión iniciada y no se puede deshacer.",
+  "account.data.replace.kept": "Tus opciones y mods se quedan.",
+  "account.data.replace.backup": "Exportar antes una copia",
+  "account.data.replace.confirm": "Sustituir todo",
+  "account.data.replace.working": "Sustituyendo tus datos…",
+  "account.data.replace.done": "Sustituido. Tu cuenta contiene ahora {what}.",
+  "account.data.replace.offline": "No hay conexión, así que no se ha cambiado nada. Conéctate e inténtalo de nuevo.",
+  "account.data.replace.busy":
+    "La sincronización está ocupada, así que no se ha cambiado nada. Inténtalo de nuevo en un momento.",
+  "account.data.replace.gameOpen":
+    "Hay una partida abierta, aquí o en otra pestaña, así que no se ha cambiado nada. Ciérrala e inténtalo de nuevo.",
+  "account.data.replace.storage":
+    "No queda espacio en este dispositivo, así que no se ha cambiado nada. Libera espacio e inténtalo de nuevo.",
+  "account.data.replace.empty": "El archivo no tiene partidas, campañas ni mazos, así que no se ha cambiado nada.",
+  "account.data.replace.failed":
+    "No se han podido sustituir tus datos, así que no se ha cambiado nada. Inténtalo de nuevo.",
+  "account.data.replace.newer":
+    "El archivo tiene partidas de una versión más reciente de la aplicación, así que no se ha cambiado nada. Actualiza primero la aplicación.",
+  "account.data.replace.checking": "Comprobando tu cuenta…",
+  "account.data.replace.savesChanged":
+    "Tus datos han cambiado desde que se te preguntó, así que no se ha cambiado nada. Revisa las cantidades y vuelve a pulsar.",
+  "account.data.replace.tooLarge": "El archivo no cabe en el espacio de tu cuenta, así que no se ha cambiado nada.",
+  "account.data.replace.unknownPages":
+    "Este navegador no puede saber si el juego está abierto en otra pestaña, así que no se ha cambiado nada. Prueba en una ventana normal, no privada.",
+  "account.data.replace.recoveryPending":
+    "La sustitución ha fallado y algunos datos aún no se han recuperado. Cierra el juego por completo y ábrelo de nuevo para restaurarlos.",
+  "account.data.replace.donePending":
+    "Sustituido en este dispositivo, que ahora tiene {what}. Tu cuenta y tus otros dispositivos se actualizarán en la próxima sincronización.",
+  "account.data.addedProgress": "Se han añadido desbloqueos y progreso.",
+  "account.data.nothingNew": "No había nada nuevo que añadir.",
+  "account.data.copiesSkipped_one":
+    "Se ha dejado fuera {count} copia de campaña en línea: este dispositivo ya tiene todas las que admite. Borra una en Copias en línea, en el estante de la saga.",
+  "account.data.copiesSkipped_other":
+    "Se han dejado fuera {count} copias de campaña en línea: este dispositivo ya tiene todas las que admite. Borra alguna en Copias en línea, en el estante de la saga.",
+  "account.data.mods": "El archivo también incluye mods que este dispositivo no tiene: {names}.",
+  "account.data.modsButton": "Conseguir los mods que faltan",
   "account.delete.title": "¿Eliminar tu cuenta?",
   "account.delete.body":
     "Se eliminan tu cuenta, sus dispositivos y sus partidas guardadas sincronizadas en la nube. Las partidas guardadas en este dispositivo se quedan en él. No se puede deshacer.",

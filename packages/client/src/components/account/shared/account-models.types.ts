@@ -110,3 +110,75 @@ export interface AccountDevicesModel {
   /** "Delete my account": a destructive button at the bottom, asked first. */
   readonly deleteAccount: string;
 }
+
+/** A line under the data buttons: what is happening, or what happened. */
+export interface AccountDataStatusModel {
+  readonly tone: "info" | "ok" | "error";
+  readonly text: string;
+}
+
+/** "Your data": export and import (issue #1159). */
+export interface AccountDataModel {
+  readonly heading: string;
+  readonly busy: boolean;
+  readonly exportLabel: string;
+  readonly importLabel: string;
+  readonly status: AccountDataStatusModel | null;
+  /** The added file's mods this device lacks, and the button that offers them; null with none. */
+  readonly mods: { readonly text: string; readonly button: string } | null;
+}
+
+/** What can be done with a picked save file; "cancel" writes nothing. */
+export type ImportChoiceKey = "all" | "games" | "replace" | "cancel";
+
+export interface AccountImportChoiceModel {
+  readonly key: ImportChoiceKey;
+  readonly label: string;
+  readonly detail: string;
+  readonly primary?: boolean;
+  readonly disabled?: boolean;
+}
+
+/** A picked save file beside what is here, and the choices. */
+export interface AccountImportModel {
+  readonly heading: string;
+  readonly busy: boolean;
+  readonly file: { readonly heading: string; readonly lines: readonly string[] };
+  readonly here: { readonly heading: string; readonly lines: readonly string[] };
+  readonly choices: readonly AccountImportChoiceModel[];
+  readonly status: AccountDataStatusModel | null;
+}
+
+/** "Choose games": the file's games, newest first. One already here can't be picked. */
+export interface AccountGamePickModel {
+  readonly heading: string;
+  readonly note: string;
+  readonly busy: boolean;
+  readonly rows: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly meta: string;
+    readonly checked: boolean;
+    readonly here: boolean;
+  }[];
+  readonly all: string;
+  readonly none: string;
+  readonly add: { readonly label: string; readonly disabled: boolean };
+  readonly cancel: string;
+  readonly status: AccountDataStatusModel | null;
+}
+
+/** The question before a file's saves take the place of the account's. */
+export interface AccountReplaceModel {
+  readonly heading: string;
+  /** What is deleted, what replaces it, and how far it reaches. */
+  readonly lines: readonly string[];
+  /** Something is running: the backup or the replacing. */
+  readonly busy: boolean;
+  /** The replacing itself: even Cancel is off. */
+  readonly replacing: boolean;
+  readonly backup: string;
+  readonly confirm: string;
+  readonly cancel: string;
+  readonly status: AccountDataStatusModel | null;
+}

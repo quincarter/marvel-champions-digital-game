@@ -60,4 +60,21 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
     ]),
   },
   "recovery-show": {},
+  "data-export": {},
+  "data-mods": {},
+  "data-import": {},
+  "import-choice": {
+    choice: oneOfAt<AccountEventDetail, "import-choice", "choice">()(["replace", "all", "cancel", "games"]),
+  },
+  "pick-toggle": {
+    id: ["string"],
+  },
+  "pick-all": {
+    all: ["boolean"],
+  },
+  "pick-add": {},
+  "pick-cancel": {},
+  "replace-backup": {},
+  "replace-confirm": {},
+  "replace-cancel": {},
 });

@@ -91,6 +91,21 @@ export function syncService(): SyncService {
 }
 
 /**
+ * After saves were written past the app's in-memory copies (another device's, by sync; a file's, by the Account page):
+ * unlocks and guide prefs are read again so the next local edit builds on what is stored, then the screens that list
+ * saves are told.
+ */
+export function rereadSavedData(): void {
+  reloadGuidePrefsFromStorage();
+  dropUnlockCaches();
+  void refreshUnlocks().catch(() => false);
+  const branding = appSession().settings.serverBranding;
+  appSession().settingsSynced();
+  if (branding && !appSession().settings.serverBranding) serverBrandingChanged(false);
+  emitSyncApplied();
+}
+
+/**
  * Boot: starts the service and makes Continue check the other devices first.
  * `onTable` says whether a game is on screen (the Board or its deal), so sync leaves that one alone.
  */
@@ -113,17 +128,7 @@ export function startDeviceSync(onTable: () => boolean): void {
       throw error;
     }
   });
-  // Records another device changed were written under the in-memory copies of unlocks and guide prefs: read them again
-  // so the next local edit builds on what is stored, then tell the screens that list saves.
-  sync.onApplied(() => {
-    reloadGuidePrefsFromStorage();
-    dropUnlockCaches();
-    void refreshUnlocks().catch(() => false);
-    const branding = appSession().settings.serverBranding;
-    appSession().settingsSynced();
-    if (branding && !appSession().settings.serverBranding) serverBrandingChanged(false);
-    emitSyncApplied();
-  });
+  sync.onApplied(rereadSavedData);
   // Leaving the table: questions put off while playing are asked now (a sync raises them again), and so are the
   // remote changes the open game was waiting for.
   let wasOnTable = false;

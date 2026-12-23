@@ -1,7 +1,11 @@
 import type { ControlGlyph, PopupButton } from "@mc/ui";
 import type {
+  AccountDataModel,
   AccountDevicesModel,
   AccountExistingSavesModel,
+  AccountGamePickModel,
+  AccountImportModel,
+  AccountReplaceModel,
   AccountSignInModel,
 } from "../../../components/account/shared/account-models.types.js";
 import type { AccountProfileLinksModel } from "../../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
@@ -46,6 +50,11 @@ export interface AccountPageModel {
   readonly devices: AccountDevicesModel | null;
   /** "This device already has saves", asked during a sign-in; null otherwise. */
   readonly existing: AccountExistingSavesModel | null;
+  /** Signed in: "Your data", or else the picked file's preview, its games checklist or the replace question, which take the page. */
+  readonly data: AccountDataModel | null;
+  readonly importing: AccountImportModel | null;
+  readonly picking: AccountGamePickModel | null;
+  readonly replacing: AccountReplaceModel | null;
   /** "Your profile": the hub links, in every state but the website's sign-in for an app (issue #1482) and the existing-saves question, where it is null. */
   readonly profile: AccountProfileLinksModel | null;
   readonly confirm: AccountConfirmModel | null;

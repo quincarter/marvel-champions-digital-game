@@ -102,6 +102,41 @@ syncing by recovery code ([`account-service.ts`](../../packages/client/src/sync/
 "Save a backup file first" is the same export as Settings > Save data. With games, campaigns or decks on only one side
 there is nothing to choose between, and nothing is asked: settings and unlocks merge as they always do.
 
+### Exporting and importing with an account
+
+The signed-in Account page has a "Your data" section.
+
+- **Export my data** syncs first when a link is on, then writes the same file as Save data > Export. If the sync fails,
+  the export still happens and says that the file holds what is on this device.
+- **Import a save file** shows what the file holds beside what is on this device, then offers **Add everything**,
+  **Choose games** or **Replace my account's data**. The first two only add ([`add-save-data.ts`](../../packages/client/src/save-data/add-save-data.ts)): a save
+  already here is never replaced or removed, and sync is paused while the file goes in and pushes it afterwards.
+  Choosing games adds those games alone, not the file's campaigns, decks or unlocks. Cancel writes nothing.
+- **Replace my account's data** asks first: it names what is deleted and what takes its place, and offers an export of
+  the current saves. It deletes the account's games, campaigns, decks, unlocks and progress on every signed-in device
+  and can't be undone; settings (the unlock switches and guide preferences too) and mods stay. A replace that fails changes nothing. An empty file is never offered it.
+- What an import joins besides saves: earned unlocks, progress kept from removed games, deck feats, tutorial lessons
+  done and achievements already announced. This device's "Unlock everything" and other unlock switches and its guide
+  preferences stay as they are. Online campaign copies over the cap are left out and counted. Mods the file lists that
+  this device lacks are named, with a button to the same reinstall step Save data > Import has.
+
+### Replace my account's data
+
+It makes this device, the account and every other signed-in device hold the file's saves
+([`replace-save-data.ts`](../../packages/client/src/save-data/replace-save-data.ts)). The app syncs first, then asks,
+naming what goes and what takes its place; it asks again if the saves change before the answer.
+
+- **Deleted:** the account's games, campaigns, decks, unlocks and progress that the file doesn't have.
+- **Kept:** settings (the unlock switches and guide preferences too), installed mods, the language, and online campaign
+  copies, which don't sync. The file's copies are added up to the cap. Another device's unsent new save joins the
+  file's, and a game played on there after the replace comes back.
+- **Recovery:** the old saves are set aside before anything is written. A failure, or an app closed part way, puts them
+  back, at once or at the next start. A game played in between is left as it is, and the replaced one comes back beside
+  it. A lost connection after the write leaves this device done; the account follows at the next sync.
+- **Refused, with nothing changed:** offline; a game open here or in another tab, or a browser that can't tell; a game
+  still uploading from another device or waiting on your answer; saves only a newer version of the app can read; a file
+  from a newer version, with no games, campaigns or decks, or too big for the account's space; a full disk.
+
 ### Signing in from the installed apps (#1482)
 
 The Android, iOS and desktop apps hold no sign-in of their own (Google refuses one inside an app's web view). They sign
