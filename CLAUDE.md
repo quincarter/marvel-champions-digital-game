@@ -79,16 +79,19 @@ section current so any session can resume from GitHub alone.
 - **Parallel only when file sets don't overlap**, at most 3 agents at once. Agents edit the session's own worktree (a
   hook blocks writes to sibling worktrees), so they share one working tree and one git index.
 - **Shared-index commit discipline** (a partial stage once broke HEAD): stage only your own hunks (`git apply --cached`
-  a patch when a file mixes agents), read `git diff --cached` right before committing, commit with an explicit
-  pathspec (`git commit … -- <paths>`), then check `git diff HEAD -- <your files>` shows nothing of yours left.
+  a patch when a file mixes agents), read `git diff --cached` right before committing, and check `git show HEAD` holds
+  only your changes right after. How to commit depends on the files: for files only you changed, name them (`git commit
+  … -- <paths>`), which leaves other agents' staged files out. For a file that mixes agents, commit with no paths, once
+  `git diff --cached` holds only your hunks (if another agent has something staged, wait for its commit): naming the
+  file commits all of it from the working tree, the other agent's lines included.
   **While more than one agent works in a worktree, every commit uses `--no-verify`**, after running
   `pnpm exec oxlint` / `pnpm exec oxfmt --check` on your own files yourself. The pre-commit hook's lint-staged hides
   and restores unstaged changes and re-stages from the working tree: it has swept other agents' lines into a commit
   (an import of a file that didn't exist yet) and, on 2026-09-26, reverted other agents' uncommitted edits and a new
   file while it ran. `--no-verify` also skips the `commit-msg` hook that strips Claude attribution, so write the
-  message to a scratch file of your own, run the hook on it (`sh .githooks/commit-msg <file>`), read it, and commit
-  with `git commit --no-verify -F <file> -- <paths>`. Don't amend to fix a message: another agent may have committed
-  on top of yours.
+  message to a scratch file of your own, run the hook on it (`sh .githooks/commit-msg <file>`), read it, and commit with
+  `git commit --no-verify -F <file>`, adding `-- <paths>` or not as above. Don't amend to fix a message: another agent
+  may have committed on top of yours.
   Commit a new module in the same commit as the line that imports it. Check
   `git branch --show-current` before committing (a detached HEAD once stranded commits). Never `git stash`,
   `git add -A`, `git checkout <sha>` / `git switch --detach`, `git checkout -- <file>` on another agent's file,
@@ -123,9 +126,9 @@ the owning specialist or the main session fixes what it finds. This applies to c
 #### Every PR gets a deep review with inline comments (the user, 2026-12-12 and 2026-12-23)
 
 Every pull request, docs-only ones included, is reviewed as a whole once it is open, and the findings go on the PR as
-inline comments. This comes on top of the `code-reviewer` agent's passes above, which check each piece before it is
-committed and the rules on the finished branch; Codex, where available, is one more reviewer (below). The review has
-two halves:
+inline comments. The only exceptions are the ones the release and README workflows open, which hold generated text. This
+comes on top of the `code-reviewer` agent's passes above, which check each piece before it is committed and the rules on
+the finished branch; Codex, where available, is one more reviewer (below). The review has two halves:
 
 - **Correctness:** `/code-review high <pr-number> --comment --include-nits --max-findings all`. The skill is built into
   Claude Code, not a file in this repo. Give the level every time: without one it reuses the last level typed, and `low`
@@ -142,18 +145,22 @@ two halves:
 
 How both halves run:
 
+- **From the PR's branch:** run both halves in a checkout of the branch at its pushed head, since they read the code
+  around the diff from disk.
 - **Against the latest base:** bring the branch up to date with freshly fetched `origin/main` and push first; never
   judge against a stale local `main`. In a stack, update the lowest PR and merge up, and review each PR against the one
-  below it. Then review the whole stack once, from `origin/main` to its top: `/code-review` with `--stack`, and a fresh
-  subagent given that whole diff. Post each finding on the PR that owns the code, and fix it there.
+  below it. Then review the whole stack once, from `origin/main` to its top: `/code-review high --stack --include-nits
+  --max-findings all`, and a fresh subagent given that whole diff, both posted by the calling session. Post each finding
+  on the PR that owns the code, and fix it there.
 - **Inline comments:** `/code-review` posts its own; the calling session posts everything else, as a COMMENT review
   (never approve or request changes), each comment on the lines it is about. Any finding outside the diff, from either
   half, goes in that review's body, because GitHub refuses an inline comment there. Read each as blocker, should-fix or
   nit, and credit nothing to Claude.
 - **Until it is clean:** fix each finding at its cause, never by bending a test, or reply on its thread saying why not,
-  then resolve the thread, push, and review again with a fresh reviewer. Before posting, the calling session drops a
-  repeat of a finding already answered on a resolved thread, unless it brings new evidence. The PR is ready once every
-  finding is fixed or answered and the last review raised nothing new.
+  then resolve the thread, push, and review again with a fresh reviewer. A repeat of a finding already answered on a
+  resolved thread is not new unless it brings new evidence: the calling session leaves it out of what it posts, and
+  resolves one `/code-review` posted with a link to the earlier answer. The PR is ready once every finding is fixed or
+  answered and the last review raised no new blocker or should-fix; fixing its last nits needs no further round.
 - **No new review** for a push of changelog fragments alone, or one that only merges the PR's base without conflicts.
 - **Without Claude Code**, open the PR as usual and mark it ready; a maintainer's session runs the review before it
   merges.
