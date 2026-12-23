@@ -56,6 +56,7 @@
  */
 
 import Phaser from "phaser";
+import { cameoPlansOf } from "./cameo-game-plans.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, type RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -441,6 +442,8 @@ export class SetupDealScene extends Phaser.Scene {
 
   #onState(state: SessionState): void {
     if (!state.game || this.#handedOff) return;
+    // Read ahead of Cameo's search, which this screen opens after the mulligan.
+    if (state.config) cameoPlansOf(state.game, state.config);
 
     // Setup is over: hand off to the Board, exactly as `TableSetupScene#start` used to do directly.
     if (state.game.step.phase !== "setup") {

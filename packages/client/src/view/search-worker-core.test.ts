@@ -43,11 +43,11 @@ function setup() {
     setSpec: (poolSpec: PoolSpec) => {
       pool.cards = poolSpec.key === "pool-2" ? [card("c2")] : [card("c1")];
     },
-    buildDocuments: (documentSpec, cards) => {
+    buildDocuments: async (documentSpec, cards) => {
       built.push({ version: documentSpec.version, cards });
       const d = deferred<readonly SearchDocument[]>();
       builds.set(documentSpec.version, d);
-      return d.promise;
+      return { documents: await d.promise, complete: !documentSpec.version.startsWith("partial") };
     },
   };
   const core = new SearchWorkerCore(
@@ -123,28 +123,64 @@ describe("the deck-search worker's handling of documents", () => {
     expect(posted).toEqual([{ requestId: 7, pool: { ran: "deckState" }, failed: false }]);
   });
 
-  test("a pool request in Spanish waits for the tables, and is answered even if they fail", async () => {
+  test("a pool request that needs the tables waits for them alone, and is answered even if they fail", async () => {
     for (const load of ["ok", "fail"] as const) {
       const tables = deferred<boolean>();
       const posted: DeckWorkerResponse[] = [];
       const side: PoolSide = {
-        pool: { run: () => ({ ran: true }) } as unknown as PoolHost,
+        pool: { run: (op: string) => ({ ran: op }) } as unknown as PoolHost,
         setSpec: () => undefined,
-        buildDocuments: async () => [],
-        prepare: () => tables.promise,
+        buildDocuments: async () => ({ documents: [], complete: true }),
+        tablesFor: (args) => ((args as { filter?: unknown }).filter ? tables.promise : null),
       };
       const core = new SearchWorkerCore(
         (message) => posted.push(message),
         async () => side,
       );
       core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } });
+      core.receive({ type: "pool", requestId: 2, op: "deckState", args: {} });
       await flush();
-      expect(posted).toEqual([]);
+      expect(posted).toEqual([{ requestId: 2, pool: { ran: "deckState" }, failed: false }]);
       if (load === "ok") tables.resolve(true);
       else tables.reject(new Error("offline"));
       await flush();
-      expect(posted).toEqual([{ requestId: 1, pool: { ran: true }, failed: false }]);
+      expect(posted[1]).toEqual({ requestId: 1, pool: { ran: "decksPool" }, failed: false });
     }
+  });
+
+  test("a request that waited for its tables is not answered from a pool that came meanwhile", async () => {
+    const tables = deferred<boolean>();
+    const posted: DeckWorkerResponse[] = [];
+    const side: PoolSide = {
+      pool: { run: (op: string) => ({ ran: op }) } as unknown as PoolHost,
+      setSpec: () => undefined,
+      buildDocuments: async () => ({ documents: [], complete: true }),
+      tablesFor: () => tables.promise,
+    };
+    const core = new SearchWorkerCore(
+      (message) => posted.push(message),
+      async () => side,
+    );
+    core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } });
+    await flush();
+    core.receive({ type: "pool-spec", spec: {} as never });
+    tables.resolve(true);
+    await flush();
+    expect(posted).toEqual([{ requestId: 1, pool: null, failed: true }]);
+  });
+
+  test("documents made without a table that did not load are built again for the next query", async () => {
+    const { core, builds, built, ranked } = setup();
+    core.receive({ type: "docs-spec", spec: spec("partial-es", "es") });
+    await flush();
+    builds.get("partial-es")!.resolve([docOf("english")]);
+    await flush();
+    core.receive({ type: "query", requestId: 1, query: "vengador" });
+    await flush();
+    expect(built).toHaveLength(2);
+    builds.get("partial-es")!.resolve([docOf("vengador")]);
+    await flush();
+    expect(ranked(1)).toEqual(["vengador"]);
   });
 
   test("documents that cannot be built answer a query as failed, so the client searches itself", async () => {

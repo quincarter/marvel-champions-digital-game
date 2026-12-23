@@ -19,7 +19,7 @@ import type { RankedDocument, SearchDocument } from "./deck-search.js";
 import { cardNamesReady, loadCardNames } from "./card-names.js";
 import type { PoolFilter } from "./deck-builder-model.js";
 import type { DocumentSpec } from "./pool-protocol.js";
-import { parsePoolQuery } from "./pool-query.js";
+import { parsePoolQuery, readsSpanish } from "./pool-query.js";
 import { loadSpanishSearch, spanishSearchReady } from "./spanish-search.js";
 
 export { createPoolDocumentCache, poolSearchDocuments, type PoolDocumentCache } from "./pool-documents.js";
@@ -175,7 +175,10 @@ export class CardPoolSearch {
    * before the Spanish tables are here.
    */
   #lacksTables(lang: CardLanguage, text: string): boolean {
-    return !spanishSearchReady(lang) && !this.#tablesGaveUp && text.trim() !== "" && !this.#client.buildsDocuments?.();
+    if (spanishSearchReady(lang) || this.#tablesGaveUp) return false;
+    const query = parsePoolQuery(text);
+    const reads = query.text.trim() !== "" || query.clauses.some((clause) => readsSpanish(clause.field));
+    return reads && !this.#client.buildsDocuments?.();
   }
 
   /** One load of the Spanish tables for every request made meanwhile; the newest text is searched when it settles. */

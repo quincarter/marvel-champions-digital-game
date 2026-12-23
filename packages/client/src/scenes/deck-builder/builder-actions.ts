@@ -158,7 +158,7 @@ export class BuilderActions {
         this.#chooseCameoAlly();
         break;
       case "cameo-clear":
-        if (state.deck && !state.campaign) {
+        if (state.deck && !state.campaign && !state.busy) {
           host.setDeck(setCameoAlly(state.deck, null));
           // Its own button is gone: the ring moves to the one that stays.
           host.focusKey("cameo-choose");
@@ -331,12 +331,12 @@ export class BuilderActions {
   #chooseCameoAlly(): void {
     const { state, screen } = this.#host;
     const deck = state.deck;
-    if (!deck || state.campaign || !deckHoldsCameo(deck) || screen.isActive(SCENES.cameoPick)) return;
+    if (!deck || state.busy || state.campaign || !deckHoldsCameo(deck) || screen.isActive(SCENES.cameoPick)) return;
     screen.launch(SCENES.cameoPick, {
       from: screen.key,
       deck,
       onPick: (ally) => {
-        if (screen.alive() && state.deck) this.#host.setDeck(setCameoAlly(state.deck, ally));
+        if (screen.alive() && state.deck && !state.busy) this.#host.setDeck(setCameoAlly(state.deck, ally));
       },
       onClose: () => {
         if (!screen.alive()) return;

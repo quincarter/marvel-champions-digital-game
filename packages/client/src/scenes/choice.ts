@@ -219,8 +219,8 @@ import {
   withRefusal,
   type PairingState,
 } from "../view/pair-cards-model.js";
-import { appSession, deckStorage } from "../session.js";
-import { CameoPlans } from "../view/cameo-plans.js";
+import { appSession } from "../session.js";
+import { cameoPlansOf, onCameoPlan } from "./cameo-game-plans.js";
 import { cameoSeatDeckId, suggestedFirst } from "../view/cameo-suggestion.js";
 import { backOutTargetOf } from "../view/back-out.js";
 import { roomUndoOffOf } from "../view/room-strict.js";
@@ -469,8 +469,6 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #wasCovered = false;
-  /** Each seat's planned Cameo ally, read from this device's saved decks (issue #1655). */
-  #cameoPlans: CameoPlans | null = null;
   /** The desktop hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
@@ -508,17 +506,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
-    // Read again each launch (a deck may have been edited), and before any search: a mulligan sheet reads it early.
-    this.#cameoPlans = new CameoPlans({
-      read: (id) => deckStorage().get(id),
-      cardsById: gameCardsById,
-      arrived: () => {
-        const pending = this.#sessionState().game?.pendingChoice;
-        if (this.scene.isActive() && !this.#motion.leaving && pending?.prompt.kind === "searchCollection")
-          this.#rebuild();
-      },
+    const offCameoPlan = onCameoPlan(() => {
+      const pending = this.#sessionState().game?.pendingChoice;
+      if (this.scene.isActive() && !this.#motion.leaving && pending?.prompt.kind === "searchCollection")
+        this.#rebuild();
     });
-    this.#cameoPlans.load(store.state.config?.players ?? []);
     // Before the subscribe: it runs the first draw, whose cards the popover below reads.
     resetHoverCards(this);
     this.#unsubscribe = store.subscribe(() => this.#rebuild());
@@ -631,6 +623,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       offTableDock();
       offLogShut();
       offLogLine();
+      offCameoPlan();
       this.#hover?.destroy();
       this.#hover = null;
       this.#focusRing?.destroy();
@@ -3611,7 +3604,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       replay: activeReplay() !== null,
       elsewhere: heldElsewhere(roomState(), choice.playerId, activeSeat() !== null),
     });
-    return suggestedFirst(rows, this.#cameoPlans?.allyFor(deckId) ?? null);
+    return deckId === null ? rows : suggestedFirst(rows, cameoPlansOf(game, config)?.allyFor(deckId) ?? null);
   }
 
   /**

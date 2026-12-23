@@ -14,8 +14,8 @@
  *
  * Each field also has a Spanish name (`coste`, `tipo`, `rasgo`, `clave`, `texto`, `aspecto`, `ciclo`, `única`, ...),
  * accepted in every language, with or without accents. With the card language Spanish, values may be Spanish too: `x:`
- * and `v:` read the Spanish text Inspect shows beside the English, and `t:` `k:` `kw:` `f:` the Spanish words
- * (`spanish-search.ts`, issue #1655).
+ * and `v:` read the Spanish text Inspect shows beside the English, and `t:` `k:` `kw:` `f:` `e:` `y:` the Spanish
+ * words (`spanish-search.ts`, issue #1655). `x:` reads a Core Set card's V2 wording too.
  *
  * Operators: `:` (or `=`) is "is" (a word: contains it), `!` is "is not", `>` `<` `>=` `<=` compare numbers. `|`
  * separates alternatives ("t:ally|event"), and quotes hold spaces (k:"s.h.i.e.l.d. agent"). A term with an unknown
@@ -24,7 +24,8 @@
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
 import type { PackInfo } from "./deck-builder-model.js";
-import { spanishWordsOf, type SpanishWords } from "./spanish-search.js";
+import { coreV2WordingsOf } from "./core-v2-wording.js";
+import { spanishPackNameOf, spanishWordsOf, type SpanishWords } from "./spanish-search.js";
 
 export type QueryOp = ":" | "!" | ">" | "<" | ">=" | "<=";
 
@@ -175,9 +176,14 @@ export function parsePoolQuery(text: string): PoolQuery {
   return { text: free.join(" "), clauses };
 }
 
-/** Lowercase, accents and periods dropped, "_" and "-" read as spaces: "S.H.I.E.L.D." is "shield". */
+/** Lowercase, accents and periods dropped, "_", "-" and line breaks read as one space: "S.H.I.E.L.D." is "shield". */
 const norm = (text: string): string =>
-  text.replace(/\./g, "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[_-]/g, " ").toLowerCase();
+  text
+    .replace(/\./g, "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[_\s-]+/g, " ")
+    .toLowerCase();
 
 const iconsOf = (card: AnyCard): Readonly<Partial<Record<string, number>>> =>
   "producesIcons" in card && card.producesIcons
@@ -220,7 +226,7 @@ function wordsOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): 
       return "keywords" in card ? card.keywords.map((k) => (k.name === "teamUp" ? "team up" : k.name)) : [];
     case "text": {
       const text = "text" in card ? (card.text as { readonly current?: string } | string | undefined) : undefined;
-      return [typeof text === "string" ? text : (text?.current ?? "")];
+      return [typeof text === "string" ? text : (text?.current ?? ""), ...coreV2WordingsOf(card, "en")];
     }
     case "flavor":
       return "flavor" in card && typeof card.flavor === "string" ? [card.flavor] : [];
@@ -253,15 +259,26 @@ const SPANISH_FIELDS: Partial<Record<QueryField, keyof SpanishWords>> = {
   flavor: "flavor",
 };
 
+/** Whether a term on `field` is matched against Spanish words, so it needs their tables. */
+export const readsSpanish = (field: QueryField): boolean =>
+  field in SPANISH_FIELDS || field === "pack" || field === "cycle";
+
+function spanishOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): readonly string[] {
+  const key = SPANISH_FIELDS[field];
+  if (key) return spanishWordsOf(card)[key];
+  const pack = packs.find((p) => p.code === (card.setCode as string));
+  const name = pack && spanishPackNameOf(field === "pack" ? pack.name : pack.cycleName);
+  return name ? [name] : [];
+}
+
 /**
  * Whether a Spanish word of `card` holds `wanted`. In running text anywhere; in a name (a type, a trait) only from the
  * start of one of its words, so an English value does not turn up the middle of a Spanish one.
  */
-function spanishHolds(card: AnyCard, field: QueryField, wanted: string): boolean {
-  const key = SPANISH_FIELDS[field];
-  if (!key) return false;
+function spanishHolds(card: AnyCard, field: QueryField, wanted: string, packs: readonly PackInfo[]): boolean {
+  if (!readsSpanish(field)) return false;
   const running = field === "text" || field === "flavor";
-  return spanishWordsOf(card)[key].some((word) =>
+  return spanishOf(card, field, packs).some((word) =>
     running ? norm(word).includes(wanted) : ` ${norm(word)}`.includes(` ${wanted}`),
   );
 }
@@ -275,7 +292,7 @@ function valueHolds(
 ): boolean {
   const { field, op } = clause;
   if (field === "unique") {
-    const wanted = !["0", "false", "no", "n"].includes(value);
+    const wanted = !["0", "false", "falso", "no", "n"].includes(value);
     return card.unique === wanted;
   }
   if (NUMERIC.has(field)) {
@@ -291,7 +308,7 @@ function valueHolds(
   }
   const wanted = norm(value);
   if (wordsOf(card, field, packs).some((word) => norm(word).includes(wanted))) return true;
-  return lang === "es" && spanishHolds(card, field, wanted);
+  return lang === "es" && spanishHolds(card, field, wanted, packs);
 }
 
 /** Whether `card` meets every clause, reading `lang`'s words too (nothing but English for English). */

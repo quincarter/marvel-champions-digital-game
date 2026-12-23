@@ -387,3 +387,33 @@ describe("same-titled cards (Deadpool's pool: wave 7 QA finding 1)", () => {
     });
   });
 });
+
+describe("the planned Cameo ally in a decklist's text (issue #1655)", () => {
+  const contents = {
+    identityCardId: cardId("58001a"),
+    aspects: ["leadership"],
+    cards: [{ cardId: cardId("58031"), quantity: 1 }],
+  } as DeckContents;
+
+  test.each(["01002", "47002"])("ally %s survives a copy out and back", (ally) => {
+    const text = exportDecklistText({ ...contents, cameoAlly: cardId(ally) }, PLAYABLE_CARDS);
+    const back = parseDecklistText(text, PLAYABLE_CARDS);
+    expect(back.ok && back.cameoAlly).toBe(ally);
+    expect(back.ok && back.contents.cards).toEqual(contents.cards);
+  });
+
+  test("a deck titled like the line keeps its name", () => {
+    const back = parseDecklistText("Cameo: the Movie\nHero: Wonder Man\nAspect: Leadership\n1x Cameo", PLAYABLE_CARDS);
+    expect(back.ok && back.deckName).toBe("Cameo: the Movie");
+    expect(back.ok && back.notes ? back.notes : []).toEqual([]);
+  });
+
+  test("an ally the pool does not know is said, and the deck still imports without a plan", () => {
+    const back = parseDecklistText(
+      "Hero: Wonder Man\nAspect: Leadership\nCameo: Nobody At All\n1x Cameo",
+      PLAYABLE_CARDS,
+    );
+    expect(back.ok && back.cameoAlly).toBeUndefined();
+    expect(back.ok && back.notes?.map((note) => note.message)).toEqual(["Could not read line 3: Cameo: Nobody At All"]);
+  });
+});

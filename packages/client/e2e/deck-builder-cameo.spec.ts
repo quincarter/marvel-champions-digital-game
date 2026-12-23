@@ -76,6 +76,29 @@ async function editSelectedDeck(page: Page): Promise<void> {
   else await page.locator('[data-scene="DeckActionsSheet"] [data-stop="action:edit"]').click();
 }
 
+/** A finger down at `from`, moved to `to` and lifted there: a real touch sequence, so the region scrolls. */
+async function swipe(page: Page, x: number, from: number, to: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from, id: 1 }] });
+  for (let i = 1; i <= 10; i++) {
+    const y = from + ((to - from) * i) / 10;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+const inspectUp = async (page: Page): Promise<boolean> => (await activeScenes(page)).includes("InspectScene");
+
+/** Inspect opened over what was up; Escape closes it alone. */
+async function inspectOpensAndCloses(page: Page): Promise<void> {
+  await waitFor(async () => ((await inspectUp(page)) ? true : null), "Inspect opens");
+  await settle(page);
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await inspectUp(page)) ? null : true), "Inspect closes");
+  await settle(page);
+}
+
 async function openPicker(page: Page): Promise<void> {
   await section(page).locator('[data-stop="cameo-choose"]').click();
   await expect(picker(page).locator("mc-cameo-option").first()).toBeVisible();
@@ -96,6 +119,14 @@ test("Cameo's ally is chosen by search, saved with the deck and still chosen on 
   await expect(section(page).locator(".none")).toHaveText("None chosen yet.");
   await waitFor(async () => ((await focused(page)) === "cameo-choose" ? true : null), "focus is back on the button");
 
+  // An ally can be read before it is chosen: Inspect opens over the picker, and the picker is still there after it.
+  await openPicker(page);
+  await picker(page).locator("mc-cameo-option").first().click({ button: "right" });
+  await inspectOpensAndCloses(page);
+  expect(await pickerUp(page), "the picker is still up").toBe(true);
+  await picker(page).locator('[data-stop="cameo-close"]').click();
+  await pickerClosed(page);
+
   // By the hero's name, with a typo and an accent.
   await openPicker(page);
   await picker(page).locator("input").fill("petér parkr");
@@ -105,6 +136,8 @@ test("Cameo's ally is chosen by search, saved with the deck and still chosen on 
   await picker(page).locator(`[data-stop="cameo:${BLACK_CAT}"]`).click();
   await pickerClosed(page);
   await expect(section(page).locator(".name")).toContainText("Black Cat");
+  await section(page).locator('[data-stop="cameo-ally"]').click();
+  await inspectOpensAndCloses(page);
 
   await clickStop(page, "save", "DeckBuilder");
   await settle(page);
@@ -146,17 +179,8 @@ test("a swipe of the ally picker that lifts over an ally chooses nothing (#1655)
   const options = picker(page).locator("mc-cameo-option");
   const first = (await options.first().boundingBox())!;
   // From the second row up to the first: the grid scrolls and the finger lifts over an ally.
-  const x = first.x + first.width / 2;
   const to = first.y + first.height / 2;
-  const from = to + first.height;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from, id: 1 }] });
-  for (let i = 1; i <= 10; i++) {
-    const y = from + ((to - from) * i) / 10;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y, id: 1 }] });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
+  await swipe(page, first.x + first.width / 2, to + first.height, to);
   await settle(page);
 
   expect(await pickerUp(page), "the picker is still up").toBe(true);
@@ -165,5 +189,30 @@ test("a swipe of the ally picker that lifts over an ally chooses nothing (#1655)
   await picker(page).locator('[data-stop="cameo-close"]').click();
   await pickerClosed(page);
   await expect(section(page).locator(".none")).toHaveText("None chosen yet.");
+  expect(errors).toEqual([]);
+});
+
+test("a swipe of the deck list that lifts over Cameo's buttons presses neither (#1655)", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "the finger-lift rule is a phone rule");
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openWithCameo(page);
+  await openPicker(page);
+  await picker(page).locator("mc-cameo-option").first().click();
+  await pickerClosed(page);
+
+  for (const stop of ["cameo-choose", "cameo-clear", "cameo-ally"]) {
+    const part = section(page).locator(`[data-stop="${stop}"]`);
+    await part.scrollIntoViewIfNeeded();
+    await settle(page);
+    const at = (await part.boundingBox())!;
+    const y = at.y + at.height / 2;
+    // The list scrolls under the finger, so it ends over the part only if it began that far below it.
+    await swipe(page, at.x + at.width / 2, y + 60, y);
+    await settle(page);
+    expect(await pickerUp(page), `${stop} opened no picker`).toBe(false);
+    expect(await inspectUp(page), `${stop} opened no card`).toBe(false);
+    await expect(section(page).locator(".name")).toHaveCount(1);
+  }
   expect(errors).toEqual([]);
 });

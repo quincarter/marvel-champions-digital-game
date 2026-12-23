@@ -55,7 +55,7 @@ import {
   type ResourcePool,
   type TargetQuery,
 } from "@mc/engine";
-import { artFor, artLanguageNow, printedFaceCodeOf, type ArtSource, type CardFace } from "../art/art-source.js";
+import { artFor, artLanguageNow, type ArtSource, type CardFace } from "../art/art-source.js";
 import { balancedTextOf } from "../art/balanced-art.js";
 import { coreV2TextOf } from "../art/core-v2-text.js";
 import { abilityActionsFor } from "./highlights.js";
@@ -66,7 +66,7 @@ import { cardHistoryOf, emptyCardHistoryLog, type CardHistoryLine, type CardHist
 import { cardName, faceUpName } from "./names.js";
 import { maskedStageInspect, type BlindReveal } from "./civil-war-blind.js";
 import { cardTextDisplay, cardTextDisplayEs } from "./card-text-display.js";
-import { localizedFaceOf, textFingerprint, type LocalizedFace } from "./card-text.js";
+import { localizedFaceTextOf } from "./localized-face.js";
 import { howThisWorksFor } from "./how-this-works.js";
 import { resourceLimitOf } from "./resource-limit.js";
 import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-reference.js";
@@ -1056,35 +1056,18 @@ function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): Insp
   // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
   const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
   const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
-  // The face's scan names its MarvelCDB code, mostly: Vision's Intangible scans as 26002a where MarvelCDB says 26002,
-  // so the code without its letter is tried too, then the card's own id.
-  const stem = printedFaceCodeOf(card, face);
-  if (stem === null) return sheet;
-  const codes = [...new Set([stem, stem.replace(/a$/, ""), card.id as string])];
-  // The Spanish rules text and flavor show only where they translate this face's own English: MarvelCDB's English for
-  // the code must fingerprint the same as the data's printing (`e`; or, for a face with no rules text, its flavor, `g`).
-  // Core's main schemes name their scans crossed, so a code can belong to the other side.
-  const printing = textOf(card, face);
-  const englishFlavor = flavorOf(card, face);
-  const ownFace = (entry: LocalizedFace): boolean =>
-    entry.e !== undefined
-      ? entry.e === textFingerprint(printing.printed || printing.current)
-      : entry.g !== undefined && englishFlavor !== null && entry.g === textFingerprint(englishFlavor);
-  const entries = codes.map((code) => localizedFaceOf(code, lang));
-  const matched = entries.find((entry) => entry !== null && ownFace(entry)) ?? null;
-  const named = matched ?? entries[0] ?? entries[1] ?? null;
-  if (!named) return sheet;
+  const shown = localizedFaceTextOf(card, face, { text: textOf(card, face), flavor: flavorOf(card, face) }, lang);
+  if (!shown) return sheet;
+  const { named, flavor } = shown;
   const english = printedFaceNameOf(card, face);
-  // A face with errata keeps the English current text and its errata diff (Marked for Death 04028: MarvelCDB's Spanish
-  // translates the printing, not the correction), and so does a Balanced scan.
-  const errata = printing.printed !== "" && printing.printed !== printing.current;
-  const text = matched?.t !== undefined && !errata && balancedTextOf(artFor(card, face)) === null ? matched.t : null;
+  // A Balanced scan keeps its own written text.
+  const text = balancedTextOf(artFor(card, face)) === null ? shown.text : null;
   return {
     ...sheet,
     name:
       named.n !== undefined && sheet.name.startsWith(english) ? named.n + sheet.name.slice(english.length) : sheet.name,
     ...(text === null ? {} : { rulesText: lang === "es" ? cardTextDisplayEs(text) : text, printedText: null }),
-    ...(matched?.f === undefined ? {} : { flavor: matched.f }),
+    ...(flavor === null ? {} : { flavor }),
   };
 }
 

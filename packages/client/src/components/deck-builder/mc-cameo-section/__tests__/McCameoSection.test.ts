@@ -23,11 +23,12 @@ describe("mc-cameo-section", () => {
     expect(inner(el, ".name")!.textContent).toBe("Black Cat");
     expect(inner(el, ".hero")!.textContent).toBe("Spider-Man");
     expect(inner(el, ".note")!.textContent).toBe("Only a plan.");
-    expect(stopKeys(el)).toEqual(["cameo-choose", "cameo-clear"]);
+    expect(stopKeys(el)).toEqual(["cameo-ally", "cameo-choose", "cameo-clear"]);
     const events = builderEvents(el);
+    press(stop(el, "cameo-ally"));
     press(stop(el, "cameo-choose"));
     press(stop(el, "cameo-clear"));
-    expect(events).toEqual([{ type: "cameo-choose" }, { type: "cameo-clear" }]);
+    expect(events).toEqual([{ type: "open", cardId: "01002" }, { type: "cameo-choose" }, { type: "cameo-clear" }]);
   });
 
   it("says none is chosen and offers only the choice", async () => {

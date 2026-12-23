@@ -7,7 +7,8 @@ import { cardNamesReady, loadCardNames } from "./card-names.js";
 import { cardTextReady, resetCardTextForTest } from "./card-text.js";
 import { browsablePool, identityOptions, type PackInfo } from "./deck-builder-model.js";
 import { prepareDocuments, rankDocuments } from "./deck-search.js";
-import { cardInspectModel } from "./inspect-model.js";
+import { setCoreArtStyle } from "../art/art-source.js";
+import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
 import { searchHelpRows } from "./search-help.js";
@@ -80,6 +81,9 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     ["f:liderazgo", "f:leadership"],
     ["f:básica", "f:basic"],
     ["u:sí", "u:1"],
+    ["u:falso", "u:0"],
+    ["paquete:básica", "e:core"],
+    ['e:"motivos siniestros"', 'e:"sinister motives"'],
   ])("%s finds what %s does", (spanish, english) => {
     const want = found(english, "es");
     expect(want.length).toBeGreaterThan(0);
@@ -157,6 +161,41 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
       expect(wrong).toEqual([]);
       expect(shown).toBeGreaterThan(1000);
     } finally {
+      useEnglish();
+    }
+  });
+
+  test.each(["en", "es"] as const)("the wording a V2-style scan shows in %s is searched too", (lang) => {
+    if (lang === "es") useSpanish();
+    setCoreArtStyle("v2");
+    try {
+      // The English search reads the data's own icon tokens ("[energy]"), so the longest run of words between icons is
+      // typed, never the icon's shown word. A quote cannot be typed inside a term either.
+      const ICONS =
+        /["★]|\b(?:boost icon|per hero|per group|energy|mental|physical|wild|crisis|hazard|acceleration|unique|cost)\b/i;
+      const typed = (text: string) =>
+        text
+          .replace(/\s+/g, " ")
+          .split(ICONS)
+          .reduce((longest, run) => (run.length > longest.length ? run : longest), "")
+          .slice(0, 60)
+          .trim();
+      let shown = 0;
+      const missed: string[] = [];
+      for (const card of POOL_CARDS) {
+        if (!("text" in card)) continue;
+        const sheet = cardInspectModel(card, { kind: "front" });
+        if (sheet.scanText === undefined) continue;
+        shown += 1;
+        const clause = { field: "text", op: ":", values: [typed(writtenRulesOf(sheet))] } as const;
+        expect(clause.values[0].length, card.id as string).toBeGreaterThan(5);
+        if (!matchesClauses(card, [clause], PACKS, lang)) missed.push(card.id as string);
+      }
+      expect(shown).toBeGreaterThan(50);
+      expect(missed).toEqual([]);
+      expect(found(lang === "es" ? 'x:"cuando se juegue esta carta"' : 'x:"when played"', lang)).toContain("01007");
+    } finally {
+      setCoreArtStyle("original");
       useEnglish();
     }
   });

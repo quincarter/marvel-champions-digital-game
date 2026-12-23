@@ -40,7 +40,7 @@ const SPECS: readonly SearchHelpSpec[] = [
   query("x:draw", "texto:roba", "rules"),
   query("v:spider", "ambientación:araña", "flavor"),
   query("f:justice", "aspecto:justicia", "aspect"),
-  query("e:core", "paquete:core", "pack"),
+  query("e:core", "paquete:básica", "pack"),
   query("y:core", "ciclo:core", "wave"),
   query("u:1", "única:sí", "unique"),
   query("atk>=2", "atq>=2", "atk"),

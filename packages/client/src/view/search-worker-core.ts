@@ -6,7 +6,9 @@
  * The search documents are the one thing built off that line, because they wait on the card-name table and a pool request
  * must not queue behind it. So that a slow build can never win over a newer one, each \`docs-spec\` is given a generation
  * and the pool as it is at that moment; a build installs its documents only if it is still the newest, and a query waits
- * for the newest build to settle (a build that was overtaken makes it wait for the one that overtook it).
+ * for the newest build to settle (a build that was overtaken makes it wait for the one that overtook it). A pool request
+ * whose filter reads the Spanish tables leaves the line while they load and joins it again after, so nothing waits for a
+ * download it does not need.
  */
 import type { AnyCard } from "@mc/content";
 import { DeckSearchHost, type DeckSearchRequest, type DeckWorkerResponse, type SearchDocument } from "./deck-search.js";
@@ -17,10 +19,16 @@ import type { DocumentSpec, PoolMessage, PoolOpName, PoolSpec } from "./pool-pro
 export interface PoolSide {
   readonly pool: PoolHost;
   setSpec(spec: PoolSpec): void;
-  /** Loads what matching in `lang` needs (the Spanish tables); it resolves even when the load fails. */
-  prepare?(lang: string): Promise<unknown>;
-  /** The documents for `cards` in the spec's language (its names table is loaded first). */
-  buildDocuments(spec: DocumentSpec, cards: readonly AnyCard[]): Promise<readonly SearchDocument[]>;
+  /** The load of the tables a request with these args still needs (the Spanish ones), or null when it needs none. */
+  tablesFor?(args: unknown): Promise<unknown> | null;
+  /** The documents for `cards` in the spec's language (its tables are loaded first). */
+  buildDocuments(spec: DocumentSpec, cards: readonly AnyCard[]): Promise<BuiltDocuments>;
+}
+
+export interface BuiltDocuments {
+  readonly documents: readonly SearchDocument[];
+  /** False when a table did not load: the documents say less than they should, so the next query builds them again. */
+  readonly complete: boolean;
 }
 
 type Build = { readonly done: Promise<"installed" | "superseded" | "failed"> };
@@ -33,6 +41,10 @@ export class SearchWorkerCore {
   #queue: Promise<void> = Promise.resolve();
   #generation = 0;
   #build: Build | null = null;
+  /** The spec whose installed documents lack a table that did not load. */
+  #partial: DocumentSpec | null = null;
+  /** Counts the pool specs applied, so a request that waited knows whether the pool is still the one it asked about. */
+  #specs = 0;
 
   constructor(post: (message: DeckWorkerResponse) => void, load: () => Promise<PoolSide>) {
     this.#post = post;
@@ -58,10 +70,12 @@ export class SearchWorkerCore {
       this.#generation += 1;
       this.#host.setDocuments(message.documents);
       this.#build = null;
+      this.#partial = null;
       return;
     }
     if (message.type === "query") {
       const { requestId, query } = message;
+      if (this.#partial) await this.#startBuild(this.#partial);
       // Answered when the newest documents are ready, without holding the queue.
       void this.#documentsReady().then((ok) =>
         this.#post(ok ? { requestId, ranked: this.#host.search(query) } : { requestId, ranked: [], failed: true }),
@@ -78,6 +92,7 @@ export class SearchWorkerCore {
     }
     if (message.type === "pool-spec") {
       (await this.#poolSide()).setSpec(message.spec);
+      this.#specs += 1;
       return;
     }
     if (message.type === "docs-spec") {
@@ -86,11 +101,31 @@ export class SearchWorkerCore {
     }
     try {
       const side = await this.#poolSide();
-      const { pool } = side;
-      // A filter that reads another language waits for its tables, so no list is worked out before they are in.
-      const lang = (message.args as { readonly filter?: { readonly lang?: string } }).filter?.lang;
-      if (lang) await side.prepare?.(lang)?.catch(() => undefined);
-      const answer = pool.run(message.op as PoolOpName, message.args as never);
+      // No list is worked out before the tables its filter reads are in, or have failed to load.
+      const tables = side.tablesFor?.(message.args) ?? null;
+      if (tables) {
+        const asked = this.#specs;
+        const rejoin = (): void => {
+          this.#queue = this.#queue
+            .then(() => {
+              if (asked === this.#specs) return this.#answer(side, message);
+              // Another pool came while it waited: the client answers from the one it asked about.
+              this.#post({ requestId: message.requestId, pool: null, failed: true });
+            })
+            .catch(() => undefined);
+        };
+        void tables.then(rejoin, rejoin);
+        return;
+      }
+      this.#answer(side, message);
+    } catch {
+      this.#post({ requestId: message.requestId, pool: null, failed: true });
+    }
+  }
+
+  #answer(side: PoolSide, message: Extract<PoolMessage, { type: "pool" }>): void {
+    try {
+      const answer = side.pool.run(message.op as PoolOpName, message.args as never);
       this.#post({ requestId: message.requestId, pool: answer, failed: false });
     } catch {
       // The client works it out itself.
@@ -101,6 +136,7 @@ export class SearchWorkerCore {
   /** Starts building the documents of `spec` against the pool as it is now; it is not waited for here. */
   async #startBuild(spec: DocumentSpec): Promise<void> {
     const generation = ++this.#generation;
+    this.#partial = null;
     let side: PoolSide;
     try {
       side = await this.#poolSide();
@@ -111,10 +147,11 @@ export class SearchWorkerCore {
     const cards = side.pool.cards;
     this.#build = {
       done: side.buildDocuments(spec, cards).then(
-        (docs) => {
+        ({ documents, complete }) => {
           // Only the newest build installs: one that was overtaken while it waited on the names is dropped.
           if (generation !== this.#generation) return "superseded";
-          this.#host.setDocuments(docs);
+          this.#host.setDocuments(documents);
+          if (!complete) this.#partial = spec;
           return "installed";
         },
         () => (generation === this.#generation ? "failed" : "superseded"),

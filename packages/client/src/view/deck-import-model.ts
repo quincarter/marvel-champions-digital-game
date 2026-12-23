@@ -17,6 +17,7 @@ import {
   type Deck,
   type ImportProblem,
 } from "@mc/content";
+import { cameoAllyForExport } from "./cameo.js";
 import { hiddenNotReadyCard } from "./not-ready-cards.js";
 import type { CardPool } from "@mc/engine";
 
@@ -90,6 +91,7 @@ export function importFromPasteText(text: string, env: ImportEnv): ImportOutcome
       source: { kind: "imported", site: "marvelcdb", marvelcdbDeckId: null, url: null, importedAt: now },
       updatedAt: now,
       ...(result.identityPrinting !== undefined ? { identityPrinting: result.identityPrinting } : {}),
+      ...(result.cameoAlly !== undefined ? { cameoAlly: result.cameoAlly } : {}),
     },
   };
 }
@@ -131,5 +133,6 @@ export function importFromMarvelCdbResponseText(
  * (`@mc/content`'s `import/to-text.ts`: a title shared by several cards is written with its code, `1x Cable (44002)`).
  */
 export function exportDecklistText(deck: Deck, pool: CardPool): string {
-  return exportDeckAsText(deck, Array.isArray(pool) ? pool : Object.values(pool));
+  const cards: readonly AnyCard[] = Array.isArray(pool) ? pool : Object.values(pool);
+  return exportDeckAsText(cameoAllyForExport(deck, cards), cards);
 }

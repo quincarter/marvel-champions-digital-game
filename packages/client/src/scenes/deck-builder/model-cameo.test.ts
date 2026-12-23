@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { cardId, deckId, type Deck } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
 import { setCameoAlly } from "../../view/cameo.js";
-import { cameoPickerModel, cameoSectionModel, type CameoModelEnv } from "./model-cameo.js";
+import { prepareDocuments, rankDocuments } from "../../view/deck-search.js";
+import { cameoPickerModel, cameoSearchDocuments, cameoSectionModel, type CameoModelEnv } from "./model-cameo.js";
 
+const ALL = { text: "", ranked: null };
 const env: CameoModelEnv = {
   cardsById: currentCardsById(),
   lang: "en",
@@ -29,14 +31,18 @@ describe("the builder's Cameo ally models (issue #1655)", () => {
   it("shows the chosen ally with its hero and marks it in the picker", () => {
     const planned = setCameoAlly(deck, cardId("01002"));
     expect(cameoSectionModel(planned, env)!.ally).toMatchObject({ cardId: "01002", hero: "Spider-Man (Peter Parker)" });
-    const marked = cameoPickerModel(planned, "", env).options.filter((option) => option.selected);
+    const marked = cameoPickerModel(planned, ALL, env).options.filter((option) => option.selected);
     expect(marked.map((option) => option.id)).toEqual(["01002"]);
   });
 
   it("searches by the ally's name and by the hero's, forgiving a typo and accents", () => {
-    const all = cameoPickerModel(deck, "", env).options;
+    const all = cameoPickerModel(deck, ALL, env).options;
     expect(all.length).toBeGreaterThan(30);
-    const ids = (query: string) => cameoPickerModel(deck, query, env).options.map((option) => option.id);
+    const documents = prepareDocuments(cameoSearchDocuments(deck, env));
+    const ids = (text: string) => {
+      const ranked = rankDocuments(documents, text).map((match) => match.id);
+      return cameoPickerModel(deck, { text, ranked }, env).options.map((option) => option.id);
+    };
     expect(ids("black cat")[0]).toBe("01002");
     expect(ids("blak cát")).toContain("01002");
     expect(ids("peter parker")).toContain("01002");

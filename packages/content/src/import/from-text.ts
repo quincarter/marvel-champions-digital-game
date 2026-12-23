@@ -67,6 +67,8 @@ const HERO_LINE = /^\s*(?:hero|identity)\s*:\s*(.+?)\s*$/i;
 const ASPECT_LINE = /^\s*aspect\s*:\s*(.+?)\s*$/i;
 /** `Printing: Guardian (x.ff.01g)`: the identity printing the deck seats (`exportDecklistText` writes it; issue #1186). */
 const PRINTING_LINE = /^\s*printing\s*:\s*(.+?)\s*$/i;
+/** `Cameo: Black Cat (01002)`: the ally the deck plans to bring with Cameo (`exportDecklistText` writes it; issue #1655). */
+const CAMEO_LINE = /^\s*cameo\s*:\s*(.+?)\s*$/i;
 /** `2x Card Name`, `2 Card Name`, `x2 Card Name`. Quantity leads, so a group header like `Aggression (15)` never matches. */
 const LEADING_QTY = /^\s*[xX]?\s*([+-]?\d+)\s*[xX]?\s+(.+?)\s*$/;
 /**
@@ -196,6 +198,7 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
   const problems: ImportProblem[] = [];
   let heroName: string | null = null;
   let printingName: string | null = null;
+  let cameoAlly: CardId | undefined;
   const aspects: string[] = [];
   const cardLines: CardLine[] = [];
 
@@ -216,6 +219,17 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
     const printingLine = PRINTING_LINE.exec(line);
     if (printingLine) {
       printingName = printingLine[1]!;
+      seenContent = true;
+      continue;
+    }
+    const cameo = CAMEO_LINE.exec(line);
+    const planned = cameo ? allyOfLine(cameo[1]!, names) : undefined;
+    // A first line that names no ally is the deck's own title ("Cameo: the Movie"), read below.
+    if (cameo && (planned !== undefined || seenContent || deckName !== null)) {
+      // Only a plan: an ally this pool does not know is said, and the deck still imports.
+      cameoAlly = planned;
+      if (planned === undefined)
+        notes.push({ code: "unreadable_line", message: `Could not read line ${index + 1}: ${trimmed}` });
       seenContent = true;
       continue;
     }
@@ -391,6 +405,7 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
     contents: { identityCardId: identityCard.id, aspects: aspects as CoreAspect[], cards },
     ...(notes.length > 0 ? { notes } : {}),
     ...(printing ? { identityPrinting: printing.id } : {}),
+    ...(cameoAlly !== undefined ? { cameoAlly } : {}),
   };
 }
 
@@ -403,4 +418,12 @@ function printingOfLine(identity: AnyCard, text: string): IdentityPrinting | und
   if (byCode) return byCode;
   const name = normalizeName(text.replace(/\s*\([^()]*\)\s*$/, ""));
   return printings.find((printing) => normalizeName(printing.name) === name);
+}
+
+/** The ally a `Cameo:` line names: by the code in its parentheses, else by a title only one ally has. */
+function allyOfLine(text: string, names: ReturnType<typeof indexByName>): CardId | undefined {
+  const suffix = splitTitleSuffix(text);
+  const allies = (names.get(normalizeName(suffix?.title ?? text)) ?? []).filter((card) => card.type === "ally");
+  const byCode = suffix ? allies.find((card) => cardMatchesToken(card, suffix.token)) : undefined;
+  return byCode?.id ?? (allies.length === 1 ? allies[0]!.id : undefined);
 }

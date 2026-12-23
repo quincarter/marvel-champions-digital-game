@@ -1,3 +1,3 @@
 kind: Added
-body: 'Cameo: pick the ally you plan to bring while building the deck. It shows in Deck check and the Showcase, and is suggested first when the game asks for it (#1655).'
-time: 2026-12-23T10:29:28.2498124-05:00
+body: 'Cameo: pick the ally you plan to bring while building the deck. It shows in Deck check and the Showcase, is suggested first when the game asks for it, and is kept when the deck is copied as text. A campaign deck does not keep the plan yet (#1655).'
+time: 2026-12-23T10:29:28.0000000-05:00

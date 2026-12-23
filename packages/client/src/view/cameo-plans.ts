@@ -1,7 +1,8 @@
 /**
- * Reads each seat's planned Cameo ally from this device's saved decks (issue #1655), ahead of the search where it can:
- * storage is async and the sheet never waits for it. A precon seat, a deck this device does not hold and a read that
- * fails simply have no plan, so it works offline and changes nothing about the game.
+ * Reads each seat's planned Cameo ally from this device's saved decks (issue #1655), ahead of the search where it can
+ * (`scenes/cameo-game-plans.ts` keeps one a game): storage is async and the sheet never waits for it. A precon seat, a
+ * deck this device does not hold and a read that fails simply have no plan, so it works offline and changes nothing
+ * about the game.
  */
 import type { AnyCard, Deck, DeckId } from "@mc/content";
 import { plannedCameoAlly } from "./cameo.js";

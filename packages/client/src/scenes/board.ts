@@ -306,6 +306,7 @@ import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.j
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { campaignBeatFor } from "../view/campaign-beat-model.js";
+import { forgetCameoPlans } from "./cameo-game-plans.js";
 import type { CampaignBeatData } from "./campaign/routes.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
 
@@ -778,6 +779,7 @@ export class BoardScene extends Phaser.Scene {
       setPeekTableDock(null);
       setTableLogLine(null);
       this.#decisionLogCue = false;
+      forgetCameoPlans();
     });
     // The log's lines are worded as they are drawn, in the app language with the card names it has loaded (#1560): a
     // switch from Pause, or the names arriving after the first lines, only needs a draw.

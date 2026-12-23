@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles } from "@mc/ui";
+import { tapped, ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McCameoSectionStyles } from "./mc-cameo-section.styles.js";
 import type { CameoSectionModel } from "./mc-cameo-section.types.js";
@@ -7,15 +7,15 @@ import type { CameoSectionModel } from "./mc-cameo-section.types.js";
 /**
  * # Cameo's ally
  * The deck's plan for Cameo (issue #1655), shown while the deck holds it: the ally the player means to bring (picture,
- * name and hero; a mouse over the picture opens the card popover, a hold or right-click Inspects) or "None chosen yet",
+ * name and hero; a mouse over the picture opens the card popover, a press or hold Inspects) or "None chosen yet",
  * a button to choose or change it and one to clear it, and a line saying it is only a plan.
  *
- * Focus stops: `cameo-choose`, `cameo-clear` (only with an ally).
+ * Focus stops: `cameo-ally` (the picture), `cameo-choose`, `cameo-clear` (the first and last only with an ally).
  *
  * @element mc-cameo-section
  * @prop model - The section (`CameoSectionModel`).
  * @attr on-dark - On the ink panel: paper words and on-ink buttons.
- * @fires mc-deck-builder - `cameo-choose`, `cameo-clear`.
+ * @fires mc-deck-builder - `open` (the ally's card), `cameo-choose`, `cameo-clear`.
  */
 export class McCameoSection extends BuilderElement {
   static override styles = [ThemeStyles, McCameoSectionStyles];
@@ -41,7 +41,17 @@ export class McCameoSection extends BuilderElement {
     return html`<div class="label">${model.label}</div>
       <div class="row">
         ${
-          ally ? html`<mc-card-art .picture=${ally.picture} card-id=${ally.cardId} .frame=${2}></mc-card-art>` : nothing
+          ally
+            ? html`<mc-card-art
+                role="button"
+                aria-label=${ally.name}
+                data-stop="cameo-ally"
+                .picture=${ally.picture}
+                card-id=${ally.cardId}
+                .frame=${2}
+                ${tapped(this.send({ type: "open", cardId: ally.cardId }), undefined, { click: true })}
+              ></mc-card-art>`
+            : nothing
         }
         <div class="words">
           ${

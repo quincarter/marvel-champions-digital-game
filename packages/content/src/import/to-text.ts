@@ -12,6 +12,7 @@
  * - A hero whose name another hero shares (the two Spider-Men) is written `Hero: Spider-Man (27030a)`.
  * - One `Aspect:` line per chosen aspect, title-cased (the importer lower-cases).
  * - A deck seating an alternate identity printing (issue #1186) says so after the hero: `Printing: Guardian (code)`.
+ * - A deck with a planned Cameo ally (issue #1655) says so next: `Cameo: Black Cat (01002)`.
  *
  * A card id not in `pool` has no name to print and is skipped.
  */
@@ -22,7 +23,7 @@ import { CATALOG_REPRINTS } from "../data/catalog.js";
 import { indexByName, normalizeName, resolveTitleCopies } from "./pool-index.js";
 
 export function exportDecklistText(
-  deck: DeckContents & { readonly identityPrinting?: CardId },
+  deck: DeckContents & { readonly identityPrinting?: CardId; readonly cameoAlly?: CardId },
   pool: readonly AnyCard[],
 ): string {
   const byId = new Map(pool.map((card) => [card.id as string, card]));
@@ -45,6 +46,8 @@ export function exportDecklistText(
       ? identity.alternatePrintings?.find((candidate) => candidate.id === deck.identityPrinting)
       : undefined;
   if (printing) lines.push(`Printing: ${printing.name} (${printing.id})`);
+  const ally = deck.cameoAlly === undefined ? undefined : byId.get(deck.cameoAlly as string);
+  if (ally) lines.push(`Cameo: ${ally.name} (${ally.id})`);
   for (const aspect of deck.aspects) lines.push(`Aspect: ${aspect.charAt(0).toUpperCase()}${aspect.slice(1)}`);
 
   const groups = new Map<string, { name: string; copies: Map<string, number> }>();

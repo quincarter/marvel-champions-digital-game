@@ -15,9 +15,18 @@ export const deckHoldsCameo = (deck: Pick<Deck, "cards">): boolean =>
 
 /** The allies the deck's Cameo could bring, in title order; none when the identity is not in the pool. */
 export function cameoAllyChoices(identityCardId: CardId, cardsById: ReadonlyMap<string, AnyCard>): readonly AnyCard[] {
-  const identity = cardsById.get(identityCardId as string);
-  return identity ? identityAlliesToPlan([...cardsById.values()], identity) : [];
+  let byIdentity = CHOICES.get(cardsById);
+  if (!byIdentity) CHOICES.set(cardsById, (byIdentity = new Map()));
+  let choices = byIdentity.get(identityCardId as string);
+  if (!choices) {
+    const identity = cardsById.get(identityCardId as string);
+    choices = identity ? identityAlliesToPlan([...cardsById.values()], identity) : [];
+    byIdentity.set(identityCardId as string, choices);
+  }
+  return choices;
 }
+/** By pool, then identity: a pool is never changed in place, and the picker asks on every draw. */
+const CHOICES = new WeakMap<ReadonlyMap<string, AnyCard>, Map<string, readonly AnyCard[]>>();
 
 /**
  * The planned ally to show, or null: none noted, no Cameo in the deck any more, or an ally this identity's Cameo cannot
@@ -31,6 +40,13 @@ export function plannedCameoAlly(
   const card = cardsById.get(deck.cameoAlly as string);
   const identity = cardsById.get(deck.identityCardId as string);
   return card && identity ? (identityAlliesToPlan([card], identity)[0] ?? null) : null;
+}
+
+/** The deck as its text copy writes it: the planned ally only while it is one the other screens show. */
+export function cameoAllyForExport(deck: Deck, cards: readonly AnyCard[]): Deck {
+  if (deck.cameoAlly === undefined) return deck;
+  const planned = plannedCameoAlly(deck, new Map(cards.map((card) => [card.id as string, card])));
+  return setCameoAlly(deck, planned?.id ?? null);
 }
 
 /** The deck with its planned ally set, or cleared by null (which omits the field); the same deck back when unchanged. */

@@ -7,13 +7,15 @@ import type { CameoOptionModel } from "./mc-cameo-option.types.js";
 /**
  * # Cameo ally option
  * One ally in Cameo's picker (issue #1655): the card's picture (a mouse over it opens the card popover), its name and
- * its hero. A tap, never the lift that ends a swipe, and the route's Enter choose it. The chosen one wears a tick.
+ * its hero. A tap, never the lift that ends a swipe, and the route's Enter choose it. A hold, a
+ * right-click or the route's Inspect opens the ally's card (the picture is hover-only, so it is raised once). The chosen
+ * one wears a tick.
  *
  * Focus stop: `cameo:<id>`.
  *
  * @element mc-cameo-option
  * @prop model - The option (`CameoOptionModel`).
- * @fires mc-pressed - `action` `cameo-pick` (`DeckBuilderEventDetail`).
+ * @fires mc-pressed - `action` `cameo-pick`; `holdAction` `cameo-inspect` (`DeckBuilderEventDetail`).
  */
 export class McCameoOption extends McPress {
   static override styles = [McCameoOptionStyles];
@@ -32,6 +34,7 @@ export class McCameoOption extends McPress {
     const model = this.model;
     this.stop = model ? `cameo:${model.id}` : "";
     this.action = model ? ({ type: "cameo-pick", cardId: model.id } satisfies DeckBuilderEventDetail) : null;
+    this.holdAction = model ? ({ type: "cameo-inspect", cardId: model.id } satisfies DeckBuilderEventDetail) : null;
   }
 
   protected override semantics(): PressSemantics {

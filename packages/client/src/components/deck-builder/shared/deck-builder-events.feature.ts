@@ -124,6 +124,9 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   "cameo-pick": {
     cardId: ["string"],
   },
+  "cameo-inspect": {
+    cardId: ["string"],
+  },
   "cameo-search": {
     text: ["string"],
   },

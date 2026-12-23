@@ -25,7 +25,11 @@ describe("mc-cameo-option", () => {
     const seen: unknown[] = [];
     el.addEventListener("mc-pressed", (event) => seen.push((event as CustomEvent).detail.action));
     press(el);
-    expect(seen).toEqual([{ type: "cameo-pick", cardId: "01002" }]);
+    el.inspect();
+    expect(seen).toEqual([
+      { type: "cameo-pick", cardId: "01002" },
+      { type: "cameo-inspect", cardId: "01002" },
+    ]);
   });
 
   it("presses on a tap, not on a lift after a swipe", async () => {
