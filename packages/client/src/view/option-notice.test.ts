@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
-import type { GameEvent } from "@mc/engine";
+import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { playWorkLifeWithAlly } from "../store/dev-work-life-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { optionNoticesOf } from "./option-notice.js";
+
+/** One person at every seat. */
+const seatsOf = (game: GameState): readonly PlayerId[] => game.players.map((p) => p.playerId);
 
 describe("optionNoticesOf (#412)", () => {
   test("Work-Life Balance with an ally while Jessica is stalwart: the remove option taken, confuse disabled with why", async () => {
@@ -25,9 +28,9 @@ describe("optionNoticesOf (#412)", () => {
         ],
       },
     ]);
-    // Another seat's choice is not this viewer's notice; with no viewer (one person at every seat) it is.
+    // Another seat's choice is not this viewer's notice; one person playing every seat sees it.
     expect(optionNoticesOf(events, game, ["p9" as never], POOL_DEPS)).toEqual([]);
-    expect(optionNoticesOf(events, game, null, POOL_DEPS)).toHaveLength(1);
+    expect(optionNoticesOf(events, game, seatsOf(game), POOL_DEPS)).toHaveLength(1);
   }, 120_000);
 
   test("no option left (#1655): every option disabled with why, for the player who was choosing", async () => {
@@ -85,6 +88,6 @@ describe("optionNoticesOf (#412)", () => {
 
   test("a choice that asked, or took its only printed option, makes no notice", () => {
     const asked = { type: "optionChosen", label: "Draw 3 cards", index: 1 } as const;
-    expect(optionNoticesOf([asked], {} as never, null, POOL_DEPS)).toEqual([]);
+    expect(optionNoticesOf([asked], {} as never, [], POOL_DEPS)).toEqual([]);
   });
 });

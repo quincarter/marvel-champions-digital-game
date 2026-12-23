@@ -576,7 +576,8 @@ export function canTakeStatus(
 }
 
 /**
- * Why `id` has no room for a `status` card `sourceInstanceId` would give it (`canTakeStatus`); null when it has room.
+ * Why `id` has no room for a `status` card `sourceInstanceId` would give it (`canTakeStatus`); null when it has room,
+ * and for a card out of play, which no rule about status cards is what stops.
  */
 export function noStatusRoomCause(
   state: GameState,
@@ -585,6 +586,7 @@ export function noStatusRoomCause(
   status: StatusName,
   sourceInstanceId: InstanceId | null,
 ): NoStatusRoomCause | null {
+  if (!cardsInPlay(state).includes(id)) return null;
   if (status !== "tough" && hasKeyword(state, id, "stalwart", deps)) return "stalwart";
   // Held first: a steady villain with one of its two cards is not "already confused", only a rule can bar the second.
   const held = getInstance(state, id)?.statuses[status] ?? 0;
