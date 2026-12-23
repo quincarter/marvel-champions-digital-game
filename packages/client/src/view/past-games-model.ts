@@ -307,9 +307,9 @@ export function pastGameRowsOf(
 
 /**
  * Whether a row matches the search box: every word of `query` finds a hero's name, the villain or scenario, the title,
- * a deck's name, the campaign, the card that won or an aspect, through the app's one fuzzy matcher (`queryScoreOf`: accents and case
- * ignored, a typo or a letter left out forgiven, partial words). An empty query matches every row. The names are the
- * ones the row shows, so they follow the language the screen is in.
+ * a deck's name, the campaign, the card that won or an aspect, through the app's one fuzzy matcher (`queryScoreOf`:
+ * accents and case ignored, a typo or a letter left out forgiven, partial words). An empty query matches every row. The
+ * names are the ones the row shows, so they follow the language the screen is in.
  */
 export function pastGameMatches(row: PastGameRow, query: string): boolean {
   if (query.trim() === "") return true;

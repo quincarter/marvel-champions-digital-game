@@ -169,6 +169,9 @@ function saidIn(lang: CardLanguage): Said {
   };
 }
 
+/** "The players win the game.", and Light at the End's "the players escape and win the game." */
+export const WINS = /\bplayers (?:escape and )?win the game\b/i;
+
 /**
  * The sentence of a card's current text that says the players lose ("…MaGog wins again and the players lose the
  * game."), or with `win` the one that says they win.
@@ -183,7 +186,7 @@ function endingSentenceOf(
   if (!seat) return null;
   const text = inspectModel(state, id, null, seat, deps).rulesText;
   const sentences = text.split(/(?<=[.!?])\s+/);
-  const says = result === "win" ? /\bplayers win the game\b/i : /\blose the game\b/i;
+  const says = result === "win" ? WINS : /\blose the game\b/i;
   return sentences.find((sentence) => says.test(sentence))?.trim() ?? null;
 }
 
@@ -307,8 +310,8 @@ export function gameOverModel(
     !dial?.defeated && !villainState.defeated && (remainingHitPoints(state, villainState.instanceId, deps) ?? 0) > 0;
   // The engine logs every win as `villainDefeated`. The record names the card when its own text won, even with the
   // active villain defeated too (Light at the End, won by the last villain's When Defeated). Any other win with the
-  // villain still on his feet came from the scenario ("If there are 3 villains under Routed, the players win the
-  // game.").
+  // villain still on his feet came from the scenario's own rules. Morlock Siege's ("If there are 3 villains under
+  // Routed") is a defeat, as in the log and Past games: the last villain has just been defeated.
   const wonBy = outcome?.result === "win" ? record.wonBy : undefined;
   const scenarioWin =
     outcome?.result === "win" && outcome.reason === "villainDefeated" && (wonBy !== undefined || villainStands);

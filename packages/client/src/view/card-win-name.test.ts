@@ -3,6 +3,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { loadCardNames } from "./card-names.js";
 import { loadCardText } from "./card-text.js";
 import { cardWinName } from "./card-win-name.js";
+import { WINS } from "./game-over-model.js";
 
 describe("cardWinName", () => {
   beforeAll(async () => {
@@ -21,5 +22,9 @@ describe("cardWinName", () => {
     const card = CARDS_BY_ID.get(id)!;
     expect(cardWinName(card, stage, "en")).toBe(en);
     expect(cardWinName(card, stage, "es")).toBe(es);
+  });
+
+  test.each(["16082a", "50087a", "27102b", "39004a", "60112"])("Game Over finds the winning sentence of %s", (id) => {
+    expect(JSON.stringify(CARDS_BY_ID.get(id))).toMatch(WINS);
   });
 });
