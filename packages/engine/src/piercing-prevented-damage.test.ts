@@ -181,7 +181,7 @@ describe("Ruling January 17, 2026 (3) #1 on RRG 1.8 'Piercing' (p. 32): preventi
         targetInstanceId: s.hero,
         amount: 4,
         reason: "effect",
-        preventerInstanceId: s.placed[0],
+        preventerInstanceId: s.placed[CARDS.preventAttack.id],
       },
     ]);
     // The tough card is discarded before the damage is prevented, not after.
