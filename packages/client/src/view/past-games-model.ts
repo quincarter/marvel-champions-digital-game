@@ -12,6 +12,7 @@
  * fell is the game summary's (`engine/game-summary.ts`), written when a game ends; a game with no summary (one left
  * unfinished, or one from before summaries) says only what its save knows.
  */
+import type { SeatSummary } from "../engine/game-summary.js";
 import {
   isCompetitiveSave,
   isCurrentSchema,
@@ -190,13 +191,17 @@ export function aspectsNotInName(deckName: string | null, aspects: readonly stri
 
 /** The deck a seat played (#756): the summary's record of it, else the game's own config seat. */
 function deckNameOf(
-  seat: { readonly starterDeckId?: string; readonly deckName?: string } | null,
+  seat: Pick<SeatSummary, "starterDeckId" | "deckId" | "deckName"> | null,
   player: SessionConfig["players"][number] | undefined,
   names: PastGameNames,
 ): string | null {
   const starter = seat?.starterDeckId ?? (player && "starterDeckId" in player ? player.starterDeckId : undefined);
   if (starter) return names.starterDeckName(starter) ?? null;
-  return seat?.deckName ?? (player && !("starterDeckId" in player) ? (player.deckName ?? null) : null);
+  const listed = player && !("starterDeckId" in player) ? player : undefined;
+  const deckId = seat?.deckId ?? listed?.deckId;
+  // A precon dealt as its card list (a campaign or a room seat) carries its starter deck id and no name.
+  const precon = deckId === undefined ? undefined : names.starterDeckName(deckId);
+  return precon ?? seat?.deckName ?? listed?.deckName ?? null;
 }
 
 function topCardsOf(plays: Readonly<Record<string, number>>, names: PastGameNames): PastGameSeat["topCards"] {

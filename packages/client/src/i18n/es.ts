@@ -319,6 +319,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "stats.lossBarSummary": "Derrotas por causa: {parts}",
   "stats.shelfBarSummary": "Victorias por dificultad: {summary}",
   "stats.viewGame": "Ver partida ▸",
+  "stats.showcaseOf": "Escaparate: {name}",
   "stats.more.button": "Ver más ({n})",
   "stats.more.buttonTop": "Ver más (las {n} primeras)",
   "stats.more.close": "Cerrar",

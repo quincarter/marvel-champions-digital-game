@@ -29,6 +29,7 @@ import type { PlayerStatsData } from "../player-stats-state.js";
 import { readStops } from "../player-stats-stops.js";
 import { STATS_MORE_CHANGED } from "../../components/player-stats/shared/stats-events.types.js";
 import { PlayerStatsFlow } from "./flow.js";
+import { readStatsDecks } from "./deck-showcase.js";
 import { readPlayerStats } from "./read.js";
 
 export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): void {
@@ -61,6 +62,7 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
     afterDraw: () => (alive ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(false)),
     alive: () => alive,
     read: readPlayerStats,
+    decks: readStatsDecks,
     byKeys: () => {
       const mode = glyphs.snapshot?.state.mode;
       return mode === "keyboard" || mode === "pad";
@@ -189,5 +191,5 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
   backdrop.draw(() => alive && onResize());
   compose();
   if (!under) fadeScreenIn(scene);
-  void flow.load(true);
+  void flow.load();
 }

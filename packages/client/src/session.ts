@@ -6,6 +6,7 @@
  * dispatch" rule from PLAN.md Phase 4.
  */
 
+import { currentStarterDecks } from "./content/pool.js";
 import { ObservedCampaignStorage } from "./campaign/campaign-writes.js";
 import { setCustomContentPrefs, type CustomContentPrefs } from "./packs/custom-content-prefs.js";
 import type Phaser from "phaser";
@@ -27,7 +28,7 @@ import { campaignDepsWithPacks } from "@mc/mod-sdk/game";
 import { heroPacksForSeats } from "./campaign/run-packs.js";
 import { POOL_CARDS, POOL_STARTER_DECKS, POOL_VERSION } from "./content/pool.js";
 import { gameDeps } from "./content/game-deps.js";
-import { deckFromStarterDeck } from "@mc/content";
+import { deckFromStarterDeck, deckId } from "@mc/content";
 import { RepairingDeckStorage } from "./engine/precon-edit-repair.js";
 import { repairedStoredDeck } from "./view/deck-builder-model.js";
 import { MemoryCampaignStorage } from "./engine/campaign-storage.js";
@@ -386,6 +387,8 @@ export function campaignService(): CampaignService {
     heroPacksOf: (seats) => heroPacksForSeats(seats, loadedPacks()),
     installedPacks: loadedPacks,
     settingValuesOf: (pack) => packSettingValues(pack.id, pack),
+    deckName: async (id) => (await deckStorage().get(deckId(id)))?.name,
+    isPrecon: (id) => currentStarterDecks().some((deck) => (deck.id as string) === id),
     engineDeps: gameDeps,
     games: {
       list: () => appSession().store.listSaves(),
