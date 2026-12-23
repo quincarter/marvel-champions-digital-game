@@ -76,16 +76,41 @@ needs no connection. A device signs in once, trading its Clerk sign-in for its o
 
 The sync server holds these limits against scripted abuse (Quin, 2026-12-10: kept as they are):
 
-| Limit       | Value                      | Where                                                                 | What the player sees                                                                                                                        |
-| ----------- | -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-ins    | 30 a day per IP address    | `POST /auth/session` (rate limiter Durable Object)                    | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
-| Device list | 120 an hour per IP address | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance) | The device list says to try again later                                                                                                     |
-| Devices     | 20 per account             | `POST /auth/session`                                                  | Signing in a 21st device signs out the device unused the longest                                                                            |
+| Limit           | Value                                                   | Where                                                                                                         | What the player sees                                                                                                                        |
+| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-ins        | 30 a day per IP address                                 | `POST /auth/session` (rate limiter Durable Object)                                                            | The Account page says sign-in is unavailable from this network today and to try again tomorrow; play, saves and recovery-code sync carry on |
+| Device list     | 120 an hour per IP address                              | `GET`/`PATCH`/`DELETE /auth/devices` (in memory, per Worker instance)                                         | The device list says to try again later                                                                                                     |
+| Sign-in methods | 120 an hour per IP address, shared with the device list | `GET /auth/methods`, `DELETE /auth/methods/<id>`, `POST /auth/methods/check` (which also counts as a sign-in) | The methods list says to try again later                                                                                                    |
+| Devices         | 20 per account                                          | `POST /auth/session`                                                                                          | Signing in a 21st device signs out the device unused the longest                                                                            |
 
 A household never reaches the sign-in limit; players sharing one public address (a campus, a convention, a mobile
 carrier's shared address) could. Turnstile also gates sign-in when it is configured. Accounts stay off (503) unless
 `ACCOUNTS_ENABLED`, `ACCOUNT_KEY_SECRET`, `CLERK_ISSUER` and `CLERK_AUTHORIZED_PARTIES` are all set; recovery-code sync
 is unaffected either way. The player-facing version is on the docs site's Saves and sync page.
+
+### Ways to sign in
+
+Clerk holds an account's sign-in methods (Google, Discord, email). The sync server lists and removes them with Clerk's
+Backend API ([`account-methods.ts`](../../packages/sync-worker/src/account-methods.ts)); each route carries the device
+session:
+
+- `GET /auth/methods` answers the verified methods, each with whether it can be removed.
+- `DELETE /auth/methods/<id>` removes one and answers the new list. It is refused (409 `last-method`) unless another
+  verified method that works on its own would remain. An email that belongs to a linked Google or Discord account can't
+  be removed by itself (409 `linked-email`) and doesn't count as that other method. Removals run one at a time for each
+  account, and one that may still be landing at Clerk (a timeout, a 5xx) is not counted as that other method for five
+  minutes.
+- `POST /auth/methods/check` with a Clerk token answers 204 when that sign-in is this account's, else 409
+  `other-account`. The game asks it before letting a player add a method. It creates nothing.
+
+Listing and removing need `CLERK_SECRET_KEY` (503 `methods-unavailable` without it).
+
+The signed-in Account page lists them with **Remove** (or why one can't be removed), asking first; devices already
+signed in stay signed in. It also adds one: the player first confirms with a way they already use. An installed app
+sends them to the website's Account page for that.
+
+The same page says how much cloud space the saves use, from the space's `bytes` and `maxBytes`, and from 80 percent
+says to remove old games under Past games. It says nothing when signed out, offline or unable to read it.
 
 ### Signing in on a device that already has saves
 

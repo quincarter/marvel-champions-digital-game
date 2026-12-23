@@ -8,7 +8,13 @@ import type { AccountProfileTarget } from "../../components/account/mc-account-p
 import type { AccountEventDetail } from "../../components/account/shared/account-events.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
-import { accountBusy, accountController, accountStatus, type AccountStore } from "../../shared/stores/account.store.js";
+import {
+  accountBusy,
+  accountController,
+  accountStatus,
+  signInMethodsStatus,
+  type AccountStore,
+} from "../../shared/stores/account.store.js";
 import { returnToApp } from "../../platform/app-links.js";
 import { leavePendingMods } from "../../save-data/pending-mods.js";
 import { isNativeShell } from "../../platform/platform.js";
@@ -23,7 +29,9 @@ import type { SyncDataSceneData } from "../sync-data.js";
 import { writeBackupFile } from "./backup-file.js";
 import { AccountDataFlow, type ReplaceSaveData, type ReplaceWouldDelete } from "./data-flow.js";
 import { forgetReturn } from "./kept-return.js";
+import { AccountMethodsFlow } from "./methods-flow.js";
 import { buildAccountPage } from "./page-model.js";
+import type { ReadAccountSpace } from "./space-model.js";
 
 export interface AccountFlowDeps {
   readonly host: ScreenHost;
@@ -35,6 +43,8 @@ export interface AccountFlowDeps {
   readonly ensureController?: () => Promise<void>;
   /** "Replace my account's data" (imported when pressed); tests pass a fake. */
   readonly replaceSaveData?: ReplaceSaveData;
+  /** "Cloud space used"; with none, no line is drawn. */
+  readonly readSpace?: ReadAccountSpace;
   readonly replaceWouldDelete?: ReplaceWouldDelete;
 }
 
@@ -42,20 +52,29 @@ export class AccountFlow {
   readonly #deps: AccountFlowDeps;
   /** The action `st.busy` stands for. */
   #running: object | null = null;
+  /** A sign-out of this device or an account deletion is in flight: nothing may navigate away under it. */
+  #ending = false;
   readonly #data: AccountDataFlow;
+  readonly #methods: AccountMethodsFlow;
 
   constructor(deps: AccountFlowDeps) {
     this.#deps = deps;
     this.#data = new AccountDataFlow(deps.store, deps);
+    this.#methods = new AccountMethodsFlow(deps.store, deps.readSpace);
   }
 
   get #st() {
     return this.#deps.store.st;
   }
 
-  /** Whether the "Sign out of this device?" or the "Delete your account?" question is up. */
+  /** Whether a question is up: sign out, delete the account or remove a sign-in method. */
   get confirming(): boolean {
-    return this.#st.confirmSignOut || this.#st.confirmDelete;
+    return this.#st.confirmSignOut || this.#st.confirmDelete || this.#st.data.methods.removeAsk !== null;
+  }
+
+  /** Called after each draw: asks for what the signed-in page shows, and lands the focus on a new step. */
+  follow(): void {
+    this.#methods.follow(accountStatus());
   }
 
   build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): AccountPageModel {
@@ -98,6 +117,8 @@ export class AccountFlow {
       // No controller yet: an installed app must not flash Google and Discord before it loads.
       inApp: accountController()?.inApp() ?? isNativeShell(),
       forApp: accountController()?.forApp() ?? false,
+      methods: signInMethodsStatus(),
+      online: typeof navigator === "undefined" || navigator.onLine !== false,
     });
   }
 
@@ -131,10 +152,12 @@ export class AccountFlow {
     const st = this.#st;
     const kind = accountStatus().kind;
     if (kind === "existing-saves" || (kind === "signed-in" && st.data.importing)) return this.back();
-    if (st.confirmSignOut || st.confirmDelete) {
+    if (this.confirming) {
+      st.data.methods.removeAsk = null;
       st.confirmSignOut = false;
       st.confirmDelete = false;
-    } else if (accountStatus().kind === "app-waiting") this.#cancelSignIn();
+    } else if (kind === "signed-in" && this.#methods.stepBack()) return;
+    else if (kind === "app-waiting") this.#cancelSignIn();
     else if (st.renaming) st.renaming = null;
     else if (st.emailOpen && accountStatus().kind === "signed-out") st.emailOpen = false;
     else return this.back();
@@ -199,7 +222,7 @@ export class AccountFlow {
         st.confirmDelete = true;
         return changed();
       case "delete-finish":
-        return controller ? void this.#run(() => controller.deleteAccount()) : undefined;
+        return controller ? void this.#end(() => controller.deleteAccount()) : undefined;
       case "existing-saves":
         return this.#answerExisting(detail.choice);
       case "existing-backup":
@@ -216,18 +239,34 @@ export class AccountFlow {
       case "replace-confirm":
       case "replace-cancel":
         return this.#heardData(detail);
+      case "methods-retry":
+      case "method-remove":
+      case "method-add":
+      case "method-confirm-with":
+      case "method-input":
+      case "method-submit":
+      case "method-new-code":
+      case "method-cancel":
+      case "method-open-site":
+        // Not gated on `#busy`: these sit beside the controller's operations (`open()` still loading, say), and every
+        // button drawn must work.
+        if (accountStatus().kind !== "signed-in") return;
+        // These two can leave for a provider, which would cut a sign-out or an account deletion short.
+        if (this.#ending && (detail.type === "method-confirm-with" || detail.type === "method-submit")) return;
+        return this.#methods.heard(detail);
       case "profile-link":
         // Never while an account action runs: a link mid sign-in or deletion would leave it half done.
         return this.#busy() || this.#data.locked ? undefined : this.#openProfile(detail.target);
       case "confirm": {
+        if (st.data.methods.removeAsk) return this.#methods.answerRemove(detail.answer === "ok");
         const deleting = st.confirmDelete;
         st.confirmSignOut = false;
         st.confirmDelete = false;
         changed();
         if (detail.answer !== "ok" || !controller) return;
-        if (deleting) return void this.#run(() => controller.deleteAccount());
+        if (deleting) return void this.#end(() => controller.deleteAccount());
         // Signing out of this device always keeps its saves.
-        return void this.#run(() => controller.signOut(true));
+        return void this.#end(() => controller.signOut(true));
       }
     }
     if (!controller || this.#busy()) return;
@@ -379,6 +418,17 @@ export class AccountFlow {
     accountController()?.cancelSignIn();
     this.#running = null;
     this.#st.busy = false;
+  }
+
+  /** `#run` for what ends the account's session here. */
+  async #end(action: () => Promise<void>): Promise<void> {
+    if (this.#st.busy) return;
+    this.#ending = true;
+    try {
+      await this.#run(action);
+    } finally {
+      this.#ending = false;
+    }
   }
 
   /** One action at a time: its buttons are inert until it answers (a failure lands in the controller's status). */

@@ -79,7 +79,24 @@ export type AccountEventDetail =
   /** "Replace everything". */
   | { readonly type: "replace-confirm" }
   /** Leave the replace question for the preview. */
-  | { readonly type: "replace-cancel" };
+  | { readonly type: "replace-cancel" }
+  /** "Try again" on the ways to sign in. */
+  | { readonly type: "methods-retry" }
+  /** A method's Remove: asks first. */
+  | { readonly type: "method-remove"; readonly id: string }
+  | { readonly type: "method-add"; readonly kind: "google" | "discord" | "email" }
+  /** Confirm it's you with Google or Discord. */
+  | { readonly type: "method-confirm-with"; readonly provider: "google" | "discord" }
+  /** The add panel's one field: an address or a code. */
+  | { readonly type: "method-input"; readonly value: string }
+  /** Its send button, or Enter in it. */
+  | { readonly type: "method-submit" }
+  /** "Send a new code", once the sent one has expired. */
+  | { readonly type: "method-new-code" }
+  /** Cancel or Close on the add panel. */
+  | { readonly type: "method-cancel" }
+  /** An installed app: open the website's Account page. */
+  | { readonly type: "method-open-site" };
 
 export function accountEvent(detail: AccountEventDetail): CustomEvent<AccountEventDetail> {
   return new CustomEvent<AccountEventDetail>(ACCOUNT_EVENT, { detail, bubbles: true, composed: true });

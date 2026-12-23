@@ -32,6 +32,9 @@ import type {
   AccountDevice,
   AccountErrorCode,
   AccountStatus,
+  SignInMethod,
+  SignInMethodsController,
+  SignInMethodsStatus,
 } from "../../shared/stores/account.store.types.js";
 import { loadSyncCode, type CodeStorage, type SyncCredentials } from "../sync-credentials.js";
 import type {
@@ -59,13 +62,16 @@ import {
   appCodeOfHash,
   appSignInUrl,
   CALLBACK_MARKER,
+  isAddMethodReturn,
   isClerkCallbackUrl,
   withCallbackMarker,
   withoutAppChallenge,
   withoutAppCode,
   withoutCallbackMarker,
 } from "./callback-url.js";
+import { ClerkLeftover, withinClerkWait } from "./clerk-leftover.js";
 import type { ClerkLoader, ClerkPort } from "./clerk-port.js";
+import { SignInMethods } from "./sign-in-methods.js";
 
 /** What the service needs of device sync (`SyncService` implements it). */
 export interface AccountSyncLink {
@@ -121,6 +127,10 @@ export interface AccountServiceDeps {
   readonly app?: AppSignInDeps;
   /** Clears this device's saves when a sign-out says not to keep them (`signOut(false)`). */
   readonly clearLocalData?: () => Promise<void>;
+  /** This tab's storage (`sessionStorage`), for an add-a-method wish across a provider's redirect. */
+  readonly tabStorage?: CodeStorage;
+  /** The clock for that wish's ten minutes; defaults to `Date.now`. */
+  readonly now?: () => number;
 }
 
 /** What an installed app's sign-in needs of its shell. */
@@ -225,12 +235,27 @@ const failed = (code: AccountErrorCode, message: string): AccountStatus => ({ ki
 
 type Listener = () => void;
 
-/** Clerk's "You're already signed in" (`session_exists`), with the session it means in hand. */
-const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean =>
-  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists" && !!clerk.session;
+/** Clerk's "You're already signed in" (`session_exists`). */
+const sessionExists = (error: unknown): boolean =>
+  (error as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code === "session_exists";
 
-export class AccountService implements AccountController {
+/** The same, with the session it means in hand. */
+const alreadySignedIn = (error: unknown, clerk: ClerkPort): boolean => sessionExists(error) && !!clerk.session;
+
+const memoryStorage = (): CodeStorage => {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+  };
+};
+
+export class AccountService implements AccountController, SignInMethodsController {
   readonly #d: AccountServiceDeps;
+  readonly #methods: SignInMethods;
+  /** Set while Clerk may hold a session from adding a sign-in method; no sign-in trades one while it is. */
+  readonly #leftover: ClerkLeftover;
   #status: AccountStatus;
   #session: StoredAccountSession | null;
   #currentDeviceId: string | null = null;
@@ -285,6 +310,85 @@ export class AccountService implements AccountController {
     this.#session = loadAccountSession(deps.storage);
     this.#forApp = deps.app ? null : appChallengeOfUrl(deps.currentUrl());
     this.#status = this.#restingStatus();
+    this.#leftover = new ClerkLeftover(deps.storage);
+    this.#methods = new SignInMethods({
+      leftover: this.#leftover,
+      session: () => this.#session,
+      api: () => this.#api(),
+      forApp: () => this.#forApp !== null,
+      isOnline: () => deps.isOnline(),
+      clerk: () => this.#loadClerk().catch(() => null),
+      loadedClerk: () => this.#clerk,
+      sessionFailure: (token, kind) => this.#sessionFailure(token, { kind }),
+      changed: () => this.#changed(),
+      currentUrl: () => deps.currentUrl(),
+      replaceUrl: (url) => deps.replaceUrl(url),
+      returnUrl: () => deps.returnUrl?.(),
+      goTo: (url) => deps.goTo(url),
+      app: deps.app,
+      tabStorage: deps.tabStorage ?? memoryStorage(),
+      now: () => (deps.now ?? Date.now)(),
+    });
+  }
+
+  signInMethods(): SignInMethodsStatus {
+    return this.#methods.status();
+  }
+
+  loadMethods(): Promise<void> {
+    this.#followForMethods();
+    return this.#methods.load();
+  }
+
+  removeMethod(id: string): Promise<void> {
+    this.#followForMethods();
+    return this.#methods.remove(id);
+  }
+
+  addMethod(kind: SignInMethod): Promise<void> {
+    // The press was made on the other account's page: the redrawn one asks again.
+    if (this.#followForMethods()) return Promise.resolve();
+    return this.#methods.add(kind);
+  }
+
+  /**
+   * Takes up another tab's sign-in as `open` does, and reads its devices, which `open` would have: the status carries
+   * the new `accountId` and no devices until then. True when the account changed.
+   */
+  #followForMethods(): boolean {
+    const before = this.#session?.token;
+    this.#followStoredSession();
+    if (this.#session?.token === before) return false;
+    if (this.#session && this.#d.isOnline()) void this.refreshDevices();
+    return true;
+  }
+
+  confirmWith(provider: "google" | "discord"): Promise<void> {
+    return this.#methods.confirmWith(provider);
+  }
+
+  confirmEmail(address: string): Promise<void> {
+    return this.#methods.confirmEmail(address);
+  }
+
+  confirmCode(code: string): Promise<void> {
+    return this.#methods.confirmCode(code);
+  }
+
+  newEmail(address: string): Promise<void> {
+    return this.#methods.newEmail(address);
+  }
+
+  newEmailCode(code: string): Promise<void> {
+    return this.#methods.newEmailCode(code);
+  }
+
+  cancelAddMethod(): Promise<void> {
+    return this.#methods.cancel();
+  }
+
+  openAccountSite(): Promise<void> {
+    return this.#methods.openSite();
   }
 
   status(): AccountStatus {
@@ -324,6 +428,20 @@ export class AccountService implements AccountController {
 
   open(): Promise<void> {
     this.#followStoredSession();
+    const url = this.#d.currentUrl();
+    // A sign-in's own return is dealt with by `#open`, before it trades anything.
+    const returning = !this.#session && isClerkCallbackUrl(url) && !isAddMethodReturn(url);
+    // An add-a-method return is picked up first; `#open` leaves its address alone.
+    const adding = this.#methods.resume();
+    // Not waited for: the page never waits on Clerk to draw.
+    void Promise.resolve(adding).then(() => {
+      if (!returning && !this.#methods.live()) void this.#endLeftover();
+    });
+    const opening = this.#openOnce();
+    return adding ? Promise.all([adding, opening]).then(() => undefined) : opening;
+  }
+
+  #openOnce(): Promise<void> {
     if (this.#opening) return this.#opening;
     // Finishing a sign-in (a provider's return, the website's code) is one Cancel can let go of; a refresh is not.
     const opening = this.#solo(this.#session && this.#forApp === null ? "other" : "signin", () => this.#open()).finally(
@@ -344,6 +462,20 @@ export class AccountService implements AccountController {
     for (const [token, kind] of this.#running) if (kind === "signin") this.#running.delete(token);
   }
 
+  /**
+   * Ends a Clerk session left from adding a sign-in method; true when none is left. Loads the SDK only when the mark is
+   * set, and answers false (the mark kept) when that or the sign-out can't be done now.
+   */
+  async #endLeftover(): Promise<boolean> {
+    if (!this.#leftover.marked()) return true;
+    if (this.#d.app || !this.#d.isOnline()) return false;
+    const clerk = await withinClerkWait(
+      this.#loadClerk().catch(() => null),
+      null,
+    );
+    return clerk ? this.#leftover.signOut(clerk) : false;
+  }
+
   /** A sign-in left while Clerk was still answering: the session it made meanwhile must not stay in this browser. */
   #dropStale(clerk: ClerkPort): void {
     void clerk.signOut().catch(() => undefined);
@@ -359,23 +491,45 @@ export class AccountService implements AccountController {
     const clerk = await this.#ready();
     if (attempt !== this.#attempt) return;
     if (!clerk) return void (this.#providerLoading = false);
+    const ended = await this.#endLeftover();
+    if (attempt !== this.#attempt) return;
+    if (!ended) {
+      this.#providerLoading = false;
+      return this.#set(leftoverStands());
+    }
     this.#set({ kind: "signing-in", method });
     try {
       const base = this.#d.returnUrl?.() ?? this.#d.currentUrl();
-      const provider = await clerk.startOAuth(
-        method === "google" ? "oauth_google" : "oauth_discord",
-        withCallbackMarker(base),
+      const provider = await this.#startFresh(clerk, attempt, () =>
+        clerk.startOAuth(method === "google" ? "oauth_google" : "oauth_discord", withCallbackMarker(base)),
       );
       if (attempt !== this.#attempt) return;
       this.#providerLoading = false;
-      this.#d.goTo(provider);
+      if (provider !== null) this.#d.goTo(provider);
     } catch (error) {
       if (attempt !== this.#attempt) return;
       this.#providerLoading = false;
-      // Clerk still holds a session from an earlier press: trade that one instead of starting over.
-      if (alreadySignedIn(error, clerk)) return this.#complete(clerk, attempt);
       this.#fail(error);
     }
+  }
+
+  /**
+   * Starts a provider or email sign-in. A session Clerk already holds was not proved in this attempt (someone here
+   * before, or a sign-in cut short before our server), so it is never traded: it is ended and the same sign-in started
+   * once more. Null when it couldn't be ended (the status says so) or the attempt was let go of meanwhile.
+   */
+  async #startFresh<T>(clerk: ClerkPort, attempt: number, start: () => Promise<T>): Promise<T | null> {
+    try {
+      return await start();
+    } catch (error) {
+      // The code alone: Clerk's server may hold a session this tab's copy never saw, and `signOut` asks the server.
+      if (attempt !== this.#attempt || !sessionExists(error)) throw error;
+    }
+    const ended = await this.#leftover.signOut(clerk);
+    if (attempt !== this.#attempt) return null;
+    if (ended) return start();
+    this.#set(leftoverStands());
+    return null;
   }
 
   emailStart(address: string): Promise<void> {
@@ -386,11 +540,14 @@ export class AccountService implements AccountController {
     const attempt = ++this.#attempt;
     const clerk = await this.#ready();
     if (!clerk || attempt !== this.#attempt) return;
+    const ended = await this.#endLeftover();
+    if (attempt !== this.#attempt) return;
+    if (!ended) return this.#set(leftoverStands());
     const to = address.trim();
     this.#set({ kind: "signing-in", method: "email" });
     try {
-      await clerk.emailStart(to);
-      if (attempt === this.#attempt) this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
+      const sent = await this.#startFresh(clerk, attempt, () => clerk.emailStart(to).then(() => true));
+      if (sent && attempt === this.#attempt) this.#set({ kind: "signing-in", method: "email", emailSentTo: to });
     } catch (error) {
       if (attempt === this.#attempt) this.#fail(error);
     }
@@ -484,6 +641,7 @@ export class AccountService implements AccountController {
   }
 
   leavePage(): void {
+    void this.#methods.cancel();
     if (this.#forApp === null) {
       if (!this.#providerLoading) return;
       this.#endAttempt();
@@ -719,7 +877,9 @@ export class AccountService implements AccountController {
     // to this page.
     if (appCodeOfHash(new URL(this.#d.currentUrl()).hash) !== null)
       this.#d.replaceUrl(withoutAppCode(this.#d.currentUrl()));
-    const callback = isClerkCallbackUrl(this.#d.currentUrl());
+    // A return from adding a sign-in method is never a sign-in, signed in or not (`SignInMethods.resume`).
+    const url = this.#d.currentUrl();
+    const callback = isClerkCallbackUrl(url) && !isAddMethodReturn(url);
     if (this.#session && this.#forApp === null) {
       // Signed in on an earlier start: no Clerk, and a leftover return marker has nothing left to finish.
       if (callback) this.#stripCallback();
@@ -751,6 +911,14 @@ export class AccountService implements AccountController {
     const clerk = await this.#ready();
     if (!clerk) return;
     if (attempt !== this.#attempt) return this.#dropStale(clerk);
+    // A sign-in press ends a leftover before it leaves for the provider, so a return that finds the mark still set
+    // can't say whose session this is.
+    if (this.#leftover.marked()) {
+      const ended = await this.#endLeftover();
+      this.#stripCallback();
+      if (attempt !== this.#attempt) return;
+      return this.#set(ended ? failed("sign-in-incomplete", "Sign-in did not finish.") : leftoverStands());
+    }
     try {
       await clerk.finishRedirect();
     } catch (error) {
@@ -828,11 +996,24 @@ export class AccountService implements AccountController {
     this.#session = stored;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
+    this.#methods.reset();
     this.#set(this.#restingStatus());
   }
 
   #stripCallback(): void {
     this.#d.replaceUrl(withoutCallbackMarker(this.#d.currentUrl()));
+  }
+
+  /** The SDK, loaded once; null in a build with no key. Throws when it can't be fetched, and a later call retries. */
+  async #loadClerk(): Promise<ClerkPort | null> {
+    if (this.#clerk || !this.#d.publishableKey) return this.#clerk;
+    try {
+      this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
+      return (this.#clerk = await this.#clerkLoading);
+    } catch (error) {
+      this.#clerkLoading = null;
+      throw error;
+    }
   }
 
   /** The loaded SDK, or null with the status set (`unavailable` without a key, `offline`, or `error`). */
@@ -847,13 +1028,11 @@ export class AccountService implements AccountController {
       return null;
     }
     try {
-      this.#clerkLoading ??= this.#d.loadClerk(this.#d.publishableKey);
-      this.#clerk = await this.#clerkLoading;
+      await this.#loadClerk();
       if (this.#status.kind === "offline") this.#set(this.#signedOutStatus());
       return this.#clerk;
     } catch {
       // The SDK is fetched on demand: a failed load (no network after all) is the same as offline.
-      this.#clerkLoading = null;
       this.#set({ kind: "offline" });
       return null;
     }
@@ -862,6 +1041,11 @@ export class AccountService implements AccountController {
   /** A completed Clerk sign-in: this browser's own, or the installed app's that opened the page. */
   async #complete(clerk: ClerkPort, attempt: number): Promise<void> {
     if (!clerk.session) return this.#set(failed("sign-in-incomplete", "Sign-in did not finish."));
+    // Never traded: see the mark.
+    if (this.#leftover.marked()) {
+      void this.#endLeftover();
+      return this.#set(leftoverStands());
+    }
     if (this.#forApp !== null) return this.#grantApp(clerk, attempt, this.#forApp);
     await this.#prove(
       {
@@ -1183,16 +1367,22 @@ export class AccountService implements AccountController {
     this.#session = null;
     this.#currentDeviceId = null;
     this.#devicesShown = [];
+    this.#methods.reset();
     const attempt = this.#attempt;
     if (token !== undefined) await this.#linked(() => this.#d.sync.unlinkAccount(token));
     // A session taken up or a sign-in started during the unlink is the page's now: leave its state alone.
     if (this.#session !== null || this.#attempt !== attempt) return;
     // This browser's own session ending says nothing about the app's sign-in the page is up for.
     if (this.#forApp !== null) return;
-    void this.#clerk?.signOut().catch(() => undefined);
+    // Not waited for: signing out of this device never waits on Clerk.
+    if (this.#leftover.marked()) void this.#endLeftover();
+    else void this.#clerk?.signOut().catch(() => undefined);
     this.#set(after ?? this.#signedOutStatus());
   }
 }
+
+const leftoverStands = (): AccountStatus =>
+  failed("sign-in-incomplete", "An earlier sign-in couldn't be ended. Check the connection and try again.");
 
 const noTabLocks = (): AccountStatus =>
   failed("no-tab-locks", "This browser can't keep sync safe across tabs; update it to use an account.");

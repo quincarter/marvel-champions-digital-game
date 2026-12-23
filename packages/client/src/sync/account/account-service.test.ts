@@ -811,13 +811,85 @@ describe("account service", () => {
       expect(h.service.status().kind).toBe("signed-in");
       expect(h.replaceUrl).toHaveBeenCalledWith("https://game.test/account");
     });
+  });
 
-    it("trades a leftover session when a provider button meets one", async () => {
+  describe("a Clerk session this attempt did not make", () => {
+    const sessionExists = { errors: [{ code: "session_exists" }] };
+    const traded = (h: Harness) =>
+      h.fetch.mock.calls.filter(([url, init]) => String(url).endsWith("/auth/session") && init.method === "POST");
+
+    it("is ended, not traded, and the provider press starts again", async () => {
       const h = harness();
-      (h.clerk.port.startOAuth as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
-        errors: [{ code: "session_exists" }],
-      });
+      vi.mocked(h.clerk.port.startOAuth).mockRejectedValueOnce(sessionExists);
       await h.service.signInWith("google");
+      expect(h.clerk.signOut).toHaveBeenCalledTimes(1);
+      expect(h.clerk.port.startOAuth).toHaveBeenCalledTimes(2);
+      expect(h.goTo).toHaveBeenCalledExactlyOnceWith("https://provider.test/sign-in");
+      expect(traded(h)).toHaveLength(0);
+      expect(h.service.status()).toEqual({ kind: "signing-in", method: "google" });
+    });
+
+    it("is ended, not traded, and the email code is sent", async () => {
+      const h = harness();
+      vi.mocked(h.clerk.port.emailStart).mockRejectedValueOnce(sessionExists);
+      await h.service.emailStart("me@example.com");
+      expect(h.clerk.signOut).toHaveBeenCalledTimes(1);
+      expect(h.clerk.port.emailStart).toHaveBeenCalledTimes(2);
+      expect(traded(h)).toHaveLength(0);
+      expect(h.service.status()).toEqual({ kind: "signing-in", method: "email", emailSentTo: "me@example.com" });
+    });
+
+    it.each(["google", "email"] as const)("refuses the %s press when the sign-out can't be proven", async (how) => {
+      const h = harness();
+      const start = vi.mocked(how === "email" ? h.clerk.port.emailStart : h.clerk.port.startOAuth);
+      start.mockRejectedValueOnce(sessionExists);
+      h.clerk.signOut.mockRejectedValueOnce(new Error("offline"));
+      await (how === "email" ? h.service.emailStart("me@example.com") : h.service.signInWith(how));
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "sign-in-incomplete" });
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(h.goTo).not.toHaveBeenCalled();
+      expect(traded(h)).toHaveLength(0);
+    });
+
+    it("starts again only once", async () => {
+      const h = harness();
+      vi.mocked(h.clerk.port.startOAuth).mockRejectedValue(sessionExists);
+      await h.service.signInWith("google");
+      expect(h.clerk.port.startOAuth).toHaveBeenCalledTimes(2);
+      expect(h.service.status().kind).toBe("error");
+      expect(traded(h)).toHaveLength(0);
+    });
+
+    it("starts nothing more when cancelled during the sign-out", async () => {
+      const h = harness();
+      vi.mocked(h.clerk.port.startOAuth).mockRejectedValueOnce(sessionExists);
+      let ended = (): void => undefined;
+      h.clerk.signOut.mockImplementationOnce(() => new Promise<undefined>((r) => (ended = () => r(undefined))));
+      const press = h.service.signInWith("google");
+      await vi.waitFor(() => expect(h.clerk.signOut).toHaveBeenCalled());
+      h.service.cancelSignIn();
+      ended();
+      await press;
+      expect(h.clerk.port.startOAuth).toHaveBeenCalledTimes(1);
+      expect(h.service.status()).toEqual({ kind: "signed-out" });
+    });
+
+    it("costs a sign-in cut short before our server one more press", async () => {
+      let down = true;
+      const h = harness({
+        routes: (url, init) =>
+          down && url.endsWith("/auth/session") && init.method === "POST"
+            ? jsonResponse(500, { error: "x" })
+            : undefined,
+      });
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("123456");
+      expect(h.service.status()).toMatchObject({ kind: "error", code: "unreachable" });
+      down = false;
+      vi.mocked(h.clerk.port.emailStart).mockRejectedValueOnce(sessionExists);
+      await h.service.open();
+      await h.service.emailStart("me@example.com");
+      await h.service.emailVerify("654321");
       expect(h.service.status().kind).toBe("signed-in");
     });
   });

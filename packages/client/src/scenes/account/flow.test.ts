@@ -217,6 +217,40 @@ describe("AccountFlow", () => {
     await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
   });
 
+  it("starts nothing that leaves for a provider while a sign-out is in flight, and still cancels", async () => {
+    const t = setup({ kind: "signed-in", accountId: "x", devices: DEVICES });
+    const confirmWith = vi.fn(async () => undefined);
+    const confirmEmail = vi.fn(async () => undefined);
+    const cancelAddMethod = vi.fn(async () => undefined);
+    let finish = (): void => undefined;
+    Object.assign(t.controller, {
+      signOut: () => new Promise<void>((resolve) => (finish = resolve)),
+      confirmWith,
+      confirmEmail,
+      cancelAddMethod,
+      signInMethods: () => ({ list: { kind: "loading" }, add: { kind: "confirm", adding: "email" } }),
+    });
+    const press = (): void => {
+      t.flow.heard({ type: "method-confirm-with", provider: "google" });
+      t.flow.heard({ type: "method-input", value: "a@b.co" });
+      t.flow.heard({ type: "method-submit" });
+    };
+    t.flow.heard({ type: "sign-out-this" });
+    t.flow.heard({ type: "confirm", answer: "ok" });
+    press();
+    t.flow.heard({ type: "method-cancel" });
+    expect(confirmWith).not.toHaveBeenCalled();
+    expect(confirmEmail).not.toHaveBeenCalled();
+    expect(cancelAddMethod).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.waitFor(() => expect(t.store.st.busy).toBe(false));
+    // Another action running (the page still loading) stops nothing.
+    t.busy.set(true);
+    press();
+    expect(confirmWith).toHaveBeenCalledWith("google");
+    expect(confirmEmail).toHaveBeenCalledWith("a@b.co");
+  });
+
   it("answers the recovery-code question", async () => {
     const t = setup({ kind: "recovery-link" });
     const notice = t.flow.build(size, glyphs).notice;

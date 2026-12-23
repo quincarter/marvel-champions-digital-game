@@ -17,6 +17,12 @@ export function accountService(): AccountService {
   const native = isNativeShell();
   service ??= new AccountService({
     storage: localStorage,
+    // Reached through a getter each time: a browser that blocks storage throws on the property itself.
+    tabStorage: {
+      getItem: (key) => globalThis.sessionStorage.getItem(key),
+      setItem: (key, value) => globalThis.sessionStorage.setItem(key, value),
+      removeItem: (key) => globalThis.sessionStorage.removeItem(key),
+    },
     sync: syncService(),
     baseUrl: () => syncServiceUrl(),
     fetch: (...args) => globalThis.fetch(...args),

@@ -8,6 +8,10 @@ import type {
   AccountReplaceModel,
   AccountSignInModel,
 } from "../../../components/account/shared/account-models.types.js";
+import type {
+  AccountMethodsModel,
+  AccountSpaceModel,
+} from "../../../components/account/shared/account-methods.types.js";
 import type { AccountProfileLinksModel } from "../../../components/account/mc-account-profile-links/mc-account-profile-links.types.js";
 
 /** The page's one-line notice (unavailable, offline, an error) and its "Try again". */
@@ -55,6 +59,9 @@ export interface AccountPageModel {
   readonly importing: AccountImportModel | null;
   readonly picking: AccountGamePickModel | null;
   readonly replacing: AccountReplaceModel | null;
+  /** Signed in: "Ways to sign in" and "Cloud space used", null while there is nothing to say. */
+  readonly methods: AccountMethodsModel | null;
+  readonly space: AccountSpaceModel | null;
   /** "Your profile": the hub links, in every state but the website's sign-in for an app (issue #1482) and the existing-saves question, where it is null. */
   readonly profile: AccountProfileLinksModel | null;
   readonly confirm: AccountConfirmModel | null;

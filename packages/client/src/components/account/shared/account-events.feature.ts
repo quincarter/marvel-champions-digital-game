@@ -77,4 +77,21 @@ export const ACCOUNT_FEATURE = defineFeature<AccountEventDetail>(ACCOUNT_EVENT, 
   "replace-backup": {},
   "replace-confirm": {},
   "replace-cancel": {},
+  "methods-retry": {},
+  "method-remove": {
+    id: ["string"],
+  },
+  "method-add": {
+    kind: oneOfAt<AccountEventDetail, "method-add", "kind">()(["discord", "google", "email"]),
+  },
+  "method-confirm-with": {
+    provider: oneOfAt<AccountEventDetail, "method-confirm-with", "provider">()(["discord", "google"]),
+  },
+  "method-input": {
+    value: ["string"],
+  },
+  "method-submit": {},
+  "method-new-code": {},
+  "method-cancel": {},
+  "method-open-site": {},
 });
