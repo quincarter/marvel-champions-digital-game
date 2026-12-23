@@ -119,19 +119,37 @@ the owning specialist or the main session fixes what it finds. This applies to c
 - **Blockers and should-fixes are fixed before the commit is pushed**; a rules question the authority order cannot
   settle goes to the user as a multiple-choice question with a recommended default, like any other.
 
-#### Every PR goes through `/code-review` (the user, 2026-12-23)
+#### Every PR gets a deep review with inline comments (the user, 2026-12-12 and 2026-12-23)
 
-`/code-review` is a skill built into Claude Code, not a file in this repo. Every pull request goes through it, docs-only
-ones included, on top of the `code-reviewer` agent's passes above:
+Every pull request, docs-only ones included, is reviewed as a whole once it is open, and the findings go on the PR as
+inline comments. This comes on top of the `code-reviewer` agent's passes above, which check each piece before it is
+committed and the rules on the finished branch; Codex, where available, is one more reviewer (below). The review has
+two halves:
 
-- **Which review when:** the `code-reviewer` agent checks each piece before it is committed, against the rules authority
-  order and this file's conventions. `/code-review` checks the whole PR once it is open, for bugs and broken
-  `CLAUDE.md` rules. Codex, where available, is a further reviewer of the open PR (below). None replaces another.
-- **How:** fetch `origin/main` and merge it into the branch, push, then run `/code-review <pr-number>`.
-- **Until it is clean:** fix each finding at its cause, or say on the PR why it is wrong, push, and run it again. Mark
-  the PR ready only once a run on its latest changes has nothing left to fix. A later push that only merges `main`
-  without conflicts needs no new run.
-- A rules question it raises goes to the `rules-expert` first, like any other.
+- **Correctness:** `/code-review high <pr-number> --comment --include-nits`. The skill is built into Claude Code, not a
+  file in this repo. Give the level every time: without one it reuses the last level typed, and `low` does not check
+  this file's rules.
+- **Implementation and architecture:** a fresh subagent that gets the PR and this file, but not the author's reasoning,
+  reads the whole diff and the code around it and answers:
+  - Does the finished change work as a player (or whoever uses it) would meet it, end to end through the layers?
+  - Is this the best design for how this codebase is built, not only a correct one? Judge it against this file,
+    `docs/project/architecture.md`, `packages/ui/ARCHITECTURE.md`, `PLAN.md` and the owning agent's file. A finding
+    names a concrete better design and what leaving the current one costs; a different taste is not a finding.
+  - Does each test earn its place: what real break would it catch?
+  - Does any code or test work around a problem just to pass a gate? Propose the real fix instead.
+
+How both halves run:
+
+- **Against the latest base:** bring the branch up to date with freshly fetched `origin/main` and push first; never
+  judge against a stale local `main`. In a stack, update the lowest PR and merge up, review each PR against the one
+  below it, then review the whole stack once from `origin/main` to its top. Post each finding on the PR that owns the
+  code, and fix it there.
+- **Inline comments:** each on the lines it is about, as a COMMENT review (never approve or request changes), starting
+  with its severity and with no attribution to Claude. A finding outside the diff goes in the review's body.
+- **Until it is clean:** fix each finding at its cause, never by bending a test, or reply on its thread saying why not.
+  Resolve the thread, push, and review again with a fresh reviewer. Mark the PR ready only once a review of its latest
+  changes has nothing left to fix. A push that only merges `main` without conflicts needs no new review.
+- A rules question a review raises goes to the `rules-expert` first, like any other.
 
 #### Codex reviews open PRs, where Codex is available (the user, 2026-10-25)
 
