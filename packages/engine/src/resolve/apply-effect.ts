@@ -4041,8 +4041,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // "you" take it on your identity ("You, Your", p. 49). "X takes that damage instead" (Scarlet Spider, 52013)
       // replaces that ("Replacement Effect", p. 37), so none of it counts and the cost is unpaid; ruling January 24,
       // 2025, #64: a player whose damage goes to another character has not "taken damage". Indirect damage assigned to
-      // one character and taken by another the payer controls is read the same way (engine reading, #1655; no source
-      // answers it: docs/phase7-wave9.md §4.1 row 72).
+      // one character and taken by another the payer controls is read the same way (the owner, 2026-12-23, #1655; no
+      // source answers it: docs/phase7-wave9.md §4.1 row 72).
       const asCost = damageCostPaysFor(ctx.state, frame.eventFrameId) !== null;
       const replacesReport =
         frame.event?.kind === "dealDamage" && !asCost ? replacedDamageReport(ctx, frame.eventFrameId) : null;
