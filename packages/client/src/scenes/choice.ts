@@ -1163,11 +1163,16 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
+    // Tic-Tac-Toe's sheets on a phone held sideways: the source strip and the "Your decision" line give their height to
+    // the grid, which has the card's name over it and says what it asks for.
+    const tight =
+      height < TIGHT_HEIGHT &&
+      (ticTacToeGridOf(state.game, choice) !== null || gridPaymentTypeOf(state.game, choice) !== null);
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
         : null
-      : sourcePanel || instruction
+      : (sourcePanel || instruction) && !(tight && sourcePanelModeFor(formFactor) === "strip")
         ? sourcePanelModeFor(formFactor)
         : null;
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
@@ -1497,16 +1502,19 @@ export class ChoiceOverlay extends Phaser.Scene {
           : reasonText,
         textStyle(typeRole.body, surface.ink.hex, ink.secondary),
       )
-      .setWordWrapWidth(sheet.width - 24);
+      .setWordWrapWidth(sheet.width - 24)
+      .setVisible(!tight);
+    const noteTop = tight ? bodyTop + 8 : advisory.y + advisory.height + 6;
     // Copies of one card offering the same thing are one tile or row with a count (#1135); the count line and the rows
     // read the grouped prompt, so a single ×2 tile does not say "select 0–2".
     const grouped = state.game ? groupIdenticalOptions(state.game, choice, gameDeps()) : null;
     const shown = grouped?.choice ?? choice;
     this.#tileCopies = grouped?.counts ?? new Map();
+    const selectNote = `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`;
     const countNote = label(
       this,
       sheet.x + 12,
-      advisory.y + advisory.height + 6,
+      noteTop,
       isAcknowledgeOnly(choice)
         ? lookAtAdvisoryOf(state.game, choice)
         : isBreakChoice(choice)
@@ -1517,7 +1525,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             pickCapNoteOf(choice) ??
             ticTacToeNoteOf(state.game, choice, this.#selected.length > 0) ??
             requiredPaymentNoteOf(state.game, choice) ??
-            `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`),
+            selectNote),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -1537,7 +1545,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
 
     // The options: every legal answer the engine listed.
-    const listTop = advisory.y + advisory.height + 26 + noteExtra;
+    const listTop = noteTop + 20 + noteExtra;
     const commitTop = sheet.y + sheet.height - hit.primary - 12;
 
     // A mulligan read as six words is not a decision a player can actually
@@ -1686,6 +1694,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
       return;
     }
+
+    // No room for the grid at all: the rows below are not spaces to tap.
+    if (grid) countNote.setText(selectNote);
 
     const rowHeight = hit.target;
     // An option can carry a second line (Agents of S.H.I.E.L.D.'s "Flips a Board Member"), so rows are not all one height.
@@ -4818,6 +4829,9 @@ let lastShown: {
   readonly game: GameState | null | undefined;
   readonly shown: PendingChoice;
 } | null = null;
+
+/** Below this height Tic-Tac-Toe's sheets drop what the grid can do without. */
+const TIGHT_HEIGHT = 400;
 
 /** What Tic-Tac-Toe asks for on its grid and its payment, in place of "select 1". */
 function ticTacToeNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {

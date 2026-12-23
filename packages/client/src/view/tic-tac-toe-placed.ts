@@ -7,14 +7,12 @@
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import type { BackOutTrailEntry } from "./back-out.js";
-import { shownCounterName } from "./grid-space-name.js";
+import { isGridColumnLabel, shownCounterName, TIC_TAC_TOE } from "./grid-space-name.js";
 import type { Rect } from "./layout.js";
 import {
   GRID_ROWS,
   gridPaidWith,
-  isGridColumnLabel,
   paidCardsOf,
-  TIC_TAC_TOE,
   ticTacToeLayout,
   type GridLayout,
   type GridSpace,
@@ -45,17 +43,6 @@ const LINES = [
   [0, 4, 8],
   [2, 4, 6],
 ] as const;
-
-/**
- * Whether `event` is a space taken because it was its row's last. It is always three in a line, which the grid shows
- * (`gridSpotlightOf`) and the counter's own log line names, so "Column 3" is neither a notice nor a line. A guest
- * following the host's pacing has the log line for another seat's use, as for that seat's other scenes.
- */
-export function isLastSpaceTaken(event: GameEvent, game: GameState): boolean {
-  if (event.type !== "optionChosen" || !event.onlyOption || !isGridColumnLabel(event.label)) return false;
-  const source = event.unavailable?.sourceInstanceId;
-  return source != null && game.instances[source]?.cardId === TIC_TAC_TOE;
-}
 
 /**
  * The scene for a command's `events`, or null when they made no line. `before` is the game as it stood before them, and
@@ -129,7 +116,7 @@ export function gridSpotlightLayout(view: Rect, paidCards: number): GridSpotligh
     const y = view.y + (view.height - TITLE - WORDS) / 2;
     return { title: { x, y: y + TITLE / 2 }, shown: null, words: { x, y: y + TITLE, width: wordsWidth } };
   }
-  const right = Math.max(board.grid.x + board.grid.width, ...board.cards.map((card) => card.x + card.width));
+  const right = board.paid ? board.paid.x + board.paid.width : board.grid.x + board.grid.width;
   const panel = {
     x: board.grid.x - PAD,
     y: board.grid.y - PAD,

@@ -141,6 +141,20 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
     expect(versusWords(spot, taken, viewer).outcome).toMatch(/leaves the discard pile/);
   });
 
+  test("a win whose card a response took first still names its winner, and says the card left", () => {
+    const { entry, game, viewer } = used(PHYSICAL!, ENERGY!);
+    // White Fox (40057) is put into play from the discard pile, so the win finds nothing to add to the hand.
+    const events = entry.events.filter((event) => !(event.type === "cardMoved" && event.instanceId === discarded));
+    const taken: GameState = {
+      ...game,
+      players: game.players.map((player) => ({ ...player, hand: player.hand.filter((id) => id !== discarded) })),
+    };
+    const spot = rpsVersusOf([{ ...entry, events }], taken, SEEN)!;
+    const words = versusWords(spot, taken, viewer);
+    expect(words.verdict).toBe("Physical beats Energy");
+    expect(words.outcome).toMatch(/leaves the discard pile/);
+  });
+
   test("no scene for another command, or a use still being resolved", () => {
     const { entry, game } = used(ENERGY!, MENTAL!);
     expect(rpsVersusOf([{ ...entry, command: { ...command, type: "endTurn" } as never }], game, SEEN)).toBeNull();

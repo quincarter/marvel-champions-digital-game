@@ -58,7 +58,7 @@ import {
   type LineLink,
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
-import { isLastSpaceTaken } from "./tic-tac-toe-placed.js";
+import { isLastSpaceTaken } from "./grid-space-name.js";
 
 /**
  * The log's sentences are catalog messages (`i18n/log-lines-en.ts`, issue #1560): a line about a player has a `.you`

@@ -17,10 +17,9 @@ import {
 } from "@mc/engine";
 import type { BackOutTrailEntry } from "./back-out.js";
 import { choiceSourceOf } from "./choice-source.js";
+import { SPACE_OPTION, TIC_TAC_TOE } from "./grid-space-name.js";
 import type { Rect } from "./layout.js";
 import { spentHandCardOf } from "./spend-choice.js";
-
-export const TIC_TAC_TOE = "44057";
 
 export type GridType = "energy" | "mental" | "physical";
 /** The rows of the printed grid, top to bottom. */
@@ -28,9 +27,6 @@ export const GRID_ROWS: readonly GridType[] = ["energy", "mental", "physical"];
 const COLUMNS = [1, 2, 3] as const;
 
 const TYPE_OPTION = /^Spend an \[(energy|mental|physical)\] resource$/;
-const SPACE_OPTION = /^Column ([123])$/;
-/** Whether an option's label is one of the card's three columns. */
-export const isGridColumnLabel = (label: string): boolean => SPACE_OPTION.test(label);
 /** The focus stop of a space that shares its row's option with another space. */
 export const GRID_STOP = "grid:";
 
@@ -212,7 +208,7 @@ export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: Instan
 
 /** The smallest space a finger can press; on a phone held sideways, a little shorter and much wider. */
 const MIN_SPACE = 44;
-const MIN_WIDE_SPACE = 36;
+const MIN_WIDE_SPACE = 32;
 const WIDE = 1.9;
 const MAX_GRID = 420;
 const GAP = 16;
@@ -226,6 +222,8 @@ export interface GridLayout {
   readonly spaces: readonly Rect[];
   /** One for each card that paid, down the grid's right side. */
   readonly cards: readonly Rect[];
+  /** The column those cards are centred in, or null with none. */
+  readonly paid: { readonly x: number; readonly width: number } | null;
 }
 
 /**
@@ -259,7 +257,8 @@ export function ticTacToeLayout(area: Rect, paidCards: number): GridLayout | nul
     width,
     height,
   }));
-  return { grid: { x, y, width: wide, height: tall }, spaces, cards };
+  const paid = paidCards > 0 ? { x: x + wide + GAP, width: cardWidth } : null;
+  return { grid: { x, y, width: wide, height: tall }, spaces, cards, paid };
 }
 
 /** How wide the closed rows' words run beside the grid, wrapped. */
@@ -280,13 +279,14 @@ export function gridWithClosedRows(
 } | null {
   if (under !== null) {
     const above = ticTacToeLayout({ ...area, height: area.height - under - 8 }, paidCards);
-    if (above) {
+    // Squashed to make room below, the grid is better off with the words at its side.
+    if (above && above.grid.width === above.grid.height) {
       const y = above.grid.y + above.grid.height + 8;
       return { board: above, words: { place: "under", x: area.x + area.width / 2, y } };
     }
     const left = ticTacToeLayout({ ...area, width: area.width - CLOSED_BESIDE - GAP }, paidCards);
     if (left) {
-      const right = Math.max(left.grid.x + left.grid.width, ...left.cards.map((card) => card.x + card.width));
+      const right = left.paid ? left.paid.x + left.paid.width : left.grid.x + left.grid.width;
       const x = right + GAP + CLOSED_BESIDE / 2;
       return { board: left, words: { place: "beside", x, y: left.grid.y + left.grid.height / 2 } };
     }

@@ -136,6 +136,18 @@ test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ 
   );
 });
 
+test("Tic-Tac-Toe: a short phone held sideways still gets the grid", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "a phone's sheet");
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 667, height: 375 });
+  await useCard(page, "ticTacToe", "44057");
+  const space = await waitFor(() => rectOf(page, "option:grid:r1c3"), "the grid", 20000);
+  expect(space.height).toBeGreaterThanOrEqual(32);
+  expect(space.width).toBeGreaterThanOrEqual(44);
+  const confirm = await rectOf(page, "confirm");
+  expect(confirm.y).toBeGreaterThan(space.y + space.height * 3);
+});
+
 test("Tic-Tac-Toe: the last space of a row is taken without asking, and shown on the grid with the card that paid", async ({
   page,
   hasTouch,

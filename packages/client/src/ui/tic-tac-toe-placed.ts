@@ -45,7 +45,10 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
     for (const line of spot.lines) strikeThrough(strike, spot, board, line);
     root.add([paper, ...drawn.objects, strike]);
     const caption = textStyle(typeRole.label, surface.ink.hex, ink.label);
-    if (board.cards[0]) root.add(scene.add.text(board.cards[0].x, board.grid.y, t("ticTacToe.paidWith"), caption));
+    if (board.paid) {
+      const middle = board.paid.x + board.paid.width / 2;
+      root.add(scene.add.text(middle, board.grid.y, t("ticTacToe.paidWith"), caption).setOrigin(0.5, 0));
+    }
     board.cards.forEach((rect, index) => {
       const id = spot.paidWith[index]!;
       const card = cardOf(game, id);

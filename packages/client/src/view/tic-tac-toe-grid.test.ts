@@ -260,6 +260,6 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(sideways.spaces[0]!.width).toBeGreaterThanOrEqual(60);
     expect(sideways.cards[0]!.x + sideways.cards[0]!.width).toBeLessThanOrEqual(798);
     expect(sideways.cards[0]!.y + sideways.cards[0]!.height).toBeLessThanOrEqual(248);
-    expect(ticTacToeLayout({ x: 0, y: 0, width: 600, height: 100 }, 0)).toBeNull();
+    expect(ticTacToeLayout({ x: 0, y: 0, width: 600, height: 90 }, 0)).toBeNull();
   });
 });

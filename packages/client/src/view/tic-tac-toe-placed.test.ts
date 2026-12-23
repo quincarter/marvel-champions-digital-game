@@ -8,13 +8,8 @@ import { SessionStore } from "../store/session-store.js";
 import { logLine } from "./log-lines.js";
 import { optionNoticesOf } from "./option-notice.js";
 import { unpayableTypes, ticTacToeGridOf } from "./tic-tac-toe-grid.js";
-import {
-  gridSpotlightLayout,
-  gridSpotlightOf,
-  gridSpotlightWords,
-  isLastSpaceTaken,
-  type GridSpotlight,
-} from "./tic-tac-toe-placed.js";
+import { isLastSpaceTaken } from "./grid-space-name.js";
+import { gridSpotlightLayout, gridSpotlightOf, gridSpotlightWords, type GridSpotlight } from "./tic-tac-toe-placed.js";
 
 type Command = Record<string, unknown>;
 

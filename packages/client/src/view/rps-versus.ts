@@ -3,8 +3,8 @@
  * from the deck, and which one wins. Plain data; `ui/rps-versus.ts` draws it, over the table, in the same overlay as the
  * boost and encounter spotlights (`scenes/turn-boost-spotlight.ts`).
  *
- * The engine decides the win: the discarded card moving on to the hand is the win. Which resource beat which is read
- * back off the two printed cards, only to say why.
+ * Which resource beat which is read back off the two cards, as the card's script does it. Where the discarded card went is
+ * read off the events: a response may have taken it before the win could (White Fox, 40057).
  */
 import {
   cardOf,
@@ -39,15 +39,15 @@ export interface VersusSpotlight {
   /** The resources each card counted as: a card in hand may not count as printed (Haywire). Null for a hidden card. */
   readonly pools: { readonly chosen: ResourcePool | null; readonly discarded: ResourcePool };
   /**
-   * For the player who used the card: "win" adds the discarded card to their hand. "noWin" is a loss or a tie with a
-   * hidden card: beside the open one, telling them apart would name its resource.
+   * For the player who used the card. "noWin" is a hidden card that took nothing to hand: beside the open one, saying
+   * more would name its resource.
    */
   readonly result: "win" | "lose" | "tie" | "noWin";
   /**
-   * Where a card not won lies once the command is over: the discard pile, the new deck its discard emptied the old one
+   * Where the discarded card went: the hand that won it, the discard pile, the new deck its discard emptied the old one
    * into, or somewhere another card's ability took it (Skrull Business, 56056, tucks it under itself).
    */
-  readonly lies: "discard" | "reshuffled" | "elsewhere";
+  readonly lies: "hand" | "discard" | "reshuffled" | "elsewhere";
   /** The winning resource and the one it beats; null for a tie, or when saying it would give the hidden card away. */
   readonly why: { readonly winner: ResourceIconType; readonly loser: ResourceIconType } | null;
 }
@@ -102,9 +102,9 @@ export function rpsVersusOf(
     .slice(milledAt + 1)
     .some((event) => event.type === "cardMoved" && event.instanceId === discarded && event.to.kind === "hand");
   const [a, b] = [printedResourcesOf(game, chosen, deps), printedResources(theirs)];
-  // A response that took the card to hand first (it is no win of this card's) leaves no pair that beats.
-  const won = taken && beats(a, b) !== null;
+  const won = beats(a, b);
   const lost = won ? null : beats(b, a);
+  const wonIt = taken && won !== null;
   const shown = seesHand(command.playerId);
   return {
     kind: "versus",
@@ -114,13 +114,15 @@ export function rpsVersusOf(
     chosen: shown ? chosen : null,
     discarded,
     pools: { chosen: shown ? a : null, discarded: b },
-    result: won ? "win" : !shown ? "noWin" : lost ? "lose" : "tie",
-    lies: game.players.some((player) => player.discard.includes(discarded))
-      ? "discard"
-      : milled.at === "deck"
-        ? "reshuffled"
-        : "elsewhere",
-    why: shown ? (won ? beats(a, b) : lost) : null,
+    result: shown ? (won ? "win" : lost ? "lose" : "tie") : wonIt ? "win" : "noWin",
+    lies: wonIt
+      ? "hand"
+      : game.players.some((player) => player.discard.includes(discarded))
+        ? "discard"
+        : milled.at === "deck"
+          ? "reshuffled"
+          : "elsewhere",
+    why: shown ? (won ?? lost) : null,
   };
 }
 
@@ -137,11 +139,12 @@ export function versusWords(
       ? t("rps.beats", { winner: resourceName(spot.why.winner), loser: resourceName(spot.why.loser) })
       : t(`rps.${spot.result}`),
     outcome: t(
-      spot.result === "win"
-        ? mine
-          ? "rps.toYourHand"
-          : "rps.toHand"
-        : ({ discard: "rps.stays", reshuffled: "rps.reshuffled", elsewhere: "rps.moved" } as const)[spot.lies],
+      {
+        hand: mine ? ("rps.toYourHand" as const) : ("rps.toHand" as const),
+        discard: "rps.stays" as const,
+        reshuffled: "rps.reshuffled" as const,
+        elsewhere: "rps.moved" as const,
+      }[spot.lies],
       { card },
     ),
   };

@@ -1,4 +1,11 @@
+import type { GameEvent, GameState } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+
+export const TIC_TAC_TOE = "44057";
+
+/** The card's three columns, as its script labels them. */
+export const SPACE_OPTION = /^Column ([123])$/;
+export const isGridColumnLabel = (label: string): boolean => SPACE_OPTION.test(label);
 
 type GridSpaceCounter = `r${1 | 2 | 3}c${1 | 2 | 3}`;
 export const isGridSpace = (name: string): name is GridSpaceCounter => /^r[1-3]c[1-3]$/.test(name);
@@ -8,3 +15,14 @@ export const isGridSpace = (name: string): name is GridSpaceCounter => /^r[1-3]c
  * space that is ("top-right") with the words the log uses; every other counter keeps the name it has.
  */
 export const shownCounterName = (name: string): string => (isGridSpace(name) ? t(`logLine.counterType.${name}`) : name);
+
+/**
+ * Whether `event` is a space taken because it was its row's last. It is always three in a line, which the grid shows
+ * (`view/tic-tac-toe-placed.ts`) and the counter's own log line names, so "Column 3" is neither a notice nor a line. A guest
+ * following the host's pacing has the log line for another seat's use, as for that seat's other scenes.
+ */
+export function isLastSpaceTaken(event: GameEvent, game: GameState): boolean {
+  if (event.type !== "optionChosen" || !event.onlyOption || !isGridColumnLabel(event.label)) return false;
+  const source = event.unavailable?.sourceInstanceId;
+  return source != null && game.instances[source]?.cardId === TIC_TAC_TOE;
+}

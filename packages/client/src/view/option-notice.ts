@@ -8,7 +8,7 @@ import type { EngineDeps, GameEvent, GameState, PlayerId } from "@mc/engine";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { cardName, printedAbilityLabel, unavailableOptionReasons, unofferedReason } from "./ability-refusal.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
-import { isLastSpaceTaken } from "./tic-tac-toe-placed.js";
+import { isLastSpaceTaken } from "./grid-space-name.js";
 
 export type OptionNoticeRow =
   | { readonly kind: "taken"; readonly label: string }
