@@ -74,7 +74,8 @@ FFG's Game Rules Specialist answers rules questions; Hall of Heroes transcribes 
 
 - **Since RRG v1.7 (December 17, 2025 onward):**
   [Latest FFG Rulings (post-RRG 1.7 & 1.8)](https://hallofheroeslcg.com/latest-ffg-rulings-post-rrg-1-7/). A copy
-  through October 9, 2026 is in this repository:
+  is in this repository (its header says how far it runs; its rulings are tier 3 above where issued after
+  v1.8, else tier 4, and [CLAUDE.md](../../CLAUDE.md) gives the date):
   [`docs/rulings/marvel-champions-rulings-post-rrg-1-7.md`](../rulings/marvel-champions-rulings-post-rrg-1-7.md), one Markdown file
   cited by its date headings.
 - **RRG v1.6 era (July 2024 to December 2025):**
