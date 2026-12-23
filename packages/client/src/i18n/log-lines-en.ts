@@ -285,6 +285,7 @@ export const LOG_LINES_EN = {
   "logLine.healBlocked.by": "{card} can't be healed by {source}.",
   "logLine.damageCapped": "{card} can't take more damage — {amount} not taken.",
   "logLine.damageReduced": "Damage to {card} reduced by {amount}.",
+  "logLine.damageReduced.none": "Damage to {card} reduced by {amount}, to 0.",
   "logLine.damageNotDealt": "{card} can't be dealt damage — {amount} not dealt.",
   "logLine.damageAboveCap": "{card} can't have more than {damage} damage — {amount} removed.",
   "logLine.damageDoubled": "Damage to {card} is doubled — {from} becomes {to}.",

@@ -287,6 +287,7 @@ export const LOG_LINES_ES: Readonly<Partial<Record<keyof typeof LOG_LINES_EN, st
   "logLine.healBlocked.by": "{source} no puede curar a {card}.",
   "logLine.damageCapped": "{card} no puede recibir más daño — {amount} sin recibir.",
   "logLine.damageReduced": "El daño a {card} se reduce en {amount}.",
+  "logLine.damageReduced.none": "El daño a {card} se reduce en {amount}, a 0.",
   "logLine.damageNotDealt": "No se puede infligir daño a {card} — {amount} sin infligir.",
   "logLine.damageAboveCap": "{card} no puede tener más de {damage} de daño — se retiran {amount}.",
   "logLine.damageDoubled": "El daño a {card} se duplica — {from} pasa a ser {to}.",

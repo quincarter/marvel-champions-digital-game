@@ -11,6 +11,7 @@ import type { CardFace } from "../art/art-source.js";
 import { faceOf } from "./board-model.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { otherFaceVisible } from "./hidden-reverse.js";
+import { faceVisible } from "./visibility.js";
 
 /** The event types `faceAtLine` undoes: a case added to its switch must be added here too, or it never sees one. */
 const FACE_CHANGES: ReadonlySet<GameEvent["type"]> = new Set<GameEvent["type"]>([
@@ -151,15 +152,17 @@ export function faceNameThen(
   id: InstanceId,
   events: readonly GameEvent[],
   at: number,
-): string | null {
+): { readonly cardId: string; readonly name: string } | null {
   const card = cardOf(state, id);
-  if (!card) return null;
+  if (!card || !faceVisible(state, id)) return null;
   const later = faceChangesAfter(events, at);
   if (later.length === 0) return null;
   const now = faceOf(state, id);
   const then = faceAtLine(state, id, card, now, later);
   if (!then || (then.card === card && then.face === now)) return null;
-  return faceName(then.card, then.face);
+  // A card that turned into another card (Secure the Landing Pad into Cosmo) was that card, by its own printed name.
+  const name = faceName(then.card, then.face) ?? (then.card === card ? null : then.card.name);
+  return name === null ? null : { cardId: then.card.id, name };
 }
 
 /** The name printed on a face; null for one that has none to show (a facedown card). */

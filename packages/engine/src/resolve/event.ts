@@ -1894,6 +1894,7 @@ export function damageConstantsBeforeWouldTake(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount - breakdown.taken,
       reason: "reduced",
+      ...(breakdown.taken <= 0 ? { nothingTaken: true as const } : {}),
     });
   }
   if (taken < breakdown.taken) {
@@ -2336,6 +2337,7 @@ export function applyDamage(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "reduced",
+      nothingTaken: true,
     });
     return announceDamageTotalPrevented(ctx, event, event.amount);
   }

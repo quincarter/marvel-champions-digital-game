@@ -1034,10 +1034,12 @@ export type GameEvent =
       readonly type: "damagePrevented";
       readonly targetInstanceId: InstanceId;
       readonly amount: number;
-      /** `reduced`: constant reductions and caps brought it to 0 (docs/phase7-wave3.md §3.15). */
+      /** `reduced`: constant reductions and caps took this much off (docs/phase7-wave3.md §3.15). */
       readonly reason: "tough" | "cancelled" | "effect" | "cannotTakeDamage" | "reduced";
       /** The card that prevented it (`reason: "effect"`), when one is known, so a log can name it (issue #1655). */
       readonly preventerInstanceId?: InstanceId;
+      /** `reduced` only: the reductions left nothing to take, so no `damageDealt` follows (issue #1655). */
+      readonly nothingTaken?: true;
     }
   /**
    * `amount` damage to `targetInstanceId` was never dealt: a "cannot be dealt damage" rule (`cannotTakeDamage.stage:

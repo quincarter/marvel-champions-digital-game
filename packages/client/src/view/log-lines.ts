@@ -33,7 +33,7 @@ import { gameEncounterSetName } from "../content/game-deps.js";
 import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
-import { facedownRoleName, facedownUntilLater } from "./facedown-history.js";
+import { facedownRoleName, facedownUntilLater, staysInPlay } from "./facedown-history.js";
 import { foeWord } from "./foe-words.js";
 import { unavailableOptionLines, unofferedReason } from "./ability-refusal.js";
 import { threatBlockedClause } from "./threat-block.js";
@@ -440,11 +440,6 @@ function swappedOutName(state: GameState, id: InstanceId, event: GameEvent, burs
     if (later.type === "villainReplaced" && later.instanceId === id && later.reason === "swap") {
       return printedName(state, later.fromCardId) ?? null;
     }
-    // A card turned over to another card later in the command (Secure the Landing Pad's When Defeated turns it into
-    // Cosmo): the threat came off, and the defeat was, the side scheme, not the ally (issue #700).
-    if (later.type === "cardFlippedToOtherFace" && later.instanceId === id) {
-      return faceVisible(state, id) ? (printedName(state, later.from) ?? null) : null;
-    }
   }
   return null;
 }
@@ -511,10 +506,13 @@ function describe(
       : tPlural(base, count, { ...params, who: who(id) });
   /** "your" deck vs "their" deck. */
   const own = (id: PlayerId | null | undefined): string => t(id === viewer ? "logLine.your" : "logLine.their");
-  /** An identity's or main scheme's face when this happened, if the command changed it since (`log-face-then.ts`). */
+  /**
+   * The face a card showed when this happened, if the command changed it since (`log-face-then.ts`): the threat came off
+   * Secure the Landing Pad, not the Cosmo it then turned into (issue #700).
+   */
   const faceThen = (id: InstanceId): string | null => {
-    const name = burst ? faceNameThen(state, id, burst.events, burst.at) : null;
-    return name === null ? null : localName(state, state.instances[id]?.cardId as string | undefined, name);
+    const then = burst ? faceNameThen(state, id, burst.events, burst.at) : null;
+    return then && localName(state, then.cardId, then.name);
   };
   const card = (id: Parameters<typeof cardName>[1]): string =>
     faceNames?.get(id) ??
@@ -723,10 +721,11 @@ function describe(
       // A card an effect removed from the game (Pirate Commander, Pirate Lackey): the player never learned which one they
       // lost (#1655).
       if (event.to.kind === "removedFromGame" && (event.from.kind === "hand" || event.from.kind === "deck")) {
-        const run = event.from.kind === "deck" ? deckRemovalRun(burst, event.from.playerId) : null;
-        if (run && run.count > NAMED_REMOVALS) {
-          return run.first
-            ? { text: sayCount(event.from.playerId, "logLine.removedCards", run.count), voice: "villain" }
+        const run = event.from.kind === "deck" ? deckRemovalsAround(burst, event.from.playerId) : null;
+        const count = run ? run.before + 1 + run.after : 1;
+        if (run && count > NAMED_REMOVALS) {
+          return run.before === 0
+            ? { text: sayCount(event.from.playerId, "logLine.removedCards", count), voice: "villain" }
             : null;
         }
         return {
@@ -1053,7 +1052,10 @@ function describe(
       // engine knows (#1655: "took 0 damage" and then "took 2 damage" of one hit read as a contradiction).
       if (event.reason === "reduced") {
         return {
-          text: t("logLine.damageReduced", { card: card(event.targetInstanceId), amount: event.amount }),
+          text: t(event.nothingTaken ? "logLine.damageReduced.none" : "logLine.damageReduced", {
+            card: card(event.targetInstanceId),
+            amount: event.amount,
+          }),
           voice: "player",
         };
       }
@@ -2322,11 +2324,15 @@ function describe(
       };
     }
     // docs/phase7-wave8.md §3.48: the top card of a deck is public while a rule says so.
-    case "deckTopShown":
+    case "deckTopShown": {
+      const run = deckRemovalsAround(burst, event.playerId);
+      // One of the cards a mass removal goes through: only the card left on top at the end is worth a line.
+      if (run.after > 0 && run.before + run.after > NAMED_REMOVALS) return null;
       return {
         text: say(event.playerId, "logLine.topShown", { card: printedName(state, event.cardId) ?? t("logLine.aCard") }),
         voice: "player",
       };
+    }
     case "deckTopHidden":
       return { text: say(event.playerId, "logLine.topHidden"), voice: "player" };
     // docs/phase7-wave8.md §3.62: the declared types of a payment's wilds. A declaration the engine skipped as
@@ -2974,12 +2980,16 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
       return null;
     }
     if (earlier.type === "cardMoved" && earlier.instanceId === id) {
+      // A Drone passed to another player is as facedown as before: only how it entered play says what the table saw.
+      if (staysInPlay(earlier)) continue;
       if (entered) break;
       // Facedown on the table now, and this is the move that put it there.
       if (
         instance.facedownAs &&
         (ENTERS_PLAY.has(earlier.to.kind) || FACEDOWN_CAPABLE.has(earlier.to.kind)) &&
-        !burst.events.some((event, at) => at > burst.at && event.type === "cardMoved" && event.instanceId === id)
+        !burst.events.some(
+          (event, at) => at > burst.at && event.type === "cardMoved" && event.instanceId === id && !staysInPlay(event),
+        )
       )
         return null;
       // A facedown move into a scenario area or onto a card (`moveCardsTo` / `attachCard` with `facedown`) leaves no
@@ -3002,7 +3012,7 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
     const later = burst.events[i]!;
     // Facedown until this: what it is was not known yet.
     if (later.type === "cardTurnedFaceup" && later.instanceId === id) return null;
-    if (later.type === "cardMoved" && later.instanceId === id) {
+    if (later.type === "cardMoved" && later.instanceId === id && !staysInPlay(later)) {
       // The engine says it was faceup until this move (Universal Weapon, shuffled away by its own ability; #1655).
       if (later.wasFaceup) return cardIdName(state, later.cardId);
       if (FACEDOWN_CAPABLE.has(later.from.kind) || !OPEN_ZONES.has(later.from.kind)) return null;
@@ -3062,33 +3072,41 @@ function defeatedBeforeDeal(burst: Burst, id: InstanceId): boolean {
 /** More removals in a row than this from one deck are one line with a count (Balance the Scales takes half a deck). */
 const NAMED_REMOVALS = 3;
 
-/** How many cards in a row left this player's deck for good around this event, and whether it is the first of them. */
-function deckRemovalRun(
+/**
+ * How many cards in a row left this player's deck for good before and after this event. A deck kept faceup (Magik's)
+ * shows its new top card between them.
+ */
+function deckRemovalsAround(
   burst: Burst | undefined,
   playerId: PlayerId,
-): { readonly count: number; readonly first: boolean } {
+): { readonly before: number; readonly after: number } {
   const inRun = (event: GameEvent): boolean =>
     event.type === "cardMoved" &&
     event.to.kind === "removedFromGame" &&
     event.from.kind === "deck" &&
     event.from.playerId === playerId;
-  if (!burst) return { count: 1, first: true };
+  const topCard = (event: GameEvent): boolean =>
+    (event.type === "deckTopShown" || event.type === "deckTopHidden") && event.playerId === playerId;
+  if (!burst) return { before: 0, after: 0 };
   const reach = (step: 1 | -1): number => {
     let found = 0;
     for (let i = burst.at + step; i >= 0 && i < burst.events.length; i += step) {
       const event = burst.events[i]!;
       if (inRun(event)) found++;
-      else if (!isFrameEvent(event)) break;
+      else if (!isFrameEvent(event) && !topCard(event)) break;
     }
     return found;
   };
-  const before = reach(-1);
-  return { count: before + 1 + reach(1), first: before === 0 };
+  return { before: reach(-1), after: reach(1) };
 }
 
 /** Whether the line right after an attachment's move to another host tells it: the events that follow the move at once. */
 function hostMoveTold(burst: Burst | undefined, id: InstanceId): boolean {
-  const next = burst?.events.slice(burst.at + 1).find((e) => !isFrameEvent(e));
+  const after = burst?.events.slice(burst.at + 1) ?? [];
+  // SP//dr's form change carries every attachment over to the other card: the form change is what is told.
+  const settled = after.find((e) => !isFrameEvent(e) && e.type !== "cardMoved" && e.type !== "countersMoved");
+  if (settled?.type === "separatedCardFlipped" && settled.movedAttachments?.includes(id)) return true;
+  const next = after.find((e) => !isFrameEvent(e));
   return (next?.type === "permanentAttachmentRehosted" || next?.type === "controllerChanged") && next.instanceId === id;
 }
 

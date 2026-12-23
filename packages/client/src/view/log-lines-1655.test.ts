@@ -10,6 +10,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { inLanguage } from "../i18n/translate.js";
 import { SessionStore } from "../store/session-store.js";
+import { appendCardHistory, cardHistoryOf, emptyCardHistoryLog } from "./card-history.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
 
@@ -193,6 +194,17 @@ test("a few cards removed from a deck are named one by one; half a deck is one l
     state.players[0]!.deck.slice(0, 2).map((id) => `${nameOf(id)} is removed from the game from your deck.`),
   );
   expect(lines(removals(20))).toEqual(["20 cards are removed from the game from your deck."]);
+  // A deck kept faceup (Magik's) shows each new top card between the removals: only the one left on top is told.
+  const top = { type: "deckTopShown", playerId: me, instanceId: deckCard, cardId: cardIdOf(deckCard) } as GameEvent;
+  expect(lines(removals(20).flatMap((removal) => [removal, top]))).toEqual([
+    "20 cards are removed from the game from your deck.",
+    expect.stringContaining(nameOf(deckCard)),
+  ]);
+  // Inspect is about the one card.
+  const log = appendCardHistory(emptyCardHistoryLog(), removals(20));
+  expect(cardHistoryOf(log, deckCard, state, me, POOL_DEPS).map((line) => line.text)).toEqual([
+    `${nameOf(deckCard)} is removed from the game from your deck.`,
+  ]);
   expect(inLanguage("es", () => lines(removals(20)))).toEqual(["20 cartas se retiran de la partida desde tu mazo."]);
 });
 
@@ -231,6 +243,56 @@ describe("a whole game worded at once keeps hidden what was hidden then", () => 
     expect(told[0]).toContain(nameOf(deckCard));
     expect(told.find((text) => text.includes("1 damage"))).toContain("Drone");
   });
+});
+
+describe("a facedown Drone passed between players (#291)", () => {
+  const other = "p2" as PlayerId;
+  const drone = { kind: "minion", traits: ["Drone"] } as const;
+  const area = (playerId: PlayerId) => ({ kind: "playArea", playerId }) as const;
+  const deck = () => ({ kind: "deck", playerId: me }) as const;
+  const move = (from: object, to: object): GameEvent =>
+    ({ type: "cardMoved", instanceId: deckCard, cardId: cardIdOf(deckCard), from, to }) as GameEvent;
+  const hit = (amount: number): GameEvent =>
+    ({ type: "damageDealt", targetInstanceId: deckCard, sourceInstanceId: identity, amount }) as GameEvent;
+  const entry = (): GameEvent[] => [
+    move(deck(), area(me)),
+    { type: "cardPutIntoPlayFacedown", instanceId: deckCard, playerId: me, as: "minion" } as GameEvent,
+  ];
+  const historyOf = (events: readonly GameEvent[], at: GameState) =>
+    cardHistoryOf(appendCardHistory(emptyCardHistoryLog(), events), deckCard, at, null, POOL_DEPS)
+      .map((line) => line.text)
+      .join(" ");
+
+  test("twice, and still facedown: its card is never named, in the log or in Inspect", () => {
+    const now = withInstance(deckCard, { facedownAs: drone, faceup: false });
+    const events = [...entry(), hit(1), move(area(me), area(other)), hit(2), move(area(other), area(me)), hit(3)];
+    const told = lines(events, now).join(" ");
+    expect(told).toMatch(/[123] damage/);
+    expect(told).not.toContain(nameOf(deckCard));
+    expect(historyOf(events, now)).toContain("2 damage");
+    expect(historyOf(events, now)).not.toContain(nameOf(deckCard));
+  });
+
+  test("and then defeated: the hits before the pass were on a Drone", () => {
+    const defeat = {
+      type: "characterDefeated",
+      instanceId: deckCard,
+      cardId: cardIdOf(deckCard),
+      facedownAs: drone,
+    } as unknown as GameEvent;
+    const now = withInstance(deckCard, { faceup: true });
+    const told = lines([...entry(), hit(1), move(area(me), area(other)), hit(2), defeat], now);
+    for (const amount of [1, 2]) expect(told.find((text) => text.includes(`${amount} damage`))).toContain("Drone");
+  });
+});
+
+test("damage reduced to nothing says so; damage reduced in part leaves the rest to the next line", () => {
+  const reduced = { type: "damagePrevented", targetInstanceId: villain, amount: 1, reason: "reduced" } as GameEvent;
+  const none = { ...reduced, nothingTaken: true } as GameEvent;
+  const name = nameOf(villain);
+  expect(lines([reduced])).toEqual([`Damage to ${name} reduced by 1.`]);
+  expect(lines([none])).toEqual([`Damage to ${name} reduced by 1, to 0.`]);
+  expect(inLanguage("es", () => lines([none]))).toEqual([`El daño a ${name} se reduce en 1, a 0.`]);
 });
 
 test("a win by a card's text names the card, whatever was defeated earlier in a whole game's log", () => {

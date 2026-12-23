@@ -276,9 +276,12 @@ export function cardHistoryOf(
         identity?.type === "hero_identity" && form
           ? new Map<InstanceId, string>([[instanceId, identityFaceName(identity, form)]])
           : undefined;
+      // Inspect is about this one card: a mass removal's line there is its own, not the count for them all.
+      const burst =
+        event.type === "cardMoved" && event.to.kind === "removedFromGame" ? { events: [event], at: 0 } : { events, at };
       const text =
         siblingWording(event, entry.events, state) ??
-        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames, { events, at })) ??
+        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames, burst)) ??
         null;
       if (text && !parts.includes(text)) parts.push(text);
     }
