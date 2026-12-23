@@ -306,6 +306,7 @@ import { splitMissionArea, splitNeutralTab } from "../view/mission-area-layout.j
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { campaignBeatFor } from "../view/campaign-beat-model.js";
+import { forgetCameoPlans } from "./cameo-game-plans.js";
 import type { CampaignBeatData } from "./campaign/routes.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
 
@@ -778,6 +779,7 @@ export class BoardScene extends Phaser.Scene {
       setPeekTableDock(null);
       setTableLogLine(null);
       this.#decisionLogCue = false;
+      forgetCameoPlans();
     });
     // The log's lines are worded as they are drawn, in the app language with the card names it has loaded (#1560): a
     // switch from Pause, or the names arriving after the first lines, only needs a draw.
@@ -1529,20 +1531,28 @@ export class BoardScene extends Phaser.Scene {
         const parts = seed
           ? splitResumedHistory(state.resumedHistory, seed)
           : { before: state.resumedHistory, phase: [] as readonly GameEvent[], endOfTurn: null };
+        const phase = eventsForBlindLog(parts.phase, blind);
+        const latest = eventsForBlindLog(state.lastEvents, blind);
         this.#log = appendEvents(
           this.#log,
           eventsForBlindLog(parts.before, blind),
           state.game,
           state.perspectiveId,
           gameDeps(),
+          undefined,
+          undefined,
+          [...phase, ...latest],
         );
         if (seed) resumedPhase = { seed, logBefore: this.#log, endOfTurn: parts.endOfTurn };
         this.#log = appendEvents(
           this.#log,
-          eventsForBlindLog(parts.phase, blind),
+          phase,
           state.game,
           state.perspectiveId,
           gameDeps(),
+          undefined,
+          undefined,
+          latest,
         );
       }
       const latest = eventsForBlindLog(state.lastEvents, blind);

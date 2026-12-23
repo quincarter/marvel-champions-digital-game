@@ -551,7 +551,7 @@ describe("§3.30 'reduce the damage taken from each attack by 1 unless the attac
     const after = play(t, TAP);
     expect(damageOn(after.state, t.minion!)).toBe(0);
     expect(after.events.filter((e) => e.type === "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: t.minion!, amount: 1, reason: "reduced" },
+      { type: "damagePrevented", targetInstanceId: t.minion!, amount: 1, reason: "reduced", nothingTaken: true },
     ]);
     expect(after.events.filter((e) => e.type === "characterDefeated")).toEqual([]);
     expect(mustInstance(after.state, t.ids[0]!).counters["excess"] ?? 0).toBe(0);
@@ -565,7 +565,7 @@ describe("wave 9 §3.25 'reduce the damage taken from each attack by 2 unless th
     const basic = runCommands(t.state, deps, basicAttack(t.hero, t.minion!));
     expect(damageOn(basic.state, t.minion!)).toBe(0);
     expect(basic.events.filter((e) => e.type === "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: t.minion!, amount: HERO_ATK, reason: "reduced" },
+      { type: "damagePrevented", targetInstanceId: t.minion!, amount: HERO_ATK, reason: "reduced", nothingTaken: true },
     ]);
   });
 

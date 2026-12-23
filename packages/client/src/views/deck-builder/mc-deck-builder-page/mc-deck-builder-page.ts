@@ -17,6 +17,7 @@ import "../../../components/deck-builder/mc-identity-picker/mc-identity-picker.j
 import "../../../components/deck-builder/mc-start-from/mc-start-from.js";
 import "../../../components/deck-builder/mc-identity-row/mc-identity-row.js";
 import "../../../components/deck-builder/mc-printing-picker/mc-printing-picker.js";
+import "../../../components/deck-builder/mc-cameo-section/mc-cameo-section.js";
 import "../../../components/deck-builder/mc-aspect-picker/mc-aspect-picker.js";
 import "../../../components/deck-builder/mc-type-filters/mc-type-filters.js";
 import "../../../components/deck-builder/mc-show-toggles/mc-show-toggles.js";
@@ -148,6 +149,11 @@ export class McDeckBuilderPage extends BuilderElement {
     ></mc-button>`;
   }
 
+  /** Cameo's planned ally (issue #1655), at the top of the deck list's lines. */
+  #cameo(build: BuildModel, onDark: boolean) {
+    return build.cameo ? html`<mc-cameo-section ?on-dark=${onDark} .model=${build.cameo}></mc-cameo-section>` : nothing;
+  }
+
   #pool(build: BuildModel) {
     return html`<mc-pool-list .model=${build.pool}></mc-pool-list>`;
   }
@@ -194,7 +200,7 @@ export class McDeckBuilderPage extends BuilderElement {
             ? html`<div class="scroll" data-scroll="games">
                 <mc-games-panel on-dark .model=${build.games}></mc-games-panel>
               </div>`
-            : html`<mc-deck-list on-dark .model=${build.deckList}></mc-deck-list>`
+            : html`<mc-deck-list on-dark .model=${build.deckList}>${this.#cameo(build, true)}</mc-deck-list>`
         }
         <mc-builder-actions on-dark .model=${build.actions}></mc-builder-actions>
         <mc-builder-save-bar .model=${build.save}></mc-builder-save-bar>
@@ -228,7 +234,7 @@ export class McDeckBuilderPage extends BuilderElement {
         <mc-legality-lines .model=${build.legality}></mc-legality-lines>
         <mc-rewards-strip .model=${build.rewards}></mc-rewards-strip>
         <mc-deck-charts mode="stacked" .model=${build.charts}></mc-deck-charts>
-        <mc-deck-list flow .model=${build.deckList}></mc-deck-list>
+        <mc-deck-list flow .model=${build.deckList}>${this.#cameo(build, false)}</mc-deck-list>
         <mc-builder-actions .model=${build.actions}></mc-builder-actions>
       </div>
       <mc-builder-save-bar class="save" .model=${build.save}></mc-builder-save-bar>`;

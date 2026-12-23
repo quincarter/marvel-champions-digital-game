@@ -134,14 +134,19 @@ describe("log card mentions", () => {
     expect(after).toMatchObject({ cardId: rhino.id, face: { kind: "villainStage", stageIndex: at + 1 } });
   });
 
-  test("a main scheme that advanced later in the command stays plain: the stage it left can't be told", () => {
+  test("a main scheme that advanced later in the command links the stage it was at", () => {
     const scheme = state.mainScheme.instanceId;
     const card = cardOf(state, scheme)!;
     const moved = { type: "cardMoved", instanceId: scheme, cardId: card.id } as unknown as GameEvent;
     const text = `${card.name} gains threat.`;
     expect(cardMentionsOf(text, state, [moved], 0)).toMatchObject([{ cardId: card.id }]);
-    const advanced = { type: "mainSchemeAdvanced", stageIndex: 1 } as unknown as GameEvent;
-    expect(cardMentionsOf(text, state, [moved, advanced], 0)).toEqual([]);
+    const mentionBefore = (advance: object) => {
+      const advanced = { type: "mainSchemeAdvanced", ...advance } as unknown as GameEvent;
+      return cardMentionsOf(text, state, [moved, advanced], 0)[0]?.face;
+    };
+    expect(mentionBefore({ stageIndex: 1 })).toEqual({ kind: "mainSchemeStage", stageIndex: 0, side: "B" });
+    // A scheme that skipped stages says which it left (Kang's stage 3).
+    expect(mentionBefore({ stageIndex: 5, fromStageIndex: 2 })).toMatchObject({ stageIndex: 2 });
   });
 
   test("a long history rebuilt at once finds names for the kept lines only, in about linear time", () => {

@@ -32,6 +32,8 @@ import type {
   RailTab,
 } from "../../components/deck-builder/shared/deck-builder-events.types.js";
 import type { AspectLessonSceneData } from "../aspect-lesson.js";
+import type { CameoPickSheetData } from "../cameo-pick-sheet.js";
+import { deckHoldsCameo, setCameoAlly } from "../../view/cameo.js";
 import { SCENES } from "../keys.js";
 import type { BuilderHost } from "./builder-host.js";
 import { handleFilterEvent } from "./builder-filter-actions.js";
@@ -151,6 +153,16 @@ export class BuilderActions {
         break;
       case "printing":
         this.#setPrinting(detail.id);
+        break;
+      case "cameo-choose":
+        this.#chooseCameoAlly();
+        break;
+      case "cameo-clear":
+        if (state.deck && !state.campaign && !state.busy) {
+          host.setDeck(setCameoAlly(state.deck, null));
+          // Its own button is gone: the ring moves to the one that stays.
+          host.focusKey("cameo-choose");
+        }
         break;
       case "aspect":
         this.#toggleAspect(detail.aspect as CoreAspect);
@@ -313,6 +325,25 @@ export class BuilderActions {
     if (id !== null && !identityPrintingChoices(state.identity).some((choice) => choice.id === id)) return;
     const next = setIdentityPrinting(deck, id === null ? null : (id as CardId));
     if (next !== deck) this.#host.setDeck(next);
+  }
+
+  /** The ally picker (issue #1655), for a deck that holds Cameo; focus comes back to its button. */
+  #chooseCameoAlly(): void {
+    const { state, screen } = this.#host;
+    const deck = state.deck;
+    if (!deck || state.busy || state.campaign || !deckHoldsCameo(deck) || screen.isActive(SCENES.cameoPick)) return;
+    screen.launch(SCENES.cameoPick, {
+      from: screen.key,
+      deck,
+      onPick: (ally) => {
+        if (screen.alive() && state.deck && !state.busy) this.#host.setDeck(setCameoAlly(state.deck, ally));
+      },
+      onClose: () => {
+        if (!screen.alive()) return;
+        this.#host.focusKey("cameo-choose");
+        this.#host.compose();
+      },
+    } satisfies CameoPickSheetData);
   }
 
   #toggleAspect(aspect: CoreAspect): void {

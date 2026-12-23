@@ -12,7 +12,7 @@
  */
 
 import { cardId } from "@mc/content";
-import { createGame, locateCard, type GameState } from "@mc/engine";
+import { createGame, identityAlliesToPlan, locateCard, type GameState } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import {
   cards,
@@ -68,6 +68,15 @@ describe("H3.18 a collection search for an ally of an identity not in the game",
       filter: { categories: ["ally"], identitySpecificToUnseated: true },
       bind: "ally",
     });
+  });
+
+  it("identityAlliesToPlan lists, before a game, what the solo game's search then offers, in its order", () => {
+    const state = atSearch();
+    const pool = Object.values(state.cardPool);
+    const wonderMan = state.cardPool[inst(state, playerOf(state, P1).identity.instanceId).cardId]!;
+    const planned = identityAlliesToPlan(pool, wonderMan).map((card) => card.id as string);
+    expect(planned).toEqual(offered(state));
+    expect(planned).toContain(BLACK_CAT);
   });
 
   it("Cameo's Setup validates: the slot is bound for the shuffle", () => {

@@ -73,6 +73,7 @@ import {
   boost,
   you,
   attachCard,
+  winByCardText,
 } from "../../dsl/index.js";
 
 const ALERT_LEVEL = named("Alert Level");
@@ -209,7 +210,7 @@ export const BATROC: AbilityRegistry = defineAbilities({
     ]),
   ),
   // 3B: "If there is no threat here, the players win the game."
-  "50089b.extract-captives-constant-2": stateCheck(not(threatAtLeast(self, 1)), endGame("win")),
+  "50089b.extract-captives-constant-2": stateCheck(not(threatAtLeast(self, 1)), winByCardText()),
   // 3B: "If this stage is completed [`completionLoses`, data] or there are no Rescued Captive allies in play, the players lose."
   // `stateCheckFromEntering`: a 3B that turns up with no captive in play is lost at once ("will need at least 1 Rescued
   // Captive to survive"), not only when the last one goes.

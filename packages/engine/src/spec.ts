@@ -5816,6 +5816,12 @@ export type EffectSpec =
        * the engine's own default for a loss without one stays `mainSchemeCompleted`, for a stage's When Completed.
        */
       readonly reason?: "mainSchemeCompleted" | "allPlayersDefeated" | "cardAbility";
+      /**
+       * A win that no villain's defeat brought about ("If there is no threat here, the players win the game", The Great
+       * Escape 3B): the log names this card (`gameEnded.wonByInstanceId`) instead of saying the villain is defeated.
+       * Only the card's text says which it is; its trigger does not (a state check may count defeated villains).
+       */
+      readonly byCardText?: true;
     }
   /**
    * "Add Kang (Immortus) to the game area" / "Reveal Kang (III) and add him to the game area" (docs/phase7-wave2.md

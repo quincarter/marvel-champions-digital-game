@@ -1314,7 +1314,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         delta.preventAllDamage = 1;
         // Records the character it protects (and `bind`): damage to that character is stopped for the rest of an
         // "(attack)" ability's attack, not other targets' (owner #525 item 10; ruling Jul 11, 2025).
-        preventAbilityAttackDamage(ctx, activation, effect.bind);
+        preventAbilityAttackDamage(ctx, activation, effect.bind, frame.selfInstanceId);
       }
       // "Prevent N damage from this attack" (§3.81): a budget `applyDamage` spends on the attacked character's damage.
       if (effect.preventDamage) {
@@ -2665,7 +2665,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           // A player's own player side scheme: the villain's play area, under `controller`'s control, with its
           // starting threat, as when it is played (docs/phase7-wave7.md §3.43).
           beforeEntry(id);
-          playerSideSchemeEntersPlay(ctx, id, underOf(id));
+          playerSideSchemeEntersPlay(ctx, id, underOf(id), underOf(id), { kind: "putIntoPlay" });
           placed.push(id);
         }
       }
@@ -2694,7 +2694,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         updateInstance(ctx, id, (i) => ({ ...i, controllerId: underOf(id), faceup: true }));
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
-        moveCard(ctx, id, { kind: "attachment", hostInstanceId: host });
+        moveCard(ctx, id, { kind: "attachment", hostInstanceId: host }, undefined, undefined, { kind: "putIntoPlay" });
         // RRG 1.8 p. 31: on a card another player controls, that player controls it from the moment it is attached.
         settleUpgradeControl(ctx, id, underOf(id));
         attached.push(id);
@@ -2715,7 +2715,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const under = isMinion ? engagingPlayerFor(ctx.state, underOf(id)) : underOf(id);
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
-        moveCard(ctx, id, { kind: "playArea", playerId: under });
+        moveCard(
+          ctx,
+          id,
+          { kind: "playArea", playerId: under },
+          undefined,
+          undefined,
+          effect.facedown === true ? undefined : { kind: "putIntoPlay" },
+        );
         updateInstance(ctx, id, (instance) => ({
           ...instance,
           controllerId: isMinion ? null : under,
@@ -3355,6 +3362,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               }
             : { result: "loss", reason: effect.reason ?? "mainSchemeCompleted" },
         { instanceId: context.selfInstanceId, playerId: context.selfInstanceId ? null : context.controllerId },
+        effect.byCardText ? context.selfInstanceId : null,
       );
       return;
     case "addVillain": {
@@ -3798,6 +3806,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           targetInstanceId: target.event.targetInstanceId,
           amount: prevented,
           reason: "effect",
+          ...(frame.selfInstanceId ? { preventerInstanceId: frame.selfInstanceId } : {}),
         });
         if (effect.kind === "preventDamage" && effect.bind)
           addFrameVars(ctx, frame.frameId, { [`${effect.bind}.amount`]: prevented });

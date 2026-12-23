@@ -37,6 +37,7 @@ const buttonModel = { label: "x", on: false };
 const build = (over: Partial<BuildModel> = {}): BuildModel => ({
   identity: { cardId: "01001a", label: "Identity", name: "Spider-Man", cue: "Read card", picture: { src: null } },
   printings: null,
+  cameo: null,
   aspects: {
     label: "Aspect",
     chips: [

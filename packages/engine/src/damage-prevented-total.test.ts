@@ -145,7 +145,8 @@ describe("issue #1170: prevent all of an attack's damage of N or less, before a 
     const { state } = start(["MAKER"], 1);
     const { state: after, events } = play(state, "attack3");
     expect(villainOf(after)).toMatchObject({ damage: 0, statuses: { tough: 1 } });
-    expect(events.some((e) => e.type === "damagePrevented" && e.reason === "effect" && e.amount === 3)).toBe(true);
+    const prevented = events.find((e) => e.type === "damagePrevented");
+    expect(prevented).toMatchObject({ reason: "effect", amount: 3, preventerInstanceId: expect.any(String) });
   });
 
   it("an attack for 4: over the limit, so the tough status card prevents it and is discarded", () => {

@@ -18,10 +18,12 @@ const worker = self as unknown as WorkerGlobal;
 
 /** Importing the pool evaluates every card, so it is loaded the first time anything needs it. */
 async function loadPoolSide(): Promise<PoolSide> {
-  const [hostModule, documentsModule, namesModule] = await Promise.all([
+  const [hostModule, documentsModule, namesModule, spanishModule, tablesModule] = await Promise.all([
     import("../view/pool-host.js"),
     import("../view/pool-documents.js"),
     import("../view/card-names.js"),
+    import("../view/spanish-search.js"),
+    import("../view/pool-tables.js"),
   ]);
   const spec = hostModule.sourceOfSpec();
   const pool = new hostModule.PoolHost(spec.source);
@@ -29,12 +31,19 @@ async function loadPoolSide(): Promise<PoolSide> {
   return {
     pool,
     setSpec: spec.set,
+    tablesFor: (args) => {
+      const lang = tablesModule.tablesNeededBy(args);
+      return lang && spanishModule.loadSpanishSearch(lang);
+    },
     buildDocuments: async (documentSpec, cards) => {
       const lang = documentSpec.lang as Parameters<typeof namesModule.loadCardNames>[0];
-      // A names table that fails to load is searched without (English only), as the main thread did.
-      await namesModule.loadCardNames(lang);
+      // A table that fails to load is searched without (English only) until the next query tries it again.
+      const loaded = await Promise.all([namesModule.loadCardNames(lang), spanishModule.loadSpanishSearch(lang)]);
       const names = new Map(documentSpec.packNames);
-      return documentsModule.poolSearchDocuments(cards, lang, (code) => names.get(code), cache);
+      return {
+        documents: documentsModule.poolSearchDocuments(cards, lang, (code) => names.get(code), cache),
+        complete: loaded.every(Boolean),
+      };
     },
   };
 }

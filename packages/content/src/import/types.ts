@@ -88,6 +88,8 @@ export type ImportResult =
       readonly notes?: readonly ImportNote[];
       /** The identity printing a `Printing:` line chose (`Deck.identityPrinting`); absent: the main printing. */
       readonly identityPrinting?: CardId;
+      /** The ally a `Cameo:` line plans to bring (`Deck.cameoAlly`); absent: none noted. */
+      readonly cameoAlly?: CardId;
     }
   | { readonly ok: false; readonly problems: readonly ImportProblem[] };
 

@@ -106,10 +106,6 @@ export function collectionCandidates(
   const inGame = new Map<string, number>();
   for (const instance of Object.values(state.instances))
     inGame.set(instance.cardId, (inGame.get(instance.cardId) ?? 0) + 1);
-  const byTitle = (a: AnyCard, b: AnyCard): number => {
-    if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  };
   let titles: ReadonlySet<string> | undefined;
   const titlesInPlay = (): ReadonlySet<string> => (titles ??= characterTitlesInPlay(state));
   let own: ReadonlySet<string> | undefined;
@@ -121,6 +117,38 @@ export function collectionCandidates(
       (card) =>
         matchesFilter(card, filter, titlesInPlay, ownTitles, identitiesInGame) &&
         card.quantityInSet - (inGame.get(card.id) ?? 0) > 0,
+    )
+    .sort(byTitle);
+}
+
+const byTitle = (a: AnyCard, b: AnyCard): number => {
+  if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
+
+/**
+ * The allies a search for "an identity-specific ally for an identity not in this game" (Cameo 58031) could find for a
+ * deck of `identity` before any game exists, in the search's own order: every such ally of `cards`, less the ones of
+ * `identity` itself (all versions of a progressing identity). What another seat's hero rules out is not known yet; the
+ * game's own search (`collectionCandidates`) decides.
+ */
+export function identityAlliesToPlan(cards: readonly AnyCard[], identity: AnyCard): readonly AnyCard[] {
+  const seated = new Set<string>([identity.id]);
+  if (identity.type === "hero_identity")
+    for (const version of identity.progressingIdentity?.versions ?? []) seated.add(version);
+  const none: ReadonlySet<string> = new Set();
+  const filter: CollectionSearchFilter = { categories: ["ally"], identitySpecificToUnseated: true };
+  return cards
+    .filter(
+      (card) =>
+        card.quantityInSet > 0 &&
+        matchesFilter(
+          card,
+          filter,
+          () => none,
+          () => none,
+          () => seated,
+        ),
     )
     .sort(byTitle);
 }

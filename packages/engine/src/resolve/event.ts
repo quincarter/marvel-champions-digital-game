@@ -195,6 +195,7 @@ import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
   attackAwaitsAbility,
+  attackDamagePreventer,
   attackPreventingDamage,
   cancelAbilityAttack,
   cancelledWithAbilityAttack,
@@ -1893,6 +1894,7 @@ export function damageConstantsBeforeWouldTake(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount - breakdown.taken,
       reason: "reduced",
+      ...(breakdown.taken <= 0 ? { nothingTaken: true as const } : {}),
     });
   }
   if (taken < breakdown.taken) {
@@ -1976,12 +1978,20 @@ function spendAttackPreventBudget(
   const prevented = floor === null ? Math.min(left, taken) : Math.min(left, taken - Math.min(floor, taken));
   if (prevented <= 0) return 0;
   addFrameVars(ctx, parent.frameId, { preventDamageUsed: prevented });
-  emit(ctx, { type: "damagePrevented", targetInstanceId: event.targetInstanceId, amount: prevented, reason: "effect" });
+  const preventer = parent.slots.damagePreventer?.[0] ?? null;
+  emit(ctx, {
+    type: "damagePrevented",
+    targetInstanceId: event.targetInstanceId,
+    amount: prevented,
+    reason: "effect",
+    // One budget, however many cards added to it: the log credits a card only when it is that card's alone.
+    ...(preventer && parent.slots.damagePreventer?.length === 1 ? { preventerInstanceId: preventer } : {}),
+  });
   announceDamagePrevented(ctx, {
     kind: "damagePrevented",
     targetInstanceId: event.targetInstanceId,
     amount: prevented,
-    preventerInstanceId: parent.slots.damagePreventer?.[0] ?? null,
+    preventerInstanceId: preventer,
     fromAttack: true,
     sourceInstanceId: event.sourceInstanceId,
   });
@@ -2252,6 +2262,7 @@ export function applyDamage(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "effect",
+      preventerInstanceId: preventer,
     });
     announceDamagePrevented(ctx, {
       kind: "damagePrevented",
@@ -2264,11 +2275,13 @@ export function applyDamage(
     return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   if (event.fromAttack && !unpreventable && preventedByAttackFlag(ctx, event)) {
+    const by = attackDamagePreventer(ctx.state, event);
     emit(ctx, {
       type: "damagePrevented",
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "effect",
+      ...(by !== null ? { preventerInstanceId: by } : {}),
     });
     // "Deal that much damage to the attacking character" (`modifyAttack.bind`, docs/phase7-wave9.md §3.4).
     recordAttackDamagePrevented(ctx, event);
@@ -2324,6 +2337,7 @@ export function applyDamage(
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "reduced",
+      nothingTaken: true,
     });
     return announceDamageTotalPrevented(ctx, event, event.amount);
   }
@@ -2346,7 +2360,13 @@ export function applyDamage(
       ? smallAttackDamagePreventerOf(ctx.state, ctx.deps, event.targetInstanceId, taken)
       : null;
   if (smallPreventer !== null) {
-    emit(ctx, { type: "damagePrevented", targetInstanceId: event.targetInstanceId, amount: taken, reason: "effect" });
+    emit(ctx, {
+      type: "damagePrevented",
+      targetInstanceId: event.targetInstanceId,
+      amount: taken,
+      reason: "effect",
+      preventerInstanceId: smallPreventer,
+    });
     announceDamagePrevented(ctx, {
       kind: "damagePrevented",
       targetInstanceId: event.targetInstanceId,
