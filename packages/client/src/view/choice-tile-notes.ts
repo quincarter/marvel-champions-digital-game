@@ -204,8 +204,12 @@ export function engagedNoteForms(name: string | undefined, names: readonly strin
   return [whole!, ...shorter.filter((form) => !others.has(form))];
 }
 
-/** A note as a card tile fits it, a phone tile being 60 px wide: "2 backup counters" reads "2 backup". */
-export const tileCounterNote = (note: string): string => note.replace(/ counters?\b/g, "");
+/**
+ * A note as a card tile fits it, a phone tile being 60 px wide: "2 backup counters" reads "2 backup", and a Tic-Tac-Toe
+ * space in Spanish "1 superior derecha".
+ */
+export const tileCounterNote = (note: string): string =>
+  note.replace(/ counters?\b/g, "").replace(/ contador(es)? de( casilla)?\b/g, "");
 
 /** "+1 mental", "+2 energy, +1 wild". */
 function gainWords(gain: Readonly<Record<string, number>>): string {

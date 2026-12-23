@@ -714,6 +714,7 @@ export {
   isAttackTarget,
   isHeldMinion,
   matchesQuery,
+  printedResourcesOf,
   resolveRef,
   resolveValue,
   selectTargets,
