@@ -9,6 +9,10 @@ struct MediaError: Error {
     init(_ message: String) {
         self.message = message
     }
+
+    static func text(_ error: Error) -> String {
+        (error as? MediaError)?.message ?? error.localizedDescription
+    }
 }
 
 /// One stretch of a pack's zip, fetched by one transfer. Chunks rather than whole packs, because GitHub hands a download
@@ -35,6 +39,7 @@ struct MediaChunk {
 
     /// The chunks of a pack that hold a byte past `have`.
     static func missing(sha: String, total: Int, have: Int, wifiOnly: Bool) -> [MediaChunk] {
+        guard have < total else { return [] }
         var out: [MediaChunk] = []
         var start = (have / size) * size
         while start < total {

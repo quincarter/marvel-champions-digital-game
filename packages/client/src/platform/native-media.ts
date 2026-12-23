@@ -71,7 +71,7 @@ export interface MediaState {
    */
   readonly resumes?: boolean;
   /**
-   * iOS: the bytes each unfinished download already has on disk, by the pack's checksum (lower case). `freeBytes` no longer
+   * The phones: the bytes each unfinished download already has on disk, by the pack's checksum (lower case). `freeBytes` no longer
    * counts that room, so a check whether a download fits takes it off what is needed.
    */
   readonly partials?: Readonly<Record<string, number>>;

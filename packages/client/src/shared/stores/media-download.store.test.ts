@@ -308,6 +308,53 @@ describe("media download store", () => {
       expect(calls).toEqual(["install card-art-core music-gameplay"]);
     });
 
+    it("keeps counting what is on disk once the wait ends", async () => {
+      const { store, now } = await waiting();
+      now.state = { ...now.state, metered: false, partials: { bb: 20, cc: 7 } };
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(store.waitingForWifi.get()).toBe(false);
+      expect(store.running.get()).toBe(true);
+      expect(store.summary.get().doneBytes).toBe(27);
+    });
+
+    it("looks for what arrived as soon as the game is back in front", async () => {
+      const { calls, now } = await waiting();
+      now.state = { ...now.state, partials: { bb: 30 } };
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toEqual(["install card-art-core music-gameplay"]);
+    });
+
+    it("leaves a whole pack to the Wi-Fi on Android, whose install would stop for mobile data again", async () => {
+      const { calls } = await waiting({ partials: { bb: 30 } });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toEqual([]);
+    });
+
+    it("stays cancelled when some packs had stopped for Wi-Fi before the Cancel", async () => {
+      const { store, calls, now, fake } = await waiting();
+      now.state = { ...now.state, partials: { bb: 30 } };
+      await vi.advanceTimersByTimeAsync(5000);
+      fake.emit({ name: "music-gameplay", phase: "failed", received: 0, total: 8, error: "metered" });
+      await store.cancel();
+      fake.emit({ name: "card-art-core", phase: "done", received: 30, total: 30 });
+      fake.finish();
+      now.state = { ...now.state, metered: false };
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(store.cancelled.get()).toBe(true);
+      expect(calls).toEqual(["install card-art-core music-gameplay", "cancel"]);
+    });
+
+    it("ends the wait when all that waited is removed, with no network either", async () => {
+      vi.stubGlobal("navigator", { onLine: false });
+      const { store, calls } = await waiting({ resumes: true, installed: [CARDS_IN, MUSIC_IN] });
+      await store.remove(["music-title"]);
+      expect(store.waitingForWifi.get()).toBe(false);
+      expect(store.plan.get()).toEqual([]);
+      expect(calls).toEqual(["cancel"]);
+      vi.unstubAllGlobals();
+    });
+
     it("has it go on with what waits while another part downloads on mobile data", async () => {
       const { store, fake } = await waiting();
       await store.start("en", new Set(["music"]), { wifiOnly: false });

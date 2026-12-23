@@ -119,6 +119,8 @@ export class MediaDownloadStore {
   #cancelPending = false;
   /** Cancels so far: a start that a cancel came during (while it waited out a removal or its own run's end) honours it. */
   #cancels = 0;
+  /** `#cancels` as the run under way was asked for: more by its end, and the player cancelled it. */
+  #cancelsAtStart = 0;
   #parts: ReadonlySet<MediaPart> = new Set();
   #wifiOnly = false;
   #wifiTimer: ReturnType<typeof setTimeout> | null = null;
@@ -320,6 +322,7 @@ export class MediaDownloadStore {
     }
     // A cancel made while this start waited above stops it as one made during its setup does.
     this.#cancelPending = this.#cancels !== cancelsAtEntry;
+    this.#cancelsAtStart = cancelsAtEntry;
     this.#starting = true;
     let planned: number;
     try {
@@ -406,6 +409,16 @@ export class MediaDownloadStore {
     this.#only = options.only ?? null;
     this.#fromFile = options.fromFile === true;
     this.#plan.set(plan);
+    // What is on disk already counts from the start: the shell reports a pack only once it gets to it.
+    if (!this.#fromFile) {
+      const progress = new Map(this.#progress.get());
+      for (const p of plan) {
+        const received = partialBytes([p], this.#state.get());
+        if (received > 0 && !progress.has(p.name))
+          progress.set(p.name, { phase: "queued", received, total: p.size, error: null });
+      }
+      this.#progress.set(progress);
+    }
     this.#speed.set(null);
     this.#lastSample = null;
     this.#error.set(null);
@@ -506,13 +519,18 @@ export class MediaDownloadStore {
       // Nothing runs, so no finish comes to say it: the wait ends here.
       this.#stopWifiWatch();
       this.#endRepair();
-      this.#progress.set(
-        new Map(
-          [...this.#progress.get()].map(([name, p]) => [name, p.phase === "failed" ? { ...p, error: CANCELLED } : p]),
-        ),
-      );
+      this.#cancelWaiting();
     }
     await this.#bridge?.cancel();
+  }
+
+  /** Counts the packs that wait for Wi-Fi as cancelled, so nothing starts them again. */
+  #cancelWaiting(): void {
+    this.#progress.set(
+      new Map(
+        [...this.#progress.get()].map(([name, p]) => [name, p.error === METERED ? { ...p, error: CANCELLED } : p]),
+      ),
+    );
   }
 
   /**
@@ -559,6 +577,12 @@ export class MediaDownloadStore {
       // The part leaves the waiting plan too: with the English set still among its parts, a resume would leave out the
       // fill-in that now stands in for it.
       this.#parts = new Set([...this.#parts].filter((part) => !gone.has(part)));
+      this.#plan.set(this.#plan.get().filter((p) => !this.#dropped.has(p.name)));
+      this.#progress.set(new Map([...this.#progress.get()].filter(([name]) => !this.#dropped.has(name))));
+      if (!this.waitingForWifi.get()) {
+        this.#stopWifiWatch();
+        this.#dropHeld();
+      }
     }
     // A part that waited for Wi-Fi and is now queued behind another run leaves that queue too.
     this.#queued = this.#queued.flatMap((q) => {
@@ -801,10 +825,14 @@ export class MediaDownloadStore {
     this.#wifiDelay = WIFI_CHECK_MS;
     const now = () => void this.#checkWifi();
     const connection = connectionOf();
+    // Back in front too: iOS may have brought packs in meanwhile, and the checks have grown far apart.
+    const shown = () => void (document.hidden || now());
     if (typeof window !== "undefined") window.addEventListener("online", now);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", shown);
     connection?.addEventListener("change", now);
     this.#wifiStop = () => {
       if (typeof window !== "undefined") window.removeEventListener("online", now);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", shown);
       connection?.removeEventListener("change", now);
     };
     this.#scheduleWifi();
@@ -834,6 +862,8 @@ export class MediaDownloadStore {
   #packArrived(): boolean {
     const installed = this.installedNames.get();
     const state = this.#state.get();
+    // Android stops for mobile data before it unpacks, so there a whole pack would only start the wait over.
+    if (!state?.resumes) return false;
     return this.#plan
       .get()
       .some((p) => !installed.has(p.name) && !this.#dropped.has(p.name) && partialBytes([p], state) >= p.size);
@@ -891,10 +921,14 @@ export class MediaDownloadStore {
         this.#endOwnRun();
         this.#speed.set(null);
         this.#settle();
+        // Cancelled while some of it had stopped for Wi-Fi already: those do not go on waiting.
+        if (this.#cancels !== this.#cancelsAtStart) this.#cancelWaiting();
         this.#fileEnds();
         this.#watchWifi();
-        // Some waited for Wi-Fi and others failed: that is a failure with a Retry, not a wait.
-        if (!this.waitingForWifi.get() && this.summary.get().failed.some((f) => f.error === METERED)) this.#dropHeld();
+        // Some waited for Wi-Fi and others failed: that is a failure with a Retry, not a wait. A start queued behind this
+        // run stops what it has no use for itself, and keeps its own.
+        const stopped = this.summary.get().failed.some((f) => f.error === METERED);
+        if (stopped && this.#queued.length === 0 && !this.waitingForWifi.get()) this.#dropHeld();
         this.#runQueued();
       });
     });
