@@ -12,6 +12,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { codeOf } from "../store/dev-game-steps.js";
 import { startDeadpoolQaGame } from "../store/dev-qa-deadpool-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { counterNote, countersOf } from "./board-model.js";
+import { logLine } from "./log-lines.js";
 import { shownSpendChoice } from "./spend-choice.js";
 import {
   carriedSelection,
@@ -101,6 +103,16 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(gridPaidWith(store.state.commandTrail, place.source)).toEqual([paid.optionId.slice("hand:".length)]);
     await store.resolveChoice(carriedSelection(place, tapped, trail));
     expect(store.state.game!.instances[place.source]!.counters[`r${space.row}c3`]).toBe(1);
+    // The table and the log name the space, never the counter's id ("r1c3").
+    const named = `1 ${["top-right", "middle-right", "bottom-right"][space.row - 1]} counter`;
+    expect(counterNote(countersOf(store.state.game!, place.source))).toBe(named);
+    const added = {
+      type: "counterAdded",
+      instanceId: place.source,
+      counterType: `r${space.row}c3`,
+      amount: 1,
+    } as const;
+    expect(logLine(added, store.state.game!, null, gameDeps())?.text).toBe(`Tic-Tac-Toe gets ${named}.`);
   });
 
   test("a filled space is not offered, and the option moves to the row's next space", async () => {
