@@ -36,7 +36,7 @@ export interface PoolTransport {
   askPool<K extends PoolOpName>(
     op: K,
     args: PoolArgs<K>,
-    local: () => PoolAnswer<K>,
+    local: () => PoolAnswer<K> | Promise<PoolAnswer<K>>,
     done: (answer: PoolAnswer<K>) => void,
     fail: (error: unknown) => void,
   ): PoolCancel;
@@ -139,26 +139,16 @@ export class PoolClient {
       op,
       args,
       () => {
-        if (tablesNeededBy(args)) throw NEEDS_TABLES;
-        return localAnswer(snapshot, op, args);
+        const lang = tablesNeededBy(args);
+        const answer = (): PoolAnswer<K> => localAnswer(snapshot, op, args);
+        // A table that fails to load is matched without (English only); the next question tries it again.
+        return lang ? loadSpanishSearch(lang).then(answer) : answer();
       },
       (answer) => {
         if (wanted()) done(answer);
       },
       (error) => {
-        if (!wanted()) return;
-        const lang = error === NEEDS_TABLES ? tablesNeededBy(args) : null;
-        if (!lang) return fail(error);
-        void loadSpanishSearch(lang).then(() => {
-          if (!wanted()) return;
-          let answer: PoolAnswer<K>;
-          try {
-            answer = localAnswer(snapshot, op, args);
-          } catch (inner) {
-            return fail(inner);
-          }
-          done(answer);
-        });
+        if (wanted()) fail(error);
       },
     );
     return () => {
@@ -262,9 +252,6 @@ export class PoolClient {
     for (const state of this.#slots.values()) state.inflight?.cancel();
   }
 }
-
-/** The local computation cannot answer yet: the tables its filter reads are not on this thread. */
-const NEEDS_TABLES = new Error("pool: the language tables are not loaded");
 
 /** The value itself: the pool and deps are never mutated, so holding them is the snapshot. */
 const constant = <T>(value: T): (() => T) => {

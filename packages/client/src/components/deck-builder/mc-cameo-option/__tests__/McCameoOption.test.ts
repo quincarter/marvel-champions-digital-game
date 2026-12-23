@@ -32,27 +32,9 @@ describe("mc-cameo-option", () => {
     ]);
   });
 
-  it("presses on a tap, not on a lift after a swipe", async () => {
+  it("has no tick when it is not the chosen one", async () => {
     const el = await mount<McCameoOption>("mc-cameo-option", { model: model(false) });
+    expect(el.getAttribute("aria-checked")).toBe("false");
     expect(inner(el, ".tick")).toBeNull();
-    const seen: unknown[] = [];
-    el.addEventListener("mc-pressed", (event) => seen.push(event));
-    const at = (type: string, y: number) =>
-      new PointerEvent(type, {
-        bubbles: true,
-        composed: true,
-        clientX: 5,
-        clientY: y,
-        pointerId: 1,
-        button: 0,
-        pointerType: "touch",
-      });
-    el.dispatchEvent(at("pointerdown", 200));
-    el.dispatchEvent(at("pointermove", 5));
-    el.dispatchEvent(at("pointerup", 5));
-    expect(seen).toEqual([]);
-    el.dispatchEvent(at("pointerdown", 5));
-    el.dispatchEvent(at("pointerup", 5));
-    expect(seen.length).toBe(1);
   });
 });

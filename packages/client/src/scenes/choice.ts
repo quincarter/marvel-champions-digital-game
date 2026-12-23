@@ -3588,10 +3588,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
   }
 
-  /**
-   * One option drawn as the card it names. A selected card wears the red ring
-   * and, when the order matters, the number it will resolve in.
-   */
   /** The collection search's rows, the deck's planned Cameo ally first and marked (`view/cameo-suggestion.ts`). */
   #collectionRows(choice: PendingChoice): readonly CollectionRow[] | null {
     const rows = collectionRows(choice, (cardId) => gameCardsById().get(cardId));
@@ -3859,6 +3855,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
   }
 
+  /**
+   * One option drawn as the card it names. A selected card wears the red ring
+   * and, when the order matters, the number it will resolve in.
+   */
   #drawCardOption(slot: Rect, option: PendingChoice["options"][number], ordered: boolean): void {
     const state = this.#sessionState().game;
     const instanceId = refInstanceId(option.ref);

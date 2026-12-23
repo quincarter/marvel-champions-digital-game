@@ -170,6 +170,17 @@ const keywordWordsOf = (keyword: KeywordInstance): readonly string[] => {
 
 const NONE: SpanishWords = { text: [], flavor: [], traits: [], keywords: [], type: [], aspect: [] };
 
+/** The Spanish words to show for `card`'s traits, type and aspect: one for each, without the search's other names for it. */
+export function spanishTagsOf(card: AnyCard): readonly string[] {
+  const { type, aspect } = spanishWordsOf(card);
+  return [
+    ...("traits" in card ? (card.traits as readonly string[]).map((trait) => traitWordsOf(trait)[0]!) : []),
+    // An identity is both of its words; any other type's second word is the same thing said again.
+    ...(card.type === "hero_identity" ? type : type.slice(0, 1)),
+    ...aspect.slice(0, 1),
+  ];
+}
+
 /** `card`'s Spanish words; none until `loadSpanishSearch` has brought the tables in. */
 export function spanishWordsOf(card: AnyCard): SpanishWords {
   if (!spanishSearchReady("es")) return NONE;

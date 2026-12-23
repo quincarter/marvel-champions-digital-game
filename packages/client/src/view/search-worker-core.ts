@@ -13,14 +13,14 @@
 import type { AnyCard } from "@mc/content";
 import { DeckSearchHost, type DeckSearchRequest, type DeckWorkerResponse, type SearchDocument } from "./deck-search.js";
 import type { PoolHost } from "./pool-host.js";
-import type { DocumentSpec, PoolMessage, PoolOpName, PoolSpec } from "./pool-protocol.js";
+import type { DocumentSpec, PoolArgs, PoolMessage, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The pool side of the worker: loaded the first time anything needs the pool, since it evaluates every card. */
 export interface PoolSide {
   readonly pool: PoolHost;
   setSpec(spec: PoolSpec): void;
   /** The load of the tables a request with these args still needs (the Spanish ones), or null when it needs none. */
-  tablesFor?(args: unknown): Promise<unknown> | null;
+  tablesFor?(args: PoolArgs<PoolOpName>): Promise<unknown> | null;
   /** The documents for `cards` in the spec's language (its tables are loaded first). */
   buildDocuments(spec: DocumentSpec, cards: readonly AnyCard[]): Promise<BuiltDocuments>;
 }

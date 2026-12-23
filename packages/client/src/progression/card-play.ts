@@ -11,7 +11,7 @@ import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
 import { loadDeckInsights } from "../view/player-stats-client.js";
 import type { StatsNames } from "../view/player-stats-model.js";
-import { spanishPackNameOf, spanishSearchReady, spanishWordsOf } from "../view/spanish-search.js";
+import { spanishPackNameOf, spanishSearchReady, spanishTagsOf } from "../view/spanish-search.js";
 
 /** How long folded insights are reused before the saves are read again. */
 const KEEP_MS = 30_000;
@@ -73,14 +73,14 @@ export function cardPlaySectionOf(
 /**
  * The words the pool's free-text search reads on a card besides its name (its traits, type, aspect and pack): taken from
  * the very words the search ranks (`cardSearchDocumentOf`), so what is listed here is what a search finds. In Spanish
- * they are the Spanish ones once their tables are in (`loadSpanishSearch`); the English words find the card as well. The
+ * they are the Spanish ones once their tables are in (`loadSpanishSearch`), one for each; other names for the same thing
+ * and the English words find the card as well. The
  * rules text is the weakest field and is not listed.
  */
 export function searchTagsOf(card: AnyCard, packName?: string, lang: CardLanguage = "en"): readonly string[] {
   if (lang === "es" && spanishSearchReady(lang)) {
-    const { traits, type, aspect } = spanishWordsOf(card);
     const pack = packName && (spanishPackNameOf(packName) ?? packName);
-    return [...new Set([...traits, ...type, ...aspect, ...(pack ? [pack] : [])])];
+    return [...new Set([...spanishTagsOf(card), ...(pack ? [pack] : [])])];
   }
   return [...new Set(cardSearchDocumentOf(card, packName).secondary ?? [])];
 }

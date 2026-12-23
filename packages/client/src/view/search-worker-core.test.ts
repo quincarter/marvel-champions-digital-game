@@ -118,7 +118,7 @@ describe("the deck-search worker's handling of documents", () => {
   test("a pool request is answered while the documents are still waiting on the names", async () => {
     const { core, posted } = setup();
     core.receive({ type: "docs-spec", spec: spec("slow", "es") });
-    core.receive({ type: "pool", requestId: 7, op: "deckState", args: {} });
+    core.receive({ type: "pool", requestId: 7, op: "deckState", args: {} as never });
     await flush();
     expect(posted).toEqual([{ requestId: 7, pool: { ran: "deckState" }, failed: false }]);
   });
@@ -137,8 +137,8 @@ describe("the deck-search worker's handling of documents", () => {
         (message) => posted.push(message),
         async () => side,
       );
-      core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } });
-      core.receive({ type: "pool", requestId: 2, op: "deckState", args: {} });
+      core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } as never });
+      core.receive({ type: "pool", requestId: 2, op: "deckState", args: {} as never });
       await flush();
       expect(posted).toEqual([{ requestId: 2, pool: { ran: "deckState" }, failed: false }]);
       if (load === "ok") tables.resolve(true);
@@ -161,7 +161,7 @@ describe("the deck-search worker's handling of documents", () => {
       (message) => posted.push(message),
       async () => side,
     );
-    core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } });
+    core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } as never });
     await flush();
     core.receive({ type: "pool-spec", spec: {} as never });
     tables.resolve(true);

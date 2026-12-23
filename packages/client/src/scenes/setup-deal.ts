@@ -56,7 +56,7 @@
  */
 
 import Phaser from "phaser";
-import { cameoPlansOf } from "./cameo-game-plans.js";
+import { cameoPlansOf, forgetCameoPlans } from "./cameo-game-plans.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, type RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -332,6 +332,8 @@ export class SetupDealScene extends Phaser.Scene {
     appSession().music?.playSetup(appSession().store.state.config?.scenarioId);
 
     const { store } = appSession();
+    // A game left during setup never reached the table, which is what forgets the plans otherwise.
+    forgetCameoPlans();
     this.#unsubscribe = store.subscribe((state) => this.#onState(state));
     const onResize = (): void => this.#draw();
     this.scale.on("resize", onResize, this);

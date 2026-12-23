@@ -119,6 +119,10 @@ describe("cardAboutOf (#1135)", () => {
     expect(cardAboutOf({ card: shuri, lang: "es", insights: null, deckCopies: null, names })!.lines[0]!.value).toMatch(
       /wakanda/i,
     );
+    // One word each, though a search finds "Patrulla-X" and "Básica" too.
+    const basic = { ...card, traits: ["X-Men"], aspect: "basic" } as never as typeof card;
+    const shown = cardAboutOf({ card: basic, lang: "es", insights: null, deckCopies: null, names })!.lines[0]!.value;
+    expect(shown.split(", ")).toHaveLength(3);
   });
 
   test("a card outside the deck says so, and none is shown outside the deck builder", () => {

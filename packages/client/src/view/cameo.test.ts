@@ -51,6 +51,9 @@ describe("Cameo's planned ally (issue #1655)", () => {
     const saved = deckOf();
     const planned = setCameoAlly(saved, cardId("01002"));
     expect(hasUnsavedChanges(planned, saved)).toBe(true);
+    // The plan left behind when Cameo comes out again shows nowhere, so it is no change.
+    const without = { ...saved, cards: [] };
+    expect(hasUnsavedChanges({ ...planned, cards: [] }, without)).toBe(false);
     expect(duplicateDeck(planned, "copy", "2026-12-23T00:00:00.000Z").cameoAlly).toBe("01002");
     expect(setCameoAlly(planned, null)).toEqual(saved);
     expect("cameoAlly" in setCameoAlly(planned, null)).toBe(false);

@@ -39,6 +39,7 @@ import { hiddenNotReadyCard } from "./not-ready-cards.js";
 import { perPlayerCostOf } from "./per-player-cost.js";
 import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
+import { deckHoldsCameo } from "./cameo.js";
 import { t } from "../i18n/translate.js";
 import { matchesClauses, parsePoolQuery, type QueryClause } from "./pool-query.js";
 
@@ -803,12 +804,12 @@ function sameCards(a: readonly DeckCardEntry[], b: readonly DeckCardEntry[]): bo
   return left.size === right.size && [...left].every(([cardId, quantity]) => right.get(cardId) === quantity);
 }
 
-/** True when the deck the builder holds differs from `saved` in anything a Save would write (name, aspects, cards). */
+/** True when the deck the builder holds differs from `saved` in anything a Save would write and a screen shows: name, aspects, cards, and Cameo's planned ally while it holds Cameo. */
 export function hasUnsavedChanges(deck: Deck, saved: Deck | null): boolean {
   if (!saved) return true;
   return (
     deck.name !== saved.name ||
-    deck.cameoAlly !== saved.cameoAlly ||
+    (deckHoldsCameo(deck) && deck.cameoAlly !== saved.cameoAlly) ||
     deck.aspects.length !== saved.aspects.length ||
     deck.aspects.some((aspect, at) => saved.aspects[at] !== aspect) ||
     !sameCards(deck.cards, saved.cards)
