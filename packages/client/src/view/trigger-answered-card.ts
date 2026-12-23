@@ -29,7 +29,7 @@ function subjectOf(event: TriggerEvent): InstanceId | null {
  */
 export function answeredCardNamesOf(state: GameState, choice: TriggerChoiceLike): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
-  if (choice.prompt.kind !== "chooseTriggers") return names;
+  if (choice.prompt.kind !== "chooseTriggers" && choice.prompt.kind !== "orderTriggers") return names;
   const groups = new Map<string, ChoiceOption[]>();
   for (const option of choice.options) {
     if (option.ref.kind !== "ability") continue;

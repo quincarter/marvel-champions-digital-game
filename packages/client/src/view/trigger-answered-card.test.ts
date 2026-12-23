@@ -6,6 +6,7 @@ import { firstLegal, settle, withForm } from "@mc/cards/testing";
 import { abilityId } from "@mc/content";
 import { groupIdenticalOptions } from "./choice-option-groups.js";
 import { answeredCardNamesOf } from "./trigger-answered-card.js";
+import { decisionNoticeOf } from "./villain-decision-notice.js";
 import { inlineInterruptFor, interruptActionLabel } from "./villain-walkthrough.js";
 
 /** Spider-Man's Spider-Sense replaced, for this test only, by an ability that answers each card spent from hand. */
@@ -56,6 +57,15 @@ function windowAfterSpending(...spent: readonly string[]): GameState {
 
 const namesIn = (state: GameState): string[] => [...answeredCardNamesOf(state, state.pendingChoice!).values()].sort();
 
+describe("decisionNoticeOf", () => {
+  test("a held window lists which card each repeated option answers", () => {
+    const state = windowAfterSpending("01088", "01089");
+    const choice = state.pendingChoice!;
+    const lines = decisionNoticeOf(state, choice, choice.playerId, DEPS).split("\n");
+    expect(lines.filter((line) => line.endsWith(" · Energy") || line.endsWith(" · Genius"))).toHaveLength(2);
+  });
+});
+
 describe("answeredCardNamesOf", () => {
   test("each option names the card it answers, the window's own condition included", () => {
     const state = windowAfterSpending("01088", "01089", "01090");
@@ -70,6 +80,13 @@ describe("answeredCardNamesOf", () => {
       abilityId: ABILITY,
     });
     expect(label.endsWith(` · ${name}`)).toBe(true);
+  });
+
+  test("so does each option when the first player puts the same triggers in order", () => {
+    const state = windowAfterSpending("01088", "01089");
+    const choice = state.pendingChoice!;
+    const ordering = { ...choice, prompt: { ...choice.prompt, kind: "orderTriggers" } } as typeof choice;
+    expect([...answeredCardNamesOf(state, ordering).values()].sort()).toEqual(["Energy", "Genius"]);
   });
 
   test("two copies of one card are numbered", () => {

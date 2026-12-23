@@ -78,10 +78,10 @@ const movesItself = ({ kind, cards }: Node): boolean =>
   kind === "moveCards" && anyEffect(cards, (node) => node.kind === "ref" && (node.ref as Node).kind === "self");
 
 /** "Give that character / your hero a tough status card": to who takes the damage, not to another character. */
-const givesItTough = ({ kind, status, target }: Node, onItself: boolean): boolean => {
+const givesItTough = ({ kind, status, target }: Node, onItself: boolean, toIdentity: boolean): boolean => {
   if (kind !== "giveStatus" || status !== "tough") return false;
   const to = (target as Node).kind;
-  return to === "eventTarget" || to === "identityOf" || (onItself && to === "self");
+  return to === "eventTarget" || (toIdentity && to === "identityOf") || (onItself && to === "self");
 };
 
 /**
@@ -89,8 +89,15 @@ const givesItTough = ({ kind, status, target }: Node, onItself: boolean): boolea
  * Besides what lessens the damage: a tough status card given first, and the damaged character leaving play (Starhawk,
  * 16012, "return him to your hand"), which goes before the damage is placed on it (RRG 1.8 "Damage", p. 14, steps 4 and
  * 5; "Interrupt", p. 25). `unpreventable`: the damage is, so only what moves it or the character matters.
+ * `toIdentity`: an identity takes it, so a tough status card for "your hero" stops it.
  */
-export function couldLessenDamage(ability: AbilityDefinition | undefined, unpreventable = false): boolean {
+export function couldLessenDamage(
+  ability: AbilityDefinition | undefined,
+  {
+    unpreventable = false,
+    toIdentity = true,
+  }: { readonly unpreventable?: boolean; readonly toIdentity?: boolean } = {},
+): boolean {
   if (!ability) return false;
   const { trigger, effects } = ability;
   const onItself = "on" in trigger && (trigger.on as { readonly selfIs?: unknown }).selfIs === "target";
@@ -99,6 +106,6 @@ export function couldLessenDamage(ability: AbilityDefinition | undefined, unprev
     (effect) =>
       REPLACES.has(effect.kind) ||
       (onItself && movesItself(effect)) ||
-      (!unpreventable && (PREVENTS.has(effect.kind) || givesItTough(effect, onItself))),
+      (!unpreventable && (PREVENTS.has(effect.kind) || givesItTough(effect, onItself, toIdentity))),
   );
 }

@@ -145,11 +145,16 @@ describe("couldLessenDamage", () => {
     expect(couldLessenDamage(effects({ kind: "reduceDamage", amount: n(1) }))).toBe(true);
     expect(couldLessenDamage(effects({ kind: "if", then: [{ kind: "replaceTriggeringEvent", with: [] }] }))).toBe(true);
     expect(couldLessenDamage(effects({ kind: "giveStatus", status: "tough", target: you }))).toBe(true);
+    // Your hero's tough status card does nothing for an ally that takes the damage.
+    const heroTough = effects({ kind: "giveStatus", status: "tough", target: you });
+    expect(couldLessenDamage(heroTough, { toIdentity: false })).toBe(false);
     const another = { kind: "each", query: { categories: ["ally"] } };
     expect(couldLessenDamage(effects({ kind: "giveStatus", status: "tough", target: another }))).toBe(false);
     // Unpreventable damage passes a prevention, but can still be moved.
-    expect(couldLessenDamage(WALL.definition, true)).toBe(false);
-    expect(couldLessenDamage(effects({ kind: "replaceTriggeringEvent", with: [] }), true)).toBe(true);
+    expect(couldLessenDamage(WALL.definition, { unpreventable: true })).toBe(false);
+    expect(couldLessenDamage(effects({ kind: "replaceTriggeringEvent", with: [] }), { unpreventable: true })).toBe(
+      true,
+    );
     expect(couldLessenDamage(HURTS.definition)).toBe(false);
     expect(couldLessenDamage(undefined)).toBe(false);
   });

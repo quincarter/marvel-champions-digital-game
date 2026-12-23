@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
 import { boardLayout, type Rect } from "./layout.js";
-import { villainDockRects } from "./villain-dock.js";
+import { bandGrowsTall, villainDockRects } from "./villain-dock.js";
 import {
   villainBandLayout,
   villainRailLayout,
@@ -292,11 +292,10 @@ describe("the lines and options of the interrupt window (#1655)", () => {
   /** 375x667 and 360x640. */
   const SMALL = { panel: { x: 0, y: 64, width: 375, height: 373 }, footer: { x: 0, y: 570, width: 375, height: 97 } };
   const LEAST = { panel: { x: 0, y: 64, width: 360, height: 346 }, footer: { x: 0, y: 543, width: 360, height: 97 } };
-  const bandAt = (width: number, height: number, { interruptOptions }: VillainRailInput): Rect => {
-    const board = boardLayout(
-      { x: 0, y: 0, width, height },
-      { playerCount: 1, villainBand: { tall: interruptOptions > 1 } },
-    );
+  const bandAt = (width: number, height: number, input: VillainRailInput): Rect => {
+    const { interruptOptions, interruptWarning = false } = input;
+    const tall = bandGrowsTall({ dockedDecision: false, interruptOptions, interruptWarning });
+    const board = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, villainBand: { tall } });
     return villainDockRects("band", board, 0).panel!;
   };
   const make = {
@@ -306,6 +305,8 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     // Several options at once make the band grow tall (`villain-phase.ts`).
     band: (input: VillainRailInput) => villainBandLayout({ ...input, panel: bandAt(1024, 768, input) }),
     wideBand: (input: VillainRailInput) => villainBandLayout({ ...input, panel: bandAt(1180, 820, input) }),
+    // A tablet's browser with its toolbars.
+    lowBand: (input: VillainRailInput) => villainBandLayout({ ...input, panel: bandAt(1024, 600, input) }),
     least: (input: VillainRailInput) => villainTabLayout({ ...input, ...LEAST }),
     small: (input: VillainRailInput) => villainTabLayout({ ...input, ...SMALL }),
     phone: (input: VillainRailInput) => villainTabLayout({ ...input, ...PHONE }),
@@ -323,7 +324,10 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     ),
   );
 
-  it.each(cases)("keep clear of each other and of the footer: %j", ({ kind, ...input }) => {
+  // One interrupt with nothing to warn of leaves the band short, and a low one has no room for its name.
+  const drawn = cases.filter((c) => c.kind !== "lowBand" || c.interruptOptions > 1 || "interruptWarning" in c);
+
+  it.each(drawn)("keep clear of each other and of the footer: %j", ({ kind, ...input }) => {
     const layout = at(kind, input);
     const w = layout.interrupt!;
     const answers = [w.use, w.resolve];
@@ -354,11 +358,11 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     expect(overlaps(body, interrupt!.frame)).toBe(false);
   });
 
-  it("keeps the hit points line beside the warning on a rail or a tab, and gives it up on a band", () => {
-    for (const kind of ["laptop", "tall", "small", "phone", "portrait"] as const) {
+  it("keeps the hit points line beside the warning, and gives it up on a low band with several options", () => {
+    for (const kind of Object.keys(make) as (keyof typeof make)[]) {
       expect(at(kind, NOTES).interrupt!.hpLine).not.toBeNull();
     }
-    expect(at("band", NOTES).interrupt!.hpLine).toBeNull();
+    expect(at("lowBand", { ...NOTES, interruptOptions: 3 }).interrupt!.hpLine).toBeNull();
   });
 
   it("keeps the card on a phone on its side, where nothing fits above the answers (#1381)", () => {

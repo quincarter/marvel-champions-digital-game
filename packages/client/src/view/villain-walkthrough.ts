@@ -1075,8 +1075,14 @@ export function inlineInterruptFor(
   choice: PendingChoice,
   viewer: PlayerId | null,
 ): readonly InlineInterruptOption[] | null {
-  if (choice.prompt.kind !== "chooseTriggers" || choice.playerId !== viewer) return null;
-  const options = choice.options.flatMap((option) =>
+  const options = offeredInterruptsOf(choice, viewer);
+  return options.length > 0 && options.length <= INLINE_INTERRUPT_MAX ? options : null;
+}
+
+/** The viewer's own cards and abilities an open window offers, however many; empty for any other choice. */
+export function offeredInterruptsOf(choice: PendingChoice, viewer: PlayerId | null): readonly InlineInterruptOption[] {
+  if (choice.prompt.kind !== "chooseTriggers" || choice.playerId !== viewer) return [];
+  return choice.options.flatMap((option) =>
     option.ref.kind === "card" || option.ref.kind === "ability"
       ? [
           {
@@ -1087,7 +1093,6 @@ export function inlineInterruptFor(
         ]
       : [],
   );
-  return options.length > 0 && options.length <= INLINE_INTERRUPT_MAX ? options : null;
 }
 
 /**

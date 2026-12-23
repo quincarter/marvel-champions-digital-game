@@ -285,7 +285,7 @@ function shortInterruptLayout(
 }
 
 /** What the title takes at the top of a window of picks, and the least such a window holds: that and one row. */
-const PICKS_TOP = 32;
+const PICKS_TOP = 22;
 const PICKS_MIN = PICKS_TOP + hit.target + 4;
 
 /**
@@ -316,7 +316,7 @@ function picksLayout(
   const hpY = picksY - HP_LINE_ROOM;
   return {
     frame,
-    title: { x: inner.x, y: frame.y + 10, width: inner.width, height: 18 },
+    title: { x: inner.x, y: frame.y + 8, width: inner.width, height: 14 },
     card: none,
     text: none,
     extraRows: [],

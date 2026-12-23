@@ -85,6 +85,18 @@ export interface VillainDockRects {
 }
 
 /**
+ * Whether the tablet's band grows tall: for an answer that needs more height than its narration does. That is a docked
+ * decision, several interrupts at once, or one with the cost warning over it (issue #1655).
+ */
+export function bandGrowsTall(needs: {
+  readonly dockedDecision: boolean;
+  readonly interruptOptions: number;
+  readonly interruptWarning: boolean;
+}): boolean {
+  return needs.dockedDecision || needs.interruptOptions > 1 || needs.interruptWarning;
+}
+
+/**
  * The rectangles for `request`, read off the layout the Board drew with it (`rail` must have been laid out with
  * `villainDock: dockWidth`). The panel always starts under the chrome band, which stays the Board's.
  */

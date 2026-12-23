@@ -23,6 +23,7 @@ import {
   enemyTeamNoticeOf,
   INLINE_ARM_MS,
   inlineInterruptFor,
+  offeredInterruptsOf,
   inlinePressAnswers,
   inlineShownFor,
   interruptActionLabel,
@@ -763,6 +764,8 @@ describe("inlineInterruptFor", () => {
       inlineInterruptFor(triggersChoice(played.viewer, list), played.viewer);
     expect(offered(options.slice(1))).toHaveLength(INLINE_INTERRUPT_MAX);
     expect(offered(options)).toBeNull();
+    // The hand still says each of them can be played.
+    expect(offeredInterruptsOf(triggersChoice(played.viewer, options), played.viewer)).toHaveLength(options.length);
   });
 
   test("null for every prompt kind but chooseTriggers — a defend or an ordering has no 'let it resolve'", () => {

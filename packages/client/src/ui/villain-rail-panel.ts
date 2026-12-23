@@ -900,7 +900,8 @@ function drawInterrupt(
     ink.body,
   );
   fitText(windowTitle, layout.title.width, 11);
-  if (interrupt.prevention) {
+  // The stamp speaks for the card drawn large, so a window of buttons alone has none.
+  if (interrupt.prevention && !layout.picks) {
     const stampLeft = drawPreventionStamp(scene, frame, interrupt.prevention);
     fitText(windowTitle, Math.min(layout.title.width, stampLeft - 8 - layout.title.x), 11);
   }
