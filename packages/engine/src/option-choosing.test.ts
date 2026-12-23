@@ -97,7 +97,29 @@ const PLAIN_BARRED = chooser("plain.barred", [
     effects: [{ kind: "spendResources", player: you, resources: { energy: 9 }, bind: "paid", required: true }],
   },
 ]);
-const PLAIN = stubSupport({ id: "plain", cost: 0, abilities: [PLAIN_CHOOSE.ref, PLAIN_BARRED.ref] });
+/** No option left: a "choose two" with no target for either, one ruled out by its conditions alone, and one of each. */
+const hitNobody: Option = {
+  label: "Hit Nobody",
+  effects: [{ kind: "chooseTarget", slot: "nobody", query: NOBODY, chooser: you }],
+};
+const never: Option = { ...green, condition: { kind: "inCampaign" } };
+/** With an effect of its own first, so the ability has something to do and is not refused for want of a target. */
+const noneOf = (id: string, options: readonly Option[], count = 1): StubAbility =>
+  stubAbility(id, {
+    trigger: { kind: "action" },
+    effects: [
+      { kind: "dealDamage", target: { kind: "identityOf", player: you }, amount: { kind: "const", value: 1 } },
+      { kind: "chooseOne", chooser: you, count, options },
+    ],
+  } satisfies AbilityDefinition);
+const PLAIN_NONE_OF_TWO = noneOf("plain.none-of-two", [hitNobody, { ...hitNobody, label: "Hit Nobody again" }], 2);
+const PLAIN_NO_CONDITION = noneOf("plain.no-condition", [never, never]);
+const PLAIN_NONE = noneOf("plain.none", [hitNobody, never]);
+const PLAIN = stubSupport({
+  id: "plain",
+  cost: 0,
+  abilities: [PLAIN_CHOOSE.ref, PLAIN_BARRED.ref, PLAIN_NONE_OF_TWO.ref, PLAIN_NO_CONDITION.ref, PLAIN_NONE.ref],
+});
 const DUO_CHOOSE = chooser("duo.choose", [red, green]);
 const DUO = stubSupport({ id: "duo", cost: 0, traits: [TRAP], abilities: [DUO_CHOOSE.ref] });
 /** Red, and a Green that is never available (outside a campaign): Red, tagged, is the only option. */
@@ -141,6 +163,9 @@ const deps: EngineDeps = depsOf(
   PANEL_P2_CHOOSES,
   PLAIN_CHOOSE,
   PLAIN_BARRED,
+  PLAIN_NONE_OF_TWO,
+  PLAIN_NO_CONDITION,
+  PLAIN_NONE,
   DUO_CHOOSE,
   SOLO_CHOOSE,
   WATCHER_ANSWER,
@@ -393,5 +418,34 @@ describe("the record of why an option is not offered (#412)", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("no option left to choose (#1655)", () => {
+  const noneLeft = (ability: StubAbility) => {
+    const after = choose(table({ watcher: false }), PLAIN.id, ability, "nothing is asked");
+    expect(after.offered).toEqual([]);
+    return after.events.flatMap((event) =>
+      event.type === "noOptionAvailable" ? [event.unavailable.options.map((o) => [o.label, o.reason])] : [],
+    );
+  };
+
+  it("one option of a choice of one, or of two: every option is reported with why", () => {
+    expect(noneLeft(PLAIN_NONE)).toEqual([
+      [
+        ["Hit Nobody", "noTarget"],
+        [green.label, "condition"],
+      ],
+    ]);
+    expect(noneLeft(PLAIN_NONE_OF_TWO)).toEqual([
+      [
+        ["Hit Nobody", "noTarget"],
+        ["Hit Nobody again", "noTarget"],
+      ],
+    ]);
+  });
+
+  it("every option ruled out by its own condition: the script offers nothing, and nothing is said", () => {
+    expect(noneLeft(PLAIN_NO_CONDITION)).toEqual([]);
   });
 });

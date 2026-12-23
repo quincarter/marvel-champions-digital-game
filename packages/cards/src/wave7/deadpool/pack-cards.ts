@@ -164,8 +164,8 @@ const canSpendInto = ({ type, spaces, capacity }: SpaceRow) =>
     anyOf(...spaces.map((space) => valueAtMost(countersOn(self, space), capacity - 1))),
   );
 /**
- * "Spend 1 resource of any type", the printed cost: one option per row. The spend names its type, and the option records
- * which type was paid (`as.<type>`) for the effects after it.
+ * "Spend 1 resource of any type", the printed cost: one option per row. The spend names its type, and the option
+ * records which type was paid (`as.<type>`) for the effects after it.
  */
 const spendInto = (rows: readonly SpaceRow[]) =>
   chooseOne(

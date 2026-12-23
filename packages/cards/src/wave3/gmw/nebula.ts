@@ -376,8 +376,8 @@ export const NEBULA = defineAbilities({
 
   // "Setup. Attach to the villain." is data-driven (module docblock). Permanent (data).
   // Forced Response: After a hero or villain deals 3 or more damage to attached character with a single attack,
-  // attach Power Stone to the attacking hero or villain (module docblock: damage dealt, not taken). An ally's, a minion's
-  // or an alter-ego's attack leaves it where it is (issue #1655).
+  // attach Power Stone to the attacking hero or villain (module docblock: damage dealt, not taken). An ally's, a
+  // minion's or an alter-ego's attack leaves it where it is (issue #1655).
   "16149.power-stone-forced-response": forcedResponse(
     { ...on.damage("host", { fromAttack: true, dealt: 3 }), sourceIs: query(["hero", "villain"]) },
     attachCard(self, eventSource),

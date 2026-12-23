@@ -123,7 +123,9 @@ describe("'if this removes the last threat' is judged by the removal, not by the
     });
   });
 
-  /** Escape the Museum with The Missing Milano (16082a) holding `threat`: it advances when its last threat is removed. */
+  /**
+   * Escape the Museum with The Missing Milano (16082a) holding `threat`: it advances when its last threat is removed.
+   */
   const milano = (threat: number): GameState => {
     const base = rhino(1, "core-spider-man-justice", "escape-the-museum");
     return patchInstance(base, base.mainScheme.instanceId, { threat });
@@ -158,7 +160,9 @@ describe("'if this removes the last threat' is judged by the removal, not by the
   });
 
   describe("cards that answer the hero's thwart", () => {
-    /** The hero makes a basic thwart against The Search for Spiral, whose threat is what the thwart takes, plus `left`. */
+    /**
+     * The hero makes a basic thwart against The Search for Spiral, whose threat is what the thwart takes, plus `left`.
+     */
     const thwart = (state: GameState, thw: number, left: number, picks: Picks) => {
       const placed = scheme(state, SPIRAL, thw + left);
       const command: Command = {
@@ -353,6 +357,7 @@ describe("Professor X (32019): an option that would only give a status card with
     expect(played.accepted).toBe(true);
     expect(played.events.filter((e) => e.type === "optionChosen")).toEqual([]);
     const none = played.events.flatMap((e) => (e.type === "noOptionAvailable" ? [e.unavailable] : []));
+    expect(none.flatMap((u) => u.options.map((o) => o.reason))).toEqual(["noTarget", "noTarget", "noTarget"]);
     expect(none.map((u) => [u.sourceInstanceId, u.options.map((o) => o.label)])).toEqual([
       [given.id, [CONFUSE, STUN, READY]],
     ]);

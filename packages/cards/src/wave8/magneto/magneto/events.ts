@@ -34,9 +34,9 @@ import {
  * damage is not an attack: guard does not stop it and retaliate does not answer.
  *
  * **Electromagnetic Blast (49008)**: a Hero Action (thwart): 3 threat off a scheme. "If this removes the last threat
- * from that scheme" is read from the removal itself, whether it took 3 or fewer, so a main scheme that
- * advanced on it counts (section 3.77). Then the player may discard "an attachment with the text 'Hero Action' or 'Hero Response'": an
- * encounter attachment (a player upgrade on an enemy is not one) that prints one of those two labels, read from the
+ * from that scheme" is read from the removal itself, whether it took 3 or fewer, so a main scheme that advanced on it
+ * counts (section 3.77). Then the player may discard "an attachment with the text 'Hero Action' or 'Hero Response'":
+ * an encounter attachment (a player upgrade on an enemy is not one) that prints one of those two labels, read from the
  * card's printed abilities (`printsAbility`), so a blanked attachment is still a choice and "Hero Interrupt", a plain
  * "Action" and a Forced Response are not. It is a discard, not a defeat.
  *

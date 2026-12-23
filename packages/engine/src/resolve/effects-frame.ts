@@ -279,6 +279,7 @@ import {
   isRequiredChoice,
   isOptionalSearch,
   isRequiredSearch,
+  optionEffectsAfterCost,
   optionGivesOnlyUntakeableStatus,
   optionLacksValidTarget,
   readsDeck,
@@ -3544,8 +3545,8 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
  * What a `noTarget` option was missing, read now (`MissingTarget`): its opening required target choice's query, and, for
  * one that asks for room for a stunned or confused card, the single card that would match without that and why it has
  * none. An option that opens by giving a status card to one named character ("Confuse the villain"), or to the only
- * character it could choose ("Stun a minion"), records that character. Null when the option opens with none of these, or
- * when its choice has a match and what barred it is something else.
+ * character it could choose ("Stun a minion"), records that character. Null when the option opens with none of these,
+ * or when its choice has a match and what barred it is something else.
  */
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
@@ -3586,6 +3587,16 @@ function noRoomCauseOf(
   const held = getInstance(ctx.state, id)?.statuses[status] ?? 0;
   if (held >= heldStatusCapacity(ctx.state, id, status, ctx.deps)) return "statusHeld";
   return cannotHaveStatus(ctx.state, ctx.deps, id, status, sourceId) ? "cannotHave" : null;
+}
+
+/**
+ * Says that a choice had no option left (`noOptionAvailable`). Not when every option was ruled out by its own
+ * condition: that is a script asking nothing where the card offers nothing (an obligation's flip to alter-ego form
+ * while already there, Hulk 01050 discarding a card with no resource), not a choice the player lost.
+ */
+function reportNoOption(ctx: Ctx, unavailable: UnavailableOptions | null): void {
+  if (unavailable?.options.some(({ reason }) => reason !== "condition"))
+    emit(ctx, { type: "noOptionAvailable", unavailable });
 }
 
 function executeChooseOne(
@@ -3649,7 +3660,7 @@ function executeChooseOne(
   // The options on the card that are not offered and why, so the player is told (#412). Absent when none is barred.
   const barred = judged.flatMap(({ option, index, reason }) => {
     if (reason === null) return [];
-    const missing = reason === "noTarget" ? missingTargetOf(ctx, option.effects, context) : null;
+    const missing = reason === "noTarget" ? missingTargetOf(ctx, optionEffectsAfterCost(option), context) : null;
     return [{ index, label: option.label, reason, ...(missing ? { missing } : {}) }];
   });
   const unavailable: UnavailableOptions | null =
@@ -3668,7 +3679,7 @@ function executeChooseOne(
   if (pickedIndex === null) {
     if (!optionChooser || available.length === 0) {
       setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
-      if (available.length === 0 && unavailable) emit(ctx, { type: "noOptionAvailable", unavailable });
+      if (available.length === 0) reportNoOption(ctx, unavailable);
       return;
     }
     requestChoice(ctx, {
@@ -3777,7 +3788,7 @@ function executeChooseSeveral(
     // No option left to choose (none can be resolved, even partly): the choice resolves to nothing.
     if (!chooser || picks === 0 || available.length === 0) {
       setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
-      if (available.length === 0 && unavailable) emit(ctx, { type: "noOptionAvailable", unavailable });
+      if (available.length === 0) reportNoOption(ctx, unavailable);
       return;
     }
     requestChoice(ctx, {

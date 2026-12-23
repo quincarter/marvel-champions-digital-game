@@ -2441,7 +2441,8 @@ export type GameEvent =
   /**
    * A "choose one" none of whose options could be chosen, so it resolved to nothing: every option and why it was barred
    * (RRG 1.8 "Choose (Option)", p. 12). Professor X (`mut_gen` 32019) with the villain already confused, no minion and
-   * no exhausted X-MEN character (#1655). Logged so a paid card never does nothing in silence.
+   * no exhausted X-MEN character (#1655). Logged so a paid card never does nothing in silence;
+   * not when every option was ruled out by its own condition (`reportNoOption`).
    */
   | { readonly type: "noOptionAvailable"; readonly unavailable: UnavailableOptions }
   /**

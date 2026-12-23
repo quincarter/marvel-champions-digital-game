@@ -1,7 +1,7 @@
 /**
- * "If this removes the last threat": the removal reports it as `<bind>.removedLastThreat` and `<bind>.lastThreatRemoved`,
- * whether the ability is labeled "(thwart)" or not. A name one of the two never set would leave a script's bonus silently
- * dead (#1655). Synthetic cards.
+ * "If this removes the last threat": the removal reports it as `<bind>.removedLastThreat` and
+ * `<bind>.lastThreatRemoved`, whether the ability is labeled "(thwart)" or not. A name one of the two never set would
+ * leave a script's bonus silently dead (#1655). Synthetic cards.
  */
 import type { CardId } from "@mc/content";
 import { describe, expect, it } from "vitest";

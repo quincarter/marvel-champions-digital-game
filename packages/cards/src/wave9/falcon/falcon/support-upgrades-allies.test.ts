@@ -1085,7 +1085,8 @@ describe("53012 Talon Line", () => {
         seen,
       ),
     );
-    // With both enemies stunned, "Stun an enemy" cannot be chosen (RRG 1.8 "Choose (Option)", p. 12): only "Ready" is left.
+    // With both enemies stunned, "Stun an enemy" cannot be chosen (RRG 1.8 "Choose (Option)", p. 12): only "Ready" is
+    // left.
     expect(seen.filter((x) => x.kind === "chooseOption")).toHaveLength(2);
     expect(inst(state, identityOf(state)).exhausted).toBe(false);
     expect(inst(state, villainOf(state)).statuses.stunned).toBe(1);

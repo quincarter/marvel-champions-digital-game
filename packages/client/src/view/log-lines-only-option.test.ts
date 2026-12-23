@@ -148,11 +148,11 @@ describe("no option left at all (#1655)", () => {
           reason: "noTarget",
           missing: { blocked: { instanceId: game.villains[0]!.instanceId, status: "confused", cause: "cannotHave" } },
         },
-        { index: 1, label: "Stun a minion", reason: "noTarget" },
+        { index: 1, label: "Stun a minion", reason: "noTarget", missing: { target: { categories: ["minion"] } } },
       ],
     },
   });
-  const WHY = "Confuse the villain: Ultron cannot be confused. Stun a minion: it has no valid target.";
+  const WHY = "Confuse the villain: Ultron cannot be confused. Stun a minion: there is no minion in play.";
 
   test("the log lists every option and why, and whose choice it was", () => {
     expect(logLine(none(first), game, first, CORE_DEPS)?.text).toBe(
