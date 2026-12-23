@@ -33,7 +33,7 @@ export async function readStatsDecks(): Promise<StatsDecks> {
 export function withCurrentNames(stats: PlayerStats, decks: StatsDecks): PlayerStats {
   const nameOf = (id: string): string | undefined => {
     const deck = decks.get(id);
-    return deck && deck.source.kind !== "precon" ? deck.name : undefined;
+    return deck && deck.source.kind !== "precon" ? deck.name.trim() || undefined : undefined;
   };
   return { ...stats, decks: stats.decks.map((view) => ({ ...view, name: nameOf(view.id) ?? view.name })) };
 }

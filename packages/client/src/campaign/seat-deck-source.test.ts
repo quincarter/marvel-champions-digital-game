@@ -123,10 +123,29 @@ describe("the deck a campaign seat plays", () => {
     expect(await played(campaigns, sent)).toEqual([[], [starterId(spiderWoman)]]);
   });
 
+  test("a precon and a community deck count for whoever plays them, named by a guest or not, packs gone or not", async () => {
+    const campaigns = service();
+    const run = await signed(campaigns);
+    const edited = await campaigns.setSeatDeck(run, 1, hawkeye, [], undefined, { deckId: "community:7" });
+    const both = await campaigns.setSeatDeck(edited, 2, spiderWoman, [], undefined, { deckId: starterId(spiderWoman) });
+    expect(both.seatDecks?.["2"]).toEqual({ deckId: starterId(spiderWoman), shared: true });
+    // A service that knows no precon: the hero's pack was removed, and the run plays on.
+    const bare = new CampaignService({
+      storage: campaigns.storage,
+      campaignDeps: { pool: POOL },
+      engineDeps: POOL_DEPS,
+    });
+    for (const mine of [undefined, () => false])
+      expect(await played(bare, both, mine)).toEqual([["community:7"], [starterId(spiderWoman)]]);
+  });
+
   test("a copy of the run goes without names, and each player's own device knows their deck in it by its id", async () => {
     const signer = service(new Map([["deck-1", "Quiver"]]));
     const copy = projectedCampaignRecord(await signed(signer));
-    expect(copy.seatDecks).toEqual({ "1": { deckId: "deck-1" }, "2": { deckId: starterId(spiderWoman) } });
+    expect(copy.seatDecks).toEqual({
+      "1": { deckId: "deck-1" },
+      "2": { deckId: starterId(spiderWoman), shared: true },
+    });
     // Another player hosts it from here: the signer's seat still carries their deck's id, and it is never the new host's.
     const next = service(new Map());
     const taken = (await next.load((await next.storage.put(copy)).id))!;

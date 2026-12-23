@@ -55,6 +55,7 @@ import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import type { CampaignStamp, OnlineCopyMark } from "./campaign-stamp.js";
 import {
   seatDecksOf,
+  seatDeckSourceKnown,
   withCurrentDeckNames,
   withSeatDeckSource,
   withSeatDecksNamed,
@@ -178,7 +179,7 @@ export interface CampaignServiceOptions {
   readonly newId?: () => string;
   /** The name of this device's saved deck of that id, if it has one: which seats' decks are its player's, and their names. */
   readonly deckName?: (deckId: string) => Promise<string | undefined>;
-  /** Whether a deck id is a precon's, which counts for whoever plays it. */
+  /** Whether a deck id is a precon's, for a deck an online edit names by its id alone (`SeatDeckSource.shared`). */
   readonly isPrecon?: (deckId: string) => boolean;
   readonly definitionOf?: (campaignId: string) => CampaignDefinition | undefined;
   /**
@@ -581,7 +582,7 @@ export class CampaignService {
       deckLiftsOf(this.#installedPacks(), (pack) => this.#settingValuesOf(pack)),
       () => undefined,
     );
-    const players = withSeatDecksNamed(lifted, record, mine, this.#isPrecon);
+    const players = withSeatDecksNamed(lifted, record, mine);
     const withPacks = packs.length > 0 ? { ...config, players, packs } : { ...config, players };
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
@@ -750,7 +751,11 @@ export class CampaignService {
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
     return this.#put(record, {
-      ...withSeatDeckSource(withSeatLifts(record, seatNumber, deckLifts), seatNumber, source),
+      ...withSeatDeckSource(
+        withSeatLifts(record, seatNumber, deckLifts),
+        seatNumber,
+        seatDeckSourceKnown(source, this.#isPrecon),
+      ),
       seats: record.seats.map((candidate) =>
         candidate.seatNumber === seatNumber
           ? {
@@ -806,7 +811,7 @@ export class CampaignService {
       withSeatDeckSource(
         withSeatLifts(this.#nextRecord(record, switched, {}), seatNumber, deckLifts),
         seatNumber,
-        source,
+        seatDeckSourceKnown(source, this.#isPrecon),
       ),
     );
     if (outcome.status === "conflict") {

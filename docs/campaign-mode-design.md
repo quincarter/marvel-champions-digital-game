@@ -1582,7 +1582,8 @@ replays the deck the lost game used. The standalone deck in `mc-decks` is the _s
 **Amended (issue #1655):** the run also keeps which deck each seat's copy came from (`CampaignRecord.seatDecks`, the
 client's record, not the log), so campaign games count toward that deck in Your stats. It is provenance only: the copy is
 still what is played, and nothing reads the saved deck through it. Online, a seat's saved deck counts only for the player
-it belongs to: a name on the record marks this device's own, and another player's goes by its id alone.
+it belongs to: a name on the record marks this device's own, and another player's goes by its id alone, for their device
+to match. A precon or a tested community deck counts for whoever plays the seat (`SeatDeckSource.shared`).
 
 **Q6. Retry baseline.**
 MC40 p. 7 is the sharpest case: on a retry "_they must choose the same player side scheme … and defeat it in order to

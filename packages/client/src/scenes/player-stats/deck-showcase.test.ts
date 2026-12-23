@@ -7,13 +7,6 @@ import { SCENES } from "../keys.js";
 const h = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} }, GameObjects: {} } }));
 vi.mock("../../session.js", () => ({ deckStorage: () => ({ list: h.list }) }));
-// Only its record key is used here; the module itself draws through the UI kit.
-vi.mock("../decks/decks-list-model.js", () => ({
-  keyOf: (deck: Deck) =>
-    deck.source.kind === "precon"
-      ? { kind: "starter", starterDeckId: deck.source.starterDeckId }
-      : { kind: "custom", deckId: deck.id },
-}));
 
 const { readStatsDecks, showcaseFromStats, withCurrentNames } = await import("./deck-showcase.js");
 const mine = { ...preconDecks()[0]!, id: "deck-1", source: { kind: "userBuilt", createdAt: "" } } as unknown as Deck;

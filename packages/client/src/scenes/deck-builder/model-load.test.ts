@@ -102,6 +102,13 @@ describe("unsaved after a load (issue #1150)", () => {
     state.beforeLoad = { ...beforeLoadOf(state.deck!, []), loadCut: ["reward" as CardId] };
     expect(state.isDirty()).toBe(true);
   });
+
+  test("a loaded deck counts as unsaved even with the seat's own cards: the run only learns of it on Save", () => {
+    const state = campaignState(withPrecon);
+    state.savedDeck = state.deck;
+    state.loadedFrom = { deckId: "new", deckName: "New build" };
+    expect(state.isDirty()).toBe(true);
+  });
 });
 
 describe("the deck a load came from (issue #1655)", () => {

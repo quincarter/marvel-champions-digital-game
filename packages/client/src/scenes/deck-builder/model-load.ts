@@ -71,7 +71,7 @@ export function loadChoicesOf(
       name: label,
       aspects: starter.aspects,
       cards: starter.cards,
-      source: { deckId: starter.id as string },
+      source: { deckId: starter.id as string, shared: true },
     };
   });
   return [...own, ...precons];

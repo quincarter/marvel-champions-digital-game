@@ -7,9 +7,10 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import type { Deck } from "@mc/content";
+import { isCommunityDeckId } from "../view/community-deck-id.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 
-/** The deck a seat's copy was taken from: a saved deck by its own id and name, a precon by its starter deck id. */
+/** The deck a seat's copy was taken from: a saved or a community deck by its own id, a precon by its starter deck id. */
 export interface SeatDeckSource {
   readonly deckId: string;
   /**
@@ -17,13 +18,27 @@ export interface SeatDeckSource {
    * another player's deck (a guest's edit, a copy of someone else's run) by its id alone, as in a room's own games.
    */
   readonly deckName?: string;
+  /**
+   * A deck that is nobody's own, a precon or a tested community deck: it counts for whoever plays the seat. Recorded as
+   * the deck is put in the seat, so it holds after its pack is removed, as the run itself does.
+   */
+  readonly shared?: true;
 }
 
 /** The source of a seat that plays `deck`. A precon keeps its starter deck id, as a room's seat does (`roomDeckOf`). */
 export function seatDeckSourceOf(deck: Pick<Deck, "id" | "name" | "source">): SeatDeckSource {
-  return deck.source.kind === "precon"
-    ? { deckId: deck.source.starterDeckId as string }
-    : { deckId: deck.id as string, deckName: deck.name };
+  if (deck.source.kind === "precon") return { deckId: deck.source.starterDeckId as string, shared: true };
+  if (isCommunityDeckId(deck.id as string)) return { deckId: deck.id as string, shared: true };
+  return { deckId: deck.id as string, deckName: deck.name };
+}
+
+/** `source` as the run records it, when all that is known of the deck is its id (an online edit). */
+export function seatDeckSourceKnown(
+  source: SeatDeckSource | null | undefined,
+  isPrecon: (deckId: string) => boolean,
+): SeatDeckSource | null | undefined {
+  if (!source || !(isCommunityDeckId(source.deckId) || isPrecon(source.deckId))) return source;
+  return { deckId: source.deckId, shared: true };
 }
 
 /** `CampaignRecord.seatDecks` for a new run's seats, numbered from 1 as the log numbers them. */
@@ -70,7 +85,7 @@ export async function withCurrentDeckNames(
 
 /**
  * The game's seats, each naming the deck its campaign seat plays; `config.players` is in the order of `record.seats`.
- * A precon's id goes on any seat. A saved deck counts only for the player it belongs to:
+ * A precon's or a community deck's id goes on any seat. A saved deck counts only for the player it belongs to:
  * - a seat this device plays (`mine`) names this device's own decks (`SeatDeckSource.deckName`), never another player's;
  * - another player's seat carries the id alone, for their own device to know their deck by, unless the deck is this
  *   device's, which can be nobody else's.
@@ -79,14 +94,13 @@ export function withSeatDecksNamed(
   players: readonly CorePlayer[],
   record: Pick<CampaignRecord, "seats" | "seatDecks">,
   mine: (seatNumber: number) => boolean = () => true,
-  isPrecon: (deckId: string) => boolean = () => false,
 ): readonly CorePlayer[] {
   return players.map((player, index) => {
     const seatNumber = record.seats[index]?.seatNumber;
     const source = record.seatDecks?.[String(seatNumber)];
     if (seatNumber === undefined || !source || "starterDeckId" in player) return player;
-    const { deckId, deckName } = source;
-    if (isPrecon(deckId)) return { ...player, deckId };
+    const { deckId, deckName, shared } = source;
+    if (shared) return { ...player, deckId };
     const own = deckName !== undefined;
     if (own !== mine(seatNumber)) return player;
     return own ? { ...player, deckId, deckName } : { ...player, deckId };
@@ -97,5 +111,5 @@ export function withSeatDecksNamed(
 export function seatDecksWithoutNames(
   decks: Readonly<Record<string, SeatDeckSource>>,
 ): Readonly<Record<string, SeatDeckSource>> {
-  return Object.fromEntries(Object.entries(decks).map(([seat, { deckId }]) => [seat, { deckId }]));
+  return Object.fromEntries(Object.entries(decks).map(([seat, { deckName: _typed, ...source }]) => [seat, source]));
 }
