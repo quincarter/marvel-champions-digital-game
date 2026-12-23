@@ -50,6 +50,7 @@ import type {
 import { setGamePacks } from "../content/game-deps.js";
 import type { BackOutTrailEntry } from "../view/back-out.js";
 import { creationEventsOf } from "../view/creation-events.js";
+import { recordSchemePeaks } from "../view/scheme-peak-threat.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 
@@ -686,6 +687,31 @@ export class SessionStore {
     ];
   }
 
+  /**
+   * Notes the most threat each scheme has held on every table this update brings (`view/scheme-peak-threat.ts`), before
+   * anything draws one. This store's own command joins the trail only after its update lands, so its events come last.
+   */
+  #recordSchemePeaks(
+    update: EngineUpdate,
+    game: SealedGameState,
+    creation: readonly GameEvent[] | null,
+    trail: readonly BackOutTrailEntry[],
+  ): void {
+    const phase = update.villainPhase;
+    const phaseEnd = phase ? phase.startCommand + phase.commands.length : 0;
+    const states = update.states ?? [];
+    recordSchemePeaks([
+      { events: creation ?? [] },
+      ...trail.map(({ events }, index) => {
+        const seeded = phase && index >= phase.startCommand && index < phaseEnd;
+        if (seeded) return phase.commands[index - phase.startCommand]!;
+        return index === update.version - 1 ? { events, states } : { events };
+      }),
+      ...(update.version > 0 && trail.length < update.version ? [{ events: update.events, states }] : []),
+      { events: [], after: game },
+    ]);
+  }
+
   #absorb(
     update: EngineUpdate,
     options: { readonly force?: boolean; readonly commandTrail?: readonly BackOutTrailEntry[] } = {},
@@ -699,15 +725,22 @@ export class SessionStore {
     // A new update ends any seat take still waiting (the board goes back on whoever must act).
     this.#updateEpoch++;
     this.#pendingSeat = null;
+    // Sealed again here, whatever host produced the update: idempotent.
+    const game = sealForTable(update.state);
+    const creationEvents = creationEventsOf(update, this.#state.creationEvents);
+    // A resumed game's first update carries the replayed commands' own trail, so `commandTrail.length === version`
+    // holds from the first frame and a trail index is always a command count (`rewindTo`'s argument).
+    const commandTrail =
+      options.commandTrail ?? update.trail ?? this.#withRemote(this.#state.commandTrail, update, this.#state.game);
+    this.#recordSchemePeaks(update, game, creationEvents, commandTrail);
     this.#set({
       status: "playing",
       version: update.version,
-      // Sealed again here, whatever host produced the update: idempotent.
-      game: sealForTable(update.state),
+      game,
       lastEvents: update.events,
       lastStates: update.states ?? [],
       resumedHistory: update.history ?? [],
-      creationEvents: creationEventsOf(update, this.#state.creationEvents),
+      creationEvents,
       resumedVillainPhase: update.villainPhase ?? null,
       legal: update.legal,
       perspectiveId: toAct ?? this.#state.perspectiveId ?? update.state.firstPlayerId,
@@ -723,10 +756,7 @@ export class SessionStore {
       config: update.config,
       gameId: update.gameId !== undefined ? update.gameId : this.#state.gameId,
       liveGid: update.liveGid ?? null,
-      // A resumed game's first update carries the replayed commands' own trail, so `commandTrail.length === version`
-      // holds from the first frame and a trail index is always a command count (`rewindTo`'s argument).
-      commandTrail:
-        options.commandTrail ?? update.trail ?? this.#withRemote(this.#state.commandTrail, update, this.#state.game),
+      commandTrail,
       adjusted: update.adjusted === true,
     });
     void this.#findOffTurnSeats(update, this.#updateEpoch);

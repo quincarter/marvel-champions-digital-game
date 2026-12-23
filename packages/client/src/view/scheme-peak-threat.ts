@@ -1,0 +1,70 @@
+/**
+ * The most threat each scheme has held since it entered play, which is what a side scheme's bar is drawn against
+ * (issue #1655): the bar starts full and drains as threat comes off. The printed starting threat alone is not enough.
+ * Hinder, a "When Revealed" that places more (Breakin' & Takin') and later placements all put a scheme over it, and a
+ * bar measured against the threat still there never moved.
+ *
+ * Folded from the game's log rather than kept in the engine's state: it is only ever drawn. The session store records
+ * it for each table it takes in (`recordSchemePeaks`), the villain phase's own tables included, so a table drawn while
+ * the replay is behind the engine never counts threat placed later. An Undo or a seek folds the shorter log again.
+ */
+import type { GameEvent, GameState, InstanceId, ZoneId } from "@mc/engine";
+
+export type SchemePeaks = ReadonlyMap<InstanceId, number>;
+
+/** A stretch of the log, the tables recorded inside it (`at`: the event's index) and the table after it. */
+export interface PeakStretch {
+  readonly events: readonly GameEvent[];
+  readonly states?: readonly { readonly at: number; readonly state: GameState }[];
+  readonly after?: GameState;
+}
+
+const SCHEME_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["playArea", "villainArea", "scenarioPlayArea"]);
+
+const peaksByGame = new WeakMap<GameState, SchemePeaks>();
+
+/** Walks the log from the game's creation and notes the peaks on every table it passes. */
+export function recordSchemePeaks(stretches: readonly PeakStretch[]): void {
+  const threat = new Map<InstanceId, number>();
+  const peaks = new Map<InstanceId, number>();
+  const forget = (id: InstanceId): void => {
+    threat.delete(id);
+    peaks.delete(id);
+  };
+  for (const { events, states = [], after } of stretches) {
+    let next = 0;
+    events.forEach((event, index) => {
+      if (event.type === "threatPlaced") {
+        const now = (threat.get(event.schemeInstanceId) ?? 0) + event.amount;
+        threat.set(event.schemeInstanceId, now);
+        peaks.set(event.schemeInstanceId, Math.max(peaks.get(event.schemeInstanceId) ?? 0, now));
+      } else if (event.type === "threatRemoved") {
+        threat.set(event.schemeInstanceId, Math.max(0, (threat.get(event.schemeInstanceId) ?? 0) - event.amount));
+      } else if (event.type === "cardMoved") {
+        // A scheme that leaves play and comes back starts over.
+        if (!SCHEME_ZONES.has(event.from.kind) || !SCHEME_ZONES.has(event.to.kind)) forget(event.instanceId);
+      } else if (event.type === "cardFlippedToOtherFace" && event.typeChanged) {
+        forget(event.instanceId);
+      }
+      for (; next < states.length && states[next]!.at <= index; next++) {
+        peaksByGame.set(states[next]!.state, new Map(peaks));
+      }
+    });
+    if (after) peaksByGame.set(after, new Map(peaks));
+  }
+}
+
+/** Gives a table derived from another (the same game with some cards still facedown) that one's peaks. */
+export function carrySchemePeaks<T extends GameState>(from: GameState, to: T): T {
+  const peaks = peaksByGame.get(from);
+  if (peaks && from !== to) peaksByGame.set(to, peaks);
+  return to;
+}
+
+/**
+ * The threat a side scheme's bar is full at: the most it has held, never less than what it was printed with or holds
+ * now. A table nothing was recorded for (a preview, a guest with no history) has only those two to go by.
+ */
+export function sideSchemeMeterMax(state: GameState, id: InstanceId, printed: number, threat: number): number {
+  return Math.max(printed, threat, peaksByGame.get(state)?.get(id) ?? 0);
+}

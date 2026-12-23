@@ -89,6 +89,7 @@ import { counterGoalsOf } from "./counter-goal.js";
 import { scenarioAreaLimitsOf } from "./scenario-area-limit.js";
 import { counterLimitsOf } from "./counter-limit.js";
 import { threatGoalOf } from "./threat-goal.js";
+import { sideSchemeMeterMax } from "./scheme-peak-threat.js";
 import { otherFaceVisible } from "./hidden-reverse.js";
 import { keywordLabel } from "./keyword-label.js";
 import { faceVisible } from "./visibility.js";
@@ -2045,7 +2046,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     // A player side scheme (Cable's, NeXt Evolution's) empties toward 0 the same way (issue #763: drawn blank before).
     meterMax:
       card?.type === "side_scheme" || card?.type === "player_side_scheme"
-        ? Math.max(scaleIn(state, card.startingThreat), instance.threat)
+        ? sideSchemeMeterMax(state, id, scaleIn(state, card.startingThreat), instance.threat)
         : null,
     ...(card?.type === "player_side_scheme" ? { playerScheme: true } : {}),
     isMain: false,
