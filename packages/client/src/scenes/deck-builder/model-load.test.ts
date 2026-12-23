@@ -3,9 +3,11 @@ import type { CardId, Deck } from "@mc/content";
 import { POOL_CARDS, POOL_VERSION, currentStarterDecks } from "../../content/pool.js";
 import { identityOptions, newDeck, preconsFor } from "../../view/deck-builder-model.js";
 import { beforeLoadOf } from "../../view/campaign-deck-edit-model.js";
+import type { BuilderHost } from "./builder-host.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
+import { BuilderActions } from "./builder-actions.js";
 import { BuilderState } from "./builder-state.js";
-import { loadActionModel, loadChoicesOf } from "./model-load.js";
+import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
 
 const heroes = identityOptions(POOL_CARDS);
 const withPrecon = heroes.find((h) => preconsFor(h, currentStarterDecks()).length > 0)!;
@@ -99,5 +101,35 @@ describe("unsaved after a load (issue #1150)", () => {
     expect(state.isDirty()).toBe(false);
     state.beforeLoad = { ...beforeLoadOf(state.deck!, []), loadCut: ["reward" as CardId] };
     expect(state.isDirty()).toBe(true);
+  });
+
+  test("a loaded deck counts as unsaved even with the seat's own cards: the run only learns of it on Save", () => {
+    const state = campaignState(withPrecon);
+    state.savedDeck = state.deck;
+    state.loadedFrom = { deckId: "new", deckName: "New build" };
+    expect(state.isDirty()).toBe(true);
+  });
+});
+
+describe("the deck a load came from (issue #1655)", () => {
+  test("is the loaded one, and none once the load is taken back", () => {
+    const state = campaignState(withPrecon);
+    state.loadDecks = [saved(withPrecon, "new", "New build", "2026-02-01T00:00:00Z")];
+    const host = {
+      state,
+      overlayUp: () => false,
+      compose: () => undefined,
+      resetScrolls: () => undefined,
+      setDeck: (deck: Deck) => void (state.deck = deck),
+    } as unknown as BuilderHost;
+    const actions = new BuilderActions(host);
+    const press = (id: string): void => {
+      state.loadOpen = true;
+      actions.handle({ type: "start", id });
+    };
+    press("saved:new");
+    expect(state.loadedFrom).toEqual({ deckId: "new", deckName: "New build" });
+    press(BEFORE_LOAD_ID);
+    expect(state.loadedFrom).toBeNull();
   });
 });

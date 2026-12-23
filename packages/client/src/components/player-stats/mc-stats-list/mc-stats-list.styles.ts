@@ -54,10 +54,29 @@ export const McStatsListStyles = [
       min-height: 44px;
       --mc-button-min-height: 44px;
     }
+    /* A deck's row with its Showcase button beside it. */
+    .deck {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+    }
+    .showcase {
+      /* Its border is drawn a pixel outside its box, which the scroller would cut. */
+      margin: 0 2px;
+      min-width: 120px;
+      min-height: 44px;
+      --mc-button-min-height: 44px;
+    }
     mc-stats-matchup-tile {
       --tile-width: 112px;
     }
     @container (max-width: 520px) {
+      .deck {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .showcase {
+        justify-self: start;
+      }
       mc-stats-card {
         --card-width: 100px;
       }
