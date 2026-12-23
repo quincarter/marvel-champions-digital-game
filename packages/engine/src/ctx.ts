@@ -367,9 +367,16 @@ function forgetReturnedCopy(ctx: Ctx, id: InstanceId): void {
   for (const effectId of forgotten.emptied) endLastingEffect(ctx, effectId, "targetLeftPlay");
 }
 
-/** Zones a card sits in faceup unless something turned it facedown, and the deck zones that hide it (`wasFaceup`). */
+/** Zones a card sits in faceup unless something turned it facedown, and the zones that hide it (`wasFaceup`). */
 const SHOWS_FACES: ReadonlySet<ZoneId["kind"]> = new Set(["playArea", "villainArea", "attachment"]);
-const HIDES_FACES: ReadonlySet<ZoneId["kind"]> = new Set(["deck", "encounterDeck"]);
+const HIDES_FACES: ReadonlySet<ZoneId["kind"]> = new Set([
+  "deck",
+  "encounterDeck",
+  "separateDeck",
+  "scenarioDeck",
+  "dealtEncounter",
+  "boost",
+]);
 
 /**
  * `moveCard` without `settlePlayerDecks`, for a caller that logs its own step between the move and the reset (a draw's

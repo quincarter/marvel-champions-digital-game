@@ -469,6 +469,8 @@ function returnedName(id: InstanceId, event: GameEvent, state: GameState, burst:
 export interface Burst {
   readonly events: readonly GameEvent[];
   readonly at: number;
+  /** One card's own history (Inspect): what the log leaves to another card's line is still told. */
+  readonly oneCard?: true;
   /** Cards a surge dealt and not yet revealed, as of this event (`LogState.surgeDealt`, folded in event order). */
   readonly surgeDealt?: readonly InstanceId[];
 }
@@ -587,7 +589,7 @@ function describe(
         if (burst && revealedAtOnce(burst, event.instanceId)) return null;
         // A surge's own line ("X surges, Y is dealt another encounter card") says it, so this would repeat it (#1006 1.4).
         const dealSource = burst ? dealSourceOf(burst, event.instanceId) : null;
-        if (dealSource === "surge") return null;
+        if (dealSource === "surge" && !burst?.oneCard) return null;
         // A search-and-reveal (Rhino II, The Rose II) parks the card and reveals it in the same breath: not a deal (1.5).
         if (burst && dealSource === "ability" && searchedAndRevealed(burst, event.instanceId)) return null;
         // The deal a deck running out costs (RRG 1.8 "Player Deck", p. 33) says so: that card is revealed in the next
@@ -723,7 +725,7 @@ function describe(
       if (event.to.kind === "removedFromGame" && (event.from.kind === "hand" || event.from.kind === "deck")) {
         const run = event.from.kind === "deck" ? deckRemovalsAround(burst, event.from.playerId) : null;
         const count = run ? run.before + 1 + run.after : 1;
-        if (run && count > NAMED_REMOVALS) {
+        if (run && count > NAMED_REMOVALS && !burst?.oneCard) {
           return run.before === 0
             ? { text: sayCount(event.from.playerId, "logLine.removedCards", count), voice: "villain" }
             : null;
@@ -742,18 +744,25 @@ function describe(
       // A card an effect found in a deck or discard pile and put into play (Build Support, Superpower Training): only the
       // player who found nothing had a line (#1655).
       if (event.why?.kind === "putIntoPlay" && (event.from.kind === "deck" || event.from.kind === "discard")) {
-        // "Play under any player's control": it can land with someone other than the player whose deck it came from.
+        const pile = event.from.kind;
         const under = event.to.kind === "playArea" ? event.to.playerId : event.from.playerId;
+        const params = { card: cardIdName(state, event.cardId) };
+        // Under another player's control (Build Support, Make the Call): the event does not say whose effect it was, so
+        // the line names whose pile it left and who has it now.
+        if (under !== event.from.playerId) {
+          return {
+            text: say(event.from.playerId, pile === "deck" ? "logLine.fromDeckFor" : "logLine.fromDiscardFor", {
+              ...params,
+              whom: whom(under),
+            }),
+            voice: "player",
+          };
+        }
         return {
-          text: say(
-            event.from.playerId,
-            event.from.kind === "deck" ? "logLine.fromDeckIntoPlay" : "logLine.fromDiscardIntoPlay",
-            {
-              card: cardIdName(state, event.cardId),
-              own: own(event.from.playerId),
-              for: under === event.from.playerId ? "" : t("logLine.intoPlayFor", { whom: whom(under) }),
-            },
-          ),
+          text: say(under, pile === "deck" ? "logLine.fromDeckIntoPlay" : "logLine.fromDiscardIntoPlay", {
+            ...params,
+            own: own(under),
+          }),
           voice: "player",
         };
       }
@@ -1062,9 +1071,12 @@ function describe(
       if (event.reason === "effect") {
         const params = { card: card(event.targetInstanceId), amount: event.amount };
         return {
-          text: event.preventerInstanceId
-            ? cap(t("logLine.prevented.by", { ...params, source: publicCard(event.preventerInstanceId) }))
-            : t("logLine.prevented.amount", params),
+          text:
+            event.preventerInstanceId === event.targetInstanceId
+              ? cap(t("logLine.prevented.self", params))
+              : event.preventerInstanceId
+                ? cap(t("logLine.prevented.by", { ...params, source: publicCard(event.preventerInstanceId) }))
+                : t("logLine.prevented.amount", params),
           voice: "player",
         };
       }
@@ -2971,6 +2983,8 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
   for (let i = Math.min(burst.at, burst.events.length - 1); i >= 0; i--) {
     const earlier = burst.events[i]!;
     if (earlier.type === "encounterCardRevealed" && earlier.instanceId === id) return cardIdName(state, earlier.cardId);
+    if (!entered && earlier.type === "cardFlippedToOtherFace" && earlier.instanceId === id)
+      return cardIdName(state, earlier.to);
     // A card turned facedown in play, or played from a hand (an Ultron Drone is a player card in play facedown), is
     // not one the table has seen.
     if (
@@ -3012,6 +3026,8 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
     const later = burst.events[i]!;
     // Facedown until this: what it is was not known yet.
     if (later.type === "cardTurnedFaceup" && later.instanceId === id) return null;
+    // It was another card until this (a Holding Cell that opens into the ally inside).
+    if (later.type === "cardFlippedToOtherFace" && later.instanceId === id) return cardIdName(state, later.from);
     if (later.type === "cardMoved" && later.instanceId === id && !staysInPlay(later)) {
       // The engine says it was faceup until this move (Universal Weapon, shuffled away by its own ability; #1655).
       if (later.wasFaceup) return cardIdName(state, later.cardId);

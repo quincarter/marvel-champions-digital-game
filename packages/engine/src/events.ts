@@ -183,7 +183,7 @@ export type GameEvent =
    * after them says once. `{ kind: "putIntoPlay" }` for a card an effect put into play faceup (Build Support; issue
    * #1655). Absent for every other move.
    *
-   * `wasFaceup`: the card left play, or a host, for a deck, and was faceup until then (Universal Weapon shuffled into the
+   * `wasFaceup`: the card left play, or a host, for a zone that hides it (a deck, a deal, a boost), and was faceup until then (Universal Weapon shuffled into the
    * encounter deck by its own ability), so a log written once it is hidden may still name it (issue #1655). Absent for
    * a facedown one and for every other move. Informational only; nothing in the engine reads it back.
    */

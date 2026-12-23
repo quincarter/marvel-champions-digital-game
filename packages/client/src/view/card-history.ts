@@ -265,23 +265,24 @@ export function cardHistoryOf(
   }
   // `state` is the present one: a card is named as it was by the events since, as in the game log (#1655).
   const events = log.entries.flatMap((entry) => entry.events);
-  let at = -1;
+  let start = 0;
   for (const entry of log.entries) {
     const parts: string[] = [];
-    for (const event of entry.events) {
-      at += 1;
+    // A line reads back only within its own command (what an effect-dealt card followed), as the live log does.
+    const sinceThen = entry.events.some((event) => eventRefs(event).includes(instanceId)) ? events.slice(start) : [];
+    start += entry.events.length;
+    for (const [at, event] of entry.events.entries()) {
       if (event.type === "formChanged" && player && event.playerId === player.playerId) form = event.to;
       if (!eventRefs(event).includes(instanceId)) continue;
       const faceNames =
         identity?.type === "hero_identity" && form
           ? new Map<InstanceId, string>([[instanceId, identityFaceName(identity, form)]])
           : undefined;
-      // Inspect is about this one card: a mass removal's line there is its own, not the count for them all.
-      const burst =
-        event.type === "cardMoved" && event.to.kind === "removedFromGame" ? { events: [event], at: 0 } : { events, at };
       const text =
         siblingWording(event, entry.events, state) ??
-        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames, burst)) ??
+        statusWords(
+          logLine(event, state, perspectiveId, deps, false, faceNames, { events: sinceThen, at, oneCard: true }),
+        ) ??
         null;
       if (text && !parts.includes(text)) parts.push(text);
     }

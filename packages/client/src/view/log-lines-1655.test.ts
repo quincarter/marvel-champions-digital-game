@@ -172,8 +172,8 @@ describe("a card put into play from a deck or discard pile", () => {
     const other = "p2" as PlayerId;
     const move = { ...entry("deck", "playArea"), to: { kind: "playArea", playerId: other } } as GameEvent;
     const [line] = lines([move]);
-    expect(line).toMatch(new RegExp(`^You put ${nameOf(deckCard)} into play from your deck for .+\\.$`));
-    expect(inLanguage("es", () => lines([move]))[0]).toMatch(/^Pusiste en juego .+ desde tu mazo para .+\.$/);
+    expect(line).toMatch(new RegExp(`^${nameOf(deckCard)} is put into play from your deck for .+\\.$`));
+    expect(inLanguage("es", () => lines([move]))[0]).toMatch(/ entra en juego desde tu mazo para .+\.$/);
   });
 
   test("a move the engine does not call that (a drawn obligation, a facedown card) is not told", () => {
@@ -242,6 +242,53 @@ describe("a whole game worded at once keeps hidden what was hidden then", () => 
     const told = lines([played, entered, hit, defeated(deckCard, drone)]);
     expect(told[0]).toContain(nameOf(deckCard));
     expect(told.find((text) => text.includes("1 damage"))).toContain("Drone");
+  });
+});
+
+test("a card that turned into another is named as it was before, though it sits hidden in a deck by now", () => {
+  const before = Object.keys(state.cardPool).find((id) => state.cardPool[id]!.name !== nameOf(encounterCard))!;
+  const area = { kind: "villainArea" } as const;
+  const events = [
+    { ...hit, targetInstanceId: encounterCard },
+    {
+      type: "cardFlippedToOtherFace",
+      instanceId: encounterCard,
+      from: before,
+      to: cardIdOf(encounterCard),
+      typeChanged: true,
+    },
+    { ...hit, targetInstanceId: encounterCard },
+    moved(encounterCard, area, encounterDeck, { wasFaceup: true }),
+  ] as GameEvent[];
+  const told = lines(events).filter((line) => line.includes("7 damage"));
+  expect(told[0]).toContain(state.cardPool[before]!.name);
+  expect(told[1]).toContain(nameOf(encounterCard));
+});
+
+describe("Inspect's history of a dealt encounter card", () => {
+  const deal = (source: "ability" | "surge"): GameEvent[] => [
+    moved(encounterCard, encounterDeck, { kind: "dealtEncounter", playerId: me }),
+    { type: "encounterCardDealt", instanceId: encounterCard, playerId: me, source } as GameEvent,
+  ];
+  const historyOf = (...commands: (readonly GameEvent[])[]) =>
+    cardHistoryOf(
+      commands.reduce((log, events) => appendCardHistory(log, events), emptyCardHistoryLog()),
+      encounterCard,
+      state,
+      me,
+      POOL_DEPS,
+    ).map((line) => line.text);
+
+  test("does not credit a card from an earlier command with the deal", () => {
+    const earlier = { type: "characterDefeated", instanceId: handCard, cardId: cardIdOf(handCard) } as GameEvent;
+    const [told] = historyOf([earlier], deal("ability"));
+    expect(told).toMatch(/dealt a facedown encounter card/);
+    expect(told).not.toContain(nameOf(handCard));
+  });
+
+  test("says a surge dealt it, which the log leaves to the line of the card that surged", () => {
+    expect(lines(deal("surge"))).toEqual([]);
+    expect(historyOf(deal("surge"))).toEqual([expect.stringMatching(/dealt a facedown encounter card/)]);
   });
 });
 
@@ -314,6 +361,8 @@ describe("damage prevented", () => {
     expect(by[0]).toMatch(new RegExp(`^.+ prevents 1 damage to ${name}\\.$`));
     expect(by[1]).toBe(`1 damage to ${name} is prevented.`);
     expect(inLanguage("es", () => lines(events))[1]).toBe(`Se evita 1 de daño a ${name}.`);
+    // Groot's own Flora Colossus: the character is not named twice.
+    expect(lines([prevented({ preventerInstanceId: villain })])).toEqual([`${name} prevents 1 damage.`]);
   });
 });
 
