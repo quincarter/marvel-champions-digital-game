@@ -42,6 +42,7 @@ import {
   varOf,
   villainStageNumberOf,
   yourIdentity,
+  anyOf,
 } from "../../dsl/index.js";
 
 const AVENGER = trait("AVENGER");
@@ -157,6 +158,8 @@ export const WSP_PACK_CARDS = defineAbilities({
 
   // Athletic Conditioning — Hero Action: Discard 1 stun or confuse status card from your hero.
   "13034.athletic-conditioning-action": heroAction(
+    // With neither status card no option can be chosen, so there is nothing to play it for (#1655).
+    { while: anyOf(hasStatus(yourIdentity, "stunned"), hasStatus(yourIdentity, "confused")) },
     chooseOne(
       option(
         "Discard the stunned status",

@@ -32,8 +32,7 @@ export interface OptionNotice {
 
 /**
  * One notice per "choose one" in this batch of events that took its only option with the others barred, or had none
- * left, for a choice
- * `viewer` was making (every seat, when `viewer` is null: one person plays them all). In card order.
+ * left, for a choice `viewer` was making (every seat, when `viewer` is null: one person plays them all). In card order.
  */
 export function optionNoticesOf(
   events: readonly GameEvent[],

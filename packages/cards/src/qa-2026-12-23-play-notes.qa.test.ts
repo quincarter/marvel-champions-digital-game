@@ -463,3 +463,32 @@ describe('Nerve Strike (63019): stun or confuse "that enemy" is asked only while
     expect(events.filter((e) => e.type === "noOptionAvailable")).toEqual([]);
   });
 });
+
+describe("Athletic Conditioning (13034): not played for nothing", () => {
+  it("is refused with neither status card, and playable with one", () => {
+    const { state, id } = conjure(rhino(), "13034");
+    const cast = (s: GameState) => drive(s, play(P1, id, payWith(s, P1, 1, [id])));
+    expect(cast(state).accepted).toBe(false);
+    const stunned = patchInstance(state, identityOf(state), { statuses: { stunned: 1, confused: 0, tough: 0 } });
+    const after = cast(stunned);
+    expect(after.accepted).toBe(true);
+    expect(inst(after.state, identityOf(after.state)).statuses.stunned).toBe(0);
+  });
+});
+
+describe("Steel Fist (32008): the tough card is asked for only while that enemy is in play", () => {
+  it("defeats a minion: nothing more is asked, and the tough card stays", () => {
+    const base = withPlainMinion(rhino(1, "colossus-protection"));
+    const hero = identityOf(base.state);
+    const weak = patchInstance(base.state, base.id, { cardId: cardId("01102") }); // Sandman: 4 hit points
+    const tough = patchInstance(weak, hero, { statuses: { stunned: 0, confused: 0, tough: 1 } });
+    const given = conjure(tough, "32008");
+    const after = drive(given.state, play(P1, given.id, payWith(given.state, P1, 2, [given.id])), {
+      target: base.id,
+      labels: ["stun and confuse"],
+    });
+    expect(after.accepted).toBe(true);
+    expect(playerOf(after.state, P1).playArea).not.toContain(base.id);
+    expect(inst(after.state, hero).statuses.tough).toBe(1);
+  });
+});
