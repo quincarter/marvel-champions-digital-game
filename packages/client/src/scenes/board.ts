@@ -1254,6 +1254,8 @@ export class BoardScene extends Phaser.Scene {
           this.#draw();
           return picked.length;
         },
+        // The discard strips queued or showing (#1655: none for a card the versus scene shows).
+        millStrips: () => this.#motion.millStrips,
         // Issue #1343: the loss callouts queued so far, as their lines read, and what the one on screen hovers by.
         lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
         lossCalloutHovers: () => this.#motion.lossCallouts.debugHovers(),

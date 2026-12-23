@@ -12,8 +12,8 @@ import { boardUp, press } from "./x-men-helpers.js";
 
 /**
  * The game with `code` played and used from Deadpool's side. `pick` is the hand card chosen up front, by its code;
- * `spaces` are the columns of Tic-Tac-Toe's energy row filled by earlier uses, before the board is up. `lastBlow` leaves
- * Rhino alone on his last stage with 2 hit points, by Manual adjust.
+ * `spaces` are the columns of Tic-Tac-Toe's energy row filled by earlier uses, before the board is up. `lastBlow`
+ * leaves Rhino alone on his last stage with 2 hit points, by Manual adjust.
  */
 const useCard = async (
   page: Page,
@@ -237,6 +237,8 @@ test("Rock, Paper, Scissors: both cards are on screen side by side, and the scen
     15000,
   );
   const { width } = page.viewportSize()!;
+  const strips = await page.evaluate(() => (window as any).__mcBoardDebug.millStrips());
+  expect(strips, "the discard is not shown a second time in the table's strip").toBe(0);
   expect(versus.result).toBe("win");
   expect(versus.chosen.x).toBeGreaterThanOrEqual(0);
   expect(versus.chosen.x + versus.chosen.width).toBeLessThan(versus.discarded.x);

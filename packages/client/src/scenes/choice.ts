@@ -4813,8 +4813,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 }
 
 /**
- * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/tic-tac-toe-grid.ts`, `view/spend-choice.ts`); answers
- * are still the engine's ids.
+ * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/tic-tac-toe-grid.ts`, `view/spend-choice.ts`);
+ * answers are still the engine's ids.
  */
 const shownChoiceOf = (choice: PendingChoice, game: GameState | null | undefined): PendingChoice => {
   // Asked every frame (`update`), and pricing a payment's cards is not free: the last answer is kept while it holds.

@@ -79,6 +79,9 @@ export function adjustUnavailableReason(game: GameState, seat: PlayerId | null):
 
 const signed = (amount: number): string => (amount > 0 ? `+${amount}` : `${amount}`);
 
+/** This screen's words are English for now, a Tic-Tac-Toe space's name with them. */
+const counterWord = (type: string): string => inLanguage("en", () => shownCounterName(type));
+
 /**
  * The correction in words for the game log and the screen's own confirmation ("+1 damage on Rhino"). `name` words a
  * card, as the log's own card names do.
@@ -100,8 +103,7 @@ export function adjustmentText(
     case "threat":
       return `${signed(adjustment.amount)} threat on ${name(adjustment.instanceId)}`;
     case "counters":
-      // This whole line is English for now, the grid space's name with it.
-      return `${signed(adjustment.amount)} ${inLanguage("en", () => shownCounterName(adjustment.counterType))} counter on ${name(adjustment.instanceId)}`;
+      return `${signed(adjustment.amount)} ${counterWord(adjustment.counterType)} counter on ${name(adjustment.instanceId)}`;
     case "status":
       return adjustment.present
         ? `give ${name(adjustment.instanceId)} a ${adjustment.status} status card`
@@ -123,7 +125,7 @@ function shortLabel(adjustment: Adjustment): string {
     case "threat":
       return `${signed(adjustment.amount)} threat`;
     case "counters":
-      return `${signed(adjustment.amount)} ${shownCounterName(adjustment.counterType)}`;
+      return `${signed(adjustment.amount)} ${counterWord(adjustment.counterType)}`;
     case "status":
       return `${adjustment.present ? "Give" : "Remove"} ${adjustment.status}`;
     case "exhaust":
@@ -163,7 +165,7 @@ function detailOf(game: GameState, id: InstanceId): string {
   if (categories.includes("scheme")) parts.push(`${instance.threat} threat`);
   for (const { status, word } of STATUSES) if (instance.statuses[status] > 0) parts.push(word);
   for (const kind of Object.keys(instance.counters).sort())
-    if (instance.counters[kind]! > 0) parts.push(`${instance.counters[kind]} ${shownCounterName(kind)}`);
+    if (instance.counters[kind]! > 0) parts.push(`${instance.counters[kind]} ${counterWord(kind)}`);
   if (instance.exhausted) parts.push("Exhausted");
   return parts.join(" · ");
 }

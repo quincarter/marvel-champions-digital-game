@@ -1,10 +1,10 @@
 /**
  * Rock, Paper, Scissors (44056) as a "versus" scene (issue #1655): the card chosen from hand against the card discarded
- * from the deck, and which one wins. Plain data; `ui/rps-versus.ts` draws it, over the table, in the same overlay as the
+ * from the deck, and which one wins. Plain data; `ui/rps-versus.ts` draws it, over the table, in the overlay of the
  * boost and encounter spotlights (`scenes/turn-boost-spotlight.ts`).
  *
- * Which resource beat which is read back off the two cards, as the card's script does it. Where the discarded card went is
- * read off the events: a response may have taken it before the win could (White Fox, 40057).
+ * Which resource beat which is read back off the two cards, as the card's script does it. Where the discarded card went
+ * is read off the events and the game: a response may have taken it before the win could (White Fox, 40057).
  */
 import {
   cardOf,
@@ -119,7 +119,7 @@ export function rpsVersusOf(
       ? "hand"
       : game.players.some((player) => player.discard.includes(discarded))
         ? "discard"
-        : milled.at === "deck"
+        : game.players.some((player) => player.deck.includes(discarded))
           ? "reshuffled"
           : "elsewhere",
     why: shown ? (won ?? lost) : null,

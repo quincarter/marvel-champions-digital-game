@@ -2,8 +2,8 @@
  * Tic-Tac-Toe (44057) as the 3×3 grid its card prints, in place of "Column 1 | Column 2 | Column 3" (issue #1655).
  *
  * The card asks twice: the resource type to spend, which is a row of the grid, then the space of that row the damage
- * goes on. Both sheets draw the same grid. On the first, tapping a space picks its row, and the space tapped is kept, so
- * the second opens with it already picked. The answers stay the engine's own option ids; a choice this does not
+ * goes on. Both sheets draw the same grid. On the first, tapping a space picks its row, and the space tapped is kept,
+ * so the second opens with it already picked. The answers stay the engine's own option ids; a choice this does not
  * recognise gives null, and the sheet lists its options as rows.
  */
 import {

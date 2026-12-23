@@ -18,8 +18,8 @@ export const shownCounterName = (name: string): string => (isGridSpace(name) ? t
 
 /**
  * Whether `event` is a space taken because it was its row's last. It is always three in a line, which the grid shows
- * (`view/tic-tac-toe-placed.ts`) and the counter's own log line names, so "Column 3" is neither a notice nor a line. A guest
- * following the host's pacing has the log line for another seat's use, as for that seat's other scenes.
+ * (`view/tic-tac-toe-placed.ts`) and the counter's own log line names, so "Column 3" is neither a notice nor a line. A
+ * guest following the host's pacing has the log line for another seat's use, as for that seat's other scenes.
  */
 export function isLastSpaceTaken(event: GameEvent, game: GameState): boolean {
   if (event.type !== "optionChosen" || !event.onlyOption || !isGridColumnLabel(event.label)) return false;

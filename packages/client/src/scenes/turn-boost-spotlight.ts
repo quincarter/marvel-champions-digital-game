@@ -116,6 +116,8 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   /** Its leases on the input of the scenes under it, given back when it goes. */
   #leases: SilencedInput[] = [];
   #hover: HoverPreview | null = null;
+  /** The card of the scene now up that Inspect opened last. */
+  #read: InstanceId | null = null;
 
   constructor() {
     super(SCENES.turnBoostSpotlight);
@@ -201,6 +203,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   }
 
   #next(): void {
+    this.#read = null;
     const spot = this.#queue.shift();
     if (!spot) {
       this.#playing = null;
@@ -260,10 +263,12 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const playing = this.#playing;
     const game = appSession().store.state.game;
     if (playing === null || !game) return;
-    // The Inspect key reads the card that was discarded (the other one the player has just picked), or the one that paid.
     if (playing.timed) {
+      // The key reads the scene's cards in turn, the discarded one first: the other the player has often just picked.
       const { spot } = playing;
-      return this.#inspectScene(spot.kind === "versus" ? spot.discarded : (spot.paidWith[0] ?? spot.source));
+      const cards = spot.kind === "versus" ? [spot.discarded, spot.chosen].filter((id) => id !== null) : spot.paidWith;
+      const read = this.#read === null ? -1 : cards.indexOf(this.#read);
+      return this.#inspectScene(cards[(read + 1) % Math.max(1, cards.length)] ?? spot.source);
     }
     const elapsed = this.time.now - playing.startedAt;
     const press = cardSpotlightInspect(playing.spot, playing.timing, elapsed, cardOf(game, playing.spot.card)?.id);
@@ -283,6 +288,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const game = appSession().store.state.game;
     const cardId = game && cardOf(game, id)?.id;
     if (!playing?.timed || !cardId) return;
+    this.#read = id;
     if (playing.timing.endMs !== null) {
       this.#playing = { ...playing, timing: { endMs: null } };
       this.#arm();

@@ -141,6 +141,30 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
     expect(versusWords(spot, taken, viewer).outcome).toMatch(/leaves the discard pile/);
   });
 
+  test("every pairing wins, or not, as the card's own script has it", () => {
+    for (const mine of [ENERGY!, MENTAL!, PHYSICAL!, WILD!])
+      for (const theirs of [ENERGY!, MENTAL!, PHYSICAL!, WILD!]) {
+        const { entry, game } = used(mine, theirs);
+        const won = game.players[0]!.hand.includes(discarded);
+        expect(rpsVersusOf([entry], game, SEEN)!.result === "win", `${mine} against ${theirs}`).toBe(won);
+      }
+  });
+
+  test("the deck's last card, taken out of the new deck by a response, is not said to be shuffled into it", () => {
+    const lastCard = (state: GameState): GameState => ({
+      ...state,
+      players: state.players.map((player) => ({ ...player, deck: [discarded] })),
+    });
+    const { entry, game, viewer } = used(ENERGY!, ENERGY!, lastCard);
+    // Skrull Business (56056) tucks it under itself.
+    const tucked: GameState = {
+      ...game,
+      players: game.players.map((player) => ({ ...player, deck: player.deck.filter((id) => id !== discarded) })),
+    };
+    expect(tucked.players[0]!.deck.length).toBeLessThan(game.players[0]!.deck.length);
+    expect(versusWords(rpsVersusOf([entry], tucked, SEEN)!, tucked, viewer).outcome).toMatch(/leaves the discard pile/);
+  });
+
   test("a win whose card a response took first still names its winner, and says the card left", () => {
     const { entry, game, viewer } = used(PHYSICAL!, ENERGY!);
     // White Fox (40057) is put into play from the discard pile, so the win finds nothing to add to the hand.

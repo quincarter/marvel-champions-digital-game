@@ -607,9 +607,14 @@ export class BoardMotion {
     this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
   }
 
+  /** How many discard strips are queued or showing (e2e hook). */
+  get millStrips(): number {
+    return this.#mills.length;
+  }
+
   /**
-   * Drops the strip that shows only `card`, discarded from the deck: a scene of its own shows it (`view/rps-versus.ts`).
-   * By the card, since a trigger that answers the discard (Skrull Business) is what the strip names as its source.
+   * Drops the strip that shows only `card`, discarded from the deck: a scene of its own shows it
+   * (`view/rps-versus.ts`). By the card, since a trigger that answers the discard (Skrull Business) is what the strip names as its source.
    */
   dropMillOf(card: InstanceId): void {
     this.#mills = this.#mills.filter(({ reveal }) => !reveal.discarded.every((shown) => shown.instanceId === card));
