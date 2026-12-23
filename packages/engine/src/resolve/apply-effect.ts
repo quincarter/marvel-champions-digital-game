@@ -5100,7 +5100,10 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           const id = named
             ? (named[i] ?? null)
             : effect.from === "discard"
-              ? (mustPlayer(ctx.state, playerId).discard[0] ?? null)
+              ? // An eliminated player's pile is removed from the game (RRG 1.8 "Player Elimination", p. 34, step 5).
+                mustPlayer(ctx.state, playerId).eliminated
+                ? null
+                : (mustPlayer(ctx.state, playerId).discard[0] ?? null)
               : effect.from === "encounterDiscard"
                 ? (encounterDeckOf(ctx.state, effectEncounterDeckId(ctx.state, context)).discard[0] ?? null)
                 : takeTopOfDeck(ctx, playerId);

@@ -10,7 +10,7 @@ import type { Command } from "../commands.js";
 import { replay, startSession } from "../engine.js";
 import type { GameEvent } from "../events.js";
 import { playerId, type InstanceId, type PlayerId } from "../ids.js";
-import { locateCard, mustInstance } from "../query.js";
+import { locateCard, mustInstance, mustPlayer } from "../query.js";
 import type { EffectSpec } from "../spec.js";
 import type { GameState } from "../state.js";
 import { depsOf, stubAbility } from "../testing/abilities.js";
@@ -37,7 +37,7 @@ const eliminateYou: EffectSpec = {
 const button = (id: string, ...effects: readonly EffectSpec[]) =>
   stubAbility(`${id}.action`, { trigger: { kind: "action" }, effects });
 
-const GRUNT = stubMinion({ id: "grunt", atk: 1, sch: 1, hp: 3 });
+const GRUNT = stubMinion({ id: "grunt", atk: 1, sch: 1, hp: 3, keywords: [{ name: "quickstrike" }] });
 const pickTop: EffectSpec = {
   kind: "selectCards",
   slot: "minion",
@@ -64,7 +64,13 @@ const ENGAGE = button("engage", eliminateYou, {
   minion: { kind: "each", query: { categories: ["minion"] } },
   player: you,
 });
-const ABILITIES = [PUT, PUT_ONLY, REVEAL, FACEDOWN, ENGAGE];
+/** The find reaches the Grunt in play: revealed where it is, it engages the revealing player. */
+const FIND = button("find", eliminateYou, {
+  kind: "revealCard",
+  cards: { kind: "find", query: { name: "grunt" } },
+  player: you,
+});
+const ABILITIES = [PUT, PUT_ONLY, REVEAL, FACEDOWN, ENGAGE, FIND];
 const deps = depsOf(...ABILITIES);
 
 const SCHEME = stubMainScheme({
@@ -86,7 +92,11 @@ function use(ability: (typeof ABILITIES)[number], players: 2 | 3, engagedWith?: 
     deck: [BUTTONS.id],
     encounter: [...copiesOf(BLANK.id, 20), GRUNT.id],
   });
-  const seated = playerCardIntoPlay(base, BUTTONS.id, P1);
+  const heroes: GameState = {
+    ...base,
+    players: base.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" } })),
+  };
+  const seated = playerCardIntoPlay(heroes, BUTTONS.id, P1);
   const state = engagedWith
     ? minionEngagedWith(seated.state, GRUNT.id, engagedWith).state
     : onTopOfEncounterDeck(seated.state, GRUNT.id);
@@ -137,6 +147,15 @@ describe("a minion that would engage a player the same ability just eliminated (
     const { state, events } = use(ENGAGE, 3, P3);
     expect(eliminated(events)).toEqual([P1]);
     expectEngagedWith(state, P2);
+  });
+
+  it("found in play and revealed: it engages the next clockwise player, and its quickstrike attacks them", () => {
+    const { state, events } = use(FIND, 3, P3);
+    expect(eliminated(events)).toEqual([P1]);
+    expectEngagedWith(state, P2);
+    expect(events.filter((e) => e.type === "attackResolved")).toMatchObject([
+      { enemyInstanceId: grunt(state), targetInstanceId: mustPlayer(state, P2).identity.instanceId },
+    ]);
   });
 
   it("control: with nobody eliminated it engages 'you'", () => {

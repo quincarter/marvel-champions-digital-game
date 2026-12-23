@@ -73,7 +73,8 @@ export function nextClockwiseTeammate(state: GameState, from: PlayerId): PlayerS
  * Who a minion told to engage `playerId` engages: that player, or, once they are eliminated, the next clockwise player
  * (`nextClockwiseTeammate`), as the minions already engaged with them do (RRG 1.8 "Player Elimination", p. 34, step 2).
  * No source answers an ability that eliminates its "you" and only then puts a minion into play engaged with them
- * ("resolve the entire ability", same entry): owner decision 2026-12-23. The last player keeps their own, the game lost.
+ * ("resolve the entire ability", same entry): owner decision 2026-12-23. With nobody left to
+ * take it (the game, or that team's side of it, is lost), it stays with the player named.
  */
 export function engagingPlayerFor(state: GameState, playerId: PlayerId): PlayerId {
   if (getPlayer(state, playerId)?.eliminated !== true) return playerId;

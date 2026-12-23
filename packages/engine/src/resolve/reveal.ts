@@ -927,14 +927,15 @@ function revealWhereFound(ctx: Ctx, frame: Frame<"reveal">): void {
     setFrame(ctx, { ...frame, answer: null, stage: "whenRevealed" });
     return;
   }
+  const engaging = engagementOf(ctx.state, frame.instanceId);
   setFrame(ctx, {
     ...frame,
     answer: null,
     stage: "whenRevealed",
     engagedByReveal: true,
-    engagedPlayerId: frame.playerId,
+    // The player it engaged, who may not be an eliminated revealer (`engagingPlayerFor`): its quickstrike reads this.
+    engagedPlayerId: engaging?.playerId ?? frame.playerId,
   });
-  const engaging = engagementOf(ctx.state, frame.instanceId);
   if (engaging && hasCandidates(ctx.state, ctx.deps, engaging, "interrupt"))
     pushWindow(ctx, engaging, "interrupt", null);
   else if (engaging) noteUnoffered(ctx, [engaging], "interrupt");
