@@ -87,6 +87,7 @@ import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-roun
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
 import { scenarioAreaLimitsOf } from "./scenario-area-limit.js";
+import { scenarioAreaLabel } from "./scenario-area-pile.js";
 import { counterLimitsOf } from "./counter-limit.js";
 import { threatGoalOf } from "./threat-goal.js";
 import { otherFaceVisible } from "./hidden-reverse.js";
@@ -2220,12 +2221,13 @@ function withAreaNotes(scheme: SchemePanel, areas: readonly ScenarioAreaPanel[])
 }
 
 export function schemeAreaNote(area: ScenarioAreaPanel): SchemeAreaNote {
+  const label = scenarioAreaLabel(area.name);
   return {
     name: area.name,
     count: area.count,
     limit: area.limit,
     instanceIds: area.instanceIds,
-    caption: area.limit === null ? area.name : `${area.name} · lose at ${area.limit}`,
+    caption: area.limit === null ? label : `${label} · lose at ${area.limit}`,
     urgent: area.limit !== null && area.count >= area.limit - 1,
   };
 }

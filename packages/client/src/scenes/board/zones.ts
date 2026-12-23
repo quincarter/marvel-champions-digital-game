@@ -60,6 +60,7 @@ import {
   scenarioAreaTag,
   type ScenarioPlayAreaPanel,
 } from "../../view/board-model.js";
+import { scenarioAreaLabel } from "../../view/scenario-area-pile.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import {
   CHIP_GAP,
@@ -1244,7 +1245,7 @@ export function drawEncounter(
     ...model.scenarioDecks.flatMap(scenarioDeckPiles),
     ...model.scenarioAreas.map((area): Pile => ({
       kind: "scenarioArea",
-      name: area.name.toUpperCase(),
+      name: scenarioAreaLabel(area.name).toUpperCase(),
       count: area.count,
       countLabel: scenarioAreaTag(area),
       art: area.topArt,

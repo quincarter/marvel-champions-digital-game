@@ -154,7 +154,7 @@ describe("couldLessenDamage", () => {
     expect(couldLessenDamage(undefined)).toBe(false);
   });
 
-  it("a cost whose damage is replaced, even by the same damage to another, is settled unpaid like a prevented one", () => {
+  it("a cost whose damage is replaced, even by the same damage to another, is unpaid like a prevented one", () => {
     for (const effect of [
       { kind: "preventDamage", amount: n(1) },
       { kind: "replaceTriggeringEvent", with: [] },

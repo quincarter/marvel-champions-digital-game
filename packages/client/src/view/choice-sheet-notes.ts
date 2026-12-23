@@ -1,7 +1,7 @@
 /**
  * The note drawn above a choice sheet's cards, before any pick: what the pick is for ("Deal 2 damage"), and what the
- * player should know first (a card's own warning, a cost its damage pays, why an enemy is missing). One line of text, or
- * null when there is nothing to say.
+ * player should know first (a card's own warning, a cost its damage pays, why an enemy is missing). One line of text,
+ * or null when there is nothing to say.
  */
 import type { EngineDeps, GameState, PendingChoice } from "@mc/engine";
 import { attackTargetNoteOf, choiceNoteOf } from "./choice-tile-notes.js";

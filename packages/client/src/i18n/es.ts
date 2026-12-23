@@ -3330,6 +3330,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.preventsAll": "evita todo el daño ({total})",
   "choice.preventsSome": "evita {amount} de {total}",
   "choice.costDamage.thwart": "Este daño es un coste. Si no lo sufres todo, la intervención no se realiza.",
+  "choice.costDamage.resources": "Este daño es un coste. Si no lo sufres todo, la carta no genera recursos.",
   "choice.costDamage": "Este daño es un coste. Si no lo sufres todo, la capacidad no se resuelve.",
   "choice.preventsNone": "evita 0 de {total}",
   "choice.randomDiscardCap_one":
@@ -5247,6 +5248,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.printedText": "texto impreso (sustituido por errata)",
   "inspect.originalText": "texto de la Caja básica que usa el juego",
   // A scenario's out-of-play area, The Collection (issue #1655).
+  "area.theCollection": "La Colección",
   "pile.facedown": "Carta boca abajo",
   "pile.area.encounter": "Encuentro",
   "pile.area.newest": "La última",

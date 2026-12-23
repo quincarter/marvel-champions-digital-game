@@ -69,7 +69,7 @@ export function choiceFocusOrder(shownOptionIds: readonly string[], canDecline: 
  * card in hand must not start with that card thrown away). Only an amount the rules force, with no choice left in
  * it (every card must go), starts picked.
  *
- * Nor is a lone interrupt that would leave a cost unpaid (`undoesCost`, #1655): Confirm must not undo what was paid for.
+ * Nor is a lone interrupt that would leave a cost unpaid (`undoesCost`, #1655): Confirm must not undo a payment.
  */
 export function initialChoiceSelection(
   choice: Pick<PendingChoice, "options" | "maxSelections"> & Partial<Pick<PendingChoice, "prompt" | "minSelections">>,

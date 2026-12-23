@@ -291,6 +291,8 @@ describe("the cost warning in the interrupt window (#1655)", () => {
   const SMALL = { panel: { x: 0, y: 64, width: 375, height: 373 }, footer: { x: 0, y: 570, width: 375, height: 97 } };
   const make = {
     rail: (o: number) => villainRailLayout({ panel: LAPTOP, revealing: false, interruptOptions: o, ...NOTES }),
+    "rail, revealing": (o: number) =>
+      villainRailLayout({ panel: LAPTOP, revealing: true, interruptOptions: o, ...NOTES }),
     tall: (o: number) => villainRailLayout({ panel: TALL, revealing: false, interruptOptions: o, ...NOTES }),
     band: (o: number) => villainBandLayout({ panel: BAND, revealing: false, interruptOptions: o, ...NOTES }),
     small: (o: number) => villainTabLayout({ ...SMALL, revealing: true, interruptOptions: o, ...NOTES }),
@@ -302,11 +304,17 @@ describe("the cost warning in the interrupt window (#1655)", () => {
   it.each(
     Object.keys(make).flatMap((kind) => [1, 2, 3].map((options) => [kind as keyof typeof make, options] as const)),
   )("has its own room, clear of everything else (%s, %i options)", (kind, options) => {
-    const w = make[kind](options).interrupt!;
+    const layout = make[kind](options);
+    const w = layout.interrupt!;
     const parts = [w.title, w.card, w.text, w.use, w.resolve, ...w.extraRows, ...(w.picks ?? [])];
     if (w.hpLine) parts.push(w.hpLine);
     expect(inside(w.warning!, w.frame)).toBe(true);
     for (const part of parts) expect(overlaps(w.warning!, part)).toBe(false);
+    for (const control of [w.use, w.resolve, ...w.extraRows]) expect(overlaps(w.card, control)).toBe(false);
+    // The window stops above the footer, or above the answers where they take the action bar's place.
+    const foot = layout.kind === "tab" ? w.use : layout.kind === "rail" ? layout.footer : null;
+    if (foot) expect(w.frame.y + w.frame.height).toBeLessThanOrEqual(foot.y);
+    if (layout.kind !== "tab") for (const part of [w.use, w.resolve]) expect(inside(part, w.frame)).toBe(true);
     // Every option can still be picked.
     expect(w.picks ? w.picks.length : 1 + w.extraRows.length).toBe(options);
   });

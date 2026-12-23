@@ -1,12 +1,16 @@
 /**
  * A scenario's own out-of-play area (The Collection, `GameState.scenarioAreas`) read as a pile, and the line that says
- * what a card pick from or into one does (issue #1655). Nothing here names a card or an area: the area comes from the
- * state, and what happens to a picked card from the effects the engine is about to run. Pure.
+ * what a card pick from or into one does (issue #1655). Nothing here names a card, and an area only to translate it:
+ * the area comes from the state, and what happens to a picked card from the effects the engine is about to run. Pure.
  */
 import type { EffectSpec, GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { getInstance } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { playerName } from "./names.js";
+
+/** What the player reads for the area the engine calls `areaName`: its printed name, translated where it has one. */
+export const scenarioAreaLabel = (areaName: string): string =>
+  areaName === "The Collection" ? t("area.theCollection") : areaName;
 
 export interface ScenarioAreaPile {
   readonly name: string;
@@ -36,7 +40,7 @@ export function scenarioAreaPile(state: GameState, areaName: string): ScenarioAr
       tags[id as string] = owner === null ? t("pile.area.newest") : t("pile.area.newestOf", { owner });
     } else if (owner !== null) labels[id as string] = owner;
   });
-  return { name: areaName, ids, tags, labels };
+  return { name: scenarioAreaLabel(areaName), ids, tags, labels };
 }
 
 /** Where the effects after a pick send the picked cards, if they move them. */
@@ -65,9 +69,11 @@ export function scenarioAreaPickNote(state: GameState, choice: PendingChoice): s
   const to = destinationOf(frame.effects.slice(frame.cursor + 1), prompt.slot);
   if (to === null) return null;
   const count = choice.maxSelections;
-  if (to !== "discard") return tPlural("choice.note.intoArea", count, { area: to.area });
+  if (to !== "discard") return tPlural("choice.note.intoArea", count, { area: scenarioAreaLabel(to.area) });
   const from = Object.entries(state.scenarioAreas ?? {}).find(([, ids]) =>
     choice.options.every((option) => ids.includes(option.optionId as InstanceId)),
   );
-  return from && choice.options.length > 0 ? tPlural("choice.note.discardFromArea", count, { area: from[0] }) : null;
+  return from && choice.options.length > 0
+    ? tPlural("choice.note.discardFromArea", count, { area: scenarioAreaLabel(from[0]) })
+    : null;
 }

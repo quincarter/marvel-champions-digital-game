@@ -1,4 +1,4 @@
-/** Issue #1655's prompts on real games: the cost-damage warning, In Harm's Way's amount and Mitigated Threat's hosts. */
+/** Issue #1655's prompts on real games: the cost-damage warning, In Harm's Way's amount, Mitigated Threat's hosts. */
 import { afterEach, describe, expect, test } from "vitest";
 import {
   applyCommand,
@@ -49,6 +49,17 @@ describe("the #1655 prompt fixtures", () => {
     }
     const settled = store.state.commandTrail.flatMap((e) => e.events).filter((e) => e.type === "costDamageSettled");
     expect(settled).toMatchObject([{ paid: false }]);
+  }, 60_000);
+
+  test("Grim Resolve's damage says it generates no resources", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await (
+      await startPromptClarityGame(store, "prompt-cost-villain")
+    )();
+    const game = store.state.game!;
+    expect(costDamageWarningOf(game, game.pendingChoice, gameDeps())).toBe(
+      "This damage is a cost. Unless you take all of it, the card generates no resources.",
+    );
   }, 60_000);
 
   test("damage that pays for a thwart (Cat in a Tree) says the thwart is what is lost", async () => {

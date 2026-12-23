@@ -1,4 +1,4 @@
-/** Issue #1655 §4.4: three cards spent together offered "Mister Fantastic" three times (community pack Flexibility). */
+/** Issue #1655 §4.4: three cards spent together offered "Mister Fantastic" three times (the pack's Flexibility). */
 import { describe, expect, test } from "vitest";
 import { applyCommand, createGame, type EngineDeps, type GameState, type InstanceId } from "@mc/engine";
 import { coreScenario, draw, on, query, response, WAVE11_DEPS } from "@mc/cards";
@@ -92,7 +92,8 @@ describe("answeredCardNamesOf", () => {
         [backflip]: response(on.damage(query("character"), { taken: true }), draw(1)),
       },
     };
-    let state = windowAfterSpending("01003", "01091"); // any opened game: its two cards become the hand card and an ally
+    // Any opened game: its two cards become the hand card and an ally.
+    let state = windowAfterSpending("01003", "01091");
     state = settle(state, firstLegal, undefined, DEPS);
     const player = state.players[0]!;
     const [card, ally, ...rest] = [...player.discard, ...player.hand, ...player.deck] as InstanceId[];

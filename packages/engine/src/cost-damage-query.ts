@@ -21,7 +21,7 @@ import type { GameState } from "./state.js";
 import { THWART_COST_DAMAGE } from "./thwart-cost.js";
 
 /** What does not happen when the cost is left unpaid. */
-export type DamageCostPaysFor = "ability" | "thwart";
+export type DamageCostPaysFor = "ability" | "thwart" | "resources";
 
 /** What `effect` settles from the damage recorded under `bind`. */
 function settles(effect: EffectSpec, bind: string): DamageCostPaysFor | null {
@@ -36,6 +36,11 @@ function settles(effect: EffectSpec, bind: string): DamageCostPaysFor | null {
 /** See the file header. `eventFrameId`: the frame of the damage's own event. */
 export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null): DamageCostPaysFor | null {
   const frameOf = (id: FrameId | undefined) => state.stack.find((frame) => frame.frameId === id);
+  // The cost of a resource ability used in a payment, which then generates nothing (issue #1235).
+  const ofResources = (frame: { readonly costFor?: FrameId }): boolean => {
+    const settling = frameOf(frame.costFor);
+    return settling?.kind === "effects" && settling.effects.some((effect) => effect.kind === "settleResourceCost");
+  };
   const event = state.stack.find((frame) => frame.frameId === eventFrameId);
   if (event?.kind !== "event") return null;
   // A member of a simultaneous damage group (indirect damage) reports nowhere itself; its group does.
@@ -46,7 +51,7 @@ export function damageCostPaysFor(state: GameState, eventFrameId: FrameId | null
     while (frame?.kind === "effects") {
       for (const effect of frame.effects.slice(frame.cursor)) {
         const paysFor = settles(effect, prefix);
-        if (paysFor) return paysFor;
+        if (paysFor) return paysFor === "ability" && ofResources(frame) ? "resources" : paysFor;
       }
       // A branch ("if the resources were spent, take the damage") hands what it recorded back to the frame it is in.
       frame = frame.returnBindingsPrefix === undefined ? frameOf(frame.returnBindingsTo) : undefined;

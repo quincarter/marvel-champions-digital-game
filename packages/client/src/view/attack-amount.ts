@@ -23,8 +23,8 @@ export interface AttackAmount {
 }
 
 /**
- * Each target's amount for a basic attack by `attackerId`. Empty for a stunned attacker, whose attack deals nothing, and
- * for one whose attack resolves boost cards first (Black Cat's villainous): their icons are not known yet.
+ * Each target's amount for a basic attack by `attackerId`. Empty for a stunned attacker, whose attack deals nothing,
+ * and for one whose attack resolves boost cards first (Black Cat's villainous): their icons are not known yet.
  */
 export function attackAmountsOf(
   state: GameState,

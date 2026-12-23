@@ -102,7 +102,7 @@ describe("scenarioAreaPickNote", () => {
     useSpanish();
     try {
       expect(scenarioAreaPickNote(game, actions.choice)).toBe(
-        "La carta que elijas se descarta de The Collection a la pila de descartes de su propietario.",
+        "La carta que elijas se descarta de La Colección a la pila de descartes de su propietario.",
       );
     } finally {
       useEnglish();

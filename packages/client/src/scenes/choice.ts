@@ -1105,9 +1105,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A boost card being turned faceup is shown in its place: the options already show the ability's own card, and
     // the boost card is on no table zone to look at (issue #1511).
     const viewer = state.perspectiveId ?? choice.playerId;
-    const sourcePanel =
-      triggerSubjectPanelOf(state.game, choice, viewer, gameDeps()) ??
-      choiceSourcePanelOf(state.game, choice, viewer, gameDeps());
+    const subjectPanel = triggerSubjectPanelOf(state.game, choice, viewer, gameDeps());
+    const sourcePanel = subjectPanel ?? choiceSourcePanelOf(state.game, choice, viewer, gameDeps());
     // No source *card* doesn't always mean nothing to show: a campaign/scenario setup instruction with no card of
     // its own (MC27 p. 22's reputation node 9) still names itself on the frame it pushed (`choiceInstructionOf`),
     // so the panel slot shows that instruction's own text/citation instead of going blank.
@@ -1147,8 +1146,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
     // strip would push the cards on offer, and what the prompt says of them (#1655), under the buttons.
     const smallSideways = formFactor === "phone" && width > height;
-    // A setup instruction keeps its strip: nowhere else on the sheet says its rule.
-    const noPanelRoom = !docked && asCards && smallSideways && sourcePanel !== null;
+    // A setup instruction and a boost card being turned up keep theirs: nowhere else shows them.
+    const noPanelRoom = !docked && asCards && smallSideways && sourcePanel !== null && subjectPanel === null;
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
@@ -3104,9 +3103,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
-   * What the prompt has to say above its options, before any pick: a tucked card is out of play, why an enemy is missing
-   * from an attack's targets (issue #1236), damage that is a cost or how much a pick is for (issue #1655). Wrapped to
-   * the sheet's width. Returns the area left for the options.
+   * What the prompt has to say above its options, before any pick: a tucked card is out of play, why an enemy is
+   * missing from an attack's targets (issue #1236), damage that is a cost or how much a pick is for (issue #1655).
+   * Wrapped to the sheet's width. Returns the area left for the options.
    */
   #drawChoiceNote(area: Rect, choice: PendingChoice): Rect {
     const note = choiceSheetNoteOf(this.#sessionState().game, choice, gameDeps());

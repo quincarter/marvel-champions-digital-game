@@ -22,5 +22,5 @@ export function costDamageWarningOf(
   const window = state.stack.find((frame) => frame.frameId === choice.frameId);
   const paysFor = window?.kind === "window" ? damageCostPaysFor(state, window.eventFrameId) : null;
   if (!paysFor) return null;
-  return t(paysFor === "thwart" ? "choice.costDamage.thwart" : "choice.costDamage");
+  return t(paysFor === "ability" ? "choice.costDamage" : `choice.costDamage.${paysFor}`);
 }

@@ -3275,6 +3275,7 @@ export const en = {
   "choice.preventsAll": "prevents all {total}",
   "choice.preventsSome": "prevents {amount} of {total}",
   "choice.costDamage.thwart": "This damage is a cost. Unless you take all of it, the thwart won't happen.",
+  "choice.costDamage.resources": "This damage is a cost. Unless you take all of it, the card generates no resources.",
   "choice.costDamage": "This damage is a cost. Unless you take all of it, the ability won't resolve.",
   "choice.preventsNone": "prevents 0 of {total}",
   "choice.randomDiscardCap_one":
@@ -5153,6 +5154,7 @@ export const en = {
   "inspect.printedText": "printed text (superseded by errata)",
   "inspect.originalText": "Core Set text the game plays",
   // A scenario's out-of-play area, The Collection (issue #1655).
+  "area.theCollection": "The Collection",
   "pile.facedown": "Facedown card",
   "pile.area.encounter": "Encounter",
   "pile.area.newest": "Added last",
