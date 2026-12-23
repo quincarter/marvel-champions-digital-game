@@ -6,6 +6,7 @@
  */
 import { attachmentChipDamage, type AttachmentChip } from "./board-model.js";
 import {
+  STAT_BADGE_FREE_RING,
   STAT_BADGE_STROKE,
   chipReach,
   estimatedBadgeText,
@@ -69,6 +70,8 @@ export interface BadgeFace {
   readonly bonus: number;
   readonly star: boolean;
   readonly consequential: boolean;
+  /** No consequential damage: a green ring goes round the burst. */
+  readonly free?: boolean;
 }
 
 /**
@@ -94,7 +97,8 @@ export function badgeObstacles(slots: readonly BadgeSlot[], faces: readonly Badg
       width: rect.width + stroke,
       height: rect.height + stroke,
     });
-    const parts: Rect[] = [{ x: -half, y: -half, width: slot.size, height: slot.size }, at.ribbon];
+    const burst: Rect = { x: -half, y: -half, width: slot.size, height: slot.size };
+    const parts: Rect[] = [grown(burst, badge.face.free ? STAT_BADGE_FREE_RING : 0), at.ribbon];
     if (at.chip) parts.push(grown(at.chip, STAT_BADGE_STROKE.chip));
     if (at.consequential) parts.push(grown(at.consequential, STAT_BADGE_STROKE.consequential));
     if (at.star) {

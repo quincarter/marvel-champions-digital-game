@@ -12,7 +12,13 @@ import {
 } from "./attachment-thumbs.js";
 import type { AttachmentChip } from "./board-model.js";
 import { CARD_ASPECT, cardStatColumn, type Rect } from "./layout.js";
-import { STAT_BADGE_STROKE, chipReach, estimatedBadgeText, statBadgeGeometry } from "../ui/stat-badge-geometry.js";
+import {
+  STAT_BADGE_FREE_RING,
+  STAT_BADGE_STROKE,
+  chipReach,
+  estimatedBadgeText,
+  statBadgeGeometry,
+} from "../ui/stat-badge-geometry.js";
 
 const STATS = ["THW", "ATK"] as const;
 
@@ -163,4 +169,12 @@ describe("which attachments keep their words (issue #1655)", () => {
     expect(pictureHidesWords(chip({ counterGoals: { charm: 5 } }))).toBe(true);
     expect(pictureHidesWords(chip({ ownedBy: "Labor (Hercules)" }))).toBe(true);
   });
+});
+
+it("a free stat's green ring counts as part of its burst", () => {
+  const [slot] = cardStatColumn({ x: 0, y: 0, width: 160, height: 224 }, 1, true).badges;
+  const face = { stat: "ATK", bonus: 0, star: false, consequential: false };
+  const [plain] = badgeObstacles([slot!], [face]);
+  const [free] = badgeObstacles([slot!], [{ ...face, free: true }]);
+  expect(plain!.y - free!.y).toBe(STAT_BADGE_FREE_RING / 2);
 });

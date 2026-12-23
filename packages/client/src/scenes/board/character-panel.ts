@@ -797,7 +797,7 @@ export function drawCharacter(
  * which one (Inspect offers a tucked card's spend, #927) instead of the tap answering with the first (#943). A lone
  * card still answers, for its host where only the host can.
  */
-function openTucked(
+export function openTucked(
   ctx: BoardDrawContext,
   rect: Rect,
   ids: readonly InstanceId[],
@@ -950,9 +950,9 @@ function measureAttachmentChip(
     }
   }
   if (damage) height += DAMAGE_ROW;
-  // Cards tucked under the attachment (Ionic Physiology's events) ride in a row of their own under its name.
   // The picture runs down the chip's left side; cards tucked under it keep their own row below.
   if (thumb) height = Math.max(height, thumb.height + 4 + (damage && attachment.tuckedCount > 0 ? DAMAGE_ROW : 0));
+  // Cards tucked under the attachment (Ionic Physiology's events) ride in a row of their own under its name.
   if (attachment.tuckedCount > 0) height += CHIP_TUCKED_ROOM;
   return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
@@ -1185,6 +1185,7 @@ function drawCardShapedPanel(
           bonus: tile.bonus,
           star: tile.star ?? false,
           consequential: marked.some((mark) => mark.stat === tile.label),
+          free: marked.some((mark) => mark.stat === tile.label && mark.value === 0),
         })),
       ),
       count: pictured.length,
@@ -1753,11 +1754,12 @@ export function drawTileAttachments(
     worded: panel.attachments.filter((attachment) => !pictured.includes(attachment)),
     register: () => {
       for (const { rect, id } of shown) {
-        ctx.frame.hitRects.set(id, rect);
+        // A card with a place of its own on the table keeps it.
+        if (!ctx.frame.hitRects.has(id)) ctx.frame.hitRects.set(id, rect);
         makeAttachedTap(ctx, rect, id, panel.instanceId, () => ctx.controller.onCharacterTap(id));
       }
       if (more) {
-        ctx.frame.hitRects.set(hidden[0]!, more);
+        if (!ctx.frame.hitRects.has(hidden[0]!)) ctx.frame.hitRects.set(hidden[0]!, more);
         openTucked(ctx, more, hidden, panel.instanceId, t("attached.pile"));
       }
     },
@@ -1803,7 +1805,7 @@ export function drawAttachmentThumb(
 }
 
 /** "+2": the attachments the card has no room to picture; a tap opens them. */
-function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number): void {
+export function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number): void {
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 0.92 * dim).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.lineStyle(1.5, signal.caution.hex, dim).strokeRect(rect.x, rect.y, rect.width, rect.height);

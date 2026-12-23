@@ -1,8 +1,8 @@
 import type { CardId } from "@mc/content";
-import type { InstanceId, PlayerId } from "@mc/engine";
+import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import type { Removal } from "./table-changes.js";
-import { TableMoments } from "./table-moments.js";
+import { holderRect, TableMoments } from "./table-moments.js";
 
 const id = (name: string): InstanceId => name as InstanceId;
 const removal = (name: string): Removal => ({
@@ -57,5 +57,37 @@ describe("cards removed from the game (issue #1655)", () => {
     moments.dismiss(moments.removal(0, 5000, true)!);
     expect(moments.removal(100, 5000, false)).toBeNull();
     expect(moments.removal(200, 5000, true)).toBeNull();
+  });
+});
+
+describe("where a holder is, when it has no place of its own on screen (issue #1655)", () => {
+  const zone = (x: number) => ({ x, y: 0, width: 10, height: 10 });
+  const zones = { me: zone(1), playArea: zone(2), team: zone(3), threat: zone(4), enemies: zone(5) };
+  const player = (name: string) => ({
+    playerId: name,
+    identity: { instanceId: `${name}-hero` },
+    playArea: [`${name}-ally`],
+  });
+  const game = {
+    players: [player("p1"), player("p2")],
+    instances: { scheme: { cardId: "s" }, minion: { cardId: "m" } },
+    cardPool: { s: { type: "side_scheme" }, m: { type: "minion" } },
+  } as unknown as GameState;
+  const nothing = { hitRects: new Map(), focusRects: new Map() };
+  const at = (name: string, seat = "p1") => holderRect(game, id(name), nothing, zones, seat as PlayerId);
+
+  test("an ally scrolled out of view is in the play area, not on the hero", () => {
+    expect(at("p1-ally")).toBe(zones.playArea);
+    expect(at("p1-hero")).toBe(zones.me);
+  });
+
+  test("while a teammate's side is drawn, my cards are on the team's rail", () => {
+    expect(at("p1-ally", "p2")).toBe(zones.team);
+    expect(at("p2-hero", "p2")).toBe(zones.me);
+  });
+
+  test("a scheme is with the schemes, and an enemy with the enemies", () => {
+    expect(at("scheme")).toBe(zones.threat);
+    expect(at("minion")).toBe(zones.enemies);
   });
 });

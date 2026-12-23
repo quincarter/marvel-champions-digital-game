@@ -10,7 +10,7 @@
  * clock starts only once the table is uncovered.
  */
 import type Phaser from "phaser";
-import { cardOf, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
@@ -32,7 +32,7 @@ import {
   type RemovalZone,
   type TableWatch,
 } from "../../view/table-changes.js";
-import { TableMoments, type HandOverMoment } from "../../view/table-moments.js";
+import { holderRect, TableMoments, type HandOverMoment } from "../../view/table-moments.js";
 import { playerName } from "../../view/names.js";
 import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
 import { SCENES } from "../keys.js";
@@ -53,6 +53,8 @@ const REMOVED_FADE_MS = 260;
 export interface TableChangeView {
   readonly frame: BoardFrame;
   readonly layout: BoardLayout;
+  /** The seat whose side of the table is drawn: a looked-at teammate's while one is viewed. */
+  readonly seat: PlayerId | null;
   /** False while a sheet or a full-screen villain phase covers the table. */
   readonly visible: boolean;
   readonly redraw: () => void;
@@ -179,8 +181,8 @@ export class TableChangeMotion {
       return false;
     }
     for (const entry of handOvers) {
-      entry.from = holderRect(game, entry.handOver.from, view) ?? entry.from;
-      const holder = holderRect(game, entry.handOver.to, view);
+      entry.from = holderRect(game, entry.handOver.from, view.frame, view.layout.zones, view.seat) ?? entry.from;
+      const holder = holderRect(game, entry.handOver.to, view.frame, view.layout.zones, view.seat);
       entry.to = holder ?? entry.to;
       entry.startedAt ??= now;
       const elapsed = now - entry.startedAt;
@@ -494,18 +496,4 @@ export class TableChangeMotion {
     this.#hover.onDraw();
     return true;
   }
-}
-
-/**
- * Where a holder is drawn: its own panel or chip, else the zone it lives in. Null when nothing of it is on screen
- * (another phone tab).
- */
-function holderRect(game: GameState, id: InstanceId, view: TableChangeView): Rect | null {
-  const drawn = view.frame.hitRects.get(id) ?? view.frame.focusRects.get(`card:${id}`);
-  if (drawn) return drawn;
-  const { zones } = view.layout;
-  const perspectiveId = appSession().store.state.perspectiveId;
-  const owner = game.players.find((player) => player.identity.instanceId === id || player.playArea.includes(id));
-  if (owner && !game.instances[id]?.engagedWith) return owner.playerId === perspectiveId ? zones.me : zones.team;
-  return zones.enemies;
 }

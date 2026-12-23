@@ -3,8 +3,8 @@
  * the game. Only the queue and its clocks; `scenes/board/table-change-motion.ts` draws it. A clock starts when its
  * moment is first drawn and goes back to the start when something covers the table, so none is spent unseen.
  */
-import type { InstanceId } from "@mc/engine";
-import type { Rect } from "./layout.js";
+import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import type { BoardLayout, Rect } from "./layout.js";
 import type { HandOver, Removal, RemovalZone } from "./table-changes.js";
 
 export interface HandOverMoment {
@@ -65,4 +65,27 @@ export class TableMoments {
   dismiss(entry: RemovalMoment): void {
     entry.shownAt = -Infinity;
   }
+}
+
+/**
+ * Where a holder is drawn: its own panel or chip, else the zone it lives in, for one scrolled out of its row. Null when
+ * nothing of it is on screen (another phone tab). `seat` is the one whose side of the table is drawn, which is a
+ * teammate's while they are looked at.
+ */
+export function holderRect(
+  game: GameState,
+  id: InstanceId,
+  drawn: { readonly hitRects: ReadonlyMap<string, Rect>; readonly focusRects: ReadonlyMap<string, Rect> },
+  zones: Pick<BoardLayout["zones"], "me" | "team" | "playArea" | "threat" | "enemies">,
+  seat: PlayerId | null,
+): Rect | null {
+  const at = drawn.hitRects.get(id) ?? drawn.focusRects.get(`card:${id}`);
+  if (at) return at;
+  const owner = game.players.find((player) => player.identity.instanceId === id || player.playArea.includes(id));
+  if (owner && !game.instances[id]?.engagedWith) {
+    if (owner.playerId !== seat) return zones.team;
+    return owner.identity.instanceId === id ? zones.me : zones.playArea;
+  }
+  const type = cardOf(game, id)?.type;
+  return type?.endsWith("_scheme") ? zones.threat : zones.enemies;
 }

@@ -2279,7 +2279,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
     // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
     for (const { rect: at, id } of pictures) {
-      ctx.frame.hitRects.set(id, at);
+      if (!ctx.frame.hitRects.has(id)) ctx.frame.hitRects.set(id, at);
       makeAttachedTap(ctx, at, id, seat.identityInstanceId, () => ctx.inspect(id));
     }
     if (!seat.eliminated)

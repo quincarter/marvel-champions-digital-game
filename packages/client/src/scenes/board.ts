@@ -2774,7 +2774,13 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
     // They wait out the phase band too, which would cross them and use up their time.
     const visible = this.#tableInSight() && !this.#motion.bandShowing();
-    const changeView = { frame: this.#frame, layout, visible, redraw: () => this.#draw() };
+    const changeView = {
+      frame: this.#frame,
+      layout,
+      seat: this.#model?.perspectiveId ?? null,
+      visible,
+      redraw: () => this.#draw(),
+    };
     // An announcement ("Spider-Man is down") dims the whole table. A card on the move is let finish before one starts;
     // the removed-card strip waits until it is over.
     const announces = !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase);

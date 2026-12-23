@@ -5,6 +5,7 @@
  * of an encounter card on the hero.
  */
 import { drawArt } from "../../art/card-art.js";
+import { t } from "../../i18n/translate.js";
 import { accent, ink, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, hatchRect, paintPanel } from "../../ui/widgets.js";
@@ -13,7 +14,14 @@ import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { hpProjectionText, type VillainSeatNote } from "../../view/villain-seat-note.js";
 import type { BoardDrawContext } from "./context.js";
 import { fillCardShape, fillPlate, plateRadius, strokeCardShape, strokePlate } from "../../ui/card-frame.js";
-import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "./character-panel.js";
+import {
+  drawAttachmentThumb,
+  drawMoreBox,
+  drawStatusClearFlash,
+  hasPicture,
+  makeAttachedTap,
+  openTucked,
+} from "./character-panel.js";
 
 export function drawCompactIdentity(
   ctx: BoardDrawContext,
@@ -39,8 +47,9 @@ export function drawCompactIdentity(
   strokeCardShape(g.lineStyle(2, surface.ink.hex, 1), thumb);
 
   // An encounter card on the hero (the Power Stone) stays in sight beside the hero's own picture.
-  const held = panel.attachments
-    .filter((attachment) => attachment.encounter && hasPicture(ctx, attachment))
+  const encounter = panel.attachments.filter((attachment) => attachment.encounter);
+  const held = encounter
+    .filter((attachment) => hasPicture(ctx, attachment))
     // The name and the DEFENDING tag keep their room on a tablet's row, about 300px wide.
     .slice(0, rect.width >= 420 ? 2 : 1)
     .map((attachment, index) => ({
@@ -48,8 +57,15 @@ export function drawCompactIdentity(
       at: { ...thumb, x: thumb.x + (index + 1) * (thumb.width + 4) } satisfies Rect,
     }));
   for (const { attachment, at } of held) drawAttachmentThumb(ctx, at, attachment, 1, true);
+  // The others, with no room or no picture here, are counted in a box that opens them.
+  const leftOut = encounter
+    .map((attachment) => attachment.instanceId)
+    .filter((id) => !held.some(({ attachment }) => attachment.instanceId === id));
+  const heldEnd = thumb.x + thumb.width + held.length * (thumb.width + 4);
+  const more: Rect | null = leftOut.length > 0 ? { ...thumb, x: heldEnd + 4, width: 24 } : null;
+  if (more) drawMoreBox(scene, more, leftOut.length, 1);
 
-  const left = thumb.x + thumb.width + 10 + held.length * (thumb.width + 4);
+  const left = (more ? more.x + more.width : heldEnd) + 10;
   const right = rect.x + rect.width - 8;
   const nameRow = rect.y + Math.round(rect.height * 0.3);
   let nameRight = right;
@@ -100,9 +116,13 @@ export function drawCompactIdentity(
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
   for (const { attachment, at } of held) {
-    ctx.frame.hitRects.set(attachment.instanceId, at);
+    if (!ctx.frame.hitRects.has(attachment.instanceId)) ctx.frame.hitRects.set(attachment.instanceId, at);
     makeAttachedTap(ctx, at, attachment.instanceId, panel.instanceId, () =>
       controller.onCharacterTap(attachment.instanceId),
     );
+  }
+  if (more) {
+    if (!ctx.frame.hitRects.has(leftOut[0]!)) ctx.frame.hitRects.set(leftOut[0]!, more);
+    openTucked(ctx, more, leftOut, panel.instanceId, t("attached.pile"));
   }
 }
