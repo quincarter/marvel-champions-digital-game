@@ -39,7 +39,13 @@ export type DashBlock =
   | { readonly kind: "tiles"; readonly id: string; readonly tiles: readonly OverviewTile[] }
   | { readonly kind: "heading"; readonly id: string; readonly title: string }
   | { readonly kind: "note"; readonly id: string; readonly text: string }
-  | { readonly kind: "stat"; readonly id: string; readonly row: Extract<StatRow, { kind: "stat" }> }
+  | {
+      readonly kind: "stat";
+      readonly id: string;
+      readonly row: Extract<StatRow, { kind: "stat" }>;
+      /** A deck's row (`DeckView.id`): its Showcase button opens that deck. */
+      readonly deckKey?: string;
+    }
   /** The Aspects tab's donut: each aspect's share of your games, in its own color, with a legend. */
   | { readonly kind: "donut"; readonly id: string; readonly shares: readonly AspectShare[] }
   | { readonly kind: "aspects"; readonly id: string; readonly aspects: HeroCardsView["aspects"] }
@@ -103,6 +109,7 @@ export function dashboardBlocksOf(
       blocks.push({
         kind: "stat",
         id: `deck:${deck.id}`,
+        deckKey: deck.id,
         row: {
           kind: "stat",
           id: `deck:${deck.id}`,

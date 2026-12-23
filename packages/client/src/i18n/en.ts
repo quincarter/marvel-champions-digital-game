@@ -305,6 +305,7 @@ export const en = {
   "stats.lossBarSummary": "Losses by cause: {parts}",
   "stats.shelfBarSummary": "Wins by difficulty: {summary}",
   "stats.viewGame": "View game ▸",
+  "stats.showcaseOf": "Showcase: {name}",
   "stats.more.button": "Show more ({n})",
   "stats.more.buttonTop": "Show more (top {n})",
   "stats.more.close": "Close",

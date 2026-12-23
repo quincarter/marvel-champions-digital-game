@@ -116,6 +116,12 @@ describe("every seat's deck in a past game (#756)", () => {
       ["Avenger", 1],
     ]);
   });
+
+  test("a precon a campaign or a room seat played as its card list goes by the precon's name (#1655)", () => {
+    const players = [{ identityCardId: "she-hulk", deck: [], deckId: "she-hulk-aggression" }];
+    const [row] = pastGameRowsOf([save("g", 1, { config: { scenarioId: "rhino", players } as never })], NAMES);
+    expect(row!.seats[0]!.deckName).toBe("She-Hulk — Aggression");
+  });
 });
 
 describe("which saves are past games", () => {

@@ -8,6 +8,7 @@ import type { PlayerStats } from "../../view/player-stats-model.js";
 import { statsInputOf } from "../player-stats-input.js";
 import { mem } from "../player-stats-state.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
+import type { StatsDecks } from "./deck-showcase.js";
 import { PlayerStatsFlow, type StatsFlowPage } from "./flow.js";
 
 // The page model words everything through the card pool and the UI kit; nothing here draws.
@@ -15,6 +16,10 @@ vi.mock("../../view/player-stats-page-model.js", () => ({ SIDE_LIST_MIN_SCREEN: 
 vi.mock("../player-stats-input.js", () => ({ statsInputOf: vi.fn(() => ({})) }));
 // The glyph specs draw through Phaser's glyph widget.
 vi.mock("../../ui/glyph-hints.js", () => ({ specsForShortcuts: () => null }));
+vi.mock("./deck-showcase.js", () => ({
+  withCurrentNames: (stats: unknown) => stats,
+  showcaseFromStats: (deck: unknown, _key: string, data: object) => ({ deck, showcase: true, data }),
+}));
 vi.mock("../player-stats-looks.js", () => ({ playerStatsLooks: () => ({}) }));
 vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map([["01001a", {}]]) }));
 vi.mock("../../global-stats/global-consent.js", () => ({ readConsent: () => "off" }));
@@ -41,7 +46,7 @@ const stats = (over: Partial<PlayerStats> = {}): PlayerStats =>
     ...over,
   }) as unknown as PlayerStats;
 
-function setup(data: PlayerStatsData = {}, stops: string[] = []) {
+function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => Promise<StatsDecks>) {
   const store = new PlayerStatsStore(new PlayerStatsState(data));
   const changed = vi.spyOn(store, "changed");
   const leave = vi.fn();
@@ -71,6 +76,7 @@ function setup(data: PlayerStatsData = {}, stops: string[] = []) {
     byKeys: () => byKeys,
     page: () => page,
     close,
+    ...(decks ? { decks } : {}),
   });
   return {
     flow,
@@ -137,12 +143,28 @@ describe("PlayerStatsFlow: reads", () => {
   it("the first read opens on the tab and hero the visit named, as your own numbers", async () => {
     mem.source = "everyone";
     const s = setup({ tab: "cards", heroId: "01010a" });
-    const loaded = s.flow.load(true);
+    const loaded = s.flow.load();
     s.reads[0]!.resolve(stats());
     await loaded;
     expect(mem).toMatchObject({ tab: "cards", source: "you", hero: 1 });
     expect(s.st.stats).not.toBeNull();
     expect(s.changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens on that tab when packs or a sync bring a newer read first, and only once", async () => {
+    mem.source = "everyone";
+    const s = setup({ tab: "cards", heroId: "01010a" });
+    void s.flow.load();
+    const newer = s.flow.load();
+    s.reads[0]!.resolve(stats());
+    s.reads[1]!.resolve(stats());
+    await newer;
+    expect(mem).toMatchObject({ tab: "cards", source: "you", hero: 1 });
+    mem.tab = "decks";
+    const later = s.flow.load();
+    s.reads[2]!.resolve(stats());
+    await later;
+    expect(mem.tab).toBe("decks");
   });
 
   it("drops a fold that answers after a newer one began", async () => {
@@ -160,7 +182,7 @@ describe("PlayerStatsFlow: reads", () => {
 
   it("a read that answers after the page left writes nothing", async () => {
     const s = setup();
-    const loaded = s.flow.load(true);
+    const loaded = s.flow.load();
     s.gone();
     s.reads[0]!.resolve(stats());
     await loaded;
@@ -466,5 +488,54 @@ describe("PlayerStatsFlow: the Show more popup (#1135)", () => {
     s.drawn();
     await flush();
     expect(s.focusKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlayerStatsFlow: a deck's Showcase", () => {
+  const deck = { id: "d1" } as never;
+
+  it("opens the deck it knows by that key, and nothing for one it doesn't", async () => {
+    const s = setup({ from: SCENES.title }, [], async () => new Map([["custom:d1", deck]]));
+    void s.flow.load();
+    await flush();
+    s.flow.heard({ type: "showcase", deckKey: "custom:gone" });
+    expect(s.leave).not.toHaveBeenCalled();
+    s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
+    expect(s.leave).toHaveBeenCalledExactlyOnceWith(SCENES.deckCheck, {
+      deck,
+      showcase: true,
+      data: { from: SCENES.title },
+    });
+  });
+
+  it("comes back to the button it left from, once the decks are in: the keys' focus, or a finger's place in the list", async () => {
+    for (const keyed of [true, false]) {
+      const s = setup({ focusKey: "showcase:custom:d1" }, [], async () => new Map([["custom:d1", deck]]));
+      if (keyed) s.keys();
+      const list = document.createElement("div");
+      list.innerHTML = '<div data-stop="row:1"></div><div data-stop="showcase:custom:d1"></div>';
+      document.body.append(list);
+      const scrolled = vi.fn();
+      list.querySelector<HTMLElement>('[data-stop^="showcase"]')!.scrollIntoView = scrolled;
+      s.setPage({ list } as unknown as StatsFlowPage);
+      void s.flow.load();
+      s.reads[0]!.resolve(stats());
+      await flush();
+      await flush();
+      s.drawn();
+      await flush();
+      if (keyed) expect(s.focusKey).toHaveBeenCalledExactlyOnceWith("showcase:custom:d1");
+      else expect(s.focusKey).not.toHaveBeenCalled();
+      expect(scrolled).toHaveBeenCalledTimes(keyed ? 0 : 1);
+      list.remove();
+    }
+  });
+
+  it("offers none when the decks can't be read", async () => {
+    const s = setup({}, [], () => Promise.reject(new Error("blocked")));
+    void s.flow.load();
+    await flush();
+    s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
+    expect(s.leave).not.toHaveBeenCalled();
   });
 });

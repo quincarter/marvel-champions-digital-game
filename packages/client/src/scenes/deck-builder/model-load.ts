@@ -6,6 +6,7 @@
  */
 import type { Deck, DeckCardEntry, CoreAspect, HeroIdentityCard, StarterDeck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
+import { seatDeckSourceOf, type SeatDeckSource } from "../../campaign/seat-deck-source.js";
 import { cssOf } from "../../ui/theme.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
 import { preconsFor } from "../../view/deck-builder-model.js";
@@ -25,6 +26,8 @@ export interface LoadChoice {
   readonly name: string;
   readonly aspects: readonly CoreAspect[];
   readonly cards: readonly DeckCardEntry[];
+  /** The deck itself, for the run to know which one the seat plays (`CampaignRecord.seatDecks`). */
+  readonly source: SeatDeckSource;
 }
 
 function tintOf(aspects: readonly CoreAspect[]): StartOption["tint"] {
@@ -58,6 +61,7 @@ export function loadChoicesOf(
         name,
         aspects: deck.aspects,
         cards: deck.cards,
+        source: seatDeckSourceOf(deck),
       };
     });
   const precons = preconsFor(identity, starters).map((starter): LoadChoice => {
@@ -67,6 +71,7 @@ export function loadChoicesOf(
       name: label,
       aspects: starter.aspects,
       cards: starter.cards,
+      source: { deckId: starter.id as string, shared: true },
     };
   });
   return [...own, ...precons];
