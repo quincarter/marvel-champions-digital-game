@@ -1,3 +1,0 @@
-kind: Added
-body: 'Closing the game''s window on Windows, macOS or Linux no longer stops a media download: it finishes with nothing on screen, then the game ends by itself. Opening the game again picks it up where it was.'
-time: 2026-12-22T15:02:23.2748509-05:00

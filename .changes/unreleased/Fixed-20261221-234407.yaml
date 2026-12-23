@@ -1,3 +1,0 @@
-kind: Fixed
-body: A removal that fails on one pack still removes the rest and is not recorded as the player's choice, and builds that carry their media no longer write the setup record early (#1486).
-time: 2026-12-21T23:44:07.5913815-05:00
