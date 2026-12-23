@@ -652,16 +652,21 @@ function describe(
       // check. A plain move into the area (The Grand Collection's own Setup, Collector II/III's When Revealed) gets
       // its own, unrelated wording: it was never headed to a discard pile, so saying "instead of" one is wrong.
       if (event.to.kind === "scenarioArea") {
+        const { name } = event.to;
+        const area = helperWords(() => scenarioAreaLabel(name));
         return redirected
           ? {
               text: t("logLine.intoAreaInstead", {
                 card: card(event.instanceId),
-                area: scenarioAreaLabel(event.to.name),
+                area,
               }),
               voice: "villain",
             }
           : {
-              text: t("logLine.intoArea", { card: card(event.instanceId), area: scenarioAreaLabel(event.to.name) }),
+              text: t("logLine.intoArea", {
+                card: card(event.instanceId),
+                area,
+              }),
               voice: "villain",
             };
       }

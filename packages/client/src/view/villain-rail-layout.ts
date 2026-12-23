@@ -35,9 +35,11 @@ const FOOTER_HEIGHT = 76;
 const INTERRUPT_HEIGHT_ONE = 300;
 /** How far the interrupt window gives back on a short panel: room for a readable card and the two buttons. */
 const INTERRUPT_HEIGHT_MIN = 240;
+/** The most options the interrupt window has buttons for. */
+export const INLINE_INTERRUPT_MAX = 4;
 /** Each further option adds a compact row. */
 const INTERRUPT_EXTRA_ROW = 56;
-const INTERRUPT_MAX_ROWS = 3;
+const INTERRUPT_MAX_ROWS = INLINE_INTERRUPT_MAX - 1;
 /** The hit points line under the interrupt's card (#394), and the room it takes with its gap. */
 export const INTERRUPT_HP_LINE = 20;
 const HP_LINE_ROOM = INTERRUPT_HP_LINE + 6;

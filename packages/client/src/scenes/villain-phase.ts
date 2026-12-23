@@ -534,6 +534,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#defendPick = null;
     this.#recapExpanded = false;
     this.#peeking = false;
+    this.#costWarnedFor = null;
     this.#logView = false;
     this.#logPanel.reset();
     this.#slideStartedAt = null;
@@ -983,9 +984,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** The hand's tags for the board: what the open window offers is PLAY NOW. */
   #handTags(game: GameState, viewer: PlayerId | null): ReturnType<typeof villainHandTagsOf> {
-    // Before START nothing is on offer yet: the window is not shown.
-    const choice = this.#shownPause() && !this.#waitingToStart() ? game.pendingChoice : null;
-    const offered = choice && !this.#heldChoice() ? (inlineInterruptFor(choice, viewer) ?? []) : [];
+    const offered = this.#ownInterrupt(game) ?? [];
     // The cards the player drew as their turn ended read "New · …" for the whole phase.
     const fresh = new Set(viewer ? (this.#endOfTurn?.bySeat.get(viewer) ?? []) : []);
     return villainHandTagsOf(game, viewer, gameDeps(), new Set(offered.map((option) => option.instanceId)), fresh);
@@ -1059,6 +1058,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const room = seatContext();
     const choice = appSession().store.state.game?.pendingChoice;
     return room !== null && !!choice && heldElsewhere(room.room, choice.playerId, room.seatGame);
+  }
+
+  /**
+   * The interrupts this device answers on the panel right now: the replay has reached the window, the phase has been
+   * started, and the decision is not another seat's. Null otherwise.
+   */
+  #ownInterrupt(game: GameState): readonly InlineInterruptOption[] | null {
+    if (!this.#shownPause() || !game.pendingChoice || this.#waitingToStart() || this.#heldChoice()) return null;
+    return inlineInterruptFor(game.pendingChoice, this.#actor());
   }
 
   /** Submits an inline interrupt answer exactly as the choice overlay would (`resolveChoice`) — an empty selection is "let it resolve". */
@@ -2187,8 +2195,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     // So does an interrupt that would leave a cost unpaid (#1655), once: the peek's banner has no room for the warning.
     // The player may peek again after reading it.
+    const pausedInline = this.#ownInterrupt(game);
     const { pendingChoice } = game;
-    if (pendingChoice && this.#shownPause() && this.#costWarnedFor !== pendingChoice.choiceId) {
+    if (pausedInline && pendingChoice && this.#costWarnedFor !== pendingChoice.choiceId) {
       if (costDamageWarningOf(game, pendingChoice, gameDeps())) {
         this.#costWarnedFor = pendingChoice.choiceId;
         this.#hidden = false;
@@ -2208,9 +2217,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const stripHeight = guideStrip ? GUIDE_STRIP_HEIGHT : 0;
     const bounds: Rect = { x: guideRailWidth, y: 0, width: width - guideRailWidth, height: height - stripHeight };
     const layout = villainPhaseLayout(bounds, formFactor, boostCount);
-    const pausedInline =
-      this.#shownPause() && game.pendingChoice && !this.#heldChoice() && inlineInterruptFor(game.pendingChoice, actor);
-
     // Docked beside the table (D1/D2) unless the player turned the docked table off, or this form factor's docked
     // shape is not drawn yet; then the full-screen panel below. The recap and the viewer's own defend dock too
     // (B1/B2, TB1-TB3), and widen the dock for it, until the player presses EXPAND for the full-screen screens.
@@ -2265,8 +2271,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       boardScene.setVillainDock(
         kind,
         kind === "rail" ? (wide ? villainWideDockWidthFor(width) : villainDockWidthFor(width)) : 0,
-        // The band grows tall for any docked decision: its answers need the height the band's narration does not.
-        { tall: wide || dockedDecisionId !== null },
+        // The band grows tall for any docked decision, and for several interrupts at once (#1655): their answers need
+        // the height the band's narration does not.
+        { tall: wide || dockedDecisionId !== null || (pausedInline?.length ?? 0) > 1 },
       );
       const panel = boardScene.villainDockRects()?.panel;
       if (panel) {
@@ -2418,8 +2425,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // phone Spider-Sense prompt during a busy villain-phase beat sequence could sit that way for over a second on
     // the first frame it appeared, tappable only once the cursor happened to catch up on its own.
     const pause = this.#shownPause();
-    const inline =
-      pause && game.pendingChoice && !this.#heldChoice() ? inlineInterruptFor(game.pendingChoice, this.#actor()) : null;
+    const inline = this.#ownInterrupt(game);
 
     const stops = new Map<string, FocusStop>([["skip", { rect: layout.skip, activate: () => this.#skip() }]]);
     if (logRect) stops.set("log", { rect: logRect, activate: () => this.toggleLog() });
@@ -3837,14 +3843,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   ): void {
     this.#presentation = kind;
     const pause = this.#shownPause();
-    let inline =
-      pause && game.pendingChoice && !this.#heldChoice() ? inlineInterruptFor(game.pendingChoice, this.#actor()) : null;
+    const inline = this.#ownInterrupt(game);
     const strip = this.#encounterStrip(reveal, game, viewer);
     const revealing = reveal.steps[3]?.revealStatus === "active" && strip !== null && strip.tiles.length > 0;
     const subject = (revealing ? strip?.current : null) ?? this.#walkthrough.activation?.enemyInstanceId ?? null;
-    // Before START, even the player's own interrupt waits: the gate takes the window's place.
     const gate = this.#gate(game, viewer, subject);
-    if (gate?.kind === "start") inline = null;
     // Held on a boost card with a Boost ability (#1342): the card itself, at the size a revealed card gets.
     const heldBoost = inline === null && gate === null ? this.#heldBoost() : null;
     // What the first option on offer would prevent of the damage about to be dealt (#394).
@@ -4073,11 +4076,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const seats = seatPeekChips(game, store.state.peekSeat ?? home, home, (id) => shortSeatName(game, id, null));
     const layout = peekBannerLayout(area, peekEdge(), footer.width < 600, 720, seats.length);
     const pause = this.#shownPause();
-    let inline =
-      pause && game.pendingChoice && !this.#heldChoice() ? inlineInterruptFor(game.pendingChoice, this.#actor()) : null;
+    const inline = this.#ownInterrupt(game);
     const peekStrip = this.#encounterStrip(reveal, game, viewer);
     const gate = this.#gate(game, viewer, peekStrip?.current ?? this.#walkthrough.activation?.enemyInstanceId ?? null);
-    if (gate?.kind === "start") inline = null;
     addPressShield(this, layout.banner);
     if (inline || gate) addPressShield(this, footer);
     const panelsFrom = this.children.list.length;

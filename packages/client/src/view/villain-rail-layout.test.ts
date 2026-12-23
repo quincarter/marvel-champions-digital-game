@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
-import type { Rect } from "./layout.js";
+import { boardLayout, type Rect } from "./layout.js";
+import { villainDockRects } from "./villain-dock.js";
 import {
   villainBandLayout,
   villainRailLayout,
@@ -291,11 +292,20 @@ describe("the lines and options of the interrupt window (#1655)", () => {
   /** 375x667 and 360x640. */
   const SMALL = { panel: { x: 0, y: 64, width: 375, height: 373 }, footer: { x: 0, y: 570, width: 375, height: 97 } };
   const LEAST = { panel: { x: 0, y: 64, width: 360, height: 346 }, footer: { x: 0, y: 543, width: 360, height: 97 } };
+  const bandAt = (width: number, height: number, { interruptOptions }: VillainRailInput): Rect => {
+    const board = boardLayout(
+      { x: 0, y: 0, width, height },
+      { playerCount: 1, villainBand: { tall: interruptOptions > 1 } },
+    );
+    return villainDockRects("band", board, 0).panel!;
+  };
   const make = {
     laptop: (input: VillainRailInput) => villainRailLayout({ ...input, panel: LAPTOP }),
     low: (input: VillainRailInput) => villainRailLayout({ ...input, panel: LOW }),
     tall: (input: VillainRailInput) => villainRailLayout({ ...input, panel: TALL }),
-    band: (input: VillainRailInput) => villainBandLayout({ ...input, panel: BAND }),
+    // Several options at once make the band grow tall (`villain-phase.ts`).
+    band: (input: VillainRailInput) => villainBandLayout({ ...input, panel: bandAt(1024, 768, input) }),
+    wideBand: (input: VillainRailInput) => villainBandLayout({ ...input, panel: bandAt(1180, 820, input) }),
     least: (input: VillainRailInput) => villainTabLayout({ ...input, ...LEAST }),
     small: (input: VillainRailInput) => villainTabLayout({ ...input, ...SMALL }),
     phone: (input: VillainRailInput) => villainTabLayout({ ...input, ...PHONE }),
@@ -331,6 +341,8 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     // The window stops above the footer, or above the answers where they take the action bar's place.
     const foot = layout.kind === "tab" ? w.use : layout.kind === "rail" ? layout.footer : null;
     if (foot) expect(w.frame.y + w.frame.height).toBeLessThanOrEqual(foot.y);
+    // Wide enough to read which card each button uses, and how many uses it has left.
+    for (const pick of w.picks ?? []) expect(pick.width).toBeGreaterThanOrEqual(150);
     // Every option can be picked, and the text holds the name and the first one's button.
     expect(w.picks ? w.picks.length : 1 + w.extraRows.length).toBe(input.interruptOptions);
     if (!w.picks) expect(w.text.height).toBeGreaterThanOrEqual(several ? 66 : 20);

@@ -34,6 +34,7 @@ import {
   type ActivationBeat,
   type Walkthrough,
 } from "./villain-walkthrough.js";
+import { INLINE_INTERRUPT_MAX } from "./villain-rail-layout.js";
 
 interface Played {
   readonly walkthrough: Walkthrough;
@@ -750,6 +751,18 @@ describe("inlineInterruptFor", () => {
 
   test("null when there is nothing legal to interrupt with — the window is real but empty", () => {
     expect(inlineInterruptFor(triggersChoice(played.viewer, []), played.viewer)).toBeNull();
+  });
+
+  test("null for more options than the window has buttons for: the choice sheet lists them all", () => {
+    const options = Array.from({ length: INLINE_INTERRUPT_MAX + 1 }, (_, i) => ({
+      optionId: `x:ability-${i}`,
+      label: "Energy Barrier",
+      ref: { kind: "ability" as const, instanceId: villainId(), abilityId: `ability-${i}` as never },
+    }));
+    const offered = (list: readonly ChoiceOption[]) =>
+      inlineInterruptFor(triggersChoice(played.viewer, list), played.viewer);
+    expect(offered(options.slice(1))).toHaveLength(INLINE_INTERRUPT_MAX);
+    expect(offered(options)).toBeNull();
   });
 
   test("null for every prompt kind but chooseTriggers — a defend or an ordering has no 'let it resolve'", () => {

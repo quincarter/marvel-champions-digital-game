@@ -45,6 +45,7 @@ import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from 
 import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
 import { answeredCardNamesOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
+import { INLINE_INTERRUPT_MAX } from "./villain-rail-layout.js";
 
 export type { DealtBefore, EncounterDealSource } from "./log-lines.js";
 
@@ -1061,7 +1062,8 @@ export interface InlineInterruptOption {
  * required decision with no "let it resolve" (a defend, an ordering) or not
  * the viewer's own card to play. Null whenever there is nothing of the
  * viewer's own to interrupt with, so the walkthrough falls back to the plain
- * narration (`pauseFor`) exactly as before.
+ * narration (`pauseFor`) exactly as before. Null too for more options than the window has buttons for: the choice
+ * sheet lists them all.
  *
  * `optionId` is submitted through the same `resolveChoice([optionId])` the
  * choice overlay would use for the same option, and an empty selection
@@ -1085,7 +1087,7 @@ export function inlineInterruptFor(
         ]
       : [],
   );
-  return options.length > 0 ? options : null;
+  return options.length > 0 && options.length <= INLINE_INTERRUPT_MAX ? options : null;
 }
 
 /**
