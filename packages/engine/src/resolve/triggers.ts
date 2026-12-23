@@ -536,6 +536,12 @@ function matchesOwnFields(
     if (!controller) {
       const acting = actingPlayerOf(event, pattern, timing);
       if (acting === null) return false;
+      // An eliminated player is no longer "you": RRG 1.8 "Player Elimination" (p. 34), they "no longer participate in the
+      // game", and only the ability that eliminated them still resolves in full. FFG's Metal Shards ruling
+      // (docs/rulings/rrg-1-0-to-1-4/48-mutant-genesis.md): the player it eliminated finishes it, "but they should not
+      // resolve the Forced Response on the main scheme". So "after attached villain activates against you" (Infinity
+      // Gauntlet) does not answer the attack that eliminated its "you".
+      if (getPlayer(state, acting)?.eliminated === true) return false;
       const named = uncontrolledYouOf(state, selfId);
       if (named !== null && acting !== named) return false;
       if (pattern.youAreIdentity === true && !attackIsAgainstIdentityOf(state, event, acting)) return false;
