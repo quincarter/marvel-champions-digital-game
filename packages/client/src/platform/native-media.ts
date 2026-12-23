@@ -88,7 +88,7 @@ export interface MediaProgress {
   readonly phase: "queued" | "download" | "retry" | "verify" | "unpack" | "done" | "failed";
   readonly received: number;
   readonly total: number;
-  /** On `failed`, `"cancelled"` after `cancel()`, `"metered"` when a Wi-Fi-only install met mobile data. */
+  /** On `failed`, `"cancelled"` after `cancel()`, `"metered"` when a Wi-Fi-only install met mobile data (iOS: or no network). */
   readonly error?: string | null;
 }
 
@@ -98,6 +98,8 @@ export interface InstallOptions {
    * is Wi-Fi, game or no game: the next install takes them over, and `cancel` ends them.
    */
   readonly wifiOnly?: boolean;
+  /** iOS: checksums of packs to be installed after these ones, whose transfers go on meanwhile. */
+  readonly keep?: readonly string[];
   /** Read the packs from the file `pick` chose, not the network. */
   readonly fromFile?: boolean;
 }
@@ -152,7 +154,12 @@ function tauriBridge(): NativeMediaBridge {
 
 interface CapacitorMediaPlugin {
   state(): Promise<MediaState>;
-  install(options: { packs: readonly MediaPackRequest[]; wifiOnly: boolean; fromFile: boolean }): Promise<void>;
+  install(options: {
+    packs: readonly MediaPackRequest[];
+    wifiOnly: boolean;
+    fromFile: boolean;
+    keep: readonly string[];
+  }): Promise<void>;
   pick(): Promise<{ packs: readonly string[] | null }>;
   cancel(): Promise<void>;
   remove(options: { name: string }): Promise<void>;
@@ -176,6 +183,7 @@ function capacitorBridge(): NativeMediaBridge {
       (await holder()).plugin.install({
         packs,
         wifiOnly: options?.wifiOnly ?? false,
+        keep: options?.keep ?? [],
         fromFile: options?.fromFile ?? false,
       }),
     cancel: async () => (await holder()).plugin.cancel(),

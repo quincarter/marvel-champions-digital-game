@@ -31,6 +31,7 @@ import {
   endMediaRestart,
   forgetMediaChoices,
   markPartChoice,
+  markWaitForWifi,
   minutesLeft,
   missingCardPacks,
   percentLabel,
@@ -142,6 +143,7 @@ export function mediaRow(
       if (metered) {
         press[`media:${id}:wifi`] = () => {
           markPartChoice(wanted, true);
+          markWaitForWifi();
           void store.start(lang, new Set([wanted]), { wifiOnly: true });
         };
       }
@@ -243,8 +245,7 @@ export function mediaRow(
   const failed = !running && summary.failed.length > 0;
   // A wait for Wi-Fi can be called off too: it would download by itself later.
   const waiting = store.waitingForWifi.get();
-  const doneBytes = summary.doneBytes + (waiting ? partialBytes(store.plan.get(), state) : 0);
-  const fraction = waiting ? doneBytes / Math.max(1, summary.totalBytes) : summary.fraction;
+  const { doneBytes, fraction } = store.arrived.get();
   const cardsMissing = parts.some((p) => p.part === "cards" && p.state !== "installed" && !partBundled("cards", lang));
   const canDownload = !busy && inputs.some((p) => p.download && !p.download.disabled);
   const repaired = store.repaired.get();

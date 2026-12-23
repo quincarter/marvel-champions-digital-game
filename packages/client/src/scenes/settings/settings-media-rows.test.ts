@@ -35,6 +35,7 @@ function fakeStore(over: {
   stays?: boolean;
   resumes?: boolean;
   waiting?: boolean;
+  arrived?: { doneBytes: number; fraction: number };
   free?: number;
   partials?: Record<string, number>;
   repaired?: "ok" | "repairing" | "done" | "noRoom" | "failed";
@@ -71,6 +72,7 @@ function fakeStore(over: {
     repairNow: async () => void calls.repair.push("now"),
     repair: async (lang: unknown) => void calls.repair.push(lang),
     waitingForWifi: { get: () => over.waiting === true },
+    arrived: { get: () => ({ ...IDLE, ...over.summary, ...over.arrived }) },
     removeFailed: { get: () => over.removeFailed === true },
     plan: { get: () => [] },
     installedNames: { get: () => installed },
@@ -376,10 +378,11 @@ describe("the Settings media row", () => {
 
   it("offers Cancel while it waits for Wi-Fi, beside what is in already", () => {
     const failed = [{ name: "music-title", error: "metered" }];
-    const over = { waiting: true, resumes: true, summary: { failed, totalBytes: 100e6 } };
+    const arrived = { doneBytes: 67e6, fraction: 0.67 };
+    const over = { waiting: true, resumes: true, arrived, summary: { failed, totalBytes: 100e6 } };
     const { media, item, calls } = rowOf(over);
     expect(media.notice).toContain("Waiting for Wi-Fi");
-    expect(media.progress).toMatchObject({ fraction: 0, note: "" });
+    expect(media.progress).toMatchObject({ fraction: 0.67, note: "" });
     expect(media.parts.find((p) => p.id === "music")?.download?.disabled).toBe(false);
     item.press!["media:cancel"]!();
     expect(calls.cancel).toBe(1);

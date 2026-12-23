@@ -297,13 +297,21 @@ describe("media download store", () => {
     });
 
     it("installs what arrived with the game away without waiting for Wi-Fi itself", async () => {
-      const { calls, now } = await waiting();
-      now.state = { ...now.state, partials: { bb: 30, cc: 7 } };
+      const { store, calls, now } = await waiting();
+      now.state = { ...now.state, partials: { bb: 29, cc: 7 } };
       await vi.advanceTimersByTimeAsync(5000);
       expect(calls).toEqual([]);
-      now.state = { ...now.state, partials: { bb: 30, cc: 8 } };
+      expect(store.arrived.get()).toEqual({ doneBytes: 36, fraction: 36 / 38 });
+      // One whole pack is enough: the shell installs it and has the other wait again.
+      now.state = { ...now.state, partials: { bb: 30, cc: 7 } };
       await vi.advanceTimersByTimeAsync(10000);
       expect(calls).toEqual(["install card-art-core music-gameplay"]);
+    });
+
+    it("has it go on with what waits while another part downloads on mobile data", async () => {
+      const { store, fake } = await waiting();
+      await store.start("en", new Set(["music"]), { wifiOnly: false });
+      expect(fake.options.at(-1)).toEqual({ wifiOnly: false, keep: ["bb"] });
     });
   });
 

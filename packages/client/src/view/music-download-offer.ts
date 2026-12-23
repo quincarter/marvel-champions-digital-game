@@ -8,7 +8,7 @@ import { t } from "../i18n/translate.js";
 import type { MediaDownloadStore } from "../shared/stores/media-download.store.js";
 import { CANCELLED, METERED } from "./media-download-model.js";
 import { mediaSettingsParts, partialBytes, roomShort } from "./media-settings-model.js";
-import { bytesLabel, markPartChoice, percentLabel } from "./media-setup-model.js";
+import { bytesLabel, markPartChoice, markWaitForWifi, percentLabel } from "./media-setup-model.js";
 
 export interface MusicDownloadOffer {
   readonly text: string;
@@ -88,6 +88,7 @@ export function musicDownloadOffer(
 /** Starts the music download: `wifiOnly` for Wait for Wi-Fi, else on mobile data only when that is the connection now. */
 export function startMusicDownload(store: MediaDownloadStore, lang: CardLanguage, waitForWifi: boolean): void {
   markPartChoice("music", true);
+  if (waitForWifi) markWaitForWifi();
   const wifiOnly = waitForWifi || store.mediaState.get()?.metered !== true;
   void store.start(lang, new Set(["music"]), { wifiOnly });
 }

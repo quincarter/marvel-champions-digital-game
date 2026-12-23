@@ -5,6 +5,7 @@ import { SCENES } from "../../scenes/keys.js";
 import { state } from "../../shared/stores/signals.js";
 import {
   endMediaRestart,
+  markPlayNow,
   markSetupFinished,
   MEDIA_SETUP_KEY,
   noteMediaSetupShown,
@@ -345,7 +346,8 @@ describe("when the media flow is due", () => {
     announceLanguageChange();
     await vi.waitFor(() => expect(fake.started).toHaveLength(1));
     // The new language's cards run first; the carried music waits behind them (a Cancel on it cannot drop the cards).
-    expect(fake.started[0]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true }]);
+    const keep = new Set(["music-title"]);
+    expect(fake.started[0]).toEqual(["es", new Set(["cards", "keepEnglish"]), { wifiOnly: true, keep }]);
     expect(fake.queued).toEqual([["es", new Set(["music"]), { wifiOnly: false }]]);
     fake.queueLikeReal = false;
     fake.running = false;
@@ -368,12 +370,17 @@ describe("when the media flow is due", () => {
     };
     try {
       expect(await launch(["bb"], [cards!.name])).toEqual([["en", new Set(["cards", "music"]), { wifiOnly: false }]]);
-      expect(await launch(["bb"], [])).toEqual([
-        ["en", new Set(["cards"]), { wifiOnly: true }],
+      const split = [
+        ["en", new Set(["cards"]), { wifiOnly: true, keep: new Set([music!.name]) }],
         ["en", new Set(["music"]), { wifiOnly: false }],
-      ]);
+      ];
+      expect(await launch(["bb"], [])).toEqual(split);
+      // Also while a Play now that waits for Wi-Fi is still resuming.
+      localStorage.clear();
+      markPlayNow(new Set(["cards", "music"]), true);
+      expect(await launch(["bb"], [])).toEqual(split);
       expect(await launch(["aa"], [])).toEqual([
-        ["en", new Set(["cards"]), { wifiOnly: false }],
+        ["en", new Set(["cards"]), { wifiOnly: false, keep: new Set([music!.name]) }],
         ["en", new Set(["music"]), { wifiOnly: true }],
       ]);
     } finally {

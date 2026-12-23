@@ -103,24 +103,25 @@ export async function catchUpMedia(
   const own = new Set(
     carried
       ? [...carried.parts].filter((part) => part !== "cards" && due.has(part))
-      : resuming
-        ? []
-        : [...due].filter((part) =>
-            plan.packs.some((p) => partOf(p, lang) === part && mobile.has(p.sha256.toLowerCase())),
-          ),
+      : [...due].filter((part) =>
+          plan.packs.some((p) => partOf(p, lang) === part && mobile.has(p.sha256.toLowerCase())),
+        ),
   );
   const ownWifiOnly = carried?.wifiOnly ?? false;
-  if (own.size === 0) await store.start(lang, plan.parts, { wifiOnly });
-  else if ([...due].every((part) => own.has(part))) await store.start(lang, plan.parts, { wifiOnly: ownWifiOnly });
-  else {
-    // The cards go first (the game needs them); the others queue behind them with their own network choice.
-    const runs = [
-      { parts: new Set([...plan.parts].filter((part) => !own.has(part))), wifiOnly },
-      { parts: own, wifiOnly: ownWifiOnly },
-    ];
-    if (own.has("cards")) runs.reverse();
-    for (const run of runs) await store.start(lang, run.parts, { wifiOnly: run.wifiOnly });
+  if (own.size === 0 || own.size === due.size || ownWifiOnly === wifiOnly) {
+    await store.start(lang, plan.parts, { wifiOnly: own.size > 0 ? ownWifiOnly : wifiOnly });
+    return true;
   }
+  // The cards go first (the game needs them); the others queue behind them with their own network choice.
+  const runs = [
+    { parts: new Set([...plan.parts].filter((part) => !own.has(part))), wifiOnly },
+    { parts: own, wifiOnly: ownWifiOnly },
+  ];
+  if (own.has("cards")) runs.reverse();
+  const [first, second] = runs as [(typeof runs)[0], (typeof runs)[0]];
+  const behind = plan.packs.filter((p) => second.parts.has(partOf(p, lang) as MediaPart)).map((p) => p.name);
+  await store.start(lang, first.parts, { wifiOnly: first.wifiOnly, keep: new Set(behind) });
+  await store.start(lang, second.parts, { wifiOnly: second.wifiOnly });
   return true;
 }
 

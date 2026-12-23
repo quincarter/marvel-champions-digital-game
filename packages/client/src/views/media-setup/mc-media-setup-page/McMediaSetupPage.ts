@@ -451,11 +451,11 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const waitingWifi = store?.waitingForWifi.get() === true;
     const failure =
       failed.length === 0 ? "" : waitingWifi ? this.#t("media.splash.waitingWifi") : this.#t("media.splash.failed");
-    const fraction = summary?.fraction ?? 0;
+    const { doneBytes, fraction } = store?.arrived.get() ?? { doneBytes: 0, fraction: 0 };
     return html`<mc-media-splash
       .heading=${this.#t("media.splash.title")}
       .percent=${percentLabel(fraction, lang)}
-      .doneLabel=${`${bytesLabel(summary?.doneBytes ?? 0, lang)} / ${bytesLabel(summary?.totalBytes ?? 0, lang)}`}
+      .doneLabel=${`${bytesLabel(doneBytes, lang)} / ${bytesLabel(summary?.totalBytes ?? 0, lang)}`}
       .fraction=${fraction}
       .progressLabel=${this.#t("media.splash.title")}
       .speed=${speed === null ? "" : speedLabel(speed, lang)}

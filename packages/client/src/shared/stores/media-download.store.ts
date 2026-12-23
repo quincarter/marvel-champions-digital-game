@@ -96,6 +96,8 @@ interface StartOptions {
   readonly replace?: boolean;
   /** Only these packs, whatever the parts hold (a repair, which can cover more than one card language). */
   readonly only?: ReadonlySet<string>;
+  /** Names of packs another start, right behind this one, asks for: iOS goes on with their transfers meanwhile. */
+  readonly keep?: ReadonlySet<string>;
   /** From the file the player chose, not the network. */
   readonly fromFile?: boolean;
 }
@@ -442,7 +444,15 @@ export class MediaDownloadStore {
   async #install(bridge: NativeMediaBridge, plan: readonly MediaPackRequest[], options: StartOptions): Promise<void> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await bridge.install(plan, options);
+        const behind = new Set(options.keep);
+        for (const q of this.#queued) for (const p of this.#wanted(q.lang, q.parts, q.options)) behind.add(p.name);
+        const keep = this.#packs.filter((p) => behind.has(p.name)).map((p) => p.sha256.toLowerCase());
+        const { wifiOnly, fromFile } = options;
+        return await bridge.install(plan, {
+          ...(wifiOnly === undefined ? {} : { wifiOnly }),
+          ...(fromFile === undefined ? {} : { fromFile }),
+          ...(keep.length === 0 ? {} : { keep }),
+        });
       } catch (error) {
         if (attempt >= INSTALL_RETRIES || !/installing/i.test(String(error))) throw error;
         await new Promise((resolve) => setTimeout(resolve, INSTALL_RETRY_MS));
@@ -468,6 +478,16 @@ export class MediaDownloadStore {
   readonly waitingForWifi = computed(() => {
     const s = this.summary.get();
     return s.finished && s.failed.length > 0 && s.failed.every((f) => f.error === METERED);
+  });
+
+  /** How far the download is, with what a wait for Wi-Fi finds on disk already: its packs count as failed, so as nothing. */
+  readonly arrived = computed<{ readonly doneBytes: number; readonly fraction: number }>(() => {
+    const { doneBytes, fraction, totalBytes } = this.summary.get();
+    if (!this.waitingForWifi.get()) return { doneBytes, fraction };
+    const installed = this.installedNames.get();
+    const due = this.#plan.get().filter((p) => !installed.has(p.name));
+    const bytes = doneBytes + partialBytes(due, this.#state.get());
+    return { doneBytes: bytes, fraction: totalBytes > 0 ? Math.min(1, bytes / totalBytes) : fraction };
   });
 
   /** The download stopped because the player cancelled it: nothing failed, so no "check your connection". */
@@ -773,8 +793,8 @@ export class MediaDownloadStore {
 
   /**
    * While waiting for Wi-Fi, asks the shell whether the connection changed (with growing pauses, and at once on the
-   * browser's `online` and connection `change` events), and resumes when a network is up and not metered, or when all of it
-   * is on disk already (iOS brought it in while the game was away), which leaves only the unpacking.
+   * browser's `online` and connection `change` events), and resumes when a network is up and not metered, or when a
+   * whole pack is on disk already (iOS brought it in while the game was away), which leaves only its unpacking.
    */
   #watchWifi(): void {
     if (this.#wifiTimer !== null || this.#wifiStop !== null || !this.waitingForWifi.get()) return;
@@ -805,16 +825,18 @@ export class MediaDownloadStore {
     if (!this.waitingForWifi.get()) return this.#stopWifiWatch();
     await this.refresh();
     const online = this.#state.get()?.metered === false && browserOnline();
-    if ((online || this.#allArrived()) && this.waitingForWifi.get()) {
+    if ((online || this.#packArrived()) && this.waitingForWifi.get()) {
       this.#stopWifiWatch();
       void this.#resume();
     }
   }
 
-  #allArrived(): boolean {
+  #packArrived(): boolean {
     const installed = this.installedNames.get();
-    const due = this.#plan.get().filter((p) => !installed.has(p.name) && !this.#dropped.has(p.name));
-    return due.length > 0 && partialBytes(due, this.#state.get()) >= due.reduce((sum, p) => sum + p.size, 0);
+    const state = this.#state.get();
+    return this.#plan
+      .get()
+      .some((p) => !installed.has(p.name) && !this.#dropped.has(p.name) && partialBytes([p], state) >= p.size);
   }
 
   /** The Wi-Fi came back: the same start, minus the packs the player removed while it waited. */
@@ -867,6 +889,7 @@ export class MediaDownloadStore {
         // The end of a check, heard after the download it led to began: that run's own end is still to come.
         if (this.#ownRun && this.#state.get()?.running === true && !this.#removing.get()) return;
         this.#endOwnRun();
+        this.#speed.set(null);
         this.#settle();
         this.#fileEnds();
         this.#watchWifi();

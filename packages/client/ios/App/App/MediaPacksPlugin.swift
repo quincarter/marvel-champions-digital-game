@@ -15,7 +15,8 @@ import zlib
 /// its SHA-256, unpacked, and only then recorded as installed, so a pack is all there or not listed. A failed pack is
 /// tried again after 2, 4 and 8 seconds, each try resuming where the last stopped. `cancel` stops every download at
 /// once and keeps the chunks that arrived; `install({ wifiOnly: true })` stops by itself when the connection turns
-/// expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with "metered",
+/// expensive (mobile data or a hotspot; Low Data Mode on Wi-Fi is still Wi-Fi), failing the rest with "metered"
+/// (also when there is no connection at all),
 /// while iOS holds the transfers until there is Wi-Fi again (in the background nothing fails). The page gets `progress` and
 /// `finished` events and never handles the bytes.
 ///
@@ -299,6 +300,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             maxAge: MediaPacksPlugin.stalePartial
         )
 
+        let keep = Set((call.options?["keep"] as? [String] ?? []).map { $0.lowercased() })
         let work = WorkQueue(todo)
         flags.lock()
         if !fromFile { networkRun = true }
@@ -307,7 +309,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         beginBackgroundTime()
         let first = Thread { [self] in
             if !fromFile {
-                self.askForAll(root, todo)
+                self.askForAll(root, todo, keep: keep)
             }
             for index in 0..<MediaPacksPlugin.parallel {
                 let thread = Thread { [self] in
@@ -836,6 +838,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         gaveUpAt = Date()
                         flags.unlock()
                     }
+                    // With no connection at all a Wi-Fi-only pack waits for Wi-Fi like one on mobile data.
+                    if why == nil && message == MediaRetry.offline && isWifiOnly() {
+                        why = MediaPacksPlugin.meteredError
+                    }
                     stopTransfers(sha, why: why ?? message)
                     emit(pack, "failed", 0, why ?? message)
                     break
@@ -844,7 +850,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Ends the transfers of a pack that failed. Those of a Wi-Fi-only install that met mobile data stay with iOS, which
+    /// Ends the transfers of a pack that failed. Those of a Wi-Fi-only install that met no Wi-Fi stay with iOS, which
     /// holds them until there is Wi-Fi again, so the download goes on even if the game is not opened by then. The page says
     /// that it waits; its next install takes them over, and `cancel` stops them.
     private func stopTransfers(_ sha: String, why: String) {
@@ -870,8 +876,6 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         let from = source
         flags.unlock()
         if let from = from {
-            // What a download had of it would only take the room twice.
-            dropPartial(partialDir, sha)
             try copyFromFile(from, pack, sha: sha, to: part)
         }
 
@@ -1007,6 +1011,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             guard entry.size == pack.size else {
                 throw MediaError("\(MediaChunk.sizeMismatch) (\(entry.size) bytes, expected \(pack.size))")
             }
+            // What a download had of it would only take the room twice.
+            dropPartial(part.deletingLastPathComponent(), sha)
             var last = Date.distantPast
             try StoreZip.copy(entry, from: handle, to: part.path) { have in
                 let now = Date()
@@ -1022,8 +1028,8 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Hands iOS every chunk the run still needs, all at once: it wakes a suspended app only when all of them are in, and
     /// holds back what an app asks for in the background. Takes over what an earlier launch left transferring first, and
-    /// stops what this run has no use for.
-    private func askForAll(_ root: URL, _ todo: [Pack]) {
+    /// stops what this run has no use for, but for `keep`: the checksums of packs the page has queued behind this run.
+    private func askForAll(_ root: URL, _ todo: [Pack], keep: Set<String>) {
         transfers.adopt()
         let onlyWifi = isWifiOnly()
         let dir = MediaPacksPlugin.partialDir(root)
@@ -1039,7 +1045,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         let keys = Set(wanted.map { $0.chunk.key })
-        transfers.cancel { !keys.contains($0) }
+        transfers.cancel { !keys.contains($0) && !keep.contains(String($0.prefix(64))) }
         // What failed in an earlier run is asked for again now, not only when a worker gets to it: the app may be away then.
         for pack in todo {
             transfers.forgetFailures(pack: pack.sha256.lowercased())
