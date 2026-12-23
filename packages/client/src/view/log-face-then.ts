@@ -143,8 +143,8 @@ export function faceAtLine(
 }
 
 /**
- * The name of the identity face or main scheme stage `id` showed at `events[at]`, or null when nothing in the command
- * changed it since: its name now is its name then.
+ * The name of the face `id` showed at `events[at]` (an identity's form, a main scheme's stage, a villain's or another
+ * double-sided card's side), or null when nothing in the command changed it since: its name now is its name then.
  */
 export function faceNameThen(
   state: GameState,
@@ -153,7 +153,7 @@ export function faceNameThen(
   at: number,
 ): string | null {
   const card = cardOf(state, id);
-  if (card?.type !== "hero_identity" && card?.type !== "main_scheme") return null;
+  if (!card) return null;
   const later = faceChangesAfter(events, at);
   if (later.length === 0) return null;
   const now = faceOf(state, id);
@@ -162,13 +162,18 @@ export function faceNameThen(
   return faceName(then.card, then.face);
 }
 
-/** The name printed on a face of an identity or a main scheme; null for any other. */
+/** The name printed on a face; null for one that has none to show (a facedown card). */
 export function faceName(card: AnyCard, face: CardFace): string | null {
   if (card.type === "hero_identity") {
     if (face.kind === "alterEgo") return card.alterEgo.faceName;
     if (face.kind === "hero") return heroFaceNameAt(card, 0);
     return face.kind === "heroForm" ? heroFaceNameAt(card, face.index) : null;
   }
+  if (card.type === "villain") {
+    return face.kind === "villainStage" ? (card.sides[face.sideIndex]?.name ?? card.name) : null;
+  }
+  if (face.kind === "front") return card.name;
+  if (face.kind === "flipSide") return "flipSide" in card ? (card.flipSide?.name ?? null) : null;
   if (card.type !== "main_scheme" || face.kind !== "mainSchemeStage") return null;
   // The first stage prints the card's own name, so the data gives it none.
   const stage = card.stages[face.stageIndex];

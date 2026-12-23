@@ -2663,7 +2663,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           // A player's own player side scheme: the villain's play area, under `controller`'s control, with its
           // starting threat, as when it is played (docs/phase7-wave7.md §3.43).
           beforeEntry(id);
-          playerSideSchemeEntersPlay(ctx, id, underOf(id));
+          playerSideSchemeEntersPlay(ctx, id, underOf(id), underOf(id), { kind: "putIntoPlay" });
           placed.push(id);
         }
       }

@@ -165,8 +165,12 @@ describe("putIntoPlay: an upgrade enters play as playing it would (RRG 1.8 p. 32
   it("'attach to an ally' with one ally in play: attached to it with no question", () => {
     const scout = playerCardIntoPlay(start(), SCOUT.id);
     const badge = copyOf(scout.state, BADGE);
-    const { state, asked } = play(scout.state, FETCH.badge!.card, [badge]);
+    const { state, events, asked } = play(scout.state, FETCH.badge!.card, [badge]);
     expect(hostOf(state, badge)).toBe(scout.id);
+    // The move says why, so the game log can tell it from any other (#1655).
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "cardMoved", instanceId: badge, why: { kind: "putIntoPlay" } }),
+    );
     expect(mustInstance(state, scout.id).attachments).toEqual([badge]);
     expect(asked.filter((ask) => ask.slot === "putIntoPlayHost")).toEqual([]);
   });

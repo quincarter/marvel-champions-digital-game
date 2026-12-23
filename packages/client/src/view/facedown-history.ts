@@ -15,7 +15,7 @@ export const facedownRoleName = (role: FacedownRole): string => role.traits.join
 
 /**
  * The role `id` had in play facedown, when an event after `at` in this command's `events` takes it out of play
- * facedown; null when it stays, was faceup, or the command says nothing more about it.
+ * facedown; null when it stays, was faceup, has yet to enter play, or the command says nothing more about it.
  */
 export function facedownUntilLater(events: readonly GameEvent[], at: number, id: InstanceId): FacedownRole | null {
   for (let i = at + 1; i < events.length; i++) {
@@ -23,6 +23,8 @@ export function facedownUntilLater(events: readonly GameEvent[], at: number, id:
     if ((later.type === "characterDefeated" || later.type === "cardDiscardedFromPlay") && later.instanceId === id) {
       return later.facedownAs ?? null;
     }
+    // It enters play after `at`: what it became there says nothing about the card played or discarded before.
+    if (later.type === "cardMoved" && later.instanceId === id && later.to.kind === "playArea") return null;
   }
   return null;
 }

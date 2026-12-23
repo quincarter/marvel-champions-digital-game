@@ -723,6 +723,12 @@ function describe(
       // A card an effect removed from the game (Pirate Commander, Pirate Lackey): the player never learned which one they
       // lost (#1655).
       if (event.to.kind === "removedFromGame" && (event.from.kind === "hand" || event.from.kind === "deck")) {
+        const run = event.from.kind === "deck" ? deckRemovalRun(burst, event.from.playerId) : null;
+        if (run && run.count > NAMED_REMOVALS) {
+          return run.first
+            ? { text: sayCount(event.from.playerId, "logLine.removedCards", run.count), voice: "villain" }
+            : null;
+        }
         return {
           text: say(
             event.from.playerId,
@@ -737,12 +743,18 @@ function describe(
       // A card an effect found in a deck or discard pile and put into play (Build Support, Superpower Training): only the
       // player who found nothing had a line (#1655).
       if (event.why?.kind === "putIntoPlay" && (event.from.kind === "deck" || event.from.kind === "discard")) {
-        const seat = event.to.kind === "playArea" ? event.to.playerId : event.from.playerId;
+        // "Play under any player's control": it can land with someone other than the player whose deck it came from.
+        const under = event.to.kind === "playArea" ? event.to.playerId : event.from.playerId;
         return {
-          text: say(seat, event.from.kind === "deck" ? "logLine.fromDeckIntoPlay" : "logLine.fromDiscardIntoPlay", {
-            card: cardIdName(state, event.cardId),
-            own: own(event.from.playerId),
-          }),
+          text: say(
+            event.from.playerId,
+            event.from.kind === "deck" ? "logLine.fromDeckIntoPlay" : "logLine.fromDiscardIntoPlay",
+            {
+              card: cardIdName(state, event.cardId),
+              own: own(event.from.playerId),
+              for: under === event.from.playerId ? "" : t("logLine.intoPlayFor", { whom: whom(under) }),
+            },
+          ),
           voice: "player",
         };
       }
@@ -1801,9 +1813,7 @@ function describe(
     // defeated, so its name is said; a boost card dealt from a deck is never named.
     case "boostCardDealt": {
       if (!event.outsideActivation) return null;
-      const seen = burst?.events.some(
-        (other) => other.type === "characterDefeated" && other.instanceId === event.instanceId,
-      );
+      const seen = burst !== undefined && defeatedBeforeDeal(burst, event.instanceId);
       return {
         text: seen
           ? t("logLine.boostGiven", {
@@ -3033,6 +3043,47 @@ function attackBegan(burst: Burst, enemyId: InstanceId, playerId: PlayerId): "ow
     }
   }
   return marker ?? "effect";
+}
+
+/**
+ * Whether the card just dealt facedown was defeated in front of everyone and not shuffled away since. The burst can be a
+ * whole game, so a defeat from an earlier trip through the deck must not name a card nobody has seen this time.
+ */
+function defeatedBeforeDeal(burst: Burst, id: InstanceId): boolean {
+  for (let i = burst.at - 1; i >= 0; i--) {
+    const earlier = burst.events[i]!;
+    if (earlier.type === "characterDefeated" && earlier.instanceId === id) return true;
+    if (earlier.type === "deckShuffled" && earlier.order.includes(id)) return false;
+    if (earlier.type === "cardMoved" && earlier.instanceId === id && earlier.to.kind === "encounterDeck") return false;
+  }
+  return false;
+}
+
+/** More removals in a row than this from one deck are one line with a count (Balance the Scales takes half a deck). */
+const NAMED_REMOVALS = 3;
+
+/** How many cards in a row left this player's deck for good around this event, and whether it is the first of them. */
+function deckRemovalRun(
+  burst: Burst | undefined,
+  playerId: PlayerId,
+): { readonly count: number; readonly first: boolean } {
+  const inRun = (event: GameEvent): boolean =>
+    event.type === "cardMoved" &&
+    event.to.kind === "removedFromGame" &&
+    event.from.kind === "deck" &&
+    event.from.playerId === playerId;
+  if (!burst) return { count: 1, first: true };
+  const reach = (step: 1 | -1): number => {
+    let found = 0;
+    for (let i = burst.at + step; i >= 0 && i < burst.events.length; i += step) {
+      const event = burst.events[i]!;
+      if (inRun(event)) found++;
+      else if (!isFrameEvent(event)) break;
+    }
+    return found;
+  };
+  const before = reach(-1);
+  return { count: before + 1 + reach(1), first: before === 0 };
 }
 
 /** Whether the line right after an attachment's move to another host tells it: the events that follow the move at once. */

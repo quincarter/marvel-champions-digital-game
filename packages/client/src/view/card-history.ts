@@ -80,6 +80,11 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
       if (event.from.kind === "boost" && event.to.kind === "attachment") {
         return [event.instanceId, event.to.hostInstanceId];
       }
+      // The moves the log words for the card itself (#1655).
+      if (event.from.kind === "attachment" && event.to.kind === "attachment") {
+        return [event.instanceId, event.from.hostInstanceId, event.to.hostInstanceId];
+      }
+      if (event.why?.kind === "putIntoPlay" || event.to.kind === "removedFromGame") return [event.instanceId];
       return [];
     case "retaliateIgnoredByRanged":
       return [event.attackerInstanceId, event.targetInstanceId];
@@ -113,6 +118,7 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     case "damagePlaced":
       return event.sourceInstanceId ? [event.targetInstanceId, event.sourceInstanceId] : [event.targetInstanceId];
     case "damagePrevented":
+      return event.preventerInstanceId ? [event.targetInstanceId, event.preventerInstanceId] : [event.targetInstanceId];
     case "damageHealed":
     case "healBlocked":
     case "damageCapped":

@@ -238,7 +238,7 @@ describe("Ronan the Accuser: Universal Weapon", () => {
     expect(run.state.instances[find(run.state, UNIVERSAL_WEAPON)]!.attachedTo).not.toBeNull();
     expect(run.en.slice(-2)).toEqual([
       "Armor Plating prevents 2 damage to Groot.",
-      "Universal Weapon's cost was not paid: 0 of its 2 damage was taken, so what it pays for does not happen.",
+      "Universal Weapon's cost was not paid: 0 of its 2 damage was taken, so what it pays for does not happen. What was paid stays paid.",
     ]);
     expect(run.en.some((line) => line.includes("took 0 damage"))).toBe(false);
     expect(run.es.at(-2)).toContain("evita 2 de daño a Groot.");
@@ -270,6 +270,27 @@ describe("Escape the Museum", () => {
     expect(texts(appendEvents(split, tail, won.state, me, POOL_DEPS))).toEqual(
       texts(appendEvents(emptyLog(), all, won.state, me, POOL_DEPS)),
     );
+  }, 60_000);
+});
+
+describe("Risky Business", () => {
+  test("the last infamy counters come off the side of Criminal Enterprise that was up, not the one it turns to", async () => {
+    const game = await heroGame("risky-business");
+    const enterprise = find(game, "02006a");
+    const run = played(
+      patch(patch(game, enterprise, { counters: { infamy: 1 } }), heroOf(game), { exhausted: false }),
+      {
+        type: "basicAttack",
+        playerId: seatOne(game).playerId,
+        attackerInstanceId: heroOf(game),
+        targetInstanceId: game.villains[0]!.instanceId,
+      },
+    );
+    expect(run.state.instances[enterprise]!.flipped).toBe(true);
+    const counters = (texts: readonly string[]) => texts.filter((text) => text.includes("infamy"));
+    expect(counters(run.en)).toEqual([expect.stringContaining("Criminal Enterprise")]);
+    const exported = fullLogLines(run.events, run.state, POOL_DEPS).map((line) => line.text);
+    expect(counters(exported)).toEqual([expect.stringContaining("Criminal Enterprise")]);
   }, 60_000);
 });
 

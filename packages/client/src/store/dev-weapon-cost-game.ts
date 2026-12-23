@@ -29,7 +29,6 @@ export function recardFromDeck(
   game: GameState,
   code: string,
   zone: "hand" | "playArea" | "villainArea",
-  threat = 0,
 ): { readonly state: GameState; readonly id: InstanceId } {
   const seat = game.players[0]!;
   const id = seat.deck[0]!;
@@ -51,7 +50,7 @@ export function recardFromDeck(
     villainArea: zone === "villainArea" ? [...game.villainArea, id] : game.villainArea,
     instances: {
       ...game.instances,
-      [id]: { ...game.instances[id]!, cardId: card.id, faceup: true, controllerId: seat.playerId, threat },
+      [id]: { ...game.instances[id]!, cardId: card.id, faceup: true, controllerId: seat.playerId },
     },
   };
   return { state, id };

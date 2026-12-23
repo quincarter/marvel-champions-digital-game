@@ -1983,7 +1983,8 @@ function spendAttackPreventBudget(
     targetInstanceId: event.targetInstanceId,
     amount: prevented,
     reason: "effect",
-    ...(preventer ? { preventerInstanceId: preventer } : {}),
+    // One budget, however many cards added to it: the log credits a card only when it is that card's alone.
+    ...(preventer && parent.slots.damagePreventer?.length === 1 ? { preventerInstanceId: preventer } : {}),
   });
   announceDamagePrevented(ctx, {
     kind: "damagePrevented",

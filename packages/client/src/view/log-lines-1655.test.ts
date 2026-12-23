@@ -167,8 +167,69 @@ describe("a card put into play from a deck or discard pile", () => {
     expect(lines([entry(from, to)])).toEqual([`You put ${nameOf(deckCard)} into play ${where}.`]);
   });
 
+  test("one that lands with another player says whose deck it came from and who has it", () => {
+    const other = "p2" as PlayerId;
+    const move = { ...entry("deck", "playArea"), to: { kind: "playArea", playerId: other } } as GameEvent;
+    const [line] = lines([move]);
+    expect(line).toMatch(new RegExp(`^You put ${nameOf(deckCard)} into play from your deck for .+\\.$`));
+    expect(inLanguage("es", () => lines([move]))[0]).toMatch(/^Pusiste en juego .+ desde tu mazo para .+\.$/);
+  });
+
   test("a move the engine does not call that (a drawn obligation, a facedown card) is not told", () => {
     expect(lines([entry("deck", "playArea", false), entry("deck", "attachment", false)])).toEqual([]);
+  });
+});
+
+test("a few cards removed from a deck are named one by one; half a deck is one line with a count", () => {
+  const removals = (count: number): GameEvent[] =>
+    state.players[0]!.deck.slice(0, count).map((id) => ({
+      type: "cardMoved",
+      instanceId: id,
+      cardId: cardIdOf(id),
+      from: { kind: "deck", playerId: me },
+      to: { kind: "removedFromGame" },
+    }));
+  expect(lines(removals(2))).toEqual(
+    state.players[0]!.deck.slice(0, 2).map((id) => `${nameOf(id)} is removed from the game from your deck.`),
+  );
+  expect(lines(removals(20))).toEqual(["20 cards are removed from the game from your deck."]);
+  expect(inLanguage("es", () => lines(removals(20)))).toEqual(["20 cartas se retiran de la partida desde tu mazo."]);
+});
+
+describe("a whole game worded at once keeps hidden what was hidden then", () => {
+  const defeated = (id: InstanceId, extra = {}): GameEvent =>
+    ({ type: "characterDefeated", instanceId: id, cardId: cardIdOf(id), ...extra }) as GameEvent;
+  const boost = {
+    type: "boostCardDealt",
+    enemyInstanceId: "x",
+    instanceId: "x",
+    outsideActivation: true,
+  } as unknown as GameEvent;
+  const boostOf = (id: InstanceId) => ({ ...boost, enemyInstanceId: villain, instanceId: id }) as GameEvent;
+
+  test("a facedown boost card is not named for a defeat before the deck was shuffled, or after the deal", () => {
+    const shuffled = { type: "deckShuffled", zone: encounterDeck, order: [encounterCard] } as unknown as GameEvent;
+    const boostLine = (events: readonly GameEvent[]) => lines(events).find((text) => text.includes("boost card"));
+    const hidden = `${nameOf(villain)} was dealt a facedown boost card.`;
+    expect(boostLine([defeated(encounterCard), boostOf(encounterCard)])).toContain(nameOf(encounterCard));
+    expect(boostLine([defeated(encounterCard), shuffled, boostOf(encounterCard)])).toBe(hidden);
+    expect(boostLine([boostOf(encounterCard), defeated(encounterCard)])).toBe(hidden);
+  });
+
+  test("a card played before it became a Drone is told under its own name", () => {
+    const played = { type: "cardPlayed", playerId: me, instanceId: deckCard, cardId: cardIdOf(deckCard) } as GameEvent;
+    const entered = {
+      type: "cardMoved",
+      instanceId: deckCard,
+      cardId: cardIdOf(deckCard),
+      from: { kind: "deck", playerId: me },
+      to: { kind: "playArea", playerId: me },
+    } as GameEvent;
+    const drone = { facedownAs: { kind: "minion", traits: ["Drone"] } };
+    const hit = { type: "damageDealt", targetInstanceId: deckCard, sourceInstanceId: identity, amount: 1 } as GameEvent;
+    const told = lines([played, entered, hit, defeated(deckCard, drone)]);
+    expect(told[0]).toContain(nameOf(deckCard));
+    expect(told.find((text) => text.includes("1 damage"))).toContain("Drone");
   });
 });
 

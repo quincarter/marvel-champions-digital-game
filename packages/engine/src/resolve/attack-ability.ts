@@ -480,7 +480,8 @@ export function preventAbilityAttackDamage(
       ? {
           ...f,
           preventAllTargets: [...(f.preventAllTargets ?? []), targetInstanceId],
-          preventAllBy: [...(f.preventAllBy ?? []), preventer],
+          // A game saved before the preventers were kept has targets without them: hold their places.
+          preventAllBy: [...(f.preventAllTargets ?? []).map((_, i) => f.preventAllBy?.[i] ?? null), preventer],
           ...(bind === undefined
             ? {}
             : {
