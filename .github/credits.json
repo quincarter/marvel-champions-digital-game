@@ -58,7 +58,8 @@
       "@ZanVanSer reported #1576 on Discord.",
       "Andr.maks asked for #1549 on Discord.",
       "justincasen1 asked for #1553 on Discord."
-    ]
+    ],
+    "v1.10.0": ["@GarethMagi reported #1608 on Discord.", "@ZanVanSer tested the first-launch download on a Mac."]
   },
   "exclude": []
 }
