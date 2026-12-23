@@ -413,14 +413,15 @@ export function damageNote(damage: number, threshold: number | null): string | n
 /**
  * What a compact villain tile (the multi-villain row) says beyond its stats: statuses in words, then each attachment
  * and the card's own counters, "Stunned · Golden Horse · 1 power counter". Empty when the villain has none, so the
- * tile draws nothing. The single-villain panel draws the same facts as chips; this is their one-line form.
+ * tile draws nothing. The single-villain panel draws the same facts as chips; this is their one-line form. `named` are
+ * the attachments to name, when the tile shows the others as pictures.
  */
-export function compactVillainNote(panel: CharacterPanel): string {
+export function compactVillainNote(panel: CharacterPanel, named = panel.attachments): string {
   const statuses = panel.statuses.map((pip) => {
     const word = pip.status.charAt(0).toUpperCase() + pip.status.slice(1);
     return pip.count > 1 ? `${word} ×${pip.count}` : word;
   });
-  return [...statuses, ...panel.attachments.map((chip) => attachmentChipText(chip)), counterNote(panel.counters)]
+  return [...statuses, ...named.map((chip) => attachmentChipText(chip)), counterNote(panel.counters)]
     .filter(Boolean)
     .join(" · ");
 }

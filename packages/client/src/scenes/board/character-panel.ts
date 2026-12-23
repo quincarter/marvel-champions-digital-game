@@ -682,7 +682,10 @@ export function drawCharacter(
       );
     // Two strips at most; past that, one strip and a count that opens the rest.
     const stripsOf = (list: CharacterPanel["attachments"]) => (list.length > 2 ? list.slice(0, 1) : list);
-    let wordedAll = watchedFirst(overflow.filter((attachment) => !pictured.includes(attachment)));
+    let wordedAll = urgentFirst(
+      ctx,
+      overflow.filter((attachment) => !pictured.includes(attachment)),
+    );
     let worded = stripsOf(wordedAll);
     const countHeight = (): number => (wordedAll.length > worded.length ? 16 : 0);
     const columnBottomY = artColumn.y + artColumn.height;
@@ -697,7 +700,7 @@ export function drawCharacter(
     });
     if (!thumbs) {
       pictured = [];
-      wordedAll = watchedFirst(overflow);
+      wordedAll = urgentFirst(ctx, overflow);
       worded = stripsOf(wordedAll);
     }
     let stripBottom = columnBottomY;
@@ -705,7 +708,10 @@ export function drawCharacter(
     if (uncounted.length > 0) {
       const strip: Rect = { x: artColumn.x, y: stripBottom - 16, width: artColumn.width, height: 16 };
       stripBottom = strip.y;
-      drawFootStrip(scene, strip, attachedRowText(uncounted.length, true, false, false), "note", dim);
+      const usable = uncounted.some((attachment) => isUsable(ctx, attachment));
+      const owed = uncounted.some((attachment) => isOwed(ctx, attachment));
+      const words = attachedRowText(uncounted.length, true, usable, owed);
+      drawFootStrip(scene, strip, words, usable || owed ? "ability" : "note", dim);
       if (!ctx.frame.hitRects.has(uncounted[0]!.instanceId)) ctx.frame.hitRects.set(uncounted[0]!.instanceId, strip);
       tuckTargets.push({ rect: strip, ids: uncounted.map((a) => a.instanceId), title: t("attached.pile") });
     }
@@ -941,7 +947,7 @@ function measureAttachmentChip(
   if (damage) height += DAMAGE_ROW;
   // Cards tucked under the attachment (Ionic Physiology's events) ride in a row of their own under its name.
   // The picture runs down the chip's left side; cards tucked under it keep their own row below.
-  if (thumb) height = Math.max(height, thumb.height + 4);
+  if (thumb) height = Math.max(height, thumb.height + 4 + (damage && attachment.tuckedCount > 0 ? DAMAGE_ROW : 0));
   if (attachment.tuckedCount > 0) height += CHIP_TUCKED_ROOM;
   return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
@@ -1665,14 +1671,29 @@ export function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["at
   return ctx.art.request(ctx.scene, attachmentArt(attachment)) !== null;
 }
 
+const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+  ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false);
+const isOwed = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+  ctx.marks?.owed?.has(attachment.instanceId) ?? false;
+
+/** Owed, then usable, then watched: the order in which a strip that must fold some keeps the words of the others. */
+const urgentFirst = (
+  ctx: BoardDrawContext,
+  attachments: CharacterPanel["attachments"],
+): CharacterPanel["attachments"] => {
+  const rank = (attachment: CharacterPanel["attachments"][number]): number =>
+    isOwed(ctx, attachment) ? 0 : isUsable(ctx, attachment) ? 1 : isWatched(attachment) ? 2 : 3;
+  return [...attachments].sort((first, second) => rank(first) - rank(second));
+};
+
 /**
  * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, or any of
  * `pictureHidesWords`. One without a picture (`hasPicture`) can only be named.
  */
 function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return (
-    (ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false)) ||
-    (ctx.marks?.owed?.has(attachment.instanceId) ?? false) ||
+    isUsable(ctx, attachment) ||
+    isOwed(ctx, attachment) ||
     pictureHidesWords(attachment) ||
     !hasPicture(ctx, attachment)
   );
@@ -1696,6 +1717,46 @@ function attachmentArt(attachment: CharacterPanel["attachments"][number]): ArtSo
     return owned ? CARD_BACKS.player : CARD_BACKS.encounter;
   }
   return artFor(cardOf(game, attachment.instanceId), faceOf(game, attachment.instanceId));
+}
+
+/**
+ * The attachments of a compact villain tile as small cards on its scan (#1655). `worded` are the ones the tile still has
+ * to name: those with something to say, or all of them where no picture fits. `register` adds the pictures' hover and tap
+ * targets, once the tile has its own.
+ */
+export function drawTileAttachments(
+  ctx: BoardDrawContext,
+  art: Rect,
+  panel: CharacterPanel,
+  dim: number,
+): { readonly worded: CharacterPanel["attachments"]; readonly register: () => void } {
+  const pictured = watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment)));
+  const layout = cardThumbLayout({
+    face: art,
+    top: art.y + art.height * 0.3,
+    bottom: art.y + art.height - 3,
+    obstacles: [],
+    count: pictured.length,
+  });
+  if (!layout) return { worded: panel.attachments, register: () => {} };
+  const shown = layout.thumbs.map((rect, index) => ({ rect, id: pictured[index]!.instanceId }));
+  shown.forEach(({ rect }, index) => drawAttachmentThumb(ctx, rect, pictured[index]!, dim, true));
+  const hidden = pictured.slice(shown.length).map((attachment) => attachment.instanceId);
+  const { more } = layout;
+  if (more) drawMoreBox(ctx.scene, more, hidden.length, dim);
+  return {
+    worded: panel.attachments.filter((attachment) => !pictured.includes(attachment)),
+    register: () => {
+      for (const { rect, id } of shown) {
+        ctx.frame.hitRects.set(id, rect);
+        makeAttachedTap(ctx, rect, id, panel.instanceId, () => ctx.controller.onCharacterTap(id));
+      }
+      if (more) {
+        ctx.frame.hitRects.set(hidden[0]!, more);
+        openTucked(ctx, more, hidden, panel.instanceId, t("attached.pile"));
+      }
+    },
+  };
 }
 
 /**

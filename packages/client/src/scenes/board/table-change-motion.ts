@@ -47,6 +47,7 @@ const HAND_OVER_FLASH_MS = 600;
 const HAND_OVER_STILL_MS = 1800;
 /** How long the removed-card strip stays once on screen. */
 export const REMOVED_HOLD_MS = 5000;
+const REMOVED_FADE_MS = 260;
 
 interface HandOverEntry {
   readonly handOver: HandOver;
@@ -331,9 +332,8 @@ export class TableChangeMotion {
       if (entry && game) this.#wait(view.redraw);
       return entry !== undefined && game !== null;
     }
-    const first = entry.shownAt === null;
-    if (first) entry.shownAt = now;
-    this.#timers.push(scene.time.delayedCall(REMOVED_HOLD_MS - (now - entry.shownAt!) + 20, view.redraw));
+    entry.shownAt ??= now;
+    this.#timers.push(scene.time.delayedCall(REMOVED_HOLD_MS - (now - entry.shownAt) + 20, view.redraw));
 
     // The screen's own shape: `area` is only the table beside a docked villain phase or a guide rail.
     const { formFactor } = view.layout;
@@ -482,8 +482,16 @@ export class TableChangeMotion {
         "removed-more",
       );
     }
-    if (first && !appSession().settings.reducedMotion)
-      this.#flights.push(scene.tweens.add({ targets: parts, alpha: { from: 0, to: 1 }, duration: 260 }));
+    // From how long it has been up, so a redraw goes on with the fade.
+    const faded = Math.min(1, (now - entry.shownAt) / REMOVED_FADE_MS);
+    if (faded < 1 && !appSession().settings.reducedMotion)
+      this.#flights.push(
+        scene.tweens.add({
+          targets: parts,
+          alpha: { from: faded, to: 1 },
+          duration: REMOVED_FADE_MS * (1 - faded),
+        }),
+      );
 
     this.#hover ??= new HoverPreview(scene, {
       hits: () => [],

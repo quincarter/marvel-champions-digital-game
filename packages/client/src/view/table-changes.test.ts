@@ -28,6 +28,14 @@ async function pirates(card: string, deck?: string): Promise<Played> {
   return { before, after: store.state.game!, events };
 }
 
+/** The pile the engine's own log says a removed card was taken from. */
+const takenFrom = ({ events }: Played, id: InstanceId): string | undefined =>
+  events.flatMap((event) =>
+    event.type === "cardMoved" && event.instanceId === id && event.to.kind === "removedFromGame"
+      ? [event.from.kind]
+      : [],
+  )[0];
+
 /** `state` with `id` taken out of the first player's hand and deck and put in `area` (The Collection) or removed. */
 function removedIn(state: GameState, id: InstanceId, area: "removedFromGame" | "collection"): GameState {
   const without = (list: readonly InstanceId[]) => list.filter((other) => other !== id);
@@ -52,21 +60,23 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
     const quiet = new Set(quietRemovalsOf(lackey.events, lackey.after).quiet);
     const { removals } = tableChanges(lackey.before, lackey.after, quiet);
     expect(removals).toHaveLength(1);
-    expect(removals[0]).toMatchObject({ from: "deck", zone: "removedFromGame", playerId: "p1" });
+    expect(takenFrom(lackey, removals[0]!.instanceId)).toBe("deck");
+    expect(removals[0]).toMatchObject({ zone: "removedFromGame", playerId: "p1" });
     expect(lackey.after.removedFromGame).toContain(removals[0]!.instanceId);
   });
 
-  test("Pirate Commander's card is found as taken from the hand or deck", () => {
+  test("Pirate Commander's card is found, taken from the hand", () => {
     const quiet = new Set(quietRemovalsOf(commander.events, commander.after).quiet);
     const { removals } = tableChanges(commander.before, commander.after, quiet);
     expect(removals).toHaveLength(1);
     expect(removals[0]).toMatchObject({ zone: "removedFromGame" });
+    expect(takenFrom(commander, removals[0]!.instanceId)).toBe("hand");
   });
 
   test("one put into The Collection says so", () => {
     const id = lackey.before.players[0]!.hand[0]!;
     const { removals } = tableChanges(lackey.before, removedIn(lackey.before, id, "collection"));
-    expect(removals).toEqual([expect.objectContaining({ instanceId: id, from: "hand", zone: "collection" })]);
+    expect(removals).toEqual([expect.objectContaining({ instanceId: id, zone: "collection" })]);
   });
 
   test("setup removes cards without telling", () => {
@@ -131,7 +141,7 @@ describe("a player card an encounter effect removes from the game (#1655)", () =
       };
       const told = (from: "deck" | "discard") =>
         tableChanges(discarded, gone, new Set(quietRemovalsOf([removedMove(id, from)], gone).quiet)).removals;
-      expect(told("deck")).toEqual([expect.objectContaining({ instanceId: id, from: "deck" })]);
+      expect(told("deck")).toEqual([expect.objectContaining({ instanceId: id })]);
       expect(told("discard")).toEqual([]);
     });
   });

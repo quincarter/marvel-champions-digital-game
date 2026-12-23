@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { isPhonePage, waitFor } from "./helpers.js";
+import { clickText, isPhonePage, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts } from "./wave6-helpers-a.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
 import { boardUp } from "./x-men-helpers.js";
@@ -104,8 +104,17 @@ test("the Power Stone moving from Nebula to Gamora is told as a hand-over", asyn
   });
   expect(told).toEqual({ instanceId: stone, from: nebula, to: gamora });
 
+  // The reporter's own answers to the choice that follows, whose sheet covers a phone's table.
+  await page.evaluate(async (commands) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: Store } };
+    const { store } = appSession();
+    for (const { command } of commands) {
+      if (store.state.legal?.actions.kind === "turn") break;
+      await store.dispatch(command);
+    }
+    if (store.state.legal?.actions.kind !== "turn") throw new Error("a choice is still open");
+  }, REPLAY.commands.slice(12));
   // And it stays in sight on its holder: in Gamora's own panel, or on her row while another seat has the board.
-  if (isPhonePage(page)) return;
   for (const seat of [1, 0]) {
     await page.evaluate(async (index) => {
       const { appSession } = (await import("/src/session.ts")) as unknown as {
@@ -116,6 +125,9 @@ test("the Power Stone moving from Nebula to Gamora is told as a hand-over", asyn
       const { store } = appSession();
       store.peekAtSeat(store.state.game.players[index]!.playerId);
     }, seat);
+    if (isPhonePage(page)) {
+      await clickText(page, seat === 1 ? "TEAM" : "ME", { sceneKey: "Board", maxY: 130 });
+    }
     await waitFor(
       async () => {
         const [card, holder] = [await hitRect(page, stone), await hitRect(page, gamora)];

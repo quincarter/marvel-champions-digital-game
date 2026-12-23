@@ -45,6 +45,7 @@ import {
   drawCharacter,
   drawFootStrip,
   drawStatusClearFlash,
+  drawTileAttachments,
   hasPicture,
   makeAttachedTap,
   type DrawCharacterOptions,
@@ -750,7 +751,9 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
 
   // Statuses and attachments (War stunned, with a Golden Horse): the compact tile's wrapped form of what the
   // single-villain panel draws as chips, in whatever room is left above the HP line; Inspect has the rest.
-  const note = compactVillainNote(panel);
+  // An attachment with nothing to say is a picture on the scan instead (#1655).
+  const onScan = tile.art ? drawTileAttachments(ctx, tile.art, panel, dim) : null;
+  const note = compactVillainNote(panel, onScan?.worded);
   const noteRoom = bottom - top;
   if (note && noteRoom >= 11) {
     const noteText = label(scene, textLeft, top, note, typeRole.label, surface.ink.hex, ink.body * dim);
@@ -778,6 +781,7 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
   }
 
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
+  onScan?.register();
 }
 
 /**

@@ -267,8 +267,8 @@ export interface BoardDrawContext {
      */
     modeTap?: "answer" | "own",
     /**
-     * The card this one is drawn over. A tap answers an open prompt for it when the prompt can take it and not this card
-     * (`tapAnswersFor`); focus, Inspect and hold-to-peek stay this card's own.
+     * The card this one is drawn over. A tap answers an open prompt for it when the prompt can take it and not this
+     * card (`tapAnswersFor`); focus, Inspect and hold-to-peek stay this card's own.
      */
     host?: InstanceId,
   ): void;

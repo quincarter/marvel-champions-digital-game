@@ -86,13 +86,16 @@ test("an attachment's hover spot moves with a crowded play area as it scrolls", 
         ).__mcBoardDebug.playAreaScroll().scrollX,
     );
   expect(await scrollX()).toBe(0);
-  const before = await waitFor(() => hitRect(page, worn!), "the attachment is in view");
+  // It is named in a flat strip until its picture has loaded.
+  const before = await waitFor(async () => {
+    const at = await hitRect(page, worn!);
+    return at && at.height > at.width ? at : null;
+  }, "the attachment's picture is in view");
 
   await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
   // A little, so the first card's attachment stays on screen.
   await page.mouse.wheel(0, 30);
   await waitFor(async () => (await scrollX()) || null, "the row scrolled");
-  // Both read once the row is at rest: on a slow machine the scroll and its redraw land a frame apart.
   await waitFor(async () => {
     const [scrolled, after] = [await scrollX(), await hitRect(page, worn!)];
     return after && Math.abs(after.x - (before.x - scrolled)) < 0.5 ? true : null;
@@ -138,6 +141,31 @@ test("while picking who attacks, a press on an ally's attachment picks the ally;
   expect(await board("selectionKind")).toBe("choosingSource");
   await page.mouse.click(x, y);
   await waitFor(async () => ((await board("selectionKind")) === "choosingSource" ? null : true), "the ally attacks");
+});
+
+test("with four villains on the table, a villain's attachment is a picture that opens the card popover", async ({
+  page,
+}) => {
+  test.skip(isPhonePage(page), "the hover popover is desktop and mouse only");
+  test.setTimeout(180_000);
+  await openApp(page, "screen=board&fixture=horsemen", { landing: "Board" });
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+  const horse = await waitFor(
+    () =>
+      page.evaluate(() => {
+        const game = (window as unknown as { __mcBoardDebug: BoardDebug }).__mcBoardDebug.tableGame() as unknown as {
+          villains: { instanceId: string }[];
+          instances: Record<string, { attachments: string[] }>;
+        } | null;
+        return game?.villains.flatMap((villain) => game.instances[villain.instanceId]!.attachments)[0] ?? null;
+      }),
+    "a Horseman holds an attachment",
+  );
+  const at = await waitFor(() => hitRect(page, horse), "its picture is on the tile");
+  await page.mouse.move(8, 8);
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 6 });
+  await page.mouse.move(at.x + at.width / 2 + 2, at.y + at.height / 2 + 2, { steps: 2 });
+  await waitFor(async () => ((await hoverShown(page)) === horse ? true : null), "the popover on it");
 });
 
 test("on a phone, a swipe of the play area that lifts on an attachment presses nothing; a tap opens it", async ({

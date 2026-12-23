@@ -7,7 +7,7 @@
  * Nothing here names a card. Pure: `scenes/board/table-change-motion.ts` draws what this finds and times it.
  */
 import type { CardId } from "@mc/content";
-import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, isPlayerCardType, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 
 /** The scenario area the Balanced house rule's Space Pirates put cards into (MC16, The Grand Collection). */
 export const COLLECTION_AREA = "The Collection";
@@ -27,7 +27,6 @@ export interface Removal {
   readonly instanceId: InstanceId;
   readonly cardId: CardId;
   readonly playerId: PlayerId;
-  readonly from: "hand" | "deck";
   readonly zone: RemovalZone;
 }
 
@@ -38,9 +37,10 @@ export interface TableChanges {
 
 const NOTHING: TableChanges = { handOvers: [], removals: [] };
 
-const PLAYER_CARD_TYPES = new Set(["ally", "event", "support", "upgrade", "resource", "player_side_scheme"]);
-
-const isPlayerCard = (game: GameState, id: InstanceId): boolean => PLAYER_CARD_TYPES.has(cardOf(game, id)?.type ?? "");
+const isPlayerCard = (game: GameState, id: InstanceId): boolean => {
+  const card = cardOf(game, id);
+  return card !== undefined && isPlayerCardType(card);
+};
 
 /**
  * The removals in a batch of events that get no reveal: by the player's own doing (a card that was played, or one whose
@@ -103,7 +103,6 @@ export function tableChanges(
       // The discard pile too: Balance the Scales (21115b) shuffles it into the deck before it removes half of that. A
       // card removed straight out of the discard pile is quiet (`quietRemovalsOf`).
       for (const pile of ["hand", "deck", "discard"] as const) {
-        const from = pile === "hand" ? "hand" : "deck";
         for (const id of player[pile]) {
           const zone = collected.has(id) ? "collection" : removed.has(id) ? "removedFromGame" : null;
           if (!zone || quiet.has(id) || !isPlayerCard(next, id)) continue;
@@ -111,7 +110,6 @@ export function tableChanges(
             instanceId: id,
             cardId: next.instances[id]!.cardId,
             playerId: player.playerId,
-            from,
             zone,
           });
         }

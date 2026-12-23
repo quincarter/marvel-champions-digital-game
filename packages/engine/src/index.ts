@@ -798,6 +798,7 @@ export {
   villainOf,
   villainStageOf,
   cardOf,
+  isPlayerCardType,
   characterProfile,
   getCard,
   getInstance,
