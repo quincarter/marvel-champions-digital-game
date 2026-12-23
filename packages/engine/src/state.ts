@@ -1192,6 +1192,17 @@ export interface TableRules {
    * building is not changed: the ally may still be in a deck and spent as a resource.
    */
   readonly sameNameHeroAllyConflict?: boolean;
+  /**
+   * The order a cost of "take damage and deal yourself a facedown encounter card →" is paid in (Universal Weapon, `gmw`
+   * 16109; owner decision, 2026-12-23, #1655). No official source settles it: RRG 1.8 "Cost" (pp. 13-14) says such a
+   * cost is not paid when any of the damage is prevented, not whether its other parts still happen.
+   *
+   * - **Off (default):** both parts are paid at once, so the encounter card is dealt whatever becomes of the damage.
+   * - **On:** the damage is taken first, and the encounter card is dealt only when all of it was taken.
+   *
+   * Either way the ability's effect resolves only when all the damage was taken.
+   */
+  readonly damageCostBeforeEncounterCard?: boolean;
 }
 
 /** `GameState.rankedPicks`: the tied card a `rankedBy` constant's modifier goes to, and whether a player chose it. */

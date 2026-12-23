@@ -4,6 +4,7 @@
  * only words what the room reports and turns the buttons off, with the reason, where the room would refuse anyway.
  */
 import { type AllowedMods, modAllowed } from "@mc/sync-worker/room-content-protocol";
+import type { TableRules } from "@mc/engine";
 import { detectPlatform } from "../platform/platform.js";
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
 import { accountsOffered } from "../sync/account/accounts-offered.js";
@@ -680,7 +681,7 @@ export function startResultText(view: StartResultView): string {
 
 /** A table rule (`TableRules`) the lobby lets the host choose. */
 export interface TableRuleRow {
-  readonly key: string;
+  readonly key: keyof TableRules;
   readonly titleKey: MessageKey;
   readonly detailKey: MessageKey;
   readonly on: boolean;
@@ -693,6 +694,12 @@ export function tableRuleRows(settings: LobbySettings | null): readonly TableRul
       titleKey: "room.rule.sameName.title",
       detailKey: "room.rule.sameName.detail",
       on: settings?.tableRules.sameNameHeroAllyConflict === true,
+    },
+    {
+      key: "damageCostBeforeEncounterCard",
+      titleKey: "settings.damageCostFirst.title",
+      detailKey: "room.rule.damageCostFirst.detail",
+      on: settings?.tableRules.damageCostBeforeEncounterCard === true,
     },
   ];
 }

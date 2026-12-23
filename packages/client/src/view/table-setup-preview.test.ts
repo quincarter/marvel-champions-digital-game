@@ -294,6 +294,8 @@ describe("gameSummaryRowsOf", () => {
     const rows = gameSummaryRowsOf(preview, { sameNameHeroAllyConflict: true });
     expect(rows).toHaveLength(7);
     expect(rows.at(-1)).toEqual({ label: "Table rule", value: "Hero and ally of one name" });
+    const both = gameSummaryRowsOf(preview, { sameNameHeroAllyConflict: true, damageCostBeforeEncounterCard: true });
+    expect(both.slice(-2).map((r) => r.value)).toEqual(["Hero and ally of one name", "Cost damage first"]);
   });
 
   test("multi-villain scenario names the count, not a single villain's name", () => {

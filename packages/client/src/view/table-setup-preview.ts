@@ -348,6 +348,7 @@ export function gameSummaryRowsOf(preview: TableSetupPreview, tableRules?: Table
     { label: "Heroes", value: `${preview.playerCount}` },
     // The table's own rules, only when one is on: a short row, the sentence itself lives in Settings.
     ...(tableRules?.sameNameHeroAllyConflict ? [{ label: "Table rule", value: "Hero and ally of one name" }] : []),
+    ...(tableRules?.damageCostBeforeEncounterCard ? [{ label: "Table rule", value: "Cost damage first" }] : []),
   ];
 }
 

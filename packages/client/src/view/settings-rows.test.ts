@@ -100,6 +100,7 @@ const BASE: Settings = {
   notOfferedNotices: true,
   lossCallouts: true,
   sameNameHeroAllyConflict: true,
+  damageCostBeforeEncounterCard: false,
   deckCountsHero: true,
   deckCountsEncounter: false,
   deckBoostAverage: false,
@@ -188,6 +189,7 @@ describe("settingsRowInfoOf", () => {
       notOfferedNotices: false,
       lossCallouts: false,
       sameNameHeroAllyConflict: false,
+      damageCostBeforeEncounterCard: false,
       deckCountsHero: false,
       deckCountsEncounter: true,
       deckBoostAverage: true,
@@ -497,6 +499,16 @@ describe("nextSettingsAfterToggle", () => {
     expect(tableRulesOf(BASE)).toEqual({ sameNameHeroAllyConflict: true });
     expect(tableRulesOf(off)).toBeUndefined();
     expect(defaultSettings().sameNameHeroAllyConflict).toBe(true);
+  });
+
+  test("damage-cost-first is off until chosen, and joins the other table rules when on", () => {
+    expect(defaultSettings().damageCostBeforeEncounterCard).toBe(false);
+    const on = nextSettingsAfterToggle(BASE, "damage-cost-first", 1);
+    expect(settingsRowInfoOf(on).find((r) => r.id === "damage-cost-first")?.on).toBe(true);
+    expect(tableRulesOf(on)).toEqual({ sameNameHeroAllyConflict: true, damageCostBeforeEncounterCard: true });
+    expect(tableRulesOf(nextSettingsAfterToggle(on, "damage-cost-first", 1))).toEqual({
+      sameNameHeroAllyConflict: true,
+    });
   });
 
   test("leaves every other field untouched", () => {

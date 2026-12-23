@@ -246,15 +246,17 @@ export function settingsModel(
       { kind: "text", text: t(CHEATS_NOTE_KEY) },
     ],
   });
-  groups.push({
-    id: "rules",
-    heading: t("room.rules.title"),
-    items: tableRuleRows(settings).map((rule) =>
-      toggle(`rule:${rule.key}`, t(rule.titleKey), t(rule.detailKey), rule.on, () =>
-        set(toggleTableRulePatch(settings, rule.key)),
+  // A campaign run keeps the house rules it was signed with, so its room has none to choose.
+  if (!settings.campaign)
+    groups.push({
+      id: "rules",
+      heading: t("room.rules.title"),
+      items: tableRuleRows(settings).map((rule) =>
+        toggle(`rule:${rule.key}`, t(rule.titleKey), t(rule.detailKey), rule.on, () =>
+          set(toggleTableRulePatch(settings, rule.key)),
+        ),
       ),
-    ),
-  });
+    });
   // Co-hosts and Hand over (#884): the host's own, only in a room that offers host hand-over.
   groups.push(...hostingGroups(ctx));
   // Your seat (#886): move it to another device, for anyone holding one in a room that can.

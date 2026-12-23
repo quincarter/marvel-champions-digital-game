@@ -6394,6 +6394,8 @@ export type EffectSpec =
        * recorded on `paidFor` as var `cost.damageSelf`.
        */
       readonly chosen?: string;
+      /** Facedown encounter cards the same cost deals, held until all the damage was taken (`dealingOncePaid`). */
+      readonly dealOncePaid?: { readonly playerId: PlayerId; readonly count: number };
       readonly bind: string;
       readonly paidFor: FrameId | null;
     }
