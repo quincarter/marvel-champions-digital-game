@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   activeScenes,
-  clickFocus,
   clickHandCard,
+  clickText,
   findText,
   focusRect,
   installPageHelpers,
@@ -44,12 +44,25 @@ test("damage that pays a cost says so, and the interrupt that would undo it is n
   const errors = await openSheet(page, "prompt-cost-damage");
   expect(await findText(page, "This damage is a cost.", "ChoiceOverlay")).toHaveLength(1);
   expect(await findText(page, "selected 1", "ChoiceOverlay")).toHaveLength(0);
-  await clickFocus(page, "decline");
+  await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
   const settled = await waitFor(
     async () => (await answeredEvents(page)).find((event) => event.type === "costDamageSettled"),
     "Focused Rage's cost settled",
   );
   expect(settled.paid).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("a phone on its side, too short for cards, still says the damage is a cost and lists the option", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 860, height: 360 });
+  const errors = await openSheet(page, "prompt-cost-damage");
+  const [note] = await findText(page, "This damage is a cost.", "ChoiceOverlay");
+  const [row] = await findText(page, "3 reflection counters", "ChoiceOverlay");
+  expect(note).toBeDefined();
+  expect(row).toBeDefined();
   expect(errors).toEqual([]);
 });
 

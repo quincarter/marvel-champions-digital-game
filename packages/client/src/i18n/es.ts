@@ -3326,6 +3326,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.cannotBeAttacked": "Ahora no se puede atacar a {target}.",
   "choice.preventsAll": "evita todo el daño ({total})",
   "choice.preventsSome": "evita {amount} de {total}",
+  "choice.costDamage.thwart": "Este daño es un coste. Si no lo sufres todo, la intervención no se realiza.",
   "choice.costDamage": "Este daño es un coste. Si no lo sufres todo, la capacidad no se resuelve.",
   "choice.preventsNone": "evita 0 de {total}",
   "choice.randomDiscardCap_one":

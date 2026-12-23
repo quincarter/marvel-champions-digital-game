@@ -162,6 +162,9 @@ export const thwartCostPayable = (
 export const anyThwartCost = (state: GameState, deps: EngineDeps): boolean =>
   activeRules(state, deps, "additionalThwartCost").length > 0;
 
+/** What a scheme's "take N indirect damage" thwart cost binds its damage to: `<name>.amount` is what was taken. */
+export const THWART_COST_DAMAGE = "thwartCostDamage";
+
 type BasicThwart = Extract<Command, { type: "basicThwart" }>;
 
 /**
@@ -193,7 +196,7 @@ export function askBasicThwartCost(
             kind: "dealIndirectDamage",
             to: { kind: "controller" },
             amount: { kind: "const", value: cost.indirectDamage },
-            bind: "thwartCostDamage",
+            bind: THWART_COST_DAMAGE,
           },
         ]
       : [];
@@ -252,7 +255,7 @@ export function executeSettleBasicThwartCost(
       ...(reason ? { reason } : {}),
     });
   if (effect.resources && (frame.vars["thwartCost.made"] ?? 0) < 1) return settled("declined");
-  if (effect.indirectDamage > 0 && (frame.vars["thwartCostDamage.amount"] ?? 0) < effect.indirectDamage)
+  if (effect.indirectDamage > 0 && (frame.vars[`${THWART_COST_DAMAGE}.amount`] ?? 0) < effect.indirectDamage)
     return settled("damageNotTaken");
   settled("paid");
   const error = commitPrepaidBasicThwart(ctx, command, {

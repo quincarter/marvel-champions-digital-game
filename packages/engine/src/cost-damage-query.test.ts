@@ -1,0 +1,97 @@
+/** `damageCostPaysFor` (issue #1655): whether an interrupt window's damage is a cost of taking damage, and for what. */
+import { describe, expect, it } from "vitest";
+import type { AbilityDefinition } from "./abilities.js";
+import { damageCostPaysFor } from "./cost-damage-query.js";
+import { startSession } from "./engine.js";
+import type { Command } from "./commands.js";
+import { mustPlayer } from "./query.js";
+import type { GameState } from "./state.js";
+import { depsOf, stubAbility } from "./testing/abilities.js";
+import { driveSession } from "./testing/drive.js";
+import { stubSideScheme, stubSupport } from "./testing/fixtures.js";
+import { defaultPick } from "./testing/scenario.js";
+import { encounterCardInVillainArea, gameAtFirstTurn, P1, playerCardIntoPlay } from "./testing/wave3.js";
+
+const n = (value: number) => ({ kind: "const", value }) as const;
+const you = { kind: "identityOf", player: { kind: "controller" } } as const;
+const robot = (id: string, definition: Partial<AbilityDefinition>) =>
+  stubAbility(id, { trigger: { kind: "action" }, effects: [], ...definition } as AbilityDefinition);
+
+/** "Interrupt: When you would take damage, prevent 1 of it." */
+const WALL = robot("wall.interrupt", {
+  trigger: {
+    kind: "interrupt",
+    forced: false,
+    on: { on: "dealDamage", targetIs: { categories: ["identity"] } },
+  } as never,
+  effects: [{ kind: "preventDamage", amount: n(1) }],
+});
+const CAT = robot("cat.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "additionalThwartCost", scheme: { self: true }, indirectDamage: 2 }] },
+});
+const PAYS = robot("pays.action", { cost: { damageSelf: 2 } as never });
+const HURTS = robot("hurts.action", { effects: [{ kind: "dealDamage", amount: n(2), target: you }] as never });
+const THWARTS = robot("thwarts.action", {
+  effects: [
+    {
+      kind: "thwart",
+      amount: n(2),
+      target: { kind: "each", query: { categories: ["sideScheme"] } },
+    },
+  ] as never,
+});
+const deps = depsOf(WALL, CAT, PAYS, HURTS, THWARTS);
+const wall = stubSupport({ id: "wall", cost: 0, abilities: [WALL.ref] });
+const cat = stubSideScheme({ id: "cat", startingThreat: 6, abilities: [CAT.ref] });
+
+/** What each window on damage said, playing `command` with every interrupt declined. */
+function windowsOf(ability: typeof PAYS | null) {
+  const source = stubSupport({ id: "source", cost: 0, abilities: ability ? [ability.ref] : [] });
+  const start = gameAtFirstTurn({
+    cards: [wall, source, cat],
+    deps,
+    deck: [wall.id, source.id],
+    encounter: [cat.id],
+  });
+  const hero = {
+    ...start,
+    players: start.players.map((p) => ({ ...p, identity: { ...p.identity, form: "hero" as const } })),
+  };
+  const walled = playerCardIntoPlay(hero, wall.id as never).state;
+  const placed = playerCardIntoPlay(walled, source.id as never);
+  const { state, id: scheme } = encounterCardInVillainArea(placed.state, cat.id, 6);
+  const command = (
+    ability
+      ? { type: "useAbility", playerId: P1, cardInstanceId: placed.id, abilityId: ability.ref.id, payment: [] }
+      : {
+          type: "basicThwart",
+          playerId: P1,
+          thwarterInstanceId: mustPlayer(state, P1).identity.instanceId,
+          schemeInstanceId: scheme,
+        }
+  ) as Command;
+  const seen: (string | null)[] = [];
+  driveSession(startSession(state), deps, [command], (s: GameState) => {
+    const { pendingChoice: choice } = s;
+    if (choice?.prompt.kind !== "chooseTriggers") return defaultPick(s);
+    const window = s.stack.find((frame) => frame.frameId === choice.frameId);
+    if (window?.kind === "window") seen.push(damageCostPaysFor(s, window.eventFrameId));
+    return [];
+  });
+  return seen;
+}
+
+describe("damageCostPaysFor", () => {
+  it("says an ability's 'take 2 damage' cost pays for the ability", () => {
+    expect(windowsOf(PAYS)).toEqual(["ability"]);
+  });
+
+  it("says a scheme's damage cost pays for the thwart, basic or by a card's effect", () => {
+    expect(windowsOf(null)).toEqual(["thwart"]);
+    expect(windowsOf(THWARTS)).toEqual(["thwart"]);
+  });
+
+  it("is null for damage that is an effect", () => {
+    expect(windowsOf(HURTS)).toEqual([null]);
+  });
+});

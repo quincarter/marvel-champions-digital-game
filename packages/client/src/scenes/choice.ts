@@ -1742,9 +1742,19 @@ export class ChoiceOverlay extends Phaser.Scene {
         (text.includes("\n") ? 8 : 0),
     );
     // Every option is drawn; when they outrun the area they scroll in it (`view/choice-options-layout.ts`), never cut off.
-    const rowsLayout = choiceRowLayout(listTop, listHeight, heights);
+    // A sheet too short for cards (a phone on its side) lists rows, with no height to spare above them: what the prompt
+    // has to say (#1655) stands in for "Your decision", unless that line is saying more than whose decision it is.
+    let rowsArea: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    const note = asCards ? choiceSheetNoteOf(state.game, choice, gameDeps()) : null;
+    if (note && !enemyTeam && !choice.soleDecider) {
+      advisory.setText(note).setColor(cssOf(surface.ink.hex));
+      fitWrapped(advisory, sheet.width - 24, 1, 11);
+    } else {
+      rowsArea = this.#drawChoiceNote(rowsArea, choice);
+    }
+    const rowsLayout = choiceRowLayout(rowsArea.y, rowsArea.height, heights);
     const tops = rowsLayout.tops;
-    const viewport: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    const viewport: Rect = rowsArea;
     const rowWidth = sheet.width - 24 - (rowsLayout.scrolls ? 10 : 0);
     const sheetKey = key;
     /** Each player row's VIEW TABLE stop, by the row's option id, for the focus route. */
@@ -3085,6 +3095,26 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
+   * What the prompt has to say above its options, before any pick: a tucked card is out of play, why an enemy is missing
+   * from an attack's targets (issue #1236), damage that is a cost or how much a pick is for (issue #1655). Wrapped to
+   * the sheet's width. Returns the area left for the options.
+   */
+  #drawChoiceNote(area: Rect, choice: PendingChoice): Rect {
+    const note = choiceSheetNoteOf(this.#sessionState().game, choice, gameDeps());
+    if (!note) return area;
+    const text = this.add
+      .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })
+      .setOrigin(0, 0);
+    fitWrapped(text, area.width - 8, 3, 13);
+    const noteHeight = Math.ceil(text.height) + 6;
+    this.add
+      .graphics()
+      .fillStyle(signal.caution.hex, 1)
+      .fillRect(area.x, area.y, 4, noteHeight - 4);
+    return { ...area, y: area.y + noteHeight, height: area.height - noteHeight };
+  }
+
+  /**
    * The options as two rows: what you have picked, above what you have not.
    *
    * A single row of six cards has to overlap to fit, and an overlapped card
@@ -3097,24 +3127,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #drawCardChoice(area: Rect, choice: PendingChoice): void {
     const collection = collectionRows(choice, (cardId) => gameCardsById().get(cardId));
     if (collection) return this.#drawCollectionGrid(area, choice, collection);
-    // A warning the prompt carries (a tucked card is out of play), or why an enemy is missing from an attack's target
-    // choice (issue #1236): above the cards, before any pick, wrapped to the sheet's width, with the cards taking the
-    // rest of the area.
-    const noteState = this.#sessionState().game;
-    // Damage taken as a cost, with an interrupt on offer that would leave the cost unpaid, is said the same way (#1655).
-    const note = choiceSheetNoteOf(noteState, choice, gameDeps());
-    if (note) {
-      const text = this.add
-        .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })
-        .setOrigin(0, 0);
-      fitWrapped(text, area.width - 8, 3, 13);
-      const noteHeight = Math.ceil(text.height) + 6;
-      this.add
-        .graphics()
-        .fillStyle(signal.caution.hex, 1)
-        .fillRect(area.x, area.y, 4, noteHeight - 4);
-      area = { ...area, y: area.y + noteHeight, height: area.height - noteHeight };
-    }
+    area = this.#drawChoiceNote(area, choice);
     const barState = this.#sessionState().game;
     this.#tileBars = barState ? choiceTileBarsOf(barState, choice, this.#selected, gameDeps()) : new Map();
     this.#tileCounters = barState ? optionCounterNotesOf(barState, choice, gameDeps()) : new Map();

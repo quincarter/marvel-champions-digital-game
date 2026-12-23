@@ -7,6 +7,7 @@
 import {
   attackAdditionalDamage,
   basicPowerStatOf,
+  resolvesBoostCards,
   statusActive,
   type EngineDeps,
   type GameState,
@@ -21,7 +22,10 @@ export interface AttackAmount {
   readonly additional: number;
 }
 
-/** Each target's amount for a basic attack by `attackerId`; empty for a stunned attacker, whose attack deals nothing. */
+/**
+ * Each target's amount for a basic attack by `attackerId`. Empty for a stunned attacker, whose attack deals nothing, and
+ * for one whose attack resolves boost cards first (Black Cat's villainous): their icons are not known yet.
+ */
 export function attackAmountsOf(
   state: GameState,
   deps: EngineDeps,
@@ -29,7 +33,7 @@ export function attackAmountsOf(
   attackerId: InstanceId,
   targets: readonly InstanceId[],
 ): ReadonlyMap<InstanceId, AttackAmount> {
-  if (statusActive(state, attackerId, "stunned", deps)) return new Map();
+  if (statusActive(state, attackerId, "stunned", deps) || resolvesBoostCards(state, deps, attackerId)) return new Map();
   return new Map(
     targets.map((target) => [
       target,

@@ -1,5 +1,6 @@
 /** Event frames (interrupts → apply → responses) and the state change each event kind makes. */
 
+import { THWART_COST_DAMAGE } from "../thwart-cost.js";
 import { declareFriendlyDefender } from "./friendly-attack.js";
 import { COST_NOT_PAID_VAR } from "../cost-damage.js";
 import { attackCostUnpaidStops, everyBasicShareUnpaid } from "../attack-cost.js";
@@ -3636,13 +3637,13 @@ function askThwartCost(ctx: Ctx, frame: Frame<"event">): boolean {
             kind: "dealIndirectDamage",
             to: { kind: "controller" },
             amount: { kind: "const", value: cost.indirectDamage },
-            bind: "thwartCostDamage",
+            bind: THWART_COST_DAMAGE,
           },
           {
             kind: "if",
             condition: {
               kind: "not",
-              of: { kind: "varAtLeast", name: "thwartCostDamage.amount", amount: cost.indirectDamage },
+              of: { kind: "varAtLeast", name: `${THWART_COST_DAMAGE}.amount`, amount: cost.indirectDamage },
             },
             then: [{ kind: "cancelTriggeringEvent" }],
           },

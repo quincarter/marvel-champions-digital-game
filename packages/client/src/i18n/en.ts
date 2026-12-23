@@ -3271,6 +3271,7 @@ export const en = {
   "choice.cannotBeAttacked": "{target} can't be attacked right now.",
   "choice.preventsAll": "prevents all {total}",
   "choice.preventsSome": "prevents {amount} of {total}",
+  "choice.costDamage.thwart": "This damage is a cost. Unless you take all of it, the thwart won't happen.",
   "choice.costDamage": "This damage is a cost. Unless you take all of it, the ability won't resolve.",
   "choice.preventsNone": "prevents 0 of {total}",
   "choice.randomDiscardCap_one":

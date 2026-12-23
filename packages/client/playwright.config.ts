@@ -206,6 +206,7 @@ export default defineConfig({
         "routed-tucked.spec.ts",
         "assault-thwart-preview.spec.ts",
         "grapnel-red-house-choice.spec.ts",
+        "prompt-clarity.spec.ts",
         "undo.spec.ts",
         "pause-undo-moment.spec.ts",
         "game-log-title-bar.spec.ts",

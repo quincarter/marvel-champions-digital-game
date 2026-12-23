@@ -4,6 +4,7 @@ import type { AbilityDefinition, EffectSpec, GameState, InstanceId } from "@mc/e
 import { LocalEngineHost } from "../engine/local-host.js";
 import { gameDeps } from "../content/game-deps.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { attackAmountsOf } from "../view/attack-amount.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { targetingPanelOf } from "../view/targeting-panel.js";
@@ -38,6 +39,22 @@ describe("the #1655 prompt fixtures", () => {
     }
     const settled = store.state.commandTrail.flatMap((e) => e.events).filter((e) => e.type === "costDamageSettled");
     expect(settled).toMatchObject([{ paid: false }]);
+  }, 60_000);
+
+  test("damage that pays for a thwart (Cat in a Tree) says the thwart is what is lost", async () => {
+    const { game } = await at("prompt-cost-damage");
+    const settle = { kind: "settleBasicThwartCost", indirectDamage: 2 } as unknown as EffectSpec;
+    const thwart: GameState = {
+      ...game,
+      stack: game.stack.map((frame) =>
+        frame.kind === "effects"
+          ? { ...frame, effects: frame.effects.map((effect) => (effect.kind === "settleCostDamage" ? settle : effect)) }
+          : frame,
+      ),
+    };
+    expect(costDamageWarningOf(thwart, thwart.pendingChoice, gameDeps())).toBe(
+      "This damage is a cost. Unless you take all of it, the thwart won't happen.",
+    );
   }, 60_000);
 
   test("damage that is no cost has no warning: the same window with the settling step gone", async () => {
@@ -109,5 +126,26 @@ describe("the #1655 prompt fixtures", () => {
     );
     expect(lines.get("Shocker")).toContain("4 damage with this attack");
     expect(lines.get("Rhino")).toContain("2 damage with this attack");
+  }, 60_000);
+
+  test("an attacker holding a facedown boost card gets no firm total: its icons are not known yet", async () => {
+    const { store, game } = await at("prompt-additional");
+    const actions = store.state.legal!.actions;
+    if (actions.kind !== "turn") throw new Error("expected a turn");
+    const attack = actions.legal.find((e) => e.action.kind === "basicAttack")!;
+    if (attack.action.kind !== "basicAttack") throw new Error("expected an attack");
+    const attacker = attack.action.instanceId;
+    const boost = Object.values(game.encounterDecks)[0]!.deck[0]!;
+    const held: GameState = {
+      ...game,
+      instances: {
+        ...game.instances,
+        [attacker]: { ...game.instances[attacker]!, boostCards: [boost] },
+        [boost]: { ...game.instances[boost]!, faceup: false, heldForBasicPowers: true },
+      },
+    };
+    const playerId = game.players[0]!.playerId;
+    expect(attackAmountsOf(game, gameDeps(), playerId, attacker, attack.targets).size).toBe(attack.targets.length);
+    expect(attackAmountsOf(held, gameDeps(), playerId, attacker, attack.targets).size).toBe(0);
   }, 60_000);
 });
