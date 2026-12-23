@@ -286,12 +286,17 @@ function shortInterruptLayout(
 
 /** What the title takes at the top of a window of picks, and the least such a window holds: that and one row. */
 const PICKS_TOP = 22;
+/** A window this wide says the cost warning on one line. */
+const ONE_LINE_WARNING = 560;
+/** The narrowest button that still says which card it uses and how many uses it has left. */
+export const PICK_MIN_WIDTH = 150;
 const PICKS_MIN = PICKS_TOP + hit.target + 4;
 
 /**
  * Several options in a window with no room for a card: the lines and one button per option, as wide as the height
  * allows (a row each, two to a row, or all in one), over the answers. `answers` are its own, or on a tab the action
- * bar's, outside the frame. The hit point line goes when the options would not fit two to a row with it.
+ * bar's, outside the frame. The hit point line goes when the options would not fit two to a row with it. A single
+ * option needs no pick: its answer button names it.
  */
 function picksLayout(
   frame: Rect,
@@ -305,8 +310,10 @@ function picksLayout(
   const buttonsY = foot - hit.primary;
   const resolveWidth = Math.round(inner.width * 0.4);
   const bottom = answers ? foot : buttonsY - 4;
-  const room = bottom - frame.y - PICKS_TOP - (withWarning ? SHORT_WARNING + 4 : 0);
-  const rowsAt = (perRow: number): number => Math.ceil(options / perRow);
+  const warningHeight = inner.width >= ONE_LINE_WARNING ? 16 : SHORT_WARNING;
+  const room = bottom - frame.y - PICKS_TOP - (withWarning ? warningHeight + 4 : 0);
+  const picked = options > 1 ? options : 0;
+  const rowsAt = (perRow: number): number => Math.ceil(picked / perRow);
   const fits = (perRow: number, hp: boolean): boolean => rowsAt(perRow) * hit.target + (hp ? HP_LINE_ROOM : 0) <= room;
   const hp = withHpLine && fits(2, true);
   const perRow = [1, 2].find((n) => fits(n, hp)) ?? options;
@@ -322,9 +329,9 @@ function picksLayout(
     extraRows: [],
     hpLine: hp ? { x: inner.x, y: hpY, width: inner.width, height: INTERRUPT_HP_LINE } : null,
     warning: withWarning
-      ? { x: inner.x, y: (hp ? hpY : picksY) - 4 - SHORT_WARNING, width: inner.width, height: SHORT_WARNING }
+      ? { x: inner.x, y: (hp ? hpY : picksY) - 4 - warningHeight, width: inner.width, height: warningHeight }
       : null,
-    picks: Array.from({ length: options }, (_, i) => ({
+    picks: Array.from({ length: picked }, (_, i) => ({
       x: inner.x + (i % perRow) * (pickWidth + 8),
       y: picksY + Math.floor(i / perRow) * hit.target,
       width: pickWidth,
@@ -337,7 +344,23 @@ function picksLayout(
   };
 }
 
+/** Several options, or the cost warning: what needs more room than one plain interrupt does. */
+const needsRoom = ({ interruptOptions, interruptWarning }: VillainRailInput): boolean =>
+  interruptOptions > 1 || interruptWarning === true;
+
+/** No room for the first card's name, or for the warning under the title, or buttons too narrow to read. */
+const isCramped = ({ picks, text, title, warning }: VillainRailInterruptLayout): boolean =>
+  (warning !== null && warning.y < title.y + title.height) ||
+  (picks ? picks.some((pick) => pick.width < PICK_MIN_WIDTH) : text.height < SHORT_NAME - 6);
+
 export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
+  const layout = railLayout(input, input.revealing);
+  // On a very short window the strip of encounter cards gives its room to the interrupt (issue #1655).
+  const cramped = layout.interrupt !== null && isCramped(layout.interrupt);
+  return cramped && input.revealing ? railLayout(input, false) : layout;
+}
+
+function railLayout(input: VillainRailInput, withStrip: boolean): VillainRailLayout {
   const { panel, revealing } = input;
   const x = panel.x + RAIL_PAD;
   const width = Math.max(0, panel.width - RAIL_PAD * 2);
@@ -366,7 +389,7 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
   const interruptPreferred =
     input.interruptOptions > 0 ? Math.round(INTERRUPT_HEIGHT_ONE * scale) + extras * INTERRUPT_EXTRA_ROW + notes : 0;
   const interruptFloor = input.interruptOptions > 0 ? INTERRUPT_HEIGHT_MIN + extras * INTERRUPT_EXTRA_ROW + notes : 0;
-  const stripHeight = revealing ? STRIP_LABEL_HEIGHT + 6 + STRIP_HEIGHT + SECTION_GAP : 0;
+  const stripHeight = withStrip ? STRIP_LABEL_HEIGHT + 6 + STRIP_HEIGHT + SECTION_GAP : 0;
   const listHeight = 5 * STEP_ROW_HEIGHT + 4 * STEP_ROW_GAP + SECTION_GAP;
   const chipsHeight = CHIP_ROW_HEIGHT + SECTION_GAP;
   /** What body + interrupt + log share once the steps and the strip are drawn. */
@@ -398,7 +421,7 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
 
   let encounterLabel: Rect | null = null;
   let encounterStrip: Rect | null = null;
-  if (revealing) {
+  if (withStrip) {
     encounterLabel = { x, y: cursor, width, height: STRIP_LABEL_HEIGHT };
     encounterStrip = { x, y: cursor + STRIP_LABEL_HEIGHT + 6, width, height: STRIP_HEIGHT };
     cursor = encounterStrip.y + encounterStrip.height + SECTION_GAP;
@@ -514,7 +537,31 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
   const interruptWidth = input.interruptOptions > 0 ? Math.round(mainWidth * 0.55) : 0;
   const bodyWidth = interruptWidth > 0 ? mainWidth - interruptWidth - 16 : mainWidth;
 
-  const body: Rect = { x, y: contentTop, width: bodyWidth, height: contentHeight };
+  let interrupt =
+    interruptWidth > 0
+      ? villainRailInterruptLayout(
+          { x: x + bodyWidth + 16, y: contentTop, width: interruptWidth, height: contentHeight },
+          input.interruptOptions,
+          input.cardScale ?? 1,
+          input.interruptHpLine,
+          input.interruptWarning,
+        )
+      : null;
+  // A very low band (Couch mode at 200%, a low tablet's online room) has no room for the lines and the options beside
+  // the body, so the window takes the body's place (issue #1655).
+  const takesBody = interrupt !== null && needsRoom(input) && isCramped(interrupt);
+  if (takesBody) {
+    interrupt = picksLayout(
+      { x, y: contentTop, width: mainWidth, height: contentHeight },
+      Math.min(INLINE_INTERRUPT_MAX, input.interruptOptions),
+      { x: x + 18, width: mainWidth - 36 },
+      null,
+      input.interruptHpLine === true,
+      input.interruptWarning === true,
+    );
+  }
+
+  const body: Rect = { x, y: contentTop, width: bodyWidth, height: takesBody ? 0 : contentHeight };
   const artWidth = Math.min(
     Math.round(body.height * CARD_RATIO),
     Math.round(body.width * scaledShare(0.42, input.cardScale ?? 1, 0.56)),
@@ -526,17 +573,6 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
     width: Math.max(0, x + bodyWidth - (bodyArt.x + bodyArt.width + 14)),
     height: body.height,
   };
-
-  const interrupt =
-    interruptWidth > 0
-      ? villainRailInterruptLayout(
-          { x: x + bodyWidth + 16, y: contentTop, width: interruptWidth, height: contentHeight },
-          input.interruptOptions,
-          input.cardScale ?? 1,
-          input.interruptHpLine,
-          input.interruptWarning,
-        )
-      : null;
 
   // The right column holds the phase log, or while revealing the encounter cards of the round, stacked: the band has
   // no height to spare over the revealed card (#128).

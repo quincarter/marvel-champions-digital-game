@@ -1,7 +1,14 @@
 /** Issue #1655 §4.4: three cards spent together offered "Mister Fantastic" three times (the pack's Flexibility). */
 import { describe, expect, test } from "vitest";
-import { applyCommand, createGame, type EngineDeps, type GameState, type InstanceId } from "@mc/engine";
-import { coreScenario, draw, on, query, response, WAVE11_DEPS } from "@mc/cards";
+import {
+  applyCommand,
+  createGame,
+  type ChoicePrompt,
+  type EngineDeps,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
+import { coreScenario, draw, forcedResponse, on, query, response, WAVE11_DEPS } from "@mc/cards";
 import { firstLegal, settle, withForm } from "@mc/cards/testing";
 import { abilityId } from "@mc/content";
 import { groupIdenticalOptions } from "./choice-option-groups.js";
@@ -20,13 +27,15 @@ const DEPS: EngineDeps = {
 };
 
 /** The window the engine opens once `spent` have paid for a card. */
-function windowAfterSpending(...spent: readonly string[]): GameState {
+const windowAfterSpending = (...spent: readonly string[]): GameState => windowOf(DEPS, "chooseTriggers", spent);
+
+function windowOf(deps: EngineDeps, until: ChoicePrompt["kind"], spent: readonly string[]): GameState {
   const created = createGame(
     coreScenario("rhino", { players: [{ starterDeckId: "core-spider-man-justice" }], seed: 1 }),
-    DEPS,
+    deps,
   );
   if (!created.ok) throw new Error(created.error.message);
-  const opened = settle(created.state, firstLegal, (s) => s.step.phase === "player", DEPS);
+  const opened = settle(created.state, firstLegal, (s) => s.step.phase === "player", deps);
   const state = withForm(opened, { heroForm: 0 });
   const player = state.players[0]!;
   const all = [...player.hand, ...player.deck];
@@ -49,10 +58,10 @@ function windowAfterSpending(...spent: readonly string[]): GameState {
       payment: paying.map((fromHand) => ({ fromHand })),
       attachToInstanceId: null,
     },
-    DEPS,
+    deps,
   );
   if (!played.ok) throw new Error(played.error.message);
-  return settle(played.state, firstLegal, (s) => s.pendingChoice?.prompt.kind === "chooseTriggers", DEPS);
+  return settle(played.state, firstLegal, (s) => s.pendingChoice?.prompt.kind === until, deps);
 }
 
 const namesIn = (state: GameState): string[] => [...answeredCardNamesOf(state, state.pendingChoice!).values()].sort();
@@ -83,10 +92,9 @@ describe("answeredCardNamesOf", () => {
   });
 
   test("so does each option when the first player puts the same triggers in order", () => {
-    const state = windowAfterSpending("01088", "01089");
-    const choice = state.pendingChoice!;
-    const ordering = { ...choice, prompt: { ...choice.prompt, kind: "orderTriggers" } } as typeof choice;
-    expect([...answeredCardNamesOf(state, ordering).values()].sort()).toEqual(["Energy", "Genius"]);
+    const forced = forcedResponse(on.cardSpentFromHand({ card: query([]), yours: true }), draw(1));
+    const deps = { ...DEPS, abilities: { ...DEPS.abilities, [ABILITY]: forced } };
+    expect(namesIn(windowOf(deps, "orderTriggers", ["01088", "01089"]))).toEqual(["Energy", "Genius"]);
   });
 
   test("two copies of one card are numbered", () => {

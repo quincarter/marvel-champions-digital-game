@@ -42,8 +42,8 @@ import type {
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
-import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
-import { answeredCardNamesOf } from "./trigger-answered-card.js";
+import { cardName, numberWord, playerName, shortSeatName } from "./names.js";
+import { answeredCardNamesOf, answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
 import { INLINE_INTERRUPT_MAX } from "./villain-rail-layout.js";
 
@@ -983,7 +983,7 @@ function offerFor(choice: ChoiceLike, state: GameState): string {
     choice.prompt.kind === "declareDefender"
       ? `${cardName(state, choice.prompt.attack.enemyInstanceId)} → ${cardName(state, choice.prompt.attack.targetCharacterInstanceId)}. `
       : "";
-  const labels = choice.options.map((option) => optionLabelOf(state, option));
+  const labels = answeredOptionLabelsOf(state, choice);
   if (labels.length === 0) return context.trim();
   const shown = labels.slice(0, 4);
   const rest = labels.length - shown.length;

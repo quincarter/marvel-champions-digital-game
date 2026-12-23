@@ -7,7 +7,7 @@
  */
 import type { ChoiceOption, ChoicePrompt, FrameId, GameState, InstanceId, TriggerEvent } from "@mc/engine";
 import { eventAnsweredBy } from "@mc/engine";
-import { cardName } from "./names.js";
+import { cardName, optionLabelOf } from "./names.js";
 
 interface TriggerChoiceLike {
   readonly prompt: ChoicePrompt;
@@ -51,4 +51,13 @@ export function answeredCardNamesOf(state: GameState, choice: TriggerChoiceLike)
     });
   }
   return names;
+}
+
+/** Every option's label in a plain list, with the card a repeated one answers: "Mister Fantastic · Slippery". */
+export function answeredOptionLabelsOf(state: GameState, choice: TriggerChoiceLike): readonly string[] {
+  const answered = answeredCardNamesOf(state, choice);
+  return choice.options.map((option) => {
+    const card = answered.get(option.optionId);
+    return card ? `${optionLabelOf(state, option)} · ${card}` : optionLabelOf(state, option);
+  });
 }
