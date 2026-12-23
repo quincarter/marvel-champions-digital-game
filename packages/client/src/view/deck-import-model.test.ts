@@ -278,3 +278,24 @@ ${extra}`;
     expect(importFromPasteText(deckText("1x Backflip"), poolEnv).ok).toBe(true);
   });
 });
+
+describe("the planned Cameo ally of a pasted deck (issue #1655)", () => {
+  const paste = (ally: string) => {
+    const text = `Hero: Wonder Man\nCameo: ${ally}\nAspect: Leadership\n1x Cameo`;
+    const out = importFromPasteText(text, { ...env, pool: PLAYABLE_CARDS });
+    if (!out.ok) throw new Error(JSON.stringify(out.problems));
+    return out;
+  };
+
+  test("is kept when Cameo could bring it", () => {
+    const { deck, warnings } = paste("Black Cat (01002)");
+    expect(deck.cameoAlly).toBe("01002");
+    expect(warnings).toEqual([]);
+  });
+
+  test("is left out, and said, when it could not", () => {
+    const { deck, warnings } = paste("Tigra (01051)");
+    expect(deck.cameoAlly).toBeUndefined();
+    expect(warnings).toEqual(["Cameo cannot bring Tigra in this deck, so the planned ally was left out."]);
+  });
+});

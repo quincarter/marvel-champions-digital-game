@@ -21,6 +21,7 @@ import type {
 } from "./pool-protocol.js";
 
 interface Asked {
+  /** Works the answer out here; a promise when it has to load something first. */
   readonly local: () => unknown;
   readonly done: (answer: unknown) => void;
   readonly fail: (error: unknown) => void;
@@ -88,7 +89,7 @@ export class PoolChannel {
     post: (message: PoolMessage) => void,
     op: K,
     args: PoolArgs<K>,
-    local: () => PoolAnswer<K>,
+    local: () => PoolAnswer<K> | Promise<PoolAnswer<K>>,
     done: (answer: PoolAnswer<K>) => void,
     fail: (error: unknown) => void,
   ): PoolCancel {
@@ -144,17 +145,21 @@ function deliver(asked: Asked, answer: unknown): void {
 }
 
 /** The local computation answers; if it throws too, the request fails (and still settles). */
-function settleLocally(asked: Asked): void {
-  let answer: unknown;
-  try {
-    answer = asked.local();
-  } catch (error) {
+export function settleLocally(asked: Asked): void {
+  const fail = (error: unknown): void => {
     try {
       asked.fail(error);
     } catch (inner) {
       console.error(inner);
     }
+  };
+  let answer: unknown;
+  try {
+    answer = asked.local();
+  } catch (error) {
+    fail(error);
     return;
   }
-  deliver(asked, answer);
+  if (answer instanceof Promise) void answer.then((value) => deliver(asked, value), fail);
+  else deliver(asked, answer);
 }

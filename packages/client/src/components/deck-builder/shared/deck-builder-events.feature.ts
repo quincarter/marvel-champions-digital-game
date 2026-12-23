@@ -119,5 +119,16 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   "pick-toggle": {
     id: ["string"],
   },
+  "cameo-choose": {},
+  "cameo-clear": {},
+  "cameo-pick": {
+    cardId: ["string"],
+  },
+  "cameo-inspect": {
+    cardId: ["string"],
+  },
+  "cameo-search": {
+    text: ["string"],
+  },
   "sheet-close": {},
 });

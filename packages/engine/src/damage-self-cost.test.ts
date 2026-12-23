@@ -170,7 +170,7 @@ describe("`AbilityCost.damageSelf`: take 2 damage → draw 2 cards", () => {
     expect(mustInstance(after, identityOf(after)).damage).toBe(1); // the rest is still taken
     expect(handSize(after)).toBe(hand);
     expect(events).toContainEqual(
-      expect.objectContaining({ type: "costDamageSettled", amount: 2, taken: 1, paid: false }),
+      expect.objectContaining({ type: "costDamageSettled", amount: 2, taken: 1, paid: false, stoppedAbility: true }),
     );
     expect(resolved(events)).toBe(-1);
   });

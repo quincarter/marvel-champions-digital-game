@@ -37,7 +37,7 @@ describe("builderFocusHandlers", () => {
 
   it("holds the page while Inspect, a sheet or the aspect lesson is up", () => {
     expect(setup().handlers.blocked?.()).toBe(false);
-    for (const key of [SCENES.inspect, SCENES.searchHelp, SCENES.poolPick, SCENES.aspectLesson])
+    for (const key of [SCENES.inspect, SCENES.searchHelp, SCENES.poolPick, SCENES.aspectLesson, SCENES.cameoPick])
       expect(setup([key]).handlers.blocked?.(), key).toBe(true);
   });
 

@@ -412,8 +412,9 @@ export function playerSideSchemeEntersPlay(
   id: InstanceId,
   controllerId: PlayerId | null,
   playerId: PlayerId | null = controllerId,
+  why?: { readonly kind: "putIntoPlay" },
 ): void {
-  moveCard(ctx, id, { kind: "villainArea" });
+  moveCard(ctx, id, { kind: "villainArea" }, undefined, undefined, why);
   updateInstance(ctx, id, (i) => ({ ...i, controllerId, faceup: true }));
   enterPlay(ctx, id, playerId);
   pushEvent(ctx, {

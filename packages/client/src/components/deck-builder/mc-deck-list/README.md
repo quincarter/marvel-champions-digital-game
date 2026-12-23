@@ -20,3 +20,5 @@ Focus stops: deck-sort, deck-review
 Uses: mc-deck-line
 
 The parent imports `mc-deck-list/mc-deck-list` once; shared `@mc/ui` elements are defined by the ui entry.
+
+Default slot: drawn above the first group and scrolling with the lines (the builder's Cameo ally section, #1655).

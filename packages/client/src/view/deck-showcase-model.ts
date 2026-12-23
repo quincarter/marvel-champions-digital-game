@@ -19,6 +19,8 @@ import type { CardLanguage } from "../art/card-language.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { accent, surface } from "../tokens.js";
 import { aspectStampsOf } from "./aspect-stamp.js";
+import { plannedCameoAlly } from "./cameo.js";
+import { localizedLabelOf } from "./card-text.js";
 import { deckFaceGroups } from "./deck-faces.js";
 import { deckListGroupsOf, deckStatsOf, outsideDeckGroupsOf } from "./deck-stats.js";
 
@@ -157,6 +159,16 @@ export function deckShowcaseSpec(input: ShowcaseInput): ShowcaseSpec {
   const separate = outsideDeckGroupsOf(deck.identityCardId, pool, language)
     .filter((group) => group.key.startsWith("separate:"))
     .map((group): ShowcaseGroup => ({ label: labelled(group.label, group.count), cards: group.entries.map(cardOf) }));
+  // The ally planned for Cameo (#1655), outside the deck and its count like the separate decks.
+  const planned = plannedCameoAlly(deck, cardsById);
+  const plan: readonly ShowcaseGroup[] = planned
+    ? [
+        {
+          label: t("cameoPlan.showcase", undefined, language).toUpperCase(),
+          cards: [cardOf({ cardId: planned.id, name: localizedLabelOf(planned, language), quantity: 1 })],
+        },
+      ]
+    : [];
   const usage = input.usage;
   return {
     title: deck.name,
@@ -170,7 +182,7 @@ export function deckShowcaseSpec(input: ShowcaseInput): ShowcaseSpec {
     record: usage
       ? `${tPlural("showcase.games", usage.games, undefined, language)} · ${tPlural("showcase.wins", usage.wins, undefined, language)}`
       : null,
-    groups: [hero, ...deckGroups, ...separate],
+    groups: [hero, ...deckGroups, ...separate, ...plan],
     noScan: t("deckCheck.noScan", undefined, language),
     corners: input.corners,
     colors: {

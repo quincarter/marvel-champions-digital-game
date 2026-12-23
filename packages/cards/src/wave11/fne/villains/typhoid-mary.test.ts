@@ -396,7 +396,15 @@ describe("Disturbed Psyche 60112", () => {
     const s = newGame({ side: "A" });
     const two = strike(strike(s));
     expect(two.outcome).toBeNull();
-    expect(strike(two).outcome).toMatchObject({ result: "win" });
+    const near = patchInstance(ready(two), villainOf(two), { damage: 999 });
+    const won = driveEventsPicking(WAVE11_DEPS, near, firstLegal, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero(near, P1),
+      targetInstanceId: villainOf(near),
+    });
+    expect(won.state.outcome).toMatchObject({ result: "win" });
+    expect(won.events).toContainEqual(expect.objectContaining({ type: "gameEnded", wonByInstanceId: psyche(two) }));
     // Damage and threat tokens both count.
     expect(strike(patchInstance(s, psyche(s), { damage: 1, threat: 1 })).outcome).toMatchObject({ result: "win" });
     expect(strike(patchInstance(s, psyche(s), { threat: 1 })).outcome).toBeNull();

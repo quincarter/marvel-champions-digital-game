@@ -1,13 +1,13 @@
 import {
   coveredByEngineRule,
   defineAbilities,
-  endGame,
   flipCard,
   forcedResponse,
   on,
   resolveSpecialsOf,
   self,
   theMainScheme,
+  winByCardText,
 } from "../../../dsl/index.js";
 
 /**
@@ -43,5 +43,5 @@ export const SINISTER_SIX_SCENARIO_CARDS = defineAbilities({
   "27102b.light-at-the-end-constant": coveredByEngineRule(),
   // Chase! (27102b) — Forced Interrupt: When the last threat is removed from this scheme, the players escape and win
   // the game.
-  "27102b.light-at-the-end-forced-interrupt": forcedResponse(on.lastThreatRemoved("self"), endGame("win")),
+  "27102b.light-at-the-end-forced-interrupt": forcedResponse(on.lastThreatRemoved("self"), winByCardText()),
 });

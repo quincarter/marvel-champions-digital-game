@@ -1353,6 +1353,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=weapon-cost`: Groot in hero form against Ronan, Universal Weapon on Ronan and Armor Plating in play, so the
+  // weapon's damage cost can be prevented and then paid (`store/dev-weapon-cost-game.ts`, #1655).
+  if (screen === "board" && params.get("fixture") === "weapon-cost") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startWeaponCostGame } = await import("../store/dev-weapon-cost-game.js");
+      await startWeaponCostGame();
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=amplify-withheld`: Elektra in hero form against Rhino, Ninja Stars on top of the encounter deck and an
   // amplify icon in play, so ending the turn shows a boost card that adds no amplify icon
   // (`store/dev-amplify-withheld-game.ts`, #1538).

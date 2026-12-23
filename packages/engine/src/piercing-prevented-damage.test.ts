@@ -176,7 +176,13 @@ describe("Ruling January 17, 2026 (3) #1 on RRG 1.8 'Piercing' (p. 32): preventi
     expect(pierced(events, s.hero)).toHaveLength(1);
     expect(damageOf(session.state, s.hero)).toBe(0);
     expect(of(events, "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: s.hero, amount: 4, reason: "effect" },
+      {
+        type: "damagePrevented",
+        targetInstanceId: s.hero,
+        amount: 4,
+        reason: "effect",
+        preventerInstanceId: s.placed[CARDS.preventAttack.id],
+      },
     ]);
     // The tough card is discarded before the damage is prevented, not after.
     const order = events.flatMap((e) => (e.type === "statusRemoved" || e.type === "damagePrevented" ? [e.type] : []));
