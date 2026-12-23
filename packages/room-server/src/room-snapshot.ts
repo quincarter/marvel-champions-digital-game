@@ -30,24 +30,23 @@ const KEPT_OUT = "blocked";
  * A room's row as a backup holds it: without the hash of the address of anyone its host kept out. The salt is in the same
  * room, and there are few enough addresses to try them all. Their other keys still keep them out. Null: no row is left.
  */
-function withoutAddresses(value: Uint8Array): Uint8Array | null {
-  try {
-    const people = (deserialize(value) as { readonly ip?: string }[]).map(({ ip: _ip, ...keys }) => keys);
-    const known = people.filter((keys) => Object.keys(keys).length > 0);
-    return known.length > 0 ? serialize(known) : null;
-  } catch {
-    return null;
-  }
+function withoutAddresses(value: unknown): unknown {
+  if (!Array.isArray(value)) return null;
+  const people = (value as ({ readonly ip?: string } | null)[])
+    .map((person) => person ?? {})
+    .map(({ ip: _ip, ...keys }) => keys);
+  const known = people.filter((keys) => Object.keys(keys).length > 0);
+  return known.length > 0 ? known : null;
 }
 
 /** A room's `meta` without the key that signs its door tickets, which opens a locked room; the room makes a new one. */
-function withoutTicketKey(value: Uint8Array): Uint8Array {
-  const { ticketKey: _key, ...meta } = deserialize(value) as { readonly ticketKey?: string };
-  return serialize(meta);
+function withoutTicketKey(value: unknown): unknown {
+  const { ticketKey: _key, ...meta } = value as { readonly ticketKey?: string };
+  return meta;
 }
 
 /** A row as a backup holds it; null when nothing of it is left. */
-function kept(key: string, value: Uint8Array): Uint8Array | null {
+function kept(key: string, value: unknown): unknown {
   if (key === KEPT_OUT) return withoutAddresses(value);
   return key === "meta" ? withoutTicketKey(value) : value;
 }
@@ -56,8 +55,35 @@ function kept(key: string, value: Uint8Array): Uint8Array | null {
 export interface RoomRow {
   readonly room: string;
   readonly key: string;
-  /** As the store keeps it: V8's own format, never to be read from a file that isn't this server's. */
+  /** Plain JSON data (`assertPlain`). */
+  readonly value: unknown;
+}
+
+/** The same row as the store keeps it: its value in V8's own format, made here and never read from a backup. */
+export interface StagedRow extends Omit<RoomRow, "value"> {
   readonly value: Uint8Array;
+}
+
+/**
+ * Throws for a value that would not come out of JSON as it went in: a Map, bytes, a date. Rooms store none, and a backup
+ * must not quietly change one that is added some day. A field that is undefined may go: the rooms read it as missing.
+ */
+function assertPlain(value: unknown): void {
+  if (value === null || typeof value === "string" || typeof value === "boolean" || Number.isFinite(value)) return;
+  if (Array.isArray(value)) return void value.forEach(assertPlain);
+  if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) {
+    throw new Error(`a stored value is not plain data: ${Object.prototype.toString.call(value)}`);
+  }
+  for (const field of Object.values(value)) if (field !== undefined) assertPlain(field);
+}
+
+/** Whether a row from a backup can be put in the store: a room's, and its `meta` one the restore can work with. */
+export function isRoomRow({ room, key, value }: RoomRow): boolean {
+  if (!ROOM_ID_PATTERN.test(room)) return false;
+  if (key !== "meta") return true;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const { code } = value as { readonly code?: unknown };
+  return code === undefined || typeof code === "string";
 }
 
 export interface RoomSnapshot {
@@ -90,7 +116,9 @@ export async function openSnapshot(file: string): Promise<RoomSnapshot> {
         // Any row of it: a room that can't be opened never closes, and would fill the daily backups all by itself.
         for (const row of rowsOf.iterate(ROOMS, name)) {
           const value = row.value as Uint8Array;
-          deserialize(value);
+          const data: unknown = deserialize(value);
+          assertPlain(data);
+          if (!isRoomRow({ room: name, key: row.key as string, value: data })) throw new Error("not a room's row");
           looked += value.length;
           if (looked < CHECK_BYTES) continue;
           looked = 0;
@@ -108,8 +136,8 @@ export async function openSnapshot(file: string): Promise<RoomSnapshot> {
       *rows() {
         for (const name of open) {
           for (const row of rowsOf.iterate(ROOMS, name)) {
-            const value = kept(row.key as string, row.value as Uint8Array);
-            if (value) yield { room: name, key: row.key as string, value };
+            const value = kept(row.key as string, deserialize(row.value as Uint8Array));
+            if (value !== null) yield { room: name, key: row.key as string, value };
           }
         }
       },
@@ -137,10 +165,18 @@ export class StagedRooms {
     this.#put = this.#db.prepare("INSERT INTO kv (name, key, value) VALUES (?, ?, ?)");
   }
 
-  add(rows: readonly RoomRow[]): void {
+  add(rows: readonly StagedRow[]): void {
     this.#db.exec("BEGIN");
     for (const { room, key, value } of rows) this.#put.run(room, key, value);
     this.#db.exec("COMMIT");
+  }
+
+  /** Whether it holds this many rooms, each with its `meta`: one without could be neither opened nor closed. */
+  whole(rooms: number): boolean {
+    const { all, known } = this.#db
+      .prepare("SELECT COUNT(DISTINCT name) AS \"all\", COUNT(*) FILTER (WHERE key = 'meta') AS known FROM kv")
+      .get() as { all: number; known: number };
+    return all === rooms && known === rooms;
   }
 
   close(): void {

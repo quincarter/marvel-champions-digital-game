@@ -77,7 +77,7 @@ function setUp(me: AdminMe = OWNER) {
     if (at === "GET /api/storage") return json(state.storage);
     if (at === "POST /api/backups") return json(BACKUPS.backups[0], 201);
     if (at === "PATCH /api/backups") return json({ ...BACKUPS, ...JSON.parse(String(init.body)) });
-    if (at === "PUT /api/restore") return json({ id: "abc", at: NOW - 1.08e7, rooms: 3 });
+    if (at === "PUT /api/restore") return json({ id: "abc", at: NOW - 1.08e7, rooms: 3, elsewhere: false });
     if (path === "/api/restore/abc") return json(null, 204);
     if (at === "GET /api/rooms") return json({ rooms: [] });
     return json({ reason: "not-found" }, 404);
@@ -223,7 +223,7 @@ it("says what is wrong with a file, and asks nothing", async () => {
     return shown().stored!.error;
   };
   expect(await said("not-a-backup")).toBe("That file is not a backup of a room server.");
-  expect(await said("other-server")).toContain("from another server");
+  expect(await said("newer-backup")).toContain("from a newer version");
   expect(await said("toString")).toContain("Something went wrong");
   state.answers["PUT /api/restore"] = () => Promise.reject(new TypeError("cut off"));
   await pick();
@@ -389,7 +389,7 @@ it("tells two backups of the same earlier day apart, in the list and before a re
       ],
     },
   };
-  state.answers["PUT /api/restore"] = () => json({ id: "abc", at: two, rooms: 3 });
+  state.answers["PUT /api/restore"] = () => json({ id: "abc", at: two, rooms: 3, elsewhere: false });
   await start();
   const rows = view().backups!.table.rows;
   expect(rows.map(({ cells }) => cells[0]!.text)).toEqual(["12 January, 2:00 PM", "12 January, 9:00 AM"]);
@@ -450,4 +450,15 @@ it("drops the storage notice also when the storage is back as the settings fail"
   await run({ type: "visible", visible: true });
   expect(shown().offline).toBe(true);
   expect(shown().view).toMatchObject({ storageError: "", storage: { total: "2.8 MB" } });
+});
+
+it("says before a restore that the backup is from another server, and what that means for its players", async () => {
+  const { start, pick, run, shown, state } = setUp();
+  await start();
+  await pick();
+  expect(shown().dialog!.body).not.toContain("another server");
+  await run({ type: "ask", question: null });
+  state.answers["PUT /api/restore"] = () => json({ id: "abc", at: NOW - 1.08e7, rooms: 3, elsewhere: true });
+  await pick();
+  expect(shown().dialog!.body).toContain("It is from another server.");
 });

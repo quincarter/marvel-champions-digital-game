@@ -340,6 +340,8 @@ export interface AdminRestore {
   /** When it was made, and how many rooms it holds. */
   readonly at: number;
   readonly rooms: number;
+  /** It was made by another server, or by this one before it lost its settings. */
+  readonly elsewhere: boolean;
 }
 
 /** `POST /api/restore/<id>`: the yes. It names the rooms the owner was told would be erased. */

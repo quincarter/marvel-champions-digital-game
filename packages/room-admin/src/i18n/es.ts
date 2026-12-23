@@ -486,14 +486,14 @@ export const es: Text = {
       busy: "Ya se está haciendo o leyendo una copia. Prueba otra vez en un momento.",
       "not-a-backup": "Ese archivo no es una copia de un servidor de salas.",
       "newer-backup": "Esa copia es de una versión más nueva del servidor. Actualiza este primero.",
-      "other-server": "Esa copia es de otro servidor. Aquí solo se pueden restaurar las de este.",
-      damaged:
-        "Esa copia está dañada, se ha modificado o es de antes de que se cambiara la carpeta de datos de este servidor.",
+      damaged: "Esa copia está dañada o incompleta. Prueba a descargarla o copiarla otra vez.",
       "upload-failed": "El archivo no llegó al servidor. Prueba otra vez.",
     },
     restore: {
       title: "¿Reemplazar todas las salas?",
       holds: (when, rooms) => `La copia (${when}) contiene ${count(rooms, "sala", "salas")}.`,
+      elsewhere:
+        "Es de otro servidor. Los anfitriones y los jugadores solo pueden volver a sus salas si este servidor tiene la dirección que tenía aquel.",
       erases: (rooms, names) =>
         rooms === 1
           ? `La única sala que hay ahora en este servidor se borra para siempre, con su partida y su chat: ${names}.`

@@ -107,7 +107,7 @@ const nameOf = (room: AdminStoredRoom, format: Format): string =>
 
 /** What a restore puts back, and by name what it erases: `rooms`, of which every one just opened is named. */
 export function restoreDialog(
-  { restore: { at, rooms: held }, rooms, opened = 0 }: Extract<Asked, { kind: "restore" }>,
+  { restore: { at, rooms: held, elsewhere }, rooms, opened = 0 }: Extract<Asked, { kind: "restore" }>,
   format: Format,
   now: number,
 ): DialogView {
@@ -118,6 +118,7 @@ export function restoreDialog(
     title: t.title,
     body: [
       t.holds(format.whenExactly(at, now), held),
+      ...(elsewhere ? [t.elsewhere] : []),
       rooms.length === 0
         ? t.erasesNone
         : t.erases(rooms.length, format.list(more > 0 ? [...names, t.more(more)] : names)),

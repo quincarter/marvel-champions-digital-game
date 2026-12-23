@@ -3,20 +3,11 @@
  * back from a file an owner picks. A backup holds the open rooms with their games and chat (`room-snapshot.ts`). The
  * admins, their passwords, the server's settings, its blocks and players' network addresses are not in it.
  *
- * DATA_DIR/backups.json keeps the choices and the key every backup is signed with (`backup-file.ts`). Without that key
- * a backup can't be restored, so a server moves to another machine with its whole data folder.
+ * Any room server can restore a backup, so rooms can move to another machine with it (`backup-file.ts`).
+ * DATA_DIR/backups.json keeps the choices.
  */
 import { randomBytes } from "node:crypto";
-import {
-  copyFileSync,
-  createWriteStream,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statfsSync,
-  statSync,
-} from "node:fs";
+import { createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import {
@@ -24,6 +15,7 @@ import {
   type AdminBackups,
   type AdminBackupsChange,
   type AdminBackupProblem,
+  type AdminRestore,
 } from "@mc/room-admin/api";
 import { readKept, writeKept } from "../kept-file.js";
 import { StagedRooms } from "../room-snapshot.js";
@@ -68,7 +60,6 @@ export class BackupRefused extends Error {
 }
 
 interface Kept {
-  readonly key: string;
   readonly daily: boolean;
   readonly keep: number;
   /** When the daily backup was turned on: the slots before it are not missed ones. */
@@ -97,11 +88,9 @@ export interface BackupsOptions {
 export const isKeep = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= KEEP.min && (value as number) <= KEEP.max;
 
-const isKey = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-
 const isKept = (value: unknown): value is Kept => {
-  const { key, daily, keep, since } = (value ?? {}) as Partial<Kept>;
-  return isKey(key) && typeof daily === "boolean" && isKeep(keep) && typeof since === "number";
+  const { daily, keep, since } = (value ?? {}) as Partial<Kept>;
+  return typeof daily === "boolean" && isKeep(keep) && typeof since === "number";
 };
 
 /** The last time the clock showed `DAILY_HOUR`, or the next one with `days` 1. */
@@ -156,20 +145,12 @@ export class Backups {
     const kept = readKept(this.#settings);
     if (isKept(kept)) this.#kept = kept;
     else {
-      // Whatever can be used stays, above all the key: without it no backup made before can be restored.
-      const { key, daily, keep, since } = (kept ?? {}) as Partial<Kept>;
+      // Whatever can be used stays.
+      const { daily, keep, since } = (kept ?? {}) as Partial<Kept>;
       if (kept !== undefined) {
-        const aside = `${this.#settings}.damaged-${idOf(this.#now())}`;
-        // A copy: when the new one can't be written, the key is still where the next start looks for it.
-        copyFileSync(this.#settings, aside);
-        this.#log(
-          isKey(key)
-            ? `backups.json had settings that can't be used, which start over. What it held is in ${aside}.`
-            : `backups.json is damaged. Backups start over with a new key: those made before can't be restored without the key in ${aside}.`,
-        );
+        this.#log(`backups.json had settings that can't be used, which start over.`);
       }
       this.#kept = {
-        key: isKey(key) ? key : randomBytes(32).toString("hex"),
         daily: daily === true,
         keep: isKeep(keep) ? keep : KEEP.default,
         since: typeof since === "number" ? since : this.#now(),
@@ -234,8 +215,7 @@ export class Backups {
         const about = { server: this.#options.serverId, at, version: SERVER_VERSION };
         // More than are kept now, after the number was lowered: they may be what fills the disk.
         this.#prune(this.#kept.keep);
-        const key = Buffer.from(this.#kept.key, "hex");
-        await writeBackup(part, snapshot, about, key, this.#guard(), this.#stop.signal);
+        await writeBackup(part, snapshot, about, this.#guard(), this.#stop.signal);
         const id = idOf(at);
         renameSync(part, this.#fileOf(id));
         this.#failed = null;
@@ -286,7 +266,7 @@ export class Backups {
   }
 
   /** Reads an uploaded backup through and keeps it ready, for `restore`. Nothing of the rooms changes yet. */
-  stage(body: AsyncIterable<Buffer>): Promise<{ readonly id: string; readonly at: number; readonly rooms: number }> {
+  stage(body: AsyncIterable<Buffer>): Promise<AdminRestore> {
     return this.#alone(async () => {
       this.#drop();
       this.#ensureDir();
@@ -308,8 +288,7 @@ export class Backups {
           { signal: this.#stop.signal },
         ).finally(() => closed(received));
         rooms = new StagedRooms(file);
-        const key = Buffer.from(this.#kept.key, "hex");
-        const header = await readBackup(upload, this.#options.serverId, key, rooms, guard, this.#stop.signal);
+        const header = await readBackup(upload, SERVER_VERSION, rooms, guard, this.#stop.signal);
         const id = randomBytes(16).toString("hex");
         const timer = setTimeout(() => {
           if (this.#staged?.id === id) this.#drop();
@@ -317,7 +296,7 @@ export class Backups {
         timer.unref();
         this.#staged = { id, file, at: header.at, rooms: header.rooms, timer };
         ready = true;
-        return { id, at: header.at, rooms: header.rooms };
+        return { id, at: header.at, rooms: header.rooms, elsewhere: header.server !== this.#options.serverId };
       } finally {
         rooms?.close();
         this.#remove(upload);

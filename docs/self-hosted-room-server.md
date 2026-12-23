@@ -531,16 +531,22 @@ still locked afterwards. It does not hold the panel's admins, the server's passw
 Rooms whose data is damaged are left out, and the page names them. No network address is in it, so after a restore
 someone a host kept out is known only by their device and seat, and could come back from a new device on the same network. Chat stays in a backup after its room has closed, so treat the files as private.
 
-Each backup is signed with a key in `backups.json`, and a server restores only its own: one that was changed, or that
-comes from another server, is refused. To move to another machine, copy the whole data folder, as below. If a
-reverse proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
+A backup can be restored on any room server, so this is also how the rooms move to another machine: install the server
+there, open its panel and restore the file. The server has to be the same version as the one that made the backup, or a
+newer one. Each player's device remembers its rooms by the server's address, so give the new machine the address the old
+one had. At another address the rooms, their chat and their games are there, but their hosts don't come back as the host,
+and players don't come back to their seats. Everyone also enters the new server's password.
+
+A file that is damaged or cut short is refused. A server can't tell who made or changed a file, so restore only backups
+you trust. If a reverse
+proxy stands in front of the panel, it has to let a body as large as the backup through (nginx:
 `client_max_body_size`). An upload is given an hour. Backups
 and restores stop before they fill the server's disk.
 
 ### Copy everything
 
 Everything the server keeps is in the `room-data` volume: the rooms (`rooms.sqlite`), the password and the key behind every
-player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), the backups and the key that signs them (`backups` and `backups.json`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
+player's sign-in (`access.json`), the name, the address, who can join and the server's ID (`settings.json`), the panel's admins (`admin.sqlite`), the backups and their settings (`backups` and `backups.json`), and the logo and background (`branding-logo`, `branding-background`). Copy all of it while the server is stopped:
 
 ```sh
 docker compose stop room-server

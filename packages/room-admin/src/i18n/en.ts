@@ -474,13 +474,14 @@ export const en = {
       busy: "A backup is being made or read already. Try again in a moment.",
       "not-a-backup": "That file is not a backup of a room server.",
       "newer-backup": "That backup is from a newer version of the server. Update this one first.",
-      "other-server": "That backup is from another server. Only this server's own can be restored here.",
-      damaged: "That backup is damaged, was changed, or was made before this server's data folder was replaced.",
+      damaged: "That backup is damaged or not complete. Try downloading or copying it again.",
       "upload-failed": "The file did not reach the server. Try again.",
     },
     restore: {
       title: "Replace every room?",
       holds: (when: string, rooms: number) => `The backup (${when}) holds ${count(rooms, "room", "rooms")}.`,
+      elsewhere:
+        "It is from another server. Hosts and players get back into their rooms only if this server has the address that one had.",
       erases: (rooms: number, names: string) =>
         rooms === 1
           ? `The one room now on this server is erased for good, with its game and chat: ${names}.`

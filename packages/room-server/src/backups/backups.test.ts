@@ -1,13 +1,16 @@
 /** Backups and restores against a running room server with its rooms in a file, players connected (#1454). */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { deserialize, serialize } from "node:v8";
 import { ROOM_END_GRACE_MS, ROOM_IDLE_MS, type RoomCreated } from "@mc/sync-worker/room-protocol";
 import { WebSocket } from "ws";
 import { StagedRooms } from "../room-snapshot.js";
 import { createRoomServer, type RoomServer } from "../server.js";
 import { ACCESS, dataFolder, ENTERED, PROTOCOLS } from "../test-access.js";
+import { readBackup } from "./backup-file.js";
 import { Backups, type BackupProblem, BackupRefused, DISK_LEFT_BYTES, RETRY_MS, STAGED_MS } from "./backups.js";
 
 const ORIGIN = "https://marvel.champions-digital-game.com";
@@ -147,6 +150,64 @@ describe("a backup", () => {
     expect(await opens(old)).toBe(200);
   });
 
+  it("is put back on another machine, with a folder, key and password of its own", async () => {
+    const room = await createRoom();
+    const host = await enter(room);
+    host.chat("hello table");
+    await host.hears("said");
+    await server.admin.rename(room.roomId, "Friday night");
+    const made = await backups.create();
+    const bytes = bytesOf(made.id);
+    expect(await upload(bytes)).toMatchObject({ elsewhere: false });
+
+    const folder = dataFolder();
+    const other = createRoomServer({
+      access: { password: "another one", key: "another-key" },
+      database: join(folder.dir, "rooms.sqlite"),
+      deps: { now: () => clock },
+      log: () => {},
+    });
+    const theirs = new Backups({
+      dataDir: folder.dir,
+      serverId: "server-2",
+      storage: other.storage,
+      now: () => clock,
+      log: () => {},
+    });
+    onTestFinished(async () => {
+      await theirs.close();
+      await other.close();
+      folder.remove();
+    });
+    const staged = await upload(bytes, theirs);
+    expect(staged).toMatchObject({ at: made.at, rooms: 1, elsewhere: true });
+    theirs.restore(staged.id, []);
+    expect(await other.admin.rooms()).toMatchObject([{ id: room.roomId, code: room.code, name: "Friday night" }]);
+    expect((await other.admin.chat(room.roomId))?.map(({ text }) => text)).toEqual(["hello table"]);
+    // Row for row what this server has, but for the times a restore starts anew.
+    const rowsOf = async (from: RoomServer) => {
+      const snapshot = await from.storage.snapshot();
+      const rows = [...snapshot.rows()].filter(({ key }) => key !== "meta");
+      snapshot.close();
+      return rows;
+    };
+    host.ws.close();
+    await host.closed;
+    expect(await rowsOf(other)).toEqual(await rowsOf(server));
+  });
+
+  it("holds plain data only: a room with anything else is left out rather than changed", async () => {
+    const [plain, odd] = [await createRoom(), await createRoom()];
+    const db = new DatabaseSync(join(dir, "rooms.sqlite"));
+    const put = db.prepare("INSERT INTO kv (ns, name, key, value) VALUES ('GAME_ROOM', ?, 'odd', ?)");
+    put.run(plain.roomId, serialize({ list: [1, null, "é", { on: true }], gone: undefined }));
+    put.run(odd.roomId, serialize({ when: new Map([[1, 2]]) }));
+    db.close();
+    const snapshot = await server.storage.snapshot();
+    expect(snapshot.damaged).toEqual([odd.roomId]);
+    snapshot.close();
+  });
+
   it("holds no network address, not even a blocked one, and leaves the blocks as they are", async () => {
     const room = await createRoom();
     const host = await enter(room);
@@ -166,7 +227,7 @@ describe("a backup", () => {
     db.close();
     const snapshot = await server.storage.snapshot();
     const row = [...snapshot.rows()].find(({ key }) => key === "blocked")!;
-    expect(deserialize(row.value)).toEqual([{ device: "bb" }]);
+    expect(row.value).toEqual([{ device: "bb" }]);
     snapshot.close();
   });
 
@@ -180,7 +241,7 @@ describe("a backup", () => {
     db.close();
     const snapshot = await server.storage.snapshot();
     const row = [...snapshot.rows()].find(({ key }) => key === "meta")!;
-    expect(deserialize(row.value)).toEqual(meta);
+    expect(row.value).toEqual(meta);
     snapshot.close();
   });
 
@@ -337,7 +398,7 @@ describe("a backup", () => {
 });
 
 describe("a restore that can't be done", () => {
-  it("refuses a file this server did not write, or that was changed, and leaves the rooms alone", async () => {
+  it("refuses a file that is no backup, is damaged or from a newer version, and leaves the rooms alone", async () => {
     const room = await createRoom();
     const good = bytesOf((await backups.create()).id);
     const changed = (at: number) => {
@@ -356,7 +417,6 @@ describe("a restore that can't be done", () => {
       [Buffer.from("null\n"), "not-a-backup"],
       [Buffer.alloc(5000, "a photo"), "not-a-backup"],
       [headed({ format: 2 }), "newer-backup"],
-      [headed({ server: "server-2" }), "other-server"],
       [headed({ rooms: 9 }), "damaged"],
       [changed(line + 20), "damaged"],
       [changed(good.length - 1), "damaged"],
@@ -368,23 +428,71 @@ describe("a restore that can't be done", () => {
     expect(kept()).toHaveLength(1);
   });
 
-  it("refuses this server's own once its key is lost", async () => {
-    await createRoom();
-    const good = bytesOf((await backups.create()).id);
-    writeFileSync(join(dir, "backups.json"), "{");
-    const again = backupsIn(dir);
-    expect(await refusal(() => upload(good, again))).toBe("damaged");
-    await again.close();
+  /** A file made by hand: its checksum is right, whatever is in it. */
+  const forged = (rows: [room: string, key: string, json: string][], header: object = {}) => {
+    const records = rows.map((row) => {
+      const parts = row.map((part) => Buffer.from(part));
+      const lengths = Buffer.alloc(12);
+      parts.forEach((part, n) => lengths.writeUInt32BE(part.length, 4 * n));
+      return Buffer.concat([lengths, ...parts]);
+    });
+    return sealed(header, Buffer.concat(records));
+  };
+  const sealed = (header: object, unpacked: Buffer, packed = gzipSync(unpacked)) => {
+    const about = { kind: "mc-room-backup", format: 1, server: "server-1", at: NOON, version: "dev", rooms: 1 };
+    const body = Buffer.concat([Buffer.from(`${JSON.stringify({ ...about, ...header })}\n`), packed]);
+    return Buffer.concat([body, createHash("sha256").update(body).digest()]);
+  };
+  const ID = "abcdefghijkl";
+
+  it("refuses what no server would have written, even with a checksum that is right", async () => {
+    const huge = Buffer.alloc(12);
+    huge.writeUInt32BE(0xffffffff, 8);
+    const files: [Uint8Array, BackupProblem | null][] = [
+      [forged([[ID, "meta", "{}"]]), null],
+      [forged([[ID, "meta", "{}"]], { at: 1e300 }), "damaged"],
+      [forged([[ID, "meta", "{}"]], { version: 7 }), "damaged"],
+      [forged([[ID, "meta", "{}"]], { rooms: 2 }), "damaged"],
+      [forged([["../../etc", "meta", "{}"]]), "damaged"],
+      [forged([[ID, "meta", "null"]]), "damaged"],
+      [forged([[ID, "meta", '{"code":{}}']]), "damaged"],
+      [forged([[ID, "chat", "[]"]]), "damaged"],
+      [forged([[ID, "meta", serialize({}).toString("latin1")]]), "damaged"],
+      [
+        forged([
+          [ID, "meta", "{}"],
+          [ID, "chat", "[".repeat(1e6)],
+        ]),
+        "damaged",
+      ],
+      [
+        forged([
+          [ID, "meta", "{}"],
+          [ID, "meta", "{}"],
+        ]),
+        "damaged",
+      ],
+      [sealed({}, huge), "damaged"],
+      [sealed({}, Buffer.alloc(0), Buffer.from("not gzip")), "damaged"],
+    ];
+    for (const [n, [bytes, reason]] of files.entries()) expect(await refusal(() => upload(bytes)), `${n}`).toBe(reason);
   });
 
-  it("takes this server's own after its settings were lost, and it has another id", async () => {
-    const room = await createRoom();
-    const good = bytesOf((await backups.create()).id);
-    const again = backupsIn(dir, "server-2");
-    const staged = await upload(good, again);
-    again.restore(staged.id, [room.roomId]);
-    expect(await opens(room)).toBe(200);
-    await again.close();
+  it("refuses one from a newer version, whose rooms this one may not understand", async () => {
+    const [older, newer] = ["1.11.0", "1.12.0"].map((version) => forged([[ID, "meta", "{}"]], { version }));
+    const file = join(dir, "upload");
+    const read = async (bytes: Uint8Array) => {
+      writeFileSync(file, bytes);
+      const rooms = new StagedRooms(join(dir, "rooms-read"));
+      try {
+        return await readBackup(file, "1.11.0", rooms, () => {}, new AbortController().signal);
+      } finally {
+        rooms.close();
+        rmSync(rooms.file);
+      }
+    };
+    expect(await read(older!)).toMatchObject({ version: "1.11.0" });
+    await expect(read(newer!)).rejects.toMatchObject({ reason: "newer-backup" });
   });
 
   it("never fills the disk the rooms are on", async () => {
@@ -422,27 +530,13 @@ describe("a restore that can't be done", () => {
     await small.close();
   });
 
-  it("keeps the key when only a setting can't be used, and the damaged file either way", async () => {
+  it("keeps the settings that can be used when one can't, and still restores", async () => {
     const room = await createRoom();
     const good = bytesOf((await backups.create()).id);
     const file = join(dir, "backups.json");
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), keep: 60, daily: true }));
     const again = backupsIn(dir);
     expect(again.view()).toMatchObject({ keep: 7, daily: true });
-    again.restore((await upload(good, again)).id, [room.roomId]);
-    expect(readdirSync(dir).filter((name) => name.startsWith("backups.json.damaged-"))).toHaveLength(1);
-    await again.close();
-  });
-
-  it("keeps the key even when the repaired settings can't be written", async () => {
-    const room = await createRoom();
-    const good = bytesOf((await backups.create()).id);
-    const file = join(dir, "backups.json");
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), keep: 60 }));
-    mkdirSync(`${file}.new`);
-    expect(() => backupsIn(dir)).toThrow();
-    rmSync(`${file}.new`, { recursive: true });
-    const again = backupsIn(dir);
     again.restore((await upload(good, again)).id, [room.roomId]);
     expect(await opens(room)).toBe(200);
     await again.close();
@@ -481,7 +575,8 @@ describe("a restore that can't be done", () => {
     const staged = new StagedRooms(file);
     const snapshot = await server.storage.snapshot();
     // The room itself is fine; the one after it can't be read.
-    staged.add([...snapshot.rows(), { room: "zzzzzzzzzzzz", key: "meta", value: Buffer.from("nonsense") }]);
+    const rows = [...snapshot.rows()].map((row) => ({ ...row, value: serialize(row.value) }));
+    staged.add([...rows, { room: "zzzzzzzzzzzz", key: "meta", value: Buffer.from("nonsense") }]);
     staged.close();
     snapshot.close();
     expect(() => server.storage.replace(file)).toThrow();

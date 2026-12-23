@@ -36,7 +36,7 @@
  *   PATCH  /api/backups AdminBackupsChange      200 AdminBackups
  *   GET    /api/backups/<id>                    200 the file, as a download
  *   PUT    /api/restore                         200 AdminRestore: the body is a backup (application/octet-stream), which is read
- *                                               and kept ready; 400 not-a-backup, newer-backup, other-server, damaged; 409
+ *                                               and kept ready; 400 not-a-backup, newer-backup, damaged; 409
  *                                               busy; 507 no-space
  *   POST   /api/restore/<id> AdminRestoreYes    204, every room is replaced by the backup's; 409 rooms-changed when one is open
  *                                               that the body doesn't name, restore-over when the backup is no longer ready
@@ -131,7 +131,6 @@ const BACKUP_REFUSED: Record<BackupProblem, number> = {
   busy: 409,
   "not-a-backup": 400,
   "newer-backup": 400,
-  "other-server": 400,
   damaged: 400,
   "restore-over": 409,
   "rooms-changed": 409,
