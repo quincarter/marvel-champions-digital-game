@@ -11,6 +11,7 @@ import {
 } from "./ids.js";
 import { hasKeyword } from "./keywords.js";
 import {
+  getInstance,
   locateCard,
   mustInstance,
   mustPlayer,
@@ -366,6 +367,17 @@ function forgetReturnedCopy(ctx: Ctx, id: InstanceId): void {
   for (const effectId of forgotten.emptied) endLastingEffect(ctx, effectId, "targetLeftPlay");
 }
 
+/** Zones a card sits in faceup unless something turned it facedown, and the zones that hide it (`wasFaceup`). */
+const SHOWS_FACES: ReadonlySet<ZoneId["kind"]> = new Set(["playArea", "villainArea", "attachment"]);
+const HIDES_FACES: ReadonlySet<ZoneId["kind"]> = new Set([
+  "deck",
+  "encounterDeck",
+  "separateDeck",
+  "scenarioDeck",
+  "dealtEncounter",
+  "boost",
+]);
+
 /**
  * `moveCard` without `settlePlayerDecks`, for a caller that logs its own step between the move and the reset (a draw's
  * `cardDrawn` comes before the reshuffle it caused). The caller must call `settlePlayerDecks` itself.
@@ -378,6 +390,14 @@ export function relocateCard(
   why?: CardMoveWhy,
 ): ZoneId | null {
   const from = locateCard(ctx.state, id);
+  const before = getInstance(ctx.state, id);
+  // `cardMoved.wasFaceup`: read before anything below turns the card.
+  const wasFaceup =
+    HIDES_FACES.has(to.kind) &&
+    from !== null &&
+    SHOWS_FACES.has(from.kind) &&
+    before?.faceup === true &&
+    !before.facedownAs;
   recordUnattached(ctx, id, from, to);
   if (from) {
     const remaining = zoneOf(ctx.state, from).filter((x) => x !== id);
@@ -455,6 +475,7 @@ export function relocateCard(
     from: from ?? { kind: "removedFromGame" },
     to,
     ...(why ? { why } : {}),
+    ...(wasFaceup ? { wasFaceup: true as const } : {}),
   });
   for (const zone of [from, to]) {
     if (zone?.kind === "separateDeck") syncSeparateDeckTop(ctx, zone.playerId, zone.name);

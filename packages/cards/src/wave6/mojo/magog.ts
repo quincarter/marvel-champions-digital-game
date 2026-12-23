@@ -64,6 +64,7 @@ import {
   you,
   ifElse,
   exists,
+  winByCardText,
 } from "../../dsl/index.js";
 
 const CHAMPION = named("The Champion");
@@ -162,7 +163,10 @@ export const MAGOG_ABILITIES = defineAbilities({
     ]),
   ),
   // 39004b — If there are at least 10[per_hero] ratings counters here, you wow the crowd and the players win the game.
-  "39004b.the-challengers-constant": stateCheck(valueAtLeast(countersOn(self, "ratings"), perHero(10)), endGame("win")),
+  "39004b.the-challengers-constant": stateCheck(
+    valueAtLeast(countersOn(self, "ratings"), perHero(10)),
+    winByCardText(),
+  ),
 
   // Jolt of Adrenaline (39005) — Attach to MaGog (data). MaGog gains retaliate 1 and stalwart.
   "39005.jolt-of-adrenaline-constant": constant(

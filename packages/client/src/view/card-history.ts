@@ -80,6 +80,11 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
       if (event.from.kind === "boost" && event.to.kind === "attachment") {
         return [event.instanceId, event.to.hostInstanceId];
       }
+      // The moves the log words for the card itself (#1655).
+      if (event.from.kind === "attachment" && event.to.kind === "attachment") {
+        return [event.instanceId, event.from.hostInstanceId, event.to.hostInstanceId];
+      }
+      if (event.why?.kind === "putIntoPlay" || event.to.kind === "removedFromGame") return [event.instanceId];
       return [];
     case "retaliateIgnoredByRanged":
       return [event.attackerInstanceId, event.targetInstanceId];
@@ -107,10 +112,13 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     // The attempt's `cardPlayed` stays in the card's history, followed by why it was not played (#1235).
     case "playCostNotPaid":
       return [event.instanceId];
+    case "costDamageSettled":
+      return event.instanceId ? [event.instanceId] : [];
     case "damageDealt":
     case "damagePlaced":
       return event.sourceInstanceId ? [event.targetInstanceId, event.sourceInstanceId] : [event.targetInstanceId];
     case "damagePrevented":
+      return event.preventerInstanceId ? [event.targetInstanceId, event.preventerInstanceId] : [event.targetInstanceId];
     case "damageHealed":
     case "healBlocked":
     case "damageCapped":
@@ -255,9 +263,15 @@ export function cardHistoryOf(
       .find((event) => event.type === "formChanged" && event.playerId === player.playerId);
     form = first && first.type === "formChanged" ? (first.to === "hero" ? "alterEgo" : "hero") : player.identity.form;
   }
+  // `state` is the present one: a card is named as it was by the events since, as in the game log (#1655).
+  const events = log.entries.flatMap((entry) => entry.events);
+  let start = 0;
   for (const entry of log.entries) {
     const parts: string[] = [];
-    for (const event of entry.events) {
+    // A line reads back only within its own command (what an effect-dealt card followed), as the live log does.
+    const sinceThen = entry.events.some((event) => eventRefs(event).includes(instanceId)) ? events.slice(start) : [];
+    start += entry.events.length;
+    for (const [at, event] of entry.events.entries()) {
       if (event.type === "formChanged" && player && event.playerId === player.playerId) form = event.to;
       if (!eventRefs(event).includes(instanceId)) continue;
       const faceNames =
@@ -266,7 +280,14 @@ export function cardHistoryOf(
           : undefined;
       const text =
         siblingWording(event, entry.events, state) ??
-        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames)) ??
+        statusWords(
+          logLine(event, state, perspectiveId, deps, false, faceNames, {
+            events: sinceThen,
+            at,
+            oneCard: true,
+            commandEnd: entry.events.length,
+          }),
+        ) ??
         null;
       if (text && !parts.includes(text)) parts.push(text);
     }

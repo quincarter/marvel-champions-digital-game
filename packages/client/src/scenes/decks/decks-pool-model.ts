@@ -23,6 +23,7 @@ import { cardOfferOf, currentDeckLifts } from "../../packs/deck-availability.js"
 import { poolSpecOf } from "../../content/pool-spec.js";
 import { rankingBlob } from "../../view/pool-client.js";
 import type { DocumentSpec } from "../../view/pool-protocol.js";
+import { packInfos } from "../deck-builder/pool-data.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
@@ -137,10 +138,11 @@ export function poolCardsOf(
       // "My packs" hides browsable rows, never a community deck's own list.
       filter: st.poolSearch.filterFor(deckListOnly ? filter : withMyPacks(filter)),
       ranking: blob("ranking", rankingBlob(ranking)),
+      packs: packInfos(),
       deckListOnly,
       byCost: st.poolSortByCost,
     }),
-    (args) => `${args.identityId}|${args.ranking}|${args.deckListOnly}`,
+    (args) => `${args.identityId}|${args.ranking}|${args.deckListOnly}|${JSON.stringify(args.filter.clauses ?? [])}`,
   );
   if (!value) return null;
   const byId = currentCardsById();

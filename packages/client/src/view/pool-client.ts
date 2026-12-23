@@ -16,10 +16,13 @@
  * Each request is made against an immutable snapshot of the pool, deps and blobs it was asked with, and the local
  * fallback (no worker, a crash, a message that cannot be sent) computes against that same snapshot, so an answer is
  * always an answer to the question that was asked, whenever and wherever it is worked out. Every request settles: an
- * answer, or `failed` (the slot says so until its question changes), never silence.
+ * answer, or `failed` (the slot says so until its question changes), never silence. A question that reads the Spanish
+ * tables, which only the worker had loaded, is answered here once this thread has them (or cannot get them).
  */
 import type { PoolCancel } from "./pool-channel.js";
 import { PoolHost, type PoolSource } from "./pool-host.js";
+import { tablesNeededBy } from "./pool-tables.js";
+import { loadSpanishSearch } from "./spanish-search.js";
 import type { BlobName, BlobRef, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `DeckSearchClient` the pool client uses, so a test can stand in for it. */
@@ -33,7 +36,7 @@ export interface PoolTransport {
   askPool<K extends PoolOpName>(
     op: K,
     args: PoolArgs<K>,
-    local: () => PoolAnswer<K>,
+    local: () => PoolAnswer<K> | Promise<PoolAnswer<K>>,
     done: (answer: PoolAnswer<K>) => void,
     fail: (error: unknown) => void,
   ): PoolCancel;
@@ -91,7 +94,10 @@ export class PoolClient {
     this.#transport.buildsDocuments();
   }
 
-  /** True while a worker answers (so an answer may arrive after `read`); false where the fallback answers at once. */
+  /**
+   * True while a worker answers (so an answer may arrive after `read`); false where the fallback answers at once
+   * (but for a filter that has to load the Spanish tables first).
+   */
   get async(): boolean {
     return this.#transport.usesWorker;
   }
@@ -127,20 +133,34 @@ export class PoolClient {
       blobs: used,
     };
     this.#transport.setPoolSpec(spec);
-    return this.#transport.askPool(
+    let cancelled = false;
+    const wanted = (): boolean => !this.#destroyed && !cancelled;
+    const cancel = this.#transport.askPool(
       op,
       args,
-      () => localAnswer(snapshot, op, args),
+      () => {
+        const lang = tablesNeededBy(args);
+        const answer = (): PoolAnswer<K> => localAnswer(snapshot, op, args);
+        // A table that fails to load is matched without (English only); the next question tries it again.
+        return lang ? loadSpanishSearch(lang).then(answer) : answer();
+      },
       (answer) => {
-        if (!this.#destroyed) done(answer);
+        if (wanted()) done(answer);
       },
       (error) => {
-        if (!this.#destroyed) fail(error);
+        if (wanted()) fail(error);
       },
     );
+    return () => {
+      cancelled = true;
+      cancel();
+    };
   }
 
-  /** One question, answered to `done` (here, before this returns, if there is no worker); `fail` if it cannot be answered. */
+  /**
+   * One question, answered to `done`; `fail` if it cannot be answered. With no worker it is answered here, before this
+   * returns, unless its filter has to load the Spanish tables first.
+   */
   ask<K extends PoolOpName>(
     op: K,
     make: (blob: BlobFn) => PoolArgs<K>,

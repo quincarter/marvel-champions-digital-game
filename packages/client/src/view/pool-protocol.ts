@@ -110,6 +110,8 @@ export interface DecksPoolArgs {
   readonly identityId: string;
   readonly deck: Deck;
   readonly filter: PoolFilter;
+  /** The packs a pack or wave term names. */
+  readonly packs: readonly PackInfo[];
   readonly ranking: BlobRef;
   readonly deckListOnly: boolean;
   readonly byCost: boolean;
@@ -174,7 +176,7 @@ export type PoolMessage =
   | { readonly type: "pool-spec"; readonly spec: PoolSpec }
   | { readonly type: "blob"; readonly name: BlobName; readonly id: number; readonly value: unknown }
   | { readonly type: "docs-spec"; readonly spec: DocumentSpec }
-  | { readonly type: "pool"; readonly requestId: number; readonly op: PoolOpName; readonly args: unknown };
+  | { readonly type: "pool"; readonly requestId: number; readonly op: PoolOpName; readonly args: PoolArgs<PoolOpName> };
 
 /** The answer to a `pool` request; `failed` means the worker could not work it out (the client does it itself). */
 export interface PoolResponse {

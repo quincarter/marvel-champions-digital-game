@@ -11,6 +11,7 @@ import {
   settle,
   toHero,
 } from "../../../testing/harness.js";
+import { driveEventsPicking } from "../../../testing/staging.js";
 import { runWave5, WAVE5_DEPS } from "../../testing.js";
 import { wave5Scenario, type Wave5ScenarioOptions } from "../../setup.js";
 
@@ -77,7 +78,14 @@ describe("27102b.light-at-the-end-forced-interrupt (Chase!)", () => {
     state = thwart(state, light);
     expect(inst(state, light).cardId).toBe(cardId("27102b"));
     state = patchInstance(state, light, { threat: 1 });
-    const won = thwart(state, light);
-    expect(won.outcome?.result).toBe("win");
+    const identity = identityOf(state, P1);
+    const won = driveEventsPicking(WAVE5_DEPS, patchInstance(state, identity, { exhausted: false }), firstLegal, {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: identity,
+      schemeInstanceId: light,
+    });
+    expect(won.state.outcome?.result).toBe("win");
+    expect(won.events).toContainEqual(expect.objectContaining({ type: "gameEnded", wonByInstanceId: light }));
   });
 });

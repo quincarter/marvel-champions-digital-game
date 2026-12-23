@@ -183,7 +183,12 @@ describe("§3.2 GameSetupConfig.mainSchemeStageIndexes", () => {
     expect(nextMainSchemeStage(second.state, second.state.mainScheme)).toBeNull();
     expect(second.events.filter((event) => event.type.startsWith("mainScheme"))).toEqual([
       { type: "mainSchemeCompleted", stageIndex: 2 },
-      { type: "mainSchemeAdvanced", stageIndex: 6, advancedBy: { cause: "completed", sourceInstanceId: null } },
+      {
+        type: "mainSchemeAdvanced",
+        stageIndex: 6,
+        fromStageIndex: 2,
+        advancedBy: { cause: "completed", sourceInstanceId: null },
+      },
     ]);
 
     const lost = play(second.state, PLOT_CARD.id);

@@ -55,7 +55,7 @@ import {
   type ResourcePool,
   type TargetQuery,
 } from "@mc/engine";
-import { artFor, artLanguageNow, printedFaceCodeOf, type ArtSource, type CardFace } from "../art/art-source.js";
+import { artFor, artLanguageNow, type ArtSource, type CardFace } from "../art/art-source.js";
 import { balancedTextOf } from "../art/balanced-art.js";
 import { coreV2TextOf } from "../art/core-v2-text.js";
 import { abilityActionsFor } from "./highlights.js";
@@ -66,7 +66,7 @@ import { cardHistoryOf, emptyCardHistoryLog, type CardHistoryLine, type CardHist
 import { cardName, faceUpName } from "./names.js";
 import { maskedStageInspect, type BlindReveal } from "./civil-war-blind.js";
 import { cardTextDisplay, cardTextDisplayEs } from "./card-text-display.js";
-import { localizedFaceOf, textFingerprint, type LocalizedFace } from "./card-text.js";
+import { flavorOf, heroFaceOf, localizedFaceTextOf, textOf } from "./localized-face.js";
 import { howThisWorksFor } from "./how-this-works.js";
 import { resourceLimitOf } from "./resource-limit.js";
 import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-reference.js";
@@ -813,17 +813,6 @@ function deckTopPlaysOf(
 }
 
 /**
- * The hero face a `CardFace` names: `card.hero` for `{ kind: "hero" }` or anything else, or `additionalHeroForms[i
- * - 1]` for `{ kind: "heroForm", index: i }` — Spectrum's energy/density/mass forms and Ant-Man/Wasp's Giant form
- * (docs/phase7-wave2.md §3.2, docs/phase7-wave4.md §5). Falls back to `card.hero` for an out-of-range index rather
- * than throwing, the same defensive default `art-source.ts`'s own `localRefFor`/`imageRefFor` use.
- */
-function heroFaceOf(card: Extract<AnyCard, { readonly type: "hero_identity" }>, face: CardFace) {
-  if (face.kind === "heroForm") return card.additionalHeroForms?.[face.index - 1] ?? card.hero;
-  return card.hero;
-}
-
-/**
  * A face's rules text and the text shown under it: a Balanced scan's own text (issue #609), else the card's current
  * text with `errata` (its superseded printed wording) under it, plus a Core Set V2-style scan's own wording (issue
  * #1539) for the Inspect card face.
@@ -845,28 +834,12 @@ function editedText(
   };
 }
 
-/** Every card kind's text, since the schema keeps it in a different place per kind. */
-function textOf(
-  card: AnyCard,
-  face: CardFace = { kind: "front" },
-): { readonly printed: string; readonly current: string } {
-  // Checked before the generic `"text" in card` branch below: a flip-side face (MC27 p. 22's Enhanced S.H.I.E.L.D.
-  // Tech, Criminal Enterprise → State of Madness) still has its own top-level `text`, so that branch would
-  // otherwise always win and this face's own printed text would never be reachable.
-  if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) return card.flipSide.text;
-  if ("text" in card) return card.text;
-  if (card.type === "hero_identity") return face.kind === "alterEgo" ? card.alterEgo.text : heroFaceOf(card, face).text;
-  if (card.type === "villain") {
-    const side = face.kind === "villainStage" ? (card.sides[face.sideIndex] ?? card.sides[0]) : card.sides[0];
-    const stage = face.kind === "villainStage" ? (side.stages[face.stageIndex] ?? side.stages[0]) : side.stages[0];
-    return stage.text;
-  }
-  if (card.type === "main_scheme") {
-    const stage = face.kind === "mainSchemeStage" ? (card.stages[face.stageIndex] ?? card.stages[0]) : card.stages[0];
-    return face.kind === "mainSchemeStage" && face.side === "A" ? stage.aSide.text : stage.text;
-  }
-  return { printed: "", current: "" };
-}
+/**
+ * The rules text a list prints beside a card's picture (the deck builder's List view, Deck check's captions): the words
+ * on the scan being shown, so a Core Set V2-style scan (issues #1539, #1655) never sits beside the original wording.
+ */
+export const writtenRulesOf = (sheet: Pick<InspectModel, "rulesText" | "scanText">): string =>
+  sheet.scanText ?? sheet.rulesText ?? "";
 
 /** The keywords printed on one face, without a game to ask about granted ones. */
 function printedKeywordsOf(card: AnyCard, face: CardFace): readonly KeywordInstance[] {
@@ -1052,35 +1025,18 @@ function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): Insp
   // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
   const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
   const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
-  // The face's scan names its MarvelCDB code, mostly: Vision's Intangible scans as 26002a where MarvelCDB says 26002,
-  // so the code without its letter is tried too, then the card's own id.
-  const stem = printedFaceCodeOf(card, face);
-  if (stem === null) return sheet;
-  const codes = [...new Set([stem, stem.replace(/a$/, ""), card.id as string])];
-  // The Spanish rules text and flavor show only where they translate this face's own English: MarvelCDB's English for
-  // the code must fingerprint the same as the data's printing (`e`; or, for a face with no rules text, its flavor, `g`).
-  // Core's main schemes name their scans crossed, so a code can belong to the other side.
-  const printing = textOf(card, face);
-  const englishFlavor = flavorOf(card, face);
-  const ownFace = (entry: LocalizedFace): boolean =>
-    entry.e !== undefined
-      ? entry.e === textFingerprint(printing.printed || printing.current)
-      : entry.g !== undefined && englishFlavor !== null && entry.g === textFingerprint(englishFlavor);
-  const entries = codes.map((code) => localizedFaceOf(code, lang));
-  const matched = entries.find((entry) => entry !== null && ownFace(entry)) ?? null;
-  const named = matched ?? entries[0] ?? entries[1] ?? null;
-  if (!named) return sheet;
+  const shown = localizedFaceTextOf(card, face, lang);
+  if (!shown) return sheet;
+  const { named, flavor } = shown;
   const english = printedFaceNameOf(card, face);
-  // A face with errata keeps the English current text and its errata diff (Marked for Death 04028: MarvelCDB's Spanish
-  // translates the printing, not the correction), and so does a Balanced scan.
-  const errata = printing.printed !== "" && printing.printed !== printing.current;
-  const text = matched?.t !== undefined && !errata && balancedTextOf(artFor(card, face)) === null ? matched.t : null;
+  // A Balanced scan keeps its own written text.
+  const text = balancedTextOf(artFor(card, face)) === null ? shown.text : null;
   return {
     ...sheet,
     name:
       named.n !== undefined && sheet.name.startsWith(english) ? named.n + sheet.name.slice(english.length) : sheet.name,
     ...(text === null ? {} : { rulesText: lang === "es" ? cardTextDisplayEs(text) : text, printedText: null }),
-    ...(matched?.f === undefined ? {} : { flavor: matched.f }),
+    ...(flavor === null ? {} : { flavor }),
   };
 }
 
@@ -1148,13 +1104,6 @@ function faceNameOf(card: AnyCard, face: CardFace): string {
     return (card.sides[face.sideIndex] ?? card.sides[0]).name;
   if (card.type !== "hero_identity") return card.name;
   return face.kind === "alterEgo" ? card.alterEgo.faceName : qualifiedHeroName(card, heroFaceOf(card, face).faceName);
-}
-
-function flavorOf(card: AnyCard, face: CardFace): string | null {
-  if (card.type === "hero_identity") {
-    return (face.kind === "alterEgo" ? card.alterEgo.flavor : heroFaceOf(card, face).flavor) ?? null;
-  }
-  return "flavor" in card && card.flavor ? card.flavor : null;
 }
 
 /** The printed wording, only when it differs from what the game plays by. */

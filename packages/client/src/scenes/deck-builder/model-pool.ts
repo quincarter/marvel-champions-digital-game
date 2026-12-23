@@ -4,7 +4,7 @@ import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { localizedLabelOf } from "../../view/card-text.js";
 import { costBadgeOf } from "../../view/cost-badge.js";
 import { customCardBadgeOf } from "../../view/custom-content.js";
-import { cardInspectModel } from "../../view/inspect-model.js";
+import { cardInspectModel, writtenRulesOf } from "../../view/inspect-model.js";
 import { poolRowNote, poolTypeLine, subtitleCutFrom } from "../../view/deck-builder-model.js";
 import { poolGridGeometry } from "../../view/deck-pool-grid.js";
 import { t } from "../../i18n/translate.js";
@@ -83,7 +83,7 @@ function cardModel(
       : campaignRow?.refused
         ? `${typeText} · ${t("deckBuilder.removedFromCampaign")}`
         : typeText;
-    rules = cardInspectModel(card, campaignRow?.face ? { kind: "flipSide" } : { kind: "front" }).rulesText ?? "";
+    rules = writtenRulesOf(cardInspectModel(card, campaignRow?.face ? { kind: "flipSide" } : { kind: "front" }));
   }
   const frozen = state.campaignModel?.editingDisabled ?? false;
   const frozenReason = state.campaignModel?.editingDisabledReason ?? undefined;
