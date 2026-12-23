@@ -51,7 +51,8 @@ export function narrationViewer(
 /**
  * Whether the scene of a card `user` used (#1655) plays on this device. Everyone sees it, except that a guest whose
  * screen follows the host's pacing sees only its own heroes': the host is not waiting on it, and a decision of the
- * guest's must not wait under another seat's scene.
+ * guest's must not wait under another seat's scene. Someone watching live is on a replay, which plays no such scene: the
+ * Board asks that first.
  */
 export function tableScenePlaysHere(
   seat: { readonly room: RoomState; readonly seatGame: boolean } | null,

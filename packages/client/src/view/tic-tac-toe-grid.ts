@@ -195,13 +195,17 @@ export function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[]
   return [...new Set(paid)];
 }
 
-/** The cards that paid for this use of the card, read back from the game's log to where the use began. */
+/**
+ * The cards that paid for this use of the card: the first payment in the game's log since the use began, as a response
+ * answered after it may have been paid for too.
+ */
 export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: InstanceId): readonly InstanceId[] {
-  for (let index = trail.length - 1; index >= 0; index--) {
-    const { command, events } = trail[index]!;
+  const uses = trail.map(({ command }) => command.type === "useAbility" && command.cardInstanceId === source);
+  const began = uses.lastIndexOf(true);
+  if (began < 0) return [];
+  for (const { events } of trail.slice(began)) {
     const paid = paidCardsOf(events);
     if (paid.length > 0) return paid;
-    if (command.type === "useAbility" && command.cardInstanceId === source) return [];
   }
   return [];
 }
@@ -280,16 +284,18 @@ export function gridWithClosedRows(
   if (under !== null) {
     const above = ticTacToeLayout({ ...area, height: area.height - under - 8 }, paidCards);
     // Squashed to make room below, the grid is better off with the words at its side.
-    if (above && above.grid.width === above.grid.height) {
-      const y = above.grid.y + above.grid.height + 8;
-      return { board: above, words: { place: "under", x: area.x + area.width / 2, y } };
-    }
+    const below = above && {
+      board: above,
+      words: { place: "under" as const, x: area.x + area.width / 2, y: above.grid.y + above.grid.height + 8 },
+    };
+    if (above && above.grid.width === above.grid.height) return below;
     const left = ticTacToeLayout({ ...area, width: area.width - CLOSED_BESIDE - GAP }, paidCards);
     if (left) {
       const right = left.paid ? left.paid.x + left.paid.width : left.grid.x + left.grid.width;
       const x = right + GAP + CLOSED_BESIDE / 2;
       return { board: left, words: { place: "beside", x, y: left.grid.y + left.grid.height / 2 } };
     }
+    if (below) return below;
   }
   const board = ticTacToeLayout(area, paidCards);
   return board && { board, words: null };

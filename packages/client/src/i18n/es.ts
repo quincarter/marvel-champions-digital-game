@@ -5475,7 +5475,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "rps.fromDeck": "De lo alto del mazo",
   "rps.beats": "{winner} vence a {loser}",
   "rps.win": "Gana la carta de la mano",
-  "rps.lose": "Gana la carta del mazo",
   "rps.tie": "No gana nadie",
   "rps.noWin": "La carta de la mano no gana nada",
   "rps.toYourHand": "{card} se añade a tu mano",

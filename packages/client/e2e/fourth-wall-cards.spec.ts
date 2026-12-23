@@ -116,7 +116,14 @@ test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ 
   const touch = hasTouch === true;
   const space = await waitFor(() => rectOf(page, "option:grid:r1c3"), "the grid", 20000);
   expect(Math.min(space.width, space.height), "a space a finger can press").toBeGreaterThanOrEqual(44);
-  await pressStop(page, touch, "option:grid:r1c3");
+  if (touch) await pressStop(page, touch, "option:grid:r1c3");
+  else {
+    // With a keyboard: the space shares its row's option with two others, so it is a focus stop of its own.
+    const focus = () => page.evaluate(() => (window as any).__mcChoiceDebug?.focusKey() ?? null);
+    for (let i = 0; i < 8 && (await focus()) !== "option:grid:r1c3"; i += 1) await page.keyboard.press("ArrowRight");
+    expect(await focus()).toBe("option:grid:r1c3");
+    await page.keyboard.press("Enter");
+  }
   await pressStop(page, touch, "confirm");
   await pressStop(page, touch, await paymentStop(page));
   await pressStop(page, touch, "confirm");

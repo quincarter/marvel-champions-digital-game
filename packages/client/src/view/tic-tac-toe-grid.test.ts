@@ -13,6 +13,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { codeOf } from "../store/dev-game-steps.js";
 import { startDeadpoolQaGame } from "../store/dev-qa-deadpool-game.js";
 import { SessionStore } from "../store/session-store.js";
+import type { BackOutTrailEntry } from "./back-out.js";
 import { counterNote, countersOf } from "./board-model.js";
 import { logLine } from "./log-lines.js";
 import { shownSpendChoice } from "./spend-choice.js";
@@ -222,7 +223,18 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(generator, offered.map((option) => option.optionId).join()).toBeDefined();
     const paid = answer(paying, generator!.optionId);
     expect(ticTacToeGridOf(paid.game, paid.game.pendingChoice!)?.step).toBe("space");
-    expect(gridPaidWith([paid.entry], source as InstanceId)).toEqual([shooter]);
+    const use = {
+      command: { type: "useAbility", playerId: player, cardInstanceId: source },
+      events: [],
+    } as unknown as BackOutTrailEntry;
+    const [other] = hand;
+    const response = {
+      ...paid.entry,
+      events: [
+        { type: "paymentCommitted", playerId: player, payingForInstanceId: other, fromHand: [{ instanceId: other }] },
+      ],
+    } as unknown as BackOutTrailEntry;
+    expect(gridPaidWith([use, paid.entry, response], source as InstanceId)).toEqual([shooter]);
   });
 
   test("why a row is closed goes under the grid, or beside it on a phone held sideways", () => {
@@ -234,6 +246,8 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(sideways.words!.place).toBe("beside");
     expect(sideways.words!.x - CLOSED_BESIDE / 2).toBeGreaterThan(sideways.board.grid.x + sideways.board.grid.width);
     expect(sideways.words!.x + CLOSED_BESIDE / 2).toBeLessThanOrEqual(area.x + area.width);
+    // A window too narrow for the side as well still says why, under a squashed grid.
+    expect(gridWithClosedRows({ x: 0, y: 0, width: 280, height: 140 }, 0, 18)!.words!.place).toBe("under");
     expect(gridWithClosedRows(area, 0, null)).toEqual({ board: ticTacToeLayout(area, 0), words: null });
   });
 

@@ -137,7 +137,7 @@ export function versusWords(
   return {
     verdict: spot.why
       ? t("rps.beats", { winner: resourceName(spot.why.winner), loser: resourceName(spot.why.loser) })
-      : t(`rps.${spot.result}`),
+      : t(spot.result === "win" ? "rps.win" : spot.result === "noWin" ? "rps.noWin" : "rps.tie"),
     outcome: t(
       {
         hand: mine ? ("rps.toYourHand" as const) : ("rps.toHand" as const),

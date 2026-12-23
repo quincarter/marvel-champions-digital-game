@@ -5381,7 +5381,6 @@ export const en = {
   "rps.fromDeck": "Top of the deck",
   "rps.beats": "{winner} beats {loser}",
   "rps.win": "The card from hand wins",
-  "rps.lose": "The card from the deck wins",
   "rps.tie": "No winner",
   "rps.noWin": "The card from hand wins nothing",
   "rps.toYourHand": "{card} is added to your hand",
