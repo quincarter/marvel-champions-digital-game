@@ -1069,7 +1069,7 @@ describe("53012 Talon Line", () => {
     expect(inst(state, identityOf(state)).exhausted).toBe(false);
     expect(inst(state, villainOf(state)).statuses.stunned).toBe(0);
   });
-  it("three icons: three separate choices, here ready Falcon and stun Rhino and a minion", () => {
+  it("three icons: stun Rhino, stun a minion, ready Falcon; the last is not asked once no enemy can be stunned", () => {
     const base = engageMinion(falconHeroGame(), ONE, "m1");
     const t = talon([THREE], base);
     const tired = { ...t, state: patchInstance(t.state, identityOf(t.state), { exhausted: true }) };
@@ -1085,7 +1085,9 @@ describe("53012 Talon Line", () => {
         seen,
       ),
     );
-    expect(seen.filter((x) => x.kind === "chooseOption")).toHaveLength(3);
+    // With both enemies stunned, "Stun an enemy" cannot be chosen (RRG 1.8 "Choose (Option)", p. 12): only "Ready" is
+    // left.
+    expect(seen.filter((x) => x.kind === "chooseOption")).toHaveLength(2);
     expect(inst(state, identityOf(state)).exhausted).toBe(false);
     expect(inst(state, villainOf(state)).statuses.stunned).toBe(1);
     expect(inst(state, "m1" as InstanceId).statuses.stunned).toBe(1);

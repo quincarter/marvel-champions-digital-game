@@ -170,6 +170,8 @@ export const MAGNETO_ASPECT_BASIC: AbilityRegistry = defineAbilities({
 
   "49013.kid-omega-response": response(
     on.entersPlay("self"),
+    // With neither resource to spend no option can be chosen, so there is nothing to offer (#1655).
+    { while: anyOf(canPayResources({ energy: 1 }), canPayResources({ mental: 1 })) },
     chooseOne(
       option(
         "Spend an energy resource: 1 damage to each enemy",

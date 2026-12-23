@@ -1798,6 +1798,13 @@ export type Predicate =
    * has no valid target.
    */
   | { readonly kind: "canRemoveThreatFrom"; readonly scheme: TargetRef; readonly ignoreCrisis?: true }
+  /**
+   * This ability's card can heal at least one of the characters `character` names: no `cannotBeHealed` rule stops it
+   * (Robert Kelly, `mut_gen` 32066, "cannot be healed by player card effects"). Whether a character has damage is the
+   * ref's to say (`{ damaged: true }`). The heal's `canRemoveThreatFrom`, for a move of damage the engine cannot judge
+   * at initiation (Tic-Tac-Toe, `deadpool` 44057).
+   */
+  | { readonly kind: "canHeal"; readonly character: TargetRef }
   /** `counterType: "any"` counts every all-purpose counter on the card (docs/phase7-wave9.md §3.6). */
   | { readonly kind: "counterAtLeast"; readonly of: TargetRef; readonly counterType: string; readonly amount: number }
   | { readonly kind: "damagedAtLeast"; readonly of: TargetRef; readonly amount: number }
@@ -2436,6 +2443,14 @@ export type EffectSpec =
       readonly amount: ValueSpec;
       readonly ignoreCrisis?: boolean;
       readonly bind?: string;
+      /**
+       * "Remove 1 threat from each scheme. … remove 1 additional threat from the main scheme." (Hyper Thrusters, `gmw`
+       * 16164): `amount` is read once per scheme, that scheme bound to slot `AFFECTED_SLOT`, as `dealDamage.perTarget`,
+       * so the additional threat is part of that scheme's one removal (RRG 1.8 "Alteration Effect", p. 7). A scheme
+       * whose amount is 0 or less has none removed. Not for a "(thwart)"-labeled ability, whose removal is resolved as
+       * a `thwart` with one amount (`@mc/cards`' validator refuses it).
+       */
+      readonly perTarget?: true;
       /**
        * "The player who defeated this scheme removes 5 threat from the main scheme" (Keep Them Busy, `x23` 43018): the
        * player the card names as removing the threat (`TriggerEvent removeThreat.playerId`), in place of the player

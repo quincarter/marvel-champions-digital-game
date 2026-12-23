@@ -10,7 +10,6 @@ import {
   doublesResourcesGeneratedForThisCard,
   draw,
   eachTimeUntil,
-  eventTarget,
   FRIENDLY_CHARACTER,
   heroAction,
   heroInterrupt,
@@ -22,10 +21,8 @@ import {
   query,
   ready,
   response,
-  threatOn,
   thwartAScheme,
   topOfDeck,
-  valueEquals,
   varAtLeast,
   varOf,
   YOUR_IDENTITY,
@@ -69,9 +66,10 @@ import {
  * - "defeats an enemy": `characterDefeated` of an enemy whose defeating source is Nova (`sourceInstanceId` is the
  *   attacker for attack damage, basic or "(attack)"-labeled, `resolve/event.ts` `applyPlayerAttack`).
  * - "removes the last threat from a scheme": `removeThreat` sourced to Nova (a thwart's removal is sourced to the
- *   thwarter, basic or "(thwart)"-labeled) that removed at least 1 threat and left the scheme at 0. Read off the
- *   removal rather than `schemeDefeated`, so the main scheme (never "defeated" at 0 threat) counts too, as "a
- *   scheme" says. By this event's response step a defeated side scheme has left play; its threat still reads 0.
+ *   thwarter, basic or "(thwart)"-labeled) that itself took the last threat (`lastThreatRemoved`), whatever threat the
+ *   scheme holds afterwards: a main scheme that advanced and a side scheme that refilled both count (#1655). Read off
+ *   the removal rather than `schemeDefeated`, so the main scheme (never "defeated" at 0 threat) counts too, as "a
+ *   scheme" says.
  * "Nova" is the identity, not an event card Nova's player plays: a non-labeled "remove N threat"/"deal N damage"
  * event is sourced to the event card and does not count (Small but Mighty, `wsp` 13001a, has to print "or an event
  * you play" to include one). Flagged in the wave report as an open reading.
@@ -133,8 +131,9 @@ export const NOVA_EVENTS = defineAbilities({
     ),
     eachTimeUntil(
       "endOfRound",
-      { on: "removeThreat", sourceIs: YOUR_IDENTITY, requireResults: { amount: 1 } },
-      ifThen(valueEquals(threatOn(eventTarget), 0), [ready(yourIdentity), draw(1)]),
+      { on: "removeThreat", sourceIs: YOUR_IDENTITY, requireResults: { lastThreatRemoved: 1 } },
+      ready(yourIdentity),
+      draw(1),
     ),
   ),
 

@@ -11,6 +11,7 @@ import {
   atEndOfPhase,
   atEndOfRound,
   cancelRevealedCard,
+  canTakeStatus,
   cards,
   choosePlayer,
   choosePlayerWithEngaged,
@@ -85,6 +86,7 @@ import {
   modifyAttack,
   when,
   whenSpentGenerate,
+  canTakeAnyStatus,
 } from "../../dsl/index.js";
 import { BKW_PACK_CARDS } from "../../wave1/bkw/pack-cards.js";
 import { THOR_PACK_CARDS } from "../../wave1/thor/pack-cards.js";
@@ -154,13 +156,18 @@ const superSpiesPlacement = (n: number) => {
   );
 };
 
-/** One "give a status card of your choice" on the card in `slot`. */
+/**
+ * One "give a status card of your choice" on the card in `slot`. Only when that choice found a character: with nobody
+ * there is no status card to choose, and no choice is reported as lost.
+ */
 const giveStatusOfChoice = (slot: string) =>
-  chooseOne(
-    option("Stunned", giveStatus(chosen(slot), "stunned")),
-    option("Confused", giveStatus(chosen(slot), "confused")),
-    option("Tough", giveStatus(chosen(slot), "tough")),
-  );
+  ifThen(refMatches(chosen(slot), query("character")), [
+    chooseOne(
+      option("Stunned", giveStatus(chosen(slot), "stunned")),
+      option("Confused", giveStatus(chosen(slot), "confused")),
+      option("Tough", giveStatus(chosen(slot), "tough")),
+    ),
+  ]);
 
 /**
  * Wave 9 scripting module `aos/aspect-basic` (docs/phase7-wave9.md section 8.4, 3.1, 3.6, 3.7, 3.10, 3.12, 3.35).
@@ -179,8 +186,9 @@ const giveStatusOfChoice = (slot: string) =>
  * **50016 / 50017 / 50018 / 50019 / 50020**: Uses supports; the Uses counters are data, the cost of each action is
  * exhausting and removing one counter. Removing the last one discards the card (RRG 1.8 "Uses", p. 46). The three
  * vehicles' "choose a player" choices are made by the card's controller; The Circe's ally is put into play by the
- * chosen player. The Pericles gives its two status cards to different kinds of card, so the ally-or-minion half is
- * guarded by a `while` (an action with two required targets is only checked for its first at initiation).
+ * chosen player. The Pericles gives its two status cards to different kinds of card, each half a part of its own:
+ * it can be used while either has a character with room for one (RRG 1.8 "Choose (Game Element)", p. 12), and the other
+ * half then does nothing.
  *
  * **50021.dum-dum-dugan-interrupt**: the same card as `sm` 27047 (a reprint under a new code): "exhaust up to 3" is a
  * cost of 1 to 3 (RRG 1.8 "Cost", p. 14), so declining the interrupt is how to exhaust none.
@@ -349,11 +357,11 @@ export const AOS_ASPECT_BASIC: AbilityRegistry = defineAbilities({
   "50020.the-pericles-action": action(
     {
       cost: [exhaustThis, removeCounter("supply")],
-      while: valueAtLeast(countOf(query(["ally", "minion"])), 1),
+      while: exists(query(["hero", "villain", "ally", "minion"], canTakeAnyStatus())),
     },
-    chooseTarget("first", query(["hero", "villain"])),
+    chooseTarget("first", query(["hero", "villain"], canTakeAnyStatus())),
     giveStatusOfChoice("first"),
-    chooseTarget("second", query(["ally", "minion"])),
+    chooseTarget("second", query(["ally", "minion"], canTakeAnyStatus())),
     giveStatusOfChoice("second"),
   ),
 
@@ -423,9 +431,8 @@ export const AOS_ASPECT_BASIC: AbilityRegistry = defineAbilities({
       option("Draw 2 cards", draw(2)),
       option(
         "Give a S.H.I.E.L.D. character a tough status card",
-        chooseTarget("character", query("character", { trait: SHIELD })),
+        chooseTarget("character", query("character", { trait: SHIELD, ...canTakeStatus("tough") })),
         giveStatus(chosen("character"), "tough"),
-        { when: exists(query("character", { trait: SHIELD })) },
       ),
     ),
     atEndOfRound(ifThen(exists({ self: true }), discard(self))),

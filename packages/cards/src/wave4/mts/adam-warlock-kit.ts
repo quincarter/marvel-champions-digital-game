@@ -97,7 +97,8 @@ export const ADAM_WARLOCK_KIT = defineAbilities({
   // Creative Solution shape, `wave3/gmw/market.ts`, restricted to a fixed target and no branch effect).
   "21031b.adam-warlock-constant": coveredByEngineRule(),
   "21031b.adam-warlock-action": alterEgoAction(
-    { cost: discardFromHandCost(1, 1) },
+    // With no status card no option can be chosen, so no card is discarded for nothing (#1655).
+    { cost: discardFromHandCost(1, 1), while: exists(query("identity", { controller: "you", hasAnyStatus: true })) },
     chooseOne(
       option(
         "Remove a tough status card",
