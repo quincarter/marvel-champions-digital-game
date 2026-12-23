@@ -29,9 +29,12 @@ export function seatsLeavingEpic(seats: LobbyState["seats"]): LobbySeatSpec[] {
     .map(({ id, label }) => ({ id, table: FIRST_TABLE, ...(label ? { label } : {}) }));
 }
 
-/** The same tables with nobody hosting them, or null when nobody does. */
-export function tablesWithoutHosts(tables: LobbyState["tables"]): LobbyTableSpec[] | null {
-  if (!tables?.some((table) => table.host !== undefined)) return null;
+/** The same tables with nobody hosting them, or null when nobody but the organizer does (whose own table is no obstacle). */
+export function tablesWithoutHosts(
+  tables: LobbyState["tables"],
+  organizer: string | undefined,
+): LobbyTableSpec[] | null {
+  if (!tables?.some((table) => table.host !== undefined && table.host !== organizer)) return null;
   return tables.map(({ id, name, pod, difficulty }) => ({
     id,
     name,

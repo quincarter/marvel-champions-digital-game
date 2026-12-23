@@ -28,11 +28,21 @@ async function showTab(page: Page, tab: "seats" | "settings"): Promise<void> {
 const seatStops = async (page: Page): Promise<string[]> =>
   ((await routeStops(page, SCENE))?.stops ?? []).map((stop) => stop.key).filter((key) => key.startsWith("seat:"));
 
-const notice = (page: Page) => page.locator('[data-scene="OptionNoticeOverlay"]');
+/** The lobby's bottom line, where it says so when the room refused something. */
+const footer = (page: Page) => lobby(page).locator('[data-key="footer-words"]').first();
 
-async function hostRoom(page: Page): Promise<string> {
+/** A player who has already said their name, so Host and the join link do not ask for one. */
+async function named(page: Page, name: string): Promise<void> {
   await installWave6Helpers(page);
   await quietGuide(page);
+  await page.addInitScript((onlineName) => {
+    const stored = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as Record<string, unknown>;
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, ...stored, onlineName }));
+  }, name);
+}
+
+async function hostRoom(page: Page): Promise<string> {
+  await named(page, "Mara");
   await page.goto("/?screen=online");
   await waitForScene(page, "Online", 30_000);
   await clickStop(page, "host", "Online");
@@ -53,8 +63,7 @@ async function guestIn(browser: Browser, baseURL: string, code: string): Promise
     viewport: { width: 1280, height: 800 },
   });
   const page = await context.newPage();
-  await installWave6Helpers(page);
-  await quietGuide(page);
+  await named(page, "Ava");
   await openJoinLink(page, code);
   await waitForScene(page, SCENE, 60_000);
   return page;
@@ -69,7 +78,7 @@ async function changeTo(page: Page, mode: Exclude<Mode, "campaign">): Promise<vo
   await clickStop(page, "play", PICKER);
   await expect.poll(() => activeScenes(page)).not.toContain(PICKER);
   await expect(settings(page).locator(".mode-title")).toHaveText(TITLES[mode], { timeout: 15_000 });
-  await expect(notice(page)).toHaveCount(0);
+  await expect(footer(page)).not.toContainText("could not do that");
 }
 
 test("the host changes the game mode to each mode and back, Epic included", async ({ page }) => {
@@ -129,16 +138,18 @@ test("Epic changes back with a guest in a seat and hosting a table, and both kee
     for (const mode of ["standard", "competitive"] as const) {
       await changeTo(page, "epic");
       await expect(settings(guest)).toContainText(TITLES.epic, { timeout: 15_000 });
-      // A third table, the guest as the second one's host, and a seat each on different tables.
+      // A third table, a seat each on different tables, and the guest as the second one's host (it is for those seated there).
       await clickStop(page, "epic:more", SCENE);
+      await clickStop(page, "seat:t1s1", SCENE);
+      // The guest's lobby redraws for that seat; a press on the button being redrawn is dropped.
+      await expect(lobby(guest).locator('[data-key="seat:t1s1"]')).toHaveCount(0, { timeout: 15_000 });
+      await clickStop(guest, "seat:t2s1", SCENE);
+      await expect(lobby(guest).locator('[data-key="seat:t2s1"]').first()).toContainText("Leave", { timeout: 15_000 });
       await clickStop(page, "host:t2", SCENE);
       const people = page.locator('[data-scene="EpicSheetOverlay"] [data-stop^="row:host:t2:"]');
       await expect(people).toHaveCount(2, { timeout: 15_000 });
       await people.last().click();
       await expect.poll(() => activeScenes(page)).not.toContain("EpicSheetOverlay");
-      await clickStop(page, "seat:t1s1", SCENE);
-      await clickStop(guest, "seat:t2s1", SCENE);
-      await expect(lobby(guest).locator('[data-key="seat:t2s1"]').first()).toContainText("Leave", { timeout: 15_000 });
 
       await changeTo(page, mode);
       await expect(settings(guest)).toContainText(TITLES[mode], { timeout: 15_000 });
@@ -156,8 +167,7 @@ test("Epic changes back with a guest in a seat and hosting a table, and both kee
 test("Epic and Competitive change to a campaign, and the campaign changes back", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "the same presses as the phone's above");
   test.setTimeout(240_000);
-  await installWave6Helpers(page);
-  await quietGuide(page);
+  await named(page, "Mara");
   // A run on this device's shelf to pick.
   await page.goto("/?screen=shadowland-dossier&fresh=1");
   await waitForScene(page, "CampaignBriefing", 60_000);

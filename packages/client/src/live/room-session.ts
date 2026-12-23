@@ -666,13 +666,13 @@ export class RoomSession {
   }
 
   /**
-   * Before the room leaves Epic: its tables' hosts stop hosting, in a message of their own, since the room refuses to
-   * leave while a table has one and takes tables only while it is Epic. Answers the lobby revision the next change is to
-   * name: one on from `ifRev` when this one goes out. If the lobby had moved on, the room refuses this one and, with the
-   * hosts still there, the next as well.
+   * Before the room leaves Epic: the guests who host its tables stop hosting, in a message of its own, since the room
+   * refuses to leave while a guest hosts one and takes tables only while it is Epic. Answers the lobby revision the next
+   * change is to name: one on from `ifRev` when this one goes out. If the lobby had moved on, the room refuses this one
+   * and, with those guests still hosting, the next as well.
    */
   #clearTableHosts(ifRev?: number): number | undefined {
-    const tables = tablesWithoutHosts(this.#model.lobby?.tables);
+    const tables = tablesWithoutHosts(this.#model.lobby?.tables, this.#model.state().me?.id);
     if (!tables) return ifRev;
     this.#say({ ch: "room", kind: "lobby-set", tables, ...(ifRev !== undefined ? { ifRev } : {}) });
     return ifRev === undefined ? undefined : ifRev + 1;

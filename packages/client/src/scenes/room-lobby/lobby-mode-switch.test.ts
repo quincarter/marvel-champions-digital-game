@@ -5,7 +5,7 @@
  * the wire is a fake. A switch counts when the room took it: the mode changed and it refused nothing.
  */
 import { DEFAULT_GAME_ROOM_LIMITS, GameRoomLogic, sha256Hex, type RoomSocket } from "@mc/sync-worker/game-room";
-import type { Participant } from "@mc/sync-worker/room-protocol";
+import type { Participant, RoomDeck } from "@mc/sync-worker/room-protocol";
 import { MemoryStorage } from "@mc/sync-worker/test-support";
 import { describe, expect, it, vi } from "vitest";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
@@ -14,6 +14,7 @@ import { LiveRoomController } from "../../live/live-room-controller.js";
 import { MemorySeatTokenStore } from "../../live/room-seat-store.js";
 import type { RoomState, TeamId } from "../../live/room-state.js";
 import type { WebSocketLike } from "../../live/room-socket.js";
+import { withTeamSize } from "../../view/competitive-lobby-model.js";
 import { withSeatCount, seatSpecsOf } from "../../view/room-table-setup.js";
 import { epicStartBlock } from "../../view/epic-lobby-model.js";
 import type { RoomModeId } from "../../view/room-mode-picker.js";
@@ -34,6 +35,15 @@ type RoomCommand = Parameters<LiveRoomController["onRoomCommand"]>[0];
 const BUILD = { appVersion: "1.0.0", contentVersion: "p1" };
 const TOKEN = "H".repeat(32);
 const MODES: readonly RoomModeId[] = ["standard", "epic", "competitive", "campaign"];
+
+const DECK: RoomDeck = {
+  name: "Spidey Justice",
+  hero: "01001a",
+  heroName: "Spider-Man",
+  aspects: ["justice"],
+  cards: [{ cardId: "01010", quantity: 3 }],
+  mods: [],
+};
 
 const RUN = {
   id: "run-1",
@@ -269,6 +279,72 @@ describe("changing the lobby's game mode", () => {
       ["Mara", "registration"],
       ["Ava", "resistance"],
     ]);
+  });
+});
+
+describe("what a switch to Competitive keeps", () => {
+  it("the deck the host set on an open seat, and the seat's label", async () => {
+    const room = await newRoom();
+    const lobby = lobbyOf(room);
+    await room.host.do({ kind: "room-lobby", seats: [{ id: "s1" }, { id: "s2" }, { id: "s3", label: "For Ava" }] });
+    await room.host.do({ kind: "room-seat", op: "request", seat: "s1" });
+    await room.host.do({ kind: "room-deck", seat: "s3", deck: DECK });
+    expect(room.host.state().seats[2]!.deck).not.toBeNull();
+    await lobby.switchTo("competitive");
+    expect(room.host.state().refusal).toBeNull();
+    expect(room.host.state().seats.map((s) => [s.id, s.label, s.deck !== null, s.team])).toEqual([
+      ["s1", "", false, "registration"],
+      ["s3", "For Ava", true, "resistance"],
+    ]);
+  });
+
+  it("everyone's seat: three or four players make it 2 v 2", async () => {
+    for (const names of [
+      ["Ava", "Ben"],
+      ["Ava", "Ben", "Cho"],
+    ]) {
+      const room = await newRoom();
+      const lobby = lobbyOf(room);
+      await room.host.do({ kind: "room-lobby", seats: seatSpecsOf(4) });
+      await room.host.do({ kind: "room-seat", op: "request", seat: "s1" });
+      for (const [index, name] of names.entries()) {
+        const guest = await room.join(name);
+        const participant = guest.state().me!.id;
+        await room.host.do({ kind: "room-seat", op: "assign", seat: `s${index + 2}`, participant });
+      }
+      await lobby.switchTo("competitive");
+      expect(room.host.state().refusal).toBeNull();
+      expect(room.host.state().seats).toHaveLength(4);
+      expect(holders(room.host.state()).filter(Boolean).sort()).toEqual([...names, "Mara"].sort());
+    }
+  });
+
+  it("both players when 2 v 2 with everyone on one side becomes 1 v 1", () => {
+    const plan = (["registration", "registration", "resistance", "resistance"] as const).map((team, index) => ({
+      id: `s${index + 1}`,
+      team,
+    }));
+    const next = withTeamSize(plan, 1, (id) => ({ s1: "a", s2: "b" })[id] ?? null);
+    expect(next).toEqual([
+      { id: "s1", team: "registration" },
+      { id: "s2", team: "resistance" },
+    ]);
+  });
+});
+
+describe("a change that raced another", () => {
+  it("a campaign picked as a guest takes a seat is refused whole, with the host hosting an Epic table", async () => {
+    const room = await newRoom();
+    const guest = await room.join("Ava");
+    await lobbyOf(room).switchTo("epic");
+    await room.host.do({ kind: "room-seat", op: "request", seat: "t1s1" });
+    await room.host.do({ kind: "room-table-host", table: "t1", participant: room.host.state().me!.id });
+    const rev = room.host.state().rev;
+    await guest.do({ kind: "room-seat", op: "request", seat: "t2s1" });
+    expect(room.host.state().rev).toBe(rev + 1);
+    await room.host.do({ kind: "room-lobby", settings: { mode: "standard" }, ifRev: rev } as RoomCommand);
+    expect(room.host.state().refusal).toMatchObject({ reason: "lobby-changed" });
+    expect(modeOf(room.host.state())).toBe("epic");
   });
 });
 
