@@ -176,6 +176,8 @@ export default defineConfig({
         "victory-display.spec.ts",
         "scheme-stack-fan.spec.ts",
         "deck-builder-search-help.spec.ts",
+        "deck-builder-cameo.spec.ts",
+        "cameo-plan.spec.ts",
         "ios-input-zoom.spec.ts",
         "deck-builder-review.spec.ts",
         "ironheart-level-up.spec.ts",
