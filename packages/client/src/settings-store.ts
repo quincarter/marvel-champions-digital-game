@@ -81,6 +81,7 @@ const BOOLEAN_FIELDS = [
   "deckCountsEncounter",
   "deckBoostAverage",
   "sameNameHeroAllyConflict",
+  "damageCostBeforeEncounterCard",
   "holdEncounterCards",
   "flipEncounterCards",
   "villainDockTable",

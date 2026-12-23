@@ -2,6 +2,7 @@
  * The host's Start, the Competitive start, an Epic table's start and the guest's open-game flows. Each decides, calls the
  * room, and either says what stopped it (the footer, the start result in the seats panel) or leaves for the next screen.
  */
+import { tableRulesOn } from "@mc/engine";
 import { introPictureFor } from "../../art/intro-picture.js";
 import { introArtFor, ART_CATALOG } from "../../art/scenario-art.js";
 import { scenarioIntroFor } from "../../campaign/scenario-intros.js";
@@ -29,7 +30,6 @@ import {
   playRoomGame,
   SeatEntryAbandoned,
 } from "../../platform/seat-play.js";
-import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { introReplay } from "../replay-entry.js";
@@ -334,14 +334,12 @@ export class LobbyFlows {
     // the bounded backoff for a transient failure (`view/epic-start-retry.ts`).
     const rev = st.room.rev;
     if (!shouldAttemptEpicStart(st.epicRetry, epic.start.id, rev, this.#d.now())) return;
-    const rules = st.room.settings?.tableRules;
+    const tableRules = tableRulesOn(st.room.settings?.tableRules);
     const base = epicTableBase({
       seats: table.seats.length,
       difficulty: table.difficulty,
       scenario: currentScenarios().find((s) => (s.id as string) === EPIC_SCENARIO_ID),
-      ...(rules?.sameNameHeroAllyConflict === true
-        ? { tableRules: tableRulesOf({ sameNameHeroAllyConflict: true }) }
-        : {}),
+      ...(tableRules ? { tableRules } : {}),
     });
     const token = epicStarts.claim(startId);
     if (!token) return;

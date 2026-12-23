@@ -3,6 +3,7 @@
  * socket and the publisher (`live-publisher.ts`); the main thread posts events and reads status, and the engine worker
  * streams the game over a port, as it does for Discord presence.
  */
+import type { LobbyRules } from "./lobby-rules-patch.js";
 import type { PageFetchAbort, PageFetchAnswer, PageFetchRequest } from "./page-fetch.js";
 import type { HandoverCheck } from "./campaign-handover.js";
 import type { Command, GameOutcome, PodInboundEvent, PodOutbound, SharedPodState } from "@mc/engine";
@@ -110,6 +111,8 @@ export type LiveRoomIn =
   | {
       readonly kind: "room-lobby";
       readonly settings?: LobbySettingsPatch;
+      /** The table rules `settings.tableRules` was worked out from (`lobby-rules-patch.ts`). */
+      readonly rulesSeen?: LobbyRules;
       readonly seats?: readonly LobbySeatSpec[];
       /** Compare and swap: the lobby revision the change was worked out against; the room refuses it if it moved on. */
       readonly ifRev?: number;

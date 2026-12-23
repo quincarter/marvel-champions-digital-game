@@ -86,9 +86,16 @@ const WARD = constantSupport("ward", { kind: "cannotTakeDamage", target: YOUR_ID
 const AEGIS = constantSupport("aegis", { kind: "preventAllDamage", target: YOUR_IDENTITY });
 const PADDING = constantSupport("padding", { kind: "reduceDamageTaken", target: YOUR_IDENTITY, amount: 1 });
 
-const ACTIONS = [EFFORT_ABILITY, BURST_ABILITY, TOLL_ABILITY, EMPTY_ABILITY];
+const DEAL_ABILITY = stubAbility("deal.action", {
+  trigger: { kind: "action" },
+  cost: { ...anyAmount(0, remainingHp), dealEncounterCards: 1 },
+  effects: [EQUAL_DAMAGE],
+});
+const DEAL = stubSupport({ id: "deal", cost: 0, abilities: [DEAL_ABILITY.ref] });
+
+const ACTIONS = [EFFORT_ABILITY, BURST_ABILITY, TOLL_ABILITY, EMPTY_ABILITY, DEAL_ABILITY];
 const STUBS = [SHIELD, WARD, AEGIS, PADDING];
-const CARDS = [EFFORT, BURST, TOLL, EMPTY, ...STUBS.map((s) => s.card)];
+const CARDS = [EFFORT, BURST, TOLL, EMPTY, DEAL, ...STUBS.map((s) => s.card)];
 const deps: EngineDeps = depsOf(...ACTIONS, ...STUBS.map((s) => s.ability));
 
 const start = (): GameState => gameAtFirstTurn({ cards: CARDS, deps, deck: CARDS.map((card) => card.id) });
@@ -294,5 +301,22 @@ describe("§3.79 the chosen damage is a cost: all of it taken, or not paid", () 
     const hit = events.find((e) => e.type === "damageDealt" && e.targetInstanceId === identityOf(state));
     expect(hit).toEqual(expect.objectContaining({ amount: 6 }));
     expect(events.some((e) => e.type === "playerEliminated" || e.type === "gameEnded")).toBe(true);
+  });
+});
+
+describe("a chosen damage cost that also deals an encounter card (`TableRules.damageCostBeforeEncounterCard`)", () => {
+  const dealtFor = (first: boolean, amount: number): number => {
+    const { state, ids } = inPlay(start(), DEAL.id, SHIELD.card.id);
+    const table = first ? { ...state, tableRules: { damageCostBeforeEncounterCard: true } } : state;
+    const { state: after } = run(table, use(ids[0]!, DEAL_ABILITY.ref.id), amount);
+    return mustPlayer(after, P1).dealtEncounter.length - mustPlayer(state, P1).dealtEncounter.length;
+  };
+
+  it("off: dealt whether or not some of the damage is prevented", () => {
+    expect([dealtFor(false, 0), dealtFor(false, 3)]).toEqual([1, 1]);
+  });
+
+  it("on: dealt when 0 is chosen (nothing to prevent), not when 1 of 3 is prevented", () => {
+    expect([dealtFor(true, 0), dealtFor(true, 3)]).toEqual([1, 0]);
   });
 });

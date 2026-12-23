@@ -48,6 +48,12 @@ describe("mc-setup-summary", () => {
     expect(seen).toEqual([{ type: "reroll" }]);
   });
 
+  it("draws every row, however many a scenario adds", async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({ label: `Row ${i}`, value: "1" }));
+    const { el } = await make(input({ rows }));
+    expect(el.shadowRoot!.querySelectorAll(".row")).toHaveLength(9);
+  });
+
   it("raises the seed's text and its caret as mc-setup events, and nothing else reaches above", async () => {
     const { el, seen } = await make(input());
     const outside: string[] = [];

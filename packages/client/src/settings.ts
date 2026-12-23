@@ -7,7 +7,7 @@
  */
 
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
-import type { TableRules } from "@mc/engine";
+import { type TableRules, tableRulesOn } from "@mc/engine";
 import { preferredCardLanguage, type CardLanguage } from "./art/card-language.js";
 import type { CoreArtStyle } from "./art/core-v2-scans.js";
 import type { CardCorners } from "./art/card-corners.js";
@@ -183,6 +183,11 @@ export interface Settings {
    * with (`tableRulesOf`); a game already started or saved keeps the rules it was created with. Defaults on.
    */
   readonly sameNameHeroAllyConflict: boolean;
+  /**
+   * The table rule "a cost's damage first, then its encounter card" (`TableRules.damageCostBeforeEncounterCard`; owner
+   * decision 2026-12-23, #1655), carried into a new game as the one above is. Defaults off.
+   */
+  readonly damageCostBeforeEncounterCard: boolean;
   /** What happens once the villain phase has nothing left for the player to answer: wait on the recap, close it after `VILLAIN_RECAP_PAUSE_MS`, or go straight to the player phase. Defaults off. */
   readonly villainAutoAdvance: VillainAutoAdvance;
   /** Keep every revealed encounter card on screen until the player taps past it, even one with no answer to give. Defaults on. */
@@ -604,8 +609,8 @@ export function villainBeatIntervalMs(speed: VillainBeatSpeed): number {
 }
 
 /** The engine's table rules a new game is created with, from these settings; undefined when none is on (a game's setup then reads exactly as before the option existed). */
-export function tableRulesOf(settings: Pick<Settings, "sameNameHeroAllyConflict">): TableRules | undefined {
-  return settings.sameNameHeroAllyConflict ? { sameNameHeroAllyConflict: true } : undefined;
+export function tableRulesOf(settings: Pick<Settings, keyof TableRules>): TableRules | undefined {
+  return tableRulesOn(settings);
 }
 
 /** What the device says right now that some defaults follow. */
@@ -668,6 +673,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     deckCountsEncounter: false,
     deckBoostAverage: false,
     sameNameHeroAllyConflict: true,
+    damageCostBeforeEncounterCard: false,
     villainAutoAdvance: "off",
     holdEncounterCards: true,
     boostSpotlight: "click",

@@ -35,6 +35,7 @@ export const EXACT_ES: Readonly<Record<string, string>> = {
   Heroes: "Héroes",
   "Table rule": "Regla de mesa",
   "Hero and ally of one name": "Héroe y aliado del mismo nombre",
+  "Cost damage first": "Primero el daño del coste",
   Minions: "Esbirros",
   "Side schemes": "Planes secundarios",
   Treacheries: "Traiciones",
