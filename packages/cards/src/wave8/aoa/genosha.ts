@@ -101,10 +101,11 @@ export const GENOSHA: AbilityRegistry = defineAbilities({
       engage(self, controllerOf(each(query("identity", HAS_MUTANT)))),
     ),
   ),
-  // [star] Forced Response: After Armored Unibike attacks, resolve the Special on the Setting environment (the
-  // attacked player resolves it).
+  // [star] Forced Response: After Armored Unibike attacks, resolve the Special on the Setting environment. The
+  // attacked player resolves it (`usesAttackedPlayer`), but the text names no "you", so it also resolves after an attack
+  // that eliminated them (no `againstYou`).
   "45135.armored-unibike-forced-response": forcedResponse(
-    on.enemyAttacks("self", { againstYou: true }),
+    { ...on.enemyAttacks("self"), usesAttackedPlayer: true },
     ...resolveSettingSpecial(),
   ),
 

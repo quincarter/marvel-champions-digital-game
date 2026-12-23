@@ -166,7 +166,12 @@ export const BADOON = defineAbilities({
   // Badoon Engineer — [star] Forced Response: After Badoon Engineer engages you or activates against you, resolve
   // the Badoon Ship's "Charge Up" ability.
   "16065.badoon-engineer-forced-response": forcedResponse(
-    { on: ["minionEngaged", "enemyAttack", "enemyScheme"], selfIs: "source" },
+    {
+      on: ["minionEngaged", "enemyAttack", "enemyScheme"],
+      selfIs: "source",
+      playerIs: "controller",
+      usesAttackedPlayer: true,
+    },
     chargeUp(),
   ),
   // Badoon Engineer — [star] Boost: Resolve the Badoon Ship's "Charge Up" ability.

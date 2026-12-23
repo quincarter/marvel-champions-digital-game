@@ -6,6 +6,7 @@ import {
   cardsInPlay,
   hasKeyword,
   keywordTotal,
+  maxHitPoints,
   type EngineDeps,
   type GameEvent,
   type GameState,
@@ -203,6 +204,33 @@ describe("the main scheme's Forced Response (32141b, 32142b, 32143b)", () => {
     // The Bubble is revealed (it attaches to Magneto), and so is the quiet card the villain phase deals afterwards.
     expect(revealed(events)).toEqual(expect.arrayContaining(["32149", QUIET]));
     expect(inst(state, inPlay(state, "32149")[0]!).attachedTo ?? null).not.toBeNull();
+  });
+
+  // FFG's Metal Shards ruling (docs/rulings/rrg-1-0-to-1-4/48-mutant-genesis.md): the player it eliminates finishes it,
+  // the magnet counter included, "but they should not resolve the Forced Response on the main scheme".
+  it.each([
+    ["eliminates its player: the counter is placed, the Forced Response does not resolve", 1, [P1], 3],
+    ["leaves its player in the game: the Forced Response resolves", 5, [], 0],
+  ])("Metal Shards (32154) %s", (_name, hitPointsLeft, eliminated, magnets) => {
+    const base = withoutDealtCards(magnetoGame({ players: TWO }));
+    const spidey = identityOf(base, P1);
+    const start = patchInstance(withMagnetCounters(base, 2), spidey, {
+      damage: maxHitPoints(base, spidey, WAVE6_DEPS)! - hitPointsLeft,
+    });
+    // Everyone is in alter-ego form, so Magneto schemes twice; P1 reveals Metal Shards, P2 the quiet card.
+    const { state, events } = driveEventsPicking(
+      WAVE6_DEPS,
+      stackEncounterDeck(start, BOOST, "01187", "32154", QUIET, "32149"),
+      firstLegal,
+      { type: "endTurn", playerId: P1 },
+      { type: "endTurn", playerId: P2 },
+    );
+    expect(of(events, "playerEliminated").map((e) => e.playerId)).toEqual(eliminated);
+    expect(counters(events)).toEqual([1]);
+    expect(magnetCounters(state)).toBe(magnets);
+    expect(abilitiesResolved(events).filter((id) => id === "32141b.asteroid-m-forced-response")).toHaveLength(
+      magnets === 0 ? 1 : 0,
+    );
   });
 
   it("two counters leave it alone: no removal, no reveal", () => {

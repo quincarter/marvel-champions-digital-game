@@ -88,7 +88,12 @@ export const SPDR_SINISTER_SYNDICATE = defineAbilities({
   // (`chooseCards`'s own "min: 1, nothing eligible" handling) — the ability then does nothing, matching "choose …
   // and attach it" printing no fallback.
   "31032.electro-forced-response": forcedResponse(
-    { on: ["minionEngaged", "enemyAttack", "enemyScheme"], selfIs: "source" },
+    {
+      on: ["minionEngaged", "enemyAttack", "enemyScheme"],
+      selfIs: "source",
+      playerIs: "controller",
+      usesAttackedPlayer: true,
+    },
     chooseCards("energy", zone("hand", you, { filter: { printedResource: "energy" } }), { min: 1, max: 1 }),
     attachCard(chosen("energy"), self),
   ),

@@ -1798,6 +1798,28 @@ export function stillAnswers(
 }
 
 /**
+ * Whether a candidate gathered as its window opened names a "you" who has been eliminated since, by an ability of the
+ * same window that resolved first: it is not initiated, as `matchesOwnFields` does not gather one whose "you" was
+ * already out (RRG 1.8 "Player Elimination", p. 34; FFG's Metal Shards ruling). An ability that names no "you" goes on,
+ * whoever resolves it.
+ */
+export function youEliminatedSince(
+  state: GameState,
+  deps: EngineDeps,
+  candidate: TriggerCandidate,
+  event: TriggerEvent,
+): boolean {
+  if (candidate.controllerId === null || getPlayer(state, candidate.controllerId)?.eliminated !== true) return false;
+  if (controllerOf(state, candidate.instanceId) !== null) return false;
+  const trigger = deps.abilities[candidate.abilityId]?.trigger;
+  if (!trigger || (trigger.kind !== "interrupt" && trigger.kind !== "response")) return false;
+  const namesYou = (pattern: EventPattern): boolean =>
+    pattern.playerIs === "controller" ||
+    (pattern.anyOf ?? []).some((alternative) => patternHearsKind(alternative, event.kind) && namesYou(alternative));
+  return namesYou(trigger.on);
+}
+
+/**
  * Whether an optional candidate gathered as its window opened can still be initiated now, after the window's forced
  * tier resolved (`Frame<"window">.optionalAtOpen`, docs/phase7-wave6.md §3.79). Its triggering condition is not read
  * again: it was met by the occurrence (RRG 1.8 "Triggering Condition", p. 45), whatever the forced abilities changed

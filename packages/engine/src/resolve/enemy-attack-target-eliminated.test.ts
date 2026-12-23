@@ -70,6 +70,15 @@ const RECOIL_AGAINST_YOU = stubAbility("recoil-against-you.forced-response", {
   },
   effects: [{ kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "const", value: 1 } }],
 });
+/** "Forced Response: After the villain attacks you, deal 99 damage to your hero." (Resolved first of two.) */
+const BACKLASH_AGAINST_YOU = stubAbility("backlash-against-you.forced-response", {
+  trigger: {
+    kind: "response",
+    forced: true,
+    on: { on: "enemyAttack", sourceIs: { categories: ["villain"] }, playerIs: "controller", usesAttackedPlayer: true },
+  },
+  effects: [killHeroOf(P1)],
+});
 /** "Forced Interrupt: When the villain attacks, deal 99 damage to the attacked character." (Machine Gun's place.) */
 const GUNFIRE = stubAbility("gunfire.forced-interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "enemyAttack", sourceIs: { categories: ["villain"] } } },
@@ -180,6 +189,7 @@ const deps: EngineDeps = depsOf(
   villainOverkillsYou,
   RECOIL,
   RECOIL_AGAINST_YOU,
+  BACKLASH_AGAINST_YOU,
   ALLY_HIT_THIRD,
   INDIRECT_RULE,
   EVENLY_RULE,
@@ -190,6 +200,7 @@ interface TableOptions {
   readonly boost: "blank" | "ambush" | "strafe" | "third" | "p1";
   /** Another forced interrupt on the villain, beside the Gunfire. */
   readonly villainAbility?: StubAbility;
+  readonly villainAbility2?: StubAbility;
   readonly players?: 2 | 3;
   /** The button's action used (the villain attacks you, by default). */
   readonly action?: StubAbility;
@@ -209,6 +220,7 @@ function table(options: TableOptions) {
   const abilities = [
     ...(options.interrupt ? [GUNFIRE.ref] : []),
     ...(options.villainAbility ? [options.villainAbility.ref] : []),
+    ...(options.villainAbility2 ? [options.villainAbility2.ref] : []),
     ...(options.damage === "indirect" ? [INDIRECT_RULE.ref] : options.damage === "evenly" ? [EVENLY_RULE.ref] : []),
   ];
   const villain = stubVillain({
@@ -429,6 +441,23 @@ describe("an attack whose own damage eliminates a player has dealt that damage",
     expect(of(events, "playerEliminated")).toMatchObject([{ playerId: P1 }]);
     expect(of(events, "abilityResolved").filter((e) => e.abilityId === RECOIL_AGAINST_YOU.ref.id)).toEqual([]);
     expect(villainDamage(state)).toBe(0);
+  });
+
+  it.each([
+    ["names 'you': it is not initiated", RECOIL_AGAINST_YOU, 0],
+    ["names no 'you': it still resolves", RECOIL, 1],
+  ])("eliminated by the first of two forced responses, the second %s", (_name, second, damage) => {
+    const { state, events } = attack({
+      interrupt: false,
+      boost: "blank",
+      villainAbility: BACKLASH_AGAINST_YOU,
+      villainAbility2: second,
+    });
+    const resolved = of(events, "abilityResolved").map((e) => e.abilityId);
+    expect(resolved).toContain(BACKLASH_AGAINST_YOU.ref.id);
+    expect(of(events, "playerEliminated")).toMatchObject([{ playerId: P1 }]);
+    // The first resolved before the second could: the elimination comes ahead of any damage to the villain.
+    expect(villainDamage(state)).toBe(damage);
   });
 
   it("control: 'after the villain attacks you' resolves for an attacked player who is still in the game", () => {

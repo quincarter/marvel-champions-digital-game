@@ -158,9 +158,13 @@ const avatarWouldBeDefeated = () =>
 /**
  * "After you resolve a treachery" on an encounter card (the Miscreant, the Knave): "you" is the player who revealed it.
  * `on.youResolveTreachery` narrows to the ability's controller, which an encounter card does not have, so the event is
- * matched for any player and "you" is the event's player.
+ * matched for any player still in the game and "you" is the event's player.
  */
-const treacheryResolved: EventPattern = { on: "encounterCardResolved", targetIs: { categories: ["treachery"] } };
+const treacheryResolved: EventPattern = {
+  on: "encounterCardResolved",
+  targetIs: { categories: ["treachery"] },
+  playerIs: "controller",
+};
 
 /** "A character you control": your identity and your allies. */
 const CHARACTER_YOU_CONTROL = query("character", { controller: "you" });

@@ -54,10 +54,15 @@ export const SINISTER_ASSAULT = defineAbilities({
   // the activation events — the same shape `wave3/gmw/badoon.ts` Badoon Engineer (16065) and Badoon Assassin
   // (16117) already use for "engages you or activates against you". None of these three events carries a
   // controller, so "your deck" resolves through the same "an encounter card's 'you' is the player the event is
-  // about" rule (`resolve/triggers.ts` `actingPlayerOf`) the Badoon cards rely on too — no explicit `playerIs`
-  // needed for any of them.
+  // about" rule (`resolve/triggers.ts` `actingPlayerOf`) the Badoon cards rely on too; `playerIs` keeps it from
+  // resolving for a player the activation eliminated.
   "27159.electro-forced-response": forcedResponse(
-    { on: ["minionEngaged", "enemyAttack", "enemyScheme"], selfIs: "source" },
+    {
+      on: ["minionEngaged", "enemyAttack", "enemyScheme"],
+      selfIs: "source",
+      playerIs: "controller",
+      usesAttackedPlayer: true,
+    },
     discardDeckUntil({ anyPrintedResource: ["energy", "wild"] }, "found"),
   ),
 
