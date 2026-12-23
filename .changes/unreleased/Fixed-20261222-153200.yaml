@@ -1,3 +1,0 @@
-kind: Fixed
-body: "Signing back in after a sign-out that was cut short (the game closed midway) no longer deletes from the account what was removed on the device while signed out (#1159)"
-time: 2026-12-22T20:32:00.0000000Z
