@@ -39,8 +39,10 @@ const client = () => ({
 });
 
 beforeAll(() => {
-  // Else the SDK polls for tokens through browser locks happy-dom lacks.
-  vi.stubGlobal("isSecureContext", false);
+  // The SDK polls for tokens for as long as a session is loaded, and nothing here can stop it: its timers would go on
+  // past the end of this file, where `window` is gone. It asks for this lock before each poll, and never gets it.
+  vi.stubGlobal("isSecureContext", true);
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request: () => new Promise(() => {}) } });
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const method = url.searchParams.get("_method") ?? init.method ?? "GET";
