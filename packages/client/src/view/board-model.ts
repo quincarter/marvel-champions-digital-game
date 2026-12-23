@@ -11,8 +11,8 @@
 import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc/content";
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
-import { languageNow, t } from "../i18n/translate.js";
-import { shownCounterName } from "./grid-space-name.js";
+import { languageNow, t, tPlural } from "../i18n/translate.js";
+import { isGridSpace, shownCounterName } from "./grid-space-name.js";
 import {
   handSize,
   printedHandSize,
@@ -2429,7 +2429,9 @@ export function counterNote(
       const goal = goals[counter.name];
       const limit = limits[counter.name];
       if (limit !== undefined && goal === undefined) return `${counter.count}/${limit} ${counter.name} counters (max)`;
-      const noun = `${shownCounterName(counter.name)} counter${counter.count === 1 && goal === undefined ? "" : "s"}`;
+      if (isGridSpace(counter.name))
+        return tPlural("logLine.counterCount", counter.count, { type: shownCounterName(counter.name) });
+      const noun = `${counter.name} counter${counter.count === 1 && goal === undefined ? "" : "s"}`;
       return goal === undefined ? `${counter.count} ${noun}` : `${counter.count} of ${goal} ${noun}`;
     })
     .join(", ");

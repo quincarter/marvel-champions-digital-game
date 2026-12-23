@@ -7,6 +7,7 @@
  * policy and the refusals); the only state read here is what a card visibly has (damage on it, a status card, counters),
  * so the screen does not offer to remove what is not there. A refusal comes back as the engine's own text.
  */
+import { shownCounterName } from "./grid-space-name.js";
 import {
   cardOf,
   categoriesOf,
@@ -98,7 +99,7 @@ export function adjustmentText(
     case "threat":
       return `${signed(adjustment.amount)} threat on ${name(adjustment.instanceId)}`;
     case "counters":
-      return `${signed(adjustment.amount)} ${adjustment.counterType} counter on ${name(adjustment.instanceId)}`;
+      return `${signed(adjustment.amount)} ${shownCounterName(adjustment.counterType)} counter on ${name(adjustment.instanceId)}`;
     case "status":
       return adjustment.present
         ? `give ${name(adjustment.instanceId)} a ${adjustment.status} status card`
@@ -120,7 +121,7 @@ function shortLabel(adjustment: Adjustment): string {
     case "threat":
       return `${signed(adjustment.amount)} threat`;
     case "counters":
-      return `${signed(adjustment.amount)} ${adjustment.counterType}`;
+      return `${signed(adjustment.amount)} ${shownCounterName(adjustment.counterType)}`;
     case "status":
       return `${adjustment.present ? "Give" : "Remove"} ${adjustment.status}`;
     case "exhaust":
@@ -160,7 +161,7 @@ function detailOf(game: GameState, id: InstanceId): string {
   if (categories.includes("scheme")) parts.push(`${instance.threat} threat`);
   for (const { status, word } of STATUSES) if (instance.statuses[status] > 0) parts.push(word);
   for (const kind of Object.keys(instance.counters).sort())
-    if (instance.counters[kind]! > 0) parts.push(`${instance.counters[kind]} ${kind}`);
+    if (instance.counters[kind]! > 0) parts.push(`${instance.counters[kind]} ${shownCounterName(kind)}`);
   if (instance.exhausted) parts.push("Exhausted");
   return parts.join(" · ");
 }

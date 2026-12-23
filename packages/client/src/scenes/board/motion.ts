@@ -607,9 +607,12 @@ export class BoardMotion {
     this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
   }
 
-  /** Drops the strip for `source`'s discard from the deck: a scene of its own shows those cards (`view/rps-versus.ts`). */
-  dropMillOf(source: InstanceId): void {
-    this.#mills = this.#mills.filter((mill) => mill.reveal.sourceInstanceId !== source);
+  /**
+   * Drops the strip that shows only `card`, discarded from the deck: a scene of its own shows it (`view/rps-versus.ts`).
+   * By the card, since a trigger that answers the discard (Skrull Business) is what the strip names as its source.
+   */
+  dropMillOf(card: InstanceId): void {
+    this.#mills = this.#mills.filter(({ reveal }) => !reveal.discarded.every((shown) => shown.instanceId === card));
   }
 
   /**

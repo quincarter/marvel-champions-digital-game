@@ -23,6 +23,7 @@ import {
   pickedSpace,
   ticTacToeGridOf,
   ticTacToeLayout,
+  unpayableTypes,
   type GridLayout,
   type GridPick,
   type TicTacToeGrid,
@@ -1513,7 +1514,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
             pickCapNoteOf(choice) ??
-            ticTacToeNoteOf(state.game, choice) ??
+            ticTacToeNoteOf(state.game, choice, this.#selected.length > 0) ??
             requiredPaymentNoteOf(state.game, choice) ??
             `${t("choice.selectCount", { range: shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}` })}${choice.ordered ? ` · ${t("choice.orderMatters")}` : ""}`),
       typeRole.label,
@@ -1663,9 +1664,13 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     const grid = ticTacToeGridOf(state.game, choice);
     const paidWith = grid?.step === "space" ? gridPaidWith(state.commandTrail, grid.source).slice(0, 3) : [];
-    const gridLayout = grid
-      ? ticTacToeLayout({ x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight }, paidWith.length)
-      : null;
+    const gridArea = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    // Why a row can't be picked, in words under the grid (#412); a sheet too short for both keeps the grid.
+    const closed = grid ? this.#closedRowsText(choice, grid, gridArea) : null;
+    const beside = closed && ticTacToeLayout({ ...gridArea, height: listHeight - closed.height - 8 }, paidWith.length);
+    const gridLayout = beside || (grid && ticTacToeLayout(gridArea, paidWith.length));
+    if (beside) closed.setY(beside.grid.y + beside.grid.height + 8);
+    else closed?.destroy();
     if (grid && gridLayout) {
       this.#drawTicTacToe(state.game, choice, grid, gridLayout, paidWith);
       this.#drawCommit(sheet, commitTop, choice);
@@ -1928,6 +1933,20 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
   }
 
+  /** The resources the player has nothing to pay with, one line for each; null when there are none. */
+  #closedRowsText(choice: PendingChoice, grid: TicTacToeGrid, area: Rect): Phaser.GameObjects.Text | null {
+    const unavailable = choice.prompt.kind === "chooseOption" ? (choice.prompt.unavailable?.options ?? []) : [];
+    const lines = unpayableTypes(grid, unavailable).map((type) =>
+      t("ticTacToe.closedRow", { type: resourceName(type) }),
+    );
+    if (lines.length === 0) return null;
+    return this.add
+      .text(area.x + area.width / 2, area.y, lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.meta))
+      .setOrigin(0.5, 0)
+      .setAlign("center")
+      .setWordWrapWidth(area.width);
+  }
+
   /** Tic-Tac-Toe's grid, its spaces to tap, and the cards that paid beside it (issue #1655). */
   #drawTicTacToe(
     game: GameState,
@@ -1965,8 +1984,16 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawScan(game, paidWith[index]!, rect);
       this.#readableScan(paidWith[index]!, rect);
     });
+    // The cards that paid can be read from the keys and the pad too.
+    const readable = paidWith.flatMap((id, index) => {
+      const card = cardOf(game, id);
+      if (!card) return [];
+      const stop = `${INSPECT_STOP}${card.id}`;
+      this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: stop }), layout.cards[index]!);
+      return [stop];
+    });
     this.#route = choiceFocusOrder(
-      grid.spaces.flatMap((space) => (space.stop === null ? [] : [space.stop])),
+      [...grid.spaces.flatMap((space) => (space.stop === null ? [] : [space.stop])), ...new Set(readable)],
       canDeclineChoice(choice),
     );
   }
@@ -4789,11 +4816,13 @@ let lastShown: {
 } | null = null;
 
 /** What Tic-Tac-Toe asks for on its grid and its payment, in place of "select 1". */
-function ticTacToeNoteOf(game: GameState, choice: PendingChoice): string | null {
+function ticTacToeNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {
   const paying = gridPaymentTypeOf(game, choice);
   if (paying) return t("ticTacToe.pay", { type: resourceName(paying) });
   const grid = ticTacToeGridOf(game, choice);
-  return grid ? t(grid.step === "type" ? "ticTacToe.pickResource" : "ticTacToe.pickSpace") : null;
+  if (!grid) return null;
+  if (grid.step === "type") return t("ticTacToe.pickResource");
+  return t(picked ? "ticTacToe.confirmSpace" : "ticTacToe.pickSpace");
 }
 
 /** `#drawnBackOut` for the Board's own question: Back out (and B) cancel it, with no command to rewind. */

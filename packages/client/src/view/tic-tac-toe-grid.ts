@@ -28,6 +28,8 @@ const COLUMNS = [1, 2, 3] as const;
 
 const TYPE_OPTION = /^Spend an \[(energy|mental|physical)\] resource$/;
 const SPACE_OPTION = /^Column ([123])$/;
+/** Whether an option's label is one of the card's three columns. */
+export const isGridColumnLabel = (label: string): boolean => SPACE_OPTION.test(label);
 /** The focus stop of a space that shares its row's option with another space. */
 export const GRID_STOP = "grid:";
 
@@ -88,6 +90,21 @@ export function ticTacToeGridOf(game: GameState, choice: PendingChoice): TicTacT
   );
   // Every answer must be reachable on the grid, or the rows are the honest sheet.
   return choice.options.every((option) => stops.has(option.optionId)) ? { source, step, spaces } : null;
+}
+
+/**
+ * The resources the engine did not offer whose row still has an empty space. The card bars a type only for a full row or
+ * for want of anything to pay with, so what is left here is what the player cannot pay.
+ */
+export function unpayableTypes(
+  grid: TicTacToeGrid,
+  unavailable: readonly { readonly label: string }[],
+): readonly GridType[] {
+  if (grid.step !== "type") return [];
+  const barred = unavailable.map(({ label }) => TYPE_OPTION.exec(label)?.[1]);
+  return GRID_ROWS.filter(
+    (type) => barred.includes(type) && grid.spaces.some((space) => space.type === type && space.state !== "filled"),
+  );
 }
 
 /** The space the player tapped on a card's first sheet, kept for its second. */

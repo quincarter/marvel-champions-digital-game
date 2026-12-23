@@ -281,7 +281,9 @@ import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
 import type { TeamUpSplashData } from "./team-up-splash.js";
 import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay, TurnSpotlight } from "./turn-boost-spotlight.js";
 import { rpsVersusOf } from "../view/rps-versus.js";
+import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
+import { narrationViewer } from "../view/seat-gate.js";
 import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
@@ -1468,7 +1470,7 @@ export class BoardScene extends Phaser.Scene {
     // card picked. A catch-up of several commands plays none. Its own scene shows the discard, so the strip does not.
     const versus =
       !replay && played.length === 1
-        ? rpsVersusOf(played[0]!, state.game, trail.length, { deps: gameDeps(), seesHand: handVisibleHere })
+        ? rpsVersusOf(trail, state.game, { deps: gameDeps(), seesHand: handVisibleHere })
         : null;
     this.#applyGate(state);
     if (!replay) this.#syncGuide(state);
@@ -1663,8 +1665,11 @@ export class BoardScene extends Phaser.Scene {
     // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
     // Dropped here, once `land` has queued it: another device's command brings its state and its trail in one update.
-    if (versus) this.#motion.dropMillOf(versus.source);
-    if (versus) this.#queueTurnSpots([versus]);
+    const tableScene = versus ?? (!replay && played.length === 1 ? gridSpotlightOf(trail, state.game) : null);
+    if (tableScene && this.#playsTableScene(state, tableScene.playerId)) {
+      if (versus) this.#motion.dropMillOf(versus.discarded);
+      this.#queueTurnSpots([tableScene]);
+    }
     // A choose-one that took its only option says what the others were and why they could not be chosen (#412). Every
     // seat is this player's (one person plays them all), so no viewer narrows it.
     if (fresh && !replay) this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, null, gameDeps()));
@@ -1949,6 +1954,15 @@ export class BoardScene extends Phaser.Scene {
       state.version,
     );
     this.#queueTurnSpots(spots);
+  }
+
+  /**
+   * Whether a card's own scene (#1655) plays on this device: the user always sees it. A guest following the host's pacing
+   * sees no other seat's, for the reason `#openTurnBoostSpotlight` gives.
+   */
+  #playsTableScene(state: SessionState, user: PlayerId): boolean {
+    const seat = seatContext();
+    return !followsHost(seat) || narrationViewer(seat!.room, state.perspectiveId, seat!.seatGame) === user;
   }
 
   #queueTurnSpots(spots: readonly TurnSpotlight[]): void {

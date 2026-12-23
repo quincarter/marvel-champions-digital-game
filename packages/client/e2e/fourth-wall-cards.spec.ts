@@ -10,18 +10,47 @@ import { boardUp, press } from "./x-men-helpers.js";
  * `wave7-deadpool-cards.spec.ts` plays both cards by hand from the desktop board.
  */
 
-/** The game with `code` played and used from Deadpool's side; `pick` is the hand card chosen up front, by its code. */
-const useCard = async (page: Page, which: string, code: string, pick?: string): Promise<void> => {
+/**
+ * The game with `code` played and used from Deadpool's side. `pick` is the hand card chosen up front, by its code;
+ * `spaces` are the columns of Tic-Tac-Toe's energy row filled by earlier uses, before the board is up.
+ */
+const useCard = async (
+  page: Page,
+  which: string,
+  code: string,
+  { pick, spaces = [] }: { pick?: string; spaces?: readonly number[] } = {},
+): Promise<void> => {
   await installWave6Helpers(page);
   await openApp(page);
-  await page.evaluate(async (w) => {
-    const { appSession } = (await import("/src/session.ts")) as any;
-    const mod = (await import(/* @vite-ignore */ "/src/store/dev-qa-deadpool-game.ts" as string)) as any;
-    await mod.startDeadpoolQaGame(appSession().store, w);
-    const scenes = (window as any).__mcGame.scene;
-    for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
-    scenes.start("Board");
-  }, which);
+  await page.evaluate(
+    async ({ w, card, columns }) => {
+      const { appSession } = (await import("/src/session.ts")) as any;
+      const mod = (await import(/* @vite-ignore */ "/src/store/dev-qa-deadpool-game.ts" as string)) as any;
+      const { store } = appSession();
+      await mod.startDeadpoolQaGame(store, w);
+      const act = (type: string): Promise<boolean> =>
+        store.dispatch(
+          store.state.legal.actions.legal
+            .map((entry: any) => entry.example)
+            .find((c: any) => c.type === type && store.state.game.instances[c.cardInstanceId]?.cardId === card),
+        );
+      await act("playCard");
+      for (const column of columns) {
+        await act("useAbility");
+        for (let n = 0; n < 10 && store.state.game.pendingChoice; n++) {
+          const { options } = store.state.game.pendingChoice;
+          const labelled = (label: string) => options.find((option: any) => option.label.startsWith(label));
+          const hand = options.find((option: any) => option.optionId.startsWith("hand:"));
+          const answer = labelled("Spend an [energy]") ?? labelled(`Column ${column}`) ?? hand ?? options[0];
+          await store.resolveChoice([answer.optionId]);
+        }
+      }
+      const scenes = (window as any).__mcGame.scene;
+      for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
+      scenes.start("Board");
+    },
+    { w: which, card: code, columns: spaces },
+  );
   await boardUp(page);
   await page.evaluate(
     async ({ card, chosen }) => {
@@ -32,7 +61,6 @@ const useCard = async (page: Page, which: string, code: string, pick?: string): 
         store.state.legal.actions.legal
           .map((entry: any) => entry.example)
           .find((example: any) => example.type === type && codeOf(example.cardInstanceId) === card);
-      await store.dispatch(command("playCard"));
       const hand = store.state.game.players[0].hand as string[];
       const costChoices = chosen ? { pick: [hand.find((id) => codeOf(id) === chosen)] } : undefined;
       await store.dispatch({ ...command("useAbility"), ...(costChoices ? { costChoices } : {}) });
@@ -52,15 +80,9 @@ const pressStop = async (page: Page, touch: boolean, key: string): Promise<void>
   await press(page, touch, rect.x + rect.width / 2, rect.y + rect.height / 2);
 };
 
-test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ page, hasTouch }) => {
-  test.setTimeout(180_000);
-  await useCard(page, "ticTacToe", "44057");
-  const touch = hasTouch === true;
-  const space = await waitFor(() => rectOf(page, "option:grid:r1c3"), "the grid", 20000);
-  expect(Math.min(space.width, space.height), "a space a finger can press").toBeGreaterThanOrEqual(44);
-  await pressStop(page, touch, "option:grid:r1c3");
-  await pressStop(page, touch, "confirm");
-  const card = await waitFor(
+/** The first card the payment sheet offers, once it is up. */
+const paymentStop = (page: Page): Promise<string> =>
+  waitFor(
     () =>
       page.evaluate(
         () =>
@@ -71,7 +93,16 @@ test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ 
     "a card to pay with",
     15000,
   );
-  await pressStop(page, touch, card);
+
+test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ page, hasTouch }) => {
+  test.setTimeout(180_000);
+  await useCard(page, "ticTacToe", "44057");
+  const touch = hasTouch === true;
+  const space = await waitFor(() => rectOf(page, "option:grid:r1c3"), "the grid", 20000);
+  expect(Math.min(space.width, space.height), "a space a finger can press").toBeGreaterThanOrEqual(44);
+  await pressStop(page, touch, "option:grid:r1c3");
+  await pressStop(page, touch, "confirm");
+  await pressStop(page, touch, await paymentStop(page));
   await pressStop(page, touch, "confirm");
   // Each column is now an option of its own; the space tapped first is already picked, so only Confirm is pressed.
   await waitFor(() => rectOf(page, "option:2"), "the grid again, for the space", 15000);
@@ -89,9 +120,55 @@ test("Tic-Tac-Toe: the space tapped is the space the damage lands on", async ({ 
   );
 });
 
+test("Tic-Tac-Toe: the last space of a row is taken without asking, and shown on the grid with the card that paid", async ({
+  page,
+  hasTouch,
+}) => {
+  test.setTimeout(180_000);
+  await useCard(page, "ticTacToe", "44057", { spaces: [1, 2] });
+  const touch = hasTouch === true;
+  // One empty space is left in the energy row, so it wears the option's own id.
+  const energy = await waitFor(
+    () =>
+      page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts")) as any;
+        const options = appSession().store.state.game.pendingChoice?.options ?? [];
+        return options.find((option: any) => option.label.startsWith("Spend an [energy]"))?.optionId ?? null;
+      }),
+    "the resource asked for",
+    20000,
+  );
+  await pressStop(page, touch, `option:${energy}`);
+  await pressStop(page, touch, "confirm");
+  const paid = await paymentStop(page);
+  await pressStop(page, touch, paid);
+  await pressStop(page, touch, "confirm");
+  const shown = await waitFor(
+    () =>
+      page.evaluate(() => {
+        const scene = (window as any).__mcGridPlacedDebug;
+        return scene ? { placed: scene.placed, paidWith: scene.paidWith, drawn: scene.layout !== null } : null;
+      }),
+    "the grid with the last token on it",
+    15000,
+  );
+  expect(shown).toMatchObject({ placed: { row: 1, column: 3 }, paidWith: [paid.split(":").at(-1)], drawn: true });
+  const scenes = await page.evaluate(() =>
+    (window as any).__mcGame.scene.getScenes(true).map((scene: any) => scene.sys.settings.key),
+  );
+  expect(scenes, "no list of Column 1, 2 and 3 as well").not.toContain("OptionNoticeOverlay");
+  // Any press sends it on, to the enemy the damage is dealt to.
+  await press(page, touch, 20, 20);
+  await waitFor(
+    async () => ((await page.evaluate(() => (window as any).__mcGridPlacedDebug ?? null)) === null ? true : null),
+    "the scene goes at a press",
+    3000,
+  );
+});
+
 test("Rock, Paper, Scissors: both cards are on screen side by side, and the scene goes by itself", async ({ page }) => {
   test.setTimeout(180_000);
-  await useCard(page, "rockPaperScissors", "44056", "44014");
+  await useCard(page, "rockPaperScissors", "44056", { pick: "44014" });
   const versus = await waitFor(
     () =>
       page.evaluate(() => {

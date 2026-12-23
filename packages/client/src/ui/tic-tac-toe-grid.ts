@@ -16,8 +16,10 @@ export function drawTicTacToeGrid(
   grid: TicTacToeGrid,
   layout: GridLayout,
   picked: GridSpace | null,
-): void {
+): { readonly objects: readonly Phaser.GameObjects.GameObject[]; readonly token: Phaser.GameObjects.Container | null } {
   const g = scene.add.graphics();
+  const objects: Phaser.GameObjects.GameObject[] = [g];
+  let token: Phaser.GameObjects.Container | null = null;
   const icons = iconFontReady();
   grid.spaces.forEach((space, index) => {
     const rect = layout.spaces[index]!;
@@ -26,17 +28,15 @@ export function drawTicTacToeGrid(
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;
     const across = Math.min(rect.width, rect.height);
-    if (space.state === "filled") return drawToken(scene, cx, cy, across * 0.3, 1);
-    if (space === picked) return drawToken(scene, cx, cy, across * 0.3, 0.85);
+    if (space.state === "filled" || space === picked) {
+      const drawn = drawToken(scene, cx, cy, across * 0.3, space.state === "filled" ? 1 : 0.85);
+      if (space === picked) token = drawn;
+      objects.push(drawn);
+      return;
+    }
     const spec = resourceGlyphSpec({ ...typeRole.barTitle, size: Math.round(across * 0.5) }, icons);
-    scene.add
-      .text(
-        cx,
-        cy,
-        resourceGlyph(space.type, icons),
-        textStyle(spec, surface.ink.hex, open ? ink.secondary : ink.illegal),
-      )
-      .setOrigin(0.5);
+    const style = textStyle(spec, surface.ink.hex, open ? ink.secondary : ink.illegal);
+    objects.push(scene.add.text(cx, cy, resourceGlyph(space.type, icons), style).setOrigin(0.5));
   });
 
   // The printed #: two bars each way, over the tints and under the pick's ring.
@@ -48,6 +48,8 @@ export function drawTicTacToeGrid(
     lines.fillRoundedRect(x, y + (height * third) / 3 - bar / 2, width, bar, bar / 2);
   }
   if (picked) ring(lines, layout.spaces[grid.spaces.indexOf(picked)]!, bar);
+  objects.push(lines);
+  return { objects, token };
 }
 
 function ring(g: Phaser.GameObjects.Graphics, rect: Rect, bar: number): void {
@@ -56,13 +58,20 @@ function ring(g: Phaser.GameObjects.Graphics, rect: Rect, bar: number): void {
   g.strokeRect(rect.x + inset, rect.y + inset, rect.width - inset * 2, rect.height - inset * 2);
 }
 
-/** One damage, as a token. */
-function drawToken(scene: Phaser.Scene, x: number, y: number, radius: number, alpha: number): void {
-  scene.add
+/** One damage, as a token about its own centre. */
+function drawToken(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  radius: number,
+  alpha: number,
+): Phaser.GameObjects.Container {
+  const disc = scene.add
     .graphics()
     .fillStyle(accent.redDeep.hex, alpha)
-    .fillCircle(x, y, radius)
+    .fillCircle(0, 0, radius)
     .lineStyle(3, surface.inkOnHue.hex, alpha)
-    .strokeCircle(x, y, radius);
-  scene.add.text(x, y, "1", textStyle(bangers(Math.round(radius * 1.3)), surface.paperOnInk.hex, alpha)).setOrigin(0.5);
+    .strokeCircle(0, 0, radius);
+  const one = textStyle(bangers(Math.round(radius * 1.3)), surface.paperOnInk.hex, alpha);
+  return scene.add.container(x, y, [disc, scene.add.text(0, 0, "1", one).setOrigin(0.5)]);
 }

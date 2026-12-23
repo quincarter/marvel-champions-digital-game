@@ -32,6 +32,8 @@ export interface VersusSpotlight {
   readonly key: string;
   /** Rock, Paper, Scissors itself. */
   readonly source: InstanceId;
+  /** The player who used the card. */
+  readonly playerId: PlayerId;
   /** The card picked from hand, or null when this device does not show that hand: then `why` is null too. */
   readonly chosen: InstanceId | null;
   /** The card discarded from the top of the deck. */
@@ -43,8 +45,11 @@ export interface VersusSpotlight {
    * hidden card: beside the open one, telling them apart would name its resource.
    */
   readonly result: "win" | "lose" | "tie" | "noWin";
-  /** The discard emptied the deck, so the discarded card went into the new one with the rest. */
-  readonly reshuffled: boolean;
+  /**
+   * Where a card not won lies once the command is over: the discard pile, the new deck its discard emptied the old one
+   * into, or somewhere another card's ability took it (Skrull Business, 56056, tucks it under itself).
+   */
+  readonly lies: "discard" | "reshuffled" | "elsewhere";
   /** The winning resource and the one it beats; null for a tie, or when saying it would give the hidden card away. */
   readonly why: { readonly winner: ResourceIconType; readonly loser: ResourceIconType } | null;
 }
@@ -65,45 +70,58 @@ function beats(a: ResourcePool, b: ResourcePool): VersusSpotlight["why"] {
 }
 
 /**
- * The scene for a command that used Rock, Paper, Scissors, or null for any other. Choosing a hand card does not reveal
- * it: "Players are not obligated to disclose the cards in their hand" (RRG 1.8 "Table Talk", p. 42), and the card says
- * "choose". Only the discarded card is open (p. 16). `seesHand` is the device's own rule (`view/hand-privacy.ts`).
+ * The scene for the last command of `trail` when it finished a use of Rock, Paper, Scissors, or null for any other. The
+ * use may have begun some commands back: a response to the discard is answered before the card resolves.
+ *
+ * Choosing a hand card does not reveal it: "Players are not obligated to disclose the cards in their hand" (RRG 1.8
+ * "Table Talk", p. 42), and the card says "choose". Only the discarded card is open (p. 16). `seesHand` is the device's
+ * own rule (`view/hand-privacy.ts`).
  */
 export function rpsVersusOf(
-  entry: BackOutTrailEntry,
+  trail: readonly BackOutTrailEntry[],
   game: GameState,
-  version: number,
   { deps, seesHand }: { readonly deps: EngineDeps; readonly seesHand: (playerId: PlayerId) => boolean },
 ): VersusSpotlight | null {
-  const { command, events } = entry;
-  if (command.type !== "useAbility") return null;
-  const source = command.cardInstanceId;
-  if ((game.instances[source]?.cardId as string | undefined) !== ROCK_PAPER_SCISSORS) return null;
+  const isIt = (id: InstanceId): boolean => (game.instances[id]?.cardId as string | undefined) === ROCK_PAPER_SCISSORS;
+  const finished = trail.at(-1)?.events.find((event) => event.type === "abilityResolved" && isIt(event.instanceId));
+  if (finished?.type !== "abilityResolved") return null;
+  const source = finished.instanceId;
+  const uses = trail.map(({ command }) => command.type === "useAbility" && command.cardInstanceId === source);
+  const began = uses.lastIndexOf(true);
+  const command = trail[began]?.command;
+  if (command?.type !== "useAbility") return null;
+  const events = trail.slice(began).flatMap((entry) => entry.events);
   const chosen = command.costChoices?.pick?.[0];
   const milledAt = events.findIndex((event) => event.type === "cardDiscardedFromDeck" && event.by === source);
   const milled = events[milledAt];
-  const resolved = events.some((event) => event.type === "abilityResolved" && event.instanceId === source);
-  if (!chosen || milled?.type !== "cardDiscardedFromDeck" || !resolved) return null;
+  if (!chosen || milled?.type !== "cardDiscardedFromDeck") return null;
   const discarded = milled.instanceId;
   const theirs = cardOf(game, discarded);
   if (!theirs) return null;
 
   // From wherever it lies: a discard that empties the deck has already shuffled the card into the new one.
-  const won = events
+  const taken = events
     .slice(milledAt + 1)
     .some((event) => event.type === "cardMoved" && event.instanceId === discarded && event.to.kind === "hand");
   const [a, b] = [printedResourcesOf(game, chosen, deps), printedResources(theirs)];
+  // A response that took the card to hand first (it is no win of this card's) leaves no pair that beats.
+  const won = taken && beats(a, b) !== null;
   const lost = won ? null : beats(b, a);
   const shown = seesHand(command.playerId);
   return {
     kind: "versus",
-    key: `versus:${version}`,
+    key: `versus:${trail.length}`,
     source,
+    playerId: command.playerId,
     chosen: shown ? chosen : null,
     discarded,
     pools: { chosen: shown ? a : null, discarded: b },
     result: won ? "win" : !shown ? "noWin" : lost ? "lose" : "tie",
-    reshuffled: milled.at === "deck",
+    lies: game.players.some((player) => player.discard.includes(discarded))
+      ? "discard"
+      : milled.at === "deck"
+        ? "reshuffled"
+        : "elsewhere",
     why: shown ? (won ? beats(a, b) : lost) : null,
   };
 }
@@ -131,9 +149,7 @@ export function versusWords(
         ? mine
           ? "rps.toYourHand"
           : "rps.toHand"
-        : spot.reshuffled
-          ? "rps.reshuffled"
-          : "rps.stays",
+        : ({ discard: "rps.stays", reshuffled: "rps.reshuffled", elsewhere: "rps.moved" } as const)[spot.lies],
       { card },
     ),
   };

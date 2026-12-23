@@ -60,8 +60,8 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
     [ENERGY!, ENERGY!, "tie", "No winner", /stays in the discard pile/],
   ])("%s against %s: %s, as the engine settled it", (mine, theirs, result, verdict, outcome) => {
     const { entry, game, viewer } = used(mine, theirs);
-    const spot = rpsVersusOf(entry, game, 9, SEEN)!;
-    expect(spot).toMatchObject({ chosen, discarded, result, key: "versus:9" });
+    const spot = rpsVersusOf([entry], game, SEEN)!;
+    expect(spot).toMatchObject({ chosen, discarded, result, key: "versus:1" });
     expect(game.players[0]!.hand.includes(discarded)).toBe(result === "win");
     const words = versusWords(spot, game, viewer);
     expect(words.verdict).toBe(verdict);
@@ -80,11 +80,11 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
     });
     const win = used(ENERGY!, MENTAL!, lastCard);
     expect(win.game.players[0]!.hand).toContain(discarded);
-    expect(rpsVersusOf(win.entry, win.game, 9, SEEN)!.result).toBe("win");
+    expect(rpsVersusOf([win.entry], win.game, SEEN)!.result).toBe("win");
 
     const tie = used(ENERGY!, ENERGY!, lastCard);
     expect(tie.game.players[0]!.deck).toContain(discarded);
-    const { outcome } = versusWords(rpsVersusOf(tie.entry, tie.game, 9, SEEN)!, tie.game, tie.viewer);
+    const { outcome } = versusWords(rpsVersusOf([tie.entry], tie.game, SEEN)!, tie.game, tie.viewer);
     expect(outcome).toMatch(/shuffled into the new deck/);
     expect(outcome).not.toMatch(/facedown/);
   });
@@ -110,25 +110,48 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
     // A mental card would tie with a mental one; as energy it beats it.
     const { entry, game } = used(MENTAL!, MENTAL!, attached);
     expect(game.players[0]!.hand).toContain(discarded);
-    expect(rpsVersusOf(entry, game, 9, SEEN)).toMatchObject({
+    expect(rpsVersusOf([entry], game, SEEN)).toMatchObject({
       result: "win",
       why: { winner: "energy", loser: "mental" },
       pools: { chosen: { energy: 1, mental: 0 }, discarded: { mental: 1 } },
     });
   });
 
+  test("a response answered in between: the scene plays when the use finishes, not before", () => {
+    const { entry, game } = used(ENERGY!, MENTAL!);
+    const cut = entry.events.findIndex((event) => event.type === "cardDiscardedFromDeck") + 1;
+    const began = { ...entry, events: entry.events.slice(0, cut) };
+    const answered = {
+      command: { type: "resolveChoice", playerId: command.playerId, choiceId: "c", selectedOptionIds: [] },
+      events: entry.events.slice(cut),
+    } as unknown as BackOutTrailEntry;
+    expect(rpsVersusOf([began], game, SEEN)).toBeNull();
+    expect(rpsVersusOf([began, answered], game, SEEN)).toMatchObject({ result: "win", chosen, discarded });
+  });
+
+  test("a card another ability took from the discard pile is not said to stay there", () => {
+    const { entry, game, viewer } = used(MENTAL!, ENERGY!);
+    const taken: GameState = {
+      ...game,
+      players: game.players.map((player) => ({ ...player, discard: player.discard.filter((id) => id !== discarded) })),
+    };
+    const spot = rpsVersusOf([entry], taken, SEEN)!;
+    expect(spot.result).toBe("lose");
+    expect(versusWords(spot, taken, viewer).outcome).toMatch(/leaves the discard pile/);
+  });
+
   test("no scene for another command, or a use still being resolved", () => {
     const { entry, game } = used(ENERGY!, MENTAL!);
-    expect(rpsVersusOf({ ...entry, command: { ...command, type: "endTurn" } as never }, game, 1, SEEN)).toBeNull();
+    expect(rpsVersusOf([{ ...entry, command: { ...command, type: "endTurn" } as never }], game, SEEN)).toBeNull();
     const open = entry.events.filter((event) => event.type !== "abilityResolved");
-    expect(rpsVersusOf({ ...entry, events: open }, game, 1, SEEN)).toBeNull();
+    expect(rpsVersusOf([{ ...entry, events: open }], game, SEEN)).toBeNull();
   });
 
   test("another player's hidden hand: nothing in the scene names the card picked or its resource", () => {
     const hidden = (mine: string, theirs: string) => {
       const { entry, game, viewer } = used(mine, theirs);
       const seesHand = (player: string): boolean => player !== viewer;
-      return { spot: rpsVersusOf(entry, game, 9, { deps: gameDeps(), seesHand })!, game };
+      return { spot: rpsVersusOf([entry], game, { deps: gameDeps(), seesHand })!, game };
     };
     const won = hidden(ENERGY!, MENTAL!);
     expect(won.spot).toMatchObject({ chosen: null, why: null, pools: { chosen: null }, discarded, result: "win" });

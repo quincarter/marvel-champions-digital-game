@@ -8,6 +8,7 @@ import type { EngineDeps, GameEvent, GameState, PlayerId } from "@mc/engine";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { cardName, printedAbilityLabel, unavailableOptionReasons, unofferedReason } from "./ability-refusal.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
+import { isLastSpaceTaken } from "./tic-tac-toe-placed.js";
 
 export type OptionNoticeRow =
   | { readonly kind: "taken"; readonly label: string }
@@ -41,6 +42,8 @@ export function optionNoticesOf(
 ): OptionNotice[] {
   return events.flatMap((event): OptionNotice[] => {
     if (event.type !== "optionChosen" || !event.onlyOption || !event.unavailable) return [];
+    // Tic-Tac-Toe's last space of a row is shown on its grid (`gridSpotlightOf`), not as "Column 3".
+    if (isLastSpaceTaken(event, state)) return [];
     const unavailable = event.unavailable;
     if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
     const placed: { readonly at: number; readonly row: OptionNoticeRow }[] = [
