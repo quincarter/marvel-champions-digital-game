@@ -1,3 +1,3 @@
 kind: Added
-body: 'Card search in Spanish: it reads the cards'' Spanish text, and the search terms work in Spanish too (tipo:aliado, rasgo:vengador, paquete:básica, x:cambies), beside the English ones (#1655).'
+body: 'Card search in Spanish: it reads the cards'' Spanish text, and the search terms work in Spanish too (tipo:aliado, rasgo:vengador, paquete:básica, x:cambies), beside the English ones. The search tags on a card opened from the deck builder are in Spanish as well (#1655).'
 time: 2026-12-23T10:29:26.0000000-05:00

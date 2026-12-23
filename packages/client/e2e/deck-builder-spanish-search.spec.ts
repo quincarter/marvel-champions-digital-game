@@ -31,8 +31,7 @@ async function openSpanishBuilder(page: Page): Promise<string[]> {
   );
 }
 
-test("Spanish terms and text filter the pool", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "the phone folds the search behind its filters");
+test("Spanish terms and text filter the pool", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
   const all = await openSpanishBuilder(page);
@@ -59,8 +58,7 @@ test("Spanish terms and text filter the pool", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("the cheat sheet shows a Spanish example, and Use filters the pool with it", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "the phone folds the search behind its filters");
+test("the cheat sheet shows a Spanish example, and Use filters the pool with it", async ({ page }) => {
   test.setTimeout(180_000);
   const all = await openSpanishBuilder(page);
   const help = await waitFor(

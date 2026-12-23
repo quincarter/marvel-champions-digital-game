@@ -22,11 +22,15 @@ export const McCameoSectionStyles = [
       align-items: flex-start;
       gap: 8px;
     }
-    mc-card-art {
+    .art {
       flex: none;
       width: 48px;
       aspect-ratio: 5 / 7;
       cursor: pointer;
+    }
+    mc-card-art {
+      width: 100%;
+      height: 100%;
     }
     .words {
       flex: 1 1 auto;

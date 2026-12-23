@@ -1,14 +1,11 @@
 // @vitest-environment happy-dom
 /** Cameo's planned ally in Deck check and the Showcase picture (issue #1655): shown beside the deck, never counted. */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { cardId, deckId, type Deck } from "@mc/content";
 import { currentCardsById, currentPool } from "../content/pool.js";
 import { deckCheckPageModel } from "./deck-check-page-model.js";
 import { deckShowcaseSpec } from "./deck-showcase-model.js";
 import type { PlayerCardType } from "./deck-stats.js";
-
-// The model reads one color helper from a canvas widget module, and Phaser needs a real canvas to load.
-vi.mock("../ui/deck-stats-widgets.js", () => ({ costPipColor: () => 0x123456 }));
 
 const plain: Deck = {
   id: deckId("d"),

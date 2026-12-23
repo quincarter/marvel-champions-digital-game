@@ -42,15 +42,15 @@ export class McCameoSection extends BuilderElement {
       <div class="row">
         ${
           ally
-            ? html`<mc-card-art
+            ? html`<div
+                class="art"
                 role="button"
                 aria-label=${ally.name}
                 data-stop="cameo-ally"
-                .picture=${ally.picture}
-                card-id=${ally.cardId}
-                .frame=${2}
                 ${tapped(this.send({ type: "open", cardId: ally.cardId }), undefined, { click: true })}
-              ></mc-card-art>`
+              >
+                <mc-card-art .picture=${ally.picture} card-id=${ally.cardId} .frame=${2}></mc-card-art>
+              </div>`
             : nothing
         }
         <div class="words">

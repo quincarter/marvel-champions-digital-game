@@ -5,11 +5,13 @@
  */
 import type { SaveMeta } from "../engine/game-storage.js";
 import type { AnyCard } from "@mc/content";
+import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import { cardSearchDocumentOf } from "../view/card-search-document.js";
 import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
 import { loadDeckInsights } from "../view/player-stats-client.js";
 import type { StatsNames } from "../view/player-stats-model.js";
+import { spanishPackNameOf, spanishSearchReady, spanishWordsOf } from "../view/spanish-search.js";
 
 /** How long folded insights are reused before the saves are read again. */
 const KEEP_MS = 30_000;
@@ -70,16 +72,24 @@ export function cardPlaySectionOf(
 
 /**
  * The words the pool's free-text search reads on a card besides its name (its traits, type, aspect and pack): taken from
- * the very document the search ranks (`cardSearchDocumentOf`), so what is listed here is what a search finds, in the
- * words the search holds them in (English ones; the rules text is the weakest field and is not listed).
+ * the very words the search ranks (`cardSearchDocumentOf`), so what is listed here is what a search finds. In Spanish
+ * they are the Spanish ones once their tables are in (`loadSpanishSearch`); the English words find the card as well. The
+ * rules text is the weakest field and is not listed.
  */
-export function searchTagsOf(card: AnyCard, packName?: string): readonly string[] {
+export function searchTagsOf(card: AnyCard, packName?: string, lang: CardLanguage = "en"): readonly string[] {
+  if (lang === "es" && spanishSearchReady(lang)) {
+    const { traits, type, aspect } = spanishWordsOf(card);
+    const pack = packName && (spanishPackNameOf(packName) ?? packName);
+    return [...new Set([...traits, ...type, ...aspect, ...(pack ? [pack] : [])])];
+  }
   return [...new Set(cardSearchDocumentOf(card, packName).secondary ?? [])];
 }
 
 export interface CardAboutInput {
   readonly card: AnyCard;
   readonly packName?: string | undefined;
+  /** The card language, whose words the search tags are in; English when left out. */
+  readonly lang?: CardLanguage;
   /** What the player's finished games say, once read; null before then or with no games. */
   readonly insights: DeckInsights | null;
   /** Copies in the deck being built, or null when Inspect was not opened from a deck. */
@@ -97,7 +107,7 @@ export interface CardAboutInput {
 export function cardAboutOf(input: CardAboutInput): CardPlaySection | null {
   const { card, insights, deckCopies, names } = input;
   const lines: CardPlayLine[] = [];
-  const tags = searchTagsOf(card, input.packName);
+  const tags = searchTagsOf(card, input.packName, input.lang);
   if (tags.length > 0) lines.push({ label: t("inspect.aboutTags"), value: tags.join(", ") });
   const often = insights ? oftenWithOf(insights, card.id as string, names) : [];
   if (often.length > 0) {

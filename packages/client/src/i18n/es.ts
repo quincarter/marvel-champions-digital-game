@@ -5226,7 +5226,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "cardIcons.stat.rec": "REC",
   "inspect.history": "esta carta, esta partida",
   "inspect.about": "Sobre esta carta",
-  "inspect.aboutTags": "Etiquetas de búsqueda (en inglés)",
+  "inspect.aboutTags": "Etiquetas de búsqueda",
   "inspect.aboutOften": "Suele jugarse con",
   "inspect.aboutBrings": "Pone en juego",
   "inspect.aboutBroughtBy": "La pone en juego",

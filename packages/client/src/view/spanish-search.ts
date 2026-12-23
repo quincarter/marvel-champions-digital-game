@@ -74,7 +74,9 @@ export async function loadSpanishSearch(lang: CardLanguage, importer: TablesImpo
 }
 
 /** A pack's Spanish name by its English one; null when it has none, or before the tables are in. */
-export const spanishPackNameOf = (name: string): string | null => tables?.sets[name] ?? null;
+export const spanishPackNameOf = (name: string): string | null =>
+  // The names table has the article the pool leaves out: "The Galaxy's Most Wanted".
+  tables?.sets[name] ?? tables?.sets[`The ${name}`] ?? null;
 
 /** Test hook: forget the tables and the words made from the tables. */
 export function resetSpanishSearchForTest(): void {

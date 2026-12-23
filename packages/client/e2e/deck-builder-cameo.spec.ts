@@ -138,6 +138,8 @@ test("Cameo's ally is chosen by search, saved with the deck and still chosen on 
   await expect(section(page).locator(".name")).toContainText("Black Cat");
   await section(page).locator('[data-stop="cameo-ally"]').click();
   await inspectOpensAndCloses(page);
+  await section(page).locator('[data-stop="cameo-ally"]').click({ button: "right" });
+  await inspectOpensAndCloses(page);
 
   await clickStop(page, "save", "DeckBuilder");
   await settle(page);

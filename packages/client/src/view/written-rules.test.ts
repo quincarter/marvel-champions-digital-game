@@ -1,13 +1,10 @@
 /** The words beside a card's picture follow the scan being shown (issues #1539, #1655). */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cardId, deckId, type Deck } from "@mc/content";
 import { currentCardsById } from "../content/pool.js";
 import { setCoreArtStyle } from "../art/art-source.js";
 import { deckCheckPageModel } from "./deck-check-page-model.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
-
-// The page model takes one color function from a module that draws with Phaser, which needs a browser.
-vi.mock("../ui/deck-stats-widgets.js", () => ({ costPipColor: () => 0 }));
 
 afterEach(() => setCoreArtStyle("original"));
 

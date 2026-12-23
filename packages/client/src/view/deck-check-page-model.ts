@@ -36,7 +36,7 @@ import type {
 } from "../views/deck-check/mc-deck-check-page/mc-deck-check-page.types.js";
 import { showcasePreviewOf, type ShowcaseState } from "./showcase-preview-model.js";
 import { surface } from "../tokens.js";
-import { costPipColor } from "../ui/deck-stats-widgets.js";
+import { costPipColor } from "./cost-pip-color.js";
 import { plannedCameoAlly } from "./cameo.js";
 import { localizedLabelOf } from "./card-text.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";

@@ -15,7 +15,7 @@ import type { CameoPickerModel } from "./mc-cameo-picker.types.js";
  *
  * @element mc-cameo-picker
  * @prop model - The picker (`CameoPickerModel`).
- * @fires mc-deck-builder - `cameo-search`, `cameo-pick`, `sheet-close`.
+ * @fires mc-deck-builder - `cameo-search`, `cameo-pick`, `cameo-inspect`, `sheet-close`.
  * @fires mc-dialog-dismiss - A tap on the scrim (bubbles from the dialog).
  * @fires mc-search-focus - The caret entered or left the search box (from the field).
  */

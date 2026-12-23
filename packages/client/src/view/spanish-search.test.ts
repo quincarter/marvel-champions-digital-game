@@ -83,6 +83,8 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     ["u:sí", "u:1"],
     ["u:falso", "u:0"],
     ["paquete:básica", "e:core"],
+    ["paquete:buscados", 'e:"most wanted"'],
+    ['paquete:"duende verde"', 'e:"green goblin"'],
     ['e:"motivos siniestros"', 'e:"sinister motives"'],
   ])("%s finds what %s does", (spanish, english) => {
     const want = found(english, "es");

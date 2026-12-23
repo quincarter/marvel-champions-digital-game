@@ -5132,7 +5132,7 @@ export const en = {
   "cardIcons.stat.rec": "REC",
   "inspect.history": "this card, this game",
   "inspect.about": "About this card",
-  "inspect.aboutTags": "Search tags (English)",
+  "inspect.aboutTags": "Search tags",
   "inspect.aboutOften": "Often played with",
   "inspect.aboutBrings": "Brings into play",
   "inspect.aboutBroughtBy": "Brought into play by",

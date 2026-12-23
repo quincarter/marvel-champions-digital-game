@@ -15,7 +15,7 @@ import { artLanguageNow } from "../art/art-source.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { currentPoolKey } from "../content/pool.js";
 import { DeckSearchClient } from "../view/deck-search-client.js";
-import { onArtChange } from "../language-change.js";
+import { onArtChange, onLanguageChange } from "../language-change.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { cameoPickerModel, cameoSearchDocuments, type CameoNames } from "./deck-builder/model-cameo.js";
@@ -77,9 +77,13 @@ export class CameoPickSheet extends OverlayScene<"mc-cameo-picker"> {
       else if (detail.type === "cameo-inspect") this.#inspect(detail.cardId);
       else if (detail.type === "sheet-close") this.close();
     });
-    const offArt = onArtChange(() => this.sys.isActive() && this.#find(this.#query));
+    // The card language's text can arrive after the sheet is up: its names are shown and searched from then on.
+    const again = (): void => void (this.sys.isActive() && this.#find(this.#query));
+    const offArt = onArtChange(again);
+    const offLanguage = onLanguageChange(again);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offArt();
+      offLanguage();
       this.#leases.dispose();
       search.destroy();
       this.#search = null;

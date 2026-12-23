@@ -177,6 +177,7 @@ export default defineConfig({
         "scheme-stack-fan.spec.ts",
         "deck-builder-search-help.spec.ts",
         "deck-builder-cameo.spec.ts",
+        "deck-builder-spanish-search.spec.ts",
         "cameo-plan.spec.ts",
         "ios-input-zoom.spec.ts",
         "deck-builder-review.spec.ts",

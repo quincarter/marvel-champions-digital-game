@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckInsights } from "../view/deck-insights.js";
 import type { StatsNames } from "../view/player-stats-model.js";
+import { loadSpanishSearch, resetSpanishSearchForTest } from "../view/spanish-search.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
 
 const NAMES: StatsNames = {
@@ -100,16 +101,26 @@ describe("cardAboutOf (#1135)", () => {
     })!;
     expect(about.title).toBe("About this card");
     const value = (label: string) => about.lines.find((line) => line.label === label)?.value;
-    expect(value("Search tags (English)")).toBe("Tech, upgrade, justice, Core Set");
+    expect(value("Search tags")).toBe("Tech, upgrade, justice, Core Set");
     expect(value("Often played with")).toBe("Tackle, Interrogation Room");
     expect(value("In this deck")).toBe("×2");
+  });
+
+  test("with Spanish cards the tags are the Spanish words, once their tables are in", async () => {
+    const tags = () =>
+      cardAboutOf({ card, packName: "Core Set", lang: "es", insights: null, deckCopies: null, names })!.lines[0]!.value;
+    resetSpanishSearchForTest();
+    expect(tags()).toBe("Tech, upgrade, justice, Core Set");
+    expect(await loadSpanishSearch("es")).toBe(true);
+    expect(tags()).toMatch(/Mejora.*Justicia.*Caja básica/i);
+    expect(tags()).not.toMatch(/upgrade|justice|Core Set/);
   });
 
   test("a card outside the deck says so, and none is shown outside the deck builder", () => {
     const out = cardAboutOf({ card, insights: null, deckCopies: 0, names })!;
     expect(out.lines.find((line) => line.label === "In this deck")?.value).toBe("Not in the deck");
     const plain = cardAboutOf({ card, insights: null, deckCopies: null, names })!;
-    expect(plain.lines.map((line) => line.label)).toEqual(["Search tags (English)"]);
+    expect(plain.lines.map((line) => line.label)).toEqual(["Search tags"]);
   });
 
   test("names the cards as shown in the card language when given", () => {
