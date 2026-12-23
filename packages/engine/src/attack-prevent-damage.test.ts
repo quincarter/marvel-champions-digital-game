@@ -121,7 +121,7 @@ describe("modifyAttack preventDamage — 'prevent N damage from this attack' (§
     const hand = mustPlayer(s.state, p1).hand.length;
     const { session, events } = run(s, [use(s.attack)]);
     expect(of(events, "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: s.hero, amount: 3, reason: "effect" },
+      { type: "damagePrevented", targetInstanceId: s.hero, amount: 3, reason: "effect", preventerInstanceId: s.shield },
     ]);
     expect(of(events, "damageDealt").filter((e) => e.targetInstanceId === s.hero)).toEqual([
       expect.objectContaining({ amount: 2 }),
@@ -136,7 +136,7 @@ describe("modifyAttack preventDamage — 'prevent N damage from this attack' (§
     const damage = s.state.instances[s.hero]!.damage;
     const { session, events } = run(s, [use(s.attack)]);
     expect(of(events, "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: s.hero, amount: 5, reason: "effect" },
+      { type: "damagePrevented", targetInstanceId: s.hero, amount: 5, reason: "effect", preventerInstanceId: s.shield },
     ]);
     expect(of(events, "damageDealt").filter((e) => e.targetInstanceId === s.hero)).toEqual([]);
     expect(session.state.instances[s.hero]!.damage).toBe(damage);
@@ -169,7 +169,13 @@ describe("modifyAttack preventDamage — 'prevent N damage from this attack' (§
     const first = run(shielded, [use(shielded.attack)]);
     const second = run({ ...shielded, state: first.session.state }, [use(shielded.attack)]);
     expect(of(second.events, "damagePrevented")).toEqual([
-      { type: "damagePrevented", targetInstanceId: shielded.hero, amount: 3, reason: "effect" },
+      {
+        type: "damagePrevented",
+        targetInstanceId: shielded.hero,
+        amount: 3,
+        reason: "effect",
+        preventerInstanceId: shielded.shield,
+      },
     ]);
     expect(second.session.state.instances[shielded.hero]!.damage).toBe(before + 4);
   });
