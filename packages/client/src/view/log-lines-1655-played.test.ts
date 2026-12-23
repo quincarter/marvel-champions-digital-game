@@ -13,6 +13,7 @@ import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { ARMOR_PLATING, UNIVERSAL_WEAPON, recardFromDeck } from "../store/dev-weapon-cost-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { fullLogLines } from "./log-export.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
 
@@ -193,6 +194,21 @@ describe("Ronan the Accuser: Universal Weapon", () => {
     // The encounter card its cost dealt is still facedown, and stays unnamed.
     expect(run.en.filter((line) => line.includes("facedown"))).toEqual(["You are dealt a facedown encounter card."]);
     expect(run.en.some((line) => line.includes("cost was not paid"))).toBe(false);
+  });
+
+  test("an exported log, which words the whole game at once, names it too, though it was in the deck before", () => {
+    const run = useWeapon(game);
+    const weapon = find(game, UNIVERSAL_WEAPON);
+    const move = { type: "cardMoved", instanceId: weapon, cardId: cardId(UNIVERSAL_WEAPON) } as const;
+    const deck = { kind: "encounterDeck", deckId: Object.keys(game.encounterDecks)[0]! } as const;
+    const attached = { kind: "attachment", hostInstanceId: game.villains[0]!.instanceId } as const;
+    const earlier = [
+      { ...move, from: { kind: "encounterDiscard", deckId: deck.deckId }, to: deck },
+      { ...move, from: deck, to: attached },
+    ] as unknown as GameEvent[];
+    const exported = fullLogLines([...earlier, ...run.events], run.state, POOL_DEPS).map((line) => line.text);
+    expect(exported).toContain("Groot took 2 damage from Universal Weapon.");
+    expect(exported).toContain("Universal Weapon — take 2 damage.");
   });
 
   test("says its cost was not paid when Armor Plating prevents the damage", () => {

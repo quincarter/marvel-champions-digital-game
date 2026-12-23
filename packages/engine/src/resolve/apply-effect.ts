@@ -737,10 +737,6 @@ export function pushEachPlayerPass(
   }
 }
 
-/** Whether an ability's triggering event is a villain's defeat: a win it gives reads as that defeat (`gameEnded`). */
-const answersVillainDefeat = (state: GameState, event: TriggerEvent | null): boolean =>
-  event?.kind === "characterDefeated" && cardOf(state, event.instanceId)?.type === "villain";
-
 export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext, frame: Frame<"effects">): void {
   // Announcements pushed only when an ability listens, so a game with no listener resolves as before.
   const pushHeard = (events: readonly TriggerEvent[]): void => {
@@ -1316,7 +1312,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         delta.preventAllDamage = 1;
         // Records the character it protects (and `bind`): damage to that character is stopped for the rest of an
         // "(attack)" ability's attack, not other targets' (owner #525 item 10; ruling Jul 11, 2025).
-        preventAbilityAttackDamage(ctx, activation, effect.bind);
+        preventAbilityAttackDamage(ctx, activation, effect.bind, frame.selfInstanceId);
       }
       // "Prevent N damage from this attack" (§3.81): a budget `applyDamage` spends on the attacked character's damage.
       if (effect.preventDamage) {
@@ -3364,7 +3360,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               }
             : { result: "loss", reason: effect.reason ?? "mainSchemeCompleted" },
         { instanceId: context.selfInstanceId, playerId: context.selfInstanceId ? null : context.controllerId },
-        effect.result === "win" && !answersVillainDefeat(ctx.state, context.event) ? context.selfInstanceId : null,
+        effect.byCardText ? context.selfInstanceId : null,
       );
       return;
     case "addVillain": {

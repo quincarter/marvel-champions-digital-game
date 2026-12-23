@@ -551,6 +551,8 @@ describe("Loki, God of Lies", () => {
     const s = stateOf(sim);
     expect(loki(s)).toMatchObject({ remaining: 0, defeated: true });
     expect(s.outcome).toMatchObject({ result: "win" });
+    // His defeat is what wins it, so the log says so and names no card (#1655).
+    expect(types(sim.events, "gameEnded")).toEqual([{ type: "gameEnded", outcome: s.outcome }]);
     expect(types(sim.events, "sharedResultApplied").map((e) => e.result)).toEqual([
       "sharedVillainFlipped",
       "sharedVillainDefeated",

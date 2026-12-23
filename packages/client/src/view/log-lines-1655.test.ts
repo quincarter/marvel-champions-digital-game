@@ -194,29 +194,11 @@ describe("damage prevented", () => {
   });
 });
 
-test("an unpaid cost that stops a card being played keeps to that card's own line", () => {
-  const unpaid: GameEvent = {
-    type: "costDamageSettled",
-    instanceId: handCard,
-    playerId: me,
-    amount: 2,
-    taken: 0,
-    paid: false,
-  };
-  expect(lines([unpaid])).toEqual([expect.stringContaining("cost was not paid")]);
-  expect(lines([unpaid, { type: "playCostNotPaid", instanceId: handCard, playerId: me }])).toHaveLength(1);
+test("an unpaid damage cost is told only when it stopped an ability: a card's play or a resource has its own line", () => {
+  const unpaid = { type: "costDamageSettled", instanceId: handCard, playerId: me, amount: 2, taken: 0 } as const;
+  expect(lines([{ ...unpaid, paid: false, stoppedAbility: true }])).toEqual([
+    expect.stringContaining("0 of its 2 damage was taken"),
+  ]);
+  expect(lines([{ ...unpaid, paid: false }])).toEqual([]);
   expect(lines([{ ...unpaid, taken: 2, paid: true }])).toEqual([]);
-  // The same card going unpaid in a later step does not hide this line.
-  const step = state.step;
-  const later: GameEvent[] = [
-    { type: "stepChanged", from: step, to: step },
-    { type: "playCostNotPaid", instanceId: handCard, playerId: me },
-  ];
-  expect(lines([unpaid, ...later])).toContainEqual(expect.stringContaining("damage was taken"));
-});
-
-test("an eliminated player's cards leaving the game are not told one by one", () => {
-  const away = moved(handCard, { kind: "hand", playerId: me }, { kind: "removedFromGame" });
-  expect(lines([away])).toHaveLength(1);
-  expect(lines([{ ...away, why: { kind: "playerEliminated" } } as GameEvent])).toEqual([]);
 });

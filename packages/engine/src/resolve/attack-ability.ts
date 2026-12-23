@@ -463,7 +463,12 @@ export function cancelAbilityAttack(ctx: Ctx, frame: Frame<"event">): void {
  * events and damage instructions (file header, "All damage of the attack prevented"): the ability's root frame
  * remembers this frame, the first asked.
  */
-export function preventAbilityAttackDamage(ctx: Ctx, attackFrameId: FrameId, bind: string | undefined): void {
+export function preventAbilityAttackDamage(
+  ctx: Ctx,
+  attackFrameId: FrameId,
+  bind: string | undefined,
+  preventer: InstanceId | null,
+): void {
   const frame = findFrame(ctx.state, attackFrameId);
   if (frame?.kind !== "event") return;
   // Prevention protects the character the attack was against when it resolved (card text; rulings Jul 11, 2025 and
@@ -475,6 +480,7 @@ export function preventAbilityAttackDamage(ctx: Ctx, attackFrameId: FrameId, bin
       ? {
           ...f,
           preventAllTargets: [...(f.preventAllTargets ?? []), targetInstanceId],
+          ...(preventer !== null && f.preventAllBy === undefined ? { preventAllBy: preventer } : {}),
           ...(bind === undefined
             ? {}
             : {

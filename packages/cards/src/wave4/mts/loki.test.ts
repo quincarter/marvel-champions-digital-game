@@ -203,9 +203,18 @@ describe("§3.7 All Hail King Loki 1B (21165b)", () => {
     expect(state.scenarioRules.victoryCondition).toBe(1);
     const hero = settle(runWave4(state, toHero(P1)), firstLegal, undefined, WAVE4_DEPS);
     const { deps, trace } = traceAbilities(WAVE4_DEPS);
-    const after = defeatWithAttack(deps, hero, state.activeVillainId);
+    const { state: after, events } = driveEvents(deps, patchInstance(hero, state.activeVillainId, { damage: 999 }), {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: identityOf(hero),
+      targetInstanceId: state.activeVillainId,
+    });
     expectResolved(trace, "21165b.all-hail-king-loki-constant");
     expect(after.outcome?.result).toBe("win");
+    // A state check ends the game, but his defeat is what wins it: the log names no card (#1655).
+    expect(events.filter((event) => event.type === "gameEnded")).toEqual([
+      { type: "gameEnded", outcome: after.outcome },
+    ]);
   });
 
   it("Loki I defeated with others set aside: his When Defeated reveals a side scheme, the next Loki comes in, and he is in the victory display (21160.when-defeated with 21165b.all-hail-king-loki-forced-interrupt)", () => {

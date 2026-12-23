@@ -810,6 +810,11 @@ export type GameEvent =
       readonly amount: number;
       readonly taken: number;
       readonly paid: boolean;
+      /**
+       * Unpaid, and what it paid for was an ability, which does not resolve (#1655). Absent when it paid for a card's
+       * play or a resource, whose own event says so (`playCostNotPaid`, `resourceCostNotPaid`), or for anything else.
+       */
+      readonly stoppedAbility?: true;
     }
   /**
    * A "look at the top N cards of the encounter deck, discard M of those cards →" cost (`AbilityCost.encounterLookDiscard`,
@@ -2833,8 +2838,8 @@ export type GameEvent =
   /**
    * `wonByInstanceId`: the card whose own text won the game ("If there is no threat here, the players win the game",
    * The Great Escape 3B). Its outcome reads `villainDefeated` like any win, so a log needs this to say what happened
-   * (issue #1655). Absent for a win that answers a villain's defeat, by the rules or by a card's text (Kang III's "When
-   * Defeated", Escaping with Hope), and for every other ending.
+   * (issue #1655). Set only for a win no villain's defeat brought about (`EffectSpec endGame.byCardText`); absent for every
+   * other ending.
    */
   | { readonly type: "gameEnded"; readonly outcome: GameOutcome; readonly wonByInstanceId?: InstanceId }
   /**

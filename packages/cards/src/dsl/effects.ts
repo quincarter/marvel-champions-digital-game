@@ -3876,6 +3876,17 @@ export const endGame = (
   const why = reason ?? (result === "loss" ? "cardAbility" : undefined);
   return { kind: "endGame", result, ...(why ? { reason: why } : {}) };
 };
+/**
+ * "The players win the game" on a text no villain's defeat answers ("If there is no threat here", The Great Escape 3B):
+ * the log names the card instead of saying the villain is defeated. Use `endGame("win")` when a defeat is what wins it,
+ * however the card is scripted (Kang III's When Defeated, a count of defeated Lokis).
+ */
+export const winByCardText = (reason?: "cardAbility"): EffectSpec => ({
+  kind: "endGame",
+  result: "win",
+  ...(reason ? { reason } : {}),
+  byCardText: true,
+});
 /** "Add [villain] to the game area" (docs/phase7-wave2.md §3.4). */
 /**
  * `row: "shuffled"`: "Shuffle the … villains, then reveal them in a row from left to right. Place the active counter on

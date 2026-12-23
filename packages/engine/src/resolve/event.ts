@@ -2272,11 +2272,13 @@ export function applyDamage(
     return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   if (event.fromAttack && !unpreventable && preventedByAttackFlag(ctx, event)) {
+    const by = attackPreventingDamage(ctx.state, event)?.preventAllBy;
     emit(ctx, {
       type: "damagePrevented",
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "effect",
+      ...(by !== undefined ? { preventerInstanceId: by } : {}),
     });
     // "Deal that much damage to the attacking character" (`modifyAttack.bind`, docs/phase7-wave9.md §3.4).
     recordAttackDamagePrevented(ctx, event);

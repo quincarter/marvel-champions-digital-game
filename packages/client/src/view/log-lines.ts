@@ -711,12 +711,8 @@ function describe(
         return { text: cap(t("logLine.toVictoryDisplay", { card: card(event.instanceId) })), voice: "player" };
       }
       // A card an effect removed from the game (Pirate Commander, Pirate Lackey): the player never learned which one they
-      // lost (#1655). An elimination's own cleanup is told by its "out of the game" line.
-      if (
-        event.to.kind === "removedFromGame" &&
-        (event.from.kind === "hand" || event.from.kind === "deck") &&
-        event.why?.kind !== "playerEliminated"
-      ) {
+      // lost (#1655).
+      if (event.to.kind === "removedFromGame" && (event.from.kind === "hand" || event.from.kind === "deck")) {
         return {
           text: t(event.from.kind === "hand" ? "logLine.removedFromHand" : "logLine.removedFromDeck", {
             card: cardIdName(state, event.cardId),
@@ -837,7 +833,7 @@ function describe(
     // Issue #1655: preventing damage that is a cost leaves the cost unpaid (RRG 1.8 "Cost", p. 14), and nothing on the
     // board says why the ability then did nothing. An unpaid play or resource ability has its own line right after.
     case "costDamageSettled": {
-      if (event.paid || unpaidCostToldLater(burst, event.instanceId)) return null;
+      if (!event.stoppedAbility) return null;
       return {
         text: cap(
           t("logLine.costDamageNotPaid", {
@@ -967,8 +963,11 @@ function describe(
       return {
         text:
           event.resourcesPaid > 0
-            ? say(event.playerId, "logLine.playedFor", { card: card(event.instanceId), cost: event.resourcesPaid })
-            : say(event.playerId, "logLine.played", { card: card(event.instanceId) }),
+            ? say(event.playerId, "logLine.playedFor", {
+                card: publicCard(event.instanceId),
+                cost: event.resourcesPaid,
+              })
+            : say(event.playerId, "logLine.played", { card: publicCard(event.instanceId) }),
         voice: "player",
       };
     // Star-Lord's "What could go wrong?" and its own shape of ability (docs/phase7-wave3.md §3.20): the reduction
@@ -2937,6 +2936,9 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
   if (!burst) return null;
   const instance = state.instances[id];
   if (!instance || faceVisible(state, id)) return null;
+  // Set once the move that brought it here is found: a move before that one is an earlier stay of the card, which says
+  // nothing of this one (a resumed game's burst is its whole history, where the card may have been shuffled in before).
+  let entered = false;
   for (let i = Math.min(burst.at, burst.events.length - 1); i >= 0; i--) {
     const earlier = burst.events[i]!;
     if (earlier.type === "encounterCardRevealed" && earlier.instanceId === id) return cardIdName(state, earlier.cardId);
@@ -2949,14 +2951,25 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
       return null;
     }
     if (earlier.type === "cardMoved" && earlier.instanceId === id) {
+      if (entered) break;
       // Facedown on the table now, and this is the move that put it there.
-      if (instance.facedownAs && (ENTERS_PLAY.has(earlier.to.kind) || FACEDOWN_CAPABLE.has(earlier.to.kind)))
+      if (
+        instance.facedownAs &&
+        (ENTERS_PLAY.has(earlier.to.kind) || FACEDOWN_CAPABLE.has(earlier.to.kind)) &&
+        !burst.events.some((event, at) => at > burst.at && event.type === "cardMoved" && event.instanceId === id)
+      )
         return null;
       // A facedown move into a scenario area or onto a card (`moveCardsTo` / `attachCard` with `facedown`) leaves no
       // other mark, so it names the card only when it came from an open zone; else keep looking for a reveal.
-      if (FACEDOWN_CAPABLE.has(earlier.to.kind) && !OPEN_ZONES.has(earlier.from.kind)) continue;
+      if (FACEDOWN_CAPABLE.has(earlier.to.kind) && !OPEN_ZONES.has(earlier.from.kind)) {
+        entered = true;
+        continue;
+      }
       // Into play from a deck or discard: it may have entered facedown (an Ultron Drone, a controlled minion).
-      if (ENTERS_PLAY.has(earlier.to.kind) && HIDDEN_SOURCES.has(earlier.from.kind)) continue;
+      if (ENTERS_PLAY.has(earlier.to.kind) && HIDDEN_SOURCES.has(earlier.from.kind)) {
+        entered = true;
+        continue;
+      }
       return OPEN_ZONES.has(earlier.to.kind) && !(earlier.to.kind === "playArea" && earlier.from.kind === "hand")
         ? cardIdName(state, earlier.cardId)
         : null;
@@ -3013,21 +3026,6 @@ function attackBegan(burst: Burst, enemyId: InstanceId, playerId: PlayerId): "ow
 function hostMoveTold(burst: Burst | undefined, id: InstanceId): boolean {
   const next = burst?.events.slice(burst.at + 1).find((e) => !isFrameEvent(e));
   return (next?.type === "permanentAttachmentRehosted" || next?.type === "controllerChanged") && next.instanceId === id;
-}
-
-/**
- * Whether the unpaid cost of `id` has a line of its own, right after it is settled. Read no further than the next cost or
- * play: a resumed or exported log is folded from the whole game, where the same card may go unpaid again rounds later.
- */
-function unpaidCostToldLater(burst: Burst | undefined, id: InstanceId | null): boolean {
-  if (!burst || id === null) return false;
-  for (let i = burst.at + 1; i < burst.events.length; i++) {
-    const later = burst.events[i]!;
-    if (later.type === "costDamageSettled" || later.type === "cardPlayed" || later.type === "stepChanged") return false;
-    if ((later.type === "playCostNotPaid" || later.type === "resourceCostNotPaid") && later.instanceId === id)
-      return true;
-  }
-  return false;
 }
 
 /** Whether a `damagePrevented` (tough) for this target came just before the event at `burst.at`. */

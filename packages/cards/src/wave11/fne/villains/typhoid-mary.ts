@@ -17,7 +17,6 @@ import {
   discard,
   each,
   eachPlayer,
-  endGame,
   enemyAttack,
   enemyScheme,
   eventAmount,
@@ -58,6 +57,7 @@ import {
   whenRevealed,
   you,
   yourIdentity,
+  winByCardText,
 } from "../../../dsl/index.js";
 
 const PSYCHE = named("Disturbed Psyche");
@@ -128,7 +128,7 @@ export const FNE_VILLAINS_TYPHOID_MARY: AbilityRegistry = defineAbilities({
   ),
   "60112.disturbed-psyche-constant": stateCheck(
     valueAtLeast(sum(damageOn(self), threatOn(self)), 3),
-    endGame("win", "cardAbility"),
+    winByCardText("cardAbility"),
   ),
 
   "60113a.establish-trust-constant": constant(

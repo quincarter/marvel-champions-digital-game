@@ -516,8 +516,6 @@ describe("Hope's Captor (40105a): 40105a.hopes-captor-forced-interrupt-2, then 4
     const second = defeatVillain(first, { clearMinions: true });
     expect(second.state.outcome).toMatchObject({ result: "win" });
     expect(events(second.events, "characterDefeated").length).toBeGreaterThan(0);
-    // The scheme's text answers the villain's defeat, so the log says that and not that the scheme ended the game (#1655).
-    expect(events(second.events, "gameEnded")).toEqual([{ type: "gameEnded", outcome: second.state.outcome }]);
   });
 
   it("the DESPERATE side's printed +1 SCH and +1 ATK apply to the villain (40105b stat boxes; the star marks its ability)", () => {
