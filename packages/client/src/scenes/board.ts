@@ -329,6 +329,12 @@ interface ResumedPhase {
   readonly endOfTurn: EndOfTurnDraws | null;
 }
 
+/** The seats of an online room held by this device; null outside one, where one person plays every seat. */
+function localSeats(): readonly PlayerId[] | null {
+  const room = seatContext()?.room;
+  return room ? (localPlayersOf(room) as readonly PlayerId[]) : null;
+}
+
 /**
  * The seat whose side the table draws: a looked-at teammate's (`SessionState.peekSeat`), else the board's own. In a
  * two-team game on a device that holds seats (a Competitive room), the board follows whoever must act only while that
@@ -337,8 +343,7 @@ interface ResumedPhase {
  */
 function shownSeat(state: SessionState): PlayerId | null {
   if (state.peekSeat) return state.peekSeat;
-  const room = seatContext()?.room;
-  const local = room ? (localPlayersOf(room) as readonly PlayerId[]) : [];
+  const local = localSeats() ?? [];
   if (state.game?.teams && state.perspectiveId !== null && local.length > 0 && !local.includes(state.perspectiveId)) {
     return local[0] ?? state.perspectiveId;
   }
@@ -1658,9 +1663,10 @@ export class BoardScene extends Phaser.Scene {
     if (!replay) this.#syncChoiceOverlay(state);
     // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
-    // A choose-one that took its only option says what the others were and why they could not be chosen (#412). Every
-    // seat is this player's (one person plays them all), so no viewer narrows it.
-    if (fresh && !replay) this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, null, gameDeps()));
+    // A choose-one that took its only option says what the others were and why they could not be chosen (#412).
+    // In an online room only this device's seats' own choices do: the log tells everyone else.
+    if (fresh && !replay)
+      this.#openOptionNotices(optionNoticesOf(state.lastEvents, state.game, localSeats(), gameDeps()));
     // An interrupt or response that answered but could not be used says why, the first time for each card (#431).
     if (fresh && !replay) this.#openOptionNotices(this.#firstUnofferedNotices(state.lastEvents, state.game));
     this.#tryOpenCampaignBeat();
@@ -1886,7 +1892,7 @@ export class BoardScene extends Phaser.Scene {
   #firstUnofferedNotices(events: readonly GameEvent[], game: GameState): OptionNotice[] {
     // Turned off in Settings, or by a notice's "Don't show again": the log and Inspect still say it.
     if (!appSession().settings.notOfferedNotices) return [];
-    return unofferedNoticesOf(events, game, null, gameDeps()).flatMap(({ key, notice }) => {
+    return unofferedNoticesOf(events, game, localSeats(), gameDeps()).flatMap(({ key, notice }) => {
       if (this.#unofferedShown.has(key)) return [];
       this.#unofferedShown.add(key);
       return [notice];

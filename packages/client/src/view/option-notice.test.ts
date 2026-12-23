@@ -12,7 +12,7 @@ describe("optionNoticesOf (#412)", () => {
     const events = (await playWorkLifeWithAlly(store))!;
     const game = store.state.game!;
     const me = game.players[0]!.playerId;
-    expect(optionNoticesOf(events, game, me, POOL_DEPS)).toEqual([
+    expect(optionNoticesOf(events, game, [me], POOL_DEPS)).toEqual([
       {
         title: "Work-Life Balance: only one option",
         rows: [
@@ -26,7 +26,7 @@ describe("optionNoticesOf (#412)", () => {
       },
     ]);
     // Another seat's choice is not this viewer's notice; with no viewer (one person at every seat) it is.
-    expect(optionNoticesOf(events, game, "p9" as never, POOL_DEPS)).toEqual([]);
+    expect(optionNoticesOf(events, game, ["p9" as never], POOL_DEPS)).toEqual([]);
     expect(optionNoticesOf(events, game, null, POOL_DEPS)).toHaveLength(1);
   }, 120_000);
 
@@ -68,7 +68,7 @@ describe("optionNoticesOf (#412)", () => {
         ],
       },
     } as const satisfies GameEvent;
-    expect(optionNoticesOf([none], game, me, POOL_DEPS)).toEqual([
+    expect(optionNoticesOf([none], game, [me], POOL_DEPS)).toEqual([
       {
         title: "Professor X: no option left",
         lead: "None of these options could be chosen, so the choice was skipped.",
@@ -78,9 +78,9 @@ describe("optionNoticesOf (#412)", () => {
         ],
       },
     ]);
-    expect(optionNoticesOf([none], game, "p9" as never, POOL_DEPS)).toEqual([]);
+    expect(optionNoticesOf([none], game, ["p9" as never], POOL_DEPS)).toEqual([]);
     // The same choice lost again in one "for each" (Talon Line) is told once.
-    expect(optionNoticesOf([none, none], game, me, POOL_DEPS)).toHaveLength(1);
+    expect(optionNoticesOf([none, none], game, [me], POOL_DEPS)).toHaveLength(1);
   }, 120_000);
 
   test("a choice that asked, or took its only printed option, makes no notice", () => {

@@ -156,13 +156,18 @@ const superSpiesPlacement = (n: number) => {
   );
 };
 
-/** One "give a status card of your choice" on the card in `slot`. */
+/**
+ * One "give a status card of your choice" on the card in `slot`. Only when that choice found a character: with nobody
+ * there is no status card to choose, and no choice is reported as lost.
+ */
 const giveStatusOfChoice = (slot: string) =>
-  chooseOne(
-    option("Stunned", giveStatus(chosen(slot), "stunned")),
-    option("Confused", giveStatus(chosen(slot), "confused")),
-    option("Tough", giveStatus(chosen(slot), "tough")),
-  );
+  ifThen(refMatches(chosen(slot), query("character")), [
+    chooseOne(
+      option("Stunned", giveStatus(chosen(slot), "stunned")),
+      option("Confused", giveStatus(chosen(slot), "confused")),
+      option("Tough", giveStatus(chosen(slot), "tough")),
+    ),
+  ]);
 
 /**
  * Wave 9 scripting module `aos/aspect-basic` (docs/phase7-wave9.md section 8.4, 3.1, 3.6, 3.7, 3.10, 3.12, 3.35).

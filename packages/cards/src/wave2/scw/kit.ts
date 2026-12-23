@@ -40,6 +40,7 @@ import {
   preventDamage,
   query,
   ready,
+  refMatches,
   removeThreat,
   replaceBoostCount,
   scaled,
@@ -164,11 +165,14 @@ export const SCW_KIT = defineAbilities({
       ifThen(valueEquals(varOf("card.boostIcons"), 2), draw(1)),
       ifThen(valueAtLeast(varOf("card.boostIcons"), 3), [
         chooseTarget("target", query("character", canTakeAnyStatus())),
-        chooseOne(
-          option("Stun", stun(chosen("target"))),
-          option("Confuse", confuse(chosen("target"))),
-          option("Give a tough status card", giveTough(chosen("target"))),
-        ),
+        // With every character full nobody is chosen, so no choice of status card is asked or reported as lost.
+        ifThen(refMatches(chosen("target"), query("character")), [
+          chooseOne(
+            option("Stun", stun(chosen("target"))),
+            option("Confuse", confuse(chosen("target"))),
+            option("Give a tough status card", giveTough(chosen("target"))),
+          ),
+        ]),
       ]),
     ),
   ),

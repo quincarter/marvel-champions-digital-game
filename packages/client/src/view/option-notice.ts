@@ -32,12 +32,13 @@ export interface OptionNotice {
 
 /**
  * One notice per "choose one" in this batch of events that took its only option with the others barred, or had none
- * left, for a choice `viewer` was making (every seat, when `viewer` is null: one person plays them all). In card order.
+ * left, for a choice one of `viewers`' seats was making (every seat, when null: one person plays them all). In card
+ * order.
  */
 export function optionNoticesOf(
   events: readonly GameEvent[],
   state: GameState,
-  viewer: PlayerId | null,
+  viewers: readonly PlayerId[] | null,
   deps: EngineDeps,
 ): OptionNotice[] {
   const toldNone = new Set<string>();
@@ -48,7 +49,7 @@ export function optionNoticesOf(
       const key = JSON.stringify(unavailable);
       if (toldNone.has(key)) return [];
       toldNone.add(key);
-      if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
+      if (viewers !== null && unavailable.chooserId !== null && !viewers.includes(unavailable.chooserId)) return [];
       const source = unavailable.sourceInstanceId ? cardName(state, unavailable.sourceInstanceId) : null;
       return [
         {
@@ -64,7 +65,7 @@ export function optionNoticesOf(
     }
     if (event.type !== "optionChosen" || !event.onlyOption || !event.unavailable) return [];
     const unavailable = event.unavailable;
-    if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];
+    if (viewers !== null && unavailable.chooserId !== null && !viewers.includes(unavailable.chooserId)) return [];
     const placed: { readonly at: number; readonly row: OptionNoticeRow }[] = [
       {
         at: event.index,
@@ -83,20 +84,20 @@ export function optionNoticesOf(
 
 /**
  * One notice per optional interrupt or response in this batch of events that answered what happened but was not
- * offered (`abilityNotOffered`, #431: Iron Lad attacks with no other ready Avenger ally), for `viewer`'s cards (every
+ * offered (`abilityNotOffered`, #431: Iron Lad attacks with no other ready Avenger ally), for `viewers`' cards (every
  * seat when null), each with a `key` (card and ability) so a caller can show one only the first time. The log says it
  * every time.
  */
 export function unofferedNoticesOf(
   events: readonly GameEvent[],
   state: GameState,
-  viewer: PlayerId | null,
+  viewers: readonly PlayerId[] | null,
   deps: EngineDeps,
 ): { readonly key: string; readonly notice: OptionNotice }[] {
   const seen = new Set<string>();
   return events.flatMap((event) => {
     if (event.type !== "abilityNotOffered") return [];
-    if (viewer !== null && event.playerId !== viewer) return [];
+    if (viewers !== null && !viewers.includes(event.playerId)) return [];
     const key = `${event.instanceId}:${event.abilityId}`;
     if (seen.has(key)) return [];
     seen.add(key);

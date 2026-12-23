@@ -34,7 +34,7 @@ describe("the Iron Lad dev game (#431)", () => {
       },
     ]);
     // Another seat's card is not this viewer's notice.
-    expect(unofferedNoticesOf(events, game, "p9" as never, POOL_DEPS)).toEqual([]);
+    expect(unofferedNoticesOf(events, game, ["p9" as never], POOL_DEPS)).toEqual([]);
 
     const line = logLine(notOffered[0]!, game, game.players[0]!.playerId, POOL_DEPS);
     expect(line?.text).toBe("Iron Lad's interrupt was not offered: you control no other ready Avenger ally.");

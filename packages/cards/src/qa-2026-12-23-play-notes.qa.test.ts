@@ -504,6 +504,7 @@ describe("a player card's choice of which status card to give asks for a charact
     };
     readonly target?: { readonly kind?: string; readonly slot?: string };
     readonly replacing?: string;
+    readonly then?: readonly Node[];
     readonly options?: readonly { readonly effects: readonly Node[] }[];
   }
   const asksForRoom = (choice: Node): boolean =>
@@ -517,7 +518,9 @@ describe("a player card's choice of which status card to give asks for a charact
     const list = value as readonly Node[];
     const found = list.filter((choice, i) => {
       if (choice?.kind !== "chooseTarget" || asksForRoom(choice)) return false;
-      const next = list[i + 1];
+      // The status choice, or a check that somebody was chosen around it (The Pericles, Hex Bolt).
+      const after = list[i + 1];
+      const next = after?.kind === "if" ? after.then?.[0] : after;
       if (next?.kind !== "chooseOne") return false;
       return next.options!.every((o) => o.effects.length > 0 && o.effects.every((e) => givesTo(e, choice.slot)));
     });
@@ -549,6 +552,21 @@ describe("a player card's choice of which status card to give asks for a charact
     expect(player.some(([ref]) => /^\d+b\./.test(ref))).toBe(true);
     const bad = player.filter(([, d]) => careless(d.effects).length + carelessOptions(d.effects).length > 0);
     expect(bad.map(([ref]) => ref)).toEqual([]);
+  });
+});
+
+describe("The Pericles (50020) with no ally or minion in play", () => {
+  it("gives the villain its card, and no choice is reported as lost for the other half", () => {
+    const base = intoPlay(rhino(), "50020");
+    const pericles = patchInstance(base.state, base.id, { counters: { supply: 2 } });
+    const villain = villainOf(pericles);
+    const after = drive(pericles, use(P1, base.id, "50020.the-pericles-action"), {
+      target: villain,
+      labels: ["Stunned"],
+    });
+    expect(after.accepted).toBe(true);
+    expect(inst(after.state, villain).statuses.stunned).toBe(1);
+    expect(after.events.filter((e) => e.type === "noOptionAvailable")).toEqual([]);
   });
 });
 

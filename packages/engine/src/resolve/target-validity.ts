@@ -1660,7 +1660,8 @@ export function optionGivesOnlyUntakeableStatus(
     if (effect.kind !== "giveStatus" || effect.replacing !== undefined) return false;
     const ids = resolveRef(state, effect.target, context);
     if (ids.some((id) => canTakeStatus(state, id, effect.status, deps, context.selfInstanceId))) return false;
-    // A choice made before that found nobody ("choose a character" with none that has room) leaves nobody to give it to.
+    // A choice made before that found nobody ("choose a character" with none that has room) leaves nobody to give it
+    // to.
     const nobodyChosen = effect.target.kind === "slot" && context.bindings[effect.target.slot]?.length === 0;
     if (ids.length > 0 || nobodyChosen) named = true;
   }
