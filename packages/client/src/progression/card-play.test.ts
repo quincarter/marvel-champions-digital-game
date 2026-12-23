@@ -115,7 +115,7 @@ describe("cardAboutOf (#1135)", () => {
     expect(tags()).toMatch(/Mejora.*Justicia.*Caja básica/i);
     expect(tags()).not.toMatch(/upgrade|justice|Core Set/);
     // A trait the Spanish cards leave in English is still a word the search finds.
-    const shuri = { ...card, traits: ["Wakanda"] } as typeof card;
+    const shuri = { ...card, traits: ["Wakanda"] } as never as typeof card;
     expect(cardAboutOf({ card: shuri, lang: "es", insights: null, deckCopies: null, names })!.lines[0]!.value).toMatch(
       /wakanda/i,
     );
