@@ -33,6 +33,7 @@ import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
 import {
   NO_ROOM,
   seatOfPlayerIn,
+  seatsOfMyTable,
   type LobbyPod,
   type LobbySeatSpec,
   type LobbySettingsPatch,
@@ -303,7 +304,7 @@ function trackPlay(next: RoomState): void {
     tableId: next.tableId,
     gid: next.gid,
     started: next.started && !next.gameOver,
-    seated: next.seats.some((s) => s.mine || (next.role === "host" && s.takenOver)),
+    seated: seatsOfMyTable(next).some((s) => s.mine || (next.role === "host" && s.takenOver)),
   });
   const previous = playTracker;
   if (!previous || !previous.handover) primePersisted(next);

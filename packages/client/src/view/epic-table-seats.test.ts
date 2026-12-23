@@ -99,6 +99,14 @@ describe("the other people at a second Epic table", () => {
     expect(whoseTurnOf(roomOf("wes", "t1"), turnOf("p2"))).toMatchObject({ params: { name: "Ann", hero: "She-Hulk" } });
   });
 
+  it("are still that table's for a player whose seat went to their other device", () => {
+    const room = roomOf("ben", "t2", { s4: { holder: "wes" } });
+    expect(room.epic?.myTable).toBeNull();
+    expect(whoseTurnOf(room, turnOf("p1"))).toMatchObject({ params: { name: "Theo", hero: "Captain Marvel" } });
+    expect(heldElsewhere(room, "p2", true)).toBe(true);
+    expect(seesHand(room, "p2")).toBe(false);
+  });
+
   it("open a hand only at their own table", () => {
     // Ann at t1 shows hers: Ben's, p2 as well, stays down on Theo's board.
     expect(seesHand(roomOf("theo", "t2", { s2: { showsHand: true } }), "p2")).toBe(false);
