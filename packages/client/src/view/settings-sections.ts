@@ -140,6 +140,7 @@ export function settingsSectionsOf(input: {
         "not-offered-notices",
         "loss-callouts",
         "same-name-conflict",
+        "damage-cost-first",
         "deck-signature",
         "deck-copy-limits",
         "deck-list-on-open",

@@ -107,6 +107,7 @@ export type SettingsRowId =
   | "random-thematic-modular"
   | "nemesis-modular-sets"
   | "same-name-conflict"
+  | "damage-cost-first"
   | "deck-counts-hero"
   | "deck-counts-encounter"
   | "deck-boost-average"
@@ -194,6 +195,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.sameName.title"),
       detail: t("settings.sameName.detail"),
       on: settings.sameNameHeroAllyConflict,
+    },
+    {
+      id: "damage-cost-first",
+      title: t("settings.damageCostFirst.title"),
+      detail: t("settings.damageCostFirst.detail"),
+      on: settings.damageCostBeforeEncounterCard,
     },
     {
       id: "deck-counts-hero",
@@ -523,6 +530,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, lossCallouts: !settings.lossCallouts };
     case "same-name-conflict":
       return { ...settings, sameNameHeroAllyConflict: !settings.sameNameHeroAllyConflict };
+    case "damage-cost-first":
+      return { ...settings, damageCostBeforeEncounterCard: !settings.damageCostBeforeEncounterCard };
     case "deck-counts-hero":
       return { ...settings, deckCountsHero: !settings.deckCountsHero };
     case "deck-counts-encounter":
