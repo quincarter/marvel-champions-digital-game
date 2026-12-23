@@ -235,3 +235,13 @@ describe("resultsHistoryOf: ordering independence", () => {
     expect(forward.decks.length).toBeGreaterThan(1);
   });
 });
+
+test("a seat whose deck id is a precon's is that precon's record (issue #1655)", () => {
+  const listed = meta({
+    config: config({ players: [{ identityCardId: "01001a", deck: [], aspects: ["justice"], deckId: "precon-a" }] }),
+  });
+  const solo = meta({ config: config({ players: [{ starterDeckId: "precon-a" }] }) });
+  const { decks } = resultsHistoryOf([listed, solo], (id) => id === "precon-a");
+  expect(decks).toHaveLength(1);
+  expect(decks[0]).toMatchObject({ key: { kind: "starter", starterDeckId: "precon-a" }, gamesPlayed: 2 });
+});

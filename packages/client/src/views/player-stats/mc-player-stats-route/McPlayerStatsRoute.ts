@@ -22,6 +22,7 @@ import { playerStatsVisits, type PlayerStatsData } from "../../../scenes/player-
 import { pickStatsArt } from "../../../scenes/player-stats-art.js";
 import { installStatsDebug } from "../../../scenes/player-stats-debug.js";
 import { watchStatsArt } from "../../../scenes/player-stats-looks.js";
+import { readStatsDecks } from "../../../scenes/player-stats/deck-showcase.js";
 import { PlayerStatsFlow } from "../../../scenes/player-stats/flow.js";
 import { readPlayerStats } from "../../../scenes/player-stats/read.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
@@ -178,6 +179,7 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       afterDraw: () => draws.next(() => visit.alive),
       alive: () => visit.alive,
       read: readPlayerStats,
+      decks: readStatsDecks,
       byKeys: () => {
         const mode = glyphs.snapshot?.state.mode;
         return mode === "keyboard" || mode === "pad";

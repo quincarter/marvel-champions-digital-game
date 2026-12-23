@@ -13,7 +13,8 @@ import "../mc-stats-matchup-shelf/mc-stats-matchup-shelf.js";
 import "../mc-stats-matchup-tile/mc-stats-matchup-tile.js";
 import "../mc-stats-histogram/mc-stats-histogram.js";
 import { McStatsListStyles } from "./mc-stats-list.styles.js";
-import type { McStatsListProps, StatsBlock } from "./mc-stats-list.types.js";
+import { statsEvent } from "../shared/stats-events.types.js";
+import type { McStatsListProps, StatsBlock, StatsShowcaseButton } from "./mc-stats-list.types.js";
 
 /** Raised (bubbles, composed) when a strip's "Show more" is pressed: `detail.id` is the strip block's id. */
 export const STATS_MORE_OPEN = "mc-stats-more-open";
@@ -28,7 +29,7 @@ export const STATS_MORE_OPEN = "mc-stats-more-open";
  * @element mc-stats-list
  * @prop blocks - The blocks in order (`StatsBlock`).
  * @attr scroll-key - The tab's scroll name.
- * @fires mc-player-stats - A row's, card's or shelf's press, passed up from the element that raised it.
+ * @fires mc-player-stats - A row's, card's or shelf's press, passed up from the element that raised it; a deck's Showcase.
  */
 export class McStatsList extends StatsElement implements McStatsListProps {
   static override styles = McStatsListStyles;
@@ -62,6 +63,24 @@ export class McStatsList extends StatsElement implements McStatsListProps {
     return this.renderRoot.querySelector<HTMLElement>(".scroller");
   }
 
+  #row(block: Extract<StatsBlock, { kind: "stat" }>) {
+    return html`<mc-stats-row .stop=${`row:${block.id}`} .row=${block.row}></mc-stats-row>`;
+  }
+
+  #showcase(button: StatsShowcaseButton) {
+    return html`<mc-button
+      class="showcase"
+      kind="secondary"
+      data-stop=${`showcase:${button.deckKey}`}
+      .label=${button.label}
+      accessible-label=${button.accessibleLabel}
+      @mc-press=${(event: Event) => {
+        event.stopPropagation();
+        this.dispatchEvent(statsEvent({ type: "showcase", deckKey: button.deckKey }));
+      }}
+    ></mc-button>`;
+  }
+
   #block(block: StatsBlock) {
     switch (block.kind) {
       case "tiles":
@@ -71,7 +90,9 @@ export class McStatsList extends StatsElement implements McStatsListProps {
       case "note":
         return html`<mc-stats-note .text=${block.text}></mc-stats-note>`;
       case "stat":
-        return html`<mc-stats-row .stop=${`row:${block.id}`} .row=${block.row}></mc-stats-row>`;
+        return block.showcase
+          ? html`<div class="deck">${this.#row(block)}${this.#showcase(block.showcase)}</div>`
+          : this.#row(block);
       case "donut":
         return html`<mc-stats-aspects-donut
           chart-key=${block.chartKey}

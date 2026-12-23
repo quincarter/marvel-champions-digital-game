@@ -8,6 +8,7 @@ import type { PlayerStats } from "../../view/player-stats-model.js";
 import { statsInputOf } from "../player-stats-input.js";
 import { mem } from "../player-stats-state.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
+import type { StatsDecks } from "./deck-showcase.js";
 import { PlayerStatsFlow, type StatsFlowPage } from "./flow.js";
 
 // The page model words everything through the card pool and the UI kit; nothing here draws.
@@ -15,6 +16,9 @@ vi.mock("../../view/player-stats-page-model.js", () => ({ SIDE_LIST_MIN_SCREEN: 
 vi.mock("../player-stats-input.js", () => ({ statsInputOf: vi.fn(() => ({})) }));
 // The glyph specs draw through Phaser's glyph widget.
 vi.mock("../../ui/glyph-hints.js", () => ({ specsForShortcuts: () => null }));
+vi.mock("./deck-showcase.js", () => ({
+  showcaseFromStats: (deck: unknown, _key: string, data: object) => ({ deck, showcase: true, data }),
+}));
 vi.mock("../player-stats-looks.js", () => ({ playerStatsLooks: () => ({}) }));
 vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map([["01001a", {}]]) }));
 vi.mock("../../global-stats/global-consent.js", () => ({ readConsent: () => "off" }));
@@ -41,7 +45,7 @@ const stats = (over: Partial<PlayerStats> = {}): PlayerStats =>
     ...over,
   }) as unknown as PlayerStats;
 
-function setup(data: PlayerStatsData = {}, stops: string[] = []) {
+function setup(data: PlayerStatsData = {}, stops: string[] = [], decks?: () => Promise<StatsDecks>) {
   const store = new PlayerStatsStore(new PlayerStatsState(data));
   const changed = vi.spyOn(store, "changed");
   const leave = vi.fn();
@@ -71,6 +75,7 @@ function setup(data: PlayerStatsData = {}, stops: string[] = []) {
     byKeys: () => byKeys,
     page: () => page,
     close,
+    ...(decks ? { decks } : {}),
   });
   return {
     flow,
@@ -466,5 +471,46 @@ describe("PlayerStatsFlow: the Show more popup (#1135)", () => {
     s.drawn();
     await flush();
     expect(s.focusKey).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlayerStatsFlow: a deck's Showcase", () => {
+  const deck = { id: "d1" } as never;
+
+  it("opens the deck it knows by that key, and nothing for one it doesn't", async () => {
+    const s = setup({ from: SCENES.title }, [], async () => new Map([["custom:d1", deck]]));
+    void s.flow.load();
+    await flush();
+    s.flow.heard({ type: "showcase", deckKey: "custom:gone" });
+    expect(s.leave).not.toHaveBeenCalled();
+    s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
+    expect(s.leave).toHaveBeenCalledExactlyOnceWith(SCENES.deckCheck, {
+      deck,
+      showcase: true,
+      data: { from: SCENES.title },
+    });
+  });
+
+  it("puts the keys' focus back on the button it came from, once the decks are in", async () => {
+    for (const keyed of [true, false]) {
+      const s = setup({ focusKey: "showcase:custom:d1" }, [], async () => new Map([["custom:d1", deck]]));
+      if (keyed) s.keys();
+      void s.flow.load(true);
+      s.reads[0]!.resolve(stats());
+      await flush();
+      await flush();
+      s.drawn();
+      await flush();
+      if (keyed) expect(s.focusKey).toHaveBeenCalledExactlyOnceWith("showcase:custom:d1");
+      else expect(s.focusKey).not.toHaveBeenCalled();
+    }
+  });
+
+  it("offers none when the decks can't be read", async () => {
+    const s = setup({}, [], () => Promise.reject(new Error("blocked")));
+    void s.flow.load();
+    await flush();
+    s.flow.heard({ type: "showcase", deckKey: "custom:d1" });
+    expect(s.leave).not.toHaveBeenCalled();
   });
 });

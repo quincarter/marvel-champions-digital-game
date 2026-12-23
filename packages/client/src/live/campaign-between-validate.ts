@@ -24,6 +24,7 @@ import { deckLiftSettingsProblem, type DeckLiftSettings } from "@mc/engine";
 import { clampDeckLifts, maxDeckLifts } from "../packs/deck-availability.js";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { RoomDeck } from "@mc/sync-worker/room-protocol";
+import type { SeatDeckSource } from "../campaign/seat-deck-source.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { offersAnswer } from "../view/campaign-aftermath-model.js";
 import {
@@ -238,6 +239,14 @@ export function deckContentsOfRoomDeck(deck: RoomDeck): DeckContents & { readonl
   } as DeckContents & { readonly identityPrinting?: string };
 }
 
+/** The deck a guest's edit was taken from, as it says: provenance for that player's own stats, never a rule input. */
+const sourceOf = (deck: RoomDeck): SeatDeckSource | null => {
+  const id: unknown = deck.deckId;
+  const name: unknown = deck.name;
+  if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
+  return { deckId: id, ...(typeof name === "string" && name.length > 0 ? { deckName: name.slice(0, 80) } : {}) };
+};
+
 /** What the host applies for an accepted edit. */
 export type BetweenEditApply =
   | {
@@ -246,6 +255,8 @@ export type BetweenEditApply =
       readonly deck: DeckContents;
       /** The guest's accepted lifts, `{}` for none: what the host records on the seat (`CampaignRecord.seatLifts`). */
       readonly deckLifts: DeckLiftSettings;
+      /** The deck the guest took it from, by the id and name it sent; null when it sent no id. */
+      readonly source: SeatDeckSource | null;
     }
   | { readonly kind: "reward"; readonly seatNumber: number; readonly cardId: string; readonly included: boolean }
   | {
@@ -254,6 +265,7 @@ export type BetweenEditApply =
       readonly deck: DeckContents;
       readonly offer: HeroSwitchOffer;
       readonly deckLifts: DeckLiftSettings;
+      readonly source: SeatDeckSource | null;
     }
   | { readonly kind: "freeze"; readonly seatNumber: number };
 
@@ -285,7 +297,10 @@ export function validateBetweenEdit(
       const problem = ctx.judge.deck(seatNumber, deck, lifts.lifts);
       return problem
         ? refuse("illegal", problem)
-        : { ok: true, apply: { kind: "deck", seatNumber, deck, deckLifts: lifts.lifts ?? {} } };
+        : {
+            ok: true,
+            apply: { kind: "deck", seatNumber, deck, deckLifts: lifts.lifts ?? {}, source: sourceOf(msg.payload) },
+          };
     }
     case "reward": {
       if (!isRecord(payload) || typeof payload.cardId !== "string" || typeof payload.included !== "boolean")
@@ -309,7 +324,17 @@ export function validateBetweenEdit(
       const problem = ctx.judge.switched(seatNumber, deck, lifts.lifts);
       return problem
         ? refuse("illegal", problem)
-        : { ok: true, apply: { kind: "switch", seatNumber, deck, offer, deckLifts: lifts.lifts ?? {} } };
+        : {
+            ok: true,
+            apply: {
+              kind: "switch",
+              seatNumber,
+              deck,
+              offer,
+              deckLifts: lifts.lifts ?? {},
+              source: sourceOf(msg.payload),
+            },
+          };
     }
     case "freeze":
       if (deckFreezePolicyOf(ctx.record.campaignId as string) !== "optional")

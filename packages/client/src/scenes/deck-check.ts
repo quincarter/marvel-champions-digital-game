@@ -86,6 +86,11 @@ export interface DeckCheckSceneData {
   readonly verdict?: CampaignDeckVerdict;
   /** The narrow layout's tab to open on (dev jumps and tests); defaults to Curve. */
   readonly tab?: DeckCheckTab;
+  /**
+   * Opened for its Showcase alone (a deck's button in Your stats, issue #1655): the preview is up at once, and closing it
+   * goes back to `returnTo` instead of leaving the player on a deck check they didn't ask for.
+   */
+  readonly showcase?: true;
 }
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-deck-check-page"]>;
@@ -122,6 +127,8 @@ export class DeckCheckScene extends Phaser.Scene {
   #verdict: DeckCheckSceneData["verdict"];
   /** The Showcase preview (#1443, #1556): open or shut, its picture, and what came of the last press in it. */
   #showcase: ShowcasePreviewController = this.#showcaseController();
+  /** The screen was opened for the Showcase alone: closing it leaves (`DeckCheckSceneData.showcase`). */
+  #showcaseOnly = false;
   #activeTab: DeckCheckTab = "curve";
   /** Wide only: the rail's own type filter, applied to the cards (a display filter, never a deckbuilding rule). */
   #typeFilter: PlayerCardType | null = null;
@@ -159,6 +166,7 @@ export class DeckCheckScene extends Phaser.Scene {
     this.#onStartGame = data.onStartGame;
     this.#verdict = data.verdict;
     this.#showcase = this.#showcaseController();
+    this.#showcaseOnly = data.showcase === true;
     this.#activeTab = data.tab ?? "curve";
     this.#typeFilter = null;
     this.#openTip = null;
@@ -220,7 +228,8 @@ export class DeckCheckScene extends Phaser.Scene {
         this.#page?.element.cardScroller?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER });
       },
     });
-    this.#compose();
+    if (this.#showcaseOnly) this.#showcase.open();
+    else this.#compose();
     fadeScreenIn(this);
   }
 
@@ -343,7 +352,10 @@ export class DeckCheckScene extends Phaser.Scene {
       save: (jpeg, share) => savePicture(name(), jpeg, SHOWCASE_DIALOG(), share),
       share: (jpeg) => sharePicture(new File([jpeg], name(), { type: "image/jpeg" })),
       changed: () => {
-        if (this.#alive) this.#compose();
+        if (!this.#alive || this.#leaving) return;
+        // Not drawn again on the way out, so the deck check under the preview never flashes up.
+        if (this.#showcaseOnly && !this.#showcase.isOpen) this.#goBack();
+        else this.#compose();
       },
     });
   }

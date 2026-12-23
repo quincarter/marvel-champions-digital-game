@@ -40,6 +40,8 @@ export type StatsEventDetail =
   | { readonly type: "hide-signature" }
   /** A record's "View game". */
   | { readonly type: "open-game"; readonly gameId: string }
+  /** A deck's Showcase, by its key on the Decks tab (`DeckView.id`). */
+  | { readonly type: "showcase"; readonly deckKey: string }
   /** A card the stats name, to read large in Inspect (a hold, the route's Inspect, A on its row), by the face shown. */
   | { readonly type: "card"; readonly cardId: string; readonly face?: OtherIdentityFace };
 

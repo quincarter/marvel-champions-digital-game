@@ -53,7 +53,8 @@
  * attributable, so a precon id and a custom deck-storage id can never
  * collide even if their raw strings coincided: `{ kind: "starter",
  * starterDeckId }` for a `{ starterDeckId }` seat, `{ kind: "custom", deckId
- * }` for a custom seat that carries `deckId` (`CorePlayer`,
+ * }` for a custom seat that carries `deckId` (`CorePlayer`; an id that is a
+ * precon's is keyed as the precon, `deck-attribution.ts`,
  * `packages/cards/src/core/setup.ts`; landed 2026-09-17, see
  * docs/phase4-screen-gaps.md §2 S4). A custom seat with no `deckId` at
  * all — every seat in a save written before that field existed — is
@@ -77,6 +78,7 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
+import { deckKeyOfId } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -161,9 +163,9 @@ function foldInto(tally: ScenarioTally, meta: SaveMeta): ScenarioTally {
 }
 
 /** The seat's deck key, or `null` when it's an unattributed custom seat (see doc comment). */
-function keyOfSeat(seat: CorePlayer): DeckKey | null {
+function keyOfSeat(seat: CorePlayer, isPrecon: (deckId: string) => boolean): DeckKey | null {
   if ("starterDeckId" in seat) return { kind: "starter", starterDeckId: seat.starterDeckId };
-  return seat.deckId ? { kind: "custom", deckId: seat.deckId } : null;
+  return seat.deckId ? deckKeyOfId(seat.deckId, isPrecon) : null;
 }
 
 interface MutableDeckRecord {
@@ -174,19 +176,28 @@ interface MutableDeckRecord {
 }
 
 /** Every distinct `DeckKey` string a played game's seats resolve to, plus how many seats didn't resolve. */
-function seatKeysOf(meta: SaveMeta): { readonly keys: ReadonlySet<string>; readonly unattributedSeats: number } {
+function seatKeysOf(
+  meta: SaveMeta,
+  isPrecon: (deckId: string) => boolean,
+): { readonly keys: ReadonlySet<string>; readonly unattributedSeats: number } {
   const keys = new Set<string>();
   let unattributedSeats = 0;
   for (const seat of meta.config.players) {
-    const key = keyOfSeat(seat);
+    const key = keyOfSeat(seat, isPrecon);
     if (key) keys.add(deckKeyToString(key));
     else unattributedSeats += 1;
   }
   return { keys, unattributedSeats };
 }
 
-/** `saves` is whatever `GameStorage.list()` returned — order doesn't matter, and the input isn't mutated. */
-export function resultsHistoryOf(saves: readonly SaveMeta[]): ResultsHistory {
+/**
+ * `saves` is whatever `GameStorage.list()` returned — order doesn't matter, and the input isn't mutated. `isPrecon` says
+ * which deck ids are precons', for the decks' records (`deckKeyOfId`); a caller that reads only `scenarios` needs none.
+ */
+export function resultsHistoryOf(
+  saves: readonly SaveMeta[],
+  isPrecon: (deckId: string) => boolean = () => false,
+): ResultsHistory {
   // A Try-it lesson is a teaching game, never a record row.
   const played = saves.filter(
     (meta) => PLAYED_STATUSES.has(meta.status) && !isLessonSave(meta) && !isAdjustedSave(meta),
@@ -209,13 +220,13 @@ export function resultsHistoryOf(saves: readonly SaveMeta[]): ResultsHistory {
     scenario.byDifficulty.set(difficulty, foldInto(scenario.byDifficulty.get(difficulty) ?? emptyTally(), meta));
     scenario.combined = foldInto(scenario.combined, meta);
 
-    const { keys, unattributedSeats } = seatKeysOf(meta);
+    const { keys, unattributedSeats } = seatKeysOf(meta, isPrecon);
     if (unattributedSeats > 0) {
       unattributedGameCount += 1;
       unattributedSeatCount += unattributedSeats;
     }
     for (const seat of meta.config.players) {
-      const key = keyOfSeat(seat);
+      const key = keyOfSeat(seat, isPrecon);
       if (!key) continue;
       const keyString = deckKeyToString(key);
       deckKeys.set(keyString, key);

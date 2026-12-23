@@ -3,6 +3,7 @@ import { html, nothing, type PropertyDeclarations, type TemplateResult } from "l
 import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
+import { currentStarterDecks } from "../../../content/pool.js";
 import { poolSourceOf, poolSpecOf } from "../../../content/pool-spec.js";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -265,7 +266,8 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       appSession().store.listSaves(),
       (saves) => {
         if (!alive()) return;
-        st.history = resultsHistoryOf(saves);
+        const precons = new Set(currentStarterDecks().map((deck) => deck.id as string));
+        st.history = resultsHistoryOf(saves, (id) => precons.has(id));
         queueRebuild();
         visit.then(
           loadDeckInsights(saves),

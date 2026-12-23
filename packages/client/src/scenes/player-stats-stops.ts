@@ -41,10 +41,15 @@ export const listKeysOf = (page: StatsListPage): string[] => {
   return list ? collectStops(list).map((stop) => stop.key) : [];
 };
 
+const SHOWCASE = "showcase:";
+
 /** The stop Page Up / Page Down lands on in the list, from the one focused (or the matching end). */
 export function pagedKeyOf(page: StatsListPage, focused: string | null, direction: 1 | -1): string | undefined {
-  const keys = listKeysOf(page);
-  const at = keys.indexOf(focused ?? "");
+  // A deck's Showcase button shares its row's line, so a page counts rows: from the button it counts from its row.
+  const all = listKeysOf(page);
+  const keys = all.filter((key) => !key.startsWith(SHOWCASE));
+  const from = focused?.startsWith(SHOWCASE) ? all[all.indexOf(focused) - 1] : focused;
+  const at = keys.indexOf(from ?? "");
   const view = page.list?.scroller?.clientHeight ?? 300;
   const target = pageTarget(
     keys.map((_, i) => i),

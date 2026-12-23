@@ -35,6 +35,7 @@ import { statsInputOf } from "../player-stats-input.js";
 import { playerStatsLooks } from "../player-stats-looks.js";
 import { cursorOf, mem, nextFilterOf, setCursor } from "../player-stats-state.js";
 import { listKeysOf, pagedKeyOf, type StatsListPage } from "../player-stats-stops.js";
+import { showcaseFromStats, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
 export interface StatsFocus {
@@ -66,6 +67,8 @@ export interface PlayerStatsFlowDeps {
   readonly read: (filter: StatsFilter) => Promise<PlayerStats>;
   /** Whether the keyboard or a pad (not a finger or a mouse) is the input in use: only then does focus follow a change. */
   readonly byKeys: () => boolean;
+  /** The decks the Decks tab can open the Showcase of (`deck-showcase.ts`); absent: no Showcase buttons (the overlay). */
+  readonly decks?: () => Promise<StatsDecks>;
   /** The page as drawn, or null. */
   readonly page: () => StatsFlowPage | null;
   /** Closes the overlay (Back over Settings or Pause). */
@@ -83,6 +86,7 @@ export class PlayerStatsFlow {
   readonly #deps: PlayerStatsFlowDeps;
   /** The strip whose "Show more" popup is open; the page builds only its list. */
   #moreId: string | null = null;
+  #decks: StatsDecks = new Map();
 
   constructor(deps: PlayerStatsFlowDeps) {
     this.#deps = deps;
@@ -108,6 +112,7 @@ export class PlayerStatsFlow {
     const st = this.#st;
     // Only the latest read may publish: an older fold (an earlier filter) that answers last is dropped.
     const token = ++st.loads;
+    const decks = this.#loadDecks();
     try {
       const stats = await this.#deps.read(mem.filter);
       if (!this.#deps.alive() || token !== st.loads) return;
@@ -125,7 +130,21 @@ export class PlayerStatsFlow {
       if (!this.#deps.alive() || token !== st.loads) return;
       st.failed = true;
     }
-    if (token === st.loads) this.#changed();
+    if (token !== st.loads) return;
+    this.#changed();
+    const { focusKey } = st.data;
+    if (!first || !focusKey) return;
+    // A Showcase button is there once the decks are in too.
+    await decks;
+    if (this.#deps.alive() && this.#deps.byKeys()) this.#focusAfterDraw(focusKey);
+  }
+
+  /** Reads the decks the Showcase buttons open; a read that fails keeps the ones already known. */
+  async #loadDecks(): Promise<void> {
+    const decks = await this.#deps.decks?.().catch(() => null);
+    if (!decks || !this.#deps.alive()) return;
+    this.#decks = decks;
+    this.#changed();
   }
 
   /** The page's model from the saves and the choices, laid out for `size`; settles what a change left out of place. */
@@ -169,6 +188,7 @@ export class PlayerStatsFlow {
       looks: playerStatsLooks(env.leases),
       sync: env.sync,
       moreId: this.#moreId,
+      showcaseDecks: this.#decks,
     });
     return { model: statsPageModelOf(input), mode: phone ? "phone" : "wide" };
   }
@@ -214,6 +234,8 @@ export class PlayerStatsFlow {
         return this.#changed();
       case "open-game":
         return this.#openGame(detail.gameId);
+      case "showcase":
+        return this.#openShowcase(detail.deckKey);
       case "card":
         return this.inspectCard(detail.cardId, detail.face);
     }
@@ -422,6 +444,12 @@ export class PlayerStatsFlow {
   /** Reads everyone's numbers (the first time Everyone is shown) and draws again when they arrive. */
   async #fetchGlobal(): Promise<void> {
     await this.#st.everyone.read(() => this.#changed());
+  }
+
+  /** Opens a deck's Showcase; closing it comes back to the Decks tab. */
+  #openShowcase(deckKey: string): void {
+    const deck = this.#decks.get(deckKey);
+    if (deck) this.#deps.host.leave(SCENES.deckCheck, showcaseFromStats(deck, deckKey, this.#st.data));
   }
 
   /** Opens a record's game in Game review (Past games); its Back comes back here, to the same tab. */
