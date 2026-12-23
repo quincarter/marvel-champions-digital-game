@@ -124,7 +124,13 @@ import { CARD_BACKS, artFor } from "../art/art-source.js";
 import { abilityFaceOf, characterPanel, faceOf, type StatusPip } from "../view/board-model.js";
 import type { Rect } from "../view/layout.js";
 import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../view/choice-options-layout.js";
-import { cardChoiceSlots, formFactorFor, isTabbed, type FormFactor } from "../view/layout.js";
+import {
+  cardChoiceSlots,
+  formFactorFor,
+  isTabbed,
+  PHONE_LANDSCAPE_MAX_HEIGHT,
+  type FormFactor,
+} from "../view/layout.js";
 import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villain-walkthrough.js";
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
 import { t, tPlural } from "../i18n/translate.js";
@@ -1177,7 +1183,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Tic-Tac-Toe's sheets on a phone held sideways: the source strip and the "Your decision" line give their height to
     // the grid, which has the card's name over it and says what it asks for.
     const tight =
-      height < TIGHT_HEIGHT &&
+      height < PHONE_LANDSCAPE_MAX_HEIGHT &&
       (ticTacToeGridOf(state.game, choice) !== null || gridPaymentTypeOf(state.game, choice) !== null);
     const panelMode = docked
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
@@ -4882,9 +4888,6 @@ let lastShown: {
   readonly game: GameState | null | undefined;
   readonly shown: PendingChoice;
 } | null = null;
-
-/** Below this height Tic-Tac-Toe's sheets drop what the grid can do without. */
-const TIGHT_HEIGHT = 400;
 
 /** What Tic-Tac-Toe asks for on its grid and its payment, in place of "select 1". */
 function ticTacToeNoteOf(game: GameState, choice: PendingChoice, picked: boolean): string | null {

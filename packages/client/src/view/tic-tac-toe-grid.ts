@@ -152,14 +152,19 @@ export function gridPaymentTypeOf(game: GameState, choice: PendingChoice): GridT
   return choice.prompt.kind === "spendResources" && choice.prompt.shortfall ? null : owedTypeOf(game, choice);
 }
 
+/** The card whose ability a cover is asked for: the asking frame settles the payment, and names the frame paid for. */
+function shortOf(game: GameState, choice: PendingChoice): InstanceId | null {
+  const asking = game.stack.find((frame) => frame.frameId === choice.frameId);
+  if (asking?.kind !== "effects") return null;
+  const settling = asking.effects.find((effect) => effect.kind === "settlePayment");
+  const paidFor = game.stack.find((frame) => frame.frameId === settling?.coverage?.frameId);
+  return paidFor?.kind === "effects" ? paidFor.selfInstanceId : null;
+}
+
 function owedTypeOf(game: GameState, choice: PendingChoice): GridType | null {
   const { prompt } = choice;
   if (prompt.kind !== "spendResources" || prompt.formChangeCost) return null;
-  // The frame that asks for a failed resource's cover names no card: what it pays for is the ability under it.
-  const under = prompt.shortfall
-    ? game.stack.find((frame) => frame.kind === "effects" && frame.selfInstanceId !== null)
-    : undefined;
-  const source = under?.kind === "effects" ? under.selfInstanceId : choiceSourceOf(game, choice)?.instanceId;
+  const source = prompt.shortfall ? shortOf(game, choice) : choiceSourceOf(game, choice)?.instanceId;
   if (!source || !isTicTacToe(game, source)) return null;
   return GRID_ROWS.find((type) => (prompt.requirement[type] ?? 0) > 0) ?? null;
 }
@@ -212,28 +217,22 @@ function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[] {
 export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: InstanceId): readonly InstanceId[] {
   const uses = trail.map(({ command }) => command.type === "useAbility" && command.cardInstanceId === source);
   const began = uses.lastIndexOf(true);
-  let left = began < 0 ? [] : trail.slice(began).map(({ events }) => events);
-  let paid: InstanceId[] = [];
-  for (;;) {
-    const next = left.findIndex((events) => paidCardsOf(events).length > 0);
-    if (next < 0) return paid;
-    paid = [...paid, ...paidCardsOf(left[next]!)];
-    left = left.slice(next);
-    const unpaid = (event: GameEvent) => event.type === "resourceCostNotPaid" && paid.includes(event.instanceId);
-    const at = left.findIndex((events) => events.some(unpaid));
-    if (at < 0) return paid;
-    const failed = left[at]!.filter(unpaid);
-    // Spent from hand, the card itself still paid: only what its ability added was lost.
-    paid = paid.filter(
-      (id) =>
-        !failed.some(
-          (event) => event.type === "resourceCostNotPaid" && event.instanceId === id && !event.spentFromHand,
-        ),
-    );
-    left = [left[at]!.slice(left[at]!.lastIndexOf(failed.at(-1)!) + 1), ...left.slice(at + 1)];
-    const covered = left.flat().some((event) => event.type === "paymentShortfallSettled" && event.covered);
-    if (!covered) return paid;
+  let paid: readonly InstanceId[] = [];
+  let owed = true;
+  for (const { events } of began < 0 ? [] : trail.slice(began)) {
+    const now: readonly InstanceId[] = owed ? paidCardsOf(events) : [];
+    if (now.length > 0) {
+      paid = [...paid, ...now];
+      owed = false;
+    }
+    for (const event of events) {
+      if (event.type !== "resourceCostNotPaid" || !paid.includes(event.instanceId)) continue;
+      // Spent from hand, the card itself still paid: only what its ability added was lost.
+      if (!event.spentFromHand) paid = paid.filter((id) => id !== event.instanceId);
+      if (event.stillCovered === false) owed = true;
+    }
   }
+  return paid;
 }
 
 /** The smallest space a finger can press; on a phone held sideways, a little shorter and much wider. */

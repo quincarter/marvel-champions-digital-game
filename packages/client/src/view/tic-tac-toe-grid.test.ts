@@ -238,46 +238,53 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(gridPaidWith([use, paid.entry, response], source as InstanceId)).toEqual([shooter]);
   });
 
-  test("a resource whose own cost fails did not pay: the card that covered for it is what is shown", async () => {
+  /** Pays with `first` while Wiggle Room prevents the damage it costs, and covers with an Energy when asked. */
+  async function payingFails(first: string, withEnergy: boolean) {
     const { store, source } = await used();
     const base = store.state.game!;
-    const [grim, wiggle, energy, mental, ...hand] = base.players[0]!.hand;
+    const [card, wiggle, energy, mental, ...others] = base.players[0]!.hand as [
+      InstanceId,
+      InstanceId,
+      InstanceId,
+      InstanceId,
+    ];
     const player = base.players[0]!.playerId;
     const as = (id: InstanceId, cardId: string) => ({
       [id]: { ...base.instances[id]!, cardId: cardId as never, controllerId: player },
     });
-    // Grim Resolve in play, whose 1 damage Wiggle Room prevents, and an Energy and a Genius to cover with.
+    const inPlay = first === "43010";
+    const hand = [...(inPlay ? [] : [card]), wiggle, energy, mental, ...others];
     let game: GameState = {
       ...base,
-      players: base.players.map((p) => ({
-        ...p,
-        hand: [wiggle!, energy!, mental!, ...hand],
-        playArea: [...p.playArea, grim!],
-      })),
+      players: base.players.map((p) => ({ ...p, hand, playArea: inPlay ? [...p.playArea, card] : p.playArea })),
       instances: {
         ...base.instances,
-        ...as(grim!, "43010"),
-        ...as(wiggle!, "05005"),
-        ...as(energy!, "01088"),
-        ...as(mental!, "01089"),
+        ...as(card, first),
+        ...as(wiggle, "05005"),
+        ...as(energy, "01088"),
+        ...as(mental, "01089"),
       },
     };
     const trail = [
       { command: { type: "useAbility", playerId: player, cardInstanceId: source }, events: [] },
     ] as unknown as BackOutTrailEntry[];
-    let covering: PendingChoice | null = null;
+    let cover: PendingChoice | null = null;
     for (let choice = game.pendingChoice!; ticTacToeGridOf(game, choice)?.step !== "space";) {
-      const { prompt } = choice;
-      const short = prompt.kind === "spendResources" && prompt.shortfall !== undefined;
-      if (short) covering = payableForGrid(game, choice, gameDeps());
-      const wanted = (short ? [energy!] : ["Spend an [energy]", grim!, wiggle!]) as readonly string[];
-      const matches = wanted.flatMap((w) => choice.options.filter((o) => `${o.optionId} ${o.label}`.includes(w)));
-      const pick = matches[0] ?? choice.options[0]!;
+      const { prompt, options } = choice;
+      const having = (text: string) => options.filter((o) => `${o.optionId} ${o.label}`.includes(text));
+      let picks = having(wiggle);
+      if (prompt.kind === "spendResources" && prompt.shortfall) {
+        cover = payableForGrid(game, choice, gameDeps());
+        picks = having(energy);
+      } else if (prompt.kind === "spendResources")
+        // The card's own ability, where it has a way of paying besides its printed resource.
+        picks = [...having(card).slice(-1), ...(withEnergy ? having(energy) : [])];
+      else if (ticTacToeGridOf(game, choice)) picks = having("Spend an [energy]");
       const command = {
         type: "resolveChoice" as const,
         playerId: choice.playerId,
         choiceId: choice.choiceId,
-        selectedOptionIds: [pick.optionId],
+        selectedOptionIds: (picks.length > 0 ? picks : options.slice(0, 1)).map((option) => option.optionId),
       };
       const result = applyCommand(game, command, gameDeps());
       if (!result.ok) throw new Error(result.error.message);
@@ -285,11 +292,28 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
       game = result.state;
       choice = game.pendingChoice!;
     }
-    expect(trail.flatMap(({ events }) => events).some((event) => event.type === "resourceCostNotPaid")).toBe(true);
-    const offered = covering!.options.map((option) => option.optionId);
+    const failed = trail.flatMap(({ events }) => events).some((event) => event.type === "resourceCostNotPaid");
+    expect(failed, "the resource's own cost was not paid").toBe(true);
+    return { card, energy, mental, cover, paidWith: gridPaidWith(trail, source as InstanceId) };
+  }
+
+  test("a resource whose own cost fails did not pay: the card that covers for it did", async () => {
+    // Grim Resolve (43010) takes 1 damage for its resource.
+    const { energy, mental, cover, paidWith } = await payingFails("43010", false);
+    const offered = cover!.options.map((option) => option.optionId);
     expect(offered).toContain(`hand:${energy}`);
     expect(offered, "Genius (mental) cannot cover an energy").not.toContain(`hand:${mental}`);
-    expect(gridPaidWith(trail, source as InstanceId)).toEqual([energy]);
+    expect(paidWith).toEqual([energy]);
+  });
+
+  test("a failed resource beside a card that pays anyway is not shown, and one spent from hand is", async () => {
+    const beside = await payingFails("43010", true);
+    expect(beside.cover).toBeNull();
+    expect(beside.paidWith).toEqual([beside.energy]);
+    // Energy Siphon (58006) prints an energy of its own; only what its damage would have added is lost.
+    const siphon = await payingFails("58006", false);
+    expect(siphon.cover).toBeNull();
+    expect(siphon.paidWith).toEqual([siphon.card]);
   });
 
   test("why a row is closed goes under the grid, or beside it on a phone held sideways", () => {
