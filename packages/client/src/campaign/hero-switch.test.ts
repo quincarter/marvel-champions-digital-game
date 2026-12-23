@@ -62,6 +62,9 @@ test("a seat switches hero for the rest of the campaign, with a new deck and the
   expect(seat).toMatchObject({ identityCardId: "01010a", grants: [], fields: { hp: { kind: "number", value: 11 } } });
   expect(seat!.deck.identityCardId).toBe("01010a");
   expect(seat!.heroSwitchOffers).toBeUndefined();
+  // The old hero's deck is not the new hero's (issue #1655): none, or the one the switch was made with.
+  expect(signed.seatDecks?.["1"]).toBeDefined();
+  expect(switched.seatDecks).toBeUndefined();
   // Stored, and nothing left to take.
   const stored = await svc.load(signed.id);
   expect(stored?.seats[0]?.identityCardId).toBe("01010a");
@@ -71,6 +74,28 @@ test("a seat switches hero for the rest of the campaign, with a new deck and the
   await expect(svc.switchSeatHero(offered, 1, marvel)).rejects.toThrow(/changed since/);
   expect(openRunPacksNow()).toBe(packsBefore);
   expect((await svc.load(signed.id))?.updatedAt).toBe(stored?.updatedAt);
+});
+
+test("a hero switched to with a saved deck plays that deck (issue #1655)", async () => {
+  const svc = service();
+  const decks = preconDecks(POOL_VERSION);
+  const [spider, marvel] = ["01001a", "01010a"].map((id) => decks.find((d) => (d.identityCardId as string) === id)!);
+  const signed = await svc.start({
+    campaignId: CAMPAIGN,
+    seats: [{ identityCardId: spider!.identityCardId, deck: spider! }],
+    poolVersion: POOL_VERSION,
+    seed: 3,
+  });
+  const offered = await svc.storage.put({
+    ...signed,
+    seats: signed.seats.map((seat) => ({
+      ...seat,
+      heroSwitchOffers: [{ identityCardId: marvel!.identityCardId, record: [] }],
+    })),
+  });
+  const source = { deckId: "deck-9", deckName: "Higher" };
+  const switched = await svc.switchSeatHero(offered, 1, marvel!, undefined, source);
+  expect(switched.seatDecks).toEqual({ "1": source });
 });
 
 test("a seat is not offered a hero another seat now plays", () => {
