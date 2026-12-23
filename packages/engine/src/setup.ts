@@ -38,6 +38,7 @@ import {
   type InstanceId,
   type PlayerId,
 } from "./ids.js";
+import { tableRulesOn } from "./table-rules.js";
 import type { TeamState } from "./team.js";
 import { linkedKeywordNames, linkedKeywordsOf, linkedNameKey } from "./linked.js";
 import { podSetupFault, type PodSetup, type PodState } from "./pod.js";
@@ -1824,6 +1825,7 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
   // The scenario's own rules, then the rules its campaign puts in force for this game (`CampaignNode.scenarioRuleSpecs`:
   // MC45 p. 5's Mission Rules card, p. 20's "Professor X cannot enter play during this game").
   const scenarioRuleSpecs = [...(config.scenarioRuleSpecs ?? []), ...(config.campaign?.scenarioRuleSpecs ?? [])];
+  const tableRules = tableRulesOn(config.tableRules);
   const state: GameState = {
     round: 1,
     // A campaign game starts before Appendix II begins, so MC60 p. 9's pre-setup instructions can resolve first.
@@ -1887,7 +1889,7 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
       ...(untilCalled ? { setAsideUntilCalled: untilCalled } : {}),
       separateGameAreas: config.separateGameAreas ?? false,
     },
-    ...(config.tableRules?.sameNameHeroAllyConflict ? { tableRules: { sameNameHeroAllyConflict: true } } : {}),
+    ...(tableRules ? { tableRules } : {}),
     encounterDecks,
     encounterDeckOrder: deckIds,
     encounterSetAside,

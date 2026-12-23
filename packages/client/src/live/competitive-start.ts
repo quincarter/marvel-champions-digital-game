@@ -9,7 +9,7 @@
  * consecutive players.
  */
 import type { CorePlayer } from "@mc/cards";
-import type { OutsideFacts } from "@mc/engine";
+import type { OutsideFacts, TableRules } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
 import type { SessionConfig } from "../engine/host.js";
 import type { SeatDeckRefusal } from "./room-start.js";
@@ -68,6 +68,8 @@ export interface CompetitiveBuildInput {
   /** Seat ids of each team, in seat (player) order. */
   readonly teams: Readonly<Record<TeamId, readonly string[]>>;
   readonly tieBreaks: boolean;
+  /** The room's house rules (`TableRules`), one set for both teams. */
+  readonly tableRules?: TableRules | undefined;
 }
 
 /**
@@ -111,6 +113,7 @@ export function buildCompetitiveConfig(input: CompetitiveBuildInput): SessionCon
         }
       : {}),
     seed: input.setup.seed,
+    ...(input.tableRules ? { tableRules: input.tableRules } : {}),
     competitive: {
       teams: [team(registration, registrationPlayers.length), team(resistance, resistancePlayers.length)],
       tieBreaks: input.tieBreaks,

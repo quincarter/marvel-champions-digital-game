@@ -25,7 +25,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { ReplayHost as ReplayHostClass, WorkerReplayBackend } from "../replay/replay-host.js";
 import { roomServerAnswers, roomServerLeave, roomServiceUrl } from "./room-server.js";
 import { appSession } from "../session.js";
-import type { PendingChoice, PlayerId } from "@mc/engine";
+import { type PendingChoice, type PlayerId, tableRulesOn } from "@mc/engine";
 import { undoOf } from "../view/undo.js";
 import { cleanOnlineName } from "../settings.js";
 import { parseJoinTarget } from "../live/room-socket.js";
@@ -1082,7 +1082,9 @@ export function setLobby(change: {
   readonly keep?: false;
 }): void {
   const { keep, ...sent } = change;
-  postRoomCommand({ kind: "room-lobby", ...sent });
+  // A rules change goes with the rules it was worked out from: the room session sends only what it changes in them.
+  const rulesSeen = sent.settings?.tableRules && state.settings?.tableRules;
+  postRoomCommand({ kind: "room-lobby", ...sent, ...(rulesSeen ? { rulesSeen } : {}) });
   // The host's own choice: what the room makes of it (normalized, or refused) is kept once it comes back (`publish`).
   if (state.role === "host" && keep !== false) hostEdited = true;
 }
@@ -1751,6 +1753,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
       sealed,
       teams,
       tieBreaks: competitive.tieBreaks,
+      tableRules: tableRulesOn(state.settings?.tableRules),
     });
     if (!built) throw new Error("a sealed scenario does not read, or a team has no player for a seat");
     // The room judges guest proposals by this seat to player mapping, so the engine starts only once the room's own

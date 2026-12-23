@@ -177,7 +177,8 @@ export const RONAN = defineAbilities({
   // Ronan the Accuser gains stalwart.
   "16109.universal-weapon-constant": constant(gainsKeyword({ name: "stalwart" }, { hostOfSelf: true })),
   // Hero Action: Take 2 damage and deal yourself 1 facedown encounter card → shuffle Universal Weapon into the
-  // encounter deck.
+  // encounter deck. Whether the card is still dealt when some of the damage is prevented is the table's choice
+  // (`TableRules.damageCostBeforeEncounterCard`, #1655): no source settles it.
   "16109.universal-weapon-action": heroAction(
     { cost: [takeDamageCost(2), dealEncounterCardsCost(1)] },
     moveCards(cards(self), "encounterDeckShuffle"),

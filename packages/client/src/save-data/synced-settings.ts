@@ -43,6 +43,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   deckCountsEncounter: "synced",
   deckBoostAverage: "synced",
   sameNameHeroAllyConflict: "synced",
+  damageCostBeforeEncounterCard: "synced",
   villainAutoAdvance: "synced",
   villainBeatSpeed: "synced",
   villainDockTable: "synced",
