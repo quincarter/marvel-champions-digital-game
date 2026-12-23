@@ -181,8 +181,9 @@ const giveStatusOfChoice = (slot: string) =>
  * **50016 / 50017 / 50018 / 50019 / 50020**: Uses supports; the Uses counters are data, the cost of each action is
  * exhausting and removing one counter. Removing the last one discards the card (RRG 1.8 "Uses", p. 46). The three
  * vehicles' "choose a player" choices are made by the card's controller; The Circe's ally is put into play by the
- * chosen player. The Pericles gives its two status cards to different kinds of card, so the ally-or-minion half is
- * guarded by a `while` (an action with two required targets is only checked for its first at initiation).
+ * chosen player. The Pericles gives its two status cards to different kinds of card, each half a part of its own:
+ * it can be used while either has a character with room for one (RRG 1.8 "Choose (Game Element)", p. 12), and the other
+ * half then does nothing.
  *
  * **50021.dum-dum-dugan-interrupt**: the same card as `sm` 27047 (a reprint under a new code): "exhaust up to 3" is a
  * cost of 1 to 3 (RRG 1.8 "Cost", p. 14), so declining the interrupt is how to exhaust none.
@@ -351,7 +352,7 @@ export const AOS_ASPECT_BASIC: AbilityRegistry = defineAbilities({
   "50020.the-pericles-action": action(
     {
       cost: [exhaustThis, removeCounter("supply")],
-      while: exists(query(["ally", "minion"], canTakeAnyStatus())),
+      while: exists(query(["hero", "villain", "ally", "minion"], canTakeAnyStatus())),
     },
     chooseTarget("first", query(["hero", "villain"], canTakeAnyStatus())),
     giveStatusOfChoice("first"),

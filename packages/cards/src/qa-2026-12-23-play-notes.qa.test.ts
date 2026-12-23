@@ -534,20 +534,63 @@ describe("a player card's choice of which status card to give asks for a charact
     });
     return [...own, ...Object.values(value).flatMap(carelessOptions)];
   };
-  const PLAYER_TYPES = ["hero", "alterEgo", "identity", "ally", "event", "support", "upgrade", "resource"];
+  const PLAYER_TYPES = ["hero_identity", "ally", "event", "support", "upgrade", "resource", "player_side_scheme"];
 
   it("every playable player card", () => {
     const types = new Map(PLAYABLE_CARDS.map((card) => [String(card.id), card.type as string]));
-    const player = Object.entries(PLAYABLE_DEPS.abilities).filter(([ref]) =>
-      PLAYER_TYPES.includes(types.get(ref.split(".")[0]!) ?? "identity"),
-    );
-    expect(player.length).toBeGreaterThan(1000);
+    // An identity's alter-ego side ("32001b") is part of its hero card ("32001a").
+    const typeOf = (ref: string): string => {
+      const code = ref.split(".")[0]!;
+      return types.get(code) ?? types.get(code.replace(/b$/, "a")) ?? "";
+    };
+    const player = Object.entries(PLAYABLE_DEPS.abilities).filter(([ref]) => PLAYER_TYPES.includes(typeOf(ref)));
+    const read = new Set(player.map(([ref]) => typeOf(ref)));
+    expect([...read].sort()).toEqual([...PLAYER_TYPES].sort());
+    expect(player.some(([ref]) => /^\d+b\./.test(ref))).toBe(true);
     const bad = player.filter(([, d]) => careless(d.effects).length + carelessOptions(d.effects).length > 0);
     expect(bad.map(([ref]) => ref)).toEqual([]);
   });
 });
 
+describe("Steel Fist (32008) and an enemy that is already stunned and confused", () => {
+  it("does not ask for the tough card", () => {
+    const base = rhino(1, "colossus-protection");
+    const statuses = { stunned: 0, confused: 0, tough: 1 };
+    const tough = patchInstance(base, identityOf(base), { statuses });
+    const full = patchInstance(tough, villainOf(base), { statuses: { stunned: 1, confused: 1, tough: 0 } });
+    const given = conjure(full, "32008");
+    const after = drive(given.state, play(P1, given.id, payWith(given.state, P1, 2, [given.id])), {
+      labels: ["stun and confuse"],
+    });
+    expect(inst(after.state, villainOf(base)).damage).toBe(5);
+    expect(inst(after.state, identityOf(base)).statuses.tough).toBe(1);
+  });
+});
+
 describe("a response whose every option has nothing to do is not offered", () => {
+  it("Kid Omega (49013): only with an energy or a mental resource to spend", () => {
+    const offered = (resource: string) => {
+      const kid = conjure(rhino(), "49013");
+      const spare = conjure(kid.state, resource);
+      const paid = payWith(spare.state, P1, 2, [kid.id, spare.id]);
+      const keep = new Set([kid.id, spare.id, ...paid]);
+      const only: GameState = {
+        ...spare.state,
+        players: spare.state.players.map((p) => ({
+          ...p,
+          hand: p.hand.filter((id) => keep.has(id)),
+          discard: [...p.discard, ...p.hand.filter((id) => !keep.has(id))],
+        })),
+      };
+      const after = drive(only, play(P1, kid.id, paid));
+      expect(after.accepted).toBe(true);
+      return after.events.some(
+        (e) => e.type === "choiceRequested" && e.choice.options.some((o) => o.optionId.includes("kid-omega")),
+      );
+    };
+    expect(offered("01090")).toBe(false); // Strength: physical
+    expect(offered("01088")).toBe(true); // Energy
+  });
   it("Sister Maggie (60016): only after a recovery with a status card to discard", () => {
     const recover = (stunned: number) => {
       const maggie = intoPlay(withForm(rhino(), "alterEgo"), "60016");

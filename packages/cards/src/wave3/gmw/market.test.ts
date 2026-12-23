@@ -435,6 +435,13 @@ describe("Hyper Thrusters (16164)", () => {
     expect(mainThreat(used)).toBe(4); // no Milano: -1 only
   });
 
+  it("cannot be used while no scheme holds threat (#1655)", () => {
+    const hero = runWave3(grootVsRhinoWithMarket("16164"), toHero());
+    const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16164", 1);
+    const empty = patchInstance(withUpgrade, withUpgrade.mainScheme.instanceId, { threat: 0 });
+    expect(() => runWave3(empty, use(P1, upgrade, "16164.hyper-thrusters-action"))).toThrow();
+  });
+
   it("removes 1 additional threat from the main scheme while controlling the Milano (16164.hyper-thrusters-action)", () => {
     const hero = runWave3(brotherhoodOfBadoonWithMarket("16164"), toHero());
     const { state: withUpgrade, id: upgrade } = playFromHand(hero, "16164", 1);
