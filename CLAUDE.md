@@ -84,8 +84,8 @@ section current so any session can resume from GitHub alone.
   any file in it mixes agents, commit with no paths, because naming a file commits all of it from the working tree, the
   other agent's lines included. That needs an index with only your hunks: if someone else's are there too, take yours
   back out (`git restore --staged` on files only you staged, `git apply --cached -R` with your patch on a mixed one) and
-  try again after their commit. Afterwards check both that `git show HEAD` holds only your changes and that
-  `git diff HEAD -- <your files>` shows nothing of yours left.
+  try again once `git diff --cached` no longer shows theirs. Afterwards check both that `git show <sha>` (the hash
+  `git commit` printed) holds only your changes and that `git diff HEAD -- <your files>` shows nothing of yours left.
   **While more than one agent works in a worktree, every commit uses `--no-verify`**, after running
   `pnpm exec oxlint` / `pnpm exec oxfmt --check` on your own files yourself. The pre-commit hook's lint-staged hides
   and restores unstaged changes and re-stages from the working tree: it has swept other agents' lines into a commit
@@ -135,10 +135,11 @@ the finished branch; Codex, where available, is one more reviewer (below). The r
 - **Correctness:** `/code-review high <pr-number> --comment --include-nits --max-findings all`. The skill is built into
   Claude Code, not a file in this repo. Give the level every time: without one it reuses the last level typed, and `low`
   does not check this file's rules.
-- **Implementation and architecture:** a fresh subagent that gets the PR's diff, its head commit and this file, but not
-  the author's reasoning (no PR description, no review threads), and returns its findings to the session that called it.
-  It reads the whole PR, then looks past it at the overall project and its architecture, to make sure the change is
+- **Implementation and architecture:** a fresh subagent that gets the PR's diff, its head commit, this file and the issue or
+  spec section the PR implements, but not the author's reasoning (no PR description, no review threads), and returns its
+  findings to the session that called it. It reads the whole PR, then looks past it at the overall project and its architecture, to make sure the change is
   built in the best way this codebase allows. It answers:
+  - Does it do everything the issue or spec asks?
   - Does the finished change work as a player (or whoever uses it) would meet it, end to end through the layers?
   - Is this the best design for how this codebase is built, not only a correct one? Judge it against this file,
     `docs/project/architecture.md`, `packages/ui/ARCHITECTURE.md`, `PLAN.md` and the owning agent's file. A finding
@@ -157,7 +158,8 @@ How both halves run:
   on the PR that owns the code, and fix it there.
 - **Inline comments:** `/code-review` posts its own; the calling session posts everything else, as a COMMENT review
   (never approve or request changes), each comment on the lines it is about. Any finding outside the diff, from either
-  half, goes in that review's body, because GitHub refuses an inline comment there. Read each as blocker, should-fix or
+  half, goes in that review's body, because GitHub refuses an inline comment there; answer it in a PR comment that links the
+  review, which counts like a resolved thread. Read each as blocker, should-fix or
   nit, and credit nothing to Claude.
 - **Until it is clean:** fix each finding at its cause, never by bending a test, or reply on its thread saying why not,
   then resolve the thread, push, and review again with a fresh reviewer. A repeat of a finding already answered on a
