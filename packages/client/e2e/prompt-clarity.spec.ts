@@ -81,6 +81,8 @@ test("Mitigated Threat offers the scheme with an icon first", async ({ page }) =
   await waitFor(() => focusRect(page, "basic:endTurn"), "the action bar", 120_000);
   await settle(page, { quietMs: 600, maxMs: 6000 });
   await clickHandCard(page, "61040");
+  // A phone opens the card first, with its PLAY button.
+  if (isPhonePage(page)) await clickText(page, "PLAY 0");
   await waitFor(
     async () => ((await findText(page, "LEGAL TARGET", "Board")).length > 0 ? true : null),
     "the target picker",
