@@ -51,8 +51,9 @@ import { Blocks } from "./blocks.js";
 import { Branding } from "./branding.js";
 import { clientAddressOf } from "./client-address.js";
 import { hostReach } from "./host-reach.js";
-import { HostedSocket, ObjectNamespace } from "./object-host.js";
+import { HostedSocket, ObjectNamespace, stubsFor } from "./object-host.js";
 import type { ServerPasses } from "./server-passes.js";
+import { openSnapshot, replaceRooms, type RoomSnapshot, roomSizes } from "./room-snapshot.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
 import { SqliteStore } from "./sqlite-store.js";
 import { SERVER_VERSION } from "./version.js";
@@ -296,6 +297,21 @@ export interface Blocking {
   readonly by: string;
 }
 
+/** The rooms as they are stored, for the admin panel's sizes and backups. */
+export interface RoomStorage {
+  /** The bytes each open room takes up, by its id. */
+  sizes(): ReadonlyMap<string, number>;
+  /** Every open room as it is now. Not for a server that keeps its rooms in memory. */
+  snapshot(): Promise<RoomSnapshot>;
+  /** Every room there is, by its id. */
+  ids(): readonly string[];
+  /**
+   * Puts the rooms gathered in `staged` (`StagedRooms`) in place of every one there is. Everybody connected is cut off,
+   * as by a restart, and their game comes back by itself to a room that is still there. When it throws, nothing changed.
+   */
+  replace(staged: string): void;
+}
+
 export interface RoomServer {
   readonly http: Server;
   readonly env: Env;
@@ -304,6 +320,7 @@ export interface RoomServer {
   readonly branding: Branding;
   /** For the admin port only, never for players. */
   readonly admin: RoomAdmin;
+  readonly storage: RoomStorage;
   /**
    * Takes a new name, password or answer to who can join while it runs. Whoever could not come in with what they have is
    * cut off, as by a restart: they are asked for what is missing, and their rooms and seats wait for them.
@@ -390,7 +407,19 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     ...(options.maxRoomMessageBytes ? { MAX_ROOM_MESSAGE_BYTES: String(options.maxRoomMessageBytes) } : {}),
     ...(options.maxRoomLogBytes ? { MAX_ROOM_LOG_BYTES: String(options.maxRoomLogBytes) } : {}),
   } as Env & Record<string, unknown>;
-  const rooms = new ObjectNamespace(store, "GAME_ROOM", (state) => new GameRoom(state, env), hostOptions);
+  const rooms = new ObjectNamespace(
+    store,
+    "GAME_ROOM",
+    (state) => {
+      // Everything else is read from the env itself, whose limits and rules change while the server runs.
+      const own = Object.create(env, {
+        ROOM_CODE: { value: stubsFor(state, codes) },
+        ROOM_DIRECTORY: { value: stubsFor(state, directory) },
+      }) as typeof env;
+      return new GameRoom(state, own);
+    },
+    hostOptions,
+  );
   const codes = new ObjectNamespace(store, "ROOM_CODE", (state) => new RoomCode(state), hostOptions);
   const directory = new ObjectNamespace(store, "ROOM_DIRECTORY", (state) => new RoomDirectory(state, env), hostOptions);
   // Read by the rate limiter at each take, so the panel can change them while the server runs.
@@ -846,9 +875,12 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     accept: (object: T, hosted: HostedSocket) => Promise<void> | void,
     /** The room the socket is for; undefined for the Live now list's. */
     room: string | undefined,
-  ): Promise<void> =>
-    ns.post(objectName, "upgrade", async (object) => {
+  ): Promise<void> => {
+    let answered = false;
+    const upgrade = ns.post(objectName, "upgrade", async (object, { storage }) => {
       const refused = await admit(object);
+      if (storage.retired) return;
+      answered = true;
       if (refused !== null) return refuse(socket, refused);
       await new Promise<void>((done) => {
         // A socket that closed while this event waited its turn has already fired `close`, and ws drops it without
@@ -880,6 +912,9 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
         });
       });
     });
+    // The object failed, or was replaced while this waited: the caller tries again.
+    return upgrade.then(() => (answered ? undefined : refuse(socket, 503)));
+  };
 
   const onUpgrade = async (req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
     // Node takes its own error listener off the socket before `upgrade`: without one, a client that resets the
@@ -1064,11 +1099,35 @@ export function createRoomServer(options: RoomServerOptions): RoomServer {
     unblock: (id) => blocks.remove(id),
   };
 
+  const storage: RoomStorage = {
+    sizes: () => roomSizes(store),
+    snapshot: async () => {
+      if (options.database === ":memory:") throw new Error("rooms kept in memory have no backups");
+      return openSnapshot(options.database);
+    },
+    ids: () => store.objectNames("GAME_ROOM"),
+    replace: (staged) => {
+      replaceRooms(store, staged, now());
+      // All in one go with the above: no message, alarm or call comes between the old rooms and the new.
+      // The rooms are replaced by now, so whatever goes wrong here must not say that they weren't.
+      const settle = (what: string, work: () => void): void => {
+        try {
+          work();
+        } catch (error) {
+          onError(error, what);
+        }
+      };
+      for (const ns of [rooms, codes, directory]) settle(`restart of ${ns.kind}`, () => ns.startOver());
+      settle("prune of the blocks", () => blocks.prune(roomExists));
+    },
+  };
+
   return {
     http,
     env,
     health,
     admin,
+    storage,
     branding,
     configure,
     probe,

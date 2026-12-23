@@ -23,6 +23,8 @@ const freePort = (): Promise<number> =>
 
 export interface Panel {
   readonly address: string;
+  /** Where the players' games reach it. */
+  readonly players: string;
   /** The first owner's one-time password, from the server's log. */
   readonly password: string;
   stop(): Promise<void>;
@@ -92,7 +94,7 @@ export async function panelServer(env: Record<string, string> = {}): Promise<Pan
     server.stderr?.on("data", read);
     server.once("exit", () => reject(new Error(`the room server stopped:\n${log}`)));
   });
-  return { address: `http://127.0.0.1:${adminPort}`, password, stop };
+  return { address: `http://127.0.0.1:${adminPort}`, players: `http://127.0.0.1:${port}`, password, stop };
 }
 
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });

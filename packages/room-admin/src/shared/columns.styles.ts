@@ -8,6 +8,9 @@ export const ColumnsStyles = css`
     align-items: start;
     gap: 24px;
   }
+  .columns > :only-child {
+    grid-column: 1 / -1;
+  }
   @media (max-width: 1099px) {
     .columns {
       grid-template-columns: minmax(0, 1fr);

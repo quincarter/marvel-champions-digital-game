@@ -33,8 +33,10 @@
  *
  * The admin panel's own settings (name, password, who can join, Live now, Find on home network, Behind a proxy,
  * update notices, the public address) are kept in DATA_DIR/settings.json; what the environment sets wins and is shown
- * there as locked. The panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner uploads are the
- * files branding-logo and branding-background in DATA_DIR (`branding.ts`).
+ * there as locked. The panel's Network page tests the saved address (`address-test.ts`). The logo and background an owner
+ * uploads are the files branding-logo and branding-background in DATA_DIR (`branding.ts`). Backups of the rooms, which an
+ * owner makes there or has made every day, are in DATA_DIR/backups, and what makes them good for this server alone is in
+ * DATA_DIR/backups.json (`backups/backups.ts`).
  *
  * `room-server.mjs reset-admin [user]` gives an owner of the admin port a new one-time password, and prints it.
  */
@@ -47,6 +49,7 @@ import { ensureFirstAdmin, FIRST_ADMIN, resetAdmin } from "./admin/first-admin.j
 import { createAdminServer, type AdminServer } from "./admin/server.js";
 import { canHashPasswords } from "./admin/passwords.js";
 import { AdminStore } from "./admin/store.js";
+import { Backups } from "./backups/backups.js";
 import { Branding } from "./branding.js";
 import { lockDataFolder } from "./data-folder-lock.js";
 import { homeAddresses } from "./home-addresses.js";
@@ -171,6 +174,7 @@ await finder.set(canBeFound && settings.findable);
 
 let admin: AdminServer | undefined;
 let adminStore: AdminStore | undefined;
+let backups: Backups | undefined;
 
 const startAdmin = async (): Promise<void> => {
   const adminPort = positive(env.ADMIN_PORT);
@@ -187,6 +191,7 @@ const startAdmin = async (): Promise<void> => {
     store: adminStore,
     rooms: server,
     settings,
+    ...(backups ? { backups } : {}),
     inContainer,
     fromDownload: env.FROM_DOWNLOAD === "true",
     canBeFound,
@@ -202,10 +207,19 @@ const startAdmin = async (): Promise<void> => {
     console.log(`Open the admin panel on this computer: http://localhost:${adminBound}`);
   }
 };
+// Turned on in the panel, the daily backup goes on without it.
+if (env.ADMIN_PORT || existsSync(join(dataDir, "backups.json"))) {
+  try {
+    backups = new Backups({ dataDir, serverId: settings.id, storage: server.storage });
+  } catch (error) {
+    console.error("Backups are not available:", String(error));
+  }
+}
 if (env.ADMIN_PORT) {
   // Whatever is wrong with the admin port, the rooms stay open.
   await startAdmin().catch((error: unknown) => console.error("The admin port did not start:", String(error)));
 }
+backups?.start(() => adminStore?.log("server", "back-up", Date.now()));
 
 let stopping = false;
 const stop = (signal: string) => {
@@ -214,6 +228,7 @@ const stop = (signal: string) => {
   console.log(`${signal}: closing`);
   const closing = async () => {
     if (admin?.http.listening) await admin.close();
+    await backups?.close();
     adminStore?.close();
     await finder.set(false);
     await server.close();

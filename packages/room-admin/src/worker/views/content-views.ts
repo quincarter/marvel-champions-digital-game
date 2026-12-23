@@ -1,4 +1,4 @@
-/** The Content page, as the page draws it. Pure. */
+/** The Content page, as the page draws it, but for what the server stores (`storage-views.ts`). Pure. */
 import { hasSearchWords, prepareDocuments, rankDocuments } from "@mc/ui/text-search";
 import { isModId } from "@mc/sync-worker/room-content-protocol";
 import type { AdminSettings, AdminStoreMod } from "../../api/admin-api.types.js";
@@ -77,7 +77,7 @@ export function contentView(
   mods: readonly AdminStoreMod[] | "away" | null,
   query: string,
   format: Format,
-): ContentView {
+): Omit<ContentView, "storage" | "storageError"> {
   const { content: t } = format.text;
   const store = new Map(mods === "away" ? [] : (mods ?? []).map((mod) => [mod.id, mod]));
   const chosenRow = (id: string): ModRowView => {
