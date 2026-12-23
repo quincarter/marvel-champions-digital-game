@@ -1,4 +1,5 @@
 import {
+  applyCommand,
   cardOf,
   paymentOptionsPool,
   printedResources,
@@ -17,7 +18,9 @@ import { logLine } from "./log-lines.js";
 import { shownSpendChoice } from "./spend-choice.js";
 import {
   carriedSelection,
+  CLOSED_BESIDE,
   gridPaidWith,
+  gridWithClosedRows,
   payableForGrid,
   pickedSpace,
   ticTacToeGridOf,
@@ -182,6 +185,56 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     const shown = shownSpendChoice(payableForGrid(game, spend, gameDeps()));
     expect(shown.options.map((option) => option.optionId)).toContain(`hand:${support}`);
     expect(shown.options.length).toBe(2);
+  });
+
+  test("a card in play that generates the type is offered beside the hand, and shown as what paid", async () => {
+    const { store, source } = await used();
+    const base = store.state.game!;
+    const [shooter, ...hand] = base.players[0]!.hand;
+    const player = base.players[0]!.playerId;
+    // Web-Shooter, whose web counter generates a wild.
+    const webShooter = {
+      ...base.instances[shooter!]!,
+      cardId: "01008" as never,
+      controllerId: player,
+      counters: { web: 3 },
+    };
+    const start: GameState = {
+      ...base,
+      players: base.players.map((p) => ({ ...p, hand, playArea: [...p.playArea, shooter!] })),
+      instances: { ...base.instances, [shooter!]: webShooter },
+    };
+    const answer = (game: GameState, optionId: string) => {
+      const command = {
+        type: "resolveChoice" as const,
+        playerId: player,
+        choiceId: game.pendingChoice!.choiceId,
+        selectedOptionIds: [optionId],
+      };
+      const result = applyCommand(game, command, gameDeps());
+      if (!result.ok) throw new Error(result.error.message);
+      return { game: result.state, entry: { playerId: player, command, events: result.events } };
+    };
+    const energy = start.pendingChoice!.options.find((option) => option.label.startsWith("Spend an [energy]"))!;
+    const paying = answer(start, energy.optionId).game;
+    const offered = payableForGrid(paying, paying.pendingChoice!, gameDeps()).options;
+    const generator = offered.find((option) => option.optionId.startsWith(`ability:${shooter}`));
+    expect(generator, offered.map((option) => option.optionId).join()).toBeDefined();
+    const paid = answer(paying, generator!.optionId);
+    expect(ticTacToeGridOf(paid.game, paid.game.pendingChoice!)?.step).toBe("space");
+    expect(gridPaidWith([paid.entry], source as InstanceId)).toEqual([shooter]);
+  });
+
+  test("why a row is closed goes under the grid, or beside it on a phone held sideways", () => {
+    const upright = gridWithClosedRows({ x: 20, y: 200, width: 335, height: 340 }, 0, 18)!;
+    expect(upright.words!.place).toBe("under");
+    expect(upright.words!.y + 18).toBeLessThanOrEqual(540);
+    const area = { x: 310, y: 126, width: 488, height: 122 };
+    const sideways = gridWithClosedRows(area, 0, 18)!;
+    expect(sideways.words!.place).toBe("beside");
+    expect(sideways.words!.x - CLOSED_BESIDE / 2).toBeGreaterThan(sideways.board.grid.x + sideways.board.grid.width);
+    expect(sideways.words!.x + CLOSED_BESIDE / 2).toBeLessThanOrEqual(area.x + area.width);
+    expect(gridWithClosedRows(area, 0, null)).toEqual({ board: ticTacToeLayout(area, 0), words: null });
   });
 
   test("any other choice keeps its rows", async () => {

@@ -5,6 +5,7 @@
  */
 import { seatOfPlayerIn, type RoomState } from "../live/room-state.js";
 import type { PlayerId } from "@mc/engine";
+import { followsHost } from "./villain-pacing.js";
 
 /**
  * True when the hero who must act sits behind a seat this device does not act for (another person's, or one the host
@@ -45,4 +46,16 @@ export function narrationViewer(
   if (!room || perspectiveId === null || !heldElsewhere(room, perspectiveId, seatGame)) return perspectiveId;
   const own = room.seats.find((seat) => seat.player !== null && seatOfPlayerIn(room, seat.player)?.mine);
   return (own?.player as PlayerId | undefined) ?? null;
+}
+
+/**
+ * Whether the scene of a card `user` used (#1655) plays on this device. Everyone sees it, except that a guest whose
+ * screen follows the host's pacing sees only its own heroes': the host is not waiting on it, and a decision of the
+ * guest's must not wait under another seat's scene.
+ */
+export function tableScenePlaysHere(
+  seat: { readonly room: RoomState; readonly seatGame: boolean } | null,
+  user: PlayerId,
+): boolean {
+  return seat === null || !followsHost(seat) || !heldElsewhere(seat.room, user, seat.seatGame);
 }

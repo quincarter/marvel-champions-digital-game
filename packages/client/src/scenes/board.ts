@@ -283,7 +283,7 @@ import type { TurnBoostSpotlightData, TurnBoostSpotlightOverlay, TurnSpotlight }
 import { rpsVersusOf } from "../view/rps-versus.js";
 import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
-import { narrationViewer } from "../view/seat-gate.js";
+import { tableScenePlaysHere } from "../view/seat-gate.js";
 import { followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
@@ -1662,11 +1662,11 @@ export class BoardScene extends Phaser.Scene {
     if (fresh) this.#guide?.noteRoundEvents(state.lastEvents);
     // A replay answers no decision: a pending choice is shown on the table as it stood, and the next command is the answer.
     if (!replay) this.#syncChoiceOverlay(state);
-    // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openGridSpotlight(state, previousGame);
+    // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
     // Dropped here, once `land` has queued it: another device's command brings its state and its trail in one update.
-    if (versus && this.#playsTableScene(state, versus.playerId)) {
+    if (versus && tableScenePlaysHere(seatContext(), versus.playerId)) {
       this.#motion.dropMillOf(versus.discarded);
       this.#queueTurnSpots([versus]);
     }
@@ -1963,16 +1963,7 @@ export class BoardScene extends Phaser.Scene {
   #openGridSpotlight(state: SessionState, previousGame: GameState | null): void {
     if (!previousGame) return;
     const spot = gridSpotlightOf(state.lastEvents, previousGame, state.commandTrail, state.version);
-    if (spot && this.#playsTableScene(state, spot.playerId)) this.#queueTurnSpots([spot]);
-  }
-
-  /**
-   * Whether a card's own scene (#1655) plays on this device: the user always sees it. A guest following the host's pacing
-   * sees no other seat's, for the reason `#openTurnBoostSpotlight` gives.
-   */
-  #playsTableScene(state: SessionState, user: PlayerId): boolean {
-    const seat = seatContext();
-    return !followsHost(seat) || narrationViewer(seat!.room, state.perspectiveId, seat!.seatGame) === user;
+    if (spot && tableScenePlaysHere(seatContext(), spot.playerId)) this.#queueTurnSpots([spot]);
   }
 
   #queueTurnSpots(spots: readonly TurnSpotlight[]): void {

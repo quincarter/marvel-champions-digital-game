@@ -17,12 +17,13 @@ import { resourceName } from "../view/resource-glyphs.js";
 import { drawTicTacToeGrid } from "../ui/tic-tac-toe-grid.js";
 import {
   carriedSelection,
+  CLOSED_BESIDE,
   gridPaidWith,
+  gridWithClosedRows,
   gridPaymentTypeOf,
   payableForGrid,
   pickedSpace,
   ticTacToeGridOf,
-  ticTacToeLayout,
   unpayableTypes,
   type GridLayout,
   type GridPick,
@@ -1665,12 +1666,15 @@ export class ChoiceOverlay extends Phaser.Scene {
     const grid = ticTacToeGridOf(state.game, choice);
     const paidWith = grid?.step === "space" ? gridPaidWith(state.commandTrail, grid.source).slice(0, 3) : [];
     const gridArea = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
-    // Why a row can't be picked, in words under the grid (#412); a sheet too short for both keeps the grid.
+    // Why a row can't be picked, in words with the grid (#412).
     const closed = grid ? this.#closedRowsText(choice, grid, gridArea) : null;
-    const beside = closed && ticTacToeLayout({ ...gridArea, height: listHeight - closed.height - 8 }, paidWith.length);
-    const gridLayout = beside || (grid && ticTacToeLayout(gridArea, paidWith.length));
-    if (beside) closed.setY(beside.grid.y + beside.grid.height + 8);
-    else closed?.destroy();
+    const laid = grid && gridWithClosedRows(gridArea, paidWith.length, closed?.height ?? null);
+    const gridLayout = laid?.board;
+    if (!laid?.words) closed?.destroy();
+    else {
+      if (laid.words.place === "beside") closed!.setWordWrapWidth(CLOSED_BESIDE).setOrigin(0.5);
+      closed!.setPosition(laid.words.x, laid.words.y);
+    }
     if (grid && gridLayout) {
       this.#drawTicTacToe(state.game, choice, grid, gridLayout, paidWith);
       this.#drawCommit(sheet, commitTop, choice);

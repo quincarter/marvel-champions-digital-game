@@ -60,7 +60,8 @@ import type { Rect } from "../view/layout.js";
 import { cardName } from "../view/names.js";
 import { seatContext } from "../view/seat-context.js";
 import { narrationViewer } from "../view/seat-gate.js";
-import { versusEndAt, VERSUS_TIMING, type VersusSpotlight, type VersusTiming } from "../view/rps-versus.js";
+import type { VersusSpotlight } from "../view/rps-versus.js";
+import { TABLE_SCENE_TIMING, tableSceneEndAt, type TableSceneTiming } from "../view/table-scene.js";
 import type { GridSpotlight } from "../view/tic-tac-toe-placed.js";
 import { bindExtraInput } from "./extra-input.js";
 import { lockInput, releaseInput, type SilencedInput } from "./overlay/silenced-input.js";
@@ -86,7 +87,7 @@ type Playing =
       readonly timed: true;
       readonly spot: TableScene;
       readonly startedAt: number;
-      readonly timing: VersusTiming;
+      readonly timing: TableSceneTiming;
     };
 
 /** What the overlay needs of the Board under it. */
@@ -208,7 +209,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     }
     const startedAt = this.time.now;
     if (spot.kind === "versus" || spot.kind === "grid") {
-      this.#playing = { timed: true, spot, startedAt, timing: VERSUS_TIMING };
+      this.#playing = { timed: true, spot, startedAt, timing: TABLE_SCENE_TIMING };
       if (spot.kind === "versus") appSession().music?.playEffect("versus-whoosh");
     } else {
       const timing = cardSpotlightTimingOf(spot, appSession().settings);
@@ -225,7 +226,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     this.#timer = null;
     const playing = this.#playing;
     if (playing === null) return;
-    const end = playing.timed ? versusEndAt(playing.timing) : cardSpotlightEndAt(playing.spot, playing.timing);
+    const end = playing.timed ? tableSceneEndAt(playing.timing) : cardSpotlightEndAt(playing.spot, playing.timing);
     if (!Number.isFinite(end)) return;
     this.#timer = this.time.delayedCall(Math.max(0, end - (this.time.now - playing.startedAt)), () => this.#next());
   }

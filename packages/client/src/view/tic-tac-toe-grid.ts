@@ -261,3 +261,36 @@ export function ticTacToeLayout(area: Rect, paidCards: number): GridLayout | nul
   }));
   return { grid: { x, y, width: wide, height: tall }, spaces, cards };
 }
+
+/** How wide the closed rows' words run beside the grid, wrapped. */
+export const CLOSED_BESIDE = 170;
+
+/**
+ * The grid with the closed rows' words, `under` their height across the sheet: under the grid, or beside it where the
+ * sheet is too short for both (a phone held sideways). `words` is their centre line and top, or their middle beside it;
+ * null when there are none, or no room for them at all.
+ */
+export function gridWithClosedRows(
+  area: Rect,
+  paidCards: number,
+  under: number | null,
+): {
+  readonly board: GridLayout;
+  readonly words: { readonly place: "under" | "beside"; readonly x: number; readonly y: number } | null;
+} | null {
+  if (under !== null) {
+    const above = ticTacToeLayout({ ...area, height: area.height - under - 8 }, paidCards);
+    if (above) {
+      const y = above.grid.y + above.grid.height + 8;
+      return { board: above, words: { place: "under", x: area.x + area.width / 2, y } };
+    }
+    const left = ticTacToeLayout({ ...area, width: area.width - CLOSED_BESIDE - GAP }, paidCards);
+    if (left) {
+      const right = Math.max(left.grid.x + left.grid.width, ...left.cards.map((card) => card.x + card.width));
+      const x = right + GAP + CLOSED_BESIDE / 2;
+      return { board: left, words: { place: "beside", x, y: left.grid.y + left.grid.height / 2 } };
+    }
+  }
+  const board = ticTacToeLayout(area, paidCards);
+  return board && { board, words: null };
+}

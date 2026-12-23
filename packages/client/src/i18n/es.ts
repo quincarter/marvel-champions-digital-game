@@ -5469,6 +5469,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.boostPanel.turnedUp_other": "Puesta boca arriba como carta de Aumento · {count} iconos de Aumento",
   "choice.confirm": "Confirmar",
   "choice.confirmPicked": "Confirmar — {title}",
+  "tableScene.continue": "Toca una carta para leerla, o en otro sitio para continuar",
   "rps.fromHand": "De la mano",
   "rps.fromDeck": "De lo alto del mazo",
   "rps.beats": "{winner} vence a {loser}",

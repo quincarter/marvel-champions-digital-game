@@ -26,6 +26,7 @@ import {
 } from "@mc/engine";
 import { cardName, identityNameOf, playerName } from "./names.js";
 import { faceVisible } from "./visibility.js";
+import { inLanguage } from "../i18n/translate.js";
 
 /** One button on a target's page: what it says and the command it sends. */
 export interface AdjustChoice {
@@ -99,7 +100,8 @@ export function adjustmentText(
     case "threat":
       return `${signed(adjustment.amount)} threat on ${name(adjustment.instanceId)}`;
     case "counters":
-      return `${signed(adjustment.amount)} ${shownCounterName(adjustment.counterType)} counter on ${name(adjustment.instanceId)}`;
+      // This whole line is English for now, the grid space's name with it.
+      return `${signed(adjustment.amount)} ${inLanguage("en", () => shownCounterName(adjustment.counterType))} counter on ${name(adjustment.instanceId)}`;
     case "status":
       return adjustment.present
         ? `give ${name(adjustment.instanceId)} a ${adjustment.status} status card`

@@ -6,7 +6,8 @@ import { codeOf } from "../store/dev-game-steps.js";
 import { startDeadpoolQaGame } from "../store/dev-qa-deadpool-game.js";
 import { SessionStore } from "../store/session-store.js";
 import type { BackOutTrailEntry } from "./back-out.js";
-import { rpsVersusOf, versusFrameAt, versusLayout, versusWords, VERSUS_TIMING } from "./rps-versus.js";
+import { rpsVersusOf, versusLayout, versusWords } from "./rps-versus.js";
+import { TABLE_SCENE_TIMING, tableSceneFrameAt } from "./table-scene.js";
 
 const SEEN = { deps: gameDeps(), seesHand: () => true };
 const [ENERGY, MENTAL, PHYSICAL, WILD] = ["44046", "44044", "44043", "44031"];
@@ -163,11 +164,11 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
   });
 
   test("the winner shows once the cards have met; reduced motion holds the settled scene", () => {
-    expect(versusFrameAt(0, VERSUS_TIMING, false)).toMatchObject({ arrive: 0, verdict: 0, alpha: 1 });
-    expect(versusFrameAt(2000, VERSUS_TIMING, false)).toEqual({ arrive: 1, vsScale: 1, verdict: 1, alpha: 1 });
-    expect(versusFrameAt(VERSUS_TIMING.endMs!, VERSUS_TIMING, false).alpha).toBe(0);
-    expect(versusFrameAt(99_999, { endMs: null }, false).alpha).toBe(1);
-    expect(versusFrameAt(0, VERSUS_TIMING, true)).toEqual(versusFrameAt(4499, VERSUS_TIMING, true));
+    expect(tableSceneFrameAt(0, TABLE_SCENE_TIMING, false)).toMatchObject({ arrive: 0, verdict: 0, alpha: 1 });
+    expect(tableSceneFrameAt(2000, TABLE_SCENE_TIMING, false)).toEqual({ arrive: 1, land: 1, verdict: 1, alpha: 1 });
+    expect(tableSceneFrameAt(TABLE_SCENE_TIMING.endMs!, TABLE_SCENE_TIMING, false).alpha).toBe(0);
+    expect(tableSceneFrameAt(99_999, { endMs: null }, false).alpha).toBe(1);
+    expect(tableSceneFrameAt(0, TABLE_SCENE_TIMING, true)).toEqual(tableSceneFrameAt(4499, TABLE_SCENE_TIMING, true));
   });
 
   test.each([

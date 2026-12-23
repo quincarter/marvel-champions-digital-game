@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@mc/engine";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "../live/room-state.js";
-import { heldElsewhere, narrationViewer, offTurnSeatsHere } from "./seat-gate.js";
+import { heldElsewhere, narrationViewer, offTurnSeatsHere, tableScenePlaysHere } from "./seat-gate.js";
 
 const seat = (over: Partial<RoomSeat> = {}): RoomSeat => ({
   id: "s1",
@@ -100,5 +100,23 @@ describe("offTurnSeatsHere (#1019 review)", () => {
   it("gives a guest Act only for its own hero, and changes nothing in single player", () => {
     expect(offTurnSeatsHere([p("p1"), p("p2"), p("p3")], guestRoom, true)).toEqual(["p2"]);
     expect(offTurnSeatsHere([p("p1"), p("p2")], null, false)).toEqual(["p1", "p2"]);
+  });
+});
+
+describe("tableScenePlaysHere (#1655)", () => {
+  const plays = (room: RoomState, seatGame: boolean): boolean[] =>
+    [p("p1"), p("p2"), p("p3")].map((user) => tableScenePlaysHere({ room, seatGame }, user));
+
+  it("shows a guest following the host only the scenes of its own heroes, however many it holds", () => {
+    expect(plays(guestRoom, true)).toEqual([false, true, false]);
+    const both = guestRoom.seats.map((s) => ({ ...s, mine: s.id !== "s1" }));
+    expect(plays({ ...guestRoom, seats: both }, true)).toEqual([false, true, true]);
+  });
+
+  it("shows everyone's in single player, on the host, and to a guest who sets its own pace", () => {
+    expect(tableScenePlaysHere(null, p("p1"))).toBe(true);
+    expect(plays({ ...guestRoom, role: "host" }, false)).toEqual([true, true, true]);
+    const each = { ...guestRoom, settings: { villainPacing: "each" } } as unknown as RoomState;
+    expect(plays(each, true)).toEqual([true, true, true]);
   });
 });

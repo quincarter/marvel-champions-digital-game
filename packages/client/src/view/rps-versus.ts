@@ -20,10 +20,8 @@ import type { ResourceIconType } from "@mc/content";
 import { t } from "../i18n/translate.js";
 import type { BackOutTrailEntry } from "./back-out.js";
 import type { Rect } from "./layout.js";
-import { artLanguageNow } from "../art/art-source.js";
-import { localizedNameOf } from "./card-names.js";
-import { cardName } from "./names.js";
 import { resourceName } from "./resource-glyphs.js";
+import { sceneCardName } from "./table-scene.js";
 
 export const ROCK_PAPER_SCISSORS = "44056";
 
@@ -126,20 +124,14 @@ export function rpsVersusOf(
   };
 }
 
-/** The card's name in the language its picture is in, even once it is shuffled facedown into a deck: it was seen. */
-export function shownCardName(game: GameState, id: InstanceId): string {
-  const card = cardOf(game, id);
-  return card ? (localizedNameOf(card.id, artLanguageNow()) ?? card.name) : cardName(game, id);
-}
-
 /** The scene's words: the verdict, and what became of the discarded card. */
 export function versusWords(
   spot: VersusSpotlight,
   game: GameState,
   viewer: PlayerId | null,
 ): { readonly verdict: string; readonly outcome: string } {
-  const card = shownCardName(game, spot.discarded);
-  const mine = game.instances[spot.source]?.controllerId === viewer;
+  const card = sceneCardName(game, spot.discarded);
+  const mine = spot.playerId === viewer;
   return {
     verdict: spot.why
       ? t("rps.beats", { winner: resourceName(spot.why.winner), loser: resourceName(spot.why.loser) })
@@ -152,45 +144,6 @@ export function versusWords(
         : ({ discard: "rps.stays", reshuffled: "rps.reshuffled", elsewhere: "rps.moved" } as const)[spot.lies],
       { card },
     ),
-  };
-}
-
-/** The cards arrive, then meet; the winner shows; and it all goes. Measured from the start. */
-const ARRIVE_MS = 450;
-const VERDICT_AT_MS = 1000;
-const VERDICT_MS = 250;
-const LEAVE_MS = 250;
-const TOTAL_MS = 4500;
-
-/** When the scene goes on its own, or null once Inspect was opened on one of its cards: then it waits for a press. */
-export interface VersusTiming {
-  readonly endMs: number | null;
-}
-export const VERSUS_TIMING: VersusTiming = { endMs: TOTAL_MS };
-export const versusEndAt = (timing: VersusTiming): number => timing.endMs ?? Infinity;
-/** How long there is something moving, from the start: past it the scene rests until it leaves. */
-export const versusPlaysUntil = (timing: VersusTiming): number => timing.endMs ?? VERDICT_AT_MS + VERDICT_MS;
-
-export interface VersusFrame {
-  /** 0 off its side of the screen, 1 in place. */
-  readonly arrive: number;
-  readonly vsScale: number;
-  /** 0 before the winner is known, 1 once it shows. */
-  readonly verdict: number;
-  readonly alpha: number;
-}
-
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const easeOut = (x: number): number => 1 - (1 - x) ** 3;
-
-/** Under reduced motion nothing travels, grows or fades: the scene is its settled frame for as long as it is up. */
-export function versusFrameAt(elapsedMs: number, timing: VersusTiming, still: boolean): VersusFrame {
-  if (still) return { arrive: 1, vsScale: 1, verdict: 1, alpha: 1 };
-  return {
-    arrive: easeOut(clamp01(elapsedMs / ARRIVE_MS)),
-    vsScale: easeOut(clamp01((elapsedMs - ARRIVE_MS * 0.6) / 300)),
-    verdict: easeOut(clamp01((elapsedMs - VERDICT_AT_MS) / VERDICT_MS)),
-    alpha: timing.endMs === null ? 1 : 1 - clamp01((elapsedMs - (timing.endMs - LEAVE_MS)) / LEAVE_MS),
   };
 }
 

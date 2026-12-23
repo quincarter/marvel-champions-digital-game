@@ -5375,6 +5375,7 @@ export const en = {
   // The decision sheet's own chrome (issue #1579).
   "choice.confirm": "Confirm",
   "choice.confirmPicked": "Confirm — {title}",
+  "tableScene.continue": "Tap a card to read it, anywhere else to continue",
   "rps.fromHand": "From hand",
   "rps.fromDeck": "Top of the deck",
   "rps.beats": "{winner} beats {loser}",
