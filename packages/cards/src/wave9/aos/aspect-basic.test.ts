@@ -958,7 +958,7 @@ describe("50020.the-pericles-action: a status card of your choice to a hero or v
     expect(statusesOf(after, villain).stunned).toBe(1);
   });
   it("offers only a character with room for one of the three status cards (#1655)", () => {
-    const { state, pericles, fury, shocker } = stage();
+    const { state, pericles, fury } = stage();
     const full = { statuses: { stunned: 1, confused: 1, tough: 1 } };
     const villainFull = patchInstance(state, villainOf(state), full);
     const asked = settle(
