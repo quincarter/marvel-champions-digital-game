@@ -86,6 +86,7 @@ import {
   modifyAttack,
   when,
   whenSpentGenerate,
+  canTakeAnyStatus,
 } from "../../dsl/index.js";
 import { BKW_PACK_CARDS } from "../../wave1/bkw/pack-cards.js";
 import { THOR_PACK_CARDS } from "../../wave1/thor/pack-cards.js";
@@ -350,11 +351,11 @@ export const AOS_ASPECT_BASIC: AbilityRegistry = defineAbilities({
   "50020.the-pericles-action": action(
     {
       cost: [exhaustThis, removeCounter("supply")],
-      while: valueAtLeast(countOf(query(["ally", "minion"])), 1),
+      while: exists(query(["ally", "minion"], canTakeAnyStatus())),
     },
-    chooseTarget("first", query(["hero", "villain"])),
+    chooseTarget("first", query(["hero", "villain"], canTakeAnyStatus())),
     giveStatusOfChoice("first"),
-    chooseTarget("second", query(["ally", "minion"])),
+    chooseTarget("second", query(["ally", "minion"], canTakeAnyStatus())),
     giveStatusOfChoice("second"),
   ),
 

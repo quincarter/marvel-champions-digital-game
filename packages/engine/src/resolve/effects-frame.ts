@@ -71,7 +71,6 @@ import {
   type ChoiceRef,
   type ChoicePrompt,
   type MissingTarget,
-  type NoStatusRoomCause,
   type OptionUnavailableReason,
   type UnavailableOptions,
 } from "../choices.js";
@@ -141,7 +140,6 @@ import {
 import {
   cannotBeHealed,
   cannotChooseOption,
-  cannotHaveStatus,
   cannotChooseToDiscard,
   cannotFlip,
   cannotTakeDamage,
@@ -252,7 +250,7 @@ import {
 import { giveStatusOrAnnounce } from "./status-being-given.js";
 import { splitWouldDiscard } from "./would-discard.js";
 import { listensForEncounterWouldDiscard, stepEncounterTopDiscard } from "./encounter-would-discard.js";
-import { hasKeyword, heldStatusCapacity, keywordTotal, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
+import { hasKeyword, keywordTotal, noStatusRoomCause, statusCapacity, wouldDiscardAsVulnerable } from "../keywords.js";
 import { fewestBoostIcons } from "../boost-pick.js";
 import { cardEffectBonus } from "../modifiers.js";
 import { candidateOption } from "./window.js";
@@ -3551,7 +3549,8 @@ function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectConte
 function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: EffectContext): MissingTarget | null {
   const first = effects[0];
   const noRoom = (ids: readonly InstanceId[], status: StatusName): MissingTarget | null => {
-    const cause = ids.length === 1 ? noRoomCauseOf(ctx, ids[0]!, status, context.selfInstanceId) : null;
+    const cause =
+      ids.length === 1 ? noStatusRoomCause(ctx.state, ctx.deps, ids[0]!, status, context.selfInstanceId) : null;
     return cause ? { blocked: { instanceId: ids[0]!, status, cause } } : null;
   };
   if (first?.kind === "giveStatus") return noRoom(resolveRef(ctx.state, first.target, context), first.status);
@@ -3565,20 +3564,6 @@ function missingTargetOf(ctx: Ctx, effects: readonly EffectSpec[], context: Effe
   const candidates = selectTargets(ctx.state, rest, context);
   if (candidates.length === 0) return { target: rest };
   return { target: first.query, ...noRoom(candidates, status) };
-}
-
-/** Why this card has no room for a status card `sourceId` would give it; null when it has room. */
-function noRoomCauseOf(
-  ctx: Ctx,
-  id: InstanceId,
-  status: StatusName,
-  sourceId: InstanceId | null,
-): NoStatusRoomCause | null {
-  if (status !== "tough" && hasKeyword(ctx.state, id, "stalwart", ctx.deps)) return "stalwart";
-  // Held first: a steady villain with one of its two cards is not "already confused", only a rule can bar the second.
-  const held = getInstance(ctx.state, id)?.statuses[status] ?? 0;
-  if (held >= heldStatusCapacity(ctx.state, id, status, ctx.deps)) return "statusHeld";
-  return cannotHaveStatus(ctx.state, ctx.deps, id, status, sourceId) ? "cannotHave" : null;
 }
 
 /**

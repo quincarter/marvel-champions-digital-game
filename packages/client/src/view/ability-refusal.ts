@@ -16,7 +16,6 @@ import {
   cardOf,
   cardsInPlay,
   controllerOf,
-  hasKeyword,
   matchesQuery,
   removalBlockOf,
   resolveValue,
@@ -27,6 +26,7 @@ import {
   inPlayPicksOf,
   type InPlayCostMode,
   type InstanceId,
+  noStatusRoomCause,
   type NoStatusRoomCause,
   type OptionUnavailableReason,
   type Predicate,
@@ -179,8 +179,8 @@ type TargetContext = { selfInstanceId: InstanceId; controllerId: PlayerId; deps:
 /**
  * Why a choice of target has nothing to choose, from the query's own data: "you control no ally", or, for a character
  * a status card cannot be placed on (`canTakeStatus`), "Jessica Jones is stalwart and cannot be confused" (RRG 1.8
- * "Stalwart", p. 40) or, when it holds one, "Jessica Jones is already confused". Null while the query has a match, for any
- * other blocker, or for a shape not listed.
+ * "Stalwart", p. 40), "Jessica Jones is already confused" or "Jessica Jones cannot be confused". Null while the query
+ * has a match, for any other blocker, or for a shape not listed.
  */
 function noTargetClause(state: GameState, query: TargetQuery, context: TargetContext): string | null {
   const engineContext = { ...context, event: null, bindings: {} };
@@ -194,10 +194,8 @@ function noTargetClause(state: GameState, query: TargetQuery, context: TargetCon
     if (candidates.length !== 1) return null;
     const blocked = candidates[0]!;
     const name = cardName(state, blocked);
-    if (status !== "tough" && hasKeyword(state, blocked, "stalwart", context.deps)) return stalwartWords(name, status);
-    // Said only when the card holds one: another rule ("cannot be stunned", `cannotHaveStatus`) is not worded here.
-    if ((state.instances[blocked]?.statuses[status] ?? 0) > 0) return alreadyWords(name, status);
-    return null;
+    const cause = noStatusRoomCause(state, context.deps, blocked, status, context.selfInstanceId);
+    return cause && NO_ROOM_WORDS[cause](name, status);
   }
   return noMatchClause(query);
 }

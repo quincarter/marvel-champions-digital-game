@@ -94,7 +94,8 @@
  * can affect that target"; with multiple effects, "if at least one of those effects can"), which are word for word the
  * same in RRG v1.6, under which it was answered: "replace" is one effect, not a discard plus a give. Older rulings read
  * it the same way (docs/rulings/rrg-1-0-to-1-4/17-doctor-strange.md, 18-ronan-kree-fanatic-modular-set.md). So the
- * authority order settles it (docs/phase7-wave6.md §4.0). A plain give or discard of a status card is not judged.
+ * authority order settles it (docs/phase7-wave6.md §4.0). A plain give or discard of a status card is not judged,
+ * except a give that is the whole of a player card's option (`optionGivesOnlyUntakeableStatus`).
  * An attack that also stuns its target keeps a target that cannot take its damage, and so does a piercing attack on a
  * target with a tough card (`attackPiercesTough`; ruling Jul 11, 2025).
  */

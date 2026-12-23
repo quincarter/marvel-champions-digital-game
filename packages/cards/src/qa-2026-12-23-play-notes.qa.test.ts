@@ -10,12 +10,13 @@
  * - RRG 1.8 "Choose (Option)" (p. 12), "Stalwart" (p. 40), "Status Cards" (p. 41): an option of a player card that
  *   cannot be at least partially resolved cannot be chosen.
  */
-import { cardId } from "@mc/content";
+import { cardId, PLAYABLE_CARDS } from "@mc/content";
 import { activeEncounterDeck, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { endTurn, identityOf, inst, P1, patchInstance, payWith, play, playerOf, use } from "./testing/harness.js";
 import { conjure, drive, intoPlay, type Picks, rhino } from "./testing/qa-bench.js";
 import { encounterCardInVillainArea, withForm } from "./testing/staging.js";
+import { PLAYABLE_DEPS } from "./playable/index.js";
 import { withPlainMinion } from "./testing/wave10-engine-qa-bench.js";
 
 const SPIRAL = "39016";
@@ -490,5 +491,75 @@ describe("Steel Fist (32008): the tough card is asked for only while that enemy 
     expect(after.accepted).toBe(true);
     expect(playerOf(after.state, P1).playArea).not.toContain(base.id);
     expect(inst(after.state, hero).statuses.tough).toBe(1);
+  });
+});
+
+describe("a player card's choice of which status card to give asks for a character with room for it", () => {
+  interface Node {
+    readonly kind?: string;
+    readonly slot?: string;
+    readonly query?: {
+      readonly canTakeStatus?: string;
+      readonly anyOf?: readonly { readonly canTakeStatus?: string }[];
+    };
+    readonly target?: { readonly kind?: string; readonly slot?: string };
+    readonly replacing?: string;
+    readonly options?: readonly { readonly effects: readonly Node[] }[];
+  }
+  const asksForRoom = (choice: Node): boolean =>
+    choice.query?.canTakeStatus !== undefined || (choice.query?.anyOf ?? []).some((q) => q.canTakeStatus !== undefined);
+  const givesTo = (effect: Node, slot: string | undefined): boolean =>
+    effect.kind === "giveStatus" && effect.replacing === undefined && effect.target?.slot === slot;
+  /** The target choices that only pick who gets a status card, and do not ask for room for it. */
+  const careless = (value: unknown): readonly Node[] => {
+    if (value === null || typeof value !== "object") return [];
+    if (!Array.isArray(value)) return Object.values(value).flatMap(careless);
+    const list = value as readonly Node[];
+    const found = list.filter((choice, i) => {
+      if (choice?.kind !== "chooseTarget" || asksForRoom(choice)) return false;
+      const next = list[i + 1];
+      if (next?.kind !== "chooseOne") return false;
+      return next.options!.every((o) => o.effects.length > 0 && o.effects.every((e) => givesTo(e, choice.slot)));
+    });
+    return [...found, ...list.flatMap(careless)];
+  };
+  /** The same for an option that chooses its own character: "Stun a minion". */
+  const carelessOptions = (value: unknown): readonly Node[] => {
+    if (value === null || typeof value !== "object") return [];
+    const node = value as Node;
+    const own = (node.kind === "chooseOne" ? node.options! : []).flatMap(({ effects }) => {
+      const [choice, ...rest] = effects;
+      const only = choice?.kind === "chooseTarget" && rest.length > 0 && rest.every((e) => givesTo(e, choice.slot));
+      return only && !asksForRoom(choice) ? [choice] : [];
+    });
+    return [...own, ...Object.values(value).flatMap(carelessOptions)];
+  };
+  const PLAYER_TYPES = ["hero", "alterEgo", "identity", "ally", "event", "support", "upgrade", "resource"];
+
+  it("every playable player card", () => {
+    const types = new Map(PLAYABLE_CARDS.map((card) => [String(card.id), card.type as string]));
+    const player = Object.entries(PLAYABLE_DEPS.abilities).filter(([ref]) =>
+      PLAYER_TYPES.includes(types.get(ref.split(".")[0]!) ?? "identity"),
+    );
+    expect(player.length).toBeGreaterThan(1000);
+    const bad = player.filter(([, d]) => careless(d.effects).length + carelessOptions(d.effects).length > 0);
+    expect(bad.map(([ref]) => ref)).toEqual([]);
+  });
+});
+
+describe("a response whose every option has nothing to do is not offered", () => {
+  it("Sister Maggie (60016): only after a recovery with a status card to discard", () => {
+    const recover = (stunned: number) => {
+      const maggie = intoPlay(withForm(rhino(), "alterEgo"), "60016");
+      const me = identityOf(maggie.state);
+      const hurt = patchInstance(maggie.state, me, { damage: 3, statuses: { stunned, confused: 0, tough: 0 } });
+      const after = drive(hurt, { type: "basicRecover", playerId: P1 }, { use: ["60016"] });
+      expect(after.accepted).toBe(true);
+      return after.events.some(
+        (e) => e.type === "choiceRequested" && e.choice.options.some((o) => o.optionId.includes("sister-maggie")),
+      );
+    };
+    expect(recover(0)).toBe(false);
+    expect(recover(1)).toBe(true);
   });
 });

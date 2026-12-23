@@ -955,6 +955,22 @@ describe("50020.the-pericles-action: a status card of your choice to a hero or v
     const pericles = placed(hero(), PERICLES, { supply: 2 });
     expect(() => run(pericles.state, use(P1, pericles.id, ACTION))).toThrow();
   });
+  it("offers only a character with room for one of the three status cards (#1655)", () => {
+    const { state, pericles, fury, shocker } = stage();
+    const full = { statuses: { stunned: 1, confused: 1, tough: 1 } };
+    const villainFull = patchInstance(state, villainOf(state), full);
+    const asked = settle(
+      run(villainFull, use(P1, pericles, ACTION)),
+      queue(),
+      (s) => s.pendingChoice?.prompt.kind === "chooseOption",
+      DEPS,
+    );
+    // The hero is the only one left, so the villain's name never comes up.
+    const after = driveQueue(asked, "Stunned", fury, "Tough");
+    expect(statusesOf(after, identityOf(state)).stunned).toBe(1);
+    const secondFull = patchInstance(patchInstance(state, fury, full), shocker, full);
+    expect(() => run(secondFull, use(P1, pericles, ACTION))).toThrow();
+  });
   it("the last supply counter removed discards The Pericles", () => {
     const { state, pericles, fury } = stage();
     const staged = patchInstance(state, pericles, { counters: { supply: 1 } });

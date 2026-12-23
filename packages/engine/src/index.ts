@@ -398,6 +398,7 @@ export {
   isPermanent,
   keywordsOf,
   keywordTotal,
+  noStatusRoomCause,
   printedFormTypes,
   printedKeywordsOf,
   statusActive,

@@ -5,6 +5,7 @@ import {
   anAttackableEnemy,
   attack,
   cancelRevealedCard,
+  canTakeAnyStatus,
   cards,
   chooseCards,
   chooseOne,
@@ -54,8 +55,6 @@ import {
   zone,
 } from "../../dsl/index.js";
 import { cardName } from "../names.js";
-
-const A_CHARACTER = query("character");
 
 /**
  * Scarlet Witch / Wanda Maximoff (15001a/b) and her hero kit (15002–15009).
@@ -164,7 +163,7 @@ export const SCW_KIT = defineAbilities({
       ]),
       ifThen(valueEquals(varOf("card.boostIcons"), 2), draw(1)),
       ifThen(valueAtLeast(varOf("card.boostIcons"), 3), [
-        chooseTarget("target", A_CHARACTER),
+        chooseTarget("target", query("character", canTakeAnyStatus())),
         chooseOne(
           option("Stun", stun(chosen("target"))),
           option("Confuse", confuse(chosen("target"))),
