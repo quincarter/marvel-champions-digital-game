@@ -87,6 +87,14 @@ describe("mc-inspect-sheet", () => {
     expect(el.scroller).not.toBeNull();
   });
 
+  it("tags a card a house rule changes, and no other (issue #1655)", async () => {
+    const base = input();
+    const tagged = await sheet({ ...base, card: { ...base.card, houseRule: "Balanced" } });
+    expect(tagged.shadowRoot!.querySelector(".house-rule")!.textContent).toBe("Balanced");
+    const plain = await sheet(input());
+    expect(plain.shadowRoot!.querySelector(".house-rule")).toBeNull();
+  });
+
   it("draws the scan in the picture box as an image inside the scrolling body (#1148)", async () => {
     const base = input();
     const el = await sheet({

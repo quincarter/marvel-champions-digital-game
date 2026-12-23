@@ -357,7 +357,7 @@ import { type Ctx, emit, findFrame, updateFrame } from "../ctx.js";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { attackKeywordsOf } from "../keywords.js";
-import { attackExtraDamageAgainst, lostAttackKeywords } from "../rules.js";
+import { attackAdditionalDamage, lostAttackKeywords } from "../rules.js";
 import {
   attackIgnoringOf,
   canAttack,
@@ -1267,7 +1267,7 @@ export function rechooseAttackEventTarget(ctx: Ctx, frame: Frame<"event">): "ask
  * instruction then begins its own, in its attacker's name, once the choice is made (an engine reading, as the rest of
  * this begin step is: an attack's event names its attacker, which no choice not yet made can give).
  */
-function ownAttacker(
+export function ownAttacker(
   state: GameState,
   frame: Frame<"effects">,
   context: EffectContext,
@@ -1723,7 +1723,7 @@ export function abilityAttackDamage(
     // RRG v1.8 Event p.18-19: a modifier to an event's damage modifies each instance; single (attack) ability = one
     // attack (Attack (Player Ability Type) p.10), so a -N/+N hits every instance; each floored at 0 (Modifiers
     // p.28-29). Non-event attack abilities: owner Q53 (phase7-wave8 §4.1).
-    extra: (attack.vars.extraDamage ?? 0) + attackExtraDamageAgainst(state, deps, event.attackerInstanceId, targetId),
+    extra: attackAdditionalDamage(state, deps, event.attackerInstanceId, targetId, attack.vars),
     damage: {
       sourceInstanceId: event.attackerInstanceId,
       fromAttack: true,

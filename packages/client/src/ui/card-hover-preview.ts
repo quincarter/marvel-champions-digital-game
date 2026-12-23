@@ -833,6 +833,8 @@ export class HoverPreview {
           attachments: model.attached?.attachments.length ?? 0,
         })
       : [];
+    // The card plays by the Balanced house rule here, and its picture may be the printed one (issue #1655).
+    if (model.balancedNote) lines.push(model.balancedNote);
     // A main scheme's "+N per round" and where it comes from (issue #765).
     if (scheme?.perRound) lines.push(perRoundHoverLine(scheme.perRound));
 

@@ -45,6 +45,8 @@ export interface PileViewData {
   readonly ids: readonly InstanceId[];
   /** A short tag under a card's name ("To hand"), by card: the cards of a reveal that went somewhere else. */
   readonly tags?: Readonly<Record<string, string>>;
+  /** A plain mark over a card's picture, by card, with no highlight: whose a card in a scenario area is. */
+  readonly labels?: Readonly<Record<string, string>>;
 }
 
 export class PileViewOverlay extends Phaser.Scene {
@@ -318,6 +320,15 @@ export class PileViewOverlay extends Phaser.Scene {
           .text(art.x + art.width / 2, art.y + art.height - 2, tag, textStyle(typeRole.label, surface.paper.hex))
           .setOrigin(0.5, 1)
           .setBackgroundColor(signal.heal.css);
+        fitText(mark, art.width - 4, typeRole.label.size);
+        objects.push(mark);
+      }
+      const label = this.#data.labels?.[id as string];
+      if (label) {
+        const mark = this.add
+          .text(art.x + art.width / 2, art.y + art.height - 2, label, textStyle(typeRole.label, surface.paper.hex))
+          .setOrigin(0.5, 1)
+          .setBackgroundColor(surface.ink.css);
         fitText(mark, art.width - 4, typeRole.label.size);
         objects.push(mark);
       }

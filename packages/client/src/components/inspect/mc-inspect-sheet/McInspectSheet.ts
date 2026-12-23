@@ -159,6 +159,7 @@ export class McInspectSheet extends LitElement {
           <div class="col">
             <h2 class="name"><span>${card.name}</span></h2>
             <p class="type">${card.typeLine}</p>
+            ${card.houseRule ? html`<p class="house-rule">${card.houseRule}</p>` : nothing}
             ${card.stats ? html`<p class="stats">${card.stats}</p>` : nothing}
             <mc-inspect-sections .input=${input.header} style="--inspect-gap: 7px"></mc-inspect-sections>
             <p class="rules">${card.rulesText}</p>

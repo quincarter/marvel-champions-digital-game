@@ -1442,6 +1442,22 @@ export function grantedAttackKeywords(
 }
 
 /**
+ * Everything added to one instance of an attack's damage against `targetId`, outside ATK and its cap: "this attack
+ * deals N additional damage" (`extraDamage` among the attack frame's `vars`, none before an attack is made) and the
+ * standing rules (`attackExtraDamageAgainst`). The attack's own resolution and the views that state its amount read it
+ * here. Can be negative (a reduction); the caller floors the instance at 0.
+ */
+export function attackAdditionalDamage(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+  vars?: Readonly<Record<string, number>>,
+): number {
+  return (vars?.extraDamage ?? 0) + attackExtraDamageAgainst(state, deps, attackerId, targetId);
+}
+
+/**
  * The additional damage an attack by `attackerId` deals to `targetId` under `attacksDealExtraDamage` rules ("Attacks
  * against attached minion deal 2 additional damage", docs/phase7-wave11-hero-packs.md §H3.15): the sum of every
  * matching rule's amount, 0 with none.

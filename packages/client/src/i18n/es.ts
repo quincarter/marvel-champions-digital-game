@@ -2051,6 +2051,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.hand.caption": "mano {limit} · tamaño {size}",
   "board.hand.zones": "Zonas",
   "board.aim.attack": "Elige un objetivo para el ataque de {who}",
+  "attackAmount.plain": "{name} — Ataque {total}",
+  "attackAmount.source": "{name} — Ataque {total} ({atk} ATQ + {extra} adicional)",
+  "attackAmount.target": "{total} de daño con este ataque",
+  "pendingAmount.damage": "Inflige {amount} de daño",
+  "pendingAmount.threatRemoved": "Quita {amount} de amenaza",
   "board.aim.thwart": "Elige un objetivo para la intervención de {who}",
   "board.aim.forCard": "Elige un objetivo para {name}",
   "board.aim.upgrade": "Elige a qué se vincula {name}",
@@ -3321,6 +3326,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.cannotBeAttacked": "Ahora no se puede atacar a {target}.",
   "choice.preventsAll": "evita todo el daño ({total})",
   "choice.preventsSome": "evita {amount} de {total}",
+  "choice.costDamage": "Este daño es un coste. Si no lo sufres todo, la capacidad no se resuelve.",
   "choice.preventsNone": "evita 0 de {total}",
   "choice.randomDiscardCap_one":
     "Elige como máximo {count} de las cartas que puede tomar el descarte al azar, para que aún pueda pagarse.",
@@ -5236,6 +5242,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.noScan": "sin imagen",
   "inspect.printedText": "texto impreso (sustituido por errata)",
   "inspect.originalText": "texto de la Caja básica que usa el juego",
+  // A scenario's out-of-play area, The Collection (issue #1655).
+  "pile.area.encounter": "Encuentro",
+  "pile.area.newest": "La última",
+  "pile.area.newestOf": "La última · {owner}",
+  "choice.note.discardFromArea_one":
+    "La carta que elijas se descarta de {area} a la pila de descartes de su propietario.",
+  "choice.note.discardFromArea_other":
+    "Las cartas que elijas se descartan de {area} a las pilas de descartes de sus propietarios.",
+  "choice.note.intoArea_one": "La carta que elijas va a {area}.",
+  "choice.note.intoArea_other": "Las cartas que elijas van a {area}.",
   "inspect.pips": "genera {list} al gastarla",
   "inspect.hint.stepper": "◂ carta anterior · siguiente ▸ · ",
   "inspect.hint.stepperSwipe": "desliza para la carta anterior o la siguiente · ",

@@ -1189,6 +1189,8 @@ export function drawEncounter(
     readonly siblings: readonly InstanceId[];
     /** A pile that fans out on a tap (`ctx.openPile`) names itself here; absent, the tap opens the top card. */
     readonly pileTitle?: string;
+    /** A scenario area's name in the engine's state (`ctx.openScenarioArea`). */
+    readonly areaName?: string;
   };
   // The pile column is narrow (the same width "ENC DECK"/"DISCARD" are tuned for), so a scenario deck's own
   // printed name ("Infinity Stone") is abbreviated to its last word rather than shown in full — "STONE DECK", not
@@ -1246,8 +1248,9 @@ export function drawEncounter(
       count: area.count,
       countLabel: scenarioAreaTag(area),
       art: area.topArt,
-      instanceId: area.instanceIds[0] ?? null,
-      siblings: area.instanceIds,
+      instanceId: area.instanceIds.at(-1) ?? null,
+      siblings: [...area.instanceIds].reverse(),
+      areaName: area.name,
     })),
     // Most games never send a card here, so the pile only takes a slot from the column once one has.
     ...(model.victoryDisplay.length > 0
@@ -1268,7 +1271,7 @@ export function drawEncounter(
   // the piles keep the column whole.
   const slots = encounterPileSlots(rect, piles.length);
   if (model.setAside && setAsideBox) drawSetAside(scene, setAsideBox, model.setAside);
-  piles.forEach(({ kind, name, count, countLabel, art, instanceId, siblings, pileTitle }, index) => {
+  piles.forEach(({ kind, name, count, countLabel, art, instanceId, siblings, pileTitle, areaName }, index) => {
     const box: Rect = slots[index]!;
     // A card revealed from the deck or discarded to the pile travels from or to this box itself, not the whole
     // column. A scenario area or scenario deck is not a travel-animation anchor yet — no printed effect moves a
@@ -1374,16 +1377,18 @@ export function drawEncounter(
     if (count > 0 && instanceId) {
       ctx.frame.hitRects.set(instanceId, box);
       const open = (): void => ctx.inspect(instanceId, siblings.length > 0 ? siblings : undefined);
-      // A discard pile or the victory display fans out; a hold still reads the top card.
+      // A discard pile, the victory display or a scenario area fans out; a hold still reads the top card.
       addTapTarget(scene, box, {
         onTap:
           kind === "encounterDiscard"
             ? () => ctx.openPile(t("board.pile.encounterDiscardPile"), siblings)
-            : pileTitle
-              ? () => ctx.openPile(pileTitle, siblings)
-              : listsLeft
-                ? () => ctx.openDeckLeft("encounter")
-                : open,
+            : kind === "scenarioArea"
+              ? () => ctx.openScenarioArea(areaName!)
+              : pileTitle
+                ? () => ctx.openPile(pileTitle, siblings)
+                : listsLeft
+                  ? () => ctx.openDeckLeft("encounter")
+                  : open,
         onInspect: open,
       });
     } else if (listsLeft) {

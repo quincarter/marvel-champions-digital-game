@@ -273,6 +273,8 @@ export interface BoardDrawContext {
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
   /** Fans a pile out (`scenes/pile-view.ts`): every card in it, most recent first. */
   openPile(name: string, ids: readonly InstanceId[]): void;
+  /** Fans a scenario area out in the same overlay, newest first and marked with whose each card is. */
+  openScenarioArea(name: string): void;
   /** Which decks a press may list right now (`deckLeftTabsOf`); empty leaves the piles as they were. */
   deckLeftTabs(): readonly DeckLeftTab[];
   /** Lists the cards left in a deck (`scenes/deck-left.ts`). */

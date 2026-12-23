@@ -43,6 +43,7 @@ import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
 import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
+import { answeredCardNamesOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
 
 export type { DealtBefore, EncounterDealSource } from "./log-lines.js";
@@ -1109,7 +1110,11 @@ export function interruptActionLabel(state: GameState, option: InlineInterruptOp
   const printed = option.abilityId
     ? activeAbilityRefs(state, option.instanceId).find((ref) => ref.id === option.abilityId)?.label
     : null;
-  return `Use ${printed || name}`;
+  // One ability offered once a card (#1655): the button says which card it is for.
+  const answered = state.pendingChoice
+    ? answeredCardNamesOf(state, state.pendingChoice).get(option.optionId)
+    : undefined;
+  return `Use ${printed || name}${answered ? ` · ${answered}` : ""}`;
 }
 
 /**

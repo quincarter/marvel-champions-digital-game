@@ -22,6 +22,10 @@ describe("pileCellView", () => {
   test("a card tucked faceup is named", () => {
     expect(pileCellView(stateWith(true, true), id("card")).revealed).toBe(true);
   });
+  test("a card put facedown into a scenario area is neither named nor drawn", () => {
+    const state = { ...stateWith(false, false), scenarioAreas: { Damnation: [id("card")] } };
+    expect(pileCellView(state, id("card")).revealed).toBe(false);
+  });
   test("a facedown flag outside any tuck does not hide a discard", () => {
     expect(pileCellView(stateWith(false, false), id("card")).revealed).toBe(true);
   });

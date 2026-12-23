@@ -676,7 +676,7 @@ export interface EnvironmentPanel {
 export interface ScenarioAreaPanel {
   readonly name: string;
   readonly instanceIds: readonly InstanceId[];
-  /** The topmost card's art, for the pile's own face — null when the area is empty. */
+  /** The art of the card added last (cards join at the end), for the pile's own face; null when the area is empty. */
   readonly topArt: ArtSource | null;
   readonly count: number;
   /**
@@ -2202,13 +2202,16 @@ export function scenarioAreaPanels(
   schemeIds: readonly InstanceId[] = [state.mainScheme.instanceId],
 ): readonly ScenarioAreaPanel[] {
   const limits = deps ? scenarioAreaLimitsOf(state, schemeIds, deps) : {};
-  return Object.entries(state.scenarioAreas ?? {}).map(([name, instanceIds]) => ({
-    name,
-    instanceIds,
-    topArt: instanceIds[0] ? artFor(cardOf(state, instanceIds[0]), faceOf(state, instanceIds[0])) : null,
-    count: instanceIds.length,
-    limit: limits[name] ?? null,
-  }));
+  return Object.entries(state.scenarioAreas ?? {}).map(([name, instanceIds]) => {
+    const top = instanceIds.at(-1);
+    return {
+      name,
+      instanceIds,
+      topArt: top ? artFor(cardOf(state, top), faceOf(state, top)) : null,
+      count: instanceIds.length,
+      limit: limits[name] ?? null,
+    };
+  });
 }
 
 /** The main scheme's panel with a line per scenario area (`SchemeAreaNote`); the panel as it was when there is none. */

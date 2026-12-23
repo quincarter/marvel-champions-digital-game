@@ -36,11 +36,13 @@ import {
   type PreviewStop,
 } from "@mc/engine";
 import { artFor, type ArtSource } from "../art/art-source.js";
+import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
 import { attackRefusalWording } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
 import { retaliateWarningOf } from "./combat-reminders.js";
 import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
+import { iconHoldersFirst } from "./icon-loss-targets.js";
 import { hpFraction } from "./hp-format.js";
 import { cardName } from "./names.js";
 
@@ -136,9 +138,18 @@ export function targetingPanelOf(
   deps: EngineDeps,
 ): TargetingPanel {
   const attacker = action.action.kind === "basicAttack" ? action.action.instanceId : null;
-  const options = inTableOrder(state, deps, action.targets).map((instanceId) => {
+  // Additional damage that differs by target is said on each tile; a shared one is in the source line already.
+  const amounts =
+    attacker === null ? null : attackAmountsOf(state, deps, action.example.playerId, attacker, action.targets);
+  const differs = amounts !== null && sharedAdditional(amounts) === null;
+  const ordered = inTableOrder(state, deps, action.targets);
+  const targets =
+    action.action.kind === "playCard" ? iconHoldersFirst(state, deps, action.action.instanceId, ordered) : ordered;
+  const options = targets.map((instanceId) => {
     const result = preview(state, buildCommand(instanceId), deps);
-    const option = optionOf(state, instanceId, result, deps);
+    const amount = differs ? amounts.get(instanceId) : undefined;
+    const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
+    const option = optionOf(state, instanceId, result, deps, extraLine);
     const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
     return retaliate ? { ...option, warning: retaliate.text } : option;
   });
@@ -195,7 +206,14 @@ function minionLine(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function optionOf(state: GameState, instanceId: InstanceId, result: OutcomePreview, deps: EngineDeps): TargetOption {
+function optionOf(
+  state: GameState,
+  instanceId: InstanceId,
+  result: OutcomePreview,
+  deps: EngineDeps,
+  /** A line ahead of the outcome ("3 damage with this attack"), when the amount depends on the target. */
+  lead: string | null = null,
+): TargetOption {
   const outcome = outcomeLines(
     result,
     (id) => cardName(state, id),
@@ -203,7 +221,7 @@ function optionOf(state: GameState, instanceId: InstanceId, result: OutcomePrevi
     (id) => breakPointOf(state, id, deps),
   );
   const minion = minionLine(state, instanceId, deps, outcome);
-  const lines = minion ? [minion, ...outcome] : outcome;
+  const lines = [minion, lead, ...outcome].filter((line): line is string => line !== null);
   return {
     instanceId,
     name: cardName(state, instanceId),

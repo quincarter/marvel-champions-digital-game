@@ -24,6 +24,7 @@ import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
 import {
+  attackSourceLabel,
   powerStatSuffix,
   powerCancelled,
   powerEntries,
@@ -335,7 +336,7 @@ function sourceOf(state: GameState, action: LegalAction): TargetingSource {
   const { action: ref } = action;
   if (ref.kind === "basicAttack") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Attack${powerStat(state, action, "attack")}`,
+      label: attackSourceLabel(state, gameDeps(), action),
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };

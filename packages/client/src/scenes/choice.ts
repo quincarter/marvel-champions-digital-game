@@ -34,6 +34,9 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
 import { clipHoverRect } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
+import { costDamageWarningOf } from "../view/cost-damage-warning.js";
+import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
+import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-dock.js";
 import {
@@ -117,8 +120,6 @@ import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
 import {
-  attackTargetNoteOf,
-  choiceNoteOf,
   engagedNoteForms,
   optionCounterNotesOf,
   optionEngagedNamesOf,
@@ -1019,7 +1020,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
-      this.#selected = report ? [...reportAnswerOf(report, report.start)] : [...initialChoiceSelection(choice)];
+      // A lone interrupt is picked for the player, but not one that would leave a cost unpaid (#1655).
+      const game = this.#sessionState().game;
+      const undoesCost = game !== null && costDamageWarningOf(game, choice, gameDeps()) !== null;
+      this.#selected = report
+        ? [...reportAnswerOf(report, report.start)]
+        : undoesCost && choice.minSelections === 0
+          ? []
+          : [...initialChoiceSelection(choice)];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
@@ -1653,6 +1661,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rowThwartStats = state.game
       ? thwartStatCaptionsOf(state.game, choice, gameDeps())
       : new Map<string, string>();
+    // The card each option answers, where one ability is offered once a card (#1655).
+    const rowAnswered = state.game ? answeredCardNamesOf(state.game, choice) : new Map<string, string>();
     const optionText = (option: (typeof shown.options)[number]): string => {
       // The engine labels a seat by its id; the table knows it by its hero. A branch's label is read in English for its
       // notes (`aosOptionLabelOf`), then shown in the app language (#1560).
@@ -1671,6 +1681,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             : aosOptionLabelOf(state.game, optionLabelOf(state.game, option));
       // Who a minion is engaged with and what it holds each take a line of their own (issue #1001).
       const notes = [
+        rowAnswered.get(option.optionId),
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
         rowCounters.get(option.optionId),
         rowThwartStats.get(option.optionId),
@@ -3090,7 +3101,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // choice (issue #1236): above the cards, before any pick, wrapped to the sheet's width, with the cards taking the
     // rest of the area.
     const noteState = this.#sessionState().game;
-    const note = choiceNoteOf(choice) ?? (noteState ? attackTargetNoteOf(noteState, choice, gameDeps()) : null);
+    // Damage taken as a cost, with an interrupt on offer that would leave the cost unpaid, is said the same way (#1655).
+    const note = choiceSheetNoteOf(noteState, choice, gameDeps());
     if (note) {
       const text = this.add
         .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })
@@ -3543,6 +3555,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #twinOrdinal(state: GameState, option: PendingChoice["options"][number]): string {
     const choice = state.pendingChoice;
     if (!choice) return "";
+    // One ability answering several cards (Flexibility, three cards spent) names the card each option is for (#1655).
+    const answered = answeredCardNamesOf(state, choice).get(option.optionId);
+    if (answered) return ` · ${answered}`;
     return triggerOrdinal(choice.options, option.optionId, (a, b) => {
       const x = a as PendingChoice["options"][number]["ref"];
       const y = b as PendingChoice["options"][number]["ref"];

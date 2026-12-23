@@ -21,6 +21,7 @@ import { inPlayCounterNote, tileCounterNote } from "../view/choice-tile-notes.js
 import { abilityFirst } from "../view/choice-source-panel.js";
 import { inspectModel, triggerLabel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
+import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { preventedAmountLine, type PreventionPreview } from "../view/interrupt-prevention.js";
 import { BOOST_THUMB_HEIGHT, boostThumbsLayout } from "../view/villain-phase-boosts.js";
 import { isLandscapeCard } from "../view/civil-war-builder-art.js";
@@ -974,7 +975,10 @@ function drawInterrupt(
     cursor += countersLine.height + 6;
   }
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
-  const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
+  const printed = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
+  // Damage taken as a cost, which the interrupt would leave unpaid (#1655): read before the card's own text.
+  const costWarning = costDamageWarningOf(game, game.pendingChoice, gameDeps());
+  const rulesText = costWarning ? `${costWarning}\n${printed}` : printed;
   const toggleHeight = multi ? 40 : 0;
   const rules = scene.add
     .text(x, cursor, rulesText, textStyle({ ...typeRole.body, size: 13 }, surface.paper.hex))

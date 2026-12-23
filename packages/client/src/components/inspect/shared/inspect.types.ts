@@ -127,6 +127,8 @@ export interface InspectGlyphedLabel {
 export interface InspectCardInput {
   readonly name: string;
   readonly typeLine: string;
+  /** A house rule's tag under the type line ("Balanced", issue #1655); absent or null on every other card. */
+  readonly houseRule?: string | null;
   /** The cost badge: the number and, for a per player cost, its "2 per player" caption. */
   readonly cost: { readonly value: string; readonly caption: string | null } | null;
   readonly stats: string | null;

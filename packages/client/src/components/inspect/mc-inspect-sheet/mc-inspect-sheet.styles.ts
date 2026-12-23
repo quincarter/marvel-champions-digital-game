@@ -135,6 +135,17 @@ export const McInspectSheetStyles = [
       text-transform: uppercase;
       opacity: 0.7;
     }
+    .house-rule {
+      align-self: flex-start;
+      margin: 0;
+      padding: 1px 7px;
+      background: var(--mc-fill-ink);
+      color: var(--mc-text-paper);
+      font-size: var(--mc-small-10, 10px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
     .stats {
       margin: 0;
       font-family: var(--mc-font-display);

@@ -80,6 +80,17 @@ export const McInspectCardStyles = [
       text-transform: uppercase;
       opacity: 0.7;
     }
+    .house-rule {
+      display: inline-block;
+      margin: 4px 0 0;
+      padding: 1px 7px;
+      background: var(--mc-fill-ink);
+      color: var(--mc-text-paper);
+      font-size: var(--mc-small-10, 10px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
     .art {
       position: relative;
       flex: 0 1 auto;

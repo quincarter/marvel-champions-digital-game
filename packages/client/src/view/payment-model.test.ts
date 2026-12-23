@@ -17,6 +17,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
+import { inLanguage } from "../i18n/translate.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -27,7 +28,9 @@ import {
   clearPayment,
   exhaustPickOptionId,
   exhaustPickTiles,
+  outstandingTypes,
   pickGroupTiles,
+  resourceCount,
   sourceCardsOf,
   paymentView,
   sourceTagText,
@@ -819,5 +822,40 @@ describe("counter-removal resource sources", () => {
   test("a resource ability that removes no counters has no note", () => {
     const { held, payment } = withWebShooter(2, "ability:x:01006.aunt-may-action");
     expect(paymentView(held, me, payment, "test", CORE_DEPS).sources[0]!.counterNote).toBeNull();
+  });
+});
+
+describe("outstandingTypes (issue #1655)", () => {
+  const source = (pool: Partial<Record<"physical" | "mental" | "energy" | "wild", number>>) => ({
+    pool: { physical: 0, mental: 0, energy: 0, wild: 0, ...pool },
+  });
+  const requirement = { generic: 1, physical: 1, mental: 2, energy: 1 };
+
+  test("lists each typed requirement the picks leave short, as type and count", () => {
+    expect(outstandingTypes({ requirement }, [], new Map())).toEqual([
+      { type: "physical", count: 1 },
+      { type: "mental", count: 2 },
+      { type: "energy", count: 1 },
+    ]);
+  });
+
+  test("counts a wild toward a typed requirement", () => {
+    const byOption = new Map([["a", source({ mental: 1, wild: 2 })]]);
+    expect(outstandingTypes({ requirement }, ["a"], byOption)).toEqual([{ type: "energy", count: 1 }]);
+  });
+
+  test("lists a wild requirement, which only a wild pays", () => {
+    const needsWild = { requirement: { generic: 0, physical: 0, mental: 0, energy: 0, wild: 1 } };
+    const byOption = new Map([
+      ["a", source({ physical: 1 })],
+      ["b", source({ wild: 1 })],
+    ]);
+    expect(outstandingTypes(needsWild, ["a"], byOption)).toEqual([{ type: "wild", count: 1 }]);
+    expect(outstandingTypes(needsWild, ["b"], byOption)).toEqual([]);
+  });
+
+  test("words a count in the game's language", () => {
+    expect(resourceCount(1, "physical")).toBe("1 physical");
+    expect(inLanguage("es", () => resourceCount(1, "physical"))).toBe("1 Físico");
   });
 });

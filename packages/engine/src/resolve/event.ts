@@ -98,7 +98,7 @@ import {
   damageUsedStat,
   lostAttackKeywords,
   statUsedInPlaceOf,
-  attackExtraDamageAgainst,
+  attackAdditionalDamage,
 } from "../rules.js";
 import {
   actingCharacterOf,
@@ -3381,9 +3381,13 @@ function applyPlayerAttack(
   // amount is computed (ATK, or the effect's amount with its `cardEffectBonus`), to this attack only. "Attacks against
   // attached minion deal 2 additional damage" (`attacksDealExtraDamage`, docs/phase7-wave11-hero-packs.md §H3.15) is
   // added the same way, for this target.
-  const extra =
-    (attackFrame?.kind === "event" ? (attackFrame.vars.extraDamage ?? 0) : 0) +
-    attackExtraDamageAgainst(ctx.state, ctx.deps, event.attackerInstanceId, event.targetInstanceId);
+  const extra = attackAdditionalDamage(
+    ctx.state,
+    ctx.deps,
+    event.attackerInstanceId,
+    event.targetInstanceId,
+    attackFrame?.kind === "event" ? attackFrame.vars : undefined,
+  );
   // A hero's basic defense against a friendly character's attack (Old Rivals, `friendly-attack.ts`): its DEF comes off
   // the attack's total, as step 4 of an enemy attack takes it off (RRG 1.8 "Attack (Enemy Activation)", p. 9).
   const defense =

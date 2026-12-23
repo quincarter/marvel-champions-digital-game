@@ -172,7 +172,8 @@ export type ChoicePrompt =
       readonly facedown?: true;
       /**
        * Every option is a card in the choosing player's own hand, so the prompt shows nobody anything new: a card
-       * played from hand (`playFromHand`). The client's Undo reads it (`view/undo.ts`).
+       * played from hand (`playFromHand`), or an effect that picks from their hand alone. The client's Undo reads it
+       * (`view/undo.ts`).
        */
       readonly ownHand?: true;
       /**

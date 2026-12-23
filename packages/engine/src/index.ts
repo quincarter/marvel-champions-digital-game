@@ -676,6 +676,10 @@ export { damagePreventionAhead, defenseWindowsAhead, plannedDefender } from "./d
 /** The facedown boost cards a friendly character holds for its next basic power (ruling Sep 10, 2026 R3 (A)). */
 export { heldBoostCardsOf } from "./resolve/villainous.js";
 export { labelStatusesCancelling } from "./resolve/ability.js";
+/** The additional damage an attack deals to a target, and the amount an open target choice will use. */
+export { attackAdditionalDamage } from "./rules.js";
+export type { PendingAmount } from "./pending-amounts.js";
+export { pendingTargetAmount } from "./pending-amounts.js";
 
 export type { ActiveModifier, ModifiedStat } from "./modifiers.js";
 export { boostIconsFor, modifiersFor, statBonus } from "./modifiers.js";

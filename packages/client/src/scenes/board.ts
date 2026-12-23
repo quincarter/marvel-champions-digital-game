@@ -264,6 +264,7 @@ import { BoardMotion } from "./board/motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
+import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -2488,6 +2489,7 @@ export class BoardScene extends Phaser.Scene {
       },
       inspect: (id, siblings) => this.#inspect(id, siblings),
       openPile: (name, ids) => this.#openPile(name, ids),
+      openScenarioArea: (name) => this.#openScenarioArea(name),
       deckLeftTabs: () => deckLeftTabsOf(appSession().settings),
       openDeckLeft: (tab) => this.#openDeckLeft(tab),
       inspectReference: (reference) => this.scene.launch(SCENES.inspect, { reference }),
@@ -4555,6 +4557,14 @@ export class BoardScene extends Phaser.Scene {
   #openPile(name: string, ids: readonly InstanceId[]): void {
     if (ids.length === 0 || this.scene.isActive(SCENES.pileView)) return;
     this.scene.launch(SCENES.pileView, { from: SCENES.board, name, ids } satisfies PileViewData);
+  }
+
+  #openScenarioArea(name: string): void {
+    const game = appSession().store.state.game;
+    if (!game || this.scene.isActive(SCENES.pileView)) return;
+    const pile = scenarioAreaPile(game, name);
+    if (pile.ids.length === 0) return;
+    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile } satisfies PileViewData);
   }
 
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {
