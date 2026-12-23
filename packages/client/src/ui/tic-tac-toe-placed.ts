@@ -1,6 +1,7 @@
 /**
- * Draws the scene for Tic-Tac-Toe's last space of a row (`view/tic-tac-toe-placed.ts`): the grid with the token landing
- * on it, beside the cards that paid. A press on a card opens its Inspect sheet; a press anywhere else goes on.
+ * Draws the scene for Tic-Tac-Toe's three in a line (`view/tic-tac-toe-placed.ts`): the grid with the token landing on
+ * it and the line struck through, beside the cards that paid. A press on a card opens its Inspect sheet; a press
+ * anywhere else goes on.
  */
 import type Phaser from "phaser";
 import { cardOf, type GameState, type InstanceId } from "@mc/engine";
@@ -15,6 +16,7 @@ import {
   type GridSpotlight,
   type GridSpotlightLayout,
 } from "../view/tic-tac-toe-placed.js";
+import type { GridLayout, GridSpace } from "../view/tic-tac-toe-grid.js";
 import { bangers } from "./campaign-chrome.js";
 import { noteHoverCardId } from "./card-hover-preview.js";
 import { drawSpotlightCardSide } from "./spotlight-card.js";
@@ -33,7 +35,7 @@ export interface GridPlacedDraw {
   readonly onInspect: (id: InstanceId) => void;
 }
 
-export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): GridSpotlightLayout | null {
+export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): GridSpotlightLayout {
   const { spot, view, timing, game } = draw;
   const layout = gridSpotlightLayout(view, spot.paidWith.length);
   const all = scene.add
@@ -41,7 +43,6 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
     .setOrigin(0)
     .setInteractive({ useHandCursor: true });
   onTap(all, draw.onPress, `grid:${spot.key}`);
-  if (!layout) return null;
 
   const objects: Phaser.GameObjects.GameObject[] = [];
   const text = (x: number, y: number, words: string, style: Phaser.Types.GameObjects.Text.TextStyle) => {
@@ -55,14 +56,21 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
     shownCardName(game, spot.source),
     textStyle(bangers(30), surface.paper.hex),
   );
-  const { panel, board } = layout;
-  objects.push(
-    scene.add.graphics().fillStyle(surface.paper.hex, 1).fillRect(panel.x, panel.y, panel.width, panel.height),
-  );
-  const drawn = drawTicTacToeGrid(scene, spot.grid, board, spot.placed);
-  objects.push(...drawn.objects);
-  const [first] = board.cards;
-  if (first)
+  const board = layout.shown?.board ?? null;
+  const strike = scene.add.graphics();
+  let token: Phaser.GameObjects.Container | null = null;
+  if (layout.shown) {
+    const { panel } = layout.shown;
+    objects.push(
+      scene.add.graphics().fillStyle(surface.paper.hex, 1).fillRect(panel.x, panel.y, panel.width, panel.height),
+    );
+    const drawn = drawTicTacToeGrid(scene, spot.grid, layout.shown.board, spot.placed);
+    token = drawn.token;
+    objects.push(...drawn.objects, strike);
+    for (const line of spot.lines) strikeThrough(strike, spot, layout.shown.board, line);
+  }
+  const first = board?.cards[0];
+  if (board && first)
     objects.push(
       scene.add.text(
         first.x,
@@ -71,7 +79,7 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
         textStyle(typeRole.label, surface.ink.hex, ink.label),
       ),
     );
-  board.cards.forEach((rect, index) => {
+  board?.cards.forEach((rect, index) => {
     const id = spot.paidWith[index]!;
     const card = cardOf(game, id);
     objects.push(
@@ -107,7 +115,8 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
     root.setAlpha(f.alpha);
     heading.setAlpha(f.arrive);
     // The token comes down onto its space.
-    drawn.token?.setAlpha(f.vsScale).setScale(1 + 1.4 * (1 - f.vsScale));
+    token?.setAlpha(f.vsScale).setScale(1 + 1.4 * (1 - f.vsScale));
+    strike.setAlpha(f.verdict);
     verdict.setAlpha(f.verdict);
     outcome.setAlpha(f.verdict);
   };
@@ -124,4 +133,21 @@ export function drawTicTacToePlaced(scene: Phaser.Scene, draw: GridPlacedDraw): 
       },
     });
   return layout;
+}
+
+/** The line drawn through three tokens, a little past the middle of each end. */
+function strikeThrough(
+  g: Phaser.GameObjects.Graphics,
+  spot: GridSpotlight,
+  board: GridLayout,
+  line: readonly GridSpace[],
+): void {
+  const middleOf = (space: GridSpace) => {
+    const rect = board.spaces[spot.grid.spaces.indexOf(space)]!;
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  };
+  const [from, to] = [middleOf(line[0]!), middleOf(line.at(-1)!)];
+  const [dx, dy] = [(to.x - from.x) * 0.16, (to.y - from.y) * 0.16];
+  g.lineStyle(Math.max(6, Math.round(board.grid.height * 0.03)), signal.caution.hex, 1);
+  g.lineBetween(from.x - dx, from.y - dy, to.x + dx, to.y + dy);
 }

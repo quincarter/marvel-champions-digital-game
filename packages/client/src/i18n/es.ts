@@ -5488,7 +5488,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "ticTacToe.confirmSpace": "Confirma, o toca otra casilla",
   "ticTacToe.closedRow": "{type}: no tienes nada que lo pague",
   "ticTacToe.line": "Tres en raya",
-  "ticTacToe.lastSpace": "El daño completa la fila: {space}",
+  "ticTacToe.lastSpace": "El último daño va a la {space}",
   "choice.done": "Hecho",
   "choice.decline": "Rechazar",
   "choice.notNow": "Ahora no",

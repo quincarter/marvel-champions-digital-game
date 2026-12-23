@@ -17,7 +17,7 @@
  * Once a card's face is up, its Inspect button (or Y, or the Inspect key) opens the card's Inspect sheet over this, and
  * Auto stops so the card is still there when the sheet closes.
  *
- * Rock, Paper, Scissors' versus scene (`view/rps-versus.ts`, #1655) and Tic-Tac-Toe's last space of a row
+ * Rock, Paper, Scissors' versus scene (`view/rps-versus.ts`, #1655) and Tic-Tac-Toe's three in a line
  * (`view/tic-tac-toe-placed.ts`) play here too: each goes on its own after a few seconds whatever those settings say,
  * and any press sends it on sooner.
  *

@@ -5394,7 +5394,7 @@ export const en = {
   "ticTacToe.confirmSpace": "Confirm, or tap another space",
   "ticTacToe.closedRow": "{type}: nothing you have pays it",
   "ticTacToe.line": "Three in a line",
-  "ticTacToe.lastSpace": "The damage goes on the last space of the row: {space}",
+  "ticTacToe.lastSpace": "The last damage goes here: {space}",
   "choice.done": "Done",
   "choice.decline": "Decline",
   "choice.notNow": "Not now",

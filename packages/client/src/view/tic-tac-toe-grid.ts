@@ -10,6 +10,7 @@ import {
   paymentOptionsPool,
   type ChoiceOption,
   type EngineDeps,
+  type GameEvent,
   type GameState,
   type InstanceId,
   type PendingChoice,
@@ -93,8 +94,8 @@ export function ticTacToeGridOf(game: GameState, choice: PendingChoice): TicTacT
 }
 
 /**
- * The resources the engine did not offer whose row still has an empty space. The card bars a type only for a full row or
- * for want of anything to pay with, so what is left here is what the player cannot pay.
+ * The resources the engine did not offer whose row still has an empty space. The card bars a type only for a full row
+ * or for want of anything to pay with, so what is left here is what the player cannot pay.
  */
 export function unpayableTypes(
   grid: TicTacToeGrid,
@@ -186,18 +187,24 @@ export function payableForGrid(game: GameState, choice: PendingChoice, deps: Eng
   };
 }
 
+/** The cards a command's events spent or used to pay. */
+export function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[] {
+  const paid = events.flatMap((event): InstanceId[] =>
+    event.type === "paymentCommitted"
+      ? event.fromHand.map((card) => card.instanceId)
+      : event.type === "resourcesGenerated"
+        ? [event.instanceId]
+        : [],
+  );
+  return [...new Set(paid)];
+}
+
 /** The cards that paid for this use of the card, read back from the game's log to where the use began. */
 export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: InstanceId): readonly InstanceId[] {
   for (let index = trail.length - 1; index >= 0; index--) {
     const { command, events } = trail[index]!;
-    const paid = events.flatMap((event): InstanceId[] =>
-      event.type === "paymentCommitted"
-        ? event.fromHand.map((card) => card.instanceId)
-        : event.type === "resourcesGenerated"
-          ? [event.instanceId]
-          : [],
-    );
-    if (paid.length > 0) return [...new Set(paid)];
+    const paid = paidCardsOf(events);
+    if (paid.length > 0) return paid;
     if (command.type === "useAbility" && command.cardInstanceId === source) return [];
   }
   return [];

@@ -42,7 +42,7 @@ export function optionNoticesOf(
 ): OptionNotice[] {
   return events.flatMap((event): OptionNotice[] => {
     if (event.type !== "optionChosen" || !event.onlyOption || !event.unavailable) return [];
-    // Tic-Tac-Toe's last space of a row is shown on its grid (`gridSpotlightOf`), not as "Column 3".
+    // Tic-Tac-Toe's last space of a row: the grid scene and the counter's log line say it, not "Column 3".
     if (isLastSpaceTaken(event, state)) return [];
     const unavailable = event.unavailable;
     if (viewer !== null && unavailable.chooserId !== null && unavailable.chooserId !== viewer) return [];

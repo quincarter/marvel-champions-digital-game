@@ -147,7 +147,7 @@ test("Tic-Tac-Toe: the last space of a row is taken without asking, and shown on
     () =>
       page.evaluate(() => {
         const scene = (window as any).__mcGridPlacedDebug;
-        return scene ? { placed: scene.placed, paidWith: scene.paidWith, drawn: scene.layout !== null } : null;
+        return scene ? { placed: scene.placed, paidWith: scene.paidWith, drawn: scene.layout.shown !== null } : null;
       }),
     "the grid with the last token on it",
     15000,

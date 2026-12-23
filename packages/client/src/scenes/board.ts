@@ -1641,6 +1641,7 @@ export class BoardScene extends Phaser.Scene {
       // The engine finished the game inside the command; the rail may still be replaying the beats that ended it, so the
       // outcome waits for it (`releaseOutcome`). A command that ran the whole villain phase to the end opens it too.
       if (fresh) this.#openVillainWalkthrough(state.lastEvents, previousGame, logBefore, state, null);
+      if (forward) this.#openGridSpotlight(state, previousGame);
       // An attack on a player's turn that ended the game: its boost card is spotlit before Game over (#1404).
       if (forward) this.#openTurnBoostSpotlight(state, previousGame);
       if (this.#villainReplayHoldsOutcome() || this.#turnSpotlightUp()) {
@@ -1663,12 +1664,12 @@ export class BoardScene extends Phaser.Scene {
     // A replay answers no decision: a pending choice is shown on the table as it stood, and the next command is the answer.
     if (!replay) this.#syncChoiceOverlay(state);
     // A boost card turned faceup outside the villain phase, over the table and any decision it opened (#1404).
+    if (forward && !replay) this.#openGridSpotlight(state, previousGame);
     if (forward && !replay) this.#openTurnBoostSpotlight(state, previousGame);
     // Dropped here, once `land` has queued it: another device's command brings its state and its trail in one update.
-    const tableScene = versus ?? (!replay && played.length === 1 ? gridSpotlightOf(trail, state.game) : null);
-    if (tableScene && this.#playsTableScene(state, tableScene.playerId)) {
-      if (versus) this.#motion.dropMillOf(versus.discarded);
-      this.#queueTurnSpots([tableScene]);
+    if (versus && this.#playsTableScene(state, versus.playerId)) {
+      this.#motion.dropMillOf(versus.discarded);
+      this.#queueTurnSpots([versus]);
     }
     // A choose-one that took its only option says what the others were and why they could not be chosen (#412). Every
     // seat is this player's (one person plays them all), so no viewer narrows it.
@@ -1954,6 +1955,16 @@ export class BoardScene extends Phaser.Scene {
       state.version,
     );
     this.#queueTurnSpots(spots);
+  }
+
+  /**
+   * Tic-Tac-Toe's three in a line (#1655). Off the state, before its trail entry exists: the line can end the game, and
+   * Game over waits for a scene that is already queued.
+   */
+  #openGridSpotlight(state: SessionState, previousGame: GameState | null): void {
+    if (!previousGame) return;
+    const spot = gridSpotlightOf(state.lastEvents, previousGame, state.commandTrail, state.version);
+    if (spot && this.#playsTableScene(state, spot.playerId)) this.#queueTurnSpots([spot]);
   }
 
   /**
