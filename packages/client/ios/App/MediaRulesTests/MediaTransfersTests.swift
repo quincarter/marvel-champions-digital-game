@@ -119,6 +119,19 @@ final class MediaTransfersTests: XCTestCase {
         XCTAssertEqual([own, queued, other].map { state($0) }, ["live", "live", "missing"])
     }
 
+    func testTellsIOSOnceForEachWakeThatItIsDone() {
+        var done = [0, 0]
+        transfers.woken { done[0] += 1 }
+        // iOS never said the end of the first.
+        transfers.woken { done[1] += 1 }
+        XCTAssertEqual(done, [1, 0])
+        for _ in 0..<2 { transfers.urlSessionDidFinishEvents(forBackgroundURLSession: .shared) }
+        let handed = expectation(description: "the main queue ran")
+        DispatchQueue.main.async { handed.fulfill() }
+        wait(for: [handed], timeout: 5)
+        XCTAssertEqual(done, [1, 1])
+    }
+
     func testNamesOnlyThePacksThePlayerAllowedOnMobileData() {
         transfers.request(chunk("a"), from: url)
         transfers.request(chunk("b", wifiOnly: false), from: url)

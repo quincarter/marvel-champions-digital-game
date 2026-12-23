@@ -379,6 +379,7 @@ public class MediaPacksPlugin extends Plugin {
             long size = pack.optLong("size");
             Long have = onDisk.get(pack.optString("sha256").toLowerCase());
             total += size;
+            if (have != null) received.put(pack.optString("name"), Math.min(size, have));
             emit(pack, "queued", have == null ? 0 : Math.min(size, have), null);
         }
         totalBytes = total;

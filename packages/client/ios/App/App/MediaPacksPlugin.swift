@@ -296,17 +296,17 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     && ((record["sha256"] as? String) ?? "").lowercased() == pack.sha256.lowercased()
             }
         }
+        let keep = Set((call.options?["keep"] as? [String] ?? []).map { $0.lowercased() })
         // Partial downloads of versions no longer asked for would stay forever; a pack the player stopped and left out
         // of this install is kept, to resume.
         let wanted = Set(todo.map { $0.sha256.lowercased() })
         MediaFiles.prunePartials(
             MediaPacksPlugin.partialDir(root),
-            wanted: wanted,
+            wanted: wanted.union(keep),
             now: Date(),
             maxAge: MediaPacksPlugin.stalePartial
         )
 
-        let keep = Set((call.options?["keep"] as? [String] ?? []).map { $0.lowercased() })
         let work = WorkQueue(todo)
         flags.lock()
         if !fromFile { networkRun = true }
@@ -317,7 +317,10 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         beginBackgroundTime()
         emitQueued()
         let first = Thread { [self] in
-            if !fromFile {
+            if fromFile {
+                // What an earlier launch still transfers of these packs is not needed any more.
+                self.transfers.cancelUnclaimed(of: wanted)
+            } else {
                 self.askForAll(root, todo, keep: keep)
             }
             for index in 0..<MediaPacksPlugin.parallel {
@@ -812,9 +815,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let work = work, let root = try? self.root() else { return }
         let bytes = fromFile ? [:] : MediaFiles.partialBytes(MediaPacksPlugin.partialDir(root))
         // No worker can take a pack, and say how it ended, before the page was sent its "queued".
-        work.forEachLeft { pack in
-            emit(pack, "queued", min(pack.size, bytes[pack.sha256.lowercased()] ?? 0), nil)
-        }
+        work.sayLeft(bytes) { pack, have in emit(pack, "queued", have, nil) }
     }
 
     private func runWorker(_ root: URL, _ work: WorkQueue) {
@@ -848,7 +849,7 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                         why = message
                     }
                     if why == nil, let pause = pause {
-                        emit(pack, "retry", 0, message)
+                        emit(pack, "retry", min(got, pack.size), message)
                         let until = Date().addingTimeInterval(pause)
                         while Date() < until && stop() == nil {
                             Thread.sleep(forTimeInterval: 0.25)
@@ -866,7 +867,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     if why == MediaPacksPlugin.meteredError { askAgain(pack, dir) }
                     stopTransfers(sha, why: why ?? message)
-                    emit(pack, "failed", 0, why ?? message)
+                    // One that waits for Wi-Fi is counted from the state's `partials` instead.
+                    let left = why == MediaPacksPlugin.meteredError ? 0 : min(got, pack.size)
+                    emit(pack, "failed", left, why ?? message)
                     break
                 }
             }
@@ -1169,8 +1172,9 @@ public class MediaPacksPlugin: CAPPlugin, CAPBridgedPlugin {
                 let stop = stopReason()
                 let front = inFrontSince()
                 var coming = 0
-                for later in chunks[index...] {
-                    switch transfers.status(later, in: dir) {
+                let left = Array(chunks[index...])
+                for (later, status) in zip(left, transfers.statuses(left, in: dir)) {
+                    switch status {
                     case .landed:
                         coming += later.count
                         if later.start == chunk.start { landed = true }
@@ -1332,6 +1336,7 @@ final class WorkQueue {
     private let lock = NSLock()
     private var packs: [Pack]
     private var index = 0
+    private var said: [String: Int] = [:]
 
     init(_ packs: [Pack]) {
         self.packs = packs
@@ -1346,11 +1351,18 @@ final class WorkQueue {
         return pack
     }
 
-    /// `next` waits until `body` has had every pack that is left.
-    func forEachLeft(_ body: (Pack) -> Void) {
+    /// Has `say` tell how much of each pack that is left is in, by `bytes` (per checksum), where that is news. `next`
+    /// waits until it has.
+    func sayLeft(_ bytes: [String: Int], say: (Pack, Int) -> Void) {
         lock.lock()
         defer { lock.unlock() }
-        packs[index...].forEach(body)
+        for pack in packs[index...] {
+            let sha = pack.sha256.lowercased()
+            let have = min(pack.size, bytes[sha] ?? 0)
+            if said[sha] == have { continue }
+            said[sha] = have
+            say(pack, have)
+        }
     }
 }
 

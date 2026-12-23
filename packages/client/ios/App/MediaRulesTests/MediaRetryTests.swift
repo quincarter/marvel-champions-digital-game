@@ -21,8 +21,12 @@ final class MediaRetryTests: XCTestCase {
         XCTAssertGreaterThan(tries, MediaRetry.retries)
         XCTAssertLessThan(tries, 30)
         // Bytes of a chunk that is not whole yet are not on disk, but the transfer is alive.
-        var slow = MediaRetry(have: 0, gaveUp: true)
-        XCTAssertEqual(slow.pause(after: MediaRetry.timedOut, have: 0, heard: true), 2)
+        var slow = MediaRetry(have: 0, gaveUp: false)
+        for _ in 0..<5 { XCTAssertEqual(slow.pause(after: MediaRetry.timedOut, have: 0, heard: true), 2) }
+        // After another pack gave up, the connection is back: this one gets its tries, but only once.
+        var back = MediaRetry(have: 0, gaveUp: true)
+        let pauses = (0..<4).map { _ in back.pause(after: "HTTP 503", have: 0, heard: true) }
+        XCTAssertEqual(pauses, [2, 4, 8, nil])
     }
 
     func testNoOtherTryForWhatItCannotMend() {

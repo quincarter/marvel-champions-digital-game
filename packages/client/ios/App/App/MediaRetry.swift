@@ -25,12 +25,14 @@ struct MediaRetry {
 
     private var best: Int
     private var attempt: Int
+    private var gaveUp: Bool
     private var tries = 0
     private var dropped = 0
 
     /// `have`: the bytes of the pack already in. `gaveUp`: a pack failed because nothing arrived, and nothing has since.
     init(have: Int, gaveUp: Bool) {
         best = have
+        self.gaveUp = gaveUp
         attempt = gaveUp ? MediaRetry.retries : 0
     }
 
@@ -46,6 +48,11 @@ struct MediaRetry {
         tries += 1
         // A try that brought something in does not count: a patchy connection gets there in the end.
         if (have > best || (message == MediaRetry.timedOut && heard)) && tries < MediaRetry.mostTries {
+            attempt = 0
+        }
+        // The connection is back, so this pack gets its tries after all.
+        if gaveUp && heard {
+            gaveUp = false
             attempt = 0
         }
         // Less than before when a damaged download was dropped: what comes in from here on counts again, once.

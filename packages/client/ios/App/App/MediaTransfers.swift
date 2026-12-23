@@ -127,7 +127,7 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
         _ = listed.wait(timeout: .now() + 5)
         found.lock()
         defer { found.unlock() }
-        return Array(out)
+        return out.sorted()
     }
 
     static func urlRequest(_ chunk: MediaChunk, from url: URL) -> URLRequest {
@@ -162,13 +162,21 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     }
 
     func status(_ chunk: MediaChunk, in dir: URL) -> Status {
+        statuses([chunk], in: dir)[0]
+    }
+
+    /// Looks at the folder once for all of `chunks`: a pack has up to some 170 of them, and is looked at many times.
+    func statuses(_ chunks: [MediaChunk], in dir: URL) -> [Status] {
         // Under the lock from the first look: a chunk is put in place before its transfer leaves `live`.
         gate.lock()
         defer { gate.unlock() }
-        if FileManager.default.fileExists(atPath: dir.appendingPathComponent(chunk.fileName).path) { return .landed }
-        if let why = failures[chunk.key] { return .failed(why) }
-        if live[chunk.key] != nil { return .live(received[chunk.key] ?? 0) }
-        return .missing
+        let files = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+        return chunks.map { chunk in
+            if files.contains(chunk.fileName) { return .landed }
+            if let why = failures[chunk.key] { return .failed(why) }
+            if live[chunk.key] != nil { return .live(received[chunk.key] ?? 0) }
+            return .missing
+        }
     }
 
     /// Stops the transfers whose key `which` picks. Chunks already in stay.
@@ -198,11 +206,13 @@ final class MediaTransfers: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     }
 
     /// Stops every transfer no run here follows: those an earlier launch left that `adopt` has not taken over.
-    func cancelUnclaimed() {
+    /// `packs`: only those of the packs with these checksums.
+    func cancelUnclaimed(of packs: Set<String>? = nil) {
         session.getAllTasks { tasks in
             self.gate.lock()
             let left = tasks.filter { task in
-                guard let key = task.taskDescription else { return true }
+                guard let key = task.taskDescription else { return packs == nil }
+                if let packs = packs, !packs.contains(String(key.prefix(64))) { return false }
                 return !self.follows(key, task)
             }
             self.gate.unlock()
