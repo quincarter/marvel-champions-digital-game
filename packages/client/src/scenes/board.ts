@@ -4560,7 +4560,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   #openScenarioArea(name: string): void {
-    const game = appSession().store.state.game;
+    // The game the pile was drawn from: while the villain phase replays, the live one is already past it.
+    const game = tableGame(appSession().store.state.game);
     if (!game || this.scene.isActive(SCENES.pileView)) return;
     const pile = scenarioAreaPile(game, name);
     if (pile.ids.length === 0) return;

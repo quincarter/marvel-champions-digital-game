@@ -2053,6 +2053,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.aim.attack": "Elige un objetivo para el ataque de {who}",
   "attackAmount.plain": "{name} — Ataque {total}",
   "attackAmount.source": "{name} — Ataque {total} ({atk} ATQ + {extra} adicional)",
+  "attackAmount.divided": "+{extra} de daño adicional",
   "attackAmount.target": "{total} de daño con este ataque",
   "pendingAmount.damage": "Inflige {amount} de daño",
   "pendingAmount.threatRemoved": "Quita {amount} de amenaza",

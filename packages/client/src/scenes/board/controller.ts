@@ -331,12 +331,14 @@ function withController(command: Command, controllerId: PlayerId | null): Comman
  * Every `ActionRef` kind `BoardController` ever opens target-select mode for — `basicAttack`, `basicThwart`,
  * `useAbility` — names an instance, so this never falls back to a sourceless label in practice; the fallback exists
  * only so this stays total over `ActionRef` without a runtime throw if that ever changes.
+ *
+ * `divided`: for the divide picker, whose tiles say each target's additional damage.
  */
-function sourceOf(state: GameState, action: LegalAction): TargetingSource {
+function sourceOf(state: GameState, action: LegalAction, divided = false): TargetingSource {
   const { action: ref } = action;
   if (ref.kind === "basicAttack") {
     return {
-      label: attackSourceLabel(state, gameDeps(), action),
+      label: attackSourceLabel(state, gameDeps(), action, divided),
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };
@@ -656,7 +658,7 @@ export class BoardController {
     }
     if (this.#selection.kind === "dividingPower") {
       const { choice } = this.#selection;
-      return dividePanelOf(game, gameDeps(), choice, sourceOf(game, choice.action));
+      return dividePanelOf(game, gameDeps(), choice, sourceOf(game, choice.action, true));
     }
     if (this.#selection.kind === "choosingController") {
       const { action, controllers } = this.#selection;

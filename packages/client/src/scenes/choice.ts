@@ -1743,13 +1743,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
     // Every option is drawn; when they outrun the area they scroll in it (`view/choice-options-layout.ts`), never cut off.
     // A sheet too short for cards (a phone on its side) lists rows, with no height to spare above them: what the prompt
-    // has to say (#1655) stands in for "Your decision", unless that line is saying more than whose decision it is.
+    // has to say (#1655) shares the line that says who decides, or takes it when that is only "Your decision".
     let rowsArea: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
     const note = asCards ? choiceSheetNoteOf(state.game, choice, gameDeps()) : null;
-    if (note && !enemyTeam && !choice.soleDecider) {
-      advisory.setText(note).setColor(cssOf(surface.ink.hex));
+    const shared = reasonText === t("decision.yours") ? note : `${reasonText} · ${note}`;
+    if (note && shared && !enemyTeam) {
+      advisory.setText(shared).setColor(cssOf(surface.ink.hex));
       fitWrapped(advisory, sheet.width - 24, 1, 11);
-    } else {
+    }
+    // Neither line may be cut: one too long to share it is drawn above the rows after all.
+    if (note && advisory.text !== shared) {
+      if (!enemyTeam) advisory.setText(reasonText);
       rowsArea = this.#drawChoiceNote(rowsArea, choice);
     }
     const rowsLayout = choiceRowLayout(rowsArea.y, rowsArea.height, heights);

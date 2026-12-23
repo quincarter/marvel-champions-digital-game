@@ -193,9 +193,11 @@ function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed:
   const { context, padding, letterSpacing } = line;
   line.style.syncFont(line.canvas, context);
   const widthOf = (text: string): number => context.measureText(text).width + text.length * letterSpacing;
-  const top = line.y - line.displayOriginY + (padding.top ?? 0);
-  const lineHeight = (line.height - (padding.top ?? 0) - (padding.bottom ?? 0)) / lines.length;
-  const left = line.x - line.displayOriginX + (padding.left ?? 0);
+  // From the origin and the size, not `displayOriginY`: `McLazyText` lays out on a size read, so that is stale here.
+  const { width, height } = line;
+  const top = line.y - line.originY * height + (padding.top ?? 0);
+  const lineHeight = (height - (padding.top ?? 0) - (padding.bottom ?? 0)) / lines.length;
+  const left = line.x - line.originX * width + (padding.left ?? 0);
   const size = Number.parseFloat(String(line.style.fontSize));
   const room = widthOf(ICON_ROOM);
   for (const spot of iconSpots(lines)) {

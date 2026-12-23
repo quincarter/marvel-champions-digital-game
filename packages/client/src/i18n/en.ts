@@ -2022,6 +2022,7 @@ export const en = {
   "board.aim.attack": "Choose a target for {who}'s attack",
   "attackAmount.plain": "{name} — Attack {total}",
   "attackAmount.source": "{name} — Attack {total} ({atk} ATK + {extra} additional)",
+  "attackAmount.divided": "+{extra} additional damage",
   "attackAmount.target": "{total} damage with this attack",
   "pendingAmount.damage": "Deal {amount} damage",
   "pendingAmount.threatRemoved": "Remove {amount} threat",

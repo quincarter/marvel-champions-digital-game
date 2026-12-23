@@ -27,6 +27,8 @@ import {
   type InstanceId,
   type LegalAction,
 } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { attackAmountsOf } from "./attack-amount.js";
 import { cardName } from "./names.js";
 import { artOf, statusesOf, type TargetingPanel, type TargetingSource, type TargetOption } from "./targeting-panel.js";
 
@@ -144,12 +146,20 @@ export function dividePanelOf(
   const total = divideTotal(state, deps, choice);
   const left = total - placed(choice);
   const unit = unitOf(choice.power);
+  const { action, characterId, power } = choice;
+  // Additional damage goes on every target that takes a share, on top of the points placed there (issue #1655).
+  const amounts =
+    power === "attack"
+      ? attackAmountsOf(state, deps, action.example.playerId, characterId, action.targets)
+      : new Map<InstanceId, never>();
   const options = choice.action.targets.map((instanceId): TargetOption => {
     const held = choice.shares.find((share) => share.targetInstanceId === instanceId)?.amount ?? 0;
+    const additional = amounts.get(instanceId)?.additional ?? 0;
     // A multi-pick tile shows no hover line, so taking a point back is said on the tile itself.
     const lines = [
       standingOf(state, deps, instanceId, choice.power),
       ...(held > 0 ? [`${held} ${unit} here`] : []),
+      ...(additional > 0 ? [t("attackAmount.divided", { extra: additional })] : []),
       ...(held > 0 && left <= 0 ? ["Tap to take 1 back"] : []),
     ];
     return {

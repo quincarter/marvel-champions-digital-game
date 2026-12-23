@@ -61,12 +61,14 @@ export function powerStatSuffix(source: PowerSource): string {
 
 /**
  * The targeting panel's source line for a basic attack: "Spider-Man — Attack 2", with any additional damage in the
- * total, "The Thing — Attack 3 (2 ATK + 1 additional)" (issue #1655).
+ * total, "The Thing — Attack 3 (2 ATK + 1 additional)" (issue #1655). A `divided` attack adds it to every target that
+ * takes a share, so there is no one total: the line is the ATK alone, and the picker's tiles say the rest.
  */
-export function attackSourceLabel(state: GameState, deps: EngineDeps, entry: LegalAction): string {
+export function attackSourceLabel(state: GameState, deps: EngineDeps, entry: LegalAction, divided = false): string {
   const source = powerSources(state, [entry], "attack", deps)[0]!;
   const { additional, name } = source;
   if (!additional) return t("attackAmount.plain", { name, total: powerStatSuffix(source) });
+  if (divided) return t("attackAmount.plain", { name, total: additional.stat });
   return t("attackAmount.source", { name, total: additional.total, atk: additional.stat, extra: additional.amount });
 }
 
