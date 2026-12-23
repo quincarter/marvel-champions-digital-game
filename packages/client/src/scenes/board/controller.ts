@@ -350,7 +350,10 @@ function sourceOf(state: GameState, action: LegalAction, divided = false): Targe
   }
   if (ref.kind === "basicThwart") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Thwart${powerStat(state, action, "thwart")}`,
+      label: t("thwartAmount.plain", {
+        name: cardName(state, ref.instanceId),
+        total: powerStat(state, action, "thwart").trim(),
+      }),
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };

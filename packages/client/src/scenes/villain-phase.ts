@@ -3759,8 +3759,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         onClick: () => (multi ? toggle(option.optionId) : answer([option.optionId])),
       });
       this.#buttons.push(optionButton);
-      // The one card's Use is the window's forward answer: A with nothing focused, Start from anywhere.
-      if (!multi && i === 0) this.#hintButton(optionButton, ["activate"], "ink", `interrupt:${option.optionId}`);
+      // The one card's Use is the window's forward answer: A with nothing focused, Start from anywhere. Not where it
+      // would leave a cost unpaid (#1655): then the player picks an answer.
+      if (!multi && i === 0 && !costWarning)
+        this.#hintButton(optionButton, ["activate"], "ink", `interrupt:${option.optionId}`);
       stops.set(`interrupt:${option.optionId}`, {
         rect: slot.button,
         activate: () => (multi ? toggle(option.optionId) : answer([option.optionId])),
@@ -3841,6 +3843,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       cardBody: revealing || heldBoost !== null,
       interruptOptions: inline?.length ?? (gate ? 1 : 0),
       interruptHpLine: prevention?.hp != null,
+      interruptWarning: inline !== null && costDamageWarningOf(game, game.pendingChoice, gameDeps()) !== null,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
     };
     const layout =

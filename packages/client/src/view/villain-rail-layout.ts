@@ -41,7 +41,34 @@ const INTERRUPT_MAX_ROWS = 3;
 /** The hit points line under the interrupt's card (#394), and the room it takes with its gap. */
 export const INTERRUPT_HP_LINE = 20;
 const HP_LINE_ROOM = INTERRUPT_HP_LINE + 6;
+/** The cost warning (#1655), two lines across the window, and the room it takes with its gap. */
+const INTERRUPT_WARNING = 36;
+const WARNING_ROOM = INTERRUPT_WARNING + 6;
+/** The same in a short window, in smaller type. */
+const SHORT_WARNING = 30;
+/** What the text column of a short window keeps for the interrupt's name. */
+const SHORT_NAME = 26;
+
+/** What the lines under the interrupt's card take together. */
+const noteRoom = (withHpLine = false, withWarning = false): number =>
+  (withHpLine ? HP_LINE_ROOM : 0) + (withWarning ? WARNING_ROOM : 0);
+
+/** Those lines, stacked from `top`: the warning first, then the hit points. */
+function noteRects(
+  at: { readonly x: number; readonly width: number },
+  top: number,
+  withHpLine = false,
+  withWarning = false,
+): Pick<VillainRailInterruptLayout, "warning" | "hpLine"> {
+  return {
+    warning: withWarning ? { x: at.x, y: top, width: at.width, height: INTERRUPT_WARNING } : null,
+    hpLine: withHpLine
+      ? { x: at.x, y: top + noteRoom(false, withWarning), width: at.width, height: INTERRUPT_HP_LINE }
+      : null,
+  };
+}
 const BODY_MIN = 150;
+const BODY_LEAST = 60;
 /** The revealed card never grows past this; the rest goes to the log. */
 const REVEAL_BODY_MAX = 330;
 const HAPPENING_BODY_MAX = 210;
@@ -66,6 +93,8 @@ export interface VillainRailInput {
   readonly interruptOptions: number;
   /** The window says the hit points now and if it resolves (#394): it grows by that line. */
   readonly interruptHpLine?: boolean;
+  /** The window warns that the damage is a cost (#1655): it grows by that too. */
+  readonly interruptWarning?: boolean;
   /**
    * The global Card size (`cardSizeFactor`: 1, 1.25, 1.5): the enemy, the revealed card and the interrupt card are
    * drawn that much larger where the panel has the room, the log giving way first. Defaults to 1.
@@ -87,6 +116,13 @@ export interface VillainRailInterruptLayout {
   readonly extraRows: readonly Rect[];
   /** "Spider-Man: 10 HP now · 8 HP if it resolves" across the window, under the card; null without it (#394). */
   readonly hpLine: Rect | null;
+  /** "This damage is a cost…", under the card or the name; null without it (#1655). */
+  readonly warning: Rect | null;
+  /**
+   * Every option's button side by side, where a short window has no room for a row each: then there is no card, name
+   * or `extraRows`. Null otherwise.
+   */
+  readonly picks: readonly Rect[] | null;
   /** The yellow USE / PLAY button. */
   readonly use: Rect;
   /** LET IT RESOLVE ▸. */
@@ -133,20 +169,21 @@ export function villainRailInterruptLayout(
   options: number,
   cardScale = 1,
   withHpLine = false,
+  withWarning = false,
 ): VillainRailInterruptLayout {
   const pad = 18;
   const inner = { x: frame.x + pad, width: frame.width - pad * 2 };
   const title: Rect = { x: inner.x, y: frame.y + 14, width: inner.width, height: 18 };
-  const hpRoom = withHpLine ? HP_LINE_ROOM : 0;
-  if (frame.height - hpRoom < INTERRUPT_HEIGHT_MIN) {
-    return shortInterruptLayout(frame, options, inner, title, pad, cardScale, withHpLine);
+  const notes = noteRoom(withHpLine, withWarning);
+  if (frame.height - notes < INTERRUPT_HEIGHT_MIN) {
+    return shortInterruptLayout(frame, options, inner, title, pad, cardScale, withHpLine, withWarning);
   }
   const buttonHeight = hit.primary + 12;
   const buttonsY = frame.y + frame.height - pad - buttonHeight;
   const extras = Math.max(0, Math.min(INTERRUPT_MAX_ROWS, options - 1));
   const extraHeight = extras * INTERRUPT_EXTRA_ROW;
   const cardTop = title.y + title.height + 12;
-  const cardBottom = buttonsY - 14 - extraHeight - hpRoom;
+  const cardBottom = buttonsY - 14 - extraHeight - notes;
   const cardHeight = Math.max(0, cardBottom - cardTop);
   const cardWidth = Math.min(
     Math.round(cardHeight * CARD_RATIO),
@@ -161,7 +198,7 @@ export function villainRailInterruptLayout(
   };
   const extraRows = Array.from({ length: extras }, (_, i) => ({
     x: inner.x,
-    y: cardBottom + hpRoom + 6 + i * INTERRUPT_EXTRA_ROW,
+    y: cardBottom + notes + 6 + i * INTERRUPT_EXTRA_ROW,
     width: inner.width,
     height: INTERRUPT_EXTRA_ROW - 8,
   }));
@@ -172,7 +209,8 @@ export function villainRailInterruptLayout(
     card,
     text,
     extraRows,
-    hpLine: withHpLine ? { x: inner.x, y: cardBottom + 6, width: inner.width, height: INTERRUPT_HP_LINE } : null,
+    ...noteRects(inner, cardBottom + 6, withHpLine, withWarning),
+    picks: null,
     use: { x: inner.x, y: buttonsY, width: inner.width - resolveWidth - 12, height: buttonHeight },
     resolve: { x: inner.x + inner.width - resolveWidth, y: buttonsY, width: resolveWidth, height: buttonHeight },
   };
@@ -180,7 +218,8 @@ export function villainRailInterruptLayout(
 
 /**
  * A short window (the tablet band, T1): no height to stack the card over the buttons, so the card runs the window's
- * full height on the left, and the text, any further options and the two buttons stand beside it.
+ * full height on the left, and the text, any further options and the two buttons stand beside it. The warning comes
+ * before the hit point line, and with several options before the card and the rows (`picks`).
  */
 function shortInterruptLayout(
   frame: Rect,
@@ -190,6 +229,7 @@ function shortInterruptLayout(
   pad: number,
   cardScale: number,
   withHpLine: boolean,
+  withWarning: boolean,
 ): VillainRailInterruptLayout {
   const cardTop = title.y + title.height + 10;
   const cardHeight = Math.max(0, frame.y + frame.height - pad - cardTop);
@@ -208,10 +248,22 @@ function shortInterruptLayout(
     height: hit.target - 4,
   }));
   const hpBottom = (extraRows[0]?.y ?? buttonsY) - 6;
-  const hpLine: Rect | null = withHpLine
-    ? { x: right.x, y: hpBottom - INTERRUPT_HP_LINE, width: right.width, height: INTERRUPT_HP_LINE }
+  const warningRoom = withWarning ? SHORT_WARNING + 4 : 0;
+  // The first of several options is picked by a button under its name (`hit.target` with its gap).
+  const textFloor = SHORT_NAME + (extras > 0 ? hit.target : 0);
+  if (withWarning && extras > 0 && hpBottom - 2 - warningRoom - cardTop < textFloor) {
+    return shortPicksLayout(frame, extras + 1, inner, title);
+  }
+  const hpFits = !withWarning || hpBottom - HP_LINE_ROOM - warningRoom - cardTop >= textFloor;
+  const hpLine: Rect | null =
+    withHpLine && hpFits
+      ? { x: right.x, y: hpBottom - INTERRUPT_HP_LINE, width: right.width, height: INTERRUPT_HP_LINE }
+      : null;
+  const notesTop = hpLine ? hpLine.y - 6 : hpBottom - 2;
+  const warning: Rect | null = withWarning
+    ? { x: right.x, y: notesTop - SHORT_WARNING, width: right.width, height: SHORT_WARNING }
     : null;
-  const textBottom = hpLine ? hpLine.y - 6 : hpBottom - 2;
+  const textBottom = notesTop - warningRoom;
   const resolveWidth = Math.round(right.width * 0.4);
   return {
     frame,
@@ -220,8 +272,42 @@ function shortInterruptLayout(
     text: { x: right.x, y: cardTop, width: right.width, height: Math.max(0, textBottom - cardTop) },
     extraRows,
     hpLine,
+    warning,
+    picks: null,
     use: { x: right.x, y: buttonsY, width: right.width - resolveWidth - 10, height: hit.primary },
     resolve: { x: right.x + right.width - resolveWidth, y: buttonsY, width: resolveWidth, height: hit.primary },
+  };
+}
+
+/** A short window that must warn and offer several options: the warning, then the options, then the answers. */
+function shortPicksLayout(
+  frame: Rect,
+  options: number,
+  inner: { readonly x: number; readonly width: number },
+  title: Rect,
+): VillainRailInterruptLayout {
+  const none: Rect = { x: inner.x, y: title.y + title.height, width: 0, height: 0 };
+  const buttonsY = frame.y + frame.height - 8 - hit.primary;
+  const pickHeight = hit.target - 4;
+  const picksY = buttonsY - 4 - pickHeight;
+  const pickWidth = (inner.width - 8 * (options - 1)) / options;
+  const resolveWidth = Math.round(inner.width * 0.4);
+  return {
+    frame,
+    title: { ...title, y: frame.y + 10 },
+    card: none,
+    text: none,
+    extraRows: [],
+    hpLine: null,
+    warning: { x: inner.x, y: picksY - 4 - SHORT_WARNING, width: inner.width, height: SHORT_WARNING },
+    picks: Array.from({ length: options }, (_, i) => ({
+      x: inner.x + i * (pickWidth + 8),
+      y: picksY,
+      width: pickWidth,
+      height: pickHeight,
+    })),
+    use: { x: inner.x, y: buttonsY, width: inner.width - resolveWidth - 10, height: hit.primary },
+    resolve: { x: inner.x + inner.width - resolveWidth, y: buttonsY, width: resolveWidth, height: hit.primary },
   };
 }
 
@@ -250,10 +336,10 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
 
   const extras = Math.max(0, Math.min(INTERRUPT_MAX_ROWS, input.interruptOptions - 1));
   const scale = input.cardScale ?? 1;
-  const hpRoom = input.interruptHpLine ? HP_LINE_ROOM : 0;
+  const notes = noteRoom(input.interruptHpLine, input.interruptWarning);
   const interruptPreferred =
-    input.interruptOptions > 0 ? Math.round(INTERRUPT_HEIGHT_ONE * scale) + extras * INTERRUPT_EXTRA_ROW + hpRoom : 0;
-  const interruptFloor = input.interruptOptions > 0 ? INTERRUPT_HEIGHT_MIN + extras * INTERRUPT_EXTRA_ROW + hpRoom : 0;
+    input.interruptOptions > 0 ? Math.round(INTERRUPT_HEIGHT_ONE * scale) + extras * INTERRUPT_EXTRA_ROW + notes : 0;
+  const interruptFloor = input.interruptOptions > 0 ? INTERRUPT_HEIGHT_MIN + extras * INTERRUPT_EXTRA_ROW + notes : 0;
   const stripHeight = revealing ? STRIP_LABEL_HEIGHT + 6 + STRIP_HEIGHT + SECTION_GAP : 0;
   const listHeight = 5 * STEP_ROW_HEIGHT + 4 * STEP_ROW_GAP + SECTION_GAP;
   const chipsHeight = CHIP_ROW_HEIGHT + SECTION_GAP;
@@ -261,13 +347,13 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
   const roomAfter = (stepsHeight: number): number => footer.y - SECTION_GAP - stepsTop - stepsHeight - stripHeight;
   const interruptGap = interruptPreferred > 0 ? SECTION_GAP : 0;
   // The vertical list (D1) only while it leaves the body its floor; otherwise (and always while revealing, D2) chips.
-  // With the hit points line the window and the body ask for their full heights: short of them the card and rules text
-  // would shrink to make room for the line, so the steps fold into chips first.
-  const hpNeeds = input.interruptHpLine ? interruptPreferred + Math.round(HAPPENING_BODY_MAX * scale) : 0;
+  // With the hit points line or the warning the window and the body ask for their full heights: short of them the card
+  // and rules text would shrink to make room for it, so the steps fold into chips first.
+  const noteNeeds = notes > 0 ? interruptPreferred + Math.round(HAPPENING_BODY_MAX * scale) : 0;
   const stepMode: "list" | "chips" =
     revealing ||
     roomAfter(listHeight) - interruptFloor - interruptGap < BODY_MIN ||
-    roomAfter(listHeight) - interruptGap - SECTION_GAP < hpNeeds
+    roomAfter(listHeight) - interruptGap - SECTION_GAP < noteNeeds
       ? "chips"
       : "list";
   const room = roomAfter(stepMode === "list" ? listHeight : chipsHeight) - interruptGap;
@@ -303,6 +389,8 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
     // The body takes what the interrupt window's floor leaves, up to its own full height; the window then takes the
     // rest, up to its preferred height. The two never add up to more than the room.
     bodyHeight = Math.min(bodyMax, Math.max(0, room - interruptFloor));
+    // A strip too low for its title is no body at all: the window has better use for it.
+    if (interruptPreferred > 0 && bodyHeight < BODY_LEAST) bodyHeight = 0;
     interruptHeight =
       interruptPreferred > 0 ? Math.min(interruptPreferred, Math.max(interruptFloor, room - bodyHeight)) : 0;
   }
@@ -327,6 +415,7 @@ export function villainRailLayout(input: VillainRailInput): VillainRailLayout {
       input.interruptOptions,
       scale,
       input.interruptHpLine,
+      input.interruptWarning,
     );
     cursor += interruptHeight + SECTION_GAP;
   }
@@ -418,6 +507,7 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
           input.interruptOptions,
           input.cardScale ?? 1,
           input.interruptHpLine,
+          input.interruptWarning,
         )
       : null;
 
@@ -519,8 +609,10 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
   const extras = Math.max(0, Math.min(INTERRUPT_MAX_ROWS, input.interruptOptions - 1));
   // A phone's window is as tall as a tablet's: its tags stack beside the narrower card, and the rules text keeps its
   // lines under them (#394).
-  const hpRoom = input.interruptHpLine ? HP_LINE_ROOM : 0;
-  const interruptHeight = input.interruptOptions > 0 ? 220 + extras * hit.target + hpRoom : 0;
+  const notes = noteRoom(input.interruptHpLine, input.interruptWarning);
+  const interruptWanted = input.interruptOptions > 0 ? 220 + extras * hit.target + notes : 0;
+  // On the smallest phone the lines take their room from the card rather than run under the answers.
+  const interruptHeight = Math.max(interruptWanted - notes, Math.min(interruptWanted, footer.y - 6 - cursor));
   const room = Math.max(0, bottom - cursor - (interruptHeight > 0 ? interruptHeight + 10 : 0));
   const scale = input.cardScale ?? 1;
   const cardBody = input.cardBody ?? revealing;
@@ -547,7 +639,7 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
     const pad = 14;
     const titleRect: Rect = { x: x + pad, y: frame.y + 12, width: width - pad * 2, height: 18 };
     const cardTop = titleRect.y + titleRect.height + 10;
-    const cardBottom = frame.y + frame.height - pad - extras * hit.target - hpRoom;
+    const cardBottom = frame.y + frame.height - pad - extras * hit.target - notes;
     const cardWidth = Math.min(
       Math.round((cardBottom - cardTop) * CARD_RATIO),
       Math.round(width * scaledShare(0.3, scale, 0.42)),
@@ -561,12 +653,16 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
       title: titleRect,
       card,
       text: { x: textX, y: cardTop, width: Math.max(0, x + width - pad - textX), height: cardBottom - cardTop },
-      hpLine: input.interruptHpLine
-        ? { x: x + pad, y: cardBottom + 6, width: width - pad * 2, height: INTERRUPT_HP_LINE }
-        : null,
+      ...noteRects(
+        { x: x + pad, width: width - pad * 2 },
+        cardBottom + 6,
+        input.interruptHpLine,
+        input.interruptWarning,
+      ),
+      picks: null,
       extraRows: Array.from({ length: extras }, (_, i) => ({
         x: x + pad,
-        y: cardBottom + hpRoom + i * hit.target,
+        y: cardBottom + notes + i * hit.target,
         width: width - pad * 2,
         height: hit.target - 4,
       })),

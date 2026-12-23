@@ -6,7 +6,7 @@ import { firstLegal, settle, withForm } from "@mc/cards/testing";
 import { abilityId } from "@mc/content";
 import { groupIdenticalOptions } from "./choice-option-groups.js";
 import { answeredCardNamesOf } from "./trigger-answered-card.js";
-import { interruptActionLabel } from "./villain-walkthrough.js";
+import { inlineInterruptFor, interruptActionLabel } from "./villain-walkthrough.js";
 
 /** Spider-Man's Spider-Sense replaced, for this test only, by an ability that answers each card spent from hand. */
 const ABILITY = abilityId("01001a.spider-sense");
@@ -131,6 +131,11 @@ describe("answeredCardNamesOf", () => {
       state = result.state;
     }
     expect(namesIn(state)).toEqual(["Black Cat", "Spider-Man (Peter Parker)"]);
+    const offered = inlineInterruptFor(state.pendingChoice!, player.playerId)!;
+    expect(offered.map((option) => interruptActionLabel(state, option))).toEqual([
+      "Play Backflip · Spider-Man (Peter Parker)",
+      "Play Backflip · Black Cat",
+    ]);
     expect(groupIdenticalOptions(state, state.pendingChoice!, deps).choice.options).toHaveLength(2);
   });
 });

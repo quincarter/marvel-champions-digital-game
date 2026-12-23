@@ -1102,19 +1102,19 @@ export function offeredFrom(state: GameState, instanceId: InstanceId): "hand" | 
  * What the option's button says. A card in a hand is *played* ("Play Backflip"); an ability on a card already in
  * play — an identity's own, an upgrade's — is *used*, and by its printed name where it has one ("Use Spider-Sense"),
  * since "Play Spider-Man" names something the player cannot do. The verb comes from where the card is, never from
- * the card's type: an ally's in-play response is used, and the same ally in hand would be played.
+ * the card's type: an ally's in-play response is used, and the same ally in hand would be played. One ability offered
+ * once a card (#1655) says which card each button is for.
  */
 export function interruptActionLabel(state: GameState, option: InlineInterruptOption): string {
   const name = cardName(state, option.instanceId);
-  if (offeredFrom(state, option.instanceId) !== null) return `Play ${name}`;
   const printed = option.abilityId
     ? activeAbilityRefs(state, option.instanceId).find((ref) => ref.id === option.abilityId)?.label
     : null;
-  // One ability offered once a card (#1655): the button says which card it is for.
   const answered = state.pendingChoice
     ? answeredCardNamesOf(state, state.pendingChoice).get(option.optionId)
     : undefined;
-  return `Use ${printed || name}${answered ? ` · ${answered}` : ""}`;
+  const suffix = answered ? ` · ${answered}` : "";
+  return offeredFrom(state, option.instanceId) !== null ? `Play ${name}${suffix}` : `Use ${printed || name}${suffix}`;
 }
 
 /**

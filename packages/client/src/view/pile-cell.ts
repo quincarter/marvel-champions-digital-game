@@ -7,6 +7,7 @@
 
 import type { GameState, InstanceId } from "@mc/engine";
 import { cardOf, currentName, getInstance } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 
 export interface PileCellView {
   /** False for a card tucked facedown: no name, no art. */
@@ -19,6 +20,6 @@ export function pileCellView(state: GameState, id: InstanceId): PileCellView {
     getInstance(state, id)?.faceup === false &&
     (Object.values(state.instances).some((instance) => instance.tucked?.includes(id)) ||
       Object.values(state.scenarioAreas ?? {}).some((area) => area.includes(id)));
-  if (concealed) return { revealed: false, name: "Facedown card" };
+  if (concealed) return { revealed: false, name: t("pile.facedown") };
   return { revealed: true, name: currentName(state, id) ?? cardOf(state, id)?.name ?? "" };
 }

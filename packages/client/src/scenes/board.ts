@@ -4565,7 +4565,7 @@ export class BoardScene extends Phaser.Scene {
     if (!game || this.scene.isActive(SCENES.pileView)) return;
     const pile = scenarioAreaPile(game, name);
     if (pile.ids.length === 0) return;
-    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile } satisfies PileViewData);
+    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile, game } satisfies PileViewData);
   }
 
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {

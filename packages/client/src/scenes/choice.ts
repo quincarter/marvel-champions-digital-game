@@ -1755,7 +1755,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         .text(advisory.x, advisory.y, shared, textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex))
         .setOrigin(0, 0);
       // Neither may be cut: when they don't share one line, the note is drawn above the rows after all.
-      if (!enemyTeam && line.width <= sheet.width - 24) advisory.setVisible(false);
+      if (!enemyTeam && !shared.includes("\n") && line.width <= sheet.width - 24) advisory.setVisible(false);
       else {
         line.destroy();
         rowsArea = this.#drawChoiceNote(rowsArea, choice);

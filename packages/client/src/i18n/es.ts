@@ -2051,6 +2051,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.hand.caption": "mano {limit} · tamaño {size}",
   "board.hand.zones": "Zonas",
   "board.aim.attack": "Elige un objetivo para el ataque de {who}",
+  "thwartAmount.plain": "{name} — Intervención {total}",
   "attackAmount.plain": "{name} — Ataque {total}",
   "attackAmount.source": "{name} — Ataque {total} ({atk} ATQ + {extra} adicional)",
   "attackAmount.divided": "+{extra} de daño adicional",
@@ -5245,6 +5246,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.printedText": "texto impreso (sustituido por errata)",
   "inspect.originalText": "texto de la Caja básica que usa el juego",
   // A scenario's out-of-play area, The Collection (issue #1655).
+  "pile.facedown": "Carta boca abajo",
   "pile.area.encounter": "Encuentro",
   "pile.area.newest": "La última",
   "pile.area.newestOf": "La última · {owner}",

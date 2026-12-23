@@ -2020,6 +2020,7 @@ export const en = {
   "board.hand.caption": "hand {limit} · size {size}",
   "board.hand.zones": "Zones",
   "board.aim.attack": "Choose a target for {who}'s attack",
+  "thwartAmount.plain": "{name} — Thwart {total}",
   "attackAmount.plain": "{name} — Attack {total}",
   "attackAmount.source": "{name} — Attack {total} ({atk} ATK + {extra} additional)",
   "attackAmount.divided": "+{extra} additional damage",
@@ -5151,6 +5152,7 @@ export const en = {
   "inspect.printedText": "printed text (superseded by errata)",
   "inspect.originalText": "Core Set text the game plays",
   // A scenario's out-of-play area, The Collection (issue #1655).
+  "pile.facedown": "Facedown card",
   "pile.area.encounter": "Encounter",
   "pile.area.newest": "Added last",
   "pile.area.newestOf": "Added last · {owner}",

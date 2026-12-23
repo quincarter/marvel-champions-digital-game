@@ -283,3 +283,44 @@ describe("the hit points line under the interrupt's card (#394)", () => {
     expect(layoutOf(SHORT, { interruptOptions: 1, interruptHpLine: true }).stepMode).toBe("chips");
   });
 });
+
+describe("the cost warning in the interrupt window (#1655)", () => {
+  /** 1280x720 and 1024x768: the shortest rail and band the game docks. */
+  const LAPTOP: Rect = { x: 858, y: 64, width: 422, height: 656 };
+  /** 375x667. */
+  const SMALL = { panel: { x: 0, y: 64, width: 375, height: 373 }, footer: { x: 0, y: 570, width: 375, height: 97 } };
+  const make = {
+    rail: (o: number) => villainRailLayout({ panel: LAPTOP, revealing: false, interruptOptions: o, ...NOTES }),
+    tall: (o: number) => villainRailLayout({ panel: TALL, revealing: false, interruptOptions: o, ...NOTES }),
+    band: (o: number) => villainBandLayout({ panel: BAND, revealing: false, interruptOptions: o, ...NOTES }),
+    small: (o: number) => villainTabLayout({ ...SMALL, revealing: true, interruptOptions: o, ...NOTES }),
+    phone: (o: number) => villainTabLayout({ ...PHONE, revealing: false, interruptOptions: o, ...NOTES }),
+    portrait: (o: number) => villainTabLayout({ ...PORTRAIT, revealing: false, interruptOptions: o, ...NOTES }),
+  };
+  const NOTES = { interruptHpLine: true, interruptWarning: true };
+
+  it.each(
+    Object.keys(make).flatMap((kind) => [1, 2, 3].map((options) => [kind as keyof typeof make, options] as const)),
+  )("has its own room, clear of everything else (%s, %i options)", (kind, options) => {
+    const w = make[kind](options).interrupt!;
+    const parts = [w.title, w.card, w.text, w.use, w.resolve, ...w.extraRows, ...(w.picks ?? [])];
+    if (w.hpLine) parts.push(w.hpLine);
+    expect(inside(w.warning!, w.frame)).toBe(true);
+    for (const part of parts) expect(overlaps(w.warning!, part)).toBe(false);
+    // Every option can still be picked.
+    expect(w.picks ? w.picks.length : 1 + w.extraRows.length).toBe(options);
+  });
+
+  it("leaves no sliver of the revealed card over the window on a short rail", () => {
+    const { body, interrupt } = villainRailLayout({ panel: LAPTOP, revealing: true, interruptOptions: 1, ...NOTES });
+    expect(body.height === 0 || body.height >= 60).toBe(true);
+    expect(overlaps(body, interrupt!.frame)).toBe(false);
+  });
+
+  it("keeps the hit points line on a rail or a tab, and gives it up on a band", () => {
+    for (const kind of ["rail", "tall", "small", "phone", "portrait"] as const) {
+      expect(make[kind](1).interrupt!.hpLine).not.toBeNull();
+    }
+    expect(make.band(1).interrupt!.hpLine).toBeNull();
+  });
+});
