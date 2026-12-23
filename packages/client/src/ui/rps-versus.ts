@@ -4,7 +4,7 @@
  * else goes on.
  */
 import type Phaser from "phaser";
-import { cardOf, printedResources, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, type GameState, type InstanceId, type PlayerId, type ResourcePool } from "@mc/engine";
 import type { ResourceIconType } from "@mc/content";
 import { artFor } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
@@ -44,7 +44,14 @@ export interface RpsVersusDraw {
 const TYPES: readonly ResourceIconType[] = ["energy", "mental", "physical", "wild"];
 
 /** One card (its back when `id` is null) with its caption over it and its resources under it, about its own centre. */
-function drawSide(scene: Phaser.Scene, draw: RpsVersusDraw, id: InstanceId | null, rect: Rect, caption: string) {
+function drawSide(
+  scene: Phaser.Scene,
+  draw: RpsVersusDraw,
+  id: InstanceId | null,
+  pool: ResourcePool | null,
+  rect: Rect,
+  caption: string,
+) {
   const card = id && cardOf(draw.game, id);
   const local: Rect = { x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height };
   const face = drawSpotlightCardSide(
@@ -59,7 +66,6 @@ function drawSide(scene: Phaser.Scene, draw: RpsVersusDraw, id: InstanceId | nul
     .setAlign("center");
   if (title.width > rect.width + 24) title.setScale((rect.width + 24) / title.width);
 
-  const pool = card ? printedResources(card) : null;
   const pips = pool ? TYPES.flatMap((type) => Array<ResourceIconType>(pool[type]).fill(type)) : [];
   const icons = iconFontReady();
   const step = 30;
@@ -84,8 +90,8 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
     .text(layout.title.x, layout.title.y, shownCardName(game, spot.source), textStyle(bangers(30), surface.paper.hex))
     .setOrigin(0.5);
   if (heading.width > view.width - 24) heading.setScale((view.width - 24) / heading.width);
-  const chosen = drawSide(scene, draw, spot.chosen, layout.chosen, t("rps.fromHand"));
-  const discarded = drawSide(scene, draw, spot.discarded, layout.discarded, t("rps.fromDeck"));
+  const chosen = drawSide(scene, draw, spot.chosen, spot.pools.chosen, layout.chosen, t("rps.fromHand"));
+  const discarded = drawSide(scene, draw, spot.discarded, spot.pools.discarded, layout.discarded, t("rps.fromDeck"));
   const vs = scene.add
     .text(layout.vs.x, layout.vs.y, "VS", textStyle(bangers(layout.vs.size), signal.caution.hex))
     .setOrigin(0.5)

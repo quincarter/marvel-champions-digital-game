@@ -56,6 +56,8 @@ import {
 import { formFactorFor } from "../view/layout.js";
 import type { Rect } from "../view/layout.js";
 import { cardName } from "../view/names.js";
+import { seatContext } from "../view/seat-context.js";
+import { narrationViewer } from "../view/seat-gate.js";
 import { versusEndAt, VERSUS_TIMING, type VersusSpotlight, type VersusTiming } from "../view/rps-versus.js";
 import { bindExtraInput } from "./extra-input.js";
 import { lockInput, releaseInput, type SilencedInput } from "./overlay/silenced-input.js";
@@ -284,10 +286,12 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     const game = store.state.game;
     if (!game) return;
     this.#scrim(width, height, null);
+    // This device's own hero, not whoever must act: another seat's win goes to their hand, not "your hand" (#1017).
+    const room = seatContext();
     const layout = drawRpsVersus(this, {
       spot: playing.spot,
       game,
-      viewer: store.state.perspectiveId,
+      viewer: narrationViewer(room?.room ?? null, store.state.perspectiveId, room?.seatGame ?? false),
       view: { x: 0, y: 0, width, height },
       elapsedMs: this.time.now - playing.startedAt,
       timing: playing.timing,

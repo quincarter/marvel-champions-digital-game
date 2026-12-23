@@ -1467,7 +1467,9 @@ export class BoardScene extends Phaser.Scene {
     // Rock, Paper, Scissors, as a versus scene (#1655). Off the trail, not `forward` below: only the command names the
     // card picked. A catch-up of several commands plays none. Its own scene shows the discard, so the strip does not.
     const versus =
-      !replay && played.length === 1 ? rpsVersusOf(played[0]!, state.game, trail.length, handVisibleHere) : null;
+      !replay && played.length === 1
+        ? rpsVersusOf(played[0]!, state.game, trail.length, { deps: gameDeps(), seesHand: handVisibleHere })
+        : null;
     this.#applyGate(state);
     if (!replay) this.#syncGuide(state);
 

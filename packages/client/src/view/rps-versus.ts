@@ -9,6 +9,8 @@
 import {
   cardOf,
   printedResources,
+  printedResourcesOf,
+  type EngineDeps,
   type GameState,
   type InstanceId,
   type PlayerId,
@@ -34,8 +36,15 @@ export interface VersusSpotlight {
   readonly chosen: InstanceId | null;
   /** The card discarded from the top of the deck. */
   readonly discarded: InstanceId;
-  /** For the player who used the card: "win" adds the discarded card to their hand. */
-  readonly result: "win" | "lose" | "tie";
+  /** The resources each card counted as: a card in hand may not count as printed (Haywire). Null for a hidden card. */
+  readonly pools: { readonly chosen: ResourcePool | null; readonly discarded: ResourcePool };
+  /**
+   * For the player who used the card: "win" adds the discarded card to their hand. "noWin" is a loss or a tie with a
+   * hidden card: beside the open one, telling them apart would name its resource.
+   */
+  readonly result: "win" | "lose" | "tie" | "noWin";
+  /** The discard emptied the deck, so the discarded card went into the new one with the rest. */
+  readonly reshuffled: boolean;
   /** The winning resource and the one it beats; null for a tie, or when saying it would give the hidden card away. */
   readonly why: { readonly winner: ResourceIconType; readonly loser: ResourceIconType } | null;
 }
@@ -64,29 +73,26 @@ export function rpsVersusOf(
   entry: BackOutTrailEntry,
   game: GameState,
   version: number,
-  seesHand: (playerId: PlayerId) => boolean,
+  { deps, seesHand }: { readonly deps: EngineDeps; readonly seesHand: (playerId: PlayerId) => boolean },
 ): VersusSpotlight | null {
   const { command, events } = entry;
   if (command.type !== "useAbility") return null;
   const source = command.cardInstanceId;
   if ((game.instances[source]?.cardId as string | undefined) !== ROCK_PAPER_SCISSORS) return null;
   const chosen = command.costChoices?.pick?.[0];
-  const milled = events.find((event) => event.type === "cardDiscardedFromDeck" && event.by === source);
+  const milledAt = events.findIndex((event) => event.type === "cardDiscardedFromDeck" && event.by === source);
+  const milled = events[milledAt];
   const resolved = events.some((event) => event.type === "abilityResolved" && event.instanceId === source);
   if (!chosen || milled?.type !== "cardDiscardedFromDeck" || !resolved) return null;
   const discarded = milled.instanceId;
-  const mine = cardOf(game, chosen);
   const theirs = cardOf(game, discarded);
-  if (!mine || !theirs) return null;
+  if (!theirs) return null;
 
-  const won = events.some(
-    (event) =>
-      event.type === "cardMoved" &&
-      event.instanceId === discarded &&
-      event.from.kind === "discard" &&
-      event.to.kind === "hand",
-  );
-  const [a, b] = [printedResources(mine), printedResources(theirs)];
+  // From wherever it lies: a discard that empties the deck has already shuffled the card into the new one.
+  const won = events
+    .slice(milledAt + 1)
+    .some((event) => event.type === "cardMoved" && event.instanceId === discarded && event.to.kind === "hand");
+  const [a, b] = [printedResourcesOf(game, chosen, deps), printedResources(theirs)];
   const lost = won ? null : beats(b, a);
   const shown = seesHand(command.playerId);
   return {
@@ -95,15 +101,17 @@ export function rpsVersusOf(
     source,
     chosen: shown ? chosen : null,
     discarded,
-    result: won ? "win" : lost ? "lose" : "tie",
+    pools: { chosen: shown ? a : null, discarded: b },
+    result: won ? "win" : !shown ? "noWin" : lost ? "lose" : "tie",
+    reshuffled: milled.at === "deck",
     why: shown ? (won ? beats(a, b) : lost) : null,
   };
 }
 
-/** The card's name in the language its picture is in. */
+/** The card's name in the language its picture is in, even once it is shuffled facedown into a deck: it was seen. */
 export function shownCardName(game: GameState, id: InstanceId): string {
-  const cardId = cardOf(game, id)?.id;
-  return (cardId && localizedNameOf(cardId, artLanguageNow())) || cardName(game, id);
+  const card = cardOf(game, id);
+  return card ? (localizedNameOf(card.id, artLanguageNow()) ?? card.name) : cardName(game, id);
 }
 
 /** The scene's words: the verdict, and what became of the discarded card. */
@@ -118,7 +126,16 @@ export function versusWords(
     verdict: spot.why
       ? t("rps.beats", { winner: resourceName(spot.why.winner), loser: resourceName(spot.why.loser) })
       : t(`rps.${spot.result}`),
-    outcome: t(spot.result === "win" ? (mine ? "rps.toYourHand" : "rps.toHand") : "rps.stays", { card }),
+    outcome: t(
+      spot.result === "win"
+        ? mine
+          ? "rps.toYourHand"
+          : "rps.toHand"
+        : spot.reshuffled
+          ? "rps.reshuffled"
+          : "rps.stays",
+      { card },
+    ),
   };
 }
 

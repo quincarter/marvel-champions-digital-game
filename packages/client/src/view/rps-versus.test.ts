@@ -1,5 +1,6 @@
-import type { GameEvent, GameState, InstanceId } from "@mc/engine";
+import { applyCommand, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
+import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { codeOf } from "../store/dev-game-steps.js";
 import { startDeadpoolQaGame } from "../store/dev-qa-deadpool-game.js";
@@ -7,11 +8,13 @@ import { SessionStore } from "../store/session-store.js";
 import type { BackOutTrailEntry } from "./back-out.js";
 import { rpsVersusOf, versusFrameAt, versusLayout, versusWords, VERSUS_TIMING } from "./rps-versus.js";
 
+const SEEN = { deps: gameDeps(), seesHand: () => true };
 const [ENERGY, MENTAL, PHYSICAL, WILD] = ["44046", "44044", "44043", "44031"];
 
 describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
-  let game: GameState;
-  let entry: BackOutTrailEntry;
+  /** The table just before the use, with the card in play and ready, and the command that uses it. */
+  let before: GameState;
+  let command: Command;
   let chosen: InstanceId;
   let discarded: InstanceId;
 
@@ -24,83 +27,116 @@ describe("Rock, Paper, Scissors as a versus scene (issue #1655)", () => {
       return actions.legal
         .map((legal) => legal.example)
         .find(
-          (command) =>
-            command.type === type &&
-            "cardInstanceId" in command &&
-            codeOf(store.state.game!, command.cardInstanceId) === "44056",
+          (entry) =>
+            entry.type === type &&
+            "cardInstanceId" in entry &&
+            codeOf(store.state.game!, entry.cardInstanceId) === "44056",
         )!;
     };
     expect(await store.dispatch(example("playCard"))).toBe(true);
-    chosen = store.state.game!.players[0]!.hand[0]!;
-    discarded = store.state.game!.players[0]!.deck[0]!;
-    const use = example("useAbility");
-    expect(await store.dispatch({ ...use, costChoices: { pick: [chosen] } } as typeof use)).toBe(true);
-    game = store.state.game!;
-    entry = store.state.commandTrail.at(-1)!;
+    before = store.state.game!;
+    chosen = before.players[0]!.hand[0]!;
+    discarded = before.players[0]!.deck[0]!;
+    command = { ...example("useAbility"), costChoices: { pick: [chosen] } } as Command;
   }, 60_000);
 
-  /** The same use with other cards in the two seats, and the discarded card taken to hand or left. */
-  const staged = (mine: string, theirs: string, won: boolean) => {
-    const as = (id: InstanceId, cardId: string) => ({ ...game.instances[id]!, cardId: cardId as never });
-    const playerId = game.players[0]!.playerId;
-    const taken = (event: GameEvent): boolean =>
-      event.type === "cardMoved" && event.instanceId === discarded && event.to.kind === "hand";
-    const move = {
-      type: "cardMoved",
-      instanceId: discarded,
-      cardId: theirs,
-      from: { kind: "discard", playerId },
-      to: { kind: "hand", playerId },
-    } as unknown as GameEvent;
-    const events = [...entry.events.filter((event) => !taken(event)), ...(won ? [move] : [])];
-    const at: GameState = {
-      ...game,
-      instances: { ...game.instances, [chosen]: as(chosen, mine), [discarded]: as(discarded, theirs) },
-    };
-    return { spot: rpsVersusOf({ ...entry, events }, at, 9, () => true)!, at, viewer: playerId };
+  /** The use played by the engine with `mine` chosen from hand and `theirs` on top of the deck. */
+  const used = (mine: string, theirs: string, change: (state: GameState) => GameState = (state) => state) => {
+    const as = (id: InstanceId, cardId: string) => ({ ...before.instances[id]!, cardId: cardId as never });
+    const start = change({
+      ...before,
+      instances: { ...before.instances, [chosen]: as(chosen, mine), [discarded]: as(discarded, theirs) },
+    });
+    const result = applyCommand(start, command, gameDeps());
+    if (!result.ok) throw new Error(result.error.message);
+    const entry = { command, events: result.events } as BackOutTrailEntry;
+    return { entry, game: result.state, viewer: before.players[0]!.playerId };
   };
 
-  test("a real use names the card picked and the card discarded, and the engine's result", () => {
-    const spot = rpsVersusOf(entry, game, 9, () => true);
-    expect(spot).toMatchObject({ chosen, discarded, key: "versus:9" });
-    expect(spot!.result === "win").toBe(game.players[0]!.hand.includes(discarded));
-  });
-
   test.each([
-    [ENERGY!, MENTAL!, true, "win", "Energy beats Mental", /added to your hand/],
-    [MENTAL!, ENERGY!, false, "lose", "Energy beats Mental", /stays in the discard pile/],
-    [PHYSICAL!, WILD!, false, "lose", "Wild beats Physical", /stays in the discard pile/],
-    [ENERGY!, ENERGY!, false, "tie", "No winner", /stays in the discard pile/],
-  ])("%s against %s, taken %s: %s", (mine, theirs, won, result, verdict, outcome) => {
-    const { spot, at, viewer } = staged(mine, theirs, won);
-    expect(spot.result).toBe(result);
-    const words = versusWords(spot, at, viewer);
+    [ENERGY!, MENTAL!, "win", "Energy beats Mental", /added to your hand/],
+    [MENTAL!, ENERGY!, "lose", "Energy beats Mental", /stays in the discard pile/],
+    [PHYSICAL!, WILD!, "lose", "Wild beats Physical", /stays in the discard pile/],
+    [ENERGY!, ENERGY!, "tie", "No winner", /stays in the discard pile/],
+  ])("%s against %s: %s, as the engine settled it", (mine, theirs, result, verdict, outcome) => {
+    const { entry, game, viewer } = used(mine, theirs);
+    const spot = rpsVersusOf(entry, game, 9, SEEN)!;
+    expect(spot).toMatchObject({ chosen, discarded, result, key: "versus:9" });
+    expect(game.players[0]!.hand.includes(discarded)).toBe(result === "win");
+    const words = versusWords(spot, game, viewer);
     expect(words.verdict).toBe(verdict);
     expect(words.outcome).toMatch(outcome);
-    expect(versusWords(spot, at, null).outcome).not.toMatch(/your hand/);
+    expect(versusWords(spot, game, null).outcome).not.toMatch(/your hand/);
+  });
+
+  test("the deck's last card: a win still wins, and a card not taken is shuffled into the new deck", () => {
+    const lastCard = (state: GameState): GameState => ({
+      ...state,
+      players: state.players.map((player) => ({
+        ...player,
+        deck: [discarded],
+        discard: [...player.discard, ...player.deck.slice(1)],
+      })),
+    });
+    const win = used(ENERGY!, MENTAL!, lastCard);
+    expect(win.game.players[0]!.hand).toContain(discarded);
+    expect(rpsVersusOf(win.entry, win.game, 9, SEEN)!.result).toBe("win");
+
+    const tie = used(ENERGY!, ENERGY!, lastCard);
+    expect(tie.game.players[0]!.deck).toContain(discarded);
+    const { outcome } = versusWords(rpsVersusOf(tie.entry, tie.game, 9, SEEN)!, tie.game, tie.viewer);
+    expect(outcome).toMatch(/shuffled into the new deck/);
+    expect(outcome).not.toMatch(/facedown/);
+  });
+
+  test("Haywire on the hero: the chosen card counts as energy, as the engine counts it", () => {
+    const haywire = "haywire" as InstanceId;
+    const attached = (state: GameState): GameState => {
+      const hero = state.players[0]!.identity.instanceId;
+      return {
+        ...state,
+        instances: {
+          ...state.instances,
+          [hero]: { ...state.instances[hero]!, attachments: [...state.instances[hero]!.attachments, haywire] },
+          [haywire]: {
+            ...state.instances[discarded]!,
+            instanceId: haywire,
+            cardId: "29038" as never,
+            attachedTo: hero,
+          },
+        },
+      };
+    };
+    // A mental card would tie with a mental one; as energy it beats it.
+    const { entry, game } = used(MENTAL!, MENTAL!, attached);
+    expect(game.players[0]!.hand).toContain(discarded);
+    expect(rpsVersusOf(entry, game, 9, SEEN)).toMatchObject({
+      result: "win",
+      why: { winner: "energy", loser: "mental" },
+      pools: { chosen: { energy: 1, mental: 0 }, discarded: { mental: 1 } },
+    });
   });
 
   test("no scene for another command, or a use still being resolved", () => {
-    expect(
-      rpsVersusOf({ ...entry, command: { ...entry.command, type: "endTurn" } as never }, game, 1, () => true),
-    ).toBeNull();
+    const { entry, game } = used(ENERGY!, MENTAL!);
+    expect(rpsVersusOf({ ...entry, command: { ...command, type: "endTurn" } as never }, game, 1, SEEN)).toBeNull();
     const open = entry.events.filter((event) => event.type !== "abilityResolved");
-    expect(rpsVersusOf({ ...entry, events: open }, game, 1, () => true)).toBeNull();
+    expect(rpsVersusOf({ ...entry, events: open }, game, 1, SEEN)).toBeNull();
   });
 
-  test("another player's hidden hand: the scene names neither the card picked nor its resource", () => {
-    const { at, viewer } = staged(ENERGY!, MENTAL!, true);
-    const asked: string[] = [];
-    const move = { type: "cardMoved", instanceId: discarded, from: { kind: "discard" }, to: { kind: "hand" } };
-    const events = [...entry.events, move as unknown as GameEvent];
-    const spot = rpsVersusOf({ ...entry, events }, at, 9, (player) => {
-      asked.push(player);
-      return false;
-    })!;
-    expect(asked).toEqual([viewer]);
-    expect(spot).toMatchObject({ chosen: null, why: null, discarded, result: "win" });
-    expect(JSON.stringify(spot)).not.toContain(`"${chosen}"`);
-    expect(versusWords(spot, at, null).verdict).toBe("The card from hand wins");
+  test("another player's hidden hand: nothing in the scene names the card picked or its resource", () => {
+    const hidden = (mine: string, theirs: string) => {
+      const { entry, game, viewer } = used(mine, theirs);
+      const seesHand = (player: string): boolean => player !== viewer;
+      return { spot: rpsVersusOf(entry, game, 9, { deps: gameDeps(), seesHand })!, game };
+    };
+    const won = hidden(ENERGY!, MENTAL!);
+    expect(won.spot).toMatchObject({ chosen: null, why: null, pools: { chosen: null }, discarded, result: "win" });
+    expect(versusWords(won.spot, won.game, null).verdict).toBe("The card from hand wins");
+    // A loss and a tie against the same open card read alike: the difference would name the hidden card's resource.
+    const [lost, tied] = [hidden(PHYSICAL!, MENTAL!), hidden(MENTAL!, MENTAL!)];
+    expect(lost.spot).toEqual(tied.spot);
+    expect(versusWords(lost.spot, lost.game, null)).toEqual(versusWords(tied.spot, tied.game, null));
   });
 
   test("the winner shows once the cards have met; reduced motion holds the settled scene", () => {
