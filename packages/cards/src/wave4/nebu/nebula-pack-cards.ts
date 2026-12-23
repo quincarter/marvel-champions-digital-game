@@ -17,7 +17,7 @@ import {
   each,
   encounterCards,
   eventPlayer,
-  eventTarget,
+  eventResult,
   exhaustThis,
   exists,
   gainsKeyword,
@@ -35,7 +35,6 @@ import {
   query,
   ready,
   refCount,
-  refMatches,
   removeCounter,
   removeThreat,
   response,
@@ -113,14 +112,13 @@ export const NEBULA_PACK_CARDS = defineAbilities({
   ),
 
   // Justice Served (upgrade, 22014) — Play under any player's control. Max 1 per player (data). Hero Response:
-  // After you thwart and remove the last threat from a scheme, discard Justice Served → ready your hero. No
-  // `EventPattern` result flags "this thwart removed the last threat" directly, so the state fact (a thwarted
-  // scheme now carries 0 threat) is checked in its `while`, over the thwart's own
-  // `eventTarget`: every scheme the thwart was aimed at, since a "(thwart)" ability that removes threat from several
-  // schemes is one thwart (RRG 1.8 "Thwart", p. 44), and "anywhere" because a defeated side scheme has left play.
+  // After you thwart and remove the last threat from a scheme, discard Justice Served → ready your hero. Judged
+  // by the thwart's own result, which counts every scheme it was aimed at, since a "(thwart)" ability that removes
+  // threat from several schemes is one thwart (RRG 1.8 "Thwart", p. 44); never by the threat a scheme holds
+  // afterwards, which a main scheme that advanced has again (#1655).
   "22014.justice-served-response": heroResponse(
     on.thwarts(YOUR_HERO),
-    { while: refMatches(eventTarget, query("scheme", { hasThreat: false }), { anywhere: true }), costEffects: 1 },
+    { while: valueAtLeast(eventResult("removedLastThreat"), 1), costEffects: 1 },
     discard(self),
     ready(yourIdentity),
   ),

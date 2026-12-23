@@ -16,9 +16,7 @@ import {
   scaled,
   stun,
   thwart,
-  threatOn,
-  valueAtLeast,
-  valueEquals,
+  varAtLeast,
 } from "../../../dsl/index.js";
 
 /**
@@ -38,8 +36,8 @@ import {
  * defeated, or a guard it removed, is already reflected.
  *
  * **56009.feline-senses-action**: "Hero Action (thwart): Remove 3 threat from a scheme. If this removes the last threat
- * from that scheme, stun a minion." The last threat is read after the thwart (Creole Charmer's shape), and only when the
- * scheme had threat to remove: a confused hero, or a crisis icon, removes nothing, so nothing is stunned. The minion
+ * from that scheme, stun a minion." The last threat is judged by the removal itself (Clear the Area, 04049): a confused
+ * hero, or a crisis icon, removes nothing, so nothing is stunned. The minion
  * may be any minion in play.
  */
 export const TIGRA_EVENTS: AbilityRegistry = defineAbilities({
@@ -61,13 +59,8 @@ export const TIGRA_EVENTS: AbilityRegistry = defineAbilities({
   "56009.feline-senses-action": heroAction(
     { label: "thwart" },
     aScheme("scheme"),
-    ifThen(valueAtLeast(threatOn(chosen("scheme")), 1), [
-      thwart(3, chosen("scheme")),
-      ifThen(valueEquals(threatOn(chosen("scheme")), 0), [
-        chooseTarget("minion", query("minion")),
-        stun(chosen("minion")),
-      ]),
-    ]),
+    thwart(3, chosen("scheme"), { bind: "prowled" }),
+    ifThen(varAtLeast("prowled.removedLastThreat"), [chooseTarget("minion", query("minion")), stun(chosen("minion"))]),
   ),
 });
 

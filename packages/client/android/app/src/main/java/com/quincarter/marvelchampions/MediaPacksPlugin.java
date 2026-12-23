@@ -193,6 +193,11 @@ public class MediaPacksPlugin extends Plugin {
         ret.put("checking", checking.get());
         ret.put("freeBytes", new StatFs(root.getAbsolutePath()).getAvailableBytes());
         ret.put("metered", metered());
+        JSObject partials = new JSObject();
+        for (Map.Entry<String, Long> partial : partialBytes(new File(root, ".partial")).entrySet()) {
+            partials.put(partial.getKey(), partial.getValue());
+        }
+        ret.put("partials", partials);
         call.resolve(ret);
     }
 
@@ -368,9 +373,14 @@ public class MediaPacksPlugin extends Plugin {
         }
         received.clear();
         long total = 0;
+        // What is on disk already counts from the start; a run that reads a file starts each pack over.
+        Map<String, Long> onDisk = source == null ? partialBytes(new File(root, ".partial")) : new HashMap<>();
         for (JSONObject pack : queue) {
-            total += pack.optLong("size");
-            emit(pack, "queued", 0, null);
+            long size = pack.optLong("size");
+            Long have = onDisk.get(pack.optString("sha256").toLowerCase());
+            total += size;
+            if (have != null) received.put(pack.optString("name"), Math.min(size, have));
+            emit(pack, "queued", have == null ? 0 : Math.min(size, have), null);
         }
         totalBytes = total;
         // Partial downloads of versions no longer asked for (the manifest moved on) would stay forever; a pack the
@@ -435,6 +445,19 @@ public class MediaPacksPlugin extends Plugin {
             worker.start();
         }
         call.resolve();
+    }
+
+    /** The bytes each unfinished download in `dir` has on disk, by its pack's checksum. */
+    static Map<String, Long> partialBytes(File dir) {
+        Map<String, Long> out = new HashMap<>();
+        File[] partials = dir.listFiles();
+        for (int i = 0; partials != null && i < partials.length; i++) {
+            String name = partials[i].getName();
+            if (!name.endsWith(".zip")) continue;
+            String sha = name.substring(0, name.length() - 4);
+            if (SHA256.matcher(sha).matches()) out.put(sha, partials[i].length());
+        }
+        return out;
     }
 
     /**

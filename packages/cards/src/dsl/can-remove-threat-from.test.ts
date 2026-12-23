@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { heroAction } from "./abilities.js";
-import { removeThreat } from "./effects.js";
+import { heal, removeThreat } from "./effects.js";
 import { validateDefinition } from "./validate.js";
-import { canRemoveThreatFrom, each, query, theMainScheme } from "./values.js";
+import { canHeal, canRemoveThreatFrom, each, query, theMainScheme } from "./values.js";
 
 describe("canRemoveThreatFrom", () => {
   it("emits the engine predicate for the scheme ref, with ignoreCrisis only when asked", () => {
@@ -23,5 +23,11 @@ describe("canRemoveThreatFrom", () => {
   it("validates as an Action's condition", () => {
     const gated = heroAction({ while: canRemoveThreatFrom(theMainScheme) }, removeThreat(1, theMainScheme));
     expect(validateDefinition(gated)).toEqual([]);
+  });
+
+  it("canHeal: the same gate for healing damage off a character", () => {
+    const damaged = each(query("character", { damaged: true }));
+    expect(canHeal(damaged)).toEqual({ kind: "canHeal", character: damaged });
+    expect(validateDefinition(heroAction({ while: canHeal(damaged) }, heal(1, damaged)))).toEqual([]);
   });
 });

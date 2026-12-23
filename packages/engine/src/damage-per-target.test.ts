@@ -60,6 +60,18 @@ const SHRAPNEL = actionEvent("shrapnel", [
 /** The same amount without `perTarget`: one number for every target (nothing is bound, so it reads 0 + 1). */
 const FLAT = actionEvent("flat", [{ kind: "dealDamage", target: eachEnemy, amount: n(1) }]);
 
+/** "Remove threat from each scheme equal to the number of bomb counters on it": the same amount, read per scheme. */
+const UNDO = actionEvent("undo", [
+  {
+    kind: "removeThreat",
+    target: { kind: "each", query: { categories: ["scheme"] } },
+    amount: { kind: "counters", of: affected, counterType: "bomb" },
+    perTarget: true,
+    bind: "undone",
+  },
+  { kind: "addCounters", target: pot, counterType: "total", amount: { kind: "var", name: "undone.amount" } },
+]);
+
 /** A minion that hears its own bomb counters leave, so their removal resolves as an event. */
 const HEARS = stubAbility("listener.forced-response", {
   trigger: {
@@ -74,7 +86,7 @@ const POT = stubSupport({ id: "pot", cost: 0 });
 const GOON = stubMinion({ id: "goon", atk: 1, sch: 1, hp: 10 });
 const THUG = stubMinion({ id: "thug", atk: 1, sch: 1, hp: 3 });
 const LISTENER = stubMinion({ id: "listener", atk: 1, sch: 1, hp: 10, abilities: [HEARS.ref] });
-const EVENTS = [DETONATE, SHRAPNEL, FLAT];
+const EVENTS = [DETONATE, SHRAPNEL, FLAT, UNDO];
 const deps: EngineDeps = depsOf(HEARS, ...EVENTS.map((e) => e.ability));
 
 const patch = (state: GameState, id: InstanceId, change: Partial<GameState["instances"][string]>): GameState => ({
@@ -164,5 +176,21 @@ describe("dealDamage perTarget with removeCounters bind", () => {
     expect(damageOf(after, villainOf(after))).toBe(1);
     expect(damageOf(after, none)).toBe(0);
     expect(bombsOn(after, two)).toBe(2);
+  });
+});
+
+describe("removeThreat perTarget (#1655)", () => {
+  it("the scheme loses its own amount in one removal; one owed nothing has none removed", () => {
+    const { state, pot: potId } = table();
+    const main = state.mainScheme.instanceId;
+    const marked = patch(state, main, { threat: 5, counters: { bomb: 2 } });
+    const { state: after, events } = playFree(marked, deps, UNDO.card.id);
+    expect(mustInstance(after, main).threat).toBe(3);
+    expect(mustInstance(after, potId).counters.total).toBe(2);
+    expect(events.filter((event) => event.type === "threatRemoved")).toHaveLength(1);
+
+    const bare = playFree(patch(state, main, { threat: 5 }), deps, UNDO.card.id);
+    expect(mustInstance(bare.state, main).threat).toBe(5);
+    expect(bare.events.some((event) => event.type === "threatRemoved")).toBe(false);
   });
 });

@@ -937,7 +937,7 @@ export class SessionStore {
     if (this.#updateEpoch !== epoch || this.#state.offTurnSeat !== null || found.length === 0) return;
     // Every seat the engine says holds an Action, whoever holds it in a room: who may press Act is the room's to say,
     // and it changes without an engine update (a take-over, a seat given back), so it is read where Act is drawn and
-    // pressed (`offTurnSeatsHere`, `takeOffTurnSeat`).
+    // pressed (`seatsHere`, `takeOffTurnSeat`).
     this.#set({ ...this.#state, offTurnSeats: found });
   }
 

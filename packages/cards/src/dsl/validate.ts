@@ -1825,6 +1825,13 @@ function checkLabels(definition: AbilityDefinition, problems: string[]): void {
   }
   if (kinds.has("thwart") && !(definition.label ?? []).includes("thwart"))
     problems.push("a thwart effect belongs to a (thwart)-labeled ability");
+  // The engine carries a labeled removal out as the thwart, with one amount for every scheme: a per-scheme amount is
+  // read only where the removal is an ordinary one (`EffectSpec removeThreat.perTarget`).
+  if (
+    (definition.label ?? []).includes("thwart") &&
+    allEffects(definition.effects).some((e) => e.kind === "removeThreat" && e.perTarget)
+  )
+    problems.push("removeThreat perTarget is not read in a (thwart)-labeled ability");
 }
 
 interface Scope {
@@ -1862,8 +1869,9 @@ function checkRefs(value: unknown, scope: Scope, where: string, problems: string
     checkRefs(rest, scope, where, problems);
     return;
   }
-  // A per-target damage amount is read with that target bound to "affected" too (`EffectSpec dealDamage.perTarget`).
-  if (record.kind === "dealDamage" && record.perTarget === true) {
+  // A per-target amount is read with that target bound to "affected" too (`EffectSpec dealDamage.perTarget`,
+  // `removeThreat.perTarget`).
+  if ((record.kind === "dealDamage" || record.kind === "removeThreat") && record.perTarget === true) {
     const { amount, kind: _kind, ...rest } = record;
     checkRefs(amount, { ...scope, slots: new Set([...scope.slots, "affected"]) }, where, problems);
     checkRefs(rest, scope, where, problems);

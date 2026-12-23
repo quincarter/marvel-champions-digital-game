@@ -292,6 +292,20 @@ export function markPartChoice(part: MediaPart, wanted: boolean, storage: Storag
 }
 
 /**
+ * The player chose to wait for Wi-Fi for a part: a Play now that allowed mobile data must not take that part along when the
+ * next launch resumes it.
+ */
+export function markWaitForWifi(storage: Storage | null = browserStorage()): void {
+  if (!storage) return;
+  try {
+    const now = readMediaSetup(storage);
+    if (now.playNow && !now.wifiOnly) storage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ ...now, wifiOnly: true }));
+  } catch {
+    // A full or blocked store: the choice stays as it was.
+  }
+}
+
+/**
  * Settings removed everything downloaded: the player is one who has not chosen yet, so nothing is downloaded again by
  * itself and the next launch offers the first-launch flow. Answers what puts the record back, for a removal that failed.
  */
