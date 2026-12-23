@@ -238,6 +238,60 @@ describe("Tic-Tac-Toe as a grid (issue #1655)", () => {
     expect(gridPaidWith([use, paid.entry, response], source as InstanceId)).toEqual([shooter]);
   });
 
+  test("a resource whose own cost fails did not pay: the card that covered for it is what is shown", async () => {
+    const { store, source } = await used();
+    const base = store.state.game!;
+    const [grim, wiggle, energy, mental, ...hand] = base.players[0]!.hand;
+    const player = base.players[0]!.playerId;
+    const as = (id: InstanceId, cardId: string) => ({
+      [id]: { ...base.instances[id]!, cardId: cardId as never, controllerId: player },
+    });
+    // Grim Resolve in play, whose 1 damage Wiggle Room prevents, and an Energy and a Genius to cover with.
+    let game: GameState = {
+      ...base,
+      players: base.players.map((p) => ({
+        ...p,
+        hand: [wiggle!, energy!, mental!, ...hand],
+        playArea: [...p.playArea, grim!],
+      })),
+      instances: {
+        ...base.instances,
+        ...as(grim!, "43010"),
+        ...as(wiggle!, "05005"),
+        ...as(energy!, "01088"),
+        ...as(mental!, "01089"),
+      },
+    };
+    const trail = [
+      { command: { type: "useAbility", playerId: player, cardInstanceId: source }, events: [] },
+    ] as unknown as BackOutTrailEntry[];
+    let covering: PendingChoice | null = null;
+    for (let choice = game.pendingChoice!; ticTacToeGridOf(game, choice)?.step !== "space";) {
+      const { prompt } = choice;
+      const short = prompt.kind === "spendResources" && prompt.shortfall !== undefined;
+      if (short) covering = payableForGrid(game, choice, gameDeps());
+      const wanted = (short ? [energy!] : ["Spend an [energy]", grim!, wiggle!]) as readonly string[];
+      const matches = wanted.flatMap((w) => choice.options.filter((o) => `${o.optionId} ${o.label}`.includes(w)));
+      const pick = matches[0] ?? choice.options[0]!;
+      const command = {
+        type: "resolveChoice" as const,
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [pick.optionId],
+      };
+      const result = applyCommand(game, command, gameDeps());
+      if (!result.ok) throw new Error(result.error.message);
+      trail.push({ playerId: player, command, events: result.events } as unknown as BackOutTrailEntry);
+      game = result.state;
+      choice = game.pendingChoice!;
+    }
+    expect(trail.flatMap(({ events }) => events).some((event) => event.type === "resourceCostNotPaid")).toBe(true);
+    const offered = covering!.options.map((option) => option.optionId);
+    expect(offered).toContain(`hand:${energy}`);
+    expect(offered, "Genius (mental) cannot cover an energy").not.toContain(`hand:${mental}`);
+    expect(gridPaidWith(trail, source as InstanceId)).toEqual([energy]);
+  });
+
   test("why a row is closed goes under the grid, or beside it on a phone held sideways", () => {
     const upright = gridWithClosedRows({ x: 20, y: 200, width: 335, height: 340 }, 0, 18)!;
     expect(upright.words!.place).toBe("under");

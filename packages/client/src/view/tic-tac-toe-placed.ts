@@ -12,7 +12,6 @@ import type { Rect } from "./layout.js";
 import {
   GRID_ROWS,
   gridPaidWith,
-  paidCardsOf,
   ticTacToeLayout,
   type GridLayout,
   type GridSpace,
@@ -46,7 +45,7 @@ const LINES = [
 
 /**
  * The scene for a command's `events`, or null when they made no line. `before` is the game as it stood before them, and
- * `trail` the commands so far, with or without this one: the payment may be some answers back.
+ * `trail` the commands so far: the payment is some answers back, before the character to heal was chosen.
  */
 export function gridSpotlightOf(
   events: readonly GameEvent[],
@@ -74,7 +73,6 @@ export function gridSpotlightOf(
     (line) => line.includes(placed!) && line.every((space) => space.state === "filled"),
   );
   if (!placed || lines.length === 0) return null;
-  const paidNow = paidCardsOf(events);
   return {
     kind: "grid",
     key: `grid:${source}:${version}`,
@@ -83,7 +81,7 @@ export function gridSpotlightOf(
     grid: { source, step: "space", spaces },
     placed,
     lines,
-    paidWith: (paidNow.length > 0 ? paidNow : gridPaidWith(trail, source)).slice(0, 3),
+    paidWith: gridPaidWith(trail, source).slice(0, 3),
   };
 }
 

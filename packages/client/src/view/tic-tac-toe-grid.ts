@@ -148,9 +148,18 @@ export function carriedSelection(
 
 /** The type Tic-Tac-Toe is asking to be paid, or null when this is not its payment. */
 export function gridPaymentTypeOf(game: GameState, choice: PendingChoice): GridType | null {
+  // Covering what a resource ability's failed cost left owed (#1235) has the sheet's own words, which say why.
+  return choice.prompt.kind === "spendResources" && choice.prompt.shortfall ? null : owedTypeOf(game, choice);
+}
+
+function owedTypeOf(game: GameState, choice: PendingChoice): GridType | null {
   const { prompt } = choice;
-  if (prompt.kind !== "spendResources" || prompt.shortfall || prompt.formChangeCost) return null;
-  const source = choiceSourceOf(game, choice)?.instanceId;
+  if (prompt.kind !== "spendResources" || prompt.formChangeCost) return null;
+  // The frame that asks for a failed resource's cover names no card: what it pays for is the ability under it.
+  const under = prompt.shortfall
+    ? game.stack.find((frame) => frame.kind === "effects" && frame.selfInstanceId !== null)
+    : undefined;
+  const source = under?.kind === "effects" ? under.selfInstanceId : choiceSourceOf(game, choice)?.instanceId;
   if (!source || !isTicTacToe(game, source)) return null;
   return GRID_ROWS.find((type) => (prompt.requirement[type] ?? 0) > 0) ?? null;
 }
@@ -161,7 +170,7 @@ export function gridPaymentTypeOf(game: GameState, choice: PendingChoice): GridT
  * alone stays, and so does the whole list if nothing would be left.
  */
 export function payableForGrid(game: GameState, choice: PendingChoice, deps: EngineDeps): PendingChoice {
-  const asked = gridPaymentTypeOf(game, choice);
+  const asked = owedTypeOf(game, choice);
   if (!asked) return choice;
   const pays = (option: ChoiceOption): boolean => {
     const pool = paymentOptionsPool(game, deps, choice.playerId, [option.optionId], null);
@@ -184,7 +193,7 @@ export function payableForGrid(game: GameState, choice: PendingChoice, deps: Eng
 }
 
 /** The cards a command's events spent or used to pay. */
-export function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[] {
+function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[] {
   const paid = events.flatMap((event): InstanceId[] =>
     event.type === "paymentCommitted"
       ? event.fromHand.map((card) => card.instanceId)
@@ -197,17 +206,34 @@ export function paidCardsOf(events: readonly GameEvent[]): readonly InstanceId[]
 
 /**
  * The cards that paid for this use of the card: the first payment in the game's log since the use began, as a response
- * answered after it may have been paid for too.
+ * answered after it may have been paid for too. A card in play whose own cost then failed (Grim Resolve, its damage
+ * prevented; #1235) paid nothing, and what covered for it is the next payment.
  */
 export function gridPaidWith(trail: readonly BackOutTrailEntry[], source: InstanceId): readonly InstanceId[] {
   const uses = trail.map(({ command }) => command.type === "useAbility" && command.cardInstanceId === source);
   const began = uses.lastIndexOf(true);
-  if (began < 0) return [];
-  for (const { events } of trail.slice(began)) {
-    const paid = paidCardsOf(events);
-    if (paid.length > 0) return paid;
+  let left = began < 0 ? [] : trail.slice(began).map(({ events }) => events);
+  let paid: InstanceId[] = [];
+  for (;;) {
+    const next = left.findIndex((events) => paidCardsOf(events).length > 0);
+    if (next < 0) return paid;
+    paid = [...paid, ...paidCardsOf(left[next]!)];
+    left = left.slice(next);
+    const unpaid = (event: GameEvent) => event.type === "resourceCostNotPaid" && paid.includes(event.instanceId);
+    const at = left.findIndex((events) => events.some(unpaid));
+    if (at < 0) return paid;
+    const failed = left[at]!.filter(unpaid);
+    // Spent from hand, the card itself still paid: only what its ability added was lost.
+    paid = paid.filter(
+      (id) =>
+        !failed.some(
+          (event) => event.type === "resourceCostNotPaid" && event.instanceId === id && !event.spentFromHand,
+        ),
+    );
+    left = [left[at]!.slice(left[at]!.lastIndexOf(failed.at(-1)!) + 1), ...left.slice(at + 1)];
+    const covered = left.flat().some((event) => event.type === "paymentShortfallSettled" && event.covered);
+    if (!covered) return paid;
   }
-  return [];
 }
 
 /** The smallest space a finger can press; on a phone held sideways, a little shorter and much wider. */

@@ -118,8 +118,6 @@ describe("Tic-Tac-Toe's three in a line (issue #1655)", () => {
   test("a resource nothing pays is named as closed, a full row is not", async () => {
     const { store, source, act } = await game();
     await act("useAbility");
-    while (store.state.game!.pendingChoice!.prompt.kind === "chooseTarget")
-      await store.resolveChoice([store.state.game!.pendingChoice!.options[0]!.optionId]);
     const choice = store.state.game!.pendingChoice!;
     const barred = [{ label: "Spend an [mental] resource" }];
     const grid = (state: GameState) => ticTacToeGridOf(state, choice)!;

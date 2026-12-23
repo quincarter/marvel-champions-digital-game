@@ -336,9 +336,11 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     if (playing === null || !game) return;
     const { width, height } = this.scale.gameSize;
     if (__MC_TEST_HOOKS__) {
-      const hooks = window as unknown as { __mcRpsVersusDebug?: unknown; __mcGridPlacedDebug?: unknown };
+      const hooks = window as unknown as Record<string, unknown>;
       hooks.__mcRpsVersusDebug = null;
       hooks.__mcGridPlacedDebug = null;
+      hooks.__mcBoostSpotlightDebug = null;
+      hooks.__mcEncounterSpotlightDebug = null;
     }
     if (playing.timed) return this.#drawScene(playing, width, height);
     const { spot, startedAt, timing } = playing;
