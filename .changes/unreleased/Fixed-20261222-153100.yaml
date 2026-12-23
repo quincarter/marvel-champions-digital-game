@@ -1,3 +1,0 @@
-kind: Fixed
-body: "Signing in to an account now syncs right away. The first sync used to wait until something changed or the game was opened again (#1159)"
-time: 2026-12-22T20:31:00.0000000Z
