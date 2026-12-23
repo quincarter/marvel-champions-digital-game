@@ -19,6 +19,8 @@ export interface CollectionRow {
   readonly name: string;
   /** The face the scan and Inspect show: an identity's hero side, any other card's front. */
   readonly face: CardFace;
+  /** The ally the seat's saved deck plans to bring with Cameo (`view/cameo-suggestion.ts`, issue #1655). */
+  readonly suggested?: boolean;
 }
 
 /** The sheet's rows, or null when `choice` is not a collection search of cards the pool can name. */

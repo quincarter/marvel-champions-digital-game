@@ -53,6 +53,12 @@ export interface Deck {
    * `DeckContents`: a printing changes only the hero face, never what the deck may hold.
    */
   readonly identityPrinting?: CardId;
+  /**
+   * The identity-specific ally the player means to bring with Cameo (58031, issue #1655). A note for Deck check, the
+   * Showcase and the game's own search, which marks it as the suggested ally: never a card of the deck, never counted,
+   * and never part of `DeckContents`. Absent: none planned.
+   */
+  readonly cameoAlly?: CardId;
 }
 
 /** One line of a decklist. `cardId` is the MarvelCDB card code (see `decks.test.ts`). */

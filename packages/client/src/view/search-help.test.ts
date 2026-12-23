@@ -67,10 +67,11 @@ describe("the search cheat sheet (issue #531)", () => {
 describe("the search cheat sheet in Spanish", () => {
   const es = searchHelpRows("es");
 
-  test("explains the same executable queries in Spanish, never translating the syntax", () => {
-    expect(es.map((row) => (row.kind === "query" ? row.query : null))).toEqual(
-      SEARCH_HELP_ROWS.map((row) => (row.kind === "query" ? row.query : null)),
-    );
+  test("writes each row's query with the Spanish terms for the same fields", () => {
+    expect(es.map((row) => row.kind)).toEqual(SEARCH_HELP_ROWS.map((row) => row.kind));
+    const fields = (rows: typeof es) =>
+      rows.map((row) => (row.kind === "query" ? parsePoolQuery(row.query).clauses.map((c) => [c.field, c.op]) : null));
+    expect(fields(es)).toEqual(fields(SEARCH_HELP_ROWS));
     const meanings = es.flatMap((row, i) => {
       const english = SEARCH_HELP_ROWS[i]!;
       return row.kind === "query" && english.kind === "query" ? [[row.meaning, english.meaning]] : [];
@@ -79,13 +80,6 @@ describe("the search cheat sheet in Spanish", () => {
     // Two lines fit on a phone row, a little more than English with the longer words.
     expect(es.every((row) => row.kind !== "query" || row.meaning.length <= 72)).toBe(true);
     expect(es[0]).toEqual({ kind: "heading", text: "Cómo funciona" });
-  });
-
-  test("a sample query from the Spanish sheet still parses and finds a card", () => {
-    const sample = es.find((row) => row.kind === "query" && row.query === "f:justice");
-    expect(sample).toMatchObject({ meaning: expect.stringContaining("Aspecto") });
-    const { clauses } = parsePoolQuery("f:justice");
-    expect(POOL_CARDS.some((card) => matchesClauses(card, clauses, PACKS))).toBe(true);
   });
 
   test("names thwart «intervención» and the Avenger trait «Vengador», and never «frustración»", () => {
@@ -105,9 +99,8 @@ describe("the Spanish cheat sheet says what the search matches, in the guide's t
     expect(text).toContain("Vengador");
     expect(text).not.toMatch(/comod[ií]n|frustraci/i);
   });
-  test("keeps its queries identical to English and says the terms stay English", () => {
-    const q = (rows: readonly { kind: string }[]) => rows.flatMap((r) => ("query" in r ? [String(r.query)] : []));
-    expect(q(searchHelpRows("es"))).toEqual(q(SEARCH_HELP_ROWS));
-    expect(text).toContain("inglés");
+  test("shows Spanish terms and says the English ones work too", () => {
+    expect(text).toContain("tipo:aliado");
+    expect(text).toContain("También valen los términos en inglés");
   });
 });
