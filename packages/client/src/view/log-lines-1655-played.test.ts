@@ -13,6 +13,7 @@ import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { ARMOR_PLATING, UNIVERSAL_WEAPON, recardFromDeck } from "../store/dev-weapon-cost-game.js";
 import { SessionStore } from "../store/session-store.js";
+import { appendCardHistory, cardHistoryOf, emptyCardHistoryLog } from "./card-history.js";
 import { fullLogLines } from "./log-export.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
@@ -148,7 +149,7 @@ describe("Nebula", () => {
     expect(run.en.filter((line) => line.startsWith("Power Stone"))).toEqual([
       "Power Stone moves from Nebula to Groot.",
     ]);
-    expect(run.es.filter((line) => line.includes("Groot") && line.includes("Nebula")).length).toBeGreaterThan(0);
+    expect(run.es.filter((line) => line.endsWith(" pasa de Nebula a Groot."))).toHaveLength(1);
   });
 
   test.each([
@@ -165,6 +166,10 @@ describe("Nebula", () => {
       `${name} is removed from the game ${en}.`,
     ]);
     expect(run.es.filter((line) => line.includes("se retira de la partida"))).toEqual([expect.stringContaining(es)]);
+    // Another seat's view, and the exported log, say whose card it was.
+    const exported = () => fullLogLines(run.events, run.state, POOL_DEPS).map((line) => line.text);
+    expect(exported()).toContain(`${name} is removed from the game from Groot's ${from}.`);
+    expect(inLanguage("es", exported)).toContainEqual(expect.stringMatching(/ de Groot\.$/));
   });
 });
 
@@ -194,6 +199,20 @@ describe("Ronan the Accuser: Universal Weapon", () => {
     // The encounter card its cost dealt is still facedown, and stays unnamed.
     expect(run.en.filter((line) => line.includes("facedown"))).toEqual(["You are dealt a facedown encounter card."]);
     expect(run.en.some((line) => line.includes("cost was not paid"))).toBe(false);
+  });
+
+  test("Inspect's history of a card tells the same: the weapon by name, and its unpaid cost", () => {
+    const historyOf = (run: ReturnType<typeof useWeapon>, id: InstanceId) =>
+      cardHistoryOf(appendCardHistory(emptyCardHistoryLog(), run.events), id, run.state, null, POOL_DEPS)
+        .map((line) => line.text)
+        .join(" ");
+    const paid = useWeapon(game);
+    expect(historyOf(paid, heroOf(game))).toContain("Groot took 2 damage from Universal Weapon.");
+    const unpaid = useWeapon(
+      recardFromDeck(game, ARMOR_PLATING, "playArea").state,
+      accepting("16162.armor-plating-interrupt"),
+    );
+    expect(historyOf(unpaid, find(unpaid.state, UNIVERSAL_WEAPON))).toContain("Universal Weapon's cost was not paid");
   });
 
   test("an exported log, which words the whole game at once, names it too, though it was in the deck before", () => {
@@ -239,6 +258,18 @@ describe("Escape the Museum", () => {
     expect(won.state.outcome).toEqual({ result: "win", reason: "villainDefeated" });
     expect(won.en).toEqual(["1 threat removed from The Great Escape.", "The Great Escape ended the game. You win."]);
     expect(won.es.at(-1)).toMatch(/ terminó la partida\. Victoria\.$/);
+
+    // A reload during the villain phase words the game in two parts, each reading what came after it.
+    const all = [...second.events, ...third.events, ...won.events];
+    const texts = (log: ReturnType<typeof emptyLog>) => log.lines.map(shownLine).map((line) => line.text);
+    const me = seatOne(game).playerId;
+    const before = second.events.findIndex((event) => event.type === "mainSchemeAdvanced");
+    const [head, tail] = [all.slice(0, before), all.slice(before)];
+    const split = appendEvents(emptyLog(), head, won.state, me, POOL_DEPS, undefined, undefined, tail);
+    expect(texts(split)).toContain("1 threat removed from The Missing Milano.");
+    expect(texts(appendEvents(split, tail, won.state, me, POOL_DEPS))).toEqual(
+      texts(appendEvents(emptyLog(), all, won.state, me, POOL_DEPS)),
+    );
   }, 60_000);
 });
 

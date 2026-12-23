@@ -267,7 +267,13 @@ export function appendEvents(
   limit = 400,
   /** Find the card names each line prints (`LogLine.cards`); off for a log no one clicks (the exported text). */
   links = true,
+  /**
+   * What happened between these events and `state`, when they are worded apart from the rest (a reload during the villain
+   * phase words the game before the phase first): not given lines here, only read to name a card as it was (#1655).
+   */
+  after: readonly GameEvent[] = [],
 ): LogState {
+  const known = after.length > 0 ? [...events, ...after] : events;
   let round = log.round;
   let beat = log.beat;
   let nextId = log.nextId;
@@ -313,7 +319,11 @@ export function appendEvents(
       event.to.kind === "scenarioArea" &&
       previous?.type === "cardDiscardedFromPlay" &&
       previous.instanceId === event.instanceId;
-    const described = describe(event, state, perspectiveId, deps, redirected, undefined, { events, at, surgeDealt });
+    const described = describe(event, state, perspectiveId, deps, redirected, undefined, {
+      events: known,
+      at,
+      surgeDealt,
+    });
     previous = event;
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
@@ -336,7 +346,7 @@ export function appendEvents(
   const lines = log.lines.slice(Math.min(dropped, log.lines.length));
   fresh.forEach((line, i) => {
     if (log.lines.length + i < dropped) return;
-    lines.push({ ...line.fields, words: line.words, links: links ? linksOf(line.words, state, events, line.at) : [] });
+    lines.push({ ...line.fields, words: line.words, links: links ? linksOf(line.words, state, known, line.at) : [] });
   });
 
   return {
@@ -714,10 +724,13 @@ function describe(
       // lost (#1655).
       if (event.to.kind === "removedFromGame" && (event.from.kind === "hand" || event.from.kind === "deck")) {
         return {
-          text: t(event.from.kind === "hand" ? "logLine.removedFromHand" : "logLine.removedFromDeck", {
-            card: cardIdName(state, event.cardId),
-            own: own(event.from.playerId),
-          }),
+          text: say(
+            event.from.playerId,
+            event.from.kind === "hand" ? "logLine.removedFromHand" : "logLine.removedFromDeck",
+            {
+              card: cardIdName(state, event.cardId),
+            },
+          ),
           voice: "villain",
         };
       }
@@ -1036,7 +1049,7 @@ function describe(
         const params = { card: card(event.targetInstanceId), amount: event.amount };
         return {
           text: event.preventerInstanceId
-            ? cap(t("logLine.prevented.by", { ...params, source: card(event.preventerInstanceId) }))
+            ? cap(t("logLine.prevented.by", { ...params, source: publicCard(event.preventerInstanceId) }))
             : t("logLine.prevented.amount", params),
           voice: "player",
         };

@@ -480,7 +480,7 @@ export function preventAbilityAttackDamage(
       ? {
           ...f,
           preventAllTargets: [...(f.preventAllTargets ?? []), targetInstanceId],
-          ...(preventer !== null && f.preventAllBy === undefined ? { preventAllBy: preventer } : {}),
+          preventAllBy: [...(f.preventAllBy ?? []), preventer],
           ...(bind === undefined
             ? {}
             : {
@@ -528,10 +528,23 @@ export function attackPreventingDamage(state: GameState, damage: Damage): Frame<
  * whoever defends), protect every instance.
  */
 function protectsTarget(prevented: Frame<"event">, damage: Damage): boolean {
-  if (prevented.event.kind !== "attack") return true;
+  return protectionOf(prevented, damage) >= 0;
+}
+
+/** Which of the attack's preventions (`preventAllTargets`, in order) covers this damage: the first, or -1 for none. */
+function protectionOf(prevented: Frame<"event">, damage: Damage): number {
+  if (prevented.event.kind !== "attack") return 0;
   const live = prevented.event.targetInstanceId;
   const protectedTargets = prevented.preventAllTargets ?? [live];
-  return protectedTargets.some((target) => (target ?? live) === null || (target ?? live) === damage.targetInstanceId);
+  return protectedTargets.findIndex(
+    (target) => (target ?? live) === null || (target ?? live) === damage.targetInstanceId,
+  );
+}
+
+/** The card whose "prevent all damage from this attack" stops this damage, for the log to name (#1655). */
+export function attackDamagePreventer(state: GameState, damage: Damage): InstanceId | null {
+  const attack = attackPreventingDamage(state, damage);
+  return attack?.preventAllBy?.[protectionOf(attack, damage)] ?? null;
 }
 
 /**

@@ -1,8 +1,8 @@
 /**
- * Issue #1655 (reported by @bluefireF5ran), the cases no scripted card here plays: an identity that changes form after
- * its attack (Silver Surfer), a card discarded and then put into play facedown (Mitigated Threat), a surge whose card is
- * hidden again (Execution), and what must stay hidden. Built from the events the engine emits; the rest is played in
- * `log-lines-1655-played.test.ts`.
+ * Issue #1655 (reported by @bluefireF5ran), the cases built from the events the engine emits: an identity that changes
+ * form after its attack (Silver Surfer is in a community pack), a card discarded and then put into play facedown
+ * (Mitigated Threat: the facedown minion comes from another pack's scenario), a surge whose card is hidden again
+ * (Execution), and what must stay hidden. The rest is played in `log-lines-1655-played.test.ts`.
  */
 import { activeVillain, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";

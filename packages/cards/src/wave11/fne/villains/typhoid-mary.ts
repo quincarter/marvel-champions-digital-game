@@ -126,10 +126,7 @@ export const FNE_VILLAINS_TYPHOID_MARY: AbilityRegistry = defineAbilities({
     on.phaseEnding("villain"),
     flipCard(theVillain, { resolveToughness: true }),
   ),
-  "60112.disturbed-psyche-constant": stateCheck(
-    valueAtLeast(sum(damageOn(self), threatOn(self)), 3),
-    winByCardText("cardAbility"),
-  ),
+  "60112.disturbed-psyche-constant": stateCheck(valueAtLeast(sum(damageOn(self), threatOn(self)), 3), winByCardText()),
 
   "60113a.establish-trust-constant": constant(
     gainsKeywordX("hinder", perHero(3), { self: true }, { while: inMode("expert") }),

@@ -195,6 +195,7 @@ import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
   attackAwaitsAbility,
+  attackDamagePreventer,
   attackPreventingDamage,
   cancelAbilityAttack,
   cancelledWithAbilityAttack,
@@ -2272,13 +2273,13 @@ export function applyDamage(
     return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   if (event.fromAttack && !unpreventable && preventedByAttackFlag(ctx, event)) {
-    const by = attackPreventingDamage(ctx.state, event)?.preventAllBy;
+    const by = attackDamagePreventer(ctx.state, event);
     emit(ctx, {
       type: "damagePrevented",
       targetInstanceId: event.targetInstanceId,
       amount: event.amount,
       reason: "effect",
-      ...(by !== undefined ? { preventerInstanceId: by } : {}),
+      ...(by !== null ? { preventerInstanceId: by } : {}),
     });
     // "Deal that much damage to the attacking character" (`modifyAttack.bind`, docs/phase7-wave9.md §3.4).
     recordAttackDamagePrevented(ctx, event);

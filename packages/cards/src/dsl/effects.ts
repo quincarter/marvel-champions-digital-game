@@ -3881,10 +3881,9 @@ export const endGame = (
  * the log names the card instead of saying the villain is defeated. Use `endGame("win")` when a defeat is what wins it,
  * however the card is scripted (Kang III's When Defeated, a count of defeated Lokis).
  */
-export const winByCardText = (reason?: "cardAbility"): EffectSpec => ({
+export const winByCardText = (): EffectSpec => ({
   kind: "endGame",
   result: "win",
-  ...(reason ? { reason } : {}),
   byCardText: true,
 });
 /** "Add [villain] to the game area" (docs/phase7-wave2.md §3.4). */

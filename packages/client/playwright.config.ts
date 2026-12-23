@@ -127,7 +127,6 @@ export default defineConfig({
         "attack-targets-loading.spec.ts",
         "killer-instinct-boost-card.spec.ts",
         "amplify-withheld-log.spec.ts",
-        "weapon-cost-log.spec.ts",
         "spdr-recover-undo-1441.spec.ts",
         "loss-callout.spec.ts",
         "room-chat-context-menu.spec.ts",

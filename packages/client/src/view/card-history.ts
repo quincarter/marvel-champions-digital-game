@@ -107,6 +107,8 @@ export function eventRefs(event: GameEvent): readonly InstanceId[] {
     // The attempt's `cardPlayed` stays in the card's history, followed by why it was not played (#1235).
     case "playCostNotPaid":
       return [event.instanceId];
+    case "costDamageSettled":
+      return event.instanceId ? [event.instanceId] : [];
     case "damageDealt":
     case "damagePlaced":
       return event.sourceInstanceId ? [event.targetInstanceId, event.sourceInstanceId] : [event.targetInstanceId];
@@ -255,9 +257,13 @@ export function cardHistoryOf(
       .find((event) => event.type === "formChanged" && event.playerId === player.playerId);
     form = first && first.type === "formChanged" ? (first.to === "hero" ? "alterEgo" : "hero") : player.identity.form;
   }
+  // `state` is the present one: a card is named as it was by the events since, as in the game log (#1655).
+  const events = log.entries.flatMap((entry) => entry.events);
+  let at = -1;
   for (const entry of log.entries) {
     const parts: string[] = [];
     for (const event of entry.events) {
+      at += 1;
       if (event.type === "formChanged" && player && event.playerId === player.playerId) form = event.to;
       if (!eventRefs(event).includes(instanceId)) continue;
       const faceNames =
@@ -266,7 +272,7 @@ export function cardHistoryOf(
           : undefined;
       const text =
         siblingWording(event, entry.events, state) ??
-        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames)) ??
+        statusWords(logLine(event, state, perspectiveId, deps, false, faceNames, { events, at })) ??
         null;
       if (text && !parts.includes(text)) parts.push(text);
     }

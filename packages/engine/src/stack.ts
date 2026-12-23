@@ -595,8 +595,8 @@ export type StackFrame =
        * Null: the attack had named no character yet; it protects the character the attack is first made against.
        */
       readonly preventAllTargets?: readonly (InstanceId | null)[];
-      /** The first card whose effect prevented all of this attack's damage, so the log can name it (#1655). */
-      readonly preventAllBy?: InstanceId;
+      /** The card behind each entry of `preventAllTargets`, in the same order, so the log can name it (#1655). */
+      readonly preventAllBy?: readonly (InstanceId | null)[];
       /**
        * On a `cardEntersPlay` event not yet initiated: a standing check of the card (`stateCheck.fromEntering`) resolved
        * the moment the card was in play, before this event's windows. If the card is out of play when the event's turn
