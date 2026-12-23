@@ -78,7 +78,7 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import type { SessionConfig } from "../engine/host.js";
-import { deckKeyOfId } from "./deck-attribution.js";
+import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
 import {
   isAdjustedSave,
   isCompetitiveSave,
@@ -175,16 +175,18 @@ interface MutableDeckRecord {
   lastPlayedAt: number | null;
 }
 
-/** Every distinct `DeckKey` string a played game's seats resolve to, plus how many seats didn't resolve. */
+/** Every distinct `DeckKey` this player's seats of a played game resolve to, plus how many didn't resolve. */
 function seatKeysOf(
   meta: SaveMeta,
   isPrecon: (deckId: string) => boolean,
-): { readonly keys: ReadonlySet<string>; readonly unattributedSeats: number } {
-  const keys = new Set<string>();
+): { readonly keys: ReadonlyMap<string, DeckKey>; readonly unattributedSeats: number } {
+  const keys = new Map<string, DeckKey>();
   let unattributedSeats = 0;
-  for (const seat of meta.config.players) {
+  for (const [index, seat] of meta.config.players.entries()) {
+    // Another player's seat in a room game is their deck's game, as in Statistics.
+    if (!isMySeatIndex(meta, index)) continue;
     const key = keyOfSeat(seat, isPrecon);
-    if (key) keys.add(deckKeyToString(key));
+    if (key) keys.set(deckKeyToString(key), key);
     else unattributedSeats += 1;
   }
   return { keys, unattributedSeats };
@@ -225,13 +227,8 @@ export function resultsHistoryOf(
       unattributedGameCount += 1;
       unattributedSeatCount += unattributedSeats;
     }
-    for (const seat of meta.config.players) {
-      const key = keyOfSeat(seat, isPrecon);
-      if (!key) continue;
-      const keyString = deckKeyToString(key);
+    for (const [keyString, key] of keys) {
       deckKeys.set(keyString, key);
-    }
-    for (const keyString of keys) {
       const deck = deckTallies.get(keyString) ?? { wins: 0, losses: 0, gamesPlayed: 0, lastPlayedAt: null };
       deck.wins += resultStatusOf(meta) === "won" ? 1 : 0;
       deck.losses += resultStatusOf(meta) === "lost" ? 1 : 0;

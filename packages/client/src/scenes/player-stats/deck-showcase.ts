@@ -8,6 +8,7 @@ import type { Deck } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
 import { deckStorage } from "../../session.js";
 import { deckKeyToString } from "../../view/results-history.js";
+import type { PlayerStats } from "../../view/player-stats-model.js";
 import { seatableDecksOf } from "../../view/seatable-decks.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
 import { keyOf } from "../decks/decks-list-model.js";
@@ -23,6 +24,18 @@ export async function readStatsDecks(): Promise<StatsDecks> {
     .list()
     .catch(() => []);
   return new Map(seatableDecksOf(saved, POOL_VERSION).map((deck) => [deckKeyToString(keyOf(deck)), deck]));
+}
+
+/**
+ * The stats with each saved deck under the name it has now. A game records the name of its day, and a campaign's games
+ * the one its deck was seated with, so the newest game can hold an old name.
+ */
+export function withCurrentNames(stats: PlayerStats, decks: StatsDecks): PlayerStats {
+  const nameOf = (id: string): string | undefined => {
+    const deck = decks.get(id);
+    return deck && deck.source.kind !== "precon" ? deck.name : undefined;
+  };
+  return { ...stats, decks: stats.decks.map((view) => ({ ...view, name: nameOf(view.id) ?? view.name })) };
 }
 
 /** The focus stop of a deck's Showcase button (`mc-stats-list`). */

@@ -15,16 +15,10 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
+import { isMySeatIndex } from "./deck-attribution.js";
 import { isPastGame } from "./past-games-model.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
-import {
-  dedupeRoomGames,
-  deckKeyOfPlayer,
-  deckKeyStringOf,
-  isMySeatIndex,
-  isRoomCheatSave,
-  villainNameOf,
-} from "./deck-insights.js";
+import { dedupeRoomGames, deckKeyOfPlayer, deckKeyStringOf, isRoomCheatSave, villainNameOf } from "./deck-insights.js";
 import { byDesigner, matchupsOf, winTierOf, type MatchupAxes, type Matchups, type WinTier } from "./matchup-grid.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { cardFaceOfKey, type OtherIdentityFace } from "../engine/identity-face-key.js";

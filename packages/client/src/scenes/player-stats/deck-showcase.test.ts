@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Deck } from "@mc/content";
+import type { PlayerStats } from "../../view/player-stats-model.js";
 import { preconDecks } from "../../view/deck-list-model.js";
 import { SCENES } from "../keys.js";
 
@@ -14,7 +15,7 @@ vi.mock("../decks/decks-list-model.js", () => ({
       : { kind: "custom", deckId: deck.id },
 }));
 
-const { readStatsDecks, showcaseFromStats } = await import("./deck-showcase.js");
+const { readStatsDecks, showcaseFromStats, withCurrentNames } = await import("./deck-showcase.js");
 const mine = { ...preconDecks()[0]!, id: "deck-1", source: { kind: "userBuilt", createdAt: "" } } as unknown as Deck;
 
 afterEach(() => vi.clearAllMocks());
@@ -42,4 +43,15 @@ test("the Showcase comes back to the Decks tab, and to where Statistics was open
       data: { from: SCENES.title, tab: "decks", focusKey: "showcase:custom:deck-1" },
     },
   });
+});
+
+test("a renamed deck goes by its name now, whatever its newest game recorded; a deleted one by the recorded name", async () => {
+  h.list.mockResolvedValue([{ ...mine, name: "Arrow" }]);
+  const views = [
+    { id: "custom:deck-1", name: "Quiver" },
+    { id: "custom:deleted", name: "Long gone" },
+    { id: "starter:core-spider-man-justice", name: "Spider-Man (Justicia)" },
+  ];
+  const { decks } = withCurrentNames({ decks: views } as unknown as PlayerStats, await readStatsDecks());
+  expect(decks.map((deck) => deck.name)).toEqual(["Arrow", "Long gone", "Spider-Man (Justicia)"]);
 });

@@ -13,20 +13,14 @@
  */
 import type { CorePlayer } from "@mc/cards";
 import { isCompetitiveSave, type SaveMeta } from "../engine/game-storage.js";
-import { mySeatsOf } from "../engine/room-play.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
-import { deckKeyOfId } from "./deck-attribution.js";
+import { deckKeyOfId, isMySeatIndex } from "./deck-attribution.js";
 import type { StatsNames } from "./player-stats-model.js";
 import { deckKeyToString } from "./results-history.js";
 
 /** A room game with Cheats on counts for nothing, like an adjusted one (#909). */
 export const isRoomCheatSave = (meta: Pick<SaveMeta, "roomPlay">): boolean => meta.roomPlay?.cheats === true;
-
-/** Whether the seat at `index` of the game's config is this device's (every seat, unless it is a room row). */
-export function isMySeatIndex(meta: SaveMeta, index: number): boolean {
-  return mySeatsOf(meta).includes(`p${index + 1}` as never);
-}
 
 /** One row per room game, host and guest seats merged (`mergeRoomGames`, #909). */
 export const dedupeRoomGames = mergeRoomGames;

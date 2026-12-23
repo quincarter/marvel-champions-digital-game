@@ -35,7 +35,7 @@ import { statsInputOf } from "../player-stats-input.js";
 import { playerStatsLooks } from "../player-stats-looks.js";
 import { cursorOf, mem, nextFilterOf, setCursor } from "../player-stats-state.js";
 import { listKeysOf, pagedKeyOf, type StatsListPage } from "../player-stats-stops.js";
-import { showcaseFromStats, type StatsDecks } from "./deck-showcase.js";
+import { showcaseFromStats, withCurrentNames, type StatsDecks } from "./deck-showcase.js";
 
 /** The page's focus, as the flow moves it. */
 export interface StatsFocus {
@@ -67,7 +67,7 @@ export interface PlayerStatsFlowDeps {
   readonly read: (filter: StatsFilter) => Promise<PlayerStats>;
   /** Whether the keyboard or a pad (not a finger or a mouse) is the input in use: only then does focus follow a change. */
   readonly byKeys: () => boolean;
-  /** The decks the Decks tab can open the Showcase of (`deck-showcase.ts`); absent: no Showcase buttons (the overlay). */
+  /** The decks the Decks tab names and opens the Showcase of (`deck-showcase.ts`; the overlay shows no Showcase button). */
   readonly decks?: () => Promise<StatsDecks>;
   /** The page as drawn, or null. */
   readonly page: () => StatsFlowPage | null;
@@ -139,7 +139,7 @@ export class PlayerStatsFlow {
     if (this.#deps.alive() && this.#deps.byKeys()) this.#focusAfterDraw(focusKey);
   }
 
-  /** Reads the decks the Showcase buttons open; a read that fails keeps the ones already known. */
+  /** Reads the decks, for their names and Showcase buttons; a read that fails keeps the ones already known. */
   async #loadDecks(): Promise<void> {
     const decks = await this.#deps.decks?.().catch(() => null);
     if (!decks || !this.#deps.alive()) return;
@@ -176,7 +176,7 @@ export class PlayerStatsFlow {
     }
     env.leases.begin();
     const input = statsInputOf({
-      stats,
+      stats: stats && withCurrentNames(stats, this.#decks),
       failed: st.failed,
       global: st.everyone.global,
       shareFailed: st.everyone.shareFailed,

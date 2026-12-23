@@ -245,3 +245,19 @@ test("a seat whose deck id is a precon's is that precon's record (issue #1655)",
   expect(decks).toHaveLength(1);
   expect(decks[0]).toMatchObject({ key: { kind: "starter", starterDeckId: "precon-a" }, gamesPlayed: 2 });
 });
+
+test("a room game counts for the decks on this device's own seats only (issue #1655)", () => {
+  const room = meta({
+    config: config({
+      players: [
+        { identityCardId: "01001a", deck: [], aspects: ["justice"], deckId: "mine" },
+        { identityCardId: "01010a", deck: [], aspects: ["leadership"], deckId: "precon-a" },
+        { identityCardId: "01019a", deck: [], aspects: ["aggression"] },
+      ],
+    }),
+    roomPlay: { mySeats: ["p1"] } as unknown as NonNullable<SaveMeta["roomPlay"]>,
+  });
+  const history = resultsHistoryOf([room], (id) => id === "precon-a");
+  expect(history.decks.map((deck) => deckKeyToString(deck.key))).toEqual(["custom:mine"]);
+  expect(history.unattributedSeatCount).toBe(0);
+});

@@ -17,6 +17,7 @@ vi.mock("../player-stats-input.js", () => ({ statsInputOf: vi.fn(() => ({})) }))
 // The glyph specs draw through Phaser's glyph widget.
 vi.mock("../../ui/glyph-hints.js", () => ({ specsForShortcuts: () => null }));
 vi.mock("./deck-showcase.js", () => ({
+  withCurrentNames: (stats: unknown) => stats,
   showcaseFromStats: (deck: unknown, _key: string, data: object) => ({ deck, showcase: true, data }),
 }));
 vi.mock("../player-stats-looks.js", () => ({ playerStatsLooks: () => ({}) }));
