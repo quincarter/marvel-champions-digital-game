@@ -509,7 +509,8 @@ export function advanceMainScheme(
   nextIndex: number,
   advancedBy: MainSchemeAdvancedBy,
 ): void {
-  if (!mainSchemeStateOf(ctx.state, schemeId)) return;
+  const leaving = mainSchemeStateOf(ctx.state, schemeId);
+  if (!leaving) return;
   if (waitsForHostStep(ctx, [schemeId], { kind: "advanceMainScheme", schemeId, nextIndex, advancedBy })) return;
   for (const attachment of inLeavingOrder(ctx.state, mustInstance(ctx.state, schemeId).attachments))
     discardWithLeavingHost(ctx, attachment);
@@ -540,7 +541,8 @@ export function advanceMainScheme(
   for (const [counterType, amount] of returned) {
     emit(ctx, { type: "counterRemoved", instanceId: schemeId, counterType, amount, returnedOnAdvance: true });
   }
-  emit(ctx, { type: "mainSchemeAdvanced", stageIndex: nextIndex, ...which, advancedBy });
+  const from = leaving.stageIndex === nextIndex - 1 ? {} : { fromStageIndex: leaving.stageIndex };
+  emit(ctx, { type: "mainSchemeAdvanced", stageIndex: nextIndex, ...from, ...which, advancedBy });
   pushFrames(ctx, [
     // Step 3's starting threat is placed by the turn to the B side, before that side's When Revealed (RRG 1.8 "Main
     // Scheme", p. 27; #1012).

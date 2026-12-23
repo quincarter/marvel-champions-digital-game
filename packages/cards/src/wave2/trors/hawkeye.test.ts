@@ -168,6 +168,21 @@ describe("Hawkeye kit", () => {
     // Mockingbird is back in hand (returned as the interrupt's own cost); the villain's attack dealt no damage.
     expect(playerOf(settled, P1).hand).toContain(mockingbird);
     expect(inst(settled, identity).damage).toBe(before);
+    // The damage she prevented names her, so the log can (#1655).
+    const defended = applyCommand(
+      settled,
+      {
+        type: "resolveChoice",
+        playerId: settled.pendingChoice!.playerId,
+        choiceId: settled.pendingChoice!.choiceId,
+        selectedOptionIds: firstLegal(settled),
+      },
+      WAVE2_DEPS,
+    );
+    if (!defended.ok) throw new Error(defended.error.message);
+    expect(defended.events.filter((event) => event.type === "damagePrevented")).toEqual([
+      expect.objectContaining({ targetInstanceId: identity, preventerInstanceId: mockingbird }),
+    ]);
   });
 
   // "against you" = your identity: RRG 1.8 "You, Your" p. 49; FFG ruling November 17, 2026 - Ruling 2.

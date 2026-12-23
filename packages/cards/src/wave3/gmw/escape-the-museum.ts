@@ -50,12 +50,12 @@ import {
   when,
   on,
   advanceMainScheme,
-  endGame,
   whenRevealed,
   whenRevealedAlterEgo,
   whenRevealedHero,
   yourIdentity,
   you,
+  winByCardText,
 } from "../../dsl/index.js";
 
 /**
@@ -204,7 +204,7 @@ export const ESCAPE_THE_MUSEUM = defineAbilities({
   "16084b.the-great-escape-constant": firstPlayerAction({ cost: exhaustMilano }, removeThreat(3, self)),
   // The Great Escape 3B — If there is no threat here, the players win the game. ("If this stage is completed, the
   // players lose the game" is the engine's own final-stage default — no ref, per the module docblock.)
-  "16084b.the-great-escape-constant-2": stateCheck(not(threatAtLeast(self, 1)), endGame("win")),
+  "16084b.the-great-escape-constant-2": stateCheck(not(threatAtLeast(self, 1)), winByCardText()),
 
   // Library Labyrinth ("This way?") — Hero Action: Deal yourself 1 facedown encounter card → remove 5 threat from
   // the main scheme. (Limit once per round per player.)

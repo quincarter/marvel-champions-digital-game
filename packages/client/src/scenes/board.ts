@@ -1531,20 +1531,28 @@ export class BoardScene extends Phaser.Scene {
         const parts = seed
           ? splitResumedHistory(state.resumedHistory, seed)
           : { before: state.resumedHistory, phase: [] as readonly GameEvent[], endOfTurn: null };
+        const phase = eventsForBlindLog(parts.phase, blind);
+        const latest = eventsForBlindLog(state.lastEvents, blind);
         this.#log = appendEvents(
           this.#log,
           eventsForBlindLog(parts.before, blind),
           state.game,
           state.perspectiveId,
           gameDeps(),
+          undefined,
+          undefined,
+          [...phase, ...latest],
         );
         if (seed) resumedPhase = { seed, logBefore: this.#log, endOfTurn: parts.endOfTurn };
         this.#log = appendEvents(
           this.#log,
-          eventsForBlindLog(parts.phase, blind),
+          phase,
           state.game,
           state.perspectiveId,
           gameDeps(),
+          undefined,
+          undefined,
+          latest,
         );
       }
       const latest = eventsForBlindLog(state.lastEvents, blind);

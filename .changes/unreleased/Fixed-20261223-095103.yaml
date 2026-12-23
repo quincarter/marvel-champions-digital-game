@@ -1,0 +1,3 @@
+kind: Fixed
+body: The game log names cards as they were when each thing happened, says when the Power Stone moves, which card a pirate removes from the game and which support Build Support finds, names the card that prevented damage, and says when a cost was not paid because its damage was prevented (#1655, reported by @bluefireF5ran)
+time: 2026-12-23T09:51:03.584035-05:00

@@ -322,6 +322,30 @@ describe("Kang scenario", () => {
     expect(count(after.events, "gameAreaJoined")).toBe(1);
   });
 
+  it("Kang (III)'s When Defeated wins the game as a villain's defeat: the log is given no card to name (#1655)", () => {
+    const { state: revealed } = completeStagesThenEndPhase(twoPlayerSplit(), [0, 1]);
+    // Kang cannot take damage while a Kang's Dominion is in play, so both have been defeated by now.
+    const isDominion = (id: InstanceId) => inst(revealed, id).cardId === DOMINION;
+    const state = { ...revealed, villainArea: revealed.villainArea.filter((id) => !isDominion(id)) };
+    const kang = state.villains.find((v) => v.cardId === "11006")!.instanceId;
+    const hero = identityOf(state, P1);
+    const ready = patchInstance(
+      patchInstance(withForm(state, { heroForm: 0 }, P1), kang, { damage: 999, statuses: NO_STATUSES }),
+      hero,
+      { exhausted: false },
+    );
+    const won = driveEventsPicking(WAVE2_DEPS, ready, firstLegal, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero,
+      targetInstanceId: kang,
+    });
+    expect(won.state.outcome).toMatchObject({ result: "win" });
+    expect(won.events.filter((event) => event.type === "gameEnded")).toEqual([
+      { type: "gameEnded", outcome: won.state.outcome },
+    ]);
+  });
+
   it("stage 3B: all the players at a stage defeated, in a 2-player game: one Dominion tucked, its Kang (II) removed, the area joined", () => {
     const split = twoPlayerSplit();
     const area = areaOf(split, P1);
