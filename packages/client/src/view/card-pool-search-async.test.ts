@@ -24,6 +24,13 @@ vi.mock("./card-names.js", () => ({
     names.ready.has(lang) ? (names.table.get(`${lang}:${id}`) ?? null) : null,
 }));
 
+// The Spanish words are their own load (`spanish-search.test.ts`); these tests are about the names.
+vi.mock("./spanish-search.js", () => ({
+  spanishSearchReady: () => true,
+  loadSpanishSearch: () => Promise.resolve(true),
+  spanishWordsOf: () => ({ text: [], flavor: [], traits: [], keywords: [], type: [], aspect: [] }),
+}));
+
 const { CardPoolSearch, createPoolDocumentCache, poolSearchDocuments } = await import("./card-pool-search.js");
 import type { PoolSearchClient } from "./card-pool-search.js";
 import type { RankedDocument, SearchDocument } from "./deck-search.js";

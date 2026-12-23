@@ -113,6 +113,9 @@ import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villai
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { roomState } from "../platform/room.js";
+import { activeSeat } from "../platform/seat-play.js";
+import { activeReplay } from "../replay/replay-mode.js";
+import { heldElsewhere } from "../view/seat-gate.js";
 import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
@@ -216,7 +219,9 @@ import {
   withRefusal,
   type PairingState,
 } from "../view/pair-cards-model.js";
-import { appSession } from "../session.js";
+import { appSession, deckStorage } from "../session.js";
+import { CameoPlans } from "../view/cameo-plans.js";
+import { cameoSeatDeckId, suggestedFirst } from "../view/cameo-suggestion.js";
 import { backOutTargetOf } from "../view/back-out.js";
 import { roomUndoOffOf } from "../view/room-strict.js";
 import type { SessionState } from "../store/session-store.js";
@@ -464,6 +469,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #wasCovered = false;
+  /** Each seat's planned Cameo ally, read from this device's saved decks (issue #1655). */
+  #cameoPlans: CameoPlans | null = null;
   /** The desktop hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
@@ -501,6 +508,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
+    // Read again each launch (a deck may have been edited), and before any search: a mulligan sheet reads it early.
+    this.#cameoPlans = new CameoPlans({
+      read: (id) => deckStorage().get(id),
+      cardsById: gameCardsById,
+      arrived: () => {
+        const pending = this.#sessionState().game?.pendingChoice;
+        if (this.scene.isActive() && !this.#motion.leaving && pending?.prompt.kind === "searchCollection")
+          this.#rebuild();
+      },
+    });
+    this.#cameoPlans.load(store.state.config?.players ?? []);
     // Before the subscribe: it runs the first draw, whose cards the popover below reads.
     resetHoverCards(this);
     this.#unsubscribe = store.subscribe(() => this.#rebuild());
@@ -1092,7 +1110,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const asCards =
       (choice.options.length > 0 &&
         choice.options.every((option) => refInstanceId(option.ref) !== null || isFacedownRef(option.ref))) ||
-      collectionRows(choice, (cardId) => gameCardsById().get(cardId)) !== null;
+      this.#collectionRows(choice) !== null;
 
     // The card (and, where it can be pinned down, the ability and cost) this choice is actually about, ready to
     // *show* rather than only name — the reported gap this panel exists to close (`view/choice-source-panel.ts`'s
@@ -3084,7 +3102,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * one fully visible, so the card you just chose is always the readable one.
    */
   #drawCardChoice(area: Rect, choice: PendingChoice): void {
-    const collection = collectionRows(choice, (cardId) => gameCardsById().get(cardId));
+    const collection = this.#collectionRows(choice);
     if (collection) return this.#drawCollectionGrid(area, choice, collection);
     // A warning the prompt carries (a tucked card is out of play), or why an enemy is missing from an attack's target
     // choice (issue #1236): above the cards, before any pick, wrapped to the sheet's width, with the cards taking the
@@ -3581,14 +3599,45 @@ export class ChoiceOverlay extends Phaser.Scene {
    * One option drawn as the card it names. A selected card wears the red ring
    * and, when the order matters, the number it will resolve in.
    */
+  /** The collection search's rows, the deck's planned Cameo ally first and marked (`view/cameo-suggestion.ts`). */
+  #collectionRows(choice: PendingChoice): readonly CollectionRow[] | null {
+    const rows = collectionRows(choice, (cardId) => gameCardsById().get(cardId));
+    const { game, config } = this.#sessionState();
+    if (!rows || !game || !config) return rows;
+    const deckId = cameoSeatDeckId({
+      game,
+      choice,
+      seats: config.players,
+      replay: activeReplay() !== null,
+      elsewhere: heldElsewhere(roomState(), choice.playerId, activeSeat() !== null),
+    });
+    return suggestedFirst(rows, this.#cameoPlans?.allyFor(deckId) ?? null);
+  }
+
   /**
    * The collection search (`view/collection-search.ts`): pages of the hero side's scan with its name under it. A tap
    * picks (one at most), a press-and-hold or right-click reads it in Inspect, and the page buttons are focus stops
    * like any option, so the pad and keyboard can turn them.
    */
   #drawCollectionGrid(area: Rect, choice: PendingChoice, rows: readonly CollectionRow[]): void {
-    const captionHeight = 20;
     const gap = 6;
+    const captionHeight = 20;
+    const hint = label(
+      this,
+      area.x,
+      area.y + 4,
+      this.#selected.length > 0 ? t("choice.hint.selectedOne") : t("choice.hint.tapSelect"),
+      typeRole.label,
+      surface.ink.hex,
+      ink.label,
+    );
+    const hintWidth = area.width - COLLECTION_PAGER_WIDTH - 8;
+    // It stops short of the pager at the right: too long for that, it takes two tighter lines within the same row,
+    // so the grid keeps its height.
+    if (hint.width > hintWidth) {
+      hint.setY(area.y - 2).setLetterSpacing(0);
+      fitWrapped(hint, hintWidth, 2, typeRole.label.size - 1);
+    }
     const gridArea: Rect = { ...area, y: area.y + captionHeight + 4, height: area.height - captionHeight - 4 };
     const grid = collectionGrid(gridArea, gap);
     if (this.#collectionPage.choiceId !== String(choice.choiceId))
@@ -3598,15 +3647,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     const { rows: shown, page } = collectionPage(rows, this.#collectionPage.page, grid.perPage);
     this.#collectionPage = { choiceId: String(choice.choiceId), page };
 
-    label(
-      this,
-      area.x,
-      area.y + 4,
-      this.#selected.length > 0 ? t("choice.hint.selectedOne") : t("choice.hint.tapSelect"),
-      typeRole.label,
-      surface.ink.hex,
-      ink.label,
-    );
     const turn = (delta: -1 | 1): void => {
       this.#collectionPage = { ...this.#collectionPage, page: page + delta };
       this.#focus = null;
@@ -3614,7 +3654,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     const buttonWidth = 36;
     const prevRect: Rect = {
-      x: area.x + area.width - buttonWidth * 2 - 94,
+      x: area.x + area.width - COLLECTION_PAGER_WIDTH,
       y: area.y - 2,
       width: buttonWidth,
       height: captionHeight + 4,
@@ -3625,7 +3665,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this,
       (prevRect.x + buttonWidth + nextRect.x) / 2,
       area.y + 4,
-      `page ${page + 1} of ${pages}`,
+      t("board.bar.page", { page: page + 1, pages }),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -3641,7 +3681,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           type: typeRole.rowTitle,
           rect,
           enabled,
-          reason: delta < 0 ? "this is the first page" : "this is the last page",
+          reason: t(delta < 0 ? "choice.firstPage" : "choice.lastPage"),
           onClick: () => turn(delta),
         }),
       );
@@ -3687,6 +3727,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         .setWordWrapWidth(scan.width - 8)
         .setMaxLines(3);
     }
+    if (row.suggested) this.#drawSuggestedTag(scan);
     const caption = label(
       this,
       slot.x + slot.width / 2,
@@ -3711,6 +3752,27 @@ export class ChoiceOverlay extends Phaser.Scene {
       onTap: () => this.#toggle(row.optionId, this.#maxSelections),
       onInspect: () => this.#inspectCollection(row, picked),
     });
+  }
+
+  /** "Suggested: your plan" across the foot of a scan: a star and words, never color alone. */
+  #drawSuggestedTag(scan: Rect): void {
+    const g = this.add.graphics();
+    const text = label(
+      this,
+      scan.x + scan.width / 2,
+      0,
+      `\u2605 ${t("cameoPlan.tile")}`,
+      typeRole.label,
+      surface.paper.hex,
+      1,
+    )
+      .setOrigin(0.5)
+      .setAlign("center")
+      .setLetterSpacing(0);
+    fitWrapped(text, scan.width - 8, 2, typeRole.label.size);
+    const height = text.height + 8;
+    text.setY(scan.y + scan.height - height / 2);
+    g.fillStyle(surface.ink.hex, 0.92).fillRect(scan.x, scan.y + scan.height - height, scan.width, height);
   }
 
   #inspectCollection(row: CollectionRow, picked: boolean): void {
@@ -4514,9 +4576,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (choice.prompt.kind === "accuse" && row?.ref.kind === "cardDefinition")
       return this.#inspectCardId(row.ref.cardId);
     const option = choice.options.find((candidate) => candidate.optionId === optionId);
-    const collected = collectionRows(choice, (cardId) => gameCardsById().get(cardId))?.find(
-      (r) => r.optionId === optionId,
-    );
+    const collected = this.#collectionRows(choice)?.find((r) => r.optionId === optionId);
     if (collected) return this.#inspectCollection(collected, this.#selected.includes(optionId));
     const instanceId = option ? refInstanceId(option.ref) : null;
     if (!instanceId) return;
@@ -4698,6 +4758,8 @@ const ROW_ART_INSET = ROW_ART_WIDTH + 12;
 const VIEW_STOP = "view-table:";
 /** A collection search page button's focus stop: `page:-1` and `page:1`. */
 const PAGE_STOP = "page:";
+/** The collection search's page buttons and the page count between them, from the sheet's right edge. */
+const COLLECTION_PAGER_WIDTH = 166;
 
 /** Focus keys for the pair sheet's rows: a card and a character can share an instance id space, never a key. */
 const PAIR_CARD = "pair-card:";

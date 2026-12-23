@@ -37,6 +37,9 @@ import type {
 import { showcasePreviewOf, type ShowcaseState } from "./showcase-preview-model.js";
 import { surface } from "../tokens.js";
 import { costPipColor } from "../ui/deck-stats-widgets.js";
+import { plannedCameoAlly } from "./cameo.js";
+import { localizedLabelOf } from "./card-text.js";
+import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { sheetColor } from "./sheet-color.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 
@@ -207,11 +210,29 @@ export function deckCheckPageModel(input: DeckCheckModelInput): DeckCheckModelRe
       : [];
   // What the identity brings besides the deck (#960), under the deck's own cards and never counted in it.
   const outside = typeFilter === null ? outsideDeckGroupsOf(deck.identityCardId, currentPool(), language) : [];
+  // The ally planned for Cameo (#1655): beside the deck, never a card of it, so no count or curve reads it.
+  const planned = typeFilter === null ? plannedCameoAlly(deck, currentCardsById()) : null;
+  const plan = planned
+    ? [
+        {
+          title: t("cameoPlan.group", undefined, language).toUpperCase(),
+          entries: [
+            {
+              cardId: planned.id,
+              name: localizedLabelOf(planned, language),
+              type: planned.type,
+              cost: "cost" in planned && typeof planned.cost === "number" ? planned.cost : null,
+              quantity: 1,
+            } satisfies DeckListEntry,
+          ],
+        },
+      ]
+    : [];
   const cardIds: string[] = [];
   const cellOf = (entry: DeckListEntry): CardCellModel => {
     const card = currentCardsById().get(entry.cardId as string);
     const rules =
-      card && "text" in card ? truncate((card as unknown as { text: { current: string } }).text.current, 120) : "";
+      card && "text" in card ? truncate(writtenRulesOf(cardInspectModel(card, { kind: "front" })), 120) : "";
     return {
       id: entry.cardId as string,
       cardId: entry.cardId as string,
@@ -224,10 +245,14 @@ export function deckCheckPageModel(input: DeckCheckModelInput): DeckCheckModelRe
       quantity: entry.quantity,
     };
   };
-  const groups = [...cardGroups, ...outside].map((group) => {
+  const titled = (group: DeckListGroup) => ({
+    title: `${group.label.toUpperCase()} · ${group.count}`,
+    entries: group.entries,
+  });
+  const groups = [...cardGroups.map(titled), ...plan, ...outside.map(titled)].map((group) => {
     for (const entry of group.entries)
       if (!cardIds.includes(entry.cardId as string)) cardIds.push(entry.cardId as string);
-    return { title: `${group.label.toUpperCase()} · ${group.count}`, cells: group.entries.map(cellOf) };
+    return { title: group.title, cells: group.entries.map(cellOf) };
   });
 
   const model: DeckCheckPageModel = {

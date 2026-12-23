@@ -17,6 +17,8 @@ import type { DocumentSpec, PoolMessage, PoolOpName, PoolSpec } from "./pool-pro
 export interface PoolSide {
   readonly pool: PoolHost;
   setSpec(spec: PoolSpec): void;
+  /** Loads what matching in `lang` needs (the Spanish tables); it resolves even when the load fails. */
+  prepare?(lang: string): Promise<unknown>;
   /** The documents for `cards` in the spec's language (its names table is loaded first). */
   buildDocuments(spec: DocumentSpec, cards: readonly AnyCard[]): Promise<readonly SearchDocument[]>;
 }
@@ -83,7 +85,11 @@ export class SearchWorkerCore {
       return;
     }
     try {
-      const { pool } = await this.#poolSide();
+      const side = await this.#poolSide();
+      const { pool } = side;
+      // A filter that reads another language waits for its tables, so no list is worked out before they are in.
+      const lang = (message.args as { readonly filter?: { readonly lang?: string } }).filter?.lang;
+      if (lang) await side.prepare?.(lang)?.catch(() => undefined);
       const answer = pool.run(message.op as PoolOpName, message.args as never);
       this.#post({ requestId: message.requestId, pool: answer, failed: false });
     } catch {

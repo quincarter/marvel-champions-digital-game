@@ -35,6 +35,14 @@ const NONE: Box = { x: 0, y: 0, width: 0, height: 0 };
 const keysWith = (stops: ReadonlyMap<string, unknown>, ...prefixes: string[]): string[] =>
   [...stops.keys()].filter((key) => prefixes.some((prefix) => key.startsWith(prefix)));
 
+/** `order` with Cameo's stops after the deck list's own controls; unchanged on a tab that does not draw them. */
+function withCameo(order: readonly string[], cameo: readonly string[]): readonly string[] {
+  if (cameo.length === 0) return order;
+  const at = Math.max(order.lastIndexOf("deck-sort"), order.lastIndexOf("deck-review"));
+  const insert = at < 0 ? order.length : at + 1;
+  return [...order.slice(0, insert), ...cameo, ...order.slice(insert)];
+}
+
 export function buildStops(
   page: McDeckBuilderPage,
   state: BuilderState,
@@ -93,6 +101,8 @@ export function buildStops(
   const quickFilterIds = QUICK_FILTERS.map((f) => f.id);
   const poolCardIds = pool.map((card) => card.id as string);
   const rewardIds = (state.campaignModel?.rewards ?? []).map((reward, at) => `${at}:${reward.cardId as string}`);
+  // Cameo's ally (issue #1655) tops the deck list's lines, under Sort and Review, when the deck holds Cameo.
+  const cameoIds = keysWith(stops, "cameo-");
   const folded = stops.has("filters-toggle");
   // An open aspect tip's "Aspects" link is the first stop.
   const tipLink = stops.has("aspect-tip-link") ? ["aspect-tip-link"] : [];
@@ -129,7 +139,7 @@ export function buildStops(
         quickFilterIds,
         chartIds: keysWith(stops, "chart:", "odds:"),
         poolCardIds,
-        deckListIds: ["deck-sort", "deck-review"],
+        deckListIds: ["deck-sort", "deck-review", ...cameoIds],
         showName: !state.campaign,
         showLoad: stops.has("load-deck"),
         showPreconClear: !state.campaign,
@@ -164,5 +174,6 @@ export function buildStops(
         showLoad: stops.has("load-deck"),
         gamesIds: keysWith(stops, "games:"),
       });
-  return out([...tipLink, ...order]);
+  // The narrow Deck tab draws it in the same place.
+  return out([...tipLink, ...(wide ? order : withCameo(order, cameoIds))]);
 }

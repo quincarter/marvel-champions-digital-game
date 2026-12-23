@@ -85,6 +85,11 @@ export type DeckBuilderEventDetail =
   /** The pack and wave picker: "All" clears the choice, a row toggles one. */
   | { readonly type: "pick-all" }
   | { readonly type: "pick-toggle"; readonly id: string }
+  /** Cameo's planned ally (issue #1655): open the picker, clear the plan, choose one, the picker's search. */
+  | { readonly type: "cameo-choose" }
+  | { readonly type: "cameo-clear" }
+  | { readonly type: "cameo-pick"; readonly cardId: string }
+  | { readonly type: "cameo-search"; readonly text: string }
   /** Either sheet's Back / Done. */
   | { readonly type: "sheet-close" };
 

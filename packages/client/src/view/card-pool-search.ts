@@ -4,8 +4,9 @@
  * are ranked off the main thread by the fuzzy, accent-free search worker (`deck-search-client.ts`).
  *
  * What the free words reach: a card's name (and its name in the card language once that language's name table has
- * loaded: `view/card-names.ts`), subtitle, and its English traits, type, aspect, pack and rules text. Names are the
- * only part translated; the terms (`t:`, `kw:`) and their values stay English.
+ * loaded: `view/card-names.ts`), subtitle, and its traits, type, aspect, pack and rules text. With the card language
+ * Spanish the Spanish traits, type, aspect and rules text are read too, and the terms take Spanish names and values
+ * beside the English ones (`view/spanish-search.ts`, issue #1655).
  *
  * `CardPoolSearch` holds the worker client and the newest ranking. A screen gives it the documents the worker ranks
  * (`documents`: the cards the pool offers, with their version) and is told when the ranking changes (`onChange`). Every
@@ -19,13 +20,18 @@ import { cardNamesReady, loadCardNames } from "./card-names.js";
 import type { PoolFilter } from "./deck-builder-model.js";
 import type { DocumentSpec } from "./pool-protocol.js";
 import { parsePoolQuery } from "./pool-query.js";
+import { loadSpanishSearch, spanishSearchReady } from "./spanish-search.js";
 
 export { createPoolDocumentCache, poolSearchDocuments, type PoolDocumentCache } from "./pool-documents.js";
 
-/** `filter` plus the search's `field:value` terms as clauses the pool applies; the worker answers the free words. */
-export function withSearchClauses(filter: PoolFilter, search: string): PoolFilter {
+/**
+ * `filter` plus the search's `field:value` terms as clauses the pool applies; the worker answers the free words. `lang`
+ * goes with the clauses when it is not English: whoever matches them has no language of its own.
+ */
+export function withSearchClauses(filter: PoolFilter, search: string, lang: CardLanguage = "en"): PoolFilter {
   const clauses = parsePoolQuery(search).clauses;
-  return clauses.length > 0 ? { ...filter, clauses } : filter;
+  if (clauses.length === 0) return filter;
+  return lang === "en" ? { ...filter, clauses } : { ...filter, clauses, lang };
 }
 
 /** The free words of a search, for the search worker; its `field:value` terms filter without it. */
@@ -74,6 +80,11 @@ export class CardPoolSearch {
   readonly #namesGaveUp = new Set<CardLanguage>();
   /** The name load in flight, shared by every request made while it runs. */
   #loading: Promise<void> | null = null;
+  /** Without a worker, the newest text waits for the Spanish tables: nothing is listed for it until they are in. */
+  #waiting = false;
+  /** The Spanish tables did not load: the search runs without them until `refresh`. */
+  #tablesGaveUp = false;
+  #loadingTables: Promise<void> | null = null;
 
   constructor(host: CardPoolSearchHost, client: PoolSearchClient = new DeckSearchClient()) {
     this.#host = host;
@@ -96,12 +107,12 @@ export class CardPoolSearch {
    * not "no cards match") until it ends.
    */
   get pending(): boolean {
-    return freeTextOf(this.#text) !== "" && this.#answered !== this.#generation;
+    return this.#waiting || (freeTextOf(this.#text) !== "" && this.#answered !== this.#generation);
   }
 
   /** The pool filter with the text's `field:value` terms as clauses. */
   filterFor(filter: PoolFilter): PoolFilter {
-    return withSearchClauses(filter, this.#text);
+    return withSearchClauses(filter, this.#text, this.#host.language());
   }
 
   /**
@@ -114,6 +125,14 @@ export class CardPoolSearch {
     // Whatever was on its way answers an older text (or language): it is dropped now, not when the next answer comes.
     this.#client.cancel();
     const free = freeTextOf(text);
+    const lang = this.#host.language();
+    this.#waiting = this.#lacksTables(lang, text);
+    if (this.#waiting) {
+      this.#ranking = null;
+      this.#host.onChange();
+      this.#awaitTables(lang);
+      return;
+    }
     if (free === "") {
       this.#ranking = null;
       this.#host.onChange();
@@ -121,7 +140,6 @@ export class CardPoolSearch {
     }
     // The previous text's ranking is not this text's: it is dropped now, and the words are pending until the worker answers.
     this.#ranking = null;
-    const lang = this.#host.language();
     const spec = this.#client.buildsDocuments?.() ? this.#host.documentSpec?.() : undefined;
     if (spec) this.#sendSpec(spec);
     else if (!cardNamesReady(lang) && !this.#namesGaveUp.has(lang)) {
@@ -152,10 +170,29 @@ export class CardPoolSearch {
     });
   }
 
+  /**
+   * The terms and the documents of `text` would be worked out on this thread (there is no worker, which loads its own)
+   * before the Spanish tables are here.
+   */
+  #lacksTables(lang: CardLanguage, text: string): boolean {
+    return !spanishSearchReady(lang) && !this.#tablesGaveUp && text.trim() !== "" && !this.#client.buildsDocuments?.();
+  }
+
+  /** One load of the Spanish tables for every request made meanwhile; the newest text is searched when it settles. */
+  #awaitTables(lang: CardLanguage): void {
+    if (this.#loadingTables) return;
+    this.#loadingTables = loadSpanishSearch(lang).then((loaded) => {
+      this.#loadingTables = null;
+      if (!loaded) this.#tablesGaveUp = true;
+      if (!this.#destroyed && this.#host.alive()) this.request(this.#text);
+    });
+  }
+
   /** The pool the documents come from changed (a deck's aspects, a pack loaded): the open text is ranked again. */
   refresh(): void {
     // A names failure is not final: the next ask tries the table again.
     this.#namesGaveUp.clear();
+    this.#tablesGaveUp = false;
     if (this.#text.trim() !== "")
       queueMicrotask(() => !this.#destroyed && this.#host.alive() && this.request(this.#text));
   }
@@ -169,7 +206,10 @@ export class CardPoolSearch {
   #sendDocuments(): void {
     const { docs, version } = this.#host.documents();
     // The names loading (or not) changes what a document says, so it is part of the version the worker keeps.
-    const full = `${version}:${cardNamesReady(this.#host.language()) ? "names" : "bare"}`;
+    const lang = this.#host.language();
+    // Only Spanish can lack its tables, and a document made without them says less.
+    const tables = spanishSearchReady(lang) ? "" : ":no-text";
+    const full = `${version}:${cardNamesReady(lang) ? "names" : "bare"}${tables}`;
     if (full === this.#version) return;
     this.#version = full;
     this.#client.setDocuments(docs, full);
@@ -184,6 +224,9 @@ export class CardPoolSearch {
     this.#text = "";
     this.#version = null;
     this.#loading = null;
+    this.#loadingTables = null;
+    this.#waiting = false;
+    this.#tablesGaveUp = false;
     // The screen is starting over (a new visit): a search ended by `destroy()` answers again.
     this.#destroyed = false;
   }

@@ -12,12 +12,19 @@
  *   e / pack        pack name or code    y / cycle       wave/cycle name
  *   u / unique      u:1 unique, u:0 not  atk thw h / hp  an ally's stats
  *
+ * Each field also has a Spanish name (`coste`, `tipo`, `rasgo`, `clave`, `texto`, `aspecto`, `ciclo`, `única`, ...),
+ * accepted in every language, with or without accents. With the card language Spanish, values may be Spanish too: `x:`
+ * and `v:` read the Spanish text Inspect shows beside the English, and `t:` `k:` `kw:` `f:` the Spanish words
+ * (`spanish-search.ts`, issue #1655).
+ *
  * Operators: `:` (or `=`) is "is" (a word: contains it), `!` is "is not", `>` `<` `>=` `<=` compare numbers. `|`
  * separates alternatives ("t:ally|event"), and quotes hold spaces (k:"s.h.i.e.l.d. agent"). A term with an unknown
  * field stays a free word, so ordinary text with a colon still searches.
  */
 import type { AnyCard } from "@mc/content";
+import type { CardLanguage } from "../art/card-language.js";
 import type { PackInfo } from "./deck-builder-model.js";
+import { spanishWordsOf, type SpanishWords } from "./spanish-search.js";
 
 export type QueryOp = ":" | "!" | ">" | "<" | ">=" | "<=";
 
@@ -88,12 +95,42 @@ const FIELD_ALIASES: Readonly<Record<string, QueryField>> = {
   thw: "thw",
   h: "hp",
   hp: "hp",
+  // Spanish names, written without accents: `fieldOf` drops them from what was typed.
+  coste: "cost",
+  tipo: "type",
+  fisico: "physical",
+  energia: "energy",
+  universal: "wild",
+  rasgo: "trait",
+  rasgos: "trait",
+  clave: "keyword",
+  palabraclave: "keyword",
+  texto: "text",
+  ambientacion: "flavor",
+  aspecto: "aspect",
+  paquete: "pack",
+  ciclo: "cycle",
+  oleada: "cycle",
+  unico: "unique",
+  unica: "unique",
+  atq: "atk",
+  ataque: "atk",
+  int: "thw",
+  intervencion: "thw",
+  pv: "hp",
+  vida: "hp",
 };
+
+/** The field a typed name stands for, whatever its case and accents; undefined for any other word. */
+function fieldOf(name: string): QueryField | undefined {
+  const key = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return Object.hasOwn(FIELD_ALIASES, key) ? FIELD_ALIASES[key] : undefined;
+}
 
 /** Fields whose values are numbers: these compare, the rest match words. */
 const NUMERIC: ReadonlySet<QueryField> = new Set(["cost", "physical", "mental", "energy", "wild", "atk", "thw", "hp"]);
 
-const TERM = /^([a-z]+)(>=|<=|:|=|!|>|<)(.*)$/i;
+const TERM = /^([\p{L}\p{M}]+)(>=|<=|:|=|!|>|<)(.*)$/u;
 
 /** Splits on spaces outside double quotes; a quote pair is dropped and keeps its spaces. */
 function tokensOf(text: string): string[] {
@@ -116,7 +153,7 @@ export function parsePoolQuery(text: string): PoolQuery {
   const clauses: QueryClause[] = [];
   for (const token of tokensOf(text)) {
     const term = TERM.exec(token);
-    const field = term ? FIELD_ALIASES[term[1]!.toLowerCase()] : undefined;
+    const field = term ? fieldOf(term[1]!) : undefined;
     const raw = term?.[3]?.trim() ?? "";
     if (!term || !field || raw === "") {
       free.push(token);
@@ -206,7 +243,36 @@ function wordsOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): 
   }
 }
 
-function valueHolds(card: AnyCard, clause: QueryClause, value: string, packs: readonly PackInfo[]): boolean {
+/** The Spanish words a field reads besides the English ones. */
+const SPANISH_FIELDS: Partial<Record<QueryField, keyof SpanishWords>> = {
+  type: "type",
+  trait: "traits",
+  keyword: "keywords",
+  aspect: "aspect",
+  text: "text",
+  flavor: "flavor",
+};
+
+/**
+ * Whether a Spanish word of `card` holds `wanted`. In running text anywhere; in a name (a type, a trait) only from the
+ * start of one of its words, so an English value does not turn up the middle of a Spanish one.
+ */
+function spanishHolds(card: AnyCard, field: QueryField, wanted: string): boolean {
+  const key = SPANISH_FIELDS[field];
+  if (!key) return false;
+  const running = field === "text" || field === "flavor";
+  return spanishWordsOf(card)[key].some((word) =>
+    running ? norm(word).includes(wanted) : ` ${norm(word)}`.includes(` ${wanted}`),
+  );
+}
+
+function valueHolds(
+  card: AnyCard,
+  clause: QueryClause,
+  value: string,
+  packs: readonly PackInfo[],
+  lang: CardLanguage,
+): boolean {
   const { field, op } = clause;
   if (field === "unique") {
     const wanted = !["0", "false", "no", "n"].includes(value);
@@ -224,13 +290,19 @@ function valueHolds(card: AnyCard, clause: QueryClause, value: string, packs: re
     return have === target;
   }
   const wanted = norm(value);
-  return wordsOf(card, field, packs).some((word) => norm(word).includes(wanted));
+  if (wordsOf(card, field, packs).some((word) => norm(word).includes(wanted))) return true;
+  return lang === "es" && spanishHolds(card, field, wanted);
 }
 
-/** Whether `card` meets every clause. */
-export function matchesClauses(card: AnyCard, clauses: readonly QueryClause[], packs: readonly PackInfo[]): boolean {
+/** Whether `card` meets every clause, reading `lang`'s words too (nothing but English for English). */
+export function matchesClauses(
+  card: AnyCard,
+  clauses: readonly QueryClause[],
+  packs: readonly PackInfo[],
+  lang: CardLanguage = "en",
+): boolean {
   return clauses.every((clause) => {
-    const any = clause.values.some((value) => valueHolds(card, clause, value, packs));
+    const any = clause.values.some((value) => valueHolds(card, clause, value, packs, lang));
     return clause.op === "!" ? !any : any;
   });
 }

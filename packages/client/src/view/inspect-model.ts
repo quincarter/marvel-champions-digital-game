@@ -842,6 +842,13 @@ function editedText(
   };
 }
 
+/**
+ * The rules text a list prints beside a card's picture (the deck builder's List view, Deck check's captions): the words
+ * on the scan being shown, so a Core Set V2-style scan (issues #1539, #1655) never sits beside the original wording.
+ */
+export const writtenRulesOf = (sheet: Pick<InspectModel, "rulesText" | "scanText">): string =>
+  sheet.scanText ?? sheet.rulesText ?? "";
+
 /** Every card kind's text, since the schema keeps it in a different place per kind. */
 function textOf(
   card: AnyCard,

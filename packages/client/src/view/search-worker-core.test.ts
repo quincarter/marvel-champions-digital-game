@@ -123,6 +123,30 @@ describe("the deck-search worker's handling of documents", () => {
     expect(posted).toEqual([{ requestId: 7, pool: { ran: "deckState" }, failed: false }]);
   });
 
+  test("a pool request in Spanish waits for the tables, and is answered even if they fail", async () => {
+    for (const load of ["ok", "fail"] as const) {
+      const tables = deferred<boolean>();
+      const posted: DeckWorkerResponse[] = [];
+      const side: PoolSide = {
+        pool: { run: () => ({ ran: true }) } as unknown as PoolHost,
+        setSpec: () => undefined,
+        buildDocuments: async () => [],
+        prepare: () => tables.promise,
+      };
+      const core = new SearchWorkerCore(
+        (message) => posted.push(message),
+        async () => side,
+      );
+      core.receive({ type: "pool", requestId: 1, op: "decksPool", args: { filter: { lang: "es" } } });
+      await flush();
+      expect(posted).toEqual([]);
+      if (load === "ok") tables.resolve(true);
+      else tables.reject(new Error("offline"));
+      await flush();
+      expect(posted).toEqual([{ requestId: 1, pool: { ran: true }, failed: false }]);
+    }
+  });
+
   test("documents that cannot be built answer a query as failed, so the client searches itself", async () => {
     const { core, builds, posted } = setup();
     core.receive({ type: "docs-spec", spec: spec("bad") });
