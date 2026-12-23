@@ -543,4 +543,33 @@ describe("a removal that kept the parcel", () => {
     await more.read();
     expect(more.model().move!.buttons.map((b) => b.action)).toContain("remove");
   });
+
+  it("is about the first account, so the other one does not show it", async () => {
+    for (const phase of ["waiting", "delivered"] as const) {
+      const state = parcel(phase, "target", items(["game", "delivered"], ["game", "waiting"])) as Exclude<
+        MoveState,
+        { phase: "none" | "finished" }
+      >;
+      const t = setup({ ...state, report });
+      await t.read();
+      expect(t.model().move!.lines.join(" ")).not.toMatch(/Removed|stayed|still in this account/);
+    }
+  });
+
+  it("no longer says a game couldn't be confirmed once it has arrived, and says why nothing can be removed", async () => {
+    const state = parcel("delivered", "source", items(["game", "delivered"], ["game", "delivered"])) as Exclude<
+      MoveState,
+      { phase: "none" | "finished" }
+    >;
+    const ids = state.items.map((item) => item.id);
+    const all = setup({ ...state, report: { ...report, removed: [], kept: [{ id: ids[1]!, reason: "not-proven" }] } });
+    await all.read();
+    expect(all.model().move!.lines.join(" ")).not.toMatch(/couldn't be confirmed/);
+    const none = setup({ ...state, removable: 0 });
+    await none.read();
+    expect(none.model().move!.lines.join(" ")).toMatch(/None of the games can be removed/);
+    const gone = setup({ ...state, removable: 0, report: { ...report, removed: ids, kept: [] } });
+    await gone.read();
+    expect(gone.model().move!.lines.join(" ")).not.toMatch(/None of the games|Remove the moved games/);
+  });
 });

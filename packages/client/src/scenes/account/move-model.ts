@@ -294,6 +294,19 @@ function reportLines(move: AccountMoveState, report: RemovalReport): string[] {
   ];
 }
 
+type ParcelState = Extract<MoveState, { phase: "waiting" | "delivered" }>;
+
+/** An earlier removal's report beside a parcel still held: about the first account, so only shown there. */
+function earlierReport(move: AccountMoveState, state: ParcelState): string[] {
+  if (state.here !== "source" || !state.report) return [];
+  const arrived = new Set(state.items.filter((item) => item.delivery === "delivered").map(itemKey));
+  // Not one that stayed only for want of a delivery it has had since.
+  const kept = state.report.kept.filter(
+    ({ id, reason }) => !((reason === "not-proven" || reason === "not-delivered") && arrived.has(`game:${id}`)),
+  );
+  return reportLines(move, { ...state.report, kept });
+}
+
 function reportModel(move: AccountMoveState, report: RemovalReport): AccountMovePanelModel {
   return {
     heading: t("account.move.done.heading"),
@@ -312,7 +325,7 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const cancel = { action: "cancel" as const, label: t("account.move.cancel"), disabled: off };
   if (state.phase === "waiting") {
     const what = countsOf(state.items);
-    const lines = [...(state.report ? reportLines(move, state.report) : []), t("account.move.waiting", { what })];
+    const lines = [...earlierReport(move, state), t("account.move.waiting", { what })];
     const buttons: AccountMovePanelModel["buttons"][number][] = [cancel];
     if (state.here === "target") {
       lines.push(
@@ -341,8 +354,19 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
   const games = arrived.filter((item) => item.kind === "game").length;
   // Not offered when it would do nothing: every game left has a reason to stay.
   const removable = state.removable ?? games;
+  const removed = new Set(state.report?.removed);
+  // Said of games still here only: after a removal that took every one that arrived, the report has said it all.
+  const stay = arrived.some((item) => item.kind === "game" && !removed.has(item.id));
+  const nextStep: MessageKey | null =
+    state.here !== "source"
+      ? "account.move.delivered.elsewhere"
+      : removable
+        ? "account.move.delivered.here"
+        : stay
+          ? "account.move.delivered.stay"
+          : null;
   const lines = [
-    ...(state.report ? reportLines(move, state.report) : []),
+    ...earlierReport(move, state),
     ...(arrived.length ? [t("account.move.arrived", { what: countsOf(arrived) })] : []),
     ...(conflicts ? [tPlural("account.move.conflicts", conflicts)] : []),
     // "It stays in the first account" only of one that is there: else it is set aside and nowhere else for certain.
@@ -351,7 +375,7 @@ export function movePanelModel(move: AccountMoveState, name: string | null): Acc
       : unproven
         ? [tPlural("account.move.unproven", unproven)]
         : []),
-    t(state.here === "source" ? "account.move.delivered.here" : "account.move.delivered.elsewhere"),
+    ...(nextStep ? [t(nextStep)] : []),
   ];
   const buttons: AccountMovePanelModel["buttons"][number][] = [
     { action: "keep", label: t(games ? "account.move.keep" : "account.move.done.close"), disabled: off },

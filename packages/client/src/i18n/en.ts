@@ -5882,6 +5882,8 @@ export const en = {
     "{count} items were already there as different saves. They were left as they are, and yours stay in the first account.",
   "account.move.delivered.elsewhere": "Sign back in to the first account to remove them there, or keep both.",
   "account.move.delivered.here": "They are in the other account. Remove the moved games from this one, or keep both.",
+  "account.move.delivered.stay":
+    "They are in the other account. None of the games can be removed from this one now: each changed here since, is being played, or its campaign still needs its result.",
   "account.move.remove": "Remove games",
   "account.move.removing": "Removing…",
   "account.move.keep": "Keep both",

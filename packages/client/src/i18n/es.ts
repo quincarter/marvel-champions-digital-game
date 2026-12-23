@@ -5991,6 +5991,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Vuelve a iniciar sesión en la primera cuenta para quitarlos de allí, o quédate con los dos.",
   "account.move.delivered.here":
     "Ya están en la otra cuenta. Quita de esta las partidas movidas, o quédate con las dos copias.",
+  "account.move.delivered.stay":
+    "Están en la otra cuenta. Ahora no se puede quitar de esta ninguna de las partidas: cada una ha cambiado aquí desde entonces, se está jugando o su campaña aún necesita su resultado.",
   "account.move.remove": "Quitar partidas",
   "account.move.removing": "Quitando…",
   "account.move.keep": "Conservar en las dos",
