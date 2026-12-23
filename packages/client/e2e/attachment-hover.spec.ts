@@ -1,0 +1,63 @@
+import { expect, test, type Page } from "@playwright/test";
+import { activeScenes, isPhonePage, settle, waitFor } from "./helpers.js";
+import { trackErrors } from "./wave6-helpers-a.js";
+import { openApp, type Rect } from "./wave6-helpers-b.js";
+
+/**
+ * Issue #1655: attachments on an ally or a minion had no card hover popover (their rects were never noted). Resting the
+ * mouse on one now opens it, and right-click opens Inspect on the attachment, not on its host.
+ */
+
+interface BoardDebug {
+  tableGame(): { instances: Record<string, { cardId: string; attachments: string[] }> } | null;
+  hitRect(id: string): Rect | null;
+  hoverShown(): string | null;
+}
+
+/** The ids of the attachments on the card with `code`. */
+const attachedTo = (page: Page, code: string): Promise<string[]> =>
+  page.evaluate((hostCode) => {
+    const game = (window as unknown as { __mcBoardDebug: BoardDebug }).__mcBoardDebug.tableGame();
+    const host = Object.values(game?.instances ?? {}).find((card) => card.cardId === hostCode);
+    return host?.attachments ?? [];
+  }, code);
+
+const hitRect = (page: Page, id: string): Promise<Rect | null> =>
+  page.evaluate((key) => (window as unknown as { __mcBoardDebug: BoardDebug }).__mcBoardDebug.hitRect(key), id);
+
+const hoverShown = (page: Page): Promise<string | null> =>
+  page.evaluate(() => (window as unknown as { __mcBoardDebug: BoardDebug }).__mcBoardDebug.hoverShown());
+
+test("issue #1655: an attachment on an ally or a minion opens the card popover and Inspect", async ({ page }, info) => {
+  test.skip(isPhonePage(page), "the hover popover is desktop and mouse only");
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await openApp(page, "screen=board&fixture=ally-attachments", { landing: "Board" });
+  await settle(page, { quietMs: 600, maxMs: 6000 });
+
+  // Stinger's two upgrades, then the Hydra Mercenary's tracer.
+  const onStinger = await waitFor(async () => {
+    const ids = await attachedTo(page, "12014");
+    return ids.length === 2 ? ids : null;
+  }, "Stinger holds two upgrades");
+  const onMinion = await attachedTo(page, "01101");
+  expect(onMinion).toHaveLength(1);
+
+  let last: Rect | null = null;
+  for (const id of [...onStinger, ...onMinion]) {
+    const rect = await waitFor(() => hitRect(page, id), `a rect for attachment ${id}`);
+    await page.mouse.move(8, 8, { steps: 4 });
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 6 });
+    await page.mouse.move(rect.x + rect.width / 2 + 2, rect.y + rect.height / 2 + 2, { steps: 2 });
+    await waitFor(async () => ((await hoverShown(page)) === id ? true : null), `the popover on attachment ${id}`);
+    last = rect;
+  }
+  await page.screenshot({ path: info.outputPath("attachment-hover.png") });
+
+  await page.mouse.click(last!.x + last!.width / 2, last!.y + last!.height / 2, { button: "right" });
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null),
+    "Inspect on the attachment",
+  );
+  expect(errors).toEqual([]);
+});

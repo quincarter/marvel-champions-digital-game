@@ -24,9 +24,19 @@ import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js"
 import { activeKeywordTag, inactiveKeywordNote, stripKeepsStats, tagCapacity } from "../../view/keyword-tags.js";
 import { countTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
-import type { InstanceId, PlayerId } from "@mc/engine";
+import { cardOf, getInstance, type InstanceId, type PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
-import type { ArtSource } from "../../art/art-source.js";
+import { CARD_BACKS, artFor, type ArtSource } from "../../art/art-source.js";
+import { appSession } from "../../session.js";
+import { tableGame } from "../../view/table-game.js";
+import {
+  CHIP_THUMB_HEIGHTS,
+  badgeObstacle,
+  cardThumbLayout,
+  chipThumbSize,
+  turnedRect,
+  type ThumbLayout,
+} from "../../view/attachment-thumbs.js";
 import { accent, font, ink, signal, status as statusTokens, statusInk, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import {
@@ -43,6 +53,7 @@ import {
   attachmentChipDamageTag,
   attachmentChipText,
   counterNote,
+  faceOf,
   handSizeChipText,
   pipLabel,
   threatNote,
@@ -81,7 +92,7 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardShape, paintCardPanel } from "../../ui/card-frame.js";
+import { fillCardShape, paintCardPanel, strokeCardShape } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -505,18 +516,52 @@ export function drawCharacter(
   // An identity's chips that do not all fit say how many are left in one count row, still in the column, rather than
   // laying their names over the foot of the card picture (#1135). `panel.handSize` is set on a seat's identity only
   // (`view/board-model.ts`), which is the panel kind this applies to.
-  const chipPlan = planAttachmentChips({
-    chips: specs.map((spec) => chipInput(ctx, spec)),
-    unmeasured: panel.attachments.length - specs.length,
-    unmeasuredUsable: panel.attachments
-      .slice(specs.length)
-      .some((a) => controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(a.instanceId) ?? false)),
-    unmeasuredOwed: panel.attachments.slice(specs.length).some((a) => ctx.marks?.owed?.has(a.instanceId) ?? false),
-    identity: panel.handSize !== undefined,
-    countHeight: COUNT_ROW_HEIGHT,
-    fits: (reserved) => keepsBadges(reserved),
-  });
-  const shownSpecs = chipPlan.shown.map((index) => specs[index]!);
+  const planFor = (measured: readonly AttachmentChipSpec[], fits: (reserved: number) => boolean) =>
+    planAttachmentChips({
+      chips: measured.map((spec) => chipInput(ctx, spec)),
+      unmeasured: panel.attachments.length - measured.length,
+      unmeasuredUsable: panel.attachments
+        .slice(measured.length)
+        .some((a) => controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(a.instanceId) ?? false)),
+      unmeasuredOwed: panel.attachments.slice(measured.length).some((a) => ctx.marks?.owed?.has(a.instanceId) ?? false),
+      identity: panel.handSize !== undefined,
+      countHeight: COUNT_ROW_HEIGHT,
+      fits,
+    });
+  let chipPlan = planFor(specs, keepsBadges);
+  let chipSpecs: readonly AttachmentChipSpec[] = specs;
+  // Each chip takes a small picture of its card (#1655) when that costs no chip its place and leaves the stat badges
+  // comfortably readable; otherwise the chips stay words.
+  const thumbFloor = Math.min(STAT_BADGE_COMFORT * 1.2, baselineSize);
+  const roomyFits = (reserved: number): boolean =>
+    keepsBadges(reserved) && (blockFor(reserved).badges[0]?.size ?? thumbFloor) >= thumbFloor;
+  const allPictured = specs.every((spec) => hasPicture(ctx, spec.attachment));
+  for (const thumbHeight of chipPlan.shown.length > 0 && allPictured ? CHIP_THUMB_HEIGHTS : []) {
+    const thumb = chipThumbSize(textWidth, thumbHeight);
+    if (!thumb) continue;
+    const pictured = specs.map((spec) =>
+      measureAttachmentChip(
+        scene,
+        spec.attachment,
+        spec.usable,
+        textWidth,
+        dim,
+        owedWords(ctx, spec.attachment),
+        thumb,
+      ),
+    );
+    const plan = planFor(pictured, roomyFits);
+    const holds = plan.shown.length === chipPlan.shown.length && plan.countRow === chipPlan.countRow;
+    for (const spec of holds ? chipSpecs : pictured) {
+      spec.name.destroy();
+      spec.icons?.destroy();
+    }
+    if (!holds) continue;
+    chipPlan = plan;
+    chipSpecs = pictured;
+    break;
+  }
+  const shownSpecs = chipPlan.shown.map((index) => chipSpecs[index]!);
   const hiddenAttachments = panel.attachments.filter(
     (attachment) => !shownSpecs.some((spec) => spec.attachment === attachment),
   );
@@ -524,7 +569,7 @@ export function drawCharacter(
   const countRow = chipPlan.countRow;
   const chipsReserved =
     shownSpecs.reduce((total, spec) => total + spec.height + 3, 0) + (countRow ? COUNT_ROW_HEIGHT : 0);
-  for (const spec of specs.filter((spec) => !shownSpecs.includes(spec))) {
+  for (const spec of chipSpecs.filter((spec) => !shownSpecs.includes(spec))) {
     spec.name.destroy();
     spec.icons?.destroy();
   }
@@ -558,12 +603,13 @@ export function drawCharacter(
   const chipTuckedRows: TuckedRowDrawn[] = [];
   const chipsDrawn = countRow ? panel.attachments.length : chipsFit;
   for (const spec of shownSpecs) {
-    const { attachment, name, damage, icons, iconsOwnRow, height: chipHeight, usable } = spec;
-    name.setPosition(left + 3, top + 3);
+    const { attachment, name, damage, icons, iconsOwnRow, height: chipHeight, usable, thumb } = spec;
+    const textLeft = left + 3 + (thumb ? thumb.width + 4 : 0);
+    name.setPosition(textLeft, top + 3);
     if (icons) {
       // Beside the words when they stayed on one line, else on the row under the wrapped name.
-      if (iconsOwnRow) icons.setPosition(left + 3, top + 3 + Math.ceil(name.height) + 1);
-      else icons.setPosition(left + 3 + Math.ceil(name.width) + 4, top + 3 + (name.height - icons.height) / 2);
+      if (iconsOwnRow) icons.setPosition(textLeft, top + 3 + Math.ceil(name.height) + 1);
+      else icons.setPosition(textLeft + Math.ceil(name.width) + 4, top + 3 + (name.height - icons.height) / 2);
     }
     const chip: Rect = { x: left, y: top, width: textWidth, height: chipHeight };
     const cg = scene.add.graphics();
@@ -573,6 +619,7 @@ export function drawCharacter(
       usable ? signal.heal.hex : surface.ink.hex,
       dim * (attachment.exhausted || attachment.dormant ? ink.disabled : 1),
     ).strokeRect(chip.x, chip.y, chip.width, chip.height);
+    if (thumb) drawAttachmentThumb(ctx, { x: left + 2, y: top + 2, ...thumb }, attachment, dim);
     // The chip's ground goes under its own text.
     scene.children.bringToTop(name);
     if (icons) scene.children.bringToTop(icons);
@@ -620,29 +667,51 @@ export function drawCharacter(
 
   // No room left in the text column (the villain's short panel on a phone): the attachments that did not fit ride
   // along the foot of the card column instead, as the card-shaped panel draws them. Dropping them hid Crossbones'
-  // Armor, and its damage, from the table entirely.
+  // Armor, and its damage, from the table entirely. They are small pictures there (#1655) where the column holds them,
+  // with a strip for any whose words a picture cannot carry.
   if (artColumn && artColumn.width >= 60) {
-    const overflow = panel.attachments.slice(chipsDrawn, chipsDrawn + 2);
+    const overflow = panel.attachments.slice(chipsDrawn);
+    let pictured = overflow.filter((attachment) => !needsWords(ctx, attachment));
     // Each strip as tall as its wrapped name needs (the card column is narrow: "Adamantium Claws" takes two lines).
-    const heights = overflow.map((attachment) =>
+    const heightOf = (attachment: CharacterPanel["attachments"][number]): number =>
       Math.max(
         16,
         footStripLayout(chipText(ctx, attachment), artColumn.width, attachmentChipDamageTag(attachment) ? 50 : 0)
           .height,
-      ),
-    );
-    let stripBottom = artColumn.y + artColumn.height;
-    for (let index = overflow.length - 1; index >= 0; index -= 1) {
-      const attachment = overflow[index]!;
-      const strip: Rect = {
-        x: artColumn.x,
-        y: stripBottom - heights[index]!,
-        width: artColumn.width,
-        height: heights[index]!,
-      };
+      );
+    let worded = overflow.filter((attachment) => !pictured.includes(attachment)).slice(0, 2);
+    const columnBottomY = artColumn.y + artColumn.height;
+    const thumbs = cardThumbLayout({
+      face: artColumn,
+      top: artColumn.y + artColumn.height * 0.3,
+      bottom: columnBottomY - worded.reduce((total, attachment) => total + heightOf(attachment), 0) - 3,
+      obstacles: [],
+      // The column is theirs alone here, so they take more of it than on a card with stats to clear.
+      share: 0.45,
+      count: pictured.length,
+    });
+    if (!thumbs) {
+      pictured = [];
+      worded = overflow.slice(0, 2);
+    }
+    let stripBottom = columnBottomY;
+    for (const attachment of [...worded].reverse()) {
+      const height = heightOf(attachment);
+      const strip: Rect = { x: artColumn.x, y: stripBottom - height, width: artColumn.width, height };
       stripBottom = strip.y;
       drawFootStrip(scene, strip, chipText(ctx, attachment), "note", dim, attachmentChipDamageTag(attachment));
       chipTargets.push({ rect: strip, instanceId: attachment.instanceId });
+    }
+    thumbs?.thumbs.forEach((thumbRect, index) => {
+      const attachment = pictured[index]!;
+      drawAttachmentThumb(ctx, thumbRect, attachment, dim, true);
+      chipTargets.push({ rect: thumbRect, instanceId: attachment.instanceId });
+    });
+    if (thumbs?.more) {
+      const hidden = pictured.slice(thumbs.thumbs.length);
+      drawMoreBox(scene, thumbs.more, hidden.length, dim);
+      if (!ctx.frame.hitRects.has(hidden[0]!.instanceId)) ctx.frame.hitRects.set(hidden[0]!.instanceId, thumbs.more);
+      tuckTargets.push({ rect: thumbs.more, ids: hidden.map((a) => a.instanceId), title: t("attached.pile") });
     }
   }
 
@@ -777,6 +846,8 @@ interface AttachmentChipSpec {
   readonly iconsOwnRow: boolean;
   /** One row, or as tall as the wrapped name needs. */
   readonly height: number;
+  /** The small picture of the card at the chip's left, or null for a chip of words alone. */
+  readonly thumb: { readonly width: number; readonly height: number } | null;
 }
 
 /**
@@ -790,6 +861,7 @@ function measureAttachmentChip(
   chipWidth: number,
   dim: number,
   owed = "",
+  thumb: AttachmentChipSpec["thumb"] = null,
 ): AttachmentChipSpec {
   const damage = attachmentChipDamageTag(attachment);
   const iconCost = attachment.removalCost?.icons ?? null;
@@ -810,7 +882,7 @@ function measureAttachmentChip(
   const iconRoom = icons ? Math.ceil(icons.width) + 4 : 0;
   // The damage count rides on its own row under the name ("0/3 dmg"), so a name keeps the whole width and wraps on
   // words, never mid-word around the count.
-  const nameWidth = chipWidth - 6;
+  const nameWidth = chipWidth - 6 - (thumb ? thumb.width + 4 : 0);
   const name = label(
     scene,
     0,
@@ -835,8 +907,10 @@ function measureAttachmentChip(
   }
   if (damage) height += DAMAGE_ROW;
   // Cards tucked under the attachment (Ionic Physiology's events) ride in a row of their own under its name.
+  // The picture runs down the chip's left side; cards tucked under it keep their own row below.
+  if (thumb) height = Math.max(height, thumb.height + 4);
   if (attachment.tuckedCount > 0) height += CHIP_TUCKED_ROOM;
-  return { attachment, usable, name, damage, icons, iconsOwnRow, height };
+  return { attachment, usable, name, damage, icons, iconsOwnRow, height, thumb };
 }
 
 /**
@@ -872,7 +946,7 @@ function drawCardShapedPanel(
       .setMaxLines(2);
   }
 
-  drawStatusPips(ctx, rect, panel, dim);
+  const marksBottom = drawStatusPips(ctx, rect, panel, dim);
 
   /**
    * Strips along the foot: whose card this is when another player lent it
@@ -886,7 +960,7 @@ function drawCardShapedPanel(
    * lifts to clear them rather than share that space.
    */
   const abilityLine = rect.height >= 40 ? readyAbilityLine(controller, panel.instanceId, false) : null;
-  const strips: {
+  type Strip = {
     readonly text: string;
     readonly tone: FootTone;
     readonly tag?: string | null;
@@ -902,152 +976,191 @@ function drawCardShapedPanel(
     readonly hoverId?: InstanceId;
     /** A conditional constant that is off now (Ronin with an ally in play): drawn dimmed. */
     readonly dormant?: boolean;
-  }[] = [];
-  if (panel.ownerName && rect.height >= 40) strips.push({ text: `from ${panel.ownerName}`, tone: "note" });
-  // A Labor card: an encounter card a player owns, so the table says whose deck it came from.
-  if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
-  if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });
-  // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
-  if (panel.handSize && panel.handSize.value !== panel.handSize.printed && rect.height >= 80)
-    strips.push({ text: handSizeChipText(panel.handSize), tone: "note" });
-  if (rect.height >= 40) {
-    for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
-  }
-  // What is tucked under this card (a minion with Energy Shield under it, an ally): the count, and a tap opens them.
-  if (panel.tuckedCount > 0 && rect.height >= 40) {
-    strips.push({
-      text: tuckedLine(panel, false),
-      tone: "note",
-      inspectIds: panel.tucked.map((card) => card.instanceId),
-    });
-  }
-  // The keyword tag comes after the attachments (below), where it can be left off when the strips would squeeze the stat
-  // badges. A keyword that is off (a held minion's Guard) is not a strip: the tile's chip says so (`drawEngagedChip`).
-  // Counters the card itself holds — Quinjet's time counters (`03019`), the
-  // reason it has a support-shaped slot in the play area at all: "put an
-  // Avenger ally into play with cost <= the number of time counters on
-  // Quinjet" reads as broken when nothing on the table ever says how many
-  // there are (PLAN.md Phase 7, "the board has to show counters on a support").
-  if (panel.counters.length > 0 && rect.height >= 40) strips.push({ text: counterLine(panel.counters), tone: "note" });
-  // Damage on a card with no hit points (Ice Wall, Magnetic Bubble): "3/8 damage" against the point it breaks at.
-  if (panel.damageNote && rect.height >= 40) strips.push({ text: panel.damageNote, tone: "damage" });
-  // Threat on a card that is not a scheme (Curtain Call on Peter Parker, Hinder on Paparazzi): the meter's own red.
-  if (panel.threat > 0 && rect.height >= 40) strips.push({ text: threatNote(panel.threat)!, tone: "threat" });
-  // Attachments: the wide panel lists them as chips, and a card-shaped one (the villain in a narrow slot) used to
-  // draw none at all, so Crossbones' Armor was invisible there with its damage. One strip each, damage at the
-  // right edge where clipping never reaches it, and a tap opens the attachment like a chip does.
-  const stripHeight = Math.min(20, Math.max(14, Math.round(inner.height * 0.1)));
-  // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
-  const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
-  if (rect.height >= 80 && panel.attachments.length > 0) {
-    // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech attachments
-    // would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
-    const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
-    // The chips the player must act on (usable, owed) or whose number is watched (damage, a removal cost) are placed
-    // before the plain ones, so it is a plain chip that collapses into the count row (#1135).
-    const isUsable = (id: InstanceId): boolean =>
-      controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
-    const isOwed = (id: InstanceId): boolean => ctx.marks?.owed?.has(id) ?? false;
-    const rank = (attachment: CharacterPanel["attachments"][number]): number =>
-      isUsable(attachment.instanceId) || isOwed(attachment.instanceId)
-        ? 0
-        : attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null
-          ? 1
-          : 2;
-    const ordered = [...panel.attachments].sort((first, second) => rank(first) - rank(second));
-    const shownIds = new Set<InstanceId>();
-    for (const attachment of ordered.slice(0, 2)) {
-      const reservedSoFar =
-        abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
-      if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, stripHeight, statCount, panel.hp !== null)) break;
+  };
+  // The attachments are pictures (#1655) where the card has room, else strips like the others; those whose words a
+  // picture cannot carry (`needsWords`) always keep their strip.
+  const planStrips = (listed: CharacterPanel["attachments"]) => {
+    const strips: Strip[] = [];
+    let droppedTag: string | null = null;
+    if (panel.ownerName && rect.height >= 40) strips.push({ text: `from ${panel.ownerName}`, tone: "note" });
+    // A Labor card: an encounter card a player owns, so the table says whose deck it came from.
+    if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
+    if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });
+    // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
+    if (panel.handSize && panel.handSize.value !== panel.handSize.printed && rect.height >= 80)
+      strips.push({ text: handSizeChipText(panel.handSize), tone: "note" });
+    if (rect.height >= 40) {
+      for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
+    }
+    // What is tucked under this card (a minion with Energy Shield under it, an ally): the count, and a tap opens them.
+    if (panel.tuckedCount > 0 && rect.height >= 40) {
       strips.push({
-        text: chipText(ctx, attachment),
+        text: tuckedLine(panel, false),
         tone: "note",
-        tag: attachmentChipDamageTag(attachment),
-        instanceId: attachment.instanceId,
-        ...(attachment.dormant ? { dormant: true } : {}),
-      });
-      shownIds.add(attachment.instanceId);
-    }
-    const hidden = panel.attachments.filter((attachment) => !shownIds.has(attachment.instanceId));
-    if (hidden.length > 0) {
-      const hiddenUsable = hidden.some((attachment) => isUsable(attachment.instanceId));
-      const hiddenOwed = hidden.some((attachment) => isOwed(attachment.instanceId));
-      strips.push({
-        text: attachedRowText(hidden.length, shownIds.size > 0, hiddenUsable, hiddenOwed),
-        tone: hiddenUsable || hiddenOwed ? "ability" : "note",
-        // Several hidden cards open the pile (or Inspect with them as siblings during a prompt), never answering a
-        // payment or target with the first.
-        inspectIds: hidden.map((attachment) => attachment.instanceId),
-        inspectTitle: t("attached.pile"),
-        hoverId: hidden[0]!.instanceId,
+        inspectIds: panel.tucked.map((card) => card.instanceId),
       });
     }
-  }
-  // The active keyword tag is the least of the strips: it takes its row only while the stat badges keep a readable size.
-  const keywordNote =
-    rect.height >= 40
-      ? activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(inner.width))
-      : null;
-  if (keywordNote) {
-    const reservedSoFar =
-      abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
-    const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
-    if (stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
-      strips.push({ text: keywordNote, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
-    else onTagDropped?.(keywordNote);
-  }
-  // A bonus the card gets from a trait it has (Captain Marvel's Aerial): a one-row strip while the stats keep their size.
-  if (rect.height >= 80) {
-    for (const note of panel.traitNotes ?? []) {
+    // The keyword tag comes after the attachments (below), where it can be left off when the strips would squeeze the stat
+    // badges. A keyword that is off (a held minion's Guard) is not a strip: the tile's chip says so (`drawEngagedChip`).
+    // Counters the card itself holds — Quinjet's time counters (`03019`), the
+    // reason it has a support-shaped slot in the play area at all: "put an
+    // Avenger ally into play with cost <= the number of time counters on
+    // Quinjet" reads as broken when nothing on the table ever says how many
+    // there are (PLAN.md Phase 7, "the board has to show counters on a support").
+    if (panel.counters.length > 0 && rect.height >= 40)
+      strips.push({ text: counterLine(panel.counters), tone: "note" });
+    // Damage on a card with no hit points (Ice Wall, Magnetic Bubble): "3/8 damage" against the point it breaks at.
+    if (panel.damageNote && rect.height >= 40) strips.push({ text: panel.damageNote, tone: "damage" });
+    // Threat on a card that is not a scheme (Curtain Call on Peter Parker, Hinder on Paparazzi): the meter's own red.
+    if (panel.threat > 0 && rect.height >= 40) strips.push({ text: threatNote(panel.threat)!, tone: "threat" });
+    // Attachments: the wide panel lists them as chips, and a card-shaped one (the villain in a narrow slot) used to
+    // draw none at all, so Crossbones' Armor was invisible there with its damage. One strip each, damage at the
+    // right edge where clipping never reaches it, and a tap opens the attachment like a chip does.
+    const stripHeight = Math.min(20, Math.max(14, Math.round(inner.height * 0.1)));
+    // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
+    const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
+    if (rect.height >= 80 && listed.length > 0) {
+      // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech attachments
+      // would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
+      const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
+      // The chips the player must act on (usable, owed) or whose number is watched (damage, a removal cost) are placed
+      // before the plain ones, so it is a plain chip that collapses into the count row (#1135).
+      const isUsable = (id: InstanceId): boolean =>
+        controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
+      const isOwed = (id: InstanceId): boolean => ctx.marks?.owed?.has(id) ?? false;
+      const rank = (attachment: CharacterPanel["attachments"][number]): number =>
+        isUsable(attachment.instanceId) || isOwed(attachment.instanceId)
+          ? 0
+          : attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null
+            ? 1
+            : 2;
+      const ordered = [...listed].sort((first, second) => rank(first) - rank(second));
+      const shownIds = new Set<InstanceId>();
+      for (const attachment of ordered.slice(0, 2)) {
+        const reservedSoFar =
+          abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
+        if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, stripHeight, statCount, panel.hp !== null))
+          break;
+        strips.push({
+          text: chipText(ctx, attachment),
+          tone: "note",
+          tag: attachmentChipDamageTag(attachment),
+          instanceId: attachment.instanceId,
+          ...(attachment.dormant ? { dormant: true } : {}),
+        });
+        shownIds.add(attachment.instanceId);
+      }
+      const hidden = listed.filter((attachment) => !shownIds.has(attachment.instanceId));
+      if (hidden.length > 0) {
+        const hiddenUsable = hidden.some((attachment) => isUsable(attachment.instanceId));
+        const hiddenOwed = hidden.some((attachment) => isOwed(attachment.instanceId));
+        strips.push({
+          text: attachedRowText(hidden.length, shownIds.size > 0, hiddenUsable, hiddenOwed),
+          tone: hiddenUsable || hiddenOwed ? "ability" : "note",
+          // Several hidden cards open the pile (or Inspect with them as siblings during a prompt), never answering a
+          // payment or target with the first.
+          inspectIds: hidden.map((attachment) => attachment.instanceId),
+          inspectTitle: t("attached.pile"),
+          hoverId: hidden[0]!.instanceId,
+        });
+      }
+    }
+    // The active keyword tag is the least of the strips: it takes its row only while the stat badges keep a readable size.
+    const keywordNote =
+      rect.height >= 40
+        ? activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(inner.width))
+        : null;
+    if (keywordNote) {
       const reservedSoFar =
         abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
       const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
-      if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
-        break;
-      strips.push({ text: note, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
+      if (stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
+        strips.push({ text: keywordNote, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
+      else droppedTag = keywordNote;
     }
-  }
-  if (abilityLine) strips.push({ text: abilityLine, tone: "ability" });
-  // A name that does not fit one row wraps and its strip grows (never "ADAMANTIU…" for Adamantium Claws), the damage
-  // tag at the right keeping its own room first.
-  const sized = strips.map((strip) => ({
-    ...strip,
-    height: Math.max(
-      stripHeight,
-      strip.height ?? 0,
-      strip.oneRow
-        ? FOOT_STRIP_HEIGHT
-        : footStripLayout(strip.text, inner.width, strip.tag ? strip.tag.length * 7 + 8 : 0).height,
-    ),
-  }));
-  strips.length = 0;
-  strips.push(...sized);
-  const reserved = strips.reduce((total, strip) => total + (strip.height ?? stripHeight), 0);
+    // A bonus the card gets from a trait it has (Captain Marvel's Aerial): a one-row strip while the stats keep their size.
+    if (rect.height >= 80) {
+      for (const note of panel.traitNotes ?? []) {
+        const reservedSoFar =
+          abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
+        const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
+        if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
+          break;
+        strips.push({ text: note, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
+      }
+    }
+    if (abilityLine) strips.push({ text: abilityLine, tone: "ability" });
+    // A name that does not fit one row wraps and its strip grows (never "ADAMANTIU…" for Adamantium Claws), the damage
+    // tag at the right keeping its own room first.
+    const sized = strips.map((strip) => ({
+      ...strip,
+      height: Math.max(
+        stripHeight,
+        strip.height ?? 0,
+        strip.oneRow
+          ? FOOT_STRIP_HEIGHT
+          : footStripLayout(strip.text, inner.width, strip.tag ? strip.tag.length * 7 + 8 : 0).height,
+      ),
+    }));
+    const reserved = sized.reduce((total, strip) => total + strip.height, 0);
+    return { strips: sized, reserved, droppedTag };
+  };
 
-  // Live stats over the printed icons, where the eye already looks for them on
-  // this card, and hit points along the foot. Same widgets as the wide panel.
-  if (panel.stats.length > 0 && rect.height > 60) {
-    const labels = panel.stats.filter((tile) => tile.label !== "HP").map((tile) => tile.label);
-    // On the printed bursts when the scan is there to line up with (issue #935).
-    const column = cardStatColumn(
+  const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
+  const hasStats = panel.stats.length > 0 && rect.height > 60;
+  // Live stats over the printed icons, where the eye already looks for them on this card (issue #935).
+  const columnFor = (reserved: number): StatBlock =>
+    cardStatColumn(
       { ...inner, height: inner.height - reserved },
-      labels.length,
+      statCount,
       panel.hp !== null,
-      scan ? { labels, card: scannedCard(scan), face: inner } : undefined,
+      scan
+        ? {
+            labels: panel.stats.filter((tile) => tile.label !== "HP").map((tile) => tile.label),
+            card: scannedCard(scan),
+            face: inner,
+          }
+        : undefined,
     );
-    drawStatBlock(ctx, column, panel, dim);
+  const pictured = rect.height >= 80 ? panel.attachments.filter((attachment) => !needsWords(ctx, attachment)) : [];
+  let plan = planStrips(panel.attachments.filter((attachment) => !pictured.includes(attachment)));
+  let thumbs: ThumbLayout | null = null;
+  if (pictured.length > 0) {
+    const column = hasStats ? columnFor(plan.reserved) : null;
+    const marked = consequentialMarks(panel);
+    const stats = panel.stats.filter((tile) => tile.label !== "HP");
+    thumbs = cardThumbLayout({
+      face: inner,
+      // Under the status marks, and under the card's printed name.
+      top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
+      bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
+      obstacles: (column?.badges ?? []).map((slot, index) =>
+        badgeObstacle(
+          slot,
+          marked.some((mark) => mark.stat === stats[index]?.label),
+        ),
+      ),
+      count: pictured.length,
+    });
+    if (!thumbs) plan = planStrips(panel.attachments);
   }
+  const { strips, reserved } = plan;
+  if (plan.droppedTag !== null) onTagDropped?.(plan.droppedTag);
+
+  // Hit points along the foot, the same widgets as the wide panel.
+  if (hasStats) drawStatBlock(ctx, columnFor(reserved), panel, dim);
   const stripTargets: { readonly rect: Rect; readonly instanceId: InstanceId }[] = [];
   const tuckTargets: {
     readonly rect: Rect;
     readonly ids: readonly InstanceId[];
     readonly title?: string | undefined;
   }[] = [];
+  // An exhausted card is turned below, strips and pictures with it: their hover and tap rects turn too.
+  const placed = (at: Rect): Rect => (panel.exhausted ? turnedRect(at, rect) : at);
   let stripY = inner.y + inner.height - reserved;
   strips.forEach((strip) => {
     const y = stripY;
-    const stripRect = { x: inner.x, y, width: inner.width, height: strip.height ?? stripHeight };
+    const stripRect = { x: inner.x, y, width: inner.width, height: strip.height };
     stripY += stripRect.height;
     drawFootStrip(
       scene,
@@ -1059,10 +1172,27 @@ function drawCardShapedPanel(
       dim * (strip.dormant ? ink.secondary : 1),
       strip.tag ?? null,
     );
-    if (strip.instanceId) stripTargets.push({ rect: stripRect, instanceId: strip.instanceId });
-    if (strip.hoverId && !ctx.frame.hitRects.has(strip.hoverId)) ctx.frame.hitRects.set(strip.hoverId, stripRect);
-    if (strip.inspectIds) tuckTargets.push({ rect: stripRect, ids: strip.inspectIds, title: strip.inspectTitle });
+    if (strip.instanceId) stripTargets.push({ rect: placed(stripRect), instanceId: strip.instanceId });
+    if (strip.hoverId && !ctx.frame.hitRects.has(strip.hoverId))
+      ctx.frame.hitRects.set(strip.hoverId, placed(stripRect));
+    if (strip.inspectIds)
+      tuckTargets.push({ rect: placed(stripRect), ids: strip.inspectIds, title: strip.inspectTitle });
   });
+
+  if (thumbs) {
+    thumbs.thumbs.forEach((thumbRect, index) => {
+      const attachment = pictured[index]!;
+      drawAttachmentThumb(ctx, thumbRect, attachment, dim, true);
+      stripTargets.push({ rect: placed(thumbRect), instanceId: attachment.instanceId });
+    });
+    if (thumbs.more) {
+      const hidden = pictured.slice(thumbs.thumbs.length);
+      drawMoreBox(scene, thumbs.more, hidden.length, dim);
+      const at = placed(thumbs.more);
+      if (!ctx.frame.hitRects.has(hidden[0]!.instanceId)) ctx.frame.hitRects.set(hidden[0]!.instanceId, at);
+      tuckTargets.push({ rect: at, ids: hidden.map((a) => a.instanceId), title: t("attached.pile") });
+    }
+  }
 
   // A brief ±4px shake on damage, wrapping everything drawn so far — the
   // exhaust turn below re-parents this same span again if both land in the
@@ -1083,6 +1213,8 @@ function drawCardShapedPanel(
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
   // After the panel, so an attachment's strip wins the pointer over its host, as a wide panel's chip does.
   for (const target of stripTargets) {
+    // Mouseover opens the card hover popover on the attachment (the card hover rule), as on a wide panel's chip.
+    if (!ctx.frame.hitRects.has(target.instanceId)) ctx.frame.hitRects.set(target.instanceId, target.rect);
     ctx.makeTapTarget(target.rect, target.instanceId, () => controller.onCharacterTap(target.instanceId));
   }
   for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, target.title);
@@ -1414,7 +1546,7 @@ function statusEntries(
  * freshly removed one draws a ghost pip here — it is already gone from
  * `panel.statuses` by the time this runs — fading out over the same window.
  */
-function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel, dim: number): void {
+function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel, dim: number): number {
   const { scene } = ctx;
   // A small card (a phone's minion, about 50px wide) has the stat badges down its left side: its marks are 13px squares in
   // the right half, in rows from the top, Retaliate first (the keyword the table must see before it attacks), then the
@@ -1427,6 +1559,7 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
   // Pips lay out right to left; a longer label ("E12") widens its pip instead of overflowing it.
   let cursor = right;
   let rowY = rect.y + (small ? 5 : 6);
+  let bottom = rect.y;
   const place = (width: number): Rect => {
     if (small && cursor < right && cursor - width < leftLimit) {
       cursor = right;
@@ -1435,6 +1568,7 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
     cursor -= width;
     const at: Rect = { x: cursor, y: rowY, width, height: size };
     cursor -= gap;
+    bottom = Math.max(bottom, at.y + at.height);
     return at;
   };
   const retaliate = retaliateBadge(panel, true);
@@ -1480,7 +1614,99 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
             height: size,
           });
     drawRetaliateChip(scene, chip, retaliate, retaliateFont, dim);
+    bottom = Math.max(bottom, chip.y + chip.height);
   }
+  return bottom;
+}
+
+/**
+ * Whether an attachment's picture is on hand. While it loads, or in an install without card pictures, the attachment
+ * keeps its name (the board draws again when art arrives).
+ */
+function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
+  return ctx.art.request(ctx.scene, attachmentArt(attachment)) !== null;
+}
+
+/**
+ * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, exhausted, inactive,
+ * counters, or cards tucked under it. One without a picture (`hasPicture`) can only be named.
+ */
+function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
+  return (
+    (ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false)) ||
+    (ctx.marks?.owed?.has(attachment.instanceId) ?? false) ||
+    attachment.exhausted ||
+    attachment.dormant === true ||
+    attachment.counters.length > 0 ||
+    attachment.tuckedCount > 0 ||
+    !hasPicture(ctx, attachment)
+  );
+}
+
+/** An attachment's picture: its face, or the card back when it is facedown (never its face). */
+function attachmentArt(attachment: CharacterPanel["attachments"][number]): ArtSource | null {
+  // The table's own game: behind the engine while the villain phase replays.
+  const game = tableGame(appSession().store.state.game);
+  if (!game) return null;
+  if (!attachment.faceup) {
+    const owned = getInstance(game, attachment.instanceId)?.ownerId != null;
+    return owned ? CARD_BACKS.player : CARD_BACKS.encounter;
+  }
+  return artFor(cardOf(game, attachment.instanceId), faceOf(game, attachment.instanceId));
+}
+
+/**
+ * One attachment as a small card (#1655). `tagged` (a picture standing alone, with no chip around it) writes its damage
+ * count, or the icons that discard it, along its foot.
+ */
+function drawAttachmentThumb(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  attachment: CharacterPanel["attachments"][number],
+  dim: number,
+  tagged = false,
+): void {
+  const { scene } = ctx;
+  const frame = scene.add.graphics();
+  fillCardShape(frame.fillStyle(surface.ink.hex, dim), rect, 2);
+  fillCardShape(frame.fillStyle(surface.paper.hex, dim), rect, 1);
+  const key = ctx.art.request(scene, attachmentArt(attachment));
+  drawArt(scene, key, rect, { fit: "cover", alpha: dim });
+  if (!tagged) return;
+  strokeCardShape(scene.add.graphics().lineStyle(1.5, surface.paper.hex, dim), rect);
+  const damage = attachmentChipDamageTag(attachment)?.split(" ")[0] ?? null;
+  const words = damage ?? attachment.removalCost?.icons ?? null;
+  if (!words) return;
+  const height = 13;
+  const ground = scene.add.graphics();
+  ground.fillStyle(damage ? accent.heroRed.hex : surface.ink.hex, dim);
+  ground.fillRect(rect.x, rect.y + rect.height - height, rect.width, height);
+  const caption = label(
+    scene,
+    rect.x + rect.width / 2,
+    rect.y + rect.height - height / 2,
+    words,
+    damage ? typeRole.label : { ...typeRole.label, family: font.icons, weight: 400, uppercase: false, size: 11 },
+    surface.paper.hex,
+    dim,
+  ).setOrigin(0.5);
+  fitTight(caption, rect.width - 2, damage ? typeRole.label.size : 11);
+}
+
+/** "+2": the attachments the card has no room to picture; a tap opens them. */
+function drawMoreBox(scene: Phaser.Scene, rect: Rect, count: number, dim: number): void {
+  const g = scene.add.graphics();
+  g.fillStyle(surface.ink.hex, 0.92 * dim).fillRect(rect.x, rect.y, rect.width, rect.height);
+  g.lineStyle(1.5, signal.caution.hex, dim).strokeRect(rect.x, rect.y, rect.width, rect.height);
+  label(
+    scene,
+    rect.x + rect.width / 2,
+    rect.y + rect.height / 2,
+    `+${count}`,
+    typeRole.label,
+    surface.paper.hex,
+    dim,
+  ).setOrigin(0.5);
 }
 
 /** The Retaliate badge: a hero-red plate with an ink edge and the word's initial and number in the stat face. */
