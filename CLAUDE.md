@@ -79,11 +79,13 @@ section current so any session can resume from GitHub alone.
 - **Parallel only when file sets don't overlap**, at most 3 agents at once. Agents edit the session's own worktree (a
   hook blocks writes to sibling worktrees), so they share one working tree and one git index.
 - **Shared-index commit discipline** (a partial stage once broke HEAD): stage only your own hunks (`git apply --cached`
-  a patch when a file mixes agents), read `git diff --cached` right before committing, and check `git show HEAD` holds
-  only your changes right after. How to commit depends on the files: for files only you changed, name them (`git commit
-  … -- <paths>`), which leaves other agents' staged files out. For a file that mixes agents, commit with no paths, once
-  `git diff --cached` holds only your hunks (if another agent has something staged, wait for its commit): naming the
-  file commits all of it from the working tree, the other agent's lines included.
+  a patch when a file mixes agents) and commit straight away, reading `git diff --cached` right before. If every file in
+  the commit is yours alone, name them all (`git commit … -- <paths>`), which leaves other agents' staged files out. If
+  any file in it mixes agents, commit with no paths, because naming a file commits all of it from the working tree, the
+  other agent's lines included. That needs an index with only your hunks: if someone else's are there too, take yours
+  back out (`git restore --staged` on files only you staged, `git apply --cached -R` with your patch on a mixed one) and
+  try again after their commit. Afterwards check both that `git show HEAD` holds only your changes and that
+  `git diff HEAD -- <your files>` shows nothing of yours left.
   **While more than one agent works in a worktree, every commit uses `--no-verify`**, after running
   `pnpm exec oxlint` / `pnpm exec oxfmt --check` on your own files yourself. The pre-commit hook's lint-staged hides
   and restores unstaged changes and re-stages from the working tree: it has swept other agents' lines into a commit
@@ -126,7 +128,7 @@ the owning specialist or the main session fixes what it finds. This applies to c
 #### Every PR gets a deep review with inline comments (the user, 2026-12-12 and 2026-12-23)
 
 Every pull request, docs-only ones included, is reviewed as a whole once it is open, and the findings go on the PR as
-inline comments. The only exceptions are the ones the release and README workflows open, which hold generated text. This
+inline comments. The only exceptions are the ones this repo's workflows open, which hold generated content. This
 comes on top of the `code-reviewer` agent's passes above, which check each piece before it is committed and the rules on
 the finished branch; Codex, where available, is one more reviewer (below). The review has two halves:
 
@@ -134,8 +136,9 @@ the finished branch; Codex, where available, is one more reviewer (below). The r
   Claude Code, not a file in this repo. Give the level every time: without one it reuses the last level typed, and `low`
   does not check this file's rules.
 - **Implementation and architecture:** a fresh subagent that gets the PR's diff, its head commit and this file, but not
-  the author's reasoning (no PR description, no review threads), reads the whole diff and the code around it, and
-  returns its findings to the session that called it. It answers:
+  the author's reasoning (no PR description, no review threads), and returns its findings to the session that called it.
+  It reads the whole PR, then looks past it at the overall project and its architecture, to make sure the change is
+  built in the best way this codebase allows. It answers:
   - Does the finished change work as a player (or whoever uses it) would meet it, end to end through the layers?
   - Is this the best design for how this codebase is built, not only a correct one? Judge it against this file,
     `docs/project/architecture.md`, `packages/ui/ARCHITECTURE.md`, `PLAN.md` and the owning agent's file. A finding
