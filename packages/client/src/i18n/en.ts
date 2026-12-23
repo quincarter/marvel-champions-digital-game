@@ -400,6 +400,7 @@ export const en = {
   "gameOver.kicker.cardEnded": "A card ended the game",
   "gameOver.cardText": "A card's own text",
   "gameOver.summary.cardEnded": "{source} ended the game in round {round}, with {standing}.",
+  "gameOver.summary.cardEndedOnly": "{source} ended the game in round {round}.",
   "gameOver.blow.leftPlay": "{card} left play",
   "gameOver.blow.sourceEnds": "{source} ends the game.",
   "gameOver.blow.endedTitle": "{source} ended the game",

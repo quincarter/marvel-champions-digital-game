@@ -1041,7 +1041,9 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       const { cardId } = over.instances[over.mainScheme.instanceId]!;
       Object.assign(over.mainScheme, { stageIndex: 2 });
       Object.assign(over, { outcome: { result: "win", reason: "villainDefeated" } });
-      Object.assign(record, { wonBy: { cardId, stageIndex: 2 } });
+      // Some damage, so the Table MVP row shows too: the fullest a phone's win gets.
+      const seats = record.seats.map((seat, index) => (index === 0 ? { ...seat, damage: 12 } : seat));
+      Object.assign(record, { wonBy: { cardId, stageIndex: 2 }, seats });
     }
     return { key: SCENES.gameOver, data: {} };
   }

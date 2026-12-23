@@ -3,6 +3,7 @@ import { html, nothing, type PropertyDeclarations, type TemplateResult } from "l
 import "@mc/ui";
 import "../mc-past-games-page/mc-past-games-page.js";
 import type { McPastGamesPage } from "../mc-past-games-page/McPastGamesPage.js";
+import { artLanguageNow } from "../../../art/art-source.js";
 import { refreshPackArt } from "../../../art/pack-art.js";
 import type { PastGamesEventDetail } from "../../../components/past-games/shared/past-games-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
@@ -32,6 +33,8 @@ import { IdbCampaignStorage } from "../../../engine/idb-campaign-storage.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { PastGamesState, PastGamesStore } from "../../../shared/stores/past-games.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
+import { loadCardNames } from "../../../view/card-names.js";
+import { loadCardText } from "../../../view/card-text.js";
 import { DrawWaiters } from "../../../view/draw-waiters.js";
 import { pastGamesFocusHandlers, pastGamesStopsOf, type PastGamesStops } from "./past-games-route-focus.js";
 
@@ -185,7 +188,18 @@ export class McPastGamesRoute extends SignalWatcher(McRoutePage) {
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
-    visit.add(onLanguageChange(changed));
+    // The card that won is named in the card language, from tables read on first use (nothing to read in English).
+    const names = (): void => {
+      const lang = artLanguageNow();
+      visit.then(Promise.all([loadCardNames(lang), loadCardText(lang)]), changed);
+    };
+    names();
+    visit.add(
+      onLanguageChange(() => {
+        changed();
+        names();
+      }),
+    );
     // A pack's pictures are read from the store after the packs load: draw again when they land.
     visit.add(onArtChange(changed));
     visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());

@@ -1,17 +1,24 @@
-import type { AnyCard } from "@mc/content";
+import type { AnyCard, MainSchemeCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
-import { artLanguageNow } from "../art/art-source.js";
+import { artLanguageNow, printedFaceCodeOf } from "../art/art-source.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
 
+const cardNameOf = (card: AnyCard, lang: CardLanguage): string =>
+  localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n ?? card.name;
+
 /**
- * The name of the card that won the game (`GameRecord.wonBy`), as the game log names it: a main scheme by the stage
- * that won, a card's own printed name in the card language. A later stage's name has no translation, so it stays as
- * printed.
+ * The name one stage of a main scheme prints, in `lang` where the card text table has that stage's own scan ("La gran
+ * fuga"). Every stage shares one card id, so the id's own entry names only the first.
  */
+export function mainSchemeStageName(card: MainSchemeCard, stageIndex: number, lang: CardLanguage): string {
+  const code = printedFaceCodeOf(card, { kind: "mainSchemeStage", stageIndex, side: "B" });
+  const name = card.stages[stageIndex]?.name ?? card.name;
+  return localizedFaceOf(code, lang)?.n ?? (name === card.name ? cardNameOf(card, lang) : name);
+}
+
+/** The name of the card that won the game (`GameRecord.wonBy`), in `lang`: a main scheme by the stage that won. */
 export function cardWinName(card: AnyCard, stageIndex?: number, lang: CardLanguage = artLanguageNow()): string {
-  const stage = card.type === "main_scheme" && stageIndex !== undefined ? card.stages[stageIndex]?.name : undefined;
-  if (stage !== undefined && stage !== card.name) return stage;
-  const id = card.id as string;
-  return localizedNameOf(id, lang) ?? localizedFaceOf(id, lang)?.n ?? card.name;
+  if (card.type === "main_scheme" && stageIndex !== undefined) return mainSchemeStageName(card, stageIndex, lang);
+  return cardNameOf(card, lang);
 }

@@ -133,6 +133,7 @@ describe("game over model, won", () => {
       cardInstanceId: game!.mainScheme.instanceId,
     });
     expect(model.cause).toContain("the players win");
+    expect(model.summary, "no villain at 0 hit points left").toMatch(/ ended the game in round \d+\.$/);
     expect(model.stats[0]!.value).toMatch(/cleared$/);
   });
 

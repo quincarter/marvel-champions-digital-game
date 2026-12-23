@@ -47,7 +47,7 @@ import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
 import { unlockNameIn } from "../progression/unlock-names.js";
 import { cardDisplayName, qualifiedHeroName } from "./hero-names.js";
-import { cardWinName } from "./card-win-name.js";
+import { cardWinName, mainSchemeStageName } from "./card-win-name.js";
 import { competitiveGameOverOf, type CompetitiveGameOver } from "./competitive-game-over.js";
 
 /**
@@ -278,11 +278,11 @@ export function gameOverModel(
   const losingScheme =
     [state.mainScheme, ...(state.extraMainSchemes ?? [])].find((entry) => entry.completed) ?? state.mainScheme;
   const scheme = mainSchemeStageOf(state, losingScheme);
-  // Stage one is the card's own printed name, which has a translation; a later stage's name has none.
+  const schemeCard = state.cardPool[losingScheme.cardId];
   const schemeName =
-    scheme.name === undefined || scheme.name === cardOf(state, losingScheme.instanceId)?.name
-      ? said.card(state, losingScheme.instanceId)
-      : scheme.name;
+    schemeCard?.type === "main_scheme"
+      ? mainSchemeStageName(schemeCard, losingScheme.stageIndex, lang)
+      : said.card(state, losingScheme.instanceId);
   const schemeTarget = scaleIn(state, scheme.targetThreat, losingScheme.instanceId);
   const swappedFrom = swapOrigin(state, record, losingScheme.instanceId);
 
@@ -332,7 +332,9 @@ export function gameOverModel(
           const body = say("gameOver.blow.ownTextWon", { round });
           // Any copy will do: it is only the scan and what Inspect opens on.
           const shown = Object.values(state.instances).find((instance) => instance.cardId === card.id);
-          summary = say("gameOver.summary.cardEnded", { source, round, standing });
+          summary = villainStands
+            ? say("gameOver.summary.cardEnded", { source, round, standing })
+            : say("gameOver.summary.cardEndedOnly", { source, round });
           finalBlow = {
             title: say("gameOver.blow.endedTitle", { source }),
             body,
