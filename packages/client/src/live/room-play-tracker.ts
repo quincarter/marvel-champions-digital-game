@@ -134,25 +134,37 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
   };
 }
 
+/** The issue each relayed copy names, so that a large copy is parsed once and not on every room update. */
+const nodeOfCopy = new WeakMap<object, string | null>();
+
 /**
- * The run a room game belongs to: the room's bound campaign, and the issue the run's copy was about to play when the
- * game began (`position.nextNodeId`, null when the copy is missing or does not say). Read at the game's start, and again
- * only while the issue is unknown.
+ * The issue a run's copy is on: the one composed to play, or the next in a run played in order. Null when it says
+ * neither, or can't be read.
+ */
+function nodeIdOf(copy: NonNullable<RoomState["campaignCopy"]>): string | null {
+  const known = nodeOfCopy.get(copy);
+  if (known !== undefined) return known;
+  let nodeId: string | null = null;
+  try {
+    const run = JSON.parse(copy.record) as { attempt?: { nodeId?: unknown }; position?: { nextNodeId?: unknown } };
+    const node = run.attempt?.nodeId ?? run.position?.nextNodeId;
+    if (typeof node === "string") nodeId = node;
+  } catch {
+    // The run id still attributes the game.
+  }
+  nodeOfCopy.set(copy, nodeId);
+  return nodeId;
+}
+
+/**
+ * The run a room game belongs to: the room's bound campaign, and the issue its copy is on (null while the copy is
+ * missing). Read at the game's start, and again only while the issue is unknown.
  */
 function campaignOf(state: RoomState): RoomPlayRecord["campaign"] | undefined {
   const runId = state.settings?.campaign?.runId;
   if (runId === undefined) return undefined;
-  let nodeId: string | null = null;
-  if (state.campaignCopy?.runId === runId) {
-    try {
-      const next = (JSON.parse(state.campaignCopy.record) as { position?: { nextNodeId?: unknown } }).position
-        ?.nextNodeId;
-      if (typeof next === "string") nodeId = next;
-    } catch {
-      // An unreadable copy leaves the issue unknown; the run id still attributes the game.
-    }
-  }
-  return { runId, nodeId };
+  const copy = state.campaignCopy;
+  return { runId, nodeId: copy?.runId === runId ? nodeIdOf(copy) : null };
 }
 
 /**

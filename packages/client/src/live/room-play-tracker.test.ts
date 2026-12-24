@@ -683,12 +683,15 @@ describe("a device that reloads mid-game", () => {
     expect(finished).toMatchObject({ role: "host", mode: "epic", mySeats: ["p1"] });
   });
 
-  test("a guest of a campaign room keeps the run and the issue, whose copy comes after the lobby", () => {
+  test.each([
+    ["in order", { position: { nextNodeId: "crossbones" } }],
+    ["by choice", { position: { nextNodeId: null }, attempt: { nodeId: "crossbones" } }],
+  ])("a guest keeps the run and the issue, whose copy comes after the lobby, in a run played %s", (_, run) => {
     const lobby = {
       settings: { mode: "standard", playMode: "host", campaign: { runId: "run-1" } },
       seats: [{ id: "s1", player: "p1", holder: "ben" }],
     };
-    const record = JSON.stringify({ position: { nextNodeId: "crossbones" } });
+    const record = JSON.stringify(run);
     const { finished } = reload({ id: "ben", role: "watcher", name: "Ben" }, [OLGA], "guest", lobby, {
       then: [{ ch: "room", kind: "campaign-copy", runId: "run-1", rev: 1, record }],
     });
