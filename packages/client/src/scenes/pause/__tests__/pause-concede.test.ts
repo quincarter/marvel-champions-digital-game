@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionStore } from "../../../store/session-store.js";
 import { concedeGame } from "../concede-game.js";
 
-const store = (accepts: boolean, error: string | null, perspectiveId: string | null = "p1") => {
+const store = (accepts: boolean, error: string | null, perspectiveId: string | null = "p1", inFlight = false) => {
   const dispatch = vi.fn(async () => accepts);
-  return { dispatch, store: { state: { perspectiveId, error }, dispatch } as unknown as SessionStore };
+  return { dispatch, store: { state: { perspectiveId, error, inFlight }, dispatch } as unknown as SessionStore };
 };
 
 describe("Concede from Pause", () => {
@@ -22,5 +22,8 @@ describe("Concede from Pause", () => {
     const words = "Not accepted: That answer was not accepted.";
     expect(await concedeGame(store(false, null).store)).toBe(words);
     expect(await concedeGame(store(true, null, null).store)).toBe(words);
+    // An error an earlier answer left is not why this one was refused.
+    expect(await concedeGame(store(false, "Not enough resources.", "p1", true).store)).toBe(words);
+    expect(await concedeGame(store(false, "Not enough resources.", null).store)).toBe(words);
   });
 });
