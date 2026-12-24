@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-inspect-page";
 import type {
@@ -58,6 +58,7 @@ const panels = (over: Partial<InspectPageInput> = {}): InspectPageInput => ({
   sheet: null,
   hint: { lead: "click anywhere to dismiss", close: "", glyph: null },
   stripHeight: 0,
+  shown: 0,
   stepper: null,
   ...over,
 });
@@ -136,6 +137,17 @@ describe("mc-inspect-page", () => {
     expect(el.shadowRoot!.querySelector("mc-inspect-card")).toBeNull();
     expect(el.stripArea).not.toBeNull();
     expect(el.style.getPropertyValue("--strip")).toBe("64px");
+  });
+
+  it("shows each new card from its top, with or without a list to step through (#1679)", async () => {
+    const el = await page(panels());
+    const scrolled = vi.spyOn(el.scroller!, "scrollTo");
+    el.input = panels({ stripHeight: 4 });
+    await el.updateComplete;
+    expect(scrolled, "a redraw of the same card keeps its place").not.toHaveBeenCalled();
+    el.input = panels({ shown: 1 });
+    await el.updateComplete;
+    expect(scrolled).toHaveBeenCalledWith(0, 0);
   });
 
   it("says dismiss for a tap on the scrim", async () => {

@@ -100,6 +100,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #handRow = false;
   /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
   #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
+  /** How many cards this sheet has shown: each new one is read from its top. */
+  #shown = 0;
   #choice: InspectData["choice"] = undefined;
   #note: string | undefined = undefined;
   #unsubscribe: (() => void) | null = null;
@@ -155,6 +157,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       (game && data.instanceId && !data.choice && !data.card ? [...tuckedSiblings(game, data.instanceId)] : []);
     this.#handRow = data.handRow === true;
     this.#stepped = { direction: 0, turn: 0 };
+    this.#shown = 0;
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
@@ -305,6 +308,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       () => undefined,
     );
   }
+
+  /** The card names came from the pool worker: the chips can be drawn. */
+  readonly #namesArrived = (): void => {
+    if (this.sys.isActive()) this.#rebuild();
+  };
 
   /** Whether the last input was a touch (the stepper's hints name the swipe, not the arrow keys). */
   #touchInUse(): boolean {
@@ -511,6 +519,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #show(subject: Subject, stepped = false): void {
     if (!stepped) this.#stepped = { direction: 0, turn: this.#stepped.turn };
     this.#subject = subject;
+    this.#shown += 1;
     this.#expanded = false;
     // Another card: a chip both cards have must not stay focused, or Enter would press it.
     this.route?.focusKey(null);
@@ -600,12 +609,13 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       yourPlay: this.#yourPlay,
       about: this.#about,
       linked: this.#linked,
-      named: namedChipsOf(this.#subject, model),
+      named: namedChipsOf(this.#subject, model, this.#namesArrived),
       howItWorksOn: guidePrefs().level !== "off",
       largeCardText: appSession().settings.largeCardText,
       siblingCount: this.#siblings.length,
       siblingIndex: instanceId === null ? -1 : this.#siblings.indexOf(instanceId),
       stepped: this.#stepped,
+      shown: this.#shown,
       touchWording: this.#touchWording,
       reducedMotion: appSession().settings.reducedMotion,
       padWording: this.#padWording,

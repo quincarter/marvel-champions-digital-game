@@ -84,8 +84,13 @@ export function namedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[]
     ].map((card) => card.cardId),
   );
   const chips = (ctx.named ?? [])
-    // A chip for the back side is not the link that opens the front.
-    .filter((card) => card.face !== undefined || Boolean(card.side) || !listed.has(card.cardId))
+    // A chip for another side is not the link: that opens the front, or a villain as it stands on the table.
+    .filter(
+      (card) =>
+        !listed.has(card.cardId) ||
+        card.face !== undefined ||
+        (card.side !== undefined && card.side !== (card.stands ?? 0)),
+    )
     .map((card) => ({
       text: card.name,
       action: {

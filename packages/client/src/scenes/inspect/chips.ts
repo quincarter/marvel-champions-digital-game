@@ -9,6 +9,7 @@ import { cardInspectModel } from "../../view/inspect-model.js";
 import { linkedCardsOf } from "../../view/linked-cards.js";
 import { faceOf } from "../../view/board-model.js";
 import { localizedFaceTextOf } from "../../view/localized-face.js";
+import { nameIndexClient } from "../../view/named-cards-client.js";
 import { namedCardsOf, visibleTextsOf, type NamedCard } from "../../view/named-cards.js";
 import { tableGame } from "../../view/table-game.js";
 import type { LinkedChips, NamedChip } from "./context.js";
@@ -68,20 +69,27 @@ export function namedChipOf(
   const side = villainSideNamed(card, name);
   const shows =
     live?.kind === "villainStage" ? { sideIndex: side ?? live.sideIndex, stageIndex: live.stageIndex } : undefined;
-  const chip = { cardId, ...(shows ? { shows } : {}) };
+  const chip = {
+    cardId,
+    ...(shows ? { shows } : {}),
+    ...(live?.kind === "villainStage" ? { stands: live.sideIndex } : {}),
+  };
   if (side === null) return { ...chip, name: localizedLabelOf(card, lang) };
   const face = { kind: "villainStage", sideIndex: side, stageIndex: 0 } as const;
   const local = lang === "en" ? undefined : localizedFaceTextOf(card, face, lang)?.named.n;
   return { ...chip, side, name: local ?? name };
 }
 
-/** The cards the sheet's readable text names, one chip each. */
-export function namedChipsOf(subject: Subject, model: NonNullable<ReturnType<typeof modelOf>>): readonly NamedChip[] {
+/** The cards the sheet's readable text names, one chip each; none until the names are in, when `onReady` runs. */
+export function namedChipsOf(
+  subject: Subject,
+  model: NonNullable<ReturnType<typeof modelOf>>,
+  onReady?: () => void,
+): readonly NamedChip[] {
   const read = readableCardOf(subject, model);
-  if (!read) return [];
+  const cards = hoverCardsById();
+  if (!read || !nameIndexClient().ready(cards, appSession().store.state.config?.packs, onReady)) return [];
   const texts = visibleTextsOf(read.card, read.face, read.allSides, cardById);
   const game = gameUnder(subject);
-  return namedCardsOf(read.card, hoverCardsById(), texts, cardIdsInPlay(subject)).map((card) =>
-    namedChipOf(card, game),
-  );
+  return namedCardsOf(read.card, cards, texts, cardIdsInPlay(subject)).map((card) => namedChipOf(card, game));
 }

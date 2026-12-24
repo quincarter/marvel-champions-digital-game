@@ -20,6 +20,8 @@ export interface NamedChip {
   readonly side?: number;
   /** A villain in play: the side and stage pressing the chip opens, which its hover shows too. */
   readonly shows?: { readonly sideIndex: number; readonly stageIndex: number };
+  /** A villain in play: the side it shows on the table, which a link to it opens. */
+  readonly stands?: number;
 }
 
 /** What the choice buttons say, when the sheet was opened from an open decision. */
@@ -60,6 +62,8 @@ export interface InspectContext {
   readonly siblingIndex: number;
   /** The last step (#1498): which way it went (0 for the card the sheet opened on) and how many steps there have been. */
   readonly stepped: { readonly direction: -1 | 0 | 1; readonly turn: number };
+  /** Counts the cards shown, by a step, a chip or Back: each is read from its top (#1679). */
+  readonly shown: number;
   /** The last input was a touch: the hints name the swipe, not the arrow keys. */
   readonly touchWording: boolean;
   readonly reducedMotion: boolean;

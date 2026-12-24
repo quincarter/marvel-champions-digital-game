@@ -22,6 +22,7 @@ import {
 import { againstVillainOf, fromYourGamesOf, type DeckInsights } from "./deck-insights.js";
 import { verdictOf } from "./deck-list-model.js";
 import { deckStatsOf } from "./deck-stats.js";
+import { nameIndexDataOf } from "./named-cards-index.js";
 import { POOL_STATS_NAMES } from "./player-stats-names.js";
 import type {
   PoolOffer,
@@ -285,6 +286,7 @@ const OPS: { readonly [K in PoolOpName]: (ctx: Ctx, args: PoolArgs<K>) => PoolAn
   deckState,
   campaign,
   verdicts,
+  nameIndex: (ctx) => nameIndexDataOf(ctx.cards),
 };
 
 /** How many values of one blob name are kept: a request names the value it was made with, and a newer one may have landed since. */

@@ -68,6 +68,25 @@ describe("the cards a card names", () => {
     ]);
   });
 
+  test("a prisoner's Holding Cell is the one on its own other side, whichever is in play", () => {
+    for (const [prisoner, cell] of [
+      ["50105b", "50105a"],
+      ["50106b", "50106a"],
+      ["50107b", "50107a"],
+      ["50108b", "50108a"],
+    ] as const) {
+      const card = cards.get(prisoner)!;
+      const texts = visibleTextsOf(card, { kind: "front" }, true, lookup);
+      const cells = namedCardsOf(card, cards, texts, new Set(["50105a"])).filter(({ name }) => name === "Holding Cell");
+      expect(cells.map((found) => found.card.id)).toEqual([cell]);
+    }
+  });
+
+  test("a leader sharing a hero's name is named by its type (Civil War)", () => {
+    expect(opens("56207")["Captain America"]).toBe("56137");
+    expect(opens("56213")["Spider-Woman"]).toBe("56168");
+  });
+
   test("a card named twice gets one chip", () => {
     const names = named("21098a", { kind: "mainSchemeStage", stageIndex: 0, side: "B" });
     expect(new Set(names).size).toBe(names.length);
