@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
-/** Issue #1679: the keyboard reaches the sheet's chips and still presses its buttons. The real route and key binding. */
+/**
+ * Issue #1679: the keyboard reaches the sheet's chips and still presses its buttons. The real route and key binding.
+ */
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("phaser", () => {

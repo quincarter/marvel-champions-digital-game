@@ -186,6 +186,15 @@ test("issue #1679: on a phone, a swipe that lifts over a chip or Back opens noth
   await swipeOver(page, { ...onBack, y: onBack.y + 160 }, onBack);
   await settle(page, { quietMs: 400, maxMs: 2500 });
   await expect(back, "the swipe over Back did not press it").toBeVisible();
+
+  // A chip for the card's own other side turns it over in place, from its top too.
+  await back.click();
+  const turned = page.locator(`${PAGE} [data-stop="chip:cardId:40191b"]`).first();
+  await turned.scrollIntoViewIfNeeded();
+  await turned.click();
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+  await expect(turned, "the other side is the one shown").toHaveCount(0);
+  expect(await body.evaluate((el) => el.scrollTop), "the side turned to opens at its top").toBe(0);
   expect(errors).toEqual([]);
 });
 

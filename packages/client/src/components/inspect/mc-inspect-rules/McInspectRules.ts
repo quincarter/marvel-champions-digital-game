@@ -16,7 +16,8 @@ import { McInspectRulesStyles } from "./mc-inspect-rules.styles.js";
  * @element mc-inspect-rules
  * @prop input - `InspectRulesInput`.
  * @attr compact - Reflected from the input.
- * @fires mc-inspect-page - `{ type: "back" | "close" | "side" }` from its own buttons; the sections and actions raise the rest.
+ * @fires mc-inspect-page - `{ type: "back" | "close" | "side" }` from its own buttons; the sections and actions raise
+ * the rest.
  */
 export class McInspectRules extends LitElement {
   static override styles = McInspectRulesStyles;

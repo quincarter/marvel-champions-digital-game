@@ -3,10 +3,9 @@
  * building it never costs the main thread. The worker ends soon after its answer. Where there is no worker, or it
  * fails, the index is built here.
  */
-import type { AnyCard } from "@mc/content";
+import type { NamePool } from "../content/hover-card.js";
 import { currentPoolKey } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
-import type { PackRuntime } from "../packs/pack-runtime.js";
 import { DeckSearchClient, spawnDeckSearchWorker, type SearchWorkerFactory } from "./deck-search-client.js";
 import { nameIndexDataOf } from "./named-cards-index.js";
 import { hasNameIndex, setNameIndex } from "./named-cards.js";
@@ -21,10 +20,9 @@ export class NameIndexClient {
   }
 
   /**
-   * Whether the index of `cards` is here; if not, it is asked for and `onReady` runs once it is. `packs` are those of
-   * the game on the table, whose cards `cards` holds beside the installed ones.
+   * Whether the index of the pool's cards is here; if not, it is asked for and `onReady` runs once it is.
    */
-  ready(cards: ReadonlyMap<string, AnyCard>, packs: readonly PackRuntime[] = [], onReady?: () => void): boolean {
+  ready({ cards, sets, packs }: NamePool, onReady?: () => void): boolean {
     if (hasNameIndex(cards)) return true;
     const waiting = this.#waiting.get(cards);
     if (waiting) {
@@ -50,7 +48,11 @@ export class NameIndexClient {
       {},
       () => nameIndexDataOf(cards.values()),
       (data) => {
-        setNameIndex(cards, data);
+        setNameIndex(
+          cards,
+          data,
+          sets.map((set) => set.name),
+        );
         here();
       },
       () => this.#waiting.delete(cards),

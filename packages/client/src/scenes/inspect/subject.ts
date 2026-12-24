@@ -8,6 +8,7 @@ import type { CardId } from "@mc/content";
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
 import { hoverCardOf } from "../../content/hover-card.js";
+import { currentCardsById } from "../../content/pool.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
@@ -33,8 +34,17 @@ import { tableGame } from "../../view/table-game.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
 
-/** A card by id as the hover popover reads it (the game on the table's pool while one is on, else what is installed). */
-export const cardById = (id: string): AnyCard | undefined => hoverCardOf(id);
+/**
+ * Whether the sheet is about the game on the table. A picker's card is not: the store keeps the last game after it
+ * ends.
+ */
+export const readsGame = (subject: Subject): boolean => !subject.card || subject.card.fromGame === true;
+
+const installedCardOf = (id: string): AnyCard | undefined => currentCardsById().get(id) ?? hoverCardOf(id);
+
+/** How `subject`'s sheet looks a card up: in the game's own pool first, or in what is installed now. */
+export const lookupOf = (subject: Subject): ((id: string) => AnyCard | undefined) =>
+  readsGame(subject) ? hoverCardOf : installedCardOf;
 
 /**
  * A printed card's subject, marked as the game's (`fromGame`) when the sheet opens over the running table, whoever
@@ -72,11 +82,11 @@ function rawSideToggleOf(subject: Subject): CardSideToggle | null {
   if (subject.reference) return null;
   const game = tableGame(appSession().store.state.game);
   if (subject.card) {
-    const card = cardById(subject.card.cardId as string);
+    const card = lookupOf(subject)(subject.card.cardId as string);
     // Opened by the game (its log, a search, a choice): a look-alike of a card whose reverse is hidden offers no back.
     // The store keeps the last game after it ends, so a picker's sheet (no `fromGame`) never asks it.
     if (subject.card.fromGame && game && card && frontHiddenInPlay(game, card)) return null;
-    return cardSideToggle(card, subject.card.face, subject.sideStep, cardById);
+    return cardSideToggle(card, subject.card.face, subject.sideStep, lookupOf(subject));
   }
   if (!game || !subject.instanceId || !otherFaceVisible(game, subject.instanceId)) return null;
   return cardSideToggle(
@@ -96,7 +106,7 @@ function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
   const says = toggle.says;
   if (says.kind !== "name" || artLanguageNow() === "en") return sideLabelText(says);
   const game = subject.card ? null : tableGame(appSession().store.state.game);
-  const card = (game ? poolOf(game) : cardById)(says.cardId);
+  const card = (game ? poolOf(game) : lookupOf(subject))(says.cardId);
   if (!card || card.type === "hero_identity") return sideLabelText(says);
   return sideLabelText(says, cardInspectModel(card, says.face).name);
 }
@@ -141,7 +151,7 @@ export function showsPrintedSide(subject: Subject): boolean {
 const poolOf =
   (game: { readonly cardPool: Readonly<Record<string, AnyCard>> }) =>
   (id: string): AnyCard | undefined =>
-    game.cardPool[id] ?? cardById(id);
+    game.cardPool[id] ?? hoverCardOf(id);
 
 /** The payment the open payment mode says about this card, or null when none is open. */
 function paymentOf(view: PaymentView | null): InspectPayment | null {
@@ -169,7 +179,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
     // keeps the last game's config after it ends, and a builder's picker must not read it.
     const { state } = appSession().store;
     const blind = subject.card.fromGame ? blindRevealOf(state.config, state.game) : null;
-    return cardInspectModel(cardById(toggle?.cardId ?? (subject.card.cardId as string)), face, blind);
+    return cardInspectModel(lookupOf(subject)(toggle?.cardId ?? (subject.card.cardId as string)), face, blind);
   }
   const { store } = appSession();
   const state = store.state;
@@ -207,7 +217,7 @@ export function readableCardOf(
   const toggle = rawSideToggleOf(subject);
   const allSides = toggle !== null;
   if (subject.card) {
-    const card = cardById(toggle?.cardId ?? (subject.card.cardId as string));
+    const card = lookupOf(subject)(toggle?.cardId ?? (subject.card.cardId as string));
     return card ? { card, face: toggle?.face ?? subject.card.face, allSides } : null;
   }
   const game = tableGame(appSession().store.state.game);

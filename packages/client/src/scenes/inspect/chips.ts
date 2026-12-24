@@ -2,7 +2,8 @@
 import type { AnyCard } from "@mc/content";
 import { cardsInPlay, faceVisible } from "@mc/engine";
 import { artLanguageNow } from "../../art/art-source.js";
-import { hoverCardsById } from "../../content/hover-card.js";
+import { hoverCardOf, installedNamePool, tableNamePool } from "../../content/hover-card.js";
+import { currentCardsById } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { localizedLabelOf } from "../../view/card-text.js";
 import { cardInspectModel } from "../../view/inspect-model.js";
@@ -13,12 +14,12 @@ import { nameIndexClient } from "../../view/named-cards-client.js";
 import { namedCardsOf, visibleTextsOf, type NamedCard } from "../../view/named-cards.js";
 import { tableGame } from "../../view/table-game.js";
 import type { LinkedChips, NamedChip } from "./context.js";
-import { cardById, readableCardOf, type modelOf, type Subject } from "./subject.js";
+import { lookupOf, readableCardOf, readsGame, type modelOf, type Subject } from "./subject.js";
 import { villainInPlay } from "./villain.js";
 
-/** The linked cards of `card`, one chip each (a name once, however many copies the set holds). */
+/** The linked cards of `card` in what is installed (the deck builder's sheet), one chip each (a name once). */
 export function linkedChipsOf(card: AnyCard): LinkedChips | null {
-  const { brings, broughtBy } = linkedCardsOf(card, hoverCardsById().values());
+  const { brings, broughtBy } = linkedCardsOf(card, currentCardsById().values());
   const named = (cards: readonly AnyCard[]) => {
     const seen = new Set<string>();
     return cards
@@ -30,7 +31,7 @@ export function linkedChipsOf(card: AnyCard): LinkedChips | null {
 
 /** The game under the sheet, or null for a card with no game behind it. */
 function gameUnder(subject: Subject): ReturnType<typeof tableGame> {
-  return subject.card && !subject.card.fromGame ? null : tableGame(appSession().store.state.game);
+  return readsGame(subject) ? tableGame(appSession().store.state.game) : null;
 }
 
 /**
@@ -64,7 +65,7 @@ export function namedChipOf(
     return { cardId: named.id as string, face: "flipSide", name: cardInspectModel(named, { kind: "flipSide" }).name };
   const instanceId = game ? villainInPlay(game, named) : null;
   const live = game && instanceId ? faceOf(game, instanceId) : null;
-  const card = (game && instanceId ? cardById(game.instances[instanceId]!.cardId as string) : undefined) ?? named;
+  const card = (game && instanceId ? hoverCardOf(game.instances[instanceId]!.cardId as string) : undefined) ?? named;
   const cardId = card.id as string;
   const side = villainSideNamed(card, name);
   const shows =
@@ -87,9 +88,9 @@ export function namedChipsOf(
   onReady?: () => void,
 ): readonly NamedChip[] {
   const read = readableCardOf(subject, model);
-  const cards = hoverCardsById();
-  if (!read || !nameIndexClient().ready(cards, appSession().store.state.config?.packs, onReady)) return [];
-  const texts = visibleTextsOf(read.card, read.face, read.allSides, cardById);
+  const pool = readsGame(subject) ? tableNamePool() : installedNamePool();
+  if (!read || !nameIndexClient().ready(pool, onReady)) return [];
+  const texts = visibleTextsOf(read.card, read.face, read.allSides, lookupOf(subject));
   const game = gameUnder(subject);
-  return namedCardsOf(read.card, cards, texts, cardIdsInPlay(subject)).map((card) => namedChipOf(card, game));
+  return namedCardsOf(read.card, pool.cards, texts, cardIdsInPlay(subject)).map((card) => namedChipOf(card, game));
 }

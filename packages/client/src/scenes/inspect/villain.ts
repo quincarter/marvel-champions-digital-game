@@ -3,8 +3,9 @@ import { cardOf, getInstance, type GameState, type InstanceId } from "@mc/engine
 import type { AnyCard } from "@mc/content";
 
 /**
- * The villain in play that `card` names: its own printing first, else one that goes by the same name, the active villain
- * ahead of the others. Null for any other card, and for a villain that is defeated, facedown or tucked out of play.
+ * The villain in play that `card` names: its own printing first, else one that goes by the same name, the active
+ * villain ahead of the others. Null for any other card, and for a villain that is defeated, facedown or tucked out of
+ * play.
  */
 export function villainInPlay(game: GameState, card: AnyCard): InstanceId | null {
   if (card.type !== "villain") return null;

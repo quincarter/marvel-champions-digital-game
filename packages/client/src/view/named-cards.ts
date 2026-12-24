@@ -35,41 +35,72 @@ interface NameIndex {
   readonly identities: ReadonlySet<string>;
   /** Encounter set names: a list of sets names the set, not the card of the same name. */
   readonly setNames: ReadonlySet<string>;
-  /** Every name, identities' included (they block the shorter names inside them), longest first. */
-  readonly pattern: RegExp;
+  /** Every name, identities' included (they block the shorter names inside them), by first letter, longest first. */
+  readonly byLetter: ReadonlyMap<string, readonly string[]>;
 }
 
 const indexes = new WeakMap<object, NameIndex>();
 
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** Whether `cards` has its index already, so a text can be read without building one. */
 export const hasNameIndex = (cards: ReadonlyMap<string, AnyCard>): boolean => indexes.has(cards);
 
-/** Keeps the index `data` describes for `cards`: worked out by the pool worker (`view/named-cards-client.ts`), or here. */
-export function setNameIndex(cards: ReadonlyMap<string, AnyCard>, data: NameIndexData): NameIndex {
+/**
+ * Keeps the index `data` describes for `cards`: worked out by the pool worker (`view/named-cards-client.ts`), or here.
+ * `setNames` are the encounter sets that go with those cards.
+ */
+export function setNameIndex(
+  cards: ReadonlyMap<string, AnyCard>,
+  data: NameIndexData,
+  setNames: Iterable<string>,
+): NameIndex {
   const byName = new Map(
     data.byName.flatMap(([name, ids]) => {
       const found = ids.flatMap((id) => cards.get(id) ?? []);
       return found.length > 0 ? [[name, found] as const] : [];
     }),
   );
-  const all = [...new Set([...byName.keys(), ...data.identities])].filter(Boolean).sort((a, b) => b.length - a.length);
+  const byLetter = new Map<string, string[]>();
+  for (const name of new Set([...byName.keys(), ...data.identities])) {
+    if (!name) continue;
+    const list = byLetter.get(name[0]!);
+    if (list) list.push(name);
+    else byLetter.set(name[0]!, [name]);
+  }
+  for (const list of byLetter.values()) list.sort((a, b) => b.length - a.length);
   const index: NameIndex = {
     byName,
     generic: new Set(data.generic),
     identities: new Set(data.identities),
-    // Loaded packs' sets included: the index is per pool, and a pack change makes a new one.
-    setNames: new Set(currentEncounterSets().map((set) => set.name)),
-    // Not inside a longer word, nor the last letter of an initialism ("A.I.M." names no card "M").
-    pattern: new RegExp(`(?<![A-Za-z0-9]|[A-Za-z]\\.)(?:${all.map(escaped).join("|") || "(?!)"})(?![A-Za-z0-9])`, "g"),
+    setNames: new Set(setNames),
+    byLetter,
   };
   indexes.set(cards, index);
   return index;
 }
 
-const indexOf = (cards: ReadonlyMap<string, AnyCard>): NameIndex =>
-  indexes.get(cards) ?? setNameIndex(cards, nameIndexDataOf(cards.values()));
+const installedSets = (): readonly string[] => currentEncounterSets().map((set) => set.name);
+
+const WORD = /[A-Za-z0-9]/;
+
+/**
+ * Every place `text` holds one of the index's names, the longest where several start together. Not inside a longer
+ * word, nor the last letter of an initialism ("A.I.M." names no card "M"). Looked up word by word: one pattern of every
+ * name cost the first sheet its compile.
+ */
+function* namesIn(index: NameIndex, text: string): Generator<{ readonly name: string; readonly start: number }> {
+  let at = 0;
+  while (at < text.length) {
+    const before = text[at - 1] ?? "";
+    const opens = !WORD.test(before) && !(before === "." && /[A-Za-z]/.test(text[at - 2] ?? ""));
+    const name =
+      opens &&
+      index.byLetter
+        .get(text[at]!)
+        ?.find((candidate) => text.startsWith(candidate, at) && !WORD.test(text[at + candidate.length] ?? ""));
+    if (name) yield { name, start: at };
+    at += name ? name.length : 1;
+  }
+}
 
 /** Where a sentence starts: the text's or a line's start, or after the punctuation that opens a clause. */
 const startsSentence = (before: string): boolean => /(^|[.:!?•→\n]["”]?)\s*["“]?$/.test(before);
@@ -166,7 +197,8 @@ function printingOf(
 
 /**
  * The cards `texts` (the printed text of `card` a player can read) name, one per name, in the order first named.
- * `inPlay` holds the card ids on the table, so that in a game a name opens the printing being played with.
+ * `inPlay` holds the card ids on the table, so that in a game a name opens the printing being played with. The index is
+ * the one set for `cards` (`setNameIndex`); without one it is built here, for the installed cards.
  */
 export function namedCardsOf(
   card: AnyCard,
@@ -174,15 +206,14 @@ export function namedCardsOf(
   texts: readonly string[],
   inPlay: ReadonlySet<string> = new Set(),
 ): readonly NamedCard[] {
-  const index = indexOf(cards);
+  const index = indexes.get(cards) ?? setNameIndex(cards, nameIndexDataOf(cards.values()), installedSets());
   const own = new Set(namesOf(card));
   const found = new Map<string, NamedCard>();
   for (const text of texts) {
-    for (const match of text.matchAll(index.pattern)) {
-      const name = match[0];
+    for (const { name, start } of namesIn(index, text)) {
       let candidates = index.byName.get(name);
-      if (!candidates || own.has(name) || !namesACard(index, text, name, match.index)) continue;
-      const after = text.slice(match.index + name.length);
+      if (!candidates || own.has(name) || !namesACard(index, text, name, start)) continue;
+      const after = text.slice(start + name.length);
       if (index.identities.has(name)) {
         const noun = typeNamed(after);
         const typed = candidates.filter((other) => other.type === noun);
