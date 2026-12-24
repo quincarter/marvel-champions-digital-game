@@ -104,8 +104,8 @@ Rules for the page:
   shot, a phone shot left at its size, quality about 72 to 78. `img/og.jpg` is 1200x630, a crop of the top story's best
   screenshot. Keep each `<img>`'s `width` and `height` the file's real size.
 - **Videos:** H.264 `.mp4` under `img/`, muted, with `controls`, a `poster` frame of the same size and an `aria-label`.
-  A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage skips
-  a figure without an `<img>`, so keep screenshots in the first bands too.
+  A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage shows
+  the poster, so pick a frame that tells the story. A report with videos may reach about 4 MB.
 - Don't leave a test build's numbers unexplained: if a shot shows a made-up version, say so in its caption.
 - **No new `html` or `body` rules beyond the ones already there,** and use `max-width` and `min-width` media queries,
   which the history page turns into container queries.

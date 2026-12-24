@@ -21,6 +21,7 @@ import {
 } from "./src/site/stats/download-stats.js";
 import { fetchAllReleases } from "./src/site/stats/github-releases.js";
 import { GAME_URL } from "./src/site/site-urls.js";
+import { reportFigures, type ReportFigure } from "./src/site/report-figures.js";
 
 /**
  * The two small sites beside the game (`site/`), built on their own and picked by Vite's mode: `--mode moved` (the "we
@@ -181,36 +182,15 @@ function siteOf(mode: string): Site {
   return mode as Site;
 }
 
-interface Figure {
+interface Figure extends Omit<ReportFigure, "src"> {
   readonly file: string;
-  readonly alt: string;
-  readonly caption: string;
 }
 
-const decode = (text: string): string =>
-  text
-    .replace(/\s+/g, " ")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .trim();
-
-/** Each `<figure>` screenshot of a report page, in page order. */
+/** Each picture of a report page that is a file of its own, in page order. */
 function figuresOf(html: string, dir: string): Figure[] {
-  const figures: Figure[] = [];
-  for (const [, body] of html.matchAll(/<figure[^>]*>([\s\S]*?)<\/figure>/g)) {
-    const src = /<img[\s\S]*?src="([^"]+)"/.exec(body!)?.[1];
-    const alt = /<img[\s\S]*?alt="([^"]*)"/.exec(body!)?.[1] ?? "";
-    const caption = /<figcaption>([\s\S]*?)<\/figcaption>/.exec(body!)?.[1] ?? "";
-    if (!src || /^(https?:)?\/\//.test(src)) continue;
-    const file = join(dir, src);
-    if (existsSync(file) && /\.(webp|png|jpe?g)$/i.test(file)) {
-      figures.push({ file, alt: decode(alt), caption: decode(caption.replace(/<[^>]+>/g, "")) });
-    }
-  }
-  return figures;
+  return reportFigures(html)
+    .map(({ src, alt, caption }) => ({ file: join(dir, src), alt, caption }))
+    .filter(({ file }) => existsSync(file) && /\.(webp|png|jpe?g)$/i.test(file));
 }
 
 async function packCatalog(): Promise<{ live: unknown[]; withdrawn: unknown[] }> {
