@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SaveMeta } from "../engine/game-storage.js";
+import { inLanguage } from "../i18n/translate.js";
+import { summaryOf } from "../scenes/past-games/past-games-words.js";
 import type { Rect } from "./layout.js";
 import {
   PAST_GAME_ACTIONS,
@@ -248,6 +250,26 @@ describe("pastGameRowsOf", () => {
       "heroesDefeated",
     );
     expect(reasonOf({ status: "won", outcome: null })).toBe("unknown");
+  });
+
+  test("a win a card's text brought about names the card (#1655); one saved before that, or by a defeat, the villain", () => {
+    const names: PastGameNames = {
+      ...NAMES,
+      wonByName: ({ cardId, stageIndex }) => (cardId === "museum" ? `Stage ${stageIndex}` : undefined),
+    };
+    const rowOf = (summary: object | undefined) => {
+      const [row] = pastGameRowsOf([save("w", 1, summary ? { summary: summary as never } : {})], names);
+      return [row!.reason, row!.wonByName, summaryOf(row!, false).reason];
+    };
+    const won = { lossReason: null };
+    const card = (cardId: string) => ({ ...won, wonBy: { cardId, stageIndex: 2 } });
+    expect(rowOf(card("museum"))).toEqual(["cardWin", "Stage 2", "Stage 2 ended the game"]);
+    const [museum] = pastGameRowsOf([save("w", 1, { summary: card("museum") as never })], names);
+    expect(pastGameMatches(museum!, "stage 2"), "the search finds the card the row names").toBe(true);
+    expect(rowOf(card("x.gone"))).toEqual(["cardWin", null, "A card's text won the game"]);
+    expect(inLanguage("es", () => rowOf(card("museum"))[2])).toBe("Stage 2 terminó la partida");
+    for (const summary of [undefined, won, { ...won, wonBy: null }])
+      expect(rowOf(summary)).toEqual(["villainDefeated", null, "Villain defeated"]);
   });
 
   test("a concession, stored as abandoned with a conceded outcome, reads as conceded, not unfinished", () => {

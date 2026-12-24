@@ -40,7 +40,11 @@ test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks
   const errors = trackPageErrors(page);
   await openApp(page, "screen=past-games&fixture=demo&unlock=all", { landing: "PastGames" });
   await expect(page.locator(`${panel} [data-key="list"]`)).toHaveCount(1);
-  await expect(page.locator(`${panel} [data-stop^="game:"]`)).toHaveCount(5);
+  await expect(page.locator(`${panel} [data-stop^="game:"]`)).toHaveCount(6);
+  // A game a card's own text won names the card, not the villain (#1655).
+  await expect(page.locator(`${panel} mc-past-game-summary .reason`).first()).toHaveText(
+    "The Great Escape ended the game",
+  );
   // The side panel shows the newest game with its four actions.
   for (const action of ["watch", "share", "export", "log"])
     await expect(page.locator(`${panel} [data-stop="action:${action}"]`)).toHaveCount(1);

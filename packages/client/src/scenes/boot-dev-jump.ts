@@ -312,7 +312,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.playerStats, data: tab ? { tab: tab as StatsTab } : {} };
   }
   // `?screen=past-games`: Past games (#706); finished games in IndexedDB are its rows.
-  // `&fixture=demo` first writes five finished games (`store/dev-past-games.ts`) for the list to show.
+  // `&fixture=demo` first writes six finished games (`store/dev-past-games.ts`) for the list to show.
   if (screen === "past-games") {
     if (params.get("fixture") === "demo") await (await import("../store/dev-past-games.js")).seedDemoPastGames();
     return { key: SCENES.pastGames, data: {} };
@@ -1022,8 +1022,9 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=gameover`: a fresh Rhino game conceded at once, on Game over (its "Watch replay" action, issue #693).
   if (screen === "gameover") {
     const { store } = appSession();
+    const cardWin = params.get("over") === "card-win";
     await store.start({
-      scenarioId: "rhino",
+      scenarioId: cardWin ? "escape-the-museum" : "rhino",
       difficulty: "standard",
       players: [{ starterDeckId: "core-spider-man-justice" }],
       seed: 2026,
@@ -1033,6 +1034,16 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     // `&over=win`: the same screen as a win, for comparing the campaign Victory look with the competitive one (issue #883).
     if (params.get("over") === "win" && store.state.game) {
       Object.assign(store.state.game, { outcome: { result: "win", reason: "villainDefeated" } });
+    }
+    // `&over=card-win`: Escape the Museum won by The Great Escape's own text (issue #1655).
+    if (cardWin && store.state.game) {
+      const { game: over, record } = store.state;
+      const { cardId } = over.instances[over.mainScheme.instanceId]!;
+      Object.assign(over.mainScheme, { stageIndex: 2 });
+      Object.assign(over, { outcome: { result: "win", reason: "villainDefeated" } });
+      // Some damage, so the Table MVP row shows too: the fullest a phone's win gets.
+      const seats = record.seats.map((seat, index) => (index === 0 ? { ...seat, damage: 12 } : seat));
+      Object.assign(record, { wonBy: { cardId, stageIndex: 2 }, seats });
     }
     return { key: SCENES.gameOver, data: {} };
   }

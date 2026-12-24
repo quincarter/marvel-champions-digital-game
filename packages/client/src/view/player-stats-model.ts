@@ -2055,7 +2055,8 @@ const BLOW_LABELS = { hero: "The hero", ally: "An ally", event: "An event", othe
 /** Who finishes the villain: the hero whose card it was, what kind of card, and the card that did it most. */
 function finalBlowRowsOf(games: readonly GameFacts[], names: StatsNames): StatRow[] {
   const name = (id: string): string => names.cardName(id) ?? id;
-  const wins = games.filter((g) => g.result === "won" && g.summary);
+  // A win a card's own text brought about had no final blow: the villain's last damage did not finish it (#1655).
+  const wins = games.filter((g) => g.result === "won" && g.summary && !g.summary.wonBy);
   const rows: StatRow[] = [];
   const by = new Map<string, number>();
   const cards = new Map<string, number>();

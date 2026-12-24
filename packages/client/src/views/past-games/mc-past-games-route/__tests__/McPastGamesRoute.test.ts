@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   saves: [] as ((saves: unknown[]) => void)[],
   /** The flow's `loaded()` calls. */
   loaded: 0,
+  /** Who hears the stats backfill. */
+  backfill: new Set<(progress: { running: boolean; written: number }) => void>(),
 }));
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } }));
@@ -72,6 +74,12 @@ vi.mock("../../../../shared/stores/past-games.store.js", () => ({
 }));
 vi.mock("../../../../session.js", () => ({
   appSession: () => ({ store: { listSaves: () => new Promise((resolve) => h.saves.push(resolve)) } }),
+}));
+vi.mock("../../../../progression/stats-backfill.js", () => ({
+  onBackfillProgress: (listener: (progress: { running: boolean; written: number }) => void) => {
+    h.backfill.add(listener);
+    return () => h.backfill.delete(listener);
+  },
 }));
 vi.mock("../../../../art/pack-art.js", () => ({ refreshPackArt: () => undefined }));
 vi.mock("../../../../language-change.js", () => ({
@@ -156,6 +164,24 @@ describe("McPastGamesRoute", () => {
     h.saves.shift()!([]);
     await flush();
     expect(h.loaded).toBe(0);
+  });
+
+  it("reads the saves again when the stats backfill ends having filled some in, until the page leaves", async () => {
+    const route = new McPastGamesRoute();
+    document.body.append(route);
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    const tell = (running: boolean, written: number): void =>
+      [...h.backfill].forEach((listener) => listener({ running, written }));
+    expect(h.saves).toHaveLength(1);
+    tell(true, 1);
+    tell(false, 0);
+    expect(h.saves).toHaveLength(1);
+    tell(false, 1);
+    expect(h.saves).toHaveLength(2);
+    route.remove();
+    tell(false, 1);
+    expect(h.saves).toHaveLength(2);
   });
 
   it("a read of the saves finishing while the page is up draws them", async () => {

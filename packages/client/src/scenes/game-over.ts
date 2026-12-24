@@ -445,7 +445,11 @@ export class GameOverScene extends Phaser.Scene {
     const pad = Math.round(Math.min(48, width * 0.034));
     const top = Math.max(pad, ribbonClear);
     const gap = Math.round(Math.min(20, width * 0.014));
-    const blowWidth = Math.round(Math.min(280, width * 0.2));
+    // A phone held sideways has no height for the card, its title and its sentence above the buttons: the title goes
+    // beside the scan, which opens the card's whole text.
+    const shortCard =
+      model.finalBlow?.cardInstanceId !== undefined && formFactorFor(width, height) === "phoneLandscape";
+    const blowWidth = Math.round(shortCard ? Math.min(300, width * 0.33) : Math.min(280, width * 0.2));
     const sideWidth = Math.round(Math.min(330, width * 0.24));
 
     // Header: meta line, headline, and the final blow box on the right.
@@ -470,37 +474,43 @@ export class GameOverScene extends Phaser.Scene {
         this,
         box.x + 16,
         box.y + 16,
-        t("gameOver.finalBlow"),
+        t(model.finalBlow.cardInstanceId ? "gameOver.whatEndedIt" : "gameOver.finalBlow"),
         typeRole.label,
         surface.paper.hex,
         ink.meta,
       );
+      fitText(caption, blowWidth - 32, typeRole.label.size);
       // The card whose text ended the game, when one did: its scan, which opens Inspect for the whole text.
       const scan = model.finalBlow.cardInstanceId
         ? this.#causeCard(model.finalBlow.cardInstanceId, {
             x: box.x + 16,
             y: caption.y + caption.height + 8,
-            width: blowWidth - 32,
+            width: shortCard ? 84 : blowWidth - 32,
             height: Math.round(Math.min(120, height * 0.14)),
           })
         : null;
+      const beside = shortCard && scan ? scan.width + 10 : 0;
       const title = this.#display(
-        box.x + 16,
-        (scan ? scan.y + scan.height + 4 : caption.y + caption.height) + 6,
+        box.x + 16 + beside,
+        beside > 0 ? scan!.y : (scan ? scan.y + scan.height + 4 : caption.y + caption.height) + 6,
         model.finalBlow.title,
-        22,
+        shortCard ? 18 : 22,
         surface.paper.hex,
-        blowWidth - 32,
+        blowWidth - 32 - beside,
       );
-      const body = this.add
-        .text(
-          box.x + 16,
-          title.y + title.height + 8,
-          model.finalBlow.body,
-          textStyle(typeRole.body, surface.paper.hex, 0.85),
-        )
-        .setWordWrapWidth(blowWidth - 32);
-      const boxHeight = body.y + body.height + 16 - box.y;
+      let blowBottom = Math.max(title.y + title.height, scan ? scan.y + scan.height : 0);
+      if (!shortCard) {
+        const body = this.add
+          .text(
+            box.x + 16,
+            title.y + title.height + 8,
+            model.finalBlow.body,
+            textStyle(typeRole.body, surface.paper.hex, 0.85),
+          )
+          .setWordWrapWidth(blowWidth - 32);
+        blowBottom = body.y + body.height;
+      }
+      const boxHeight = blowBottom + (shortCard ? 10 : 16) - box.y;
       frame.fillStyle(surface.ink.hex, 1).fillRect(box.x, box.y, box.width, boxHeight);
       frame.lineStyle(4, surface.paper.hex, 1).strokeRect(box.x, box.y, box.width, boxHeight);
       headerBottom = Math.max(headerBottom, box.y + boxHeight);
@@ -700,7 +710,7 @@ export class GameOverScene extends Phaser.Scene {
       column,
     );
     y = headline.y + headline.height + 10;
-    // A loss a card's own text caused: that card and the few words on why, ahead of the round summary. The scan
+    // A game a card's own text ended: that card and the few words on why, ahead of the round summary. The scan
     // opens Inspect, where the whole text is.
     if (model.cause) {
       const scan = model.finalBlow?.cardInstanceId
