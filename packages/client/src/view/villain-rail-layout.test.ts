@@ -413,7 +413,7 @@ describe("the lines and options of the interrupt window (#1655)", () => {
 
   it.each(
     [side(667, 375), side(640, 360), side(740, 360)].flatMap((at) =>
-      [1, 2, 3].flatMap((interruptOptions) =>
+      [1, 2, 3, 4].flatMap((interruptOptions) =>
         [true, false].map((revealing) => ({ ...at, interruptOptions, revealing, ...NOTES })),
       ),
     ),
@@ -421,6 +421,9 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     const w = villainTabLayout(input).interrupt!;
     expect(w.frame.y + w.frame.height).toBeLessThanOrEqual(w.use.y);
     expect(w.picks).toHaveLength(input.interruptOptions > 1 ? input.interruptOptions : 0);
+    // Four at 640x360 have one row for all, whatever gives way.
+    const least = input.interruptOptions === 4 && input.panel.width === 640 ? 140 : PICK_MIN_WIDTH;
+    for (const pick of w.picks!) expect(pick.width).toBeGreaterThanOrEqual(least);
     const lines = [w.title, w.warning!, ...w.picks!];
     lines.forEach((line, i) => {
       expect(inside(line, w.frame)).toBe(true);

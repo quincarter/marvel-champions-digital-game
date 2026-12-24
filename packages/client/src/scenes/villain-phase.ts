@@ -3910,8 +3910,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const gate = this.#gate(game, viewer, subject);
     // Held on a boost card with a Boost ability (#1342): the card itself, at the size a revealed card gets.
     const heldBoost = inline === null && gate === null ? this.#heldBoost() : null;
-    // What the first option on offer would prevent of the damage about to be dealt (#394).
     const costWarning = inline ? this.#costWarning(game) : null;
+    // What the first option on offer would prevent of the damage about to be dealt (#394).
     const prevention = inline?.[0] ? preventionPreviewOf(game, gameDeps(), inline[0]) : null;
     const input = {
       panel,

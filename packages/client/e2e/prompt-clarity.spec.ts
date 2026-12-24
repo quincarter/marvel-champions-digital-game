@@ -186,8 +186,8 @@ test("a player peeking at the table is brought back to an interrupt that would l
     60_000,
   );
   expect(await villainDebugRect(page, "bannerRect")).toBeNull();
-  // Having read it, the player may look at the table again. A button takes no press in the frame that draws it.
-  await settle(page, { quietMs: 400, maxMs: 4000 });
+  // Having read it, the player may look at the table again. At once: the press may land in the frame that draws the
+  // button, when only the panel's press shield can be hit (`ownsPress`).
   await press("peekRect");
   await waitFor(() => villainDebugRect(page, "bannerRect"), "the peek banner again", 10_000);
   expect(errors).toEqual([]);

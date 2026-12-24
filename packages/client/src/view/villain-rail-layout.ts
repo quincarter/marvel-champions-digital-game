@@ -141,12 +141,12 @@ export interface VillainRailLayout {
   /** LOG: the game log in this panel (issue #550). Zero width where the header has no room: the title bar's line opens it. */
   readonly logButton: Rect;
   readonly subtitle: Rect;
-  /** Five rects: rows of the step list, or chips in one row while revealing. */
+  /** Five rects: rows of the step list, or chips in one row. None where the interrupt window needs their room. */
   readonly steps: readonly Rect[];
   readonly stepMode: "list" | "chips";
-  /** "ENCOUNTER CARDS THIS ROUND" and the "N OF M" counter; null outside the reveal step. */
+  /** "ENCOUNTER CARDS THIS ROUND" and the "N OF M" counter; null outside the reveal step or without room. */
   readonly encounterLabel: Rect | null;
-  /** The strip of encounter-card tiles; null outside the reveal step. */
+  /** The strip of encounter-card tiles; null outside the reveal step or without room. */
   readonly encounterStrip: Rect | null;
   /** "Happening now" or the revealed card. */
   readonly body: Rect;
@@ -284,7 +284,7 @@ function shortInterruptLayout(
   };
 }
 
-/** What the title takes at the top of a window of picks, and the least such a window holds: that and one row. */
+/** What the title takes at the top of a window of picks. */
 const PICKS_TOP = 22;
 /** A window this wide says the cost warning on one line. */
 const ONE_LINE_WARNING = 560;
@@ -657,10 +657,10 @@ export function villainTabLayout(input: VillainTabInput): VillainRailLayout {
     { strip: false, chips: false },
   ];
   const layouts = shapes.map((shape) => tabLayout(input, shape));
-  return (
-    layouts.find(({ interrupt }) => !interrupt || !needsRoom(input) || endsAbove(interrupt, input.footer)) ??
-    layouts[0]!
+  const fitting = layouts.filter(
+    ({ interrupt }) => !interrupt || !needsRoom(input) || endsAbove(interrupt, input.footer),
   );
+  return fitting.find(({ interrupt }) => !interrupt || !isCramped(interrupt)) ?? fitting[0] ?? layouts[0]!;
 }
 
 type VillainTabInput = VillainRailInput & { readonly footer: Rect };

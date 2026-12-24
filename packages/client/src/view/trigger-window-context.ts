@@ -26,7 +26,7 @@ import {
 import { artLanguageNow } from "../art/art-source.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { abilityFirst, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
-import { costDamagePaysFor } from "./cost-damage-warning.js";
+import { costDamagePaysFor, costDamageWarningOf } from "./cost-damage-warning.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { triggerLabel } from "./inspect-model.js";
 import { cardName, faceUpName, playerName } from "./names.js";
@@ -560,9 +560,12 @@ export function triggerWindowContextOf(
   const answered = answeredEventsOf(state, choice);
   return {
     headline: triggerChoiceHeadlineOf(state, choice, prompt.timing, viewer),
-    // Damage taken as a cost is no doing of the card being revealed around it; its own warning says what it is (#1655).
+    // Damage taken as a cost is no doing of the card being revealed around it. Its own warning says what it is, or
+    // where no option could lessen it, and in a response, this line does (#1655).
     whyNow: costDamagePaysFor(state, choice)
-      ? null
+      ? costDamageWarningOf(state, choice, deps)
+        ? null
+        : t("choice.costDamage.taken")
       : (boostCountCardsOf(state, answered[0] ?? prompt.event, deps) ??
         triggerWhyNowOf(state, answered[0] ?? prompt.event)),
     effects,

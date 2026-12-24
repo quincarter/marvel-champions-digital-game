@@ -18,6 +18,7 @@ import { optionCounterNotesOf } from "../view/choice-tile-notes.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { cardName } from "../view/names.js";
 import { targetingPanelOf, targetOrderOf } from "../view/targeting-panel.js";
+import { triggerWindowContextOf } from "../view/trigger-window-context.js";
 import { MITIGATED_THREAT, startPromptClarityGame } from "./dev-prompt-clarity-game.js";
 import { codeOf } from "./dev-game-steps.js";
 import { SessionStore } from "./session-store.js";
@@ -112,6 +113,11 @@ describe("the #1655 prompt fixtures", () => {
       ),
     ).not.toBeNull();
     expect(costDamageWarningOf(game, game.pendingChoice, withEffects([]))).toBeNull();
+    // The prompt still says the damage is a cost, in the warning's place.
+    const whyNow = (deps: ReturnType<typeof gameDeps>) =>
+      triggerWindowContextOf(game, game.pendingChoice!, game.players[0]!.playerId, deps)?.whyNow;
+    expect(whyNow(gameDeps())).toBeNull();
+    expect(whyNow(withEffects([]))).toBe("This damage is taken as a cost.");
   }, 60_000);
 
   test("In Harm's Way's enemy pick says how much damage", async () => {

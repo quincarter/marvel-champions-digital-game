@@ -28,6 +28,11 @@ export function insertAtOnce<T>(plugin: InputLists<T>, child: T): void {
   plugin._list = plugin._list.concat(child);
 }
 
+const SHIELDS = new WeakSet<object>();
+
+/** Whether `object` is a shield, which backs the controls drawn over it rather than owning their presses. */
+export const isPressShield = (object: object): boolean => SHIELDS.has(object);
+
 /** A full-screen interactive zone that takes every press that reaches it, hittable from the moment it exists. */
 export function addPressShield(
   scene: Phaser.Scene,
@@ -35,5 +40,6 @@ export function addPressShield(
 ): Phaser.GameObjects.Zone {
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0).setInteractive();
   insertAtOnce(scene.input as unknown as InputLists<unknown>, zone);
+  SHIELDS.add(zone);
   return zone;
 }
