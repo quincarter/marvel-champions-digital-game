@@ -5417,7 +5417,7 @@ export const en = {
   "rps.stays": "{card} stays in the discard pile",
   "rps.moved": "{card} leaves the discard pile",
   "ticTacToe.pickResource": "Tap a space: you spend the resource shown in it",
-  "ticTacToe.pay": "Pick what pays: {type} or Wild",
+  "spend.payType": "Pick what pays: {type} or Wild",
   "ticTacToe.pickSpace": "Tap the space the damage goes on",
   "ticTacToe.paidWith": "Paid with",
   "ticTacToe.confirmSpace": "Confirm, or tap another space",
