@@ -70,3 +70,41 @@ export function fillCardFoot(g: Phaser.GameObjects.Graphics, band: Rect, card: R
     ? g.fillRoundedRect(band.x, band.y, band.width, band.height, { tl: 0, tr: 0, bl: r, br: r })
     : g.fillRect(band.x, band.y, band.width, band.height);
 }
+
+/**
+ * The small corner of a shape drawn on a card (a stat's name ribbon, its bonus chip, a damage plate, the hit-point
+ * plate): a share of its short side, never more than `max` pixels, and 0 while cards are square.
+ */
+export function plateRadius(rect: Pick<Rect, "width" | "height">, share = 0.25, max = 4): number {
+  return cardCorners() === "rounded" ? Math.min(max, Math.round(Math.min(rect.width, rect.height) * share)) : 0;
+}
+
+/** Fills `rect` with `radius` corners (square at 0), with the fill style already set. */
+export function fillPlate(g: Phaser.GameObjects.Graphics, rect: Rect, radius = plateRadius(rect)): void {
+  if (radius > 0) g.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, radius);
+  else g.fillRect(rect.x, rect.y, rect.width, rect.height);
+}
+
+/** Strokes `rect` with `radius` corners (square at 0), with the line style already set. */
+export function strokePlate(g: Phaser.GameObjects.Graphics, rect: Rect, radius = plateRadius(rect)): void {
+  if (radius > 0) g.strokeRoundedRect(rect.x, rect.y, rect.width, rect.height, radius);
+  else g.strokeRect(rect.x, rect.y, rect.width, rect.height);
+}
+
+/**
+ * Fills a bar lying along the foot inside a plate, rounding the bottom corners it shares with the plate so it never
+ * pokes out of them: the left one when it starts at the plate's left edge, the right one when it reaches the right.
+ */
+export function fillPlateFoot(
+  g: Phaser.GameObjects.Graphics,
+  bar: Rect,
+  radius: number,
+  atLeft: boolean,
+  atRight: boolean,
+): void {
+  const r = Math.min(radius, bar.width, bar.height);
+  if (r > 0 && (atLeft || atRight)) {
+    const corners = { tl: 0, tr: 0, bl: atLeft ? r : 0, br: atRight ? r : 0 };
+    g.fillRoundedRect(bar.x, bar.y, bar.width, bar.height, corners);
+  } else g.fillRect(bar.x, bar.y, bar.width, bar.height);
+}

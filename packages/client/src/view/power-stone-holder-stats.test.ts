@@ -10,7 +10,7 @@ import { applyCommands, type Command, type GameState, type InstanceId } from "@m
 import { POOL_DEPS } from "../content/pool.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
-import { characterPanel } from "./board-model.js";
+import { characterPanel, seatRow } from "./board-model.js";
 
 const replay = JSON.parse(readFileSync(new URL("./fixtures/issue-678-replay.json", import.meta.url), "utf8")) as {
   readonly config: Parameters<EngineSessionCore["start"]>[0];
@@ -54,5 +54,13 @@ describe("issue #678: the Power Stone's stat boxes", () => {
     expect(bonusOf(state, gamora, "THW")).toBe(1);
     expect(bonusOf(state, nebula, "ATK")).toBe(0);
     expect(bonusOf(state, nebula, "SCH")).toBe(0);
+  });
+
+  test("a teammate's row names the stone on the hero who holds it, and no hero's own card (issue #1655)", async () => {
+    const state = await played();
+    const held = state.players.map((player) =>
+      seatRow(state, player.playerId, POOL_DEPS).attachments.map((attachment) => attachment.name),
+    );
+    expect(held).toEqual([["Power Stone"], [], []]);
   });
 });

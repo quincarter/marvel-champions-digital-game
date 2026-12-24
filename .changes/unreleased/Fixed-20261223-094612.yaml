@@ -1,0 +1,3 @@
+kind: Fixed
+body: A side scheme's threat bar now drains as you remove threat, even when the scheme took more threat than it was printed with (#1655)
+time: 2026-12-23T09:46:12.9597352-05:00

@@ -69,6 +69,8 @@ class Drawn {
   fillStyle = this.#same;
   lineStyle = this.#same;
   strokeRect = this.#same;
+  fillRoundedRect = this.#same;
+  strokeRoundedRect = this.#same;
   fillPoints = this.#same;
   strokePoints = this.#same;
 }
@@ -110,14 +112,20 @@ describe("McStatBadge's consequential damage plate", () => {
     }
   });
 
-  test("is not drawn for 0, and follows an update", () => {
+  test("is a free plate for 0, none for null, and follows an update", () => {
     const { badge, parts } = badgeOf({ consequential: 0 });
-    expect(plates(parts())).toEqual([]);
+    expect(plates(parts()).map(({ name, text }) => [name, text])).toEqual([["combat-free-ATK", "0"]]);
     badge.update({ consequential: 2 });
     expect(plates(parts()).map((part) => part.text)).toEqual(["2"]);
     badge.update({ consequential: 1 });
     expect(plates(parts()).map((part) => part.text)).toEqual(["1"]);
     badge.update({ consequential: 0 });
+    expect(plates(parts()).map((part) => part.name)).toEqual(["combat-free-ATK"]);
+    badge.update({ consequential: null });
     expect(plates(parts())).toEqual([]);
+  });
+
+  test("a badge told nothing about consequential damage (a hero's, an enemy's) has no plate", () => {
+    expect(plates(badgeOf({}).parts())).toEqual([]);
   });
 });

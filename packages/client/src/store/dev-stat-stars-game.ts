@@ -1,7 +1,8 @@
 /**
  * The `?screen=board&fixture=stat-stars&ally=<name>` dev jump (`scenes/boot-dev-jump.ts`, issue #935): a real Rhino
  * game with one ally that prints consequential damage (and, for Cypher and Chamber, a star by ATK) played on the first
- * turn, for checking the stat badges against the printed card at every card size. Played forward through the store
+ * turn, for checking the stat badges against the printed card at every card size. Black Cat has a free ATK beside a
+ * costly THW, and Hulk a printed dash for THW (#1655). Played forward through the store
  * with `SessionConfig.stack` and the engine's own commands, never a state edit.
  */
 import type { InstanceId } from "@mc/engine";
@@ -14,6 +15,8 @@ export const STAT_STAR_ALLIES = {
   cypher: { code: "41013", starterDeckId: "psylocke-justice" },
   chamber: { code: "47011", starterDeckId: "jubilee-justice" },
   clea: { code: "09013", starterDeckId: "drs-protection" },
+  "black-cat": { code: "01002", starterDeckId: "core-spider-man-justice" },
+  hulk: { code: "01050", starterDeckId: "core-she-hulk-aggression" },
 } as const;
 
 export type StatStarAlly = keyof typeof STAT_STAR_ALLIES;

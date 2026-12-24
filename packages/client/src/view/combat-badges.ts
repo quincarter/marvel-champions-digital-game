@@ -13,14 +13,14 @@ export function retaliateBadge(panel: Pick<CharacterPanel, "retaliate">, short: 
   return t(short ? "combat.retaliateShort" : "combat.retaliate", { n });
 }
 
-/** The stat tiles that carry a consequential damage marker, and the damage: never a 0. */
+/** The stat tiles of an ally that carry a consequential damage marker, and the damage: 0 marks a free stat (#1655). */
 export function consequentialMarks(
   panel: Pick<CharacterPanel, "consequential">,
 ): readonly { readonly stat: "ATK" | "THW"; readonly value: number }[] {
   const c = panel.consequential;
   if (!c) return [];
   return [
-    ...(c.attack > 0 ? [{ stat: "ATK" as const, value: c.attack }] : []),
-    ...(c.thwart > 0 ? [{ stat: "THW" as const, value: c.thwart }] : []),
+    ...(c.attack !== undefined ? [{ stat: "ATK" as const, value: c.attack }] : []),
+    ...(c.thwart !== undefined ? [{ stat: "THW" as const, value: c.thwart }] : []),
   ];
 }
