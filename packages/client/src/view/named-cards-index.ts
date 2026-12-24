@@ -1,6 +1,6 @@
 /**
- * The index the card names in a text are looked up in (`view/named-cards.ts`, issue #1679), as plain data: the card-pool
- * worker builds it from its own copy of the pool (`view/pool-host.ts`) and the main thread only receives it.
+ * The index the card names in a text are looked up in (`view/named-cards.ts`, issue #1679), as plain data: the
+ * card-pool worker builds it from its own copy of the pool (`view/pool-host.ts`) and the main thread only receives it.
  */
 import type { AnyCard } from "@mc/content";
 

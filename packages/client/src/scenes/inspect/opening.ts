@@ -1,8 +1,8 @@
 /**
- * Where an Inspect sheet has been (issue #1679): each card it showed before a chip led to another is kept whole, so Back
- * (and a chip naming it) restores it: the live card or the printed one, the side it was turned to, the list the arrows
- * step and the deck's copies. The open decision's button and note are about the card the sheet opened on alone, so they
- * stand only while that one is shown.
+ * Where an Inspect sheet has been (issue #1679): each card it showed before a chip led to another is kept whole, so
+ * Back (and a chip naming it) restores it: the live card or the printed one, the side it was turned to, the list the
+ * arrows step and the deck's copies. The open decision's button and note are about the card the sheet opened on alone,
+ * so they stand only while that one is shown.
  */
 import { faceVisible, type GameState, type InstanceId } from "@mc/engine";
 import type { Subject } from "./subject.js";

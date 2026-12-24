@@ -1,7 +1,8 @@
 /**
- * The Inspect sheet's focus route over the page's own stops: Back (after a chip), the chips, the action buttons, the rules link, then the side
- * toggle, the expander and Close. Enter or A presses the focused one, or the primary button with nothing focused; Left and
- * Right belong to the card stepper while there is a list to step, so Up, Down and Tab do the walking.
+ * The Inspect sheet's focus route over the page's own stops: Back (after a chip), the chips, the action buttons, the
+ * rules link, then the side toggle, the expander and Close. Enter or A presses the focused one, or the primary button
+ * with nothing focused; Left and Right belong to the card stepper while there is a list to step, so Up, Down and Tab do
+ * the walking.
  */
 import type { FocusRouteOptions } from "../focus-route.js";
 

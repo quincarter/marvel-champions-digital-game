@@ -9,11 +9,11 @@
  * `view/inspect-mode.ts`: the card panel beside an ink "Rules & state" panel (every non-phone form factor, tablet
  * included), or P14's bottom sheet (a phone). The page is CSS only; the scene gives it what the engine, the glossary
  * and the card's history say (`scenes/inspect/page-model.ts`), listens for its one `mc-inspect-page` event and keeps
- * the pad and keyboard (Left and Right step through the hand, Up, Down and Tab walk the chips and buttons, Enter presses the
- * focused one or else the primary button, Esc closes). The card's
- * picture is an image in the page (`scenes/inspect/art.ts`), so it shows over a routed page, whose canvas is hidden
- * (#1148); the guided mode's `TRY THIS` stamp and strip stay in the canvas, shown through holes in the page (they only
- * come up over the board). This scene decides nothing: it asks and shows the answer.
+ * the pad and keyboard (Left and Right step through the hand, Up, Down and Tab walk the chips and buttons, Enter
+ * presses the focused one or else the primary button, Esc closes). The card's picture is an image in the page
+ * (`scenes/inspect/art.ts`), so it shows over a routed page, whose canvas is hidden (#1148); the guided mode's `TRY
+ * THIS` stamp and strip stay in the canvas, shown through holes in the page (they only come up over the board). This
+ * scene decides nothing: it asks and shows the answer.
  *
  * Z-ORDER VS. THE PENDING-CHOICE OVERLAY (`scenes/choice.ts`)
  * ---------------------------------------------------------------------------
@@ -40,10 +40,11 @@ import { cardAboutOf, cardPlaySectionOf, deckInsightsNow, type CardPlaySection }
 import { loadSpanishSearch, spanishSearchReady } from "../view/spanish-search.js";
 import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
-import { cardById } from "./inspect/subject.js";
+import { lookupOf } from "./inspect/subject.js";
 import { artLanguageNow, defaultFaceFor, type CardFace } from "../art/art-source.js";
 import { localizedLabelOf } from "../view/card-text.js";
 import { packInfos } from "./deck-builder/pool-data.js";
+import { hoverCardOf } from "../content/hover-card.js";
 import { appSession } from "../session.js";
 import { GuideStampGlide } from "../ui/guide-glide-run.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
@@ -100,7 +101,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #handRow = false;
   /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
   #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
-  /** How many cards this sheet has shown: each new one is read from its top. */
+  /** How many cards, or sides a chip turned to, this sheet has shown: each new one is read from its top. */
   #shown = 0;
   #choice: InspectData["choice"] = undefined;
   #note: string | undefined = undefined;
@@ -267,7 +268,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#linked = null;
     const subject = playSubjectOf(this.#subject);
     if (!subject) return;
-    const card = this.#aboutOn ? cardById(subject.cardId) : undefined;
+    const card = this.#aboutOn ? lookupOf(this.#subject)(subject.cardId) : undefined;
     const aboutOf = (insights: Parameters<typeof cardAboutOf>[0]["insights"]): CardPlaySection | null =>
       card
         ? cardAboutOf({
@@ -278,7 +279,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
             deckCopies: this.#deckCopies,
             names: POOL_STATS_NAMES,
             labelOf: (id) => {
-              const other = cardById(id);
+              const other = lookupOf(this.#subject)(id);
               return other ? localizedLabelOf(other, artLanguageNow()) : undefined;
             },
           })
@@ -394,7 +395,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
 
   /** Opens a card named by id (a linked or named card) in place (#1135), on the side the chip names. */
   #openCardById(cardId: string, side?: NamedSide): void {
-    const card = cardById(cardId);
+    const card = lookupOf(this.#subject)(cardId);
     if (!card) return;
     this.#hover?.suppress();
     // The other side of the card shown is on its side toggle: turn it over rather than leave it.
@@ -428,7 +429,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   /** Turns the villain on the table to its side of that name, where the sheet offers it: its printing may differ. */
   #turnToVillainSide(id: InstanceId, name: string): void {
     const game = tableGame(appSession().store.state.game);
-    const card = game ? cardById(game.instances[id]?.cardId as string) : undefined;
+    const card = game ? hoverCardOf(game.instances[id]?.cardId as string) : undefined;
     const side = card ? villainSideNamed(card, name) : null;
     if (card && side !== null) this.#turnTo(card.id as string, side);
   }
@@ -446,6 +447,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const sideStep = sideStepShowing(this.#subject, cardId, side);
     if (sideStep === null) return false;
     this.#subject = { ...this.#subject, sideStep };
+    this.#shown += 1;
     this.route?.focusKey(null);
     this.#rebuild();
     return true;
@@ -515,7 +517,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#show({ ...this.#subject, instanceId: next, sideStep: 0 }, true);
   }
 
-  /** Shows `subject`; `stepped` when it came in by a step through the siblings, which then slides it in from that side. */
+  /**
+   * Shows `subject`; `stepped` when it came in by a step through the siblings, which then slides it in from that side.
+   */
   #show(subject: Subject, stepped = false): void {
     if (!stepped) this.#stepped = { direction: 0, turn: this.#stepped.turn };
     this.#subject = subject;

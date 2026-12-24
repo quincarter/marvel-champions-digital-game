@@ -11,22 +11,23 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
 
 /**
  * # Inspect sheet
- * The phone's bottom sheet over the dimmed board: a grab handle, one natively scrolling body, and an ink footer. The body
- * is the scan (a full-width picture over the text on a portrait phone, a small thumbnail beside it on a sideways one), the
- * name, type line and live stats, the notes and chips, the card's words, then Team-Up, campaign and Right now callouts,
- * the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a choice, or the
- * abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text grows the sheet to
- * the whole screen. Opened on a list of cards (the hand, a pile), a stepper takes the grab handle's place: the arrows
- * either side of "Card 2 of 5" step the list, and on a touch screen a line under it says a swipe does too (#1498). After a
- * chip led to another card, "Back to <card>" takes the handle's place, over the stepper when there is one (#1679).
- * The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
+ * The phone's bottom sheet over the dimmed board: a grab handle, one natively scrolling body, and an ink footer. The
+ * body is the scan (a full-width picture over the text on a portrait phone, a small thumbnail beside it on a sideways
+ * one), the name, type line and live stats, the notes and chips, the card's words, then Team-Up, campaign and Right now
+ * callouts, the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a
+ * choice, or the abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text
+ * grows the sheet to the whole screen. Opened on a list of cards (the hand, a pile), a stepper takes the grab handle's
+ * place: the arrows either side of "Card 2 of 5" step the list, and on a touch screen a line under it says a swipe does
+ * too (#1498). After a chip led to another card, "Back to <card>" takes the handle's place, over the stepper when there
+ * is one (#1679). The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
  * with the body; the pad's stick scrolls the body through `scroller`.
  *
  * @element mc-inspect-sheet
  * @prop input - `InspectSheetInput`.
  * @attr expanded - Reflected from the input: the sheet fills the screen.
  * @attr stacked - Reflected from the input: the scan spans the sheet.
- * @fires mc-inspect-page - `{ type: "back" | "close" | "side" | "expand" | "step" }`; the sections and actions raise the rest.
+ * @fires mc-inspect-page - `{ type: "back" | "close" | "side" | "expand" | "step" }`; the sections and actions raise
+ * the rest.
  */
 export class McInspectSheet extends LitElement {
   static override styles = McInspectSheetStyles;

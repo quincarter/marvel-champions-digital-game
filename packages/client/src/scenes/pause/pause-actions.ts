@@ -13,6 +13,7 @@ import type { CoHostsSent } from "../../view/host-handover-model.js";
 import { roomPasswordDialog } from "../room-password.js";
 import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
 import { appSession } from "../../session.js";
+import { concedeGame } from "./concede-game.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
 import { concedeRouteOf } from "../../view/competitive-concede.js";
@@ -77,6 +78,8 @@ export class PauseActions {
   /** Phone: the rows under the Reference toggle are open. */
   quickExpanded = false;
   confirmingConcede = false;
+  /** Why the last Concede did not go through, in the confirm's place for its question until it is answered again. */
+  concedeRefusal: string | null = null;
   /** "Link copied" shows on the watch link item for a moment after a copy (#876). */
   linkCopied = false;
   /** The results read from their top on the next draw (a new query, the Reference toggled). */
@@ -245,6 +248,7 @@ export class PauseActions {
       return;
     }
     this.confirmingConcede = value;
+    this.concedeRefusal = null;
     this.#api.draw();
   }
 
@@ -372,13 +376,15 @@ export class PauseActions {
       if (table) void leaveSeatForWatch(table);
       return;
     }
-    const { store } = appSession();
-    const playerId = store.state.perspectiveId;
-    const conceded = playerId ? await store.dispatch({ type: "concede", playerId }) : false;
-    this.setConfirmingConcede(false);
-    // The engine's refusal (already over, no seat) is in `store.state.error`, which the Board shows; the overlay stays
-    // open so the player sees it.
-    if (conceded) this.resume();
+    const refusal = await concedeGame(appSession().store);
+    if (refusal === null) {
+      this.setConfirmingConcede(false);
+      this.resume();
+      return;
+    }
+    // Said on the confirm itself: the setup screen under Pause has no line for it, and the Board's is behind the sheet.
+    this.concedeRefusal = refusal;
+    if (this.#api.scene.sys.isActive()) this.#api.draw();
   }
 
   /** Copies the live room's watch link; the item says "Link copied" for a moment after (#876). */
