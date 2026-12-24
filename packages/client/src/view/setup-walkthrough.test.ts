@@ -1,14 +1,31 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { shownLine } from "./log-words.js";
 import { CORE_CARDS } from "@mc/content";
 import { CORE_DEPS, coreScenario } from "@mc/cards";
-import { activeVillain, applyCommand, cardOf, createGame, playerId, type GameEvent, type GameState } from "@mc/engine";
+import { gameCardsById, gameDeps } from "../content/game-deps.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { SessionStore } from "../store/session-store.js";
+import {
+  activeVillain,
+  applyCommand,
+  cardOf,
+  createGame,
+  playerId,
+  type GameEvent,
+  type GameState,
+  type GameStep,
+} from "@mc/engine";
+import { choiceHeaderOf } from "./choice-source.js";
+import { choiceSourcePanelOf } from "./choice-source-panel.js";
+import { decideSoleTargetAnswer } from "./sole-target-answer.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import {
   advanceSetupWalkthroughLog,
   creationEventsOf,
   emptySetupWalkthroughLog,
   emptySetupWalkthroughTracker,
   mulliganedCountsOf,
+  setupProgressOf,
   setupWalkthroughViewOf,
   staticSetupLines,
   trackSetupWalkthrough,
@@ -657,5 +674,78 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
     expect(setupWalkthroughViewOf(after.game, tracker.log, CORE_DEPS, CARDS_BY_ID).seats[0]!.statusLabel).toBe(
       "Kept 6 · ready",
     );
+  });
+});
+
+describe("setupProgressOf: every setup step kind has a place (#1677)", () => {
+  const cases: readonly (readonly [GameStep, string])[] = [
+    [{ phase: "setup", kind: "campaignWindow", window: "beforeScenarioSetup" }, "beforeScenario"],
+    [{ phase: "setup", kind: "scenarioSetup" }, "beforeScenario"],
+    [{ phase: "setup", kind: "campaignWindow", window: "afterScenarioSetup" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "campaignWindow", window: "beforeStartingHands" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "campaignWindow", window: "beforePlayerSetup" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "villainSetupAbilities" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "scenarioSetupInstructions" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "teamScenarioSetup", remainingTeamIds: [] }, "resolvingSetup"],
+    [{ phase: "setup", kind: "drawStartingHands" }, "resolvingSetup"],
+    [{ phase: "setup", kind: "mulligan", remainingPlayerIds: [] }, "mulligan"],
+    [{ phase: "setup", kind: "campaignWindow", window: "afterMulligans" }, "playerSetup"],
+    [{ phase: "setup", kind: "playerSetupAbilities" }, "playerSetup"],
+  ];
+  test.each(cases)("%j is %s", (step, progress) => {
+    expect(setupProgressOf(step)).toBe(progress);
+  });
+});
+
+describe("Tower Defense while The Armies of Thanos 2A searches for Besiegers (#1677)", async () => {
+  const store = new SessionStore(new LocalEngineHost());
+  await store.start({
+    scenarioId: "tower-defense",
+    difficulty: "standard",
+    players: [{ starterDeckId: "spectrum-leadership" }],
+    seed: 11,
+  });
+  const state = store.state.game!;
+  const deps = gameDeps();
+  const view = () => setupWalkthroughViewOf(state, emptySetupWalkthroughLog(), deps, gameCardsById());
+  afterEach(() => useEnglish());
+
+  test("the checklist is on the setup cards: hands and first player are still ahead", () => {
+    expect(view().checklist.map((item) => item.state)).toEqual(["done", "done", "current", "pending", "pending"]);
+    expect(view().stepLabel).toBe("Step 3 of 5 · resolving setup cards and abilities");
+  });
+
+  test("no seat has kept anything before the hands are dealt", () => {
+    expect(view().handsDealt).toBe(false);
+    expect(view().seats[0]).toMatchObject({ state: "waiting", statusLabel: "Waiting for a hand" });
+    expect(view().setupLog.some((line) => line.text.startsWith("Opening hands dealt"))).toBe(false);
+  });
+
+  test("the copies are picked for the player, nobody is asked", () => {
+    const choice = state.pendingChoice!;
+    const decision = decideSoleTargetAnswer(choice, {
+      leaving: false,
+      replay: false,
+      villainPhaseOpen: false,
+      local: true,
+      busy: false,
+      remembered: false,
+    });
+    expect(decision).toEqual({ kind: "answer", optionId: choice.options[0]!.optionId });
+  });
+
+  test("were it asked, the sheet would name side 2A and quote its When Revealed", () => {
+    const choice = state.pendingChoice!;
+    expect(choiceHeaderOf(state, choice, deps, "Choose cards").subtitle).toContain("(2A)");
+    const panel = choiceSourcePanelOf(state, choice, state.firstPlayerId, deps)!;
+    expect(panel.name).toBe("The Armies of Thanos (2A)");
+    expect(panel.rulesText).toContain("searches the encounter deck for a copy of Black Order Besieger");
+  });
+
+  test("Spanish: the caption, chips and seat status are translated", () => {
+    useSpanish();
+    expect(view().stepLabel).toBe("Paso 3 de 5 · resolviendo cartas y capacidades de preparación");
+    expect(view().seats[0]!.statusLabel).toBe("Esperando la mano");
+    expect(view().checklist[3]!.label).toBe("Manos iniciales — renovar la mano");
   });
 });

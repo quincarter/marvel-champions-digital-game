@@ -50,6 +50,8 @@ const TITLE_TOP_PAD = 30;
 export const SHORT_HEADER_HEIGHT = 52;
 const SHORT_TITLE_TOP_PAD = 8;
 export const CHECKLIST_HEIGHT = 40;
+const HEADER_BUTTON_HEIGHT = 36;
+const HEADER_BUTTON_GAP = 8;
 const SIDEBAR_SHARE = 0.36;
 const OTHER_SEAT_ROW_HEIGHT = 44;
 /** A compact "other seat" card on tablet-portrait/desktop: monogram + name + status + a row of facedown slots. */
@@ -63,6 +65,22 @@ const REVEALED_EMPTY_HEIGHT = 56;
  * descenders overflow that — the header ran into the card row directly beneath it.
  */
 const SECTION_HEADER_ROOM = 30;
+
+/**
+ * A small header button's slot, counted from the right (0 is MENU): top right, above the step caption's line, clear of
+ * the dark mode tab at the top centre. `hit` is its 44px press area.
+ */
+export function setupHeaderButton(width: number, height: number, index: number): { rect: Rect; hit: Rect } {
+  const formFactor = formFactorFor(width, height);
+  const { pad } = setupMetrics(width, height);
+  const buttonWidth = formFactor === "phone" ? 72 : 88;
+  const x = width - pad - buttonWidth - index * (buttonWidth + HEADER_BUTTON_GAP);
+  const top = formFactor === "phoneLandscape" ? 8 : 6;
+  return {
+    rect: { x, y: top, width: buttonWidth, height: HEADER_BUTTON_HEIGHT },
+    hit: { x, y: top - 4, width: buttonWidth, height: hit.primary > 44 ? hit.primary : 44 },
+  };
+}
 
 export type SetupLayoutMode = "focus" | "allSeats";
 
@@ -489,4 +507,16 @@ function allSeatsLayout(shared: Shared & { readonly seatCount: number }): SetupW
     footerCommit,
     body: null,
   };
+}
+
+/**
+ * Whether the title and step caption give way to the decision sheet: only when this device holds the decision (another
+ * seat's opens no sheet here) and there is no room to dock it beside them.
+ */
+export function setupTitleUnderSheet(input: {
+  readonly decision: boolean;
+  readonly held: boolean;
+  readonly docked: boolean;
+}): boolean {
+  return input.decision && !input.held && !input.docked;
 }

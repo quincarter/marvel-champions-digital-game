@@ -16,7 +16,7 @@ import { cardArt, drawArt } from "../art/card-art.js";
 import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import { instructionHeaderName } from "../view/choice-source.js";
 import { setupCallCopyFor } from "../campaign/story.js";
-import type { SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
+import { sourceStripPlacement, type SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
 import { RULES_TEXT_TABLE_LINES, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { bindHoldTarget } from "./hold-target.js";
@@ -144,13 +144,46 @@ export function drawSourceCardPanel(
         scene,
         textX,
         cursorY + shown * lineHeight + 2,
-        "Tap the card to read it all",
+        t("choice.sourcePanel.tapToReadAll"),
         typeRole.label,
         surface.ink.hex,
         ink.label,
       );
     }
   }
+}
+
+/**
+ * The strip height a card's source panel needs to show its whole rules text, between `minHeight` and `maxHeight`: the
+ * setup screen's decisions quote the card that asks in full (issue #1677). Past `maxHeight` the panel's own "Tap the
+ * card to read it all" line stands.
+ */
+export function cardStripHeight(
+  scene: Phaser.Scene,
+  panel: ChoiceSourcePanel,
+  stripWidth: number,
+  minHeight: number,
+  maxHeight: number,
+): number {
+  // The name and ability lines are one line each at any strip height.
+  const oneLine = (spec: TypeSpec): number => {
+    const probe = scene.add.text(0, 0, "Ag", textStyle(spec, surface.ink.hex));
+    const measured = probe.height;
+    probe.destroy();
+    return measured;
+  };
+  const name = oneLine({ ...typeRole.rowTitle, size: 13 }) + 3;
+  const ability = panel.abilityLine ? oneLine(typeRole.emphasis) + 4 : 0;
+  for (let height = minHeight; height < maxHeight; height += 8) {
+    // A taller strip has a wider thumbnail, so the text wraps in a narrower column: measured at each height.
+    const { text } = sourceStripPlacement({ x: 0, y: 0, width: stripWidth, height });
+    // Counted in the panel's own line height, which is what `drawSourceCardPanel` divides its room by.
+    const probe = scene.add.text(0, 0, "", textStyle(typeRole.body, surface.ink.hex)).setWordWrapWidth(text.width);
+    const lines = probe.getWrappedText(panel.rulesText).length * typeRole.body.size * typeRole.body.lineHeight;
+    probe.destroy();
+    if (name + ability + lines <= text.height) return height;
+  }
+  return Math.max(minHeight, maxHeight);
 }
 
 const INSTRUCTION_PAD_RAIL = 12;

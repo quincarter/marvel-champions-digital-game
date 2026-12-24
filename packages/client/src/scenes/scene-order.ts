@@ -235,7 +235,7 @@ export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   [SCENES.saveData]: [SCENES.syncData],
   [SCENES.roomServer]: [SCENES.syncData],
   [SCENES.syncSetupPrompt]: [SCENES.syncData],
-  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect],
+  [SCENES.setupDeal]: [SCENES.choice, SCENES.inspect, SCENES.pause],
   [SCENES.setup]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.seats]: [SCENES.setCards, SCENES.inspect, SCENES.nameConflict],
   [SCENES.deckBuilder]: [SCENES.searchHelp, SCENES.poolPick, SCENES.cameoPick],

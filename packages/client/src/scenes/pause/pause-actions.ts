@@ -303,6 +303,11 @@ export class PauseActions {
     return this.#scenes.isActive(SCENES.board) ? (this.#scenes.get(SCENES.board) as BoardScene) : null;
   }
 
+  /** The setup screen, when this sheet is over it rather than over the Board (issue #1677). */
+  #setupScene(): Phaser.Scene | null {
+    return this.#scenes.isActive(SCENES.setupDeal) ? this.#scenes.get(SCENES.setupDeal) : null;
+  }
+
   guidedRunActive(): boolean {
     return this.#boardScene()?.guidedRunActive() ?? false;
   }
@@ -348,7 +353,8 @@ export class PauseActions {
     this.#api.motion.exit(this.#api.scene, () => {
       for (const overlay of withAdjust ? LEAVE_OVERLAYS : LEAVE_OVERLAYS.filter((key) => key !== SCENES.manualAdjust))
         if (this.#scenes.isActive(overlay) || this.#scenes.isSleeping(overlay)) this.#scenes.stop(overlay);
-      if (this.#scenes.isActive(SCENES.board)) this.#scenes.stop(SCENES.board);
+      // Pause also opens over the table being set up (issue #1677).
+      for (const table of [SCENES.board, SCENES.setupDeal]) if (this.#scenes.isActive(table)) this.#scenes.stop(table);
       next();
     });
   }
@@ -356,10 +362,10 @@ export class PauseActions {
   async #onConcedeConfirmed(): Promise<void> {
     if (seatGame()) {
       // A guest's Concede leaves the seat and drops to the watch view; the game goes on (#881).
-      const board = this.#boardScene();
+      const table = this.#boardScene() ?? this.#setupScene();
       this.setConfirmingConcede(false);
       this.resume();
-      if (board) void leaveSeatForWatch(board);
+      if (table) void leaveSeatForWatch(table);
       return;
     }
     const { store } = appSession();

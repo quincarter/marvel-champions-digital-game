@@ -124,9 +124,11 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
 
 /**
  * Menu / Start / + while a screen over the Board owns the pad (the decision popup, the villain phase): the Board is
- * blocked then, so it cannot open Pause itself. Same launch as `BoardScene#openPause`, only while a game's board is up.
+ * blocked then, so it cannot open Pause itself. Same launch as `BoardScene#openPause`, only while a game's board is up,
+ * or the table being set up (issue #1677).
  */
 export function openPauseOverBoard(scene: Phaser.Scene): void {
-  if (!scene.scene.isActive(SCENES.board) || scene.scene.isActive(SCENES.pause)) return;
+  const table = scene.scene.isActive(SCENES.board) || scene.scene.isActive(SCENES.setupDeal);
+  if (!table || scene.scene.isActive(SCENES.pause)) return;
   scene.scene.launch(SCENES.pause);
 }

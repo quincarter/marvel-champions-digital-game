@@ -65,3 +65,31 @@ export function setChoiceSheetHost(next: ChoiceSheetHost | null): boolean {
 export function choiceSheetHost(): ChoiceSheetHost | null {
   return host;
 }
+
+let keepClear: Rect | null = null;
+
+/**
+ * A control of the screen underneath that the full-screen sheet must leave uncovered and pressable (the setup screen's
+ * MENU, the way out of a pending decision, issue #1677). The publisher withdraws it when it goes.
+ */
+export function setSheetKeepClear(next: Rect | null): void {
+  keepClear = next;
+}
+
+export function sheetKeepClear(): Rect | null {
+  return keepClear;
+}
+
+/** `area` less `hole`, as up to four rects: above, below, left and right of it. */
+export function rectsAround(area: Rect, hole: Rect): readonly Rect[] {
+  const right = area.x + area.width;
+  const bottom = area.y + area.height;
+  const top = Math.max(area.y, hole.y);
+  const low = Math.min(bottom, hole.y + hole.height);
+  return [
+    { x: area.x, y: area.y, width: area.width, height: top - area.y },
+    { x: area.x, y: low, width: area.width, height: bottom - low },
+    { x: area.x, y: top, width: hole.x - area.x, height: low - top },
+    { x: hole.x + hole.width, y: top, width: right - hole.x - hole.width, height: low - top },
+  ].filter((rect) => rect.width > 0 && rect.height > 0);
+}

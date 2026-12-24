@@ -53,7 +53,7 @@ import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
-import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-dock.js";
+import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetKeepClear } from "../view/choice-dock.js";
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
@@ -183,7 +183,12 @@ import {
   sourceStripPlacement,
   stripReserve,
 } from "../view/choice-source-panel-layout.js";
-import { drawInstructionSourcePanel, drawSourceCardPanel, instructionStripHeight } from "../ui/source-card-panel.js";
+import {
+  cardStripHeight,
+  drawInstructionSourcePanel,
+  drawSourceCardPanel,
+  instructionStripHeight,
+} from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
 import { englishOptionLabelOf, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
@@ -1204,13 +1209,23 @@ export class ChoiceOverlay extends Phaser.Scene {
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
     // The strip holds a setup instruction's whole rule, so it grows to the wrapped text (a card's stays the fixed strip).
     const stripWidthGuess = Math.max(280, Math.min(width - guideRailWidth - 16, asCards ? 1040 : 560));
+    // While the table is being set up the strip quotes the asking card in full, up to a third of the room (#1677).
+    const settingUp = this.scene.isActive(SCENES.setupDeal);
     const extraHeight =
       panelMode === "strip"
         ? instruction
           ? instructionStripHeight(this, instruction, stripWidthGuess, stripReserve(formFactor) - 10) + 10
-          : docked
-            ? SOURCE_STRIP_HEIGHT + SOURCE_STRIP_GAP
-            : stripReserve(formFactor)
+          : settingUp && sourcePanel
+            ? cardStripHeight(
+                this,
+                sourcePanel,
+                docked ? docked.width - 16 : stripWidthGuess,
+                SOURCE_STRIP_HEIGHT,
+                Math.round((docked ? docked.height : height) * 0.36),
+              ) + 10
+            : docked
+              ? SOURCE_STRIP_HEIGHT + SOURCE_STRIP_GAP
+              : stripReserve(formFactor)
         : 0;
 
     // The 70%-ink scrim — clear of the guide rail's own reserved width and the bottom guide strip's own height,
@@ -1223,9 +1238,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       // Only the dock itself is modal; the rest of the screen stays visible and is not covered.
       this.add.zone(docked.x, docked.y, docked.width, docked.height).setOrigin(0, 0).setInteractive();
     } else {
-      scrim.fillStyle(surface.ink.hex, 0.7).fillRect(areaX, 0, areaWidth, areaHeight);
-      // Modal: a tap or right-click on no control of this sheet's own must not reach the board card underneath.
-      this.add.zone(areaX, 0, areaWidth, areaHeight).setOrigin(0, 0).setInteractive();
+      const area: Rect = { x: areaX, y: 0, width: areaWidth, height: areaHeight };
+      const hole = sheetKeepClear();
+      scrim.fillStyle(surface.ink.hex, 0.7);
+      for (const part of hole ? rectsAround(area, hole) : [area]) {
+        scrim.fillRect(part.x, part.y, part.width, part.height);
+        // Modal: a tap or right-click on no control of this sheet's own must not reach the board card underneath.
+        this.add.zone(part.x, part.y, part.width, part.height).setOrigin(0, 0).setInteractive();
+      }
       // Except the title bar's log line, which opens the log as it does on the table. Under the sheet's own controls,
       // drawn after it, wherever the two meet.
       this.#drawLogLineTap();
@@ -1258,7 +1278,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // (`#drawLogLineTap`): a sheet reaching over it hid the line and took its press on the sheet's own title (#1514).
     const line = this.#logPeekKey !== null ? tableLogLine() : null;
     const lineBottom = line ? line.y + line.height + (phone ? 4 : 8) : 0;
-    const topEdge = docked ? 0 : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom);
+    const clear = sheetKeepClear();
+    const topEdge = docked
+      ? 0
+      : Math.max(margin, this.#chromeBarBottom() + (phone ? 4 : 8), lineBottom, clear ? clear.y + clear.height + 4 : 0);
     const sheetHeight = docked
       ? docked.height - DOCK_INSET * 2
       : Math.min(areaHeight - topEdge - margin - peekStrip, (asCards ? 620 : 560) + extraHeight + contextHeight);
@@ -3640,6 +3663,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           choiceFocusKey({ kind: "confirm" }),
           this.#primaryKey(),
           ready,
+          this.scene.isActive(SCENES.setupDeal),
         ),
     });
   }
@@ -4503,6 +4527,11 @@ export class ChoiceOverlay extends Phaser.Scene {
             break;
           }
         }
+        // Over the table being set up, Escape / B with nothing focused opens Pause, as the screen itself does (#1677).
+        if (this.#focus === null && this.scene.isActive(SCENES.setupDeal)) {
+          openPauseOverBoard(this);
+          break;
+        }
         this.#focus = null;
         this.#drawFocusRing();
         break;
@@ -4514,6 +4543,11 @@ export class ChoiceOverlay extends Phaser.Scene {
         }
         break;
       case "pause":
+        // Over the table being set up Start is MENU's key, as its glyph there says (#1677): it never commits.
+        if (this.scene.isActive(SCENES.setupDeal)) {
+          openPauseOverBoard(this);
+          break;
+        }
         // Start is "forward": with the commit ready it presses Confirm from wherever focus is. Pause otherwise.
         if (this.#primaryKey() !== null && this.#canCommit(choice)) {
           this.#focus = { kind: "confirm" };

@@ -27,7 +27,7 @@ import {
 import type { ArtSource } from "../art/art-source.js";
 import { keywordAbilityLabel } from "./ability-label.js";
 import { abilityFaceOf } from "./board-model.js";
-import { choiceSourceOf, type ChoiceSource } from "./choice-source.js";
+import { choiceSourceOf, sourceNameOf, type ChoiceSource } from "./choice-source.js";
 import { inspectModel, triggerLabel } from "./inspect-model.js";
 import { cardName } from "./names.js";
 
@@ -159,7 +159,7 @@ export function choiceSourcePanelOf(
 ): ChoiceSourcePanel | null {
   const source = choiceSourceOf(state, choice);
   if (!source) return null;
-  return sourceCardPanelFor(
+  const panel = sourceCardPanelFor(
     state,
     source.instanceId,
     perspectiveId,
@@ -167,6 +167,7 @@ export function choiceSourcePanelOf(
     abilityLineFor(state, choice, source, deps),
     source.abilityId,
   );
+  return { ...panel, name: sourceNameOf(state, source, panel.name) };
 }
 
 /**

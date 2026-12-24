@@ -675,7 +675,8 @@ describe("choiceInstructionOf: a campaign setup instruction's choice (MC27 node 
     const state: GameState = { ...started.snapshot.state, cardPool: started.cardPool };
     const choice = state.pendingChoice;
     if (!choice) throw new Error("expected node 9's search to be pending");
-    expect(choice.prompt).toEqual({ kind: "chooseCards", slot: "node9minion" });
+    // Every option is the same copy, so the engine marks the search (`sameCopies`, #1677).
+    expect(choice.prompt).toEqual({ kind: "chooseCards", sameCopies: true, slot: "node9minion" });
     expect(choice.options.map((option) => option.label)).toEqual(["Life-Size Decoy", "Life-Size Decoy"]);
     expect({ min: choice.minSelections, max: choice.maxSelections }).toEqual({ min: 1, max: 1 });
     expect(choiceSourceOf(state, choice)).toBeNull();
