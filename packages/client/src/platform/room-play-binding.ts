@@ -25,9 +25,9 @@ export class RoomPlayBindings<T> {
   }
 
   /**
-   * Called with the tracker before and after each room state. Another game (another room or table, or a confirmed game
-   * key that changed) drops the binding, so the next game binds to its own save; the same game, a provisional key
-   * promoted to its confirmed one included, keeps it. A finished game (no tracker after) keeps it for its last write,
+   * Called with the tracker before and after each room state. Another game (another room, or a confirmed table or game
+   * key that changed) drops the binding, so the next game binds to its own save; the same game, a provisional table and
+   * key promoted to its confirmed ones included, keeps it. A finished game (no tracker after) keeps it for its last write,
    * until `release`.
    */
   advance(previous: RoomPlayTracker | null, next: RoomPlayTracker | null): void {
@@ -35,10 +35,11 @@ export class RoomPlayBindings<T> {
     if (
       previous === null ||
       previous.roomId !== next.roomId ||
-      previous.table !== next.table ||
-      (previous.confirmed && previous.gameKey !== next.gameKey)
+      (previous.confirmed && (previous.table !== next.table || previous.gameKey !== next.gameKey))
     ) {
       this.#current = null;
+    } else if (this.#current && previous.table !== next.table) {
+      this.#current = { ...this.#current, table: next.table };
     }
   }
 

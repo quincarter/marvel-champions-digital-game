@@ -183,6 +183,13 @@ function seedHandover(
   };
 }
 
+/** The running tracker with the hand-over its save kept, for a save read only after tracking had begun. */
+export function resumeHandover(tracker: RoomPlayTracker, persisted: RoomPlayRecord): RoomPlayTracker {
+  if (tracker.handover) return tracker;
+  const handover = seedHandover(persisted, tracker.gameKey, tracker.roomId, tracker.role === "host");
+  return handover ? { ...tracker, handover } : tracker;
+}
+
 function begin(state: RoomState, persisted?: RoomPlayRecord | null): RoomPlayTracker | null {
   if (state.role !== "host" && state.role !== "guest") return null;
   if (state.roomId === null) return null;

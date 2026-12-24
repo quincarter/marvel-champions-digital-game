@@ -266,7 +266,10 @@ describe("room play across a host hand-over", () => {
     expect(h.writes.every((w) => w.gameId === "save-2")).toBe(true);
   });
 
-  it("a successor that reloads mid-game resumes its stretch even when the save is not known at the first state", async () => {
+  it.each([
+    ["the save is not known at the first state", {}],
+    ["the connection drops before the save is read", { lobbyStale: true as const }],
+  ])("a successor that reloads mid-game resumes its stretch even when %s", async (_, whileReading) => {
     const { emit, onFinished } = await load();
     const finished: RoomPlayRecord[] = [];
     onFinished((record) => finished.push(record));
@@ -287,8 +290,9 @@ describe("room play across a host hand-over", () => {
     h.gameId = null;
     h.publish!(room({ role: "host" }));
     h.gameId = "save-1";
-    h.publish!(room({ role: "host" }));
+    h.publish!(room({ role: "host", ...whileReading }));
     await new Promise((r) => setTimeout(r, 30));
+    h.publish!(room({ role: "host" }));
     emit({ kind: "room-log-count", count: 400 });
     h.publish!(room({ role: "host", gameOver: true }));
     expect(finished).toHaveLength(1);

@@ -61,6 +61,7 @@ import {
   trackHostChange,
   trackDemotedWithoutGame,
   trackLogCount,
+  resumeHandover,
   trackRoomState,
   type RoomPlayTracker,
 } from "../live/room-play-tracker.js";
@@ -210,10 +211,7 @@ function primePersisted(next: RoomState): void {
         const record = saves.find((save) => save.id === gameId)?.roomPlay;
         if (!record || (!record.hosted && !record.handedOver && !record.handedOverTo)) return;
         persistedPlay.set(key, record);
-        const tracker = playTracker;
-        if (!tracker || tracker.gameKey !== record.gameKey || tracker.handover) return;
-        const seeded = trackRoomState(null, state, record).tracker;
-        if (seeded?.handover) playTracker = { ...tracker, handover: seeded.handover };
+        if (playTracker) playTracker = resumeHandover(playTracker, record);
       })
       .catch(() => {});
   } catch {
