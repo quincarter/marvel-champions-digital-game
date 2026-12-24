@@ -8,7 +8,9 @@
  * - a double-sided card (an identity, a two-sided main scheme, a villain's own stages) counts once — MarvelCDB lists
  *   the faces as `01001a`/`01001b`, and those collapse to `01001` (`printedCodeOf`, `src/data/catalog-codes.ts`);
  * - a reprint (a card MarvelCDB marks `duplicate_of_code`, e.g. a precon's copy of a Core card) isn't a new card, so
- *   it isn't counted; `CATALOG_REPRINTS` maps it to the original so the app's own reprint ids still resolve.
+ *   it isn't counted; `CATALOG_REPRINTS` maps it to the original so the app's own reprint ids still resolve;
+ * - `CATALOG_CORRECTIONS` (`src/data/catalog-codes.ts`) adds the one printed card the caches lack (31002) and leaves out
+ *   the one record that is no printed card (10098).
  *
  * Writes `src/data/catalog.ts`. `src/data/catalog.test.ts` fails if that file drifts from the cache, so re-run this
  * after an ingest adds or refreshes a pack. Runs under Node type stripping, like `ingest-marvelcdb.ts`.
@@ -16,7 +18,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { catalogOf, type RawCatalogPack } from "../src/data/catalog-codes.ts";
+import { CATALOG_CORRECTIONS, catalogOf, type RawCatalogPack } from "../src/data/catalog-codes.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rawDir = join(root, "raw", "marvelcdb");
@@ -41,13 +43,12 @@ for (const file of files) {
   packs.push({ ...pack, cards: [...pack.cards, ...added] });
 }
 // A scan-only pack (Shadowland, `PackCuration.scanOnly`) has a raw/hallofheroes file and no MarvelCDB file: it is a pack
-// of its own. It counts what the raw file holds (Shadowland: 40 of 70 printed cards transcribed so far); the full count
-// lands as the rest are transcribed and exported.
+// of its own, counted from what the raw file holds.
 for (const file of [...addedFiles].sort()) {
   if (files.includes(file)) continue;
   packs.push(JSON.parse(await readFile(join(addedDir, file), "utf8")) as RawCatalogPack);
 }
-const catalog = catalogOf(packs);
+const catalog = catalogOf(packs, CATALOG_CORRECTIONS);
 
 const reprints = Object.entries(catalog.reprints)
   .sort(([a], [b]) => a.localeCompare(b))
