@@ -74,8 +74,9 @@ async function shootLanguage(out, language) {
       const images = [...document.images];
       const videos = await Promise.all(
         [...document.querySelectorAll("video")].map(async (video) => {
-          const poster = Object.assign(new Image(), { src: video.poster });
-          await poster.decode().catch(() => {});
+          // Reports before v1.11.0 have videos without a poster.
+          const poster = video.poster ? Object.assign(new Image(), { src: video.poster }) : null;
+          await poster?.decode().catch(() => {});
           const source = video.querySelector("source")?.src ?? video.src;
           const played = await new Promise((resolve) => {
             const probe = document.createElement("video");
@@ -85,10 +86,11 @@ async function shootLanguage(out, language) {
           });
           const size = [+video.getAttribute("width"), +video.getAttribute("height")];
           return {
-            poster: video.poster,
             source,
-            broken: !poster.naturalWidth || !played,
-            misSized: `${size}` !== `${[poster.naturalWidth, poster.naturalHeight]}` || `${size}` !== `${played}`,
+            broken: poster?.naturalWidth === 0 || !played,
+            misSized: [poster && [poster.naturalWidth, poster.naturalHeight], played].some(
+              (s) => s && `${s}` !== `${size}`,
+            ),
           };
         }),
       );
