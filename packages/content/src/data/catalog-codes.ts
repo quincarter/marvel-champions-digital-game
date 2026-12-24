@@ -24,6 +24,13 @@ const SCAN_PATH = /\/cards\/(\d{5}[a-z]?)\.png$/;
 const UNLISTED_PRINTED_CODES: ReadonlySet<string> = new Set(["31002"]);
 
 /**
+ * MarvelCDB records that are no printed card, so the catalog leaves them out: a second record of The Rise of Red
+ * Skull's Shang-Chi ally (the real card is 04098). The ingest drops the same record (`ignoredRecords` in
+ * `scripts/marvelcdb/curation/trors.ts`, which has the evidence); `catalog.test.ts` checks the two agree.
+ */
+const UNPRINTED_RECORD_CODES: ReadonlySet<string> = new Set(["10098"]);
+
+/**
  * Every printed card `card` stands for: its own id, plus every face it carries a scan of (a villain's later stages, a
  * scheme's back), each as a catalog code — face letters dropped, and a reprint resolved to the card it reprints.
  */
@@ -62,13 +69,17 @@ export interface Catalog {
   readonly reprints: Readonly<Record<string, string>>;
 }
 
-/** Counts the catalog from the cached packs: one per printed code, reprints left out and mapped to their original. */
+/**
+ * Counts the catalog from the cached packs: one per printed code. Records of no printed card are left out, and so are
+ * reprints, which map to their original.
+ */
 export function catalogOf(packs: readonly RawCatalogPack[]): Catalog {
   const cards = new Set<string>();
   const reprints: Record<string, string> = {};
   for (const pack of packs) {
     for (const card of pack.cards) {
       const code = printedCodeOf(card.code);
+      if (UNPRINTED_RECORD_CODES.has(code)) continue;
       if (card.duplicate_of_code) reprints[code] = printedCodeOf(card.duplicate_of_code);
       else cards.add(code);
     }

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_CARD_COUNT, CATALOG_PACK_COUNT, CATALOG_REPRINTS } from "./catalog.js";
 import { catalogOf, printedCodeOf, printedCodesOfCard, type RawCatalogPack } from "./catalog-codes.js";
 import { PLAYABLE_CARDS } from "./index.js";
+import type { DroppedSourceRecord } from "./types.js";
 
 const rawDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "raw", "marvelcdb");
 // Cards MarvelCDB lacks (`raw/hallofheroes/<pack>.json`, generated from `addedRecords`) join the pack of the same name.
@@ -31,7 +32,7 @@ for (const name of [...addedNames].filter((n) => n.endsWith(".json") && !marvelc
 const catalog = catalogOf(packs);
 
 describe("card catalog", () => {
-  it("matches the MarvelCDB cache (re-run `pnpm --filter @mc/content catalog` if not)", () => {
+  it("matches the MarvelCDB cache (re-run `pnpm --filter @mc/content run catalog` if not)", () => {
     expect(CATALOG_PACK_COUNT).toBe(catalog.packCount);
     expect(CATALOG_CARD_COUNT).toBe(catalog.cardCount);
     expect(CATALOG_REPRINTS).toEqual(catalog.reprints);
@@ -62,6 +63,24 @@ describe("card catalog", () => {
     );
     expect(outside).toEqual([]);
     for (const card of PLAYABLE_CARDS) expect(printedCodesOfCard(card, CATALOG_REPRINTS).size).toBeGreaterThan(0);
+  });
+
+  it("leaves out every record the ingest dropped, unless a playable card stands for its code", async () => {
+    // A dropped aggregate (04128) shares its code with the faces the app does ship (04128a/04128b), so it still counts.
+    // A dropped record that is no printed card (10098) has no card behind it and would leave the footer one short.
+    const dataDir = dirname(fileURLToPath(import.meta.url));
+    const dropped: string[] = [];
+    for (const pack of readdirSync(dataDir)) {
+      if (!existsSync(join(dataDir, pack, "provenance.ts"))) continue;
+      const module = (await import(`./${pack}/provenance.ts`)) as Record<string, readonly DroppedSourceRecord[]>;
+      for (const [name, records] of Object.entries(module))
+        if (name.endsWith("_DROPPED_SOURCE_RECORDS")) dropped.push(...records.map((record) => record.marvelcdbCode));
+    }
+    expect(dropped).toContain("10098");
+    const shipped = new Set(PLAYABLE_CARDS.flatMap((card) => [...printedCodesOfCard(card, CATALOG_REPRINTS)]));
+    expect(
+      dropped.filter((code) => catalog.codes.has(printedCodeOf(code)) && !shipped.has(printedCodeOf(code))),
+    ).toEqual([]);
   });
 
   it("folds a villain's later stages into the villain card that carries their scans", () => {
