@@ -92,12 +92,18 @@ describe("card catalog", () => {
     ).toEqual([]);
   });
 
-  it("counts the printed cards MarvelCDB lacks, which the app has (Peni Parker, 31002)", () => {
+  it("lists as missing from MarvelCDB only cards the app has (Peni Parker, 31002)", () => {
     const shipped = new Set(PLAYABLE_CARDS.flatMap((card) => [...printedCodesOfCard(card, CATALOG_REPRINTS)]));
-    for (const code of CATALOG_CORRECTIONS.unlisted) {
-      expect(shipped).toContain(code);
-      expect(catalog.codes).toContain(code);
-    }
+    for (const code of CATALOG_CORRECTIONS.unlisted) expect(shipped).toContain(code);
+  });
+
+  it("adds an unlisted card and leaves out an unprinted record", () => {
+    const counted = catalogOf([{ cards: [{ code: "01001a" }, { code: "01002" }] }], {
+      unlisted: new Set(["01003"]),
+      unprinted: new Set(["01002"]),
+    });
+    expect([...counted.codes].sort()).toEqual(["01001", "01003"]);
+    expect(counted.cardCount).toBe(2);
   });
 
   it("folds a villain's later stages into the villain card that carries their scans", () => {
