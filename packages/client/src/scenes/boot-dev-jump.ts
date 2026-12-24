@@ -1160,8 +1160,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=stat-stars&ally=cypher|chamber|clea`: one ally with printed consequential damage in play on turn 1, for
-  // the stat badges against the printed card (`store/dev-stat-stars-game.ts`, issue #935).
+  // `&fixture=stat-stars&ally=cypher|chamber|clea|black-cat|hulk`: one ally with printed consequential damage in play
+  // on turn 1, for the stat badges against the printed card (`store/dev-stat-stars-game.ts`, issue #935).
   if (screen === "board" && params.get("fixture") === "stat-stars") {
     const { store } = appSession();
     const { isStatStarAlly, startStatStarsGame } = await import("../store/dev-stat-stars-game.js");
@@ -1186,6 +1186,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(store)) {
       const { startCrowdedHeroGame } = await import("../store/dev-crowded-hero-game.js");
       await startCrowdedHeroGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=ally-attachments` (#1655): an ally holding two upgrades and a minion holding one
+  // (`store/dev-ally-attachments-game.ts`).
+  if (screen === "board" && params.get("fixture") === "ally-attachments") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startAllyAttachmentsGame } = await import("../store/dev-ally-attachments-game.js");
+      await startAllyAttachmentsGame(store);
     }
     return { key: SCENES.board, data: {} };
   }
@@ -1497,6 +1508,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "board" && params.get("fixture") === "player-side-scheme") {
     const { startDevPlayerSideSchemeGame } = await import("../store/dev-table-readability-game.js");
     await startDevPlayerSideSchemeGame();
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=space-pirates[&card=commander]` (#1655): `store/dev-space-pirates-game.ts`; end the turn to see the
+  // removal.
+  if (screen === "board" && params.get("fixture") === "space-pirates") {
+    const { startDevSpacePiratesGame } = await import("../store/dev-space-pirates-game.js");
+    await startDevSpacePiratesGame(params.get("card"));
     return { key: SCENES.board, data: {} };
   }
 

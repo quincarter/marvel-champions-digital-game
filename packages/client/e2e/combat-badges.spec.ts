@@ -101,7 +101,7 @@ test("Retaliate shows on a hero and the villain that have it (Storm with Hurrica
   expect(errors).toEqual([]);
 });
 
-test("an ally's tile shows its consequential damage beside ATK and THW, and no marker for a 0", async ({
+test("an ally's tile shows its consequential damage beside ATK and THW, and no damage marker for a 0", async ({
   page,
 }, info) => {
   test.setTimeout(240_000);
@@ -140,10 +140,29 @@ test("an ally's tile shows its consequential damage beside ATK and THW, and no m
     if (mark.thwart > 0)
       expect(drawn.some((t) => t.name === "combat-consequential-THW" && t.text === String(mark.thwart))).toBe(true);
   }
-  // Never a marker for a 0.
+  // Never a damage marker for a 0 (a free stat wears `combat-free-` instead).
   expect(drawn.length).toBeGreaterThan(0);
   expect(drawn.filter((t) => Number(t.text) <= 0)).toEqual([]);
   const name = `combat-badges-ally-${isPhonePage(page) ? "phone" : "desktop"}.png`;
   await page.screenshot({ path: info.outputPath(name) });
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Issue #1655: a stat that costs an ally nothing wears its own green 0, and only that stat (Black Cat: ATK 0, THW 1).
+ */
+test("an ally's free stat is marked with a 0 of its own", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=board&fixture=stat-stars&ally=black-cat");
+  await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 120_000);
+  await waitFor(
+    async () => ((await namedTexts(page, "combat-free-")).length > 0 ? true : null),
+    "the free mark on Black Cat's ATK",
+    30_000,
+  );
+  expect(await namedTexts(page, "combat-free-")).toEqual([{ name: "combat-free-ATK", text: "0" }]);
+  expect(await namedTexts(page, "combat-consequential-")).toEqual([{ name: "combat-consequential-THW", text: "1" }]);
   expect(errors).toEqual([]);
 });

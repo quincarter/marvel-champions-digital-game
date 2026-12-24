@@ -457,6 +457,11 @@ describe("damage on an attachment", () => {
     expect(chip).toMatchObject({ damage: 2, damageThreshold: 5 });
     expect(attachmentChipLabel(chip!)).toBe("Armored Rhino Suit · 2/5 damage");
     expect(attachmentChipDamage(chip!)).toBe("2/5");
+    // Its picture is its own face; facedown it is a card back, never the face.
+    expect(chip!.art).toEqual(artFor(cardOf(armored, suit), { kind: "front" }));
+    const turned = { ...armored.instances, [suit]: { ...armored.instances[suit]!, faceup: false } };
+    const [facedown] = characterPanel({ ...armored, instances: turned }, villain, CORE_DEPS).attachments;
+    expect(facedown!.art).toBe(CARD_BACKS.encounter);
     // The card's own sheet says it too, and the villain's (an HP plate already covers a character) does not.
     expect(inspectModel(armored, suit, null, store.state.perspectiveId!, CORE_DEPS).damageNote).toBe("2/5 damage");
     expect(inspectModel(armored, villain, null, store.state.perspectiveId!, CORE_DEPS).damageNote).toBeNull();
@@ -473,6 +478,7 @@ describe("damage on an attachment", () => {
     const chip = {
       instanceId: "i1" as InstanceId,
       name: "Tarp",
+      art: null,
       exhausted: false,
       counters: [],
       faceup: true,

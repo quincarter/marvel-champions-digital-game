@@ -247,6 +247,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug = {
         playRect: () => this.#lastPlayRect,
+        subject: () => this.#subject,
         guidePickInstanceId: () => this.#guidePickInstanceId,
         guideStampRect: () => this.#guideStamp.shownRect(this),
       };

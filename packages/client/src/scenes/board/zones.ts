@@ -41,12 +41,17 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import {
+  drawAttachmentThumb,
   drawCharacter,
   drawFootStrip,
   drawStatusClearFlash,
+  drawTileAttachments,
+  hasPicture,
+  makeAttachedTap,
   type DrawCharacterOptions,
   type LeadChip,
 } from "./character-panel.js";
+import { THUMB_MIN_WIDTH } from "../../view/attachment-thumbs.js";
 import { villainPanelPlan } from "../../view/villain-panel-layout.js";
 import { playAreaHeaderLayout } from "../../view/play-area-header.js";
 import { drawScheme } from "./schemes.js";
@@ -111,7 +116,7 @@ import {
   shownTopChipsOf,
 } from "../../view/encounter-pile-layout.js";
 import { bandHeightWithMinions, MINION_ROW_MIN_HEIGHT } from "../../view/enemies-band.js";
-import { pileKey, type BoardDrawContext } from "./context.js";
+import { pileKey, type BoardDrawContext, type BoardFrame } from "./context.js";
 import { drawDeckLeftGlyph, drawPile, tintRunOut } from "./piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
@@ -134,7 +139,14 @@ import { bindDragSurface } from "../../ui/hold-target.js";
 import { onTap } from "../../ui/tap.js";
 import { seatContext } from "../../view/seat-context.js";
 import { seatsHere } from "../../view/seat-gate.js";
-import { fillCardShape, strokeCardShape, paintCardPanel } from "../../ui/card-frame.js";
+import {
+  fillCardShape,
+  fillPlate,
+  plateRadius,
+  strokeCardShape,
+  strokePlate,
+  paintCardPanel,
+} from "../../ui/card-frame.js";
 
 export function drawEnemies(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const g = ctx.scene.add.graphics();
@@ -429,12 +441,13 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
   const rowCtx: BoardDrawContext = {
     ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap) => {
+    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
       registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap);
+      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
     },
   };
   const before = scene.children.list.length;
+  const hoverSpots = rowHoverSpots(ctx.frame, ids);
   model.environments.forEach((environment, index) => {
     const slot = slots[index]!;
     drawEnvironment(rowCtx, { ...slot, x: slot.x - drawnAt }, environment);
@@ -448,8 +461,10 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   ctx.frame.masks.push(mask);
   setMask(container, mask, "world");
 
+  const moveSpots = hoverSpots(inner);
   const place = (scrollX: number): void => {
     const shift = drawnAt - scrollX;
+    moveSpots(shift);
     ids.forEach((id, index) => {
       const slot = slots[index]!;
       const slice = sliceWithin({ ...slot, x: slot.x - scrollX }, inner);
@@ -473,6 +488,24 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
     ctx.onRegionScroll();
   });
   return bottom;
+}
+
+/**
+ * The hover spots a scrolling row's cards add beside their own rects (an attachment's picture or strip): found by what
+ * the draw between the two calls added, then moved with the row, or dropped while scrolled out of view.
+ */
+function rowHoverSpots(frame: BoardFrame, own: readonly InstanceId[]): (inner: Rect) => (shift: number) => void {
+  const before = new Set(frame.hitRects.keys());
+  return (inner) => {
+    const spots = [...frame.hitRects].filter(([id]) => !before.has(id) && !own.includes(id));
+    return (shift) => {
+      for (const [id, rect] of spots) {
+        const slice = sliceWithin({ ...rect, x: rect.x + shift }, inner);
+        if (slice) frame.hitRects.set(id, slice);
+        else frame.hitRects.delete(id);
+      }
+    };
+  };
 }
 
 /** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
@@ -725,7 +758,9 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
 
   // Statuses and attachments (War stunned, with a Golden Horse): the compact tile's wrapped form of what the
   // single-villain panel draws as chips, in whatever room is left above the HP line; Inspect has the rest.
-  const note = compactVillainNote(panel);
+  // An attachment with nothing to say is a picture on the scan instead (#1655).
+  const onScan = tile.art ? drawTileAttachments(ctx, tile.art, panel, dim) : null;
+  const note = compactVillainNote(panel, onScan?.worded);
   const noteRoom = bottom - top;
   if (note && noteRoom >= 11) {
     const noteText = label(scene, textLeft, top, note, typeRole.label, surface.ink.hex, ink.body * dim);
@@ -737,11 +772,14 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
     const barRect = tile.bar;
     const ratio = hpRatio(panel.hp.current, panel.hp.max);
     const bar = scene.add.graphics();
-    bar.fillStyle(surface.parchment.hex, dim).fillRect(barRect.x, barRect.y, barRect.width, barRect.height);
+    const radius = plateRadius(barRect);
+    fillPlate(bar.fillStyle(surface.parchment.hex, dim), barRect, radius);
     // `signal.heal` fills proportional to *remaining* HP, matching `McHpPlate`'s own meter — the same "how much is
     // left" reading, just in a strip thin enough to fit a compact panel's foot.
-    bar.fillStyle(signal.heal.hex, dim).fillRect(barRect.x, barRect.y, barRect.width * ratio, barRect.height);
-    bar.lineStyle(1.5, surface.ink.hex, dim).strokeRect(barRect.x, barRect.y, barRect.width, barRect.height);
+    const filled = barRect.width * ratio;
+    if (filled > 0)
+      fillPlate(bar.fillStyle(signal.heal.hex, dim), { ...barRect, width: filled }, Math.min(radius, filled / 2));
+    strokePlate(bar.lineStyle(1.5, surface.ink.hex, dim), barRect, radius);
     scene.add
       .text(
         tile.hpLine.x + tile.hpLine.width,
@@ -753,6 +791,7 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
   }
 
   ctx.makeTapTarget(rect, panel.instanceId, () => controller.onCharacterTap(panel.instanceId));
+  onScan?.register();
 }
 
 /**
@@ -1740,12 +1779,13 @@ export function drawPlayArea(
   const registered: { readonly id: InstanceId; readonly rect: Rect }[] = [];
   const rowCtx: BoardDrawContext = {
     ...ctx,
-    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap) => {
+    makeTapTarget: (target, id, onTap, _drag, onHover, _clip, modeTap, host) => {
       registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap);
+      ctx.makeTapTarget(target, id, onTap, row.drag, onHover, undefined, modeTap, host);
     },
   };
   const before = scene.children.list.length;
+  const hoverSpots = rowHoverSpots(ctx.frame, ids);
   const places = new Map<string, number>();
   model.myPlayArea.forEach((panel, index) => {
     const slot = slots[index]!;
@@ -1768,8 +1808,10 @@ export function drawPlayArea(
   // Where each card is now. Its rect is cut to the zone, and a card scrolled off has none, so a ring, a beat or the
   // focus ring is never drawn over the identity or the other heroes. A mask hides pixels, not hit areas, so a card
   // answers a tap only while it is wholly inside the zone (`ui/scroll-clip.ts`).
+  const moveSpots = hoverSpots(inner);
   const place = (scrollX: number): void => {
     const shift = drawnAt - scrollX;
+    moveSpots(shift);
     ids.forEach((id, index) => {
       const slot = slots[index]!;
       const slice = sliceWithin({ ...slot, x: (places.get(id) ?? slot.x) - scrollX }, inner);
@@ -2233,8 +2275,13 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const chips = reserve.chips;
     const chipReserve = reserve.all;
     if (seat.eliminated) drawEliminatedSeat(scene, drawn, seat, layout.rowStyle);
-    else drawLiveSeat(ctx, drawn, seat, layout.rowStyle, chipReserve, chips);
+    const pictures = seat.eliminated ? [] : drawLiveSeat(ctx, drawn, seat, layout.rowStyle, chipReserve, chips);
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
+    // After the row, so a card pictured on it wins the pointer: hover and tap read the card, not the hero.
+    for (const { rect: at, id } of pictures) {
+      if (!ctx.frame.hitRects.has(id)) ctx.frame.hitRects.set(id, at);
+      makeAttachedTap(ctx, at, id, seat.identityInstanceId, () => ctx.inspect(id));
+    }
     if (!seat.eliminated)
       drawDealtPile(ctx, drawn, "seat", seat.playerId, seat.dealtFacedown, layout.rowStyle === "one-line");
     const oneLine = layout.rowStyle === "one-line";
@@ -2510,8 +2557,9 @@ function drawLiveSeat(
    * glyph (shown only with a pad in hand) would leave it too narrow to read.
    */
   chipsOnly = chipReserve,
-): void {
+): readonly { readonly rect: Rect; readonly id: InstanceId }[] {
   const { scene } = ctx;
+  const attached = seat.attachments.map((attachment) => attachment.name);
   const rg = scene.add.graphics();
   paintPanel(rg, row, "card", targetState(ctx.controller.selection, seat.identityInstanceId));
   const dim = dimAlpha(ctx.controller.selection, seat.identityInstanceId);
@@ -2522,24 +2570,25 @@ function drawLiveSeat(
   const hp = seat.hp ? `${seat.hp.current}/${seat.hp.max} HP` : "\u2014";
   const form = seat.form === "hero" ? "Hero" : "Alter-ego";
   if (rowStyle === "one-line") {
-    // No room for a second line: the name left, and what matters most (turn marker, HP) on the right.
+    // No room for a second line: the name left, and what matters most (turn marker, HP) on the right. An encounter card
+    // on the hero (the Power Stone) is named too, where the hero's own name keeps its room.
+    const words = [
+      seat.dealtFacedown.length > 0 ? dealtWords(seat.dealtFacedown.length) : "",
+      seat.isFirstPlayer ? "1st" : "",
+      seat.done ? "done" : "",
+      hp,
+    ].filter(Boolean);
     const right = label(
       scene,
       row.x + row.width - 6 - chipReserve,
       row.y + row.height / 2,
-      [
-        seat.dealtFacedown.length > 0 ? dealtWords(seat.dealtFacedown.length) : "",
-        seat.isFirstPlayer ? "1st" : "",
-        seat.done ? "done" : "",
-        hp,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-        .toUpperCase(),
+      [...attached, ...words].join(" · ").toUpperCase(),
       typeRole.label,
       surface.ink.hex,
       ink.label * dim,
     ).setOrigin(1, 0.5);
+    if (attached.length > 0 && row.width - 18 - right.width - chipReserve < 60)
+      right.setText(words.join(" · ").toUpperCase());
     fitText(
       scene.add
         .text(row.x + 6, row.y + row.height / 2, seat.name, textStyle(typeRole.rowTitle, surface.ink.hex, dim))
@@ -2547,7 +2596,7 @@ function drawLiveSeat(
       row.width - 18 - right.width - chipReserve,
       typeRole.rowTitle.size,
     );
-    return;
+    return [];
   }
   // Facedown cards dealt to this hero ride on the name line (`dealt-pile.ts`): the name gives up the width they take.
   const pile = seat.dealtFacedown.length > 0 ? dealtPileParts(row, "seat") : null;
@@ -2564,10 +2613,13 @@ function drawLiveSeat(
   const lineReserve = row.height < 52 ? chipReserve : 0;
   const room = row.width - 12 - (seat.done ? 84 : 0) - tokenReserve - lineReserve;
   const detail = label(scene, row.x + 6, row.y + offsets.detail, "", typeRole.label, surface.ink.hex, ink.label * dim);
-  // A row too short for the status pips below spells its statuses out on this line instead, so "stunned" is never lost.
-  const flags = row.height < 52 ? seat.statuses.map((entry) => `${entry.status} \u00b7 `).join("") : "";
+  // A row too short for the status pips below spells its statuses out on this line instead, so "stunned" is never lost,
+  // and names the encounter cards on the hero.
+  // Where both do not fit, the statuses win: they change what the hero can do next.
+  const statuses = seat.statuses.map((entry): string => entry.status);
+  const flags = row.height < 52 ? [[...attached, ...statuses], statuses].filter((words) => words.length > 0) : [];
   const candidates = [`${form} \u00b7 ${hp} \u00b7 ${seat.handCount} cards`, `${form} \u00b7 ${hp}`, hp];
-  const withFlags = flags ? candidates.map((candidate) => flags + candidate) : [];
+  const withFlags = flags.flatMap((words) => candidates.map((candidate) => [...words, candidate].join(" \u00b7 ")));
   for (const candidate of [...withFlags, ...candidates]) {
     detail.setText(candidate.toUpperCase());
     if (detail.width <= room) break;
@@ -2588,9 +2640,25 @@ function drawLiveSeat(
 
   // Third line: statuses as the design's pips, then anything aimed at or lent
   // to this seat — the things that change what this hero can do next.
-  if (row.height < 52) return;
+  if (row.height < 52) return [];
   const lineY = row.y + 37;
   let cursor = row.x + 6;
+  // The encounter cards on this hero (the Power Stone) as small pictures down the row's left, where it is tall enough
+  // for a readable one; the caution line beside them names them either way.
+  const pictures: { rect: Rect; id: InstanceId }[] = [];
+  const thumbHeight = row.y + row.height - 4 - lineY;
+  const thumbWidth = Math.round(thumbHeight * CARD_ASPECT);
+  if (thumbWidth >= THUMB_MIN_WIDTH) {
+    for (const attachment of seat.attachments) {
+      if (cursor + thumbWidth > row.x + row.width * 0.5 - chipReserve / 2) break;
+      if (!hasPicture(ctx, attachment)) continue;
+      const rect: Rect = { x: cursor, y: lineY, width: thumbWidth, height: thumbHeight };
+      drawAttachmentThumb(ctx, rect, attachment, dim, true);
+      pictures.push({ rect, id: attachment.instanceId });
+      cursor += thumbWidth + 4;
+    }
+  }
+  const textLeft = cursor;
   for (const { status: name } of seat.statuses) {
     const pip = scene.add.graphics();
     pip.fillStyle(status[name].hex, dim).fillRect(cursor, lineY, 16, 16);
@@ -2604,35 +2672,40 @@ function drawLiveSeat(
     cursor += 20;
   }
   // A faceup top card (Magik's) is public: other seats read it to plan around her upgrades and spells.
-  const notes = [...seat.effects, ...seat.borrowed, ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : [])];
+  const notes = [
+    ...attached,
+    ...seat.effects,
+    ...seat.borrowed,
+    ...(seat.shownTop ? [`top: ${seat.shownTop.name}`] : []),
+  ];
   // The yellow Team-Up blurb, under the name and HP lines (and under any status or note chips): this hero's alter-ego
   // is what keeps a present pair from being playable. Skipped when the row has no room for it.
   const blurbTop = lineY + (seat.statuses.length > 0 || notes.length > 0 ? 20 : 0);
-  if (ctx.teamUpRings?.waiting.has(seat.playerId) && blurbTop + 14 <= row.y + row.height) {
+  const blurb = ctx.teamUpRings?.waiting.has(seat.playerId) === true && blurbTop + 14 <= row.y + row.height;
+  if (blurb) {
     // Clear of the Act button that sits at the row's bottom right while this seat holds an Action for the turn.
     // And clear of View beside it (`drawSeatView`).
-    drawTeamUpBlurb(scene, row.x + 6, blurbTop, row.width - 12 - chipsOnly, dim);
+    drawTeamUpBlurb(scene, textLeft, blurbTop, row.x + row.width - 6 - textLeft - chipsOnly, dim);
   }
   if (notes.length > 0) {
     const room = Math.max(0, row.x + row.width - 6 - cursor - chipReserve);
-    const chip: Rect = { x: cursor, y: lineY, width: room, height: 16 };
     const cg = scene.add.graphics();
-    cg.fillStyle(surface.ink.hex, dim).fillRect(chip.x, chip.y, chip.width, chip.height);
-    cg.fillStyle(signal.caution.hex, dim).fillRect(chip.x, chip.y, 3, chip.height);
-    fitText(
-      label(
-        scene,
-        chip.x + 7,
-        chip.y + chip.height / 2,
-        notes.join(" · "),
-        typeRole.label,
-        signal.caution.hex,
-        dim,
-      ).setOrigin(0, 0.5),
-      chip.width - 10,
-      typeRole.label.size,
-    );
+    const words = label(scene, cursor + 7, lineY + 8, notes.join(" · "), typeRole.label, signal.caution.hex, dim);
+    // Beside a pictured card there is room for a second line (unless the blurb has it), so a narrow row does not cut
+    // the card's name.
+    const oneLine = words.height;
+    let height = 16;
+    if (pictures.length > 0 && !blurb && words.width > room - 10) {
+      words.setWordWrapWidth(room - 10);
+      if (words.height <= oneLine * 2 && words.height + 4 <= thumbHeight) height = words.height + 4;
+      else words.setWordWrapWidth(null);
+    }
+    words.setOrigin(0, 0.5).setY(lineY + height / 2);
+    cg.fillStyle(surface.ink.hex, dim).fillRect(cursor, lineY, room, height);
+    cg.fillStyle(signal.caution.hex, dim).fillRect(cursor, lineY, 3, height);
+    fitText(words, room - 10, typeRole.label.size);
   }
+  return pictures;
 }
 
 /**
