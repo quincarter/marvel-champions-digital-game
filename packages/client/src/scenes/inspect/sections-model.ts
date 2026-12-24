@@ -71,6 +71,26 @@ export function linkedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[
   return [...row(t("inspect.aboutBrings"), linked.brings), ...row(t("inspect.aboutBroughtBy"), linked.broughtBy)];
 }
 
+/** "Cards named here": what the printed text names (#1679), less the cards a linked or attached row already opens. */
+export function namedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[] {
+  const links = ctx.model.attached;
+  const listed = new Set(
+    [
+      ...(ctx.linked?.brings ?? []),
+      ...(ctx.linked?.broughtBy ?? []),
+      ...(links?.attachments ?? []),
+      ...(links?.host ? [links.host] : []),
+    ].map((card) => card.name),
+  );
+  const chips = (ctx.named ?? [])
+    .filter((card) => !listed.has(card.name))
+    .map((card) => ({
+      text: card.name,
+      action: { type: "cardId" as const, id: card.cardId, ...(card.face ? { face: card.face } : {}) },
+    }));
+  return chips.length === 0 ? [] : [{ heading: t("inspect.namedCards"), chips }];
+}
+
 function keywordChips(model: InspectModel, heading: string): InspectChipRowInput | null {
   if (model.keywordChips.length === 0) return null;
   return {
@@ -209,6 +229,7 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
     chipRows: [
       ...linkRowsOf(model),
       ...linkedRowsOf(ctx),
+      ...namedRowsOf(ctx),
       ...(keywords ? [keywords] : []),
       ...(traits ? [traits] : []),
     ],
@@ -244,7 +265,7 @@ export function sheetHeader(ctx: InspectContext): InspectSectionsInput {
     ...baseSections("paper"),
     perPlayer: perPlayerOf(model),
     notes: [...countNotes(model, false), ...extraNotesOf(model).map((note) => ({ title: "", text: note.text }))],
-    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...(keywords ? [keywords] : [])],
+    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...namedRowsOf(ctx), ...(keywords ? [keywords] : [])],
   };
 }
 

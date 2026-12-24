@@ -40,6 +40,41 @@ describe("mc-inspect-chips", () => {
     expect(chip.action).toEqual({ type: "cardId", id: "63035" });
   });
 
+  it("gives a card's two sides their own chips, stops and keys, the back side marked for hover (#1679)", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "Cards named here",
+      chips: [
+        { text: "Dense", action: { type: "cardId", id: "26002" } },
+        { text: "Intangible", action: { type: "cardId", id: "26002", face: "flipSide" } },
+      ],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const chips = [...el.shadowRoot!.querySelectorAll("mc-chip")];
+    expect(chips.map((chip) => chip.getAttribute("data-stop"))).toEqual([
+      "chip:cardId:26002",
+      "chip:cardId:26002:flipSide",
+    ]);
+    expect(chips.map((chip) => chip.getAttribute("data-face"))).toEqual([null, "flipSide"]);
+  });
+
+  it("presses on the focus route's click, so the keyboard and a controller open a chip", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "Cards named here",
+      chips: [{ text: "Safehouse", action: { type: "cardId", id: "40197" } }],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const chip = el.shadowRoot!.querySelector("mc-chip")!;
+    await chip.updateComplete;
+    const pressed: unknown[] = [];
+    el.addEventListener("mc-pressed", (event) => pressed.push((event as CustomEvent).detail));
+    chip.click();
+    expect(pressed).toHaveLength(1);
+  });
+
   it("draws nothing for an empty row", async () => {
     const el = document.createElement("mc-inspect-chips");
     el.row = { heading: "traits", chips: [] };

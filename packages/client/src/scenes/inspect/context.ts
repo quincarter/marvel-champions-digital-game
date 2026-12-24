@@ -11,6 +11,13 @@ export interface LinkedChips {
   readonly broughtBy: readonly { readonly cardId: string; readonly name: string }[];
 }
 
+/** A card the shown text names (issue #1679), by id and shown name. */
+export interface NamedChip {
+  readonly cardId: string;
+  readonly name: string;
+  readonly face?: "flipSide";
+}
+
 /** What the choice buttons say, when the sheet was opened from an open decision. */
 export interface InspectChoice {
   readonly optionId: string;
@@ -36,6 +43,8 @@ export interface InspectContext {
   readonly about?: CardPlaySection | null;
   /** Linked cards of this card (#1135): what it brings into play and, for a linked card, who brings it. */
   readonly linked?: LinkedChips | null;
+  /** The cards the text a player can read on this sheet names (#1679). */
+  readonly named?: readonly NamedChip[];
   /** Guided mode's "How this works" note shows at Full and Hints, never at Off. */
   readonly howItWorksOn: boolean;
   readonly largeCardText: boolean;

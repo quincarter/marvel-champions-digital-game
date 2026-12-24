@@ -5219,6 +5219,7 @@ export const en = {
   "inspect.aboutOften": "Often played with",
   "inspect.aboutBrings": "Brings into play",
   "inspect.aboutBroughtBy": "Brought into play by",
+  "inspect.namedCards": "Cards named here",
   "inspect.aboutInDeck": "In this deck",
   "inspect.aboutCopies": "×{count}",
   "inspect.aboutNotInDeck": "Not in the deck",

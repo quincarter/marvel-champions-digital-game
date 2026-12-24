@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { CardWatchController } from "@mc/ui";
 import { McInspectChipsStyles } from "./mc-inspect-chips.styles.js";
-import type { InspectChipRowInput } from "../shared/inspect.types.js";
+import type { InspectChipInput, InspectChipRowInput } from "../shared/inspect.types.js";
 
 /**
  * # Inspect chips
@@ -24,24 +24,32 @@ export class McInspectChips extends LitElement {
   constructor() {
     super();
     // A chip that names a card by id (`data-card`) opens the card hover popover under a mouse.
-    new CardWatchController(this, "[data-card]");
+    new CardWatchController(this, "[data-card]", (chip) => {
+      const cardId = chip.dataset.card;
+      if (!cardId) return null;
+      return chip.dataset.face === "flipSide" ? { cardId, face: { kind: "flipSide" } } : { cardId };
+    });
     this.row = null;
   }
 
   override render() {
     const row = this.row;
     if (!row || row.chips.length === 0) return nothing;
+    // One card can have a chip for each of its sides, so the side is part of a chip's key.
+    const keyOf = (action: NonNullable<InspectChipInput["action"]>): string =>
+      `chip:${action.type}:${action.id}${action.face ? `:${action.face}` : ""}`;
     return html`${row.heading ? html`<h4 class="heading">${row.heading}</h4>` : nothing}
       <div class="chips">
         ${repeat(
           row.chips,
-          (chip) => (chip.action ? `chip:${chip.action.type}:${chip.action.id}` : `plain:${chip.text}`),
+          (chip) => (chip.action ? keyOf(chip.action) : `plain:${chip.text}`),
           (chip) =>
             chip.action
               ? html`<mc-chip
                   class="chip"
-                  data-stop=${`chip:${chip.action.type}:${chip.action.id}`}
+                  data-stop=${keyOf(chip.action)}
                   data-card=${chip.action.type === "cardId" ? chip.action.id : nothing}
+                  data-face=${chip.action.face ?? nothing}
                   .label=${chip.text}
                   .action=${chip.action}
                 ></mc-chip>`

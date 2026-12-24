@@ -11,8 +11,8 @@ The chips are `mc-chip`s with the body font, set through its `--chip-*` custom p
 
 ## Events
 
-`mc-pressed` from a chip, `{ type: "keyword" | "card", id }`.
+`mc-pressed` from a chip, `{ type: "keyword" | "card" | "cardId", id, face? }` (`face: "flipSide"` when the chip names a card's back side).
 
 ## Slots
 
-None. Focus stops: `chip:<kind>:<id>`.
+None. Focus stops: `chip:<kind>:<id>`, with `:flipSide` for a back side.

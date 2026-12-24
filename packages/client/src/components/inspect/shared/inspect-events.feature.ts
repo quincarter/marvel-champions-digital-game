@@ -22,6 +22,7 @@ export const INSPECT_FEATURE = defineFeature<InspectEventDetail>(INSPECT_EVENT, 
   },
   cardId: {
     id: ["string"],
+    face: oneOfAt<InspectEventDetail, "cardId", "face">()(["flipSide"], true),
   },
   rules: {
     query: ["string"],

@@ -22,7 +22,12 @@ export interface InspectNoticeInput {
 export interface InspectChipInput {
   readonly text: string;
   /** What a tap raises, or null for a plain trait. */
-  readonly action: { readonly type: "keyword" | "card" | "cardId"; readonly id: string } | null;
+  readonly action: {
+    readonly type: "keyword" | "card" | "cardId";
+    readonly id: string;
+    /** A `cardId` chip that names the card's back side: the side it opens and shows on hover. */
+    readonly face?: "flipSide";
+  } | null;
 }
 
 export interface InspectChipRowInput {

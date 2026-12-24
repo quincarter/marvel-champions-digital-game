@@ -16,7 +16,8 @@ import { SessionStore } from "../../store/session-store.js";
 const session = { store: { state: { config: null as unknown, game: null as unknown } as Record<string, unknown> } };
 vi.mock("../../session.js", () => ({ appSession: () => session }));
 
-const { modelOf, printedCardOf, showsPrintedSide, sideToggleOf } = await import("./subject.js");
+const { modelOf, printedCardOf, readableCardOf, showsPrintedSide, sideStepShowing, sideToggleOf } =
+  await import("./subject.js");
 
 describe("Inspect's printed-card subject", () => {
   const scheme = [...currentCardsById().values()].find(
@@ -42,6 +43,13 @@ describe("Inspect's printed-card subject", () => {
     expect(masked.rulesText).toBe(hiddenStageText());
     // And on its other side too.
     expect(modelOf({ ...subject, sideStep: 1 }, null)?.name).toBe(hiddenStageName());
+  });
+
+  test("reads no card names from a stage not yet reached (#1679)", () => {
+    session.store.state = { config: { blind: true, modularSetIds: [] }, game: null };
+    expect(readableCardOf(subject, modelOf(subject, null)!)).toBeNull();
+    session.store.state = { config: null, game: null };
+    expect(readableCardOf(subject, modelOf(subject, null)!)).not.toBeNull();
   });
 
   test("a blind game's config left in the store masks nothing opened without a game behind it", () => {
@@ -113,6 +121,22 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     expect(showsPrintedSide({ ...hero, sideStep: 1 })).toBe(true);
     expect(showsPrintedSide({ ...hero, sideStep: 2 })).toBe(false);
     session.store.state = { config: null, game: null };
+  });
+
+  test("finds the side a chip names on the card shown (#1679)", () => {
+    session.store.state = { config: null, game: null };
+    const on = (cardId: string, kind: "front" | "flipSide" = "front") => ({
+      instanceId: null,
+      card: { cardId: cardId as CardId, face: { kind } },
+      reference: undefined,
+      sideStep: 0,
+    });
+    // Criminal Enterprise and its back, State of Madness, both ways round.
+    expect(sideStepShowing(on("02006a"), "02006a", "flipSide")).toBe(1);
+    expect(sideStepShowing(on("02006a", "flipSide"), "02006a", undefined)).toBe(1);
+    // A side printed as a card of its own.
+    expect(sideStepShowing(on("40191a"), "40191b", undefined)).toBe(1);
+    expect(sideStepShowing(on("40191a"), "40197", undefined)).toBeNull();
   });
 
   test("words the button in the card language", async () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { InspectContext } from "./context.js";
 import { PLAYABLE_CARDS, type AnyCard } from "@mc/content";
 import { cardInspectModel } from "../../view/inspect-model.js";
-import { linkedRowsOf, panelSections, sheetSections } from "./sections-model.js";
+import { linkedRowsOf, namedRowsOf, panelSections, sheetHeader, sheetSections } from "./sections-model.js";
 
 const ctxWith = (linked: InspectContext["linked"]): InspectContext => ({ linked }) as InspectContext;
 
@@ -22,6 +22,32 @@ describe("linkedRowsOf (#1135)", () => {
   test("a card with no links adds no rows", () => {
     expect(linkedRowsOf(ctxWith(null))).toEqual([]);
     expect(linkedRowsOf(ctxWith({ brings: [], broughtBy: [] }))).toEqual([]);
+  });
+});
+
+describe("Cards named here (#1679)", () => {
+  const card = PLAYABLE_CARDS.find((c) => c.id === "40191b")!;
+  const ctx = (extra: Partial<InspectContext>): InspectContext =>
+    ({
+      model: cardInspectModel(card, { kind: "front" }),
+      linked: null,
+      choice: null,
+      named: [{ cardId: "40197", name: "Safehouse" }],
+      ...extra,
+    }) as unknown as InspectContext;
+
+  test("is a row of chips on the panel and on the phone sheet", () => {
+    const row = {
+      heading: "Cards named here",
+      chips: [{ text: "Safehouse", action: { type: "cardId", id: "40197" } }],
+    };
+    expect(panelSections(ctx({})).chipRows).toContainEqual(row);
+    expect(sheetHeader(ctx({})).chipRows).toContainEqual(row);
+  });
+
+  test("leaves out a card the linked rows already open", () => {
+    const linked = { brings: [{ cardId: "40197", name: "Safehouse" }], broughtBy: [] };
+    expect(namedRowsOf(ctx({ linked }))).toEqual([]);
   });
 });
 

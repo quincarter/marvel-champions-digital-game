@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+/** Issue #1679: the keyboard reaches the sheet's chips and still presses its buttons. The real route and key binding. */
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+vi.mock("phaser", () => {
+  class Scene {}
+  return { default: { Scene, Scenes: { Events: { SHUTDOWN: "shutdown" } }, Math: {}, Input: { Keyboard: {} } } };
+});
+vi.mock("../../session.js", () => ({ appSession: () => ({ settings: { keyboardHand: "left" } }) }));
+// The route draws its ring as the sheet gives it (a DOM ring): the canvas widgets are not loaded.
+vi.mock("../../ui/widgets.js", () => ({ McSelectionRing: class {} }));
+vi.mock("../../services/overlays.js", () => ({ overlays: {} }));
+
+const { FocusRoute } = await import("../focus-route.js");
+const { inspectRouteOptions, inspectStopOrder } = await import("./route.js");
+
+const pressed: string[] = [];
+const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0 };
+
+/** A sheet with these stops (document order), and a way to press keys at it. */
+function sheet(keys: readonly string[]) {
+  const listeners = new Map<string, ((event: unknown) => void)[]>();
+  const events = { on: () => undefined, once: () => undefined, off: () => undefined };
+  const scene = {
+    events,
+    input: {
+      enabled: true,
+      keyboard: {
+        enabled: true,
+        on: (name: string, run: (event: unknown) => void) => listeners.set(name, [...(listeners.get(name) ?? []), run]),
+        once: () => undefined,
+        off: () => undefined,
+        addCapture: () => undefined,
+        removeCapture: () => undefined,
+      },
+    },
+    sys: { settings: { key: "InspectOverlay" }, game: { events } },
+    game: { events, loop: { frame: 1 } },
+    time: { now: 0 },
+    scene: {
+      key: "InspectOverlay",
+      manager: { getScenes: () => [], getScene: () => null, isActive: () => false, scenes: [] },
+    },
+  };
+  const route = new FocusRoute(scene as never, {
+    ...inspectRouteOptions({
+      primary: () => host.primary,
+      listLength: () => host.list,
+      step: (direction) => host.stepped.push(direction),
+      stepSide: () => (host.sides += 1),
+    }),
+    ring: () => ({ show: () => undefined, hide: () => undefined, destroy: () => undefined }) as never,
+  });
+  route.set(
+    inspectStopOrder(keys),
+    new Map(
+      keys.map((key, i) => [
+        key,
+        { rect: { x: 0, y: i * 40, width: 80, height: 30 }, activate: () => pressed.push(key) },
+      ]),
+    ),
+  );
+  const press = (code: string, key = code): void => {
+    const event = {
+      code,
+      key,
+      repeat: false,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      preventDefault: () => undefined,
+    };
+    for (const run of listeners.get("keydown") ?? []) run(event);
+  };
+  return { route, press };
+}
+
+beforeEach(() => {
+  pressed.length = 0;
+  Object.assign(host, { list: 0, primary: "play", stepped: [], sides: 0 });
+});
+
+// Document order: the panel's Close comes first, then the chips, then the buttons.
+const KEYS = ["close", "side", "chip:cardId:40197", "chip:keyword:retaliate", "play", "pay"];
+
+describe("Inspect's focus route", () => {
+  test("Enter with nothing focused presses the primary button", () => {
+    sheet(KEYS).press("Enter");
+    expect(pressed).toEqual(["play"]);
+  });
+
+  test("Tab walks the chips and then the buttons, and Enter presses the one focused", () => {
+    const { route, press } = sheet(KEYS);
+    press("Tab");
+    expect(route.focused).toBe("chip:cardId:40197");
+    press("Tab");
+    press("Tab");
+    expect(route.focused).toBe("play");
+    press("Enter");
+    expect(pressed).toEqual(["play"]);
+  });
+
+  test("Left and Right step the cards with a chip focused; Down and Up move focus and do not", () => {
+    host.list = 3;
+    const { route, press } = sheet(KEYS);
+    press("Tab");
+    press("ArrowRight");
+    press("ArrowLeft");
+    expect(host.stepped).toEqual([1, -1]);
+    expect(route.focused).toBe("chip:cardId:40197");
+    press("ArrowDown");
+    press("ArrowUp");
+    expect(host.stepped).toEqual([1, -1]);
+    expect(route.focused).toBe("chip:cardId:40197");
+  });
+
+  test("E steps the side", () => {
+    sheet(KEYS).press("KeyE", "e");
+    expect(host.sides).toBe(1);
+  });
+
+  test("a hand card with no chips reaches its buttons first", () => {
+    const { route, press } = sheet(["close", "play", "pay"]);
+    press("Tab");
+    expect(route.focused).toBe("play");
+  });
+
+  test("a card with no chips and no buttons lands on Close", () => {
+    host.primary = null;
+    const { route, press } = sheet(["close"]);
+    press("ArrowDown");
+    expect(route.focused).toBe("close");
+    press("Enter");
+    expect(pressed).toEqual(["close"]);
+  });
+});

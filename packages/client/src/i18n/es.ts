@@ -5313,6 +5313,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.aboutOften": "Suele jugarse con",
   "inspect.aboutBrings": "Pone en juego",
   "inspect.aboutBroughtBy": "La pone en juego",
+  "inspect.namedCards": "Cartas mencionadas aquí",
   "inspect.aboutInDeck": "En este mazo",
   "inspect.aboutCopies": "×{count}",
   "inspect.aboutNotInDeck": "No está en el mazo",

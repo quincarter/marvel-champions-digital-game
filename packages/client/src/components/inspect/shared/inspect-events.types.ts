@@ -23,7 +23,7 @@ export type InspectEventDetail =
   /** A card chip (an attachment, the host): opens that card in place. */
   | { readonly type: "card"; readonly id: string }
   /** A card chip that names a card by its card id (a linked card, #1135): opens that card, with no game behind it. */
-  | { readonly type: "cardId"; readonly id: string }
+  | { readonly type: "cardId"; readonly id: string; readonly face?: "flipSide" }
   /** The campaign notice's link: opens Rules reference on the rule. */
   | { readonly type: "rules"; readonly query: string };
 

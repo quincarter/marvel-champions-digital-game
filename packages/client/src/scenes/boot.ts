@@ -37,7 +37,9 @@ import type { ReplayVersusData } from "./replay-versus.js";
 import { appReplayLinkOf, launchAppLink, offersDesktopApp } from "../platform/app-links.js";
 import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
-import { needed } from "./scene-order.js";
+import { idleSlot, needed } from "./scene-order.js";
+import { currentCardsById } from "../content/pool.js";
+import { warmNamedCards } from "../view/named-cards.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
 import { dismissBootLoader } from "../ui/boot-loader.js";
 import { mountChromeLayer } from "../dom/chrome-layer.js";
@@ -169,6 +171,8 @@ export class BootScene extends Phaser.Scene {
         this.scene.launch(SCENES.achievementToast);
         // Device sync's watcher (`scenes/sync-prompt.ts`): the conflict prompt and "Checking your other devices…".
         this.scene.launch(SCENES.syncPrompt);
+        // Inspect's index of card names (#1679), built while idle rather than on the first sheet a player opens.
+        idleSlot(() => warmNamedCards(currentCardsById()));
         if (joinAppLink && replayScreen && !jump) {
           replayScreen.ready();
           return;

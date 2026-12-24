@@ -11,7 +11,7 @@ import { currentCardsById } from "../../content/pool.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
-import { blindRevealOf } from "../../view/civil-war-blind.js";
+import { blindRevealOf, hiddenStageText } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
 import {
   cardSideToggle,
@@ -101,6 +101,25 @@ function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
   return sideLabelText(says, cardInspectModel(card, says.face).name);
 }
 
+/**
+ * How many presses of the side toggle show `cardId`'s back side (`face`) or its front, or null where the toggle never
+ * does: a chip naming a side of the card on the sheet turns it over.
+ */
+export function sideStepShowing(subject: Subject, cardId: string, face: "flipSide" | undefined): number | null {
+  const own =
+    (subject.card?.cardId as string | undefined) ??
+    (subject.instanceId
+      ? (tableGame(appSession().store.state.game)?.instances[subject.instanceId]?.cardId as string | undefined)
+      : undefined);
+  for (let sideStep = 0; sideStep < 2; sideStep += 1) {
+    const toggle = rawSideToggleOf({ ...subject, sideStep });
+    if (!toggle) return null;
+    const shown = toggle.cardId ?? own;
+    if (shown === cardId && (toggle.face.kind === "flipSide") === (face === "flipSide")) return sideStep;
+  }
+  return null;
+}
+
 /** Whether `subject` is stepped to a side read as printed, not the live one: its hand and tucked actions are not this side's. */
 export function showsPrintedSide(subject: Subject): boolean {
   if (subject.sideStep === 0 || subject.card || subject.reference || !subject.instanceId) return false;
@@ -165,6 +184,28 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
     payment: paymentOf(board?.paymentView() ?? null),
     ...(toggle ? { face: toggle.face } : {}),
   });
+}
+
+/**
+ * The card, face and sides whose printed text this sheet lets a player read, for the cards that text names (#1679), or
+ * null where the sheet hides it: a facedown card, a stage a blind game has not reached, a rules card. The other sides
+ * count only where the side toggle offers them.
+ */
+export function readableCardOf(
+  subject: Subject,
+  model: InspectModel,
+): { readonly card: AnyCard; readonly face: CardFace; readonly allSides: boolean } | null {
+  if (subject.reference || model.hidden || model.rulesText === hiddenStageText()) return null;
+  const toggle = rawSideToggleOf(subject);
+  const allSides = toggle !== null;
+  if (subject.card) {
+    const card = cardById(toggle?.cardId ?? (subject.card.cardId as string));
+    return card ? { card, face: toggle?.face ?? subject.card.face, allSides } : null;
+  }
+  const game = tableGame(appSession().store.state.game);
+  if (!game || !subject.instanceId) return null;
+  const card = (toggle?.cardId !== undefined ? poolOf(game)(toggle.cardId) : null) ?? cardOf(game, subject.instanceId);
+  return card ? { card, face: toggle?.face ?? faceOf(game, subject.instanceId), allSides } : null;
 }
 
 /** The card and hero "Your play" is about: a player card, with its owner's hero in a game. Null for anything else. */
