@@ -212,7 +212,7 @@ const instanceOfCode = (page: Page, code: string): Promise<any> =>
     return entry ? { id: entry[0], ...entry[1] } : null;
   }, code);
 
-test("Blackout (44053): pick a resource type, the resource card and a scheme; the threat moves onto the card", async ({
+test("Blackout (44053): pick a resource type, a card that pays it and a scheme; the threat moves onto the card", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -224,9 +224,12 @@ test("Blackout (44053): pick a resource type, the resource card and a scheme; th
   expect(type.options.every((o) => /^Spend an \[(energy|mental|physical)\] resource$/.test(o))).toBe(true);
   await shot(page, "blackout-prompt");
   await answer(page, "option:0");
-  await asks(page, "spendResources");
+  const spend = await asks(page, "spendResources");
   await shot(page, "blackout-spend");
-  await answer(page);
+  const offered = (await sheet(page)).keys.filter((key: string) => key.startsWith("option:hand:"));
+  expect(offered.length, "a card pays for it").toBeGreaterThan(0);
+  expect(offered.length, "a card of another type is not offered (#1655)").toBeLessThan(spend.options.length);
+  await answer(page, offered[0]);
   // The resource is the cost, so the scheme is chosen once it is paid (#1655).
   const target = await asks(page, "chooseTarget");
   expect(target.title).toMatch(/choose a target/i);
