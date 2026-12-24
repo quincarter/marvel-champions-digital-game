@@ -1,5 +1,6 @@
 /**
- * Dev e2e hook (never referenced by product code): the picker's rows and whether it is open, and where its panel sits.
+ * Dev e2e hook (never referenced by product code): the picker's rows and whether it is open, and where its panel and
+ * the list scrolling inside it sit.
  * Boxes are the page's own, in viewport pixels (the pixels a spec's mouse and touch use).
  */
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
@@ -37,6 +38,7 @@ export function publishRosterDebug(source: RosterDebugSource): void {
     rowTexts: () => rows().flatMap(({ name, rect }) => (rect ? [{ name, rect }] : [])),
     open: () => source.open(),
     panel: () => boxOf(source.alive() ? (source.page().picker?.panel ?? null) : null),
+    list: () => boxOf(source.alive() ? (source.page().picker?.scroller ?? null) : null),
   };
 }
 

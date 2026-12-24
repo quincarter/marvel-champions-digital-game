@@ -167,8 +167,8 @@ test("a player peeking at the table is brought back to an interrupt that would l
       "mc-settings",
       JSON.stringify({
         version: 1,
-        villainAutoAdvance: "on",
-        villainBeatSpeed: "slow",
+        // The phase waits for START, so the peek opens before the interrupt however slow the page is.
+        villainAutoAdvance: "off",
         flipEncounterCards: false,
         holdEncounterCards: false,
       }),
@@ -180,6 +180,8 @@ test("a player peeking at the table is brought back to an interrupt that would l
   };
   await page.goto("/?screen=board&fixture=prompt-cost-villain");
   await press("peekRect");
+  await waitFor(() => villainDebugRect(page, "bannerRect"), "the peek banner", 10_000);
+  await press("startRect");
   await waitFor(
     async () => ((await findText(page, "This damage is a cost.", "VillainPhaseOverlay")).length > 0 ? true : null),
     "the warning, out of the peek",
