@@ -160,6 +160,36 @@ test.describe("with motion on", () => {
   });
 });
 
+test("a game that ends with Pause open over setup leaves Pause behind", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackPageErrors(page);
+  await openApp(page, SETUP, { landing: "SetupDeal" });
+  await besiegerAsked(page);
+  await answerFirstOption(page);
+  await mulliganUp(page);
+  await page.keyboard.press("Escape");
+  await waitFor(sceneUp(page, "PauseOverlay"), "Escape opens Pause", 15_000);
+  // As a host's concession reaches a guest: the game is over, and nobody pressed anything here.
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: { perspectiveId: string };
+          dispatch: (command: { type: "concede"; playerId: string }) => Promise<boolean>;
+        };
+      };
+    };
+    const { store } = appSession();
+    await store.dispatch({ type: "concede", playerId: store.state.perspectiveId });
+  });
+  await waitForScene(page, "GameOver", 30_000);
+  await settle(page);
+  const scenes = await activeScenes(page);
+  expect(scenes).not.toContain("SetupDeal");
+  expect(scenes).not.toContain("PauseOverlay");
+  expect(errors).toEqual([]);
+});
+
 /** A finger drag from `from`, lifted at `to` (CDP, as `villain-review-handle.spec.ts`). */
 async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   const steps = 10;
