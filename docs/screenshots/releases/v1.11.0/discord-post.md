@@ -24,7 +24,7 @@ Export or import your saves, see how you sign in, or move games to another accou
 
 ## 🌐 Online tables
 
-Hosts can leave Epic again, every Epic table can play its own turn, and your own room server can back itself up each day.
+Hosts can leave Epic again, every Epic table can play its own turn and its host can take over for a missing player, and your own room server can back itself up each day.
 
 ## 📱 iPhone and iPad
 
@@ -63,7 +63,7 @@ Exporta o importa tus partidas guardadas, mira cómo inicias sesión o mueve par
 
 ## 🌐 Mesas en línea
 
-El anfitrión puede volver a salir de Épico, cada mesa Épica juega su propio turno, y tu servidor de salas puede hacer una copia de seguridad cada día.
+El anfitrión puede volver a salir de Épico, cada mesa Épica juega su propio turno y su anfitrión puede tomar el control por quien falte, y tu servidor de salas puede hacer una copia de seguridad cada día.
 
 ## 📱 iPhone y iPad
 
