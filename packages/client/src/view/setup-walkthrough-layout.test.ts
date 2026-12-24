@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { floatingThemeSlot } from "./theme-button.js";
+import { floatingThemeSlot, themeHitRect } from "./theme-button.js";
 import { rectsOverlap } from "./layout.js";
 import {
   setupHeaderButton,
@@ -405,6 +405,8 @@ describe("the opening hand grows into the free space (desktop and tablet portrai
 
 describe("setupHeaderButton (#1677): MENU, and room beside it for a second button", () => {
   const sizes = [
+    [320, 568],
+    [360, 740],
     [375, 667],
     [412, 924],
     [768, 1024],
@@ -420,6 +422,8 @@ describe("setupHeaderButton (#1677): MENU, and room beside it for a second butto
     expect(menu.rect.x + menu.rect.width).toBeLessThanOrEqual(w);
     expect(second.rect.x + second.rect.width).toBeLessThan(menu.rect.x);
     expect(second.rect.x).toBeGreaterThan(tab.x + tab.width);
+    const tabPress = themeHitRect(tab);
+    expect(second.hit.x).toBeGreaterThanOrEqual(tabPress.x + tabPress.width);
   });
 });
 

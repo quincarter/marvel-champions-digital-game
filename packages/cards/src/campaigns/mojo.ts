@@ -248,6 +248,7 @@ function modularSetsFirst(id: string, citation: string): CampaignInstruction {
   return {
     id,
     text: "Choose this issue's genre set from the six. Nothing is checked off yet, so any of them may be chosen.",
+    unprinted: true,
     citation,
     step: { kind: "betweenGames", ops: [...clearWorking, ...pick("set1", UNCHECKED, true)] },
   };

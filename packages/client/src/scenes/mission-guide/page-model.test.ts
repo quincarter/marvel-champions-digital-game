@@ -3,8 +3,11 @@ import { describe, expect, test } from "vitest";
 import { CARDS_BY_ID, POOL_SCENARIOS } from "../../content/pool.js";
 import { readerStopOrderOf } from "../extras-reader/page-model.js";
 import type { SessionConfig } from "../../engine/host.js";
+import type { PackRuntime } from "../../packs/pack-runtime.js";
 import {
   issueScenarioIdOf,
+  missionCampaignOf,
+  missionStoryOf,
   missionBookIdOf,
   missionBookOf,
   missionPageModelOf,
@@ -52,6 +55,35 @@ describe("the mission guide overlay's model", () => {
     expect(missionSectionsOf({ ...empty, loading: true, failed: false })).toBeNull();
     expect(missionSectionsOf({ ...empty, loading: false, failed: true })).toBeNull();
     expect(missionSectionsOf({ ...empty, loading: false, failed: false })).toHaveLength(1);
+  });
+
+  test("reads a run's campaign and its story from the run's own packs, installed or not", () => {
+    const definition = { ...campaignDefinitionOf("trors")!, campaignId: "their-campaign" };
+    const campaign = {
+      id: "their-campaign",
+      name: "Theirs",
+      definition,
+      record: { scenarioIds: [], campaignSetIds: [] },
+      story: { issues: [{ nodeId: "crossbones", blurb: "Their own blurb." }] },
+    };
+    const run = { id: "theirs", name: "Theirs", version: "1", requires: [], cards: [], campaigns: [campaign] };
+    const data = {
+      scenarioId: "no-such-scenario",
+      campaignId: "their-campaign",
+      nodeId: "crossbones",
+      packs: [run as unknown as PackRuntime],
+    };
+    expect(missionCampaignOf(data)).toBe(definition);
+    expect(missionCampaignOf({ ...data, packs: [] })).toBeNull();
+    expect(missionStoryOf(data, "en")).toEqual([{ kind: "paragraph", text: "Their own blurb." }]);
+  });
+
+  test("tells a box's issue, or a scenario's own intro, where there are no pages", () => {
+    const mojo = { scenarioId: "magog", campaignId: "mojo", nodeId: "magog" };
+    expect(missionStoryOf(mojo, "en")).toHaveLength(2);
+    // Only the briefing line is translated.
+    expect(missionStoryOf(mojo, "es")).toHaveLength(1);
+    expect(missionStoryOf({ scenarioId: "rhino", campaignId: null }, "en").length).toBeGreaterThan(0);
   });
 
   test("names the issue's scenario, and none while the issue is still to pick", () => {

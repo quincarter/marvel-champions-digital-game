@@ -293,7 +293,7 @@ const beforeChoice: readonly CampaignInstruction[] = [
       { kind: "choose", slot: "playthrough", chooser: "group", from: { kind: "fieldOptions", field: "playthrough" } },
       { kind: "setField", field: "playthrough", value: choiceOf("playthrough") },
     ],
-    { when: notP(isSet("playthrough")) },
+    { when: notP(isSet("playthrough")), unprinted: true },
   ),
   between(
     "mc60.choice.draw",
@@ -421,7 +421,7 @@ function campaignSetAsides(node: string): readonly CampaignInstruction[] {
         `Gather the ${LABEL[scenario]} campaign environment (a Completed or Failed scenario's).`,
         "MC60 p. 9 steps 1 and 12",
         [{ kind: "setAsideCards", cards: [constant(FNE_ENVIRONMENTS[scenario]!)] }],
-        { when: resolved(scenario) },
+        { when: resolved(scenario), unprinted: true },
       ),
     ),
     between(
@@ -429,21 +429,21 @@ function campaignSetAsides(node: string): readonly CampaignInstruction[] {
       "If 'Trust Established?' is checked in the campaign log and 'Mary Defeated?' is not, gather the Typhoid Mary campaign ally.",
       "MC60 p. 9 step 13",
       [{ kind: "setAsideCards", cards: [constant(TYPHOID_MARY_ALLY)] }],
-      { when: allOf(isSet("trustEstablished"), notP(isSet("maryDefeated"))) },
+      { when: allOf(isSet("trustEstablished"), notP(isSet("maryDefeated"))), unprinted: true },
     ),
     between(
       `${prefix}.raft-minions`,
       "(Not printed: The Raft Breakout's Failed environment shuffles the six minions of its encounter set into the encounter deck, so a game that does not play that scenario holds them set aside.)",
       "MC60 p. 9 step 12",
       [{ kind: "setAsideCards", cards: RAFT_MINIONS.map(constant) }],
-      { when: resolved(THE_RAFT_BREAKOUT, "failed") },
+      { when: resolved(THE_RAFT_BREAKOUT, "failed"), unprinted: true },
     ),
     between(
       `${prefix}.daily-bugle`,
       "(Not printed: Stop the Presses!'s Completed environment lets each player choose a Daily Bugle support, so a game that does not play that scenario holds those not removed from the campaign set aside.)",
       "MC60 p. 9 step 12",
       [{ kind: "setAsideCards", cards: BUGLE_SUPPORTS.map(constant) }],
-      { when: resolved(STOP_THE_PRESSES, "completed") },
+      { when: resolved(STOP_THE_PRESSES, "completed"), unprinted: true },
     ),
   ];
 }
@@ -458,6 +458,7 @@ function composition(node: string): readonly CampaignInstruction[] {
             "(Not printed: copies the check marks beside this scenario into a working number the SETUP bullet reads.)",
             "MC60 p. 9 step 3",
             [{ kind: "setField", field: "checks", value: { kind: "nodeProgress", node } }],
+            { unprinted: true },
           ),
         ];
   return [...(node === KINGPIN ? [] : [villainComposition(node)]), ...campaignSetAsides(node), ...checks];
@@ -649,6 +650,7 @@ function victoryOf(node: string): readonly CampaignInstruction[] {
     {
       id: `${id}.trust-record`,
       text: "(Reading half of the next bullet: whether Disturbed Psyche is in play with at least 2 threat.)",
+      unprinted: true,
       citation: page,
       step: {
         kind: "record",

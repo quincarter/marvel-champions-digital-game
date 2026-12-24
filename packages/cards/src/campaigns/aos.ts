@@ -177,6 +177,7 @@ const boardComposition = (n: number, citation: string): CampaignInstruction =>
     "Gather the three Board Member environments (181–183) and the three copies of the A.I.M. Interference treachery (184A–C).",
     citation,
     BOARD_SET_ASIDE_OPS,
+    { unprinted: true },
   );
 
 const boardSetup = (n: number, citation: string, source: BoardSource): CampaignInstruction =>
@@ -213,6 +214,7 @@ const commonVictory = (n: number, citation: string): readonly CampaignInstructio
   {
     id: `mc50.s${n}.victory.board-working`,
     text: "Count the Board Member environments in play and those with no secret counters on them (the gain below reads them).",
+    unprinted: true,
     citation,
     step: { kind: "record", writes: BOARD_WORKING_WRITES },
   },
@@ -349,18 +351,21 @@ const nodeFive: CampaignNode = {
       "Gather each Adaptoid environment marked as “in play” in the campaign log.",
       "MC50 p. 19",
       adaptoidEnvironmentsComposition,
+      { unprinted: true },
     ),
     between(
       "mc50.s5.compose.adaptoids",
       "Gather each copy of the Adaptoid minion (113).",
       "MC50 p. 19",
       adaptoidsComposition,
+      { unprinted: true },
     ),
     between(
       "mc50.s5.compose.thunderbolts",
       "Gather the “Surviving Thunderbolts” recorded in the campaign log and their encounter sets, except for Jolt’s (133).",
       "MC50 p. 19",
       thunderboltsComposition,
+      { unprinted: true },
     ),
   ],
   setup: [

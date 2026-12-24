@@ -3,13 +3,21 @@
  * main schemes' setup sides, and the reader's sections (the guide's own first, then the box's whole rulebook). The words
  * of the guide are `view/mission-guide.ts`'s; this only finds them and words them for the reader. No Phaser here.
  */
-import type { AnyCard, Scenario } from "@mc/content";
+import type { GmwBalancedToggleId } from "@mc/cards";
+import type { AnyCard, PlayModes, Scenario } from "@mc/content";
 import type { CampaignDefinition, GameState } from "@mc/engine";
 import type { CardLanguage } from "../../art/card-language.js";
+import { briefingLineIn } from "../../campaign/briefing-text.js";
 import { villainIn } from "../../campaign/campaign-text.js";
+import { campaignDefinitionIn, packCampaignEntryOf, storyOfPackCampaign } from "../../campaign/pack-campaigns.js";
+import { scenarioIntroIn } from "../../campaign/scenario-intros.js";
+import { storyFor } from "../../campaign/story.js";
+import type { PackCampaignRef } from "../../engine/campaign-storage.js";
 import type { BookSpec } from "../../content/books.js";
 import { MISSION_PAGES } from "../../content/mission-pages.js";
 import type { SessionConfig } from "../../engine/host.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
+import type { PackRuntime } from "../../packs/pack-runtime.js";
 import { t } from "../../i18n/translate.js";
 import type { BookBlock, BookSection } from "../../view/book-model.js";
 import { cardTextDisplay, cardTextDisplayEs } from "../../view/card-text-display.js";
@@ -24,11 +32,60 @@ export interface MissionGuideData {
   readonly scenarioId: string;
   /** The campaign being played; null for a scenario played on its own. */
   readonly campaignId: string | null;
+  /** The issue being played. */
+  readonly nodeId?: string;
+  /** The modes the run plays it under. */
+  readonly modes?: PlayModes;
+  /** The Balanced house rule's optional toggles the run has on. */
+  readonly toggles?: readonly GmwBalancedToggleId[];
+  /**
+   * The content packs the run or the game carries: its campaign, scenario and cards are read from these first, so a
+   * guide never depends on what is installed now.
+   */
+  readonly packs?: readonly PackRuntime[];
   /**
    * The main scheme stages the running game uses, by printed id (Civil War picks one of four per stage number). Absent:
    * no game, or a blind one before its stage 2 turns up, so every candidate is listed.
    */
   readonly mainSchemeStageIds?: readonly string[];
+}
+
+/** The campaign's definition as this run plays it, or null without a campaign. */
+export function missionCampaignOf({ campaignId, packs }: MissionGuideData): CampaignDefinition | null {
+  if (!campaignId) return null;
+  // Only a ref's packs are read.
+  const run = packs ? { pack: { packs } as unknown as PackCampaignRef } : undefined;
+  return campaignDefinitionIn(campaignId, run) ?? null;
+}
+
+/**
+ * The story held for this mission, for a scenario with no rulebook pages: the campaign issue's own words (a community
+ * campaign's, or a box's without a rulebook), else the scenario's one-off intro.
+ */
+export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): readonly BookBlock[] {
+  const { campaignId, nodeId, packs, scenarioId } = data;
+  const words: (string | undefined)[] = [];
+  if (campaignId && nodeId) {
+    const entry = packCampaignEntryOf(packs ?? [], campaignId) ?? packCampaignEntryOf(loadedPacks(), campaignId);
+    if (entry) {
+      // Only what the pack wrote: `storyOfPackCampaign` fills the rest with the screens' plain filler.
+      const own = entry.campaign.story?.issues?.find((issue) => issue.nodeId === nodeId);
+      const told = storyOfPackCampaign(entry.campaign, lang).issues.find((issue) => issue.nodeId === nodeId);
+      if (told && own?.blurb) words.push(told.blurb);
+      if (told && own?.briefing) words.push(told.briefing.text);
+    } else {
+      const told = storyFor(campaignId)?.issues.find((issue) => issue.nodeId === nodeId);
+      if (told) {
+        // A box's blurbs are English only; its briefing lines are translated.
+        if (lang === "en") words.push(told.blurb);
+        words.push(briefingLineIn(campaignId, nodeId, told.briefing, lang).text);
+      }
+    }
+  }
+  if (words.length === 0)
+    for (const beat of scenarioIntroIn(scenarioId, lang)?.page.beats ?? [])
+      words.push(beat.caption, ...beat.lines.map((line) => line.fallback ?? line.text));
+  return [...new Set(words)].flatMap((text): readonly BookBlock[] => (text ? [{ kind: "paragraph", text }] : []));
 }
 
 /** The stage picks of the game on the table to narrow the guide to, or undefined to list every candidate. */

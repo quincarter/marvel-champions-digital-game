@@ -687,10 +687,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Este escenario recompensa los puntos de victoria. Tras ganar, se suman los números de Victoria X de las cartas de la zona de victoria: consulta Si ganáis para ver cuánto valen.",
   "missionGuide.victoryPoints.campaign":
     "Esta campaña cuenta los puntos de victoria. Tras ganar, sumad los números de Victoria X de las cartas de la zona de victoria. El total se añade a la puntuación de vuestro grupo en la campaña, uno por uno; un total por debajo de cero no cambia nada.",
+  "missionGuide.victoryPoints.campaignFinal":
+    "Esta campaña cuenta los puntos de victoria. Tras esta última partida, contarlos es opcional: si lo hacéis, sumad los números de Victoria X de las cartas de la zona de victoria y añadid el total a la puntuación de vuestro grupo en la campaña, uno por uno; un total por debajo de cero no cambia nada.",
   "missionGuide.victoryPoints.notHere":
     "Esta campaña usa los puntos de victoria, pero ganar este escenario no da nada por ellos.",
   "missionGuide.victoryPoints.never":
     "Esta campaña no cuenta los puntos de victoria. Una carta derrotada con Victoria X va igualmente a la zona de victoria, pero su número, positivo o negativo, nunca se suma. Qué cartas hay allí sí puede importar.",
+  "missionGuide.balanced": "Regla de la casa: campaña reequilibrada",
+  "missionGuide.instructionsEnglishOnly": "Las instrucciones de la campaña solo están en inglés.",
   "missionGuide.campaignRules": "Reglas de campaña",
   "missionGuide.rulebook": "Reglamento · {title}",
   "missionGuide.englishOnly": "El texto del reglamento solo está en inglés.",

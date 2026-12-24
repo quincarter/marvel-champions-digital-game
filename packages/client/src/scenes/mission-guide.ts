@@ -10,13 +10,13 @@ import { packScenarioRecords } from "@mc/mod-sdk/game";
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/reader/mc-reader-page/mc-reader-page.js";
-import { campaignDefinitionIn } from "../campaign/pack-campaigns.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { REPO_FILE_URL, bookById, loadBook, loadBookPages, type BookSpec } from "../content/books.js";
 import { gameCards, gameScenarios } from "../content/game-deps.js";
 import { MISSION_PAGES } from "../content/mission-pages.js";
 import { CARDS_BY_ID, poolViewOfPacks } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
+import type { PackRuntime } from "../packs/pack-runtime.js";
 import { openExternal } from "../platform/platform.js";
 import { inputDevice } from "../platform/input-device.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
@@ -30,9 +30,11 @@ import { readerStopOrderOf } from "./extras-reader/page-model.js";
 import {
   missionBookIdOf,
   missionBookOf,
+  missionCampaignOf,
   missionPageModelOf,
   missionSchemesOf,
   missionSectionsOf,
+  missionStoryOf,
   missionTitleOf,
   openSectionAfter,
   type MissionGuideData,
@@ -45,9 +47,9 @@ const SIDE_BY_SIDE_MIN = 820;
 const BACK_HEIGHT = 44;
 const PAGE_STEP = 320;
 
-/** The table's scenarios, else an installed pack's (a pack campaign's Briefing has no game on the table yet). */
-const scenarioOf = (scenarioId: string) =>
-  [...gameScenarios(), ...packScenarioRecords(loadedPacks())].find(
+/** The run's packs' scenarios, else the table's, else an installed pack's (a Briefing has no game on the table). */
+const scenarioOf = (scenarioId: string, packs: readonly PackRuntime[] = []) =>
+  [...packScenarioRecords(packs), ...gameScenarios(), ...packScenarioRecords(loadedPacks())].find(
     (candidate) => (candidate.id as string) === scenarioId,
   ) ?? null;
 
@@ -77,7 +79,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
 
   create(data: MissionGuideData): void {
     this.#data = data;
-    const bookId = missionBookIdOf(data.scenarioId, scenarioOf(data.scenarioId));
+    const bookId = missionBookIdOf(data.scenarioId, scenarioOf(data.scenarioId, data.packs));
     this.#box = (bookId && bookById(bookId)) || null;
     this.#pages = null;
     this.#rulebook = null;
@@ -197,17 +199,23 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
 
   #draw(keepTitle: string | null = null): void {
     const lang = artLanguageNow();
-    const { scenarioId, campaignId, mainSchemeStageIds } = this.#data;
-    const scenario = scenarioOf(scenarioId);
+    const { scenarioId, nodeId, modes, toggles, packs, mainSchemeStageIds } = this.#data;
+    const scenario = scenarioOf(scenarioId, packs);
     const guide = missionGuideOf({
       scenarioId,
       pages: MISSION_PAGES.get(scenarioId) ?? null,
       book: this.#pages,
-      campaign: (campaignId && campaignDefinitionIn(campaignId)) || null,
+      campaign: missionCampaignOf(this.#data),
+      ...(nodeId ? { nodeId } : {}),
+      balanced: modes?.campaign?.balanced === true,
+      ...(toggles ? { toggles } : {}),
+      story: missionStoryOf(this.#data, lang),
+      lang,
       schemes: missionSchemesOf(
         scenario,
         (id) =>
           CARDS_BY_ID.get(id) ??
+          poolViewOfPacks(packs ?? []).cardsById.get(id) ??
           gameCards().find((card) => (card.id as string) === id) ??
           poolViewOfPacks(loadedPacks()).cardsById.get(id),
         lang,

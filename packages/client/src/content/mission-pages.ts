@@ -6,6 +6,8 @@
  */
 export interface MissionPages {
   readonly bookId: string;
+  /** The box's own campaign: only a game of it reads the book's campaign lists and rules. */
+  readonly campaignId: string;
   readonly pages: readonly [first: number, last: number];
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
@@ -16,25 +18,26 @@ type Span = readonly [first: number, last: number];
 
 const box = (
   bookId: string,
+  campaignId: string,
   campaign: readonly number[],
   missions: Readonly<Record<string, Span>>,
   expert?: number,
 ): readonly (readonly [string, MissionPages])[] =>
   Object.entries(missions).map(([scenarioId, pages]) => [
     scenarioId,
-    { bookId, pages, campaign, ...(expert === undefined ? {} : { expert }) },
+    { bookId, campaignId, pages, campaign, ...(expert === undefined ? {} : { expert }) },
   ]);
 
 /** By scenario id. */
 export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
-  ...box("book:mc10", [3, 4, 17], {
+  ...box("book:mc10", "trors", [3, 4, 17], {
     crossbones: [5, 6],
     "absorbing-man": [7, 9],
     taskmaster: [10, 11],
     zola: [12, 14],
     "red-skull": [15, 16],
   }),
-  ...box("book:mc16", [4, 5], {
+  ...box("book:mc16", "gmw", [4, 5], {
     "brotherhood-of-badoon": [8, 9],
     "infiltrate-the-museum": [10, 11],
     "escape-the-museum": [12, 13],
@@ -43,6 +46,7 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
   }),
   ...box(
     "book:mc21",
+    "mts",
     [4, 5],
     {
       "ebony-maw": [6, 9],
@@ -53,21 +57,21 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     },
     25,
   ),
-  ...box("book:mc27", [4, 5, 6], {
+  ...box("book:mc27", "sm", [4, 5, 6], {
     sandman: [9, 10],
     venom: [11, 12],
     mysterio: [13, 14],
     "sinister-six": [15, 16],
     "venom-goblin": [17, 19],
   }),
-  ...box("book:mc32", [4, 5], {
+  ...box("book:mc32", "mut_gen", [4, 5], {
     sabretooth: [7, 8],
     "project-wideawake": [9, 11],
     "master-mold": [12, 14],
     "mansion-attack": [15, 17],
     magneto: [18, 21],
   }),
-  ...box("book:mc40", [6, 7], {
+  ...box("book:mc40", "next_evol", [6, 7], {
     "morlock-siege": [9, 10],
     "on-the-run": [11, 13],
     juggernaut: [14, 15],
@@ -76,7 +80,8 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
   }),
   ...box(
     "book:mc45",
-    [4, 5],
+    "aoa",
+    [4, 5, 6],
     {
       unus: [8, 10],
       "four-horsemen": [11, 13],
@@ -86,14 +91,14 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     },
     20,
   ),
-  ...box("book:mc50", [4, 5, 6], {
+  ...box("book:mc50", "aos", [4, 5, 6], {
     "black-widow": [9, 10],
     batroc: [11, 12],
     modok: [13, 14],
     thunderbolts: [15, 17],
     "baron-zemo": [18, 21],
   }),
-  ...box("book:mc60", [8, 9], {
+  ...box("book:mc60", "fne", [8, 9], {
     "protection-racket": [13, 14],
     "the-raft-breakout": [15, 16],
     "art-museum-heist": [17, 18],
@@ -101,7 +106,7 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     "stop-the-presses": [21, 22],
     kingpin: [23, 24],
   }),
-  ...box("book:mc65", [4, 5, 6], {
+  ...box("book:mc65", "shadowland", [4, 5, 6], {
     "shadows-in-the-night": [7, 10],
     "shadow-labyrinth": [11, 15],
     "heart-of-shadow": [16, 17],

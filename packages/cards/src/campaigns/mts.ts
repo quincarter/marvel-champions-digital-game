@@ -354,6 +354,7 @@ function composeCarriedForward(
   return {
     id,
     text: `(Composition half of putting ${name} into play: bring its card into this scenario's pool, since it was earned in an earlier one.)`,
+    unprinted: true,
     citation,
     when: { kind: "fieldIsSet", field: poolField },
     // Set aside, not into the encounter deck: every carried-forward card is put into play or shuffled in by a
@@ -377,6 +378,7 @@ function composeCampaignSet(prefix: string, citation: string): CampaignInstructi
   return {
     id: `${prefix}.composition.campaign-set`,
     text: "(Not printed: makes this box's campaign cards available to this scenario's own setup instructions and card abilities.)",
+    unprinted: true,
     citation,
     step: {
       kind: "betweenGames",
@@ -412,6 +414,7 @@ function bridgeThenAddToPool(opts: {
     {
       id: `${opts.idPrefix}.record`,
       text: `(Reading half of the same sentence: whether the condition holds when the game ends.)`,
+      unprinted: true,
       citation: opts.citation,
       step: { kind: "record", writes: [{ field: opts.bridgeField, mode: "set", value: opts.bridgeQuery }] },
     },

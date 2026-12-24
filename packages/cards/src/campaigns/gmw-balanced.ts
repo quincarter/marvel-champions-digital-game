@@ -239,6 +239,7 @@ const STANDARD_SET_TRIMMED = ["01186", "01187", "01188", "01189"].map(cardId);
 export const spacePiratesComposition: CampaignInstruction = {
   id: "mc16.s2.composition.balanced-space-pirates",
   text: "(Balanced house rule: add the Space Pirates encounter set to the encounter deck.)",
+  unprinted: true,
   citation: CITATION,
   whenModes: { balanced: true },
   when: fieldOn(toggleOf("spacePirates").field),
@@ -252,6 +253,7 @@ export const spacePiratesComposition: CampaignInstruction = {
 export const expertGallerySetup: CampaignInstruction = {
   id: "mc16.s2.setup.balanced-expert-gallery",
   text: "(Balanced house rule: with 3 or more players in standard mode, shuffle the expert face of Gallery of Splendor into the encounter deck.)",
+  unprinted: true,
   citation: CITATION,
   // Expert mode already reveals this face, so the rule is a no-op there.
   whenModes: { balanced: true, expert: false },
@@ -275,6 +277,7 @@ export const expertGallerySetup: CampaignInstruction = {
 export const trimStandardSetup: CampaignInstruction = {
   id: "mc16.s2.setup.balanced-trim-standard",
   text: "(Balanced house rule: remove the Standard encounter set from the encounter deck, except Shadow of the Past.)",
+  unprinted: true,
   citation: CITATION,
   whenModes: { balanced: true },
   when: fieldOn(toggleOf("trimStandard").field),
@@ -331,6 +334,7 @@ const modsPickOps = (): CampaignOp[] => [
 export const milanoModsPick: CampaignInstruction = {
   id: "mc16.s5.setup.balanced-mods-pick",
   text: "(Balanced house rule: the first player chooses 1 unit cost 6 and 2 different unit cost 4 Milano Mods from The Market, free, from those no player has bought.)",
+  unprinted: true,
   citation: CITATION,
   whenModes: { balanced: true },
   step: { kind: "betweenGames", ops: modsPickOps() },
@@ -340,6 +344,7 @@ export const milanoModsPick: CampaignInstruction = {
 export const milanoModsAttach: CampaignInstruction = {
   id: "mc16.s5.setup.balanced-mods-attach",
   text: "(Balanced house rule: attach each Free Milano Mod to the Milano, under the first player's control.)",
+  unprinted: true,
   citation: CITATION,
   whenModes: { balanced: true },
   step: {
@@ -364,6 +369,7 @@ export const kreeRevealIsPrinted: CampaignPredicate = { kind: "not", of: fieldOn
 export const kreeSupremacyShuffleSetup: CampaignInstruction = {
   id: "mc16.s5.setup.balanced-kree-supremacy",
   text: "(Balanced house rule: with 2 or more players, shuffle the Standard side of Kree Supremacy into the encounter deck.)",
+  unprinted: true,
   citation: CITATION,
   whenModes: { balanced: true },
   when: {

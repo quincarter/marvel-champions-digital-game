@@ -671,10 +671,14 @@ export const en = {
     "This scenario pays for victory points. After a win, the Victory X numbers of the cards in the victory display are added up: see If you win for what they are worth.",
   "missionGuide.victoryPoints.campaign":
     "This campaign counts victory points. After a win, add up the Victory X numbers of the cards in the victory display. The total is added to your group's score for the campaign, one for one; a total below zero changes nothing.",
+  "missionGuide.victoryPoints.campaignFinal":
+    "This campaign counts victory points. After this last game, counting them is optional: if you do, add up the Victory X numbers of the cards in the victory display and add the total to your group's score for the campaign, one for one; a total below zero changes nothing.",
   "missionGuide.victoryPoints.notHere":
     "This campaign uses victory points, but winning this scenario pays nothing for them.",
   "missionGuide.victoryPoints.never":
     "This campaign doesn't count victory points. A defeated card with Victory X still goes to the victory display, but its number, positive or negative, is never added up. Which cards are there can still matter.",
+  "missionGuide.balanced": "Balanced house rule",
+  "missionGuide.instructionsEnglishOnly": "The campaign's instructions are in English only.",
   "missionGuide.campaignRules": "Campaign rules",
   "missionGuide.rulebook": "Rulebook · {title}",
   "missionGuide.englishOnly": "The rulebook text is in English only.",

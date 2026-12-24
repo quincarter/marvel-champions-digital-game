@@ -11,10 +11,12 @@ import "@mc/ui";
 import "../../../views/briefing/mc-briefing-page/mc-briefing-page.js";
 import { BRIEFING_EVENT, type BriefingDetail } from "../../../components/briefing/briefing.types.js";
 import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { balancedTogglesIn } from "../../../view/mission-guide.js";
 import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
 import { liveWatchDefault } from "../../../platform/live-watch.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import type { CardId } from "@mc/content";
+import { runPacksOf } from "../../../campaign/run-packs.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignBriefingData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
@@ -46,7 +48,16 @@ export function startBriefingScreen(
     const record = state.record;
     const scenarioId = record ? issueScenarioIdOf(state.definition, currentNodeIdOf(record)) : null;
     if (!record || scenarioId === null || briefingBusy(state)) return;
-    screen.launch(SCENES.missionGuide, { scenarioId, campaignId: record.campaignId as string });
+    const nodeId = currentNodeIdOf(record);
+    // The run's own packs: the guide reads what this run plays, whatever is installed now.
+    screen.launch(SCENES.missionGuide, {
+      scenarioId,
+      campaignId: record.campaignId as string,
+      ...(nodeId ? { nodeId } : {}),
+      modes: { ...record.modes, ...record.issueModes },
+      toggles: balancedTogglesIn(record),
+      packs: runPacksOf(record),
+    });
   };
 
   /** What the page said (a tap, or the focus route click on a stop). */
