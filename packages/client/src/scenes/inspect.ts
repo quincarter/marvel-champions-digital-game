@@ -393,11 +393,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   /**
    * A printed card's sheet, marked as the game's when it opens over the running table (the log, Pause, a search, a
    * choice or a card linked from one): the game's protections then apply to it, a hidden reverse (#1493) and a blind
-   * game's unreached stages, whichever screen opened it. The table stays active under its overlays (Pause, Evidence)
+   * game's unreached stages, whichever screen opened it. The table (the Board, or the setup screen before it) stays active under its overlays (Pause, Evidence)
    * and is stopped when its game is left, so a picker's sheet never counts.
    */
   #ownCard(card: NonNullable<InspectData["card"]>): NonNullable<InspectData["card"]> {
-    return printedCardOf(card, this.scene.isActive(SCENES.board));
+    return printedCardOf(card, this.scene.isActive(SCENES.board) || this.scene.isActive(SCENES.setupDeal));
   }
 
   /** Opens another card's sheet in place (a link from the host to an attachment, or back), stepping through its group. */

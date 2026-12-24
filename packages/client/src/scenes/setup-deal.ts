@@ -136,6 +136,17 @@ import { fillCardShape, strokeCardShape, paintCardPanel } from "../ui/card-frame
  * stroke" sampled off D06's own chips — the stroke lands exactly on `signal.heal`), solid Hero Red for the one in
  * progress, a dim paper-on-ink outline for what's still ahead.
  */
+/** What a player can have open over the table while it is set up. */
+const OVER_THE_TABLE = [
+  SCENES.inspect,
+  SCENES.pause,
+  SCENES.seatMove,
+  SCENES.manualAdjust,
+  SCENES.playerStats,
+  SCENES.rules,
+  SCENES.settings,
+];
+
 const CHIP_SKIN: Readonly<
   Record<
     "done" | "current" | "pending",
@@ -275,6 +286,7 @@ export class SetupDealScene extends Phaser.Scene {
   create(): void {
     holdGameArt(this);
     this.#handedOff = false;
+    this.#toBoard = false;
     this.#choiceOpen = false;
     this.#tracker = emptySetupWalkthroughTracker();
     this.#selected = [];
@@ -412,6 +424,11 @@ export class SetupDealScene extends Phaser.Scene {
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       if (this.scene.isActive(SCENES.choice)) this.scene.stop(SCENES.choice);
+      // Left for anything but the Board (Game over, a room that refused the start): what is open over the table closes
+      // with it, as the Board's own shutdown does. The Board takes them over instead.
+      if (!this.#toBoard)
+        for (const overlay of OVER_THE_TABLE)
+          if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
       setChoiceDock(null);
       this.#hover?.destroy();
       this.#hover = null;
@@ -463,14 +480,23 @@ export class SetupDealScene extends Phaser.Scene {
   #onRoom(room: RoomState): void {
     if (this.#handedOff || this.#leaving) return;
     if (activeSeat() && boardMustFollowSeat(room, "seat")) {
-      this.#handedOff = true;
-      goToScreen(this, SCENES.board);
+      this.#goToBoard();
       return;
     }
     const state = appSession().store.state;
     const choice = state.game?.pendingChoice ?? null;
     if (choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
   }
+
+  /** Hands the table to the Board, which owns whatever is open over it from here. */
+  #goToBoard(): void {
+    this.#handedOff = true;
+    this.#toBoard = true;
+    goToScreen(this, SCENES.board);
+  }
+
+  /** Whether the Board comes next: it keeps an open Pause, anything else does not. */
+  #toBoard = false;
 
   /** Whether the open decision was another seat's when the screen was last drawn. */
   #drawnHeld = false;
@@ -543,8 +569,7 @@ export class SetupDealScene extends Phaser.Scene {
     }
     // Setup is over: hand off to the Board.
     if (state.game.step.phase !== "setup") {
-      this.#handedOff = true;
-      goToScreen(this, SCENES.board);
+      this.#goToBoard();
       return;
     }
 

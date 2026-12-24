@@ -453,6 +453,25 @@ describe("trackSetupWalkthrough (#1358): what the setup screen does with each st
   const started = (created: ReturnType<typeof twoSeats>) =>
     track(emptySetupWalkthroughTracker(), ordinary(0, created.events, []), created.state);
 
+  test("a blind game's log never names the hidden stage 2 (Pause and a bug report read it)", () => {
+    const { state, events } = twoSeats();
+    const scheme = Object.values(state.instances).find(
+      (instance) => state.cardPool[instance.cardId as string]?.type === "main_scheme",
+    )!;
+    const chosen = {
+      type: "mainSchemeStagesChosen",
+      schemeInstanceId: scheme.instanceId,
+      order: [0, 0],
+    } as unknown as GameEvent;
+    const lines = (config: SetupWalkthroughUpdate["config"], update: SetupWalkthroughUpdate): number =>
+      track(emptySetupWalkthroughTracker(), { ...update, config: config ?? null }, state).log.log.lines.length;
+    const blind = { blind: true, modularSetIds: [], mainSchemeStageIds: [] };
+    const started = ordinary(0, [...events, chosen], []);
+    const resumed = { ...started, lastEvents: [], resumedHistory: [...events, chosen] };
+    const folded = ordinary(1, [...events, chosen], []);
+    for (const update of [started, resumed, folded]) expect(lines(null, update) - lines(blind, update)).toBe(1);
+  });
+
   test("the reported table: the guests' moves reached the host's trail, so their mulligans show", () => {
     const created = twoSeats();
     const { game, trail } = answer(created.state, [3, 5]);
