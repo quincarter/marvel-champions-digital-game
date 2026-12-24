@@ -66,18 +66,27 @@ export function choiceSheetHost(): ChoiceSheetHost | null {
   return host;
 }
 
-let keepClear: Rect | null = null;
-
 /**
- * A control of the screen underneath that the full-screen sheet must leave uncovered and pressable (the setup screen's
- * MENU, the way out of a pending decision, issue #1677). The publisher withdraws it when it goes.
+ * What a screen that is not the table asks of the sheet over it (the setup screen, issue #1677). It publishes this as it
+ * draws and withdraws it when it goes; the sheet reads it, and never asks which screen is underneath.
  */
-export function setSheetKeepClear(next: Rect | null): void {
-  keepClear = next;
+export interface ChoiceSheetBase {
+  /** A control the full-screen sheet leaves uncovered and pressable: MENU, the way out of a pending decision. */
+  readonly keepClear: Rect;
+  /** The strip quotes the asking card in full where there is room: the player has not seen that card on a table yet. */
+  readonly quotesSource: boolean;
+  /** Start is MENU's key and never commits; Escape / B with nothing focused opens Pause too. */
+  readonly opensPause: boolean;
 }
 
-export function sheetKeepClear(): Rect | null {
-  return keepClear;
+let base: ChoiceSheetBase | null = null;
+
+export function setSheetBase(next: ChoiceSheetBase | null): void {
+  base = next;
+}
+
+export function sheetBase(): ChoiceSheetBase | null {
+  return base;
 }
 
 /** `area` less `hole`, as up to four rects: above, below, left and right of it. */

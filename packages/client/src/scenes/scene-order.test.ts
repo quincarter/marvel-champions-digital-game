@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { SCENES } from "./keys.js";
 import {
   COMPANIONS,
+  COVERING_SCENES,
   DEV_ONLY_SCENES,
   EAGER_SCENES,
   IdlePreloader,
+  PAUSE_SHEETS,
   PRELOAD_FIRST,
+  ROOM_SHEETS,
   SCENE_ORDER,
   insertionIndex,
   needed,
@@ -191,5 +194,12 @@ describe("IdlePreloader", () => {
     preloader.start();
     preloader.start();
     expect(slots).toHaveLength(1);
+  });
+});
+
+describe("what is open over a table", () => {
+  it("lists everything that covers Pause, so a table that closes leaves none of it behind (#1677)", () => {
+    const listed: readonly string[] = [...PAUSE_SHEETS, ...ROOM_SHEETS];
+    for (const key of COVERING_SCENES) expect(listed, key).toContain(key);
   });
 });

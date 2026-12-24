@@ -182,10 +182,10 @@ export type ChoicePrompt =
        */
       readonly ownHand?: true;
       /**
-       * A search that must find a card, whose every option is a copy of one card in one deck (or the last copy, where
-       * the search names the card): whichever is picked, the
-       * game goes on the same (the deck is shuffled after a search; RRG 1.8 "Search", p. 39). The engine still asks, so
-       * command logs keep their shape; the client answers it (`view/sole-target-answer.ts`, issue #1677).
+       * A search that must find a card, whose every option is a copy of one card in one deck (or the last copy, wherever
+       * it is, where the search names the card): whichever is picked, the game goes on the same (the deck is shuffled
+       * after a search; RRG 1.8 "Search", p. 39). The engine still asks, so command logs keep their shape; the client
+       * answers it (`view/sole-target-answer.ts`, issue #1677).
        */
       readonly sameCopies?: true;
       /**

@@ -759,7 +759,8 @@ describe("play restrictions and upgrade hosts (schema PlayRestrictions / Attachm
     // happens after the opening hand is drawn and mulliganed (docs/phase7-wave1.md §3.15).
     expect(start.pendingChoice?.prompt.kind).toBe("mulligan");
     const atSetup = resolvePending(start, [], deps);
-    expect(atSetup.pendingChoice?.prompt).toEqual({ kind: "chooseCards", slot: "u" });
+    // Both upgrades it finds are copies of one card in one deck, which the prompt says (issue #1677).
+    expect(atSetup.pendingChoice?.prompt).toEqual({ kind: "chooseCards", slot: "u", sameCopies: true });
     const picked = atSetup.pendingChoice?.options[0]?.optionId as InstanceId;
     const afterSetup = resolvePending(atSetup, [picked], deps);
     expect(mustPlayer(afterSetup, p1).hand).toContain(picked);

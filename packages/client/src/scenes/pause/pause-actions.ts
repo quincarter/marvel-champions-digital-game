@@ -25,6 +25,7 @@ import { missionGuideNow } from "../mission-guide/running-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
+import { PAUSE_SHEETS, ROOM_SHEETS } from "../scene-order.js";
 import { askToConfirm } from "../end-turn-confirm.js";
 import { leaveSeatForWatch } from "../seat-drop.js";
 import type { OverlayMotion } from "../../ui/transitions.js";
@@ -56,15 +57,10 @@ export interface PauseSceneApi {
 
 /** The overlays Save & quit and Play the tutorial close before they leave the game. */
 const LEAVE_OVERLAYS = [
-  SCENES.rules,
-  SCENES.missionGuide,
-  SCENES.settings,
-  SCENES.playerStats,
-  SCENES.manualAdjust,
-  SCENES.controls,
   SCENES.choice,
-  SCENES.inspect,
   SCENES.villainPhase,
+  ...PAUSE_SHEETS.filter((key) => key !== SCENES.pause),
+  ...ROOM_SHEETS,
 ];
 
 export class PauseActions {
