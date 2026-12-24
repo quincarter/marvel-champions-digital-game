@@ -27,6 +27,10 @@ export interface InspectChipInput {
     readonly id: string;
     /** A `cardId` chip that names the card's back side: the side it opens and shows on hover. */
     readonly face?: "flipSide";
+    /** A `cardId` chip that names one side of a villain: its place in `sides`. */
+    readonly side?: number;
+    /** A villain in play: the side and stage its hover shows, the one a press opens. Not part of the press. */
+    readonly shows?: { readonly sideIndex: number; readonly stageIndex: number };
   } | null;
 }
 
@@ -169,6 +173,8 @@ export interface InspectRulesInput {
   /** Only the action strip, with no heading or sections (a printed card with nothing to add beside an open choice). */
   readonly compact: boolean;
   readonly title: string;
+  /** "Back to <card>", after a chip led here (#1679); it takes the title's place. Absent or null with no way back. */
+  readonly back?: InspectGlyphedLabel | null;
   readonly closeLabel: string;
   readonly closeGlyph: ControlGlyph | null;
   /** A scheme's other side, an identity's other forms: never the Enter default. */
@@ -201,6 +207,8 @@ export interface InspectSheetInput {
   /** The portrait phone stacks a full-width scan over the text; a sideways phone keeps the thumbnail beside it. */
   readonly stacked: boolean;
   readonly expanded: boolean;
+  /** "Back to <card>" over the sheet, after a chip led here (#1679). Absent or null with no way back. */
+  readonly back?: InspectGlyphedLabel | null;
   /** Notes, chip rows and the rest of the header column, under the type line and above the card's words. */
   readonly header: InspectSectionsInput;
   /** Team-Up, campaign, Right now, keyword definitions, Your play and history, after the card's words. */

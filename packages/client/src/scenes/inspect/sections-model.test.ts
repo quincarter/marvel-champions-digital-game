@@ -1,3 +1,4 @@
+import type { InstanceId } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import type { InspectContext } from "./context.js";
 import { PLAYABLE_CARDS, type AnyCard } from "@mc/content";
@@ -46,8 +47,18 @@ describe("Cards named here (#1679)", () => {
   });
 
   test("leaves out a card the linked rows already open", () => {
-    const linked = { brings: [{ cardId: "40197", name: "Safehouse" }], broughtBy: [] };
+    // By id, whatever each side calls it: the linked row's label need not read as the chip's does.
+    const linked = { brings: [{ cardId: "40197", name: "Refugio" }], broughtBy: [] };
     expect(namedRowsOf(ctx({ linked }))).toEqual([]);
+  });
+
+  test("leaves out an attached card by its id, and keeps another card of the same name", () => {
+    const attached = (cardId: string) => ({
+      ...cardInspectModel(card, { kind: "front" }),
+      attached: { host: null, attachments: [{ instanceId: "i9" as InstanceId, name: "Safehouse", cardId }] },
+    });
+    expect(namedRowsOf(ctx({ model: attached("40197") }))).toEqual([]);
+    expect(namedRowsOf(ctx({ model: attached("40198") }))).toHaveLength(1);
   });
 });
 

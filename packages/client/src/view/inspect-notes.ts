@@ -117,6 +117,8 @@ export function placementNotes(state: GameState, id: InstanceId): readonly strin
 export interface CardLink {
   readonly instanceId: InstanceId;
   readonly name: string;
+  /** The card's id, so a chip that names it by id is not offered twice. */
+  readonly cardId: string;
 }
 
 /** What hangs on this card, and the card this one hangs on: the sheet lists each as a link that opens it. */
@@ -129,11 +131,13 @@ export interface AttachedLinks {
 /** The links for `id`, or null for a card with no attachments that is attached to nothing. */
 export function attachedLinks(state: GameState, id: InstanceId): AttachedLinks | null {
   const hostId = getInstance(state, id)?.attachedTo ?? null;
-  const host = hostId !== null && !heldByOf(state, id) ? { instanceId: hostId, name: nameOf(state, hostId) } : null;
-  const attachments = attachmentsOf(state, id).map(({ id: attachmentId, name }) => ({
-    instanceId: attachmentId,
+  const link = (instanceId: InstanceId, name: string): CardLink => ({
+    instanceId,
     name,
-  }));
+    cardId: getInstance(state, instanceId)?.cardId as string,
+  });
+  const host = hostId !== null && !heldByOf(state, id) ? link(hostId, nameOf(state, hostId)) : null;
+  const attachments = attachmentsOf(state, id).map((card) => link(card.id, card.name));
   return host || attachments.length > 0 ? { host, attachments } : null;
 }
 

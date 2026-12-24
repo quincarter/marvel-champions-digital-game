@@ -20,6 +20,21 @@ export function hoverCardOf(cardId: string): AnyCard | undefined {
     : (currentCardsById().get(cardId) ?? gameCardsById().get(cardId));
 }
 
+const MERGED = new WeakMap<object, WeakMap<object, ReadonlyMap<string, AnyCard>>>();
+
+/** Every card `hoverCardOf` can name, by id, in its order: one map for each pair of pools, so an index of it is kept. */
+export function hoverCardsById(): ReadonlyMap<string, AnyCard> {
+  const inGame = tableGame(appSession().store.state.game) !== null;
+  const first = inGame ? gameCardsById() : currentCardsById();
+  const second = inGame ? currentCardsById() : gameCardsById();
+  if (first === second) return first;
+  let bySecond = MERGED.get(first);
+  if (!bySecond) MERGED.set(first, (bySecond = new WeakMap()));
+  let merged = bySecond.get(second);
+  if (!merged) bySecond.set(second, (merged = new Map([...second, ...first])));
+  return merged;
+}
+
 /** The Hero card popover and Villain card popover settings turn those two kinds off; every other card shows. */
 export function hoverKindShown(
   card: Pick<AnyCard, "type"> | undefined,

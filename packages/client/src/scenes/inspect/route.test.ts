@@ -15,10 +15,10 @@ const { FocusRoute } = await import("../focus-route.js");
 const { inspectRouteOptions, inspectStopOrder } = await import("./route.js");
 
 const pressed: string[] = [];
-const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0 };
+const host = { list: 0, primary: "play" as string | null, stepped: [] as number[], sides: 0, cancelled: 0 };
 
 /** A sheet with these stops (document order), and a way to press keys at it. */
-function sheet(keys: readonly string[]) {
+function sheet(keys: readonly string[], rects?: readonly { x: number; y: number; width: number; height: number }[]) {
   const listeners = new Map<string, ((event: unknown) => void)[]>();
   const events = { on: () => undefined, once: () => undefined, off: () => undefined };
   const scene = {
@@ -48,6 +48,7 @@ function sheet(keys: readonly string[]) {
       listLength: () => host.list,
       step: (direction) => host.stepped.push(direction),
       stepSide: () => (host.sides += 1),
+      cancel: () => (host.cancelled += 1),
     }),
     ring: () => ({ show: () => undefined, hide: () => undefined, destroy: () => undefined }) as never,
   });
@@ -56,7 +57,7 @@ function sheet(keys: readonly string[]) {
     new Map(
       keys.map((key, i) => [
         key,
-        { rect: { x: 0, y: i * 40, width: 80, height: 30 }, activate: () => pressed.push(key) },
+        { rect: rects?.[i] ?? { x: 0, y: i * 40, width: 80, height: 30 }, activate: () => pressed.push(key) },
       ]),
     ),
   );
@@ -113,6 +114,26 @@ describe("Inspect's focus route", () => {
     press("ArrowUp");
     expect(host.stepped).toEqual([1, -1]);
     expect(route.focused).toBe("chip:cardId:40197");
+  });
+
+  test("with a list to step, Down reaches every chip of a row, since Left and Right cannot", () => {
+    host.list = 3;
+    // Two chips side by side, the button below them.
+    const rects = [
+      { x: 0, y: 0, width: 80, height: 30 },
+      { x: 90, y: 0, width: 80, height: 30 },
+      { x: 0, y: 60, width: 80, height: 30 },
+    ];
+    const { route, press } = sheet(["chip:cardId:40191b", "chip:cardId:40197", "play"], rects);
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(route.focused).toBe("chip:cardId:40197");
+  });
+
+  test("Escape backs out through the sheet's own cancel", () => {
+    const before = host.cancelled;
+    sheet(KEYS).press("Escape");
+    expect(host.cancelled).toBe(before + 1);
   });
 
   test("E steps the side", () => {

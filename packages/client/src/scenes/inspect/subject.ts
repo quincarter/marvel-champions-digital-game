@@ -7,11 +7,11 @@ import { cardOf, frontHiddenInPlay, getInstance, otherFaceVisible, type Instance
 import type { CardId } from "@mc/content";
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../../art/art-source.js";
-import { currentCardsById } from "../../content/pool.js";
+import { hoverCardOf } from "../../content/hover-card.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { appSession } from "../../session.js";
 import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
-import { blindRevealOf, hiddenStageText } from "../../view/civil-war-blind.js";
+import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { faceOf } from "../../view/board-model.js";
 import {
   cardSideToggle,
@@ -33,8 +33,8 @@ import { tableGame } from "../../view/table-game.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
 
-/** Every card by id (the installed packs' included), for the sheets opened before a game exists. */
-export const cardById = (id: string): AnyCard | undefined => currentCardsById().get(id);
+/** A card by id as the hover popover reads it (the game on the table's pool while one is on, else what is installed). */
+export const cardById = (id: string): AnyCard | undefined => hoverCardOf(id);
 
 /**
  * A printed card's subject, marked as the game's (`fromGame`) when the sheet opens over the running table, whoever
@@ -101,21 +101,29 @@ function sideLabelOf(toggle: CardSideToggle, subject: Subject): string {
   return sideLabelText(says, cardInspectModel(card, says.face).name);
 }
 
+/** A side a chip names: the card's back, a villain's side by its place in `sides`, or (undefined) its front. */
+export type NamedSide = "flipSide" | number | undefined;
+
 /**
- * How many presses of the side toggle show `cardId`'s back side (`face`) or its front, or null where the toggle never
- * does: a chip naming a side of the card on the sheet turns it over.
+ * How many presses of the side toggle show `cardId`'s `side`, or null where the toggle never does: a chip naming a side
+ * of the card on the sheet turns it over.
  */
-export function sideStepShowing(subject: Subject, cardId: string, face: "flipSide" | undefined): number | null {
+export function sideStepShowing(subject: Subject, cardId: string, side: NamedSide): number | null {
   const own =
     (subject.card?.cardId as string | undefined) ??
     (subject.instanceId
       ? (tableGame(appSession().store.state.game)?.instances[subject.instanceId]?.cardId as string | undefined)
       : undefined);
-  for (let sideStep = 0; sideStep < 2; sideStep += 1) {
+  // From the side now shown, so a chip naming it does not turn the card away from it.
+  for (let sideStep = subject.sideStep; sideStep < subject.sideStep + 3; sideStep += 1) {
     const toggle = rawSideToggleOf({ ...subject, sideStep });
     if (!toggle) return null;
     const shown = toggle.cardId ?? own;
-    if (shown === cardId && (toggle.face.kind === "flipSide") === (face === "flipSide")) return sideStep;
+    const showing =
+      typeof side === "number"
+        ? toggle.face.kind === "villainStage" && toggle.face.sideIndex === side
+        : (toggle.face.kind === "flipSide") === (side === "flipSide");
+    if (shown === cardId && showing) return sideStep;
   }
   return null;
 }
@@ -195,7 +203,7 @@ export function readableCardOf(
   subject: Subject,
   model: InspectModel,
 ): { readonly card: AnyCard; readonly face: CardFace; readonly allSides: boolean } | null {
-  if (subject.reference || model.hidden || model.rulesText === hiddenStageText()) return null;
+  if (subject.reference || model.hidden || model.masked) return null;
   const toggle = rawSideToggleOf(subject);
   const allSides = toggle !== null;
   if (subject.card) {

@@ -16,7 +16,7 @@ import { McInspectRulesStyles } from "./mc-inspect-rules.styles.js";
  * @element mc-inspect-rules
  * @prop input - `InspectRulesInput`.
  * @attr compact - Reflected from the input.
- * @fires mc-inspect-page - `{ type: "close" | "side" }` from its own buttons; the sections and actions raise the rest.
+ * @fires mc-inspect-page - `{ type: "back" | "close" | "side" }` from its own buttons; the sections and actions raise the rest.
  */
 export class McInspectRules extends LitElement {
   static override styles = McInspectRulesStyles;
@@ -44,6 +44,21 @@ export class McInspectRules extends LitElement {
     if (this.input) this.compact = this.input.compact;
   }
 
+  /** "Back to <card>", a focus stop `back`; it wraps rather than push Close off the row. */
+  #back(back: NonNullable<InspectRulesInput["back"]>) {
+    return html`<div class="back">
+      <mc-button
+        kind="onInk"
+        wrap
+        data-stop="back"
+        style=${`--mc-label-shift:${glyphLabelShift(back.glyph ?? undefined)}px`}
+        .label=${back.label}
+        @mc-press=${() => sayInspect(this, { type: "back" })}
+      ></mc-button>
+      <mc-glyph-hint .glyph=${back.glyph}></mc-glyph-hint>
+    </div>`;
+  }
+
   override render() {
     const input = this.input;
     if (!input) return nothing;
@@ -51,9 +66,11 @@ export class McInspectRules extends LitElement {
     return html`<section class="panel">
       ${
         input.compact
-          ? nothing
+          ? input.back
+            ? html`<header class="head">${this.#back(input.back)}</header>`
+            : nothing
           : html`<header class="head">
-                <h2 class="title">${input.title}</h2>
+                ${input.back ? this.#back(input.back) : html`<h2 class="title">${input.title}</h2>`}
                 <div class="close-wrap">
                   <mc-button
                     class="close"

@@ -137,6 +137,9 @@ describe("Inspect's side toggle in a game (issue #1493)", () => {
     // A side printed as a card of its own.
     expect(sideStepShowing(on("40191a"), "40191b", undefined)).toBe(1);
     expect(sideStepShowing(on("40191a"), "40197", undefined)).toBeNull();
+    // Already on the named side (turned there, or opened on the other side): the card stays as it is.
+    expect(sideStepShowing({ ...on("02006a"), sideStep: 1 }, "02006a", "flipSide")).toBe(1);
+    expect(sideStepShowing({ ...on("40191a"), sideStep: 2 }, "40191a", undefined)).toBe(2);
   });
 
   test("words the button in the card language", async () => {

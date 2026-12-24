@@ -1,3 +1,3 @@
 kind: Added
-body: Inspect lists the cards a card's text names, such as the Safehouse support, as chips that open them (#1679)
+body: Inspect lists the cards a card's text names, such as the Safehouse support, as chips that open them, with a way back to the card you came from (#1679)
 time: 2026-12-24T13:23:23.7719779-05:00

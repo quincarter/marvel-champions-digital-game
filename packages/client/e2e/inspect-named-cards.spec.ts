@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { settle } from "./helpers.js";
+import { installPad, PAD, padTap, padWake } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { press } from "./x-men-helpers.js";
@@ -92,6 +93,88 @@ test("issue #1679: the keyboard reaches a named card's chip, and the decision's 
   // Back on the card, nothing is focused: Enter takes it.
   await settle(page, { quietMs: 500, maxMs: 4000 });
   await page.keyboard.press("Enter");
+  await expect(page.locator(PAGE)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+/** The focus route's stop, as the canvas test hooks report it. */
+const focusedStop = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcFocusState?: Record<string, () => { focus: string | null }> }).__mcFocusState?.[
+        "InspectOverlay"
+      ]?.().focus ?? null,
+  );
+
+/** Opens Inspect on a printed card as the answer to a decision: Establish Safehouse names Safehouse, which names it not. */
+async function openOneWay(page: Page): Promise<void> {
+  await installWave6Helpers(page);
+  await openApp(page, "screen=seats&unlock=all", { landing: "Seats" });
+  await settle(page);
+  await page.evaluate(() => {
+    const game = (
+      window as unknown as {
+        __mcGame: { scene: { getScene(key: string): { scene: { launch(key: string, data: unknown): void } } } };
+      }
+    ).__mcGame;
+    game.scene.getScene("Seats").scene.launch("InspectOverlay", {
+      card: { cardId: "40191a", face: { kind: "front" } },
+      choice: { optionId: "safehouse", label: "Take this card" },
+    });
+  });
+  await expect(page.locator(PAGE).getByText("Take this card").first()).toBeVisible();
+  // The sheet re-lays out when the card's scan arrives.
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+}
+
+test("issue #1679: Back returns from a card that does not name the first one, with its decision", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  const phone = info.project.name === "phone";
+  const errors = trackErrors(page);
+  await openOneWay(page);
+
+  const select = page.locator(PAGE).getByText("Take this card").first();
+  const back = page.locator(`${PAGE} [data-stop="back"]`).first();
+  await expect(back).toHaveCount(0);
+  const chip = page.locator(`${PAGE} [data-stop="chip:cardId:40197"]`).first();
+  await chip.scrollIntoViewIfNeeded();
+  const at = (await chip.boundingBox())!;
+  await press(page, phone, at.x + at.width / 2, at.y + at.height / 2);
+
+  await expect(back).toBeVisible();
+  await expect(select).toHaveCount(0);
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+  const box = (await back.boundingBox())!;
+  await press(page, phone, box.x + box.width / 2, box.y + box.height / 2);
+
+  await expect(select).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await expect(chip).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+test("issue #1679: a controller opens a chip with A and comes back with B before B closes", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "controller route");
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await openOneWay(page);
+  await padWake(page);
+
+  // Down past the keyword chip to the named cards' row, then along it: its chips sit side by side.
+  for (let i = 0; i < 6 && !(await focusedStop(page))?.startsWith("chip:cardId:"); i += 1) await padTap(page, PAD.down);
+  for (let i = 0; i < 4 && (await focusedStop(page)) !== "chip:cardId:40197"; i += 1) await padTap(page, PAD.right);
+  expect(await focusedStop(page)).toBe("chip:cardId:40197");
+  await padTap(page, PAD.a);
+  const back = page.locator(`${PAGE} [data-stop="back"]`).first();
+  await expect(back).toBeVisible();
+
+  await padTap(page, PAD.b);
+  await expect(page.locator(PAGE).getByText("Take this card").first()).toBeVisible();
+  await expect(back).toHaveCount(0);
+  await padTap(page, PAD.b);
   await expect(page.locator(PAGE)).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -39,6 +39,17 @@ export const McInspectSheetStyles = [
       flex: none;
       height: 18px;
     }
+    .back {
+      position: relative;
+      flex: none;
+      height: 44px;
+      margin: 6px 10px 6px;
+      --mc-button-size: 12px;
+    }
+    .back mc-button {
+      width: 100%;
+      height: 100%;
+    }
     .steps {
       flex: none;
       display: flex;

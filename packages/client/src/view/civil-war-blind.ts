@@ -109,6 +109,7 @@ export function maskSetRows<T extends { readonly setId: string; readonly setName
 export function maskedStageInspect(model: InspectModel): InspectModel {
   return {
     ...model,
+    masked: true,
     name: hiddenStageName(),
     rulesText: hiddenStageText(),
     printedText: null,

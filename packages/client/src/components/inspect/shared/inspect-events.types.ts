@@ -6,6 +6,8 @@
 export const INSPECT_EVENT = "mc-inspect-page";
 
 export type InspectEventDetail =
+  /** "Back to <card>": the card a chip led away from (#1679). */
+  | { readonly type: "back" }
   /** The Esc / Close button. */
   | { readonly type: "close" }
   /** A tap on the scrim or the card panel: "click anywhere to dismiss". */
@@ -23,7 +25,7 @@ export type InspectEventDetail =
   /** A card chip (an attachment, the host): opens that card in place. */
   | { readonly type: "card"; readonly id: string }
   /** A card chip that names a card by its card id (a linked card, #1135): opens that card, with no game behind it. */
-  | { readonly type: "cardId"; readonly id: string; readonly face?: "flipSide" }
+  | { readonly type: "cardId"; readonly id: string; readonly face?: "flipSide"; readonly side?: number }
   /** The campaign notice's link: opens Rules reference on the rule. */
   | { readonly type: "rules"; readonly query: string };
 

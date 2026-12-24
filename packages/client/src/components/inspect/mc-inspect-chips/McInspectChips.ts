@@ -27,7 +27,14 @@ export class McInspectChips extends LitElement {
     new CardWatchController(this, "[data-card]", (chip) => {
       const cardId = chip.dataset.card;
       if (!cardId) return null;
-      return chip.dataset.face === "flipSide" ? { cardId, face: { kind: "flipSide" } } : { cardId };
+      const { face, side, stage, showsSide } = chip.dataset;
+      const sideIndex = showsSide ?? side;
+      if (sideIndex !== undefined)
+        return {
+          cardId,
+          face: { kind: "villainStage", sideIndex: Number(sideIndex), stageIndex: Number(stage ?? 0) },
+        };
+      return face === "flipSide" ? { cardId, face: { kind: "flipSide" } } : { cardId };
     });
     this.row = null;
   }
@@ -37,7 +44,9 @@ export class McInspectChips extends LitElement {
     if (!row || row.chips.length === 0) return nothing;
     // One card can have a chip for each of its sides, so the side is part of a chip's key.
     const keyOf = (action: NonNullable<InspectChipInput["action"]>): string =>
-      `chip:${action.type}:${action.id}${action.face ? `:${action.face}` : ""}`;
+      `chip:${action.type}:${action.id}${action.face ? `:${action.face}` : ""}${
+        action.side === undefined ? "" : `:side${action.side}`
+      }`;
     return html`${row.heading ? html`<h4 class="heading">${row.heading}</h4>` : nothing}
       <div class="chips">
         ${repeat(
@@ -50,6 +59,9 @@ export class McInspectChips extends LitElement {
                   data-stop=${keyOf(chip.action)}
                   data-card=${chip.action.type === "cardId" ? chip.action.id : nothing}
                   data-face=${chip.action.face ?? nothing}
+                  data-side=${chip.action.side ?? nothing}
+                  data-shows-side=${chip.action.shows?.sideIndex ?? nothing}
+                  data-stage=${chip.action.shows?.stageIndex ?? nothing}
                   .label=${chip.text}
                   .action=${chip.action}
                 ></mc-chip>`

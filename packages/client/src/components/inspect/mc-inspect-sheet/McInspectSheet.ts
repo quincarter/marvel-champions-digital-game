@@ -17,7 +17,8 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
  * the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a choice, or the
  * abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text grows the sheet to
  * the whole screen. Opened on a list of cards (the hand, a pile), a stepper takes the grab handle's place: the arrows
- * either side of "Card 2 of 5" step the list, and on a touch screen a line under it says a swipe does too (#1498).
+ * either side of "Card 2 of 5" step the list, and on a touch screen a line under it says a swipe does too (#1498). After a
+ * chip led to another card, "Back to <card>" takes the handle's place, over the stepper when there is one (#1679).
  * The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
  * with the body; the pad's stick scrolls the body through `scroller`.
  *
@@ -25,7 +26,7 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
  * @prop input - `InspectSheetInput`.
  * @attr expanded - Reflected from the input: the sheet fills the screen.
  * @attr stacked - Reflected from the input: the scan spans the sheet.
- * @fires mc-inspect-page - `{ type: "close" | "side" | "expand" | "step" }`; the sections and actions raise the rest.
+ * @fires mc-inspect-page - `{ type: "back" | "close" | "side" | "expand" | "step" }`; the sections and actions raise the rest.
  */
 export class McInspectSheet extends LitElement {
   static override styles = McInspectSheetStyles;
@@ -72,19 +73,37 @@ export class McInspectSheet extends LitElement {
   /** The grab handle, or the stepper in its place when the sheet steps through a list. */
   #top(input: InspectSheetInput) {
     const stepper = input.stepper;
-    if (!stepper) return html`<div class="handle"><span class="pill"></span></div>`;
-    return html`<div class="steps">
-      <mc-stepper
-        plain
-        label=${stepper.position}
-        prev-stop="step:previous"
-        next-stop="step:next"
-        .prevAction=${{ type: "step", direction: -1 }}
-        .nextAction=${{ type: "step", direction: 1 }}
-        prev-aria-label=${stepper.previousLabel}
-        next-aria-label=${stepper.nextLabel}
-      ></mc-stepper>
-      ${stepper.swipeHint ? html`<p class="swipe">${stepper.swipeHint}</p>` : nothing}
+    const back = input.back;
+    if (!stepper) return back ? this.#back(back) : html`<div class="handle"><span class="pill"></span></div>`;
+    // With a way back over the stepper, the swipe's words give up their line: a sideways phone has little height.
+    return html`${back ? this.#back(back) : nothing}
+      <div class="steps">
+        <mc-stepper
+          plain
+          label=${stepper.position}
+          prev-stop="step:previous"
+          next-stop="step:next"
+          .prevAction=${{ type: "step", direction: -1 }}
+          .nextAction=${{ type: "step", direction: 1 }}
+          prev-aria-label=${stepper.previousLabel}
+          next-aria-label=${stepper.nextLabel}
+        ></mc-stepper>
+        ${stepper.swipeHint && !back ? html`<p class="swipe">${stepper.swipeHint}</p>` : nothing}
+      </div>`;
+  }
+
+  /** "Back to <card>", in the grab handle's place: above the scrolling body, so no swipe lifts over it. */
+  #back(back: NonNullable<InspectSheetInput["back"]>) {
+    return html`<div class="back">
+      <mc-button
+        kind="secondary"
+        wrap
+        data-stop="back"
+        style=${`--mc-label-shift:${glyphLabelShift(back.glyph ?? undefined)}px`}
+        .label=${back.label}
+        @mc-press=${() => sayInspect(this, { type: "back" })}
+      ></mc-button>
+      <mc-glyph-hint .glyph=${back.glyph}></mc-glyph-hint>
     </div>`;
   }
 
