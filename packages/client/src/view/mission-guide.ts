@@ -9,6 +9,7 @@
 import { campaignDefinitionOf, GMW_BALANCED_TOGGLES, type GmwBalancedToggleId } from "@mc/cards";
 import type { CampaignDefinition, CampaignInstruction, CampaignNode, LogValue } from "@mc/engine";
 import type { CardLanguage } from "../art/card-language.js";
+import { BALANCED_CHANGES } from "./campaign-balanced-model.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import type { MissionPages } from "../content/mission-pages.js";
 import type { BookBlock, BookPage, BookSection } from "./book-model.js";
@@ -267,13 +268,6 @@ function victoryPointsKey(campaign: CampaignDefinition, scenarioId: string, node
     : `missionGuide.victoryPoints.${use}`;
 }
 
-/** What the Balanced house rule (issue #609) changes in a scenario; the words are the run's own prompt's. */
-const BALANCED_CHANGES: Readonly<Record<string, readonly MessageKey[]>> = {
-  "infiltrate-the-museum": ["balanced.change.museum1"],
-  nebula: ["balanced.change.nebula1", "balanced.change.nebula2"],
-  "ronan-the-accuser": ["balanced.change.ronan1", "balanced.change.ronan2", "balanced.change.ronan3"],
-};
-
 /** The printed instructions of a list, for a box whose rulebook the game does not have. */
 const instructionBlocks = (instructions: readonly CampaignInstruction[]): readonly BookBlock[] =>
   [...new Set(instructions.filter((instruction) => !instruction.unprinted).map((instruction) => instruction.text))].map(
@@ -309,7 +303,7 @@ export function balancedTogglesIn(
 /** What Balanced changes in this scenario: what is always on, then each optional toggle the run has on. */
 const balancedBlocks = (scenarioId: string, toggles: readonly GmwBalancedToggleId[]): readonly BookBlock[] =>
   [
-    ...(BALANCED_CHANGES[scenarioId] ?? []).map((key) => t(key)),
+    ...(BALANCED_CHANGES[scenarioId]?.lines ?? []).map((key) => t(key)),
     ...GMW_BALANCED_TOGGLES.filter((toggle) => toggle.nodeId === scenarioId && toggles.includes(toggle.id)).map(
       ({ id }) => `${t(`balanced.toggle.${id}.label`)}: ${t(`balanced.toggle.${id}.detail`)}`,
     ),
