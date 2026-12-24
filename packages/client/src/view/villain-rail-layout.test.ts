@@ -405,9 +405,35 @@ describe("the lines and options of the interrupt window (#1655)", () => {
     expect(at("lowBand", { ...NOTES, interruptOptions: 3 }).interrupt!.hpLine).toBeNull();
   });
 
-  it("keeps the card on a phone on its side, where nothing fits above the answers (#1381)", () => {
-    const side = { panel: { x: 0, y: 64, width: 667, height: 145 }, footer: { x: 0, y: 278, width: 667, height: 97 } };
-    const w = villainTabLayout({ ...side, revealing: false, interruptOptions: 2, ...NOTES }).interrupt!;
-    expect(w.card.height).toBeGreaterThan(100);
+  /** Phones on their side that are too narrow for the full screen (`formFactorOf`): the panel stops at the hand. */
+  const side = (width: number, height: number) => ({
+    panel: { x: 0, y: 64, width, height: height - 230 },
+    footer: { x: 0, y: height - 97, width, height: 97 },
+  });
+
+  it.each(
+    [side(667, 375), side(640, 360), side(740, 360)].flatMap((at) =>
+      [1, 2, 3].flatMap((interruptOptions) =>
+        [true, false].map((revealing) => ({ ...at, interruptOptions, revealing, ...NOTES })),
+      ),
+    ),
+  )("keeps the warning and the options above the answers on a phone on its side: %j", (input) => {
+    const w = villainTabLayout(input).interrupt!;
+    expect(w.frame.y + w.frame.height).toBeLessThanOrEqual(w.use.y);
+    expect(w.picks).toHaveLength(input.interruptOptions > 1 ? input.interruptOptions : 0);
+    const lines = [w.title, w.warning!, ...w.picks!];
+    lines.forEach((line, i) => {
+      expect(inside(line, w.frame)).toBe(true);
+      for (const other of lines.slice(i + 1)) expect(overlaps(line, other)).toBe(false);
+    });
+  });
+
+  it("gives up the strip of encounter cards there before the step chips, and neither where they fit", () => {
+    const warned = { revealing: true, interruptOptions: 1, ...NOTES };
+    const sideways = villainTabLayout({ ...side(667, 375), ...warned });
+    expect([sideways.encounterStrip, sideways.steps.length]).toEqual([null, 5]);
+    expect(villainTabLayout({ ...side(640, 360), ...warned, interruptOptions: 2 }).steps).toHaveLength(0);
+    const upright = at("least", { ...NOTES, interruptOptions: 4 });
+    expect([upright.encounterStrip !== null, upright.steps.length]).toEqual([true, 5]);
   });
 });

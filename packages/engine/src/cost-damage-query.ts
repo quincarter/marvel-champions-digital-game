@@ -22,7 +22,10 @@ import { resultsDestinations } from "./stack.js";
 import type { GameState } from "./state.js";
 import { THWART_COST_DAMAGE } from "./thwart-cost.js";
 
-/** What does not happen when the cost is left unpaid; a card being played is then discarded unplayed. "action": a form change. */
+/**
+ * What does not happen when the cost is left unpaid; a card being played is then discarded unplayed. "action": a form
+ * change, or an attack with an additional cost.
+ */
 export type DamageCostPaysFor = "ability" | "card" | "action" | "thwart" | "resources";
 
 /** What `effect` settles from the damage recorded under `bind`. */

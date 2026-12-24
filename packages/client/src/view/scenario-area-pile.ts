@@ -7,10 +7,11 @@ import type { EffectSpec, GameState, InstanceId, PendingChoice } from "@mc/engin
 import { getInstance } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { playerName } from "./names.js";
+import { COLLECTION_AREA } from "./table-changes.js";
 
 /** What the player reads for the area the engine calls `areaName`: its printed name, translated where it has one. */
 export const scenarioAreaLabel = (areaName: string): string =>
-  areaName === "The Collection" ? t("area.theCollection") : areaName;
+  areaName === COLLECTION_AREA ? t("area.theCollection") : areaName;
 
 export interface ScenarioAreaPile {
   readonly name: string;

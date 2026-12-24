@@ -288,9 +288,15 @@ function shortInterruptLayout(
 const PICKS_TOP = 22;
 /** A window this wide says the cost warning on one line. */
 const ONE_LINE_WARNING = 560;
+const warningHeightOf = (width: number): number => (width >= ONE_LINE_WARNING ? 16 : SHORT_WARNING);
+/** Under the last line of a window of picks. */
+const PICKS_FOOT = 8;
 /** The narrowest button that still says which card it uses and how many uses it has left. */
 export const PICK_MIN_WIDTH = 150;
-const PICKS_MIN = PICKS_TOP + hit.target + 4;
+
+/** The least height a window of picks takes: its title, the warning, and one line of buttons when there are several. */
+const picksNeedOf = (options: number, width: number, withWarning = false): number =>
+  PICKS_TOP + (withWarning ? warningHeightOf(width) + 4 : 0) + (options > 1 ? hit.target : 0) + PICKS_FOOT;
 
 /**
  * Several options in a window with no room for a card: the lines and one button per option, as wide as the height
@@ -306,11 +312,11 @@ function picksLayout(
   withHpLine: boolean,
   withWarning: boolean,
 ): VillainRailInterruptLayout {
-  const foot = frame.y + frame.height - 8;
+  const foot = frame.y + frame.height - PICKS_FOOT;
   const buttonsY = foot - hit.primary;
   const resolveWidth = Math.round(inner.width * 0.4);
   const bottom = answers ? foot : buttonsY - 4;
-  const warningHeight = inner.width >= ONE_LINE_WARNING ? 16 : SHORT_WARNING;
+  const warningHeight = warningHeightOf(inner.width);
   const room = bottom - frame.y - PICKS_TOP - (withWarning ? warningHeight + 4 : 0);
   const picked = options > 1 ? options : 0;
   const rowsAt = (perRow: number): number => Math.ceil(picked / perRow);
@@ -631,6 +637,8 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
 }
 
 const TAB_PAD = 12;
+/** Inside a tab's interrupt window. */
+const WINDOW_PAD = 14;
 
 /**
  * Phone and tablet portrait (P1/P2, T2): the phase takes everything between the chrome and the hand, which stays in
@@ -640,7 +648,29 @@ const TAB_PAD = 12;
  * are in the footer), then the phase log in what is left. There is no AUTO-ADVANCE toggle here (it is in Settings
  * and on the recap).
  */
-export function villainTabLayout(input: VillainRailInput & { readonly footer: Rect }): VillainRailLayout {
+export function villainTabLayout(input: VillainTabInput): VillainRailLayout {
+  // A small phone on its side: what the interrupt window must say comes before the strip of encounter cards, and that
+  // before the step chips (issue #1655).
+  const shapes = [
+    { strip: input.revealing, chips: true },
+    { strip: false, chips: true },
+    { strip: false, chips: false },
+  ];
+  const layouts = shapes.map((shape) => tabLayout(input, shape));
+  return (
+    layouts.find(({ interrupt }) => !interrupt || !needsRoom(input) || endsAbove(interrupt, input.footer)) ??
+    layouts[0]!
+  );
+}
+
+type VillainTabInput = VillainRailInput & { readonly footer: Rect };
+
+const endsAbove = ({ frame }: VillainRailInterruptLayout, footer: Rect): boolean => frame.y + frame.height <= footer.y;
+
+function tabLayout(
+  input: VillainTabInput,
+  shape: { readonly strip: boolean; readonly chips: boolean },
+): VillainRailLayout {
   const { panel, revealing, footer } = input;
   const x = panel.x + TAB_PAD;
   const width = Math.max(0, panel.width - TAB_PAD * 2);
@@ -664,17 +694,17 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
   let cursor = title.y + title.height + 10;
   const chipGap = 6;
   const chipWidth = (width - chipGap * 4) / 5;
-  const steps: Rect[] = Array.from({ length: 5 }, (_, i) => ({
+  const steps: Rect[] = Array.from({ length: shape.chips ? 5 : 0 }, (_, i) => ({
     x: x + i * (chipWidth + chipGap),
     y: cursor,
     width: chipWidth,
     height: 36,
   }));
-  cursor += 36 + 10;
+  if (shape.chips) cursor += 36 + 10;
 
   let encounterLabel: Rect | null = null;
   let encounterStrip: Rect | null = null;
-  if (revealing) {
+  if (shape.strip) {
     encounterLabel = { x, y: cursor, width, height: STRIP_LABEL_HEIGHT };
     encounterStrip = { x, y: cursor + STRIP_LABEL_HEIGHT + 4, width, height: 52 };
     cursor = encounterStrip.y + encounterStrip.height + 10;
@@ -686,12 +716,12 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
   const notes = noteRoom(input.interruptHpLine, input.interruptWarning);
   const interruptWanted = input.interruptOptions > 0 ? 220 + extras * hit.target + notes : 0;
   // On the smallest phone the lines and the options take their room from the card rather than run under the answers,
-  // and past what its name needs, all of it (`picksLayout`). A phone on its side has room for neither (issue #1381):
-  // there the window keeps its size, cut off at the foot.
-  const aboveAnswers = footer.y - 6 - cursor - 10; // the gap under the body, which may have no height
+  // and past what its name needs, all of it (`picksLayout`). One plain interrupt on a phone on its side has room for
+  // neither (issue #1381): there the window keeps its size, cut off at the foot.
+  const aboveAnswers = footer.y - 6 - cursor;
   const nameNeeds = 54 + SHORT_NAME + (extras > 0 ? hit.target : 0) + extras * hit.target + notes;
-  const picksNeed = PICKS_MIN + (input.interruptWarning ? SHORT_WARNING + 4 : 0);
-  const asPicks = extras > 0 && aboveAnswers < nameNeeds && aboveAnswers >= picksNeed;
+  const picksNeed = picksNeedOf(extras + 1, width - WINDOW_PAD * 2, input.interruptWarning);
+  const asPicks = needsRoom(input) && aboveAnswers < nameNeeds && aboveAnswers >= picksNeed;
   const interruptHeight =
     asPicks || aboveAnswers >= nameNeeds ? Math.min(interruptWanted, aboveAnswers) : interruptWanted;
   const room = Math.max(0, bottom - cursor - (interruptHeight > 0 ? interruptHeight + 10 : 0));
@@ -712,12 +742,12 @@ export function villainTabLayout(input: VillainRailInput & { readonly footer: Re
     width: Math.max(0, x + width - 8 - (bodyArt.x + bodyArt.width + 14)),
     height: Math.max(0, body.height - 16),
   };
-  cursor = body.y + body.height + 10;
+  cursor = body.height > 0 ? body.y + body.height + 10 : body.y;
 
   let interrupt: VillainRailInterruptLayout | null = null;
   if (interruptHeight > 0) {
     const frame: Rect = { x, y: cursor, width, height: interruptHeight };
-    const pad = 14;
+    const pad = WINDOW_PAD;
     const titleRect: Rect = { x: x + pad, y: frame.y + 12, width: width - pad * 2, height: 18 };
     const cardTop = titleRect.y + titleRect.height + 10;
     const cardBottom = frame.y + frame.height - pad - extras * hit.target - notes;

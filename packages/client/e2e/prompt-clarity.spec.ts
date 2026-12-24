@@ -83,7 +83,7 @@ for (const [width, height] of [
   });
 }
 
-for (const size of [null, [860, 360], [1024, 768]] as const) {
+for (const size of [null, [860, 360], [667, 375], [1024, 768]] as const) {
   const at = size ? ` at ${size.join("x")}` : "";
   test(`the villain phase's interrupt window warns that the damage is a cost${at}`, async ({ page }) => {
     test.setTimeout(180_000);
