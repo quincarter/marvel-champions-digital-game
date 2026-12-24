@@ -16,6 +16,10 @@ export interface NamedChip {
   readonly cardId: string;
   readonly name: string;
   readonly face?: "flipSide";
+  /** A villain's side by its place in `sides`, when the name is that side's (Green Goblin). */
+  readonly side?: number;
+  /** A villain in play: the side and stage pressing the chip opens, which its hover shows too. */
+  readonly shows?: { readonly sideIndex: number; readonly stageIndex: number };
 }
 
 /** What the choice buttons say, when the sheet was opened from an open decision. */
@@ -30,6 +34,8 @@ export interface InspectContext {
   readonly model: InspectModel;
   readonly instanceId: InstanceId | null;
   readonly choice: InspectChoice | undefined;
+  /** The card Back returns to (#1679), by shown name (null: it has none now); absent or null with no way back. */
+  readonly back?: { readonly name: string | null } | null;
   /** Why the card can be read but not chosen. */
   readonly note: string | undefined;
   readonly sideToggle: WordedSideToggle | null;
@@ -65,6 +71,7 @@ export interface InspectContext {
 /** The glyphs hung on Inspect's controls, each null while none shows (a mouse, a touch screen, a layout they do not fit). */
 export interface InspectGlyphs {
   readonly close: ControlGlyph | null;
+  readonly back?: ControlGlyph | null;
   readonly side: ControlGlyph | null;
   readonly hint: ControlGlyph | null;
 }

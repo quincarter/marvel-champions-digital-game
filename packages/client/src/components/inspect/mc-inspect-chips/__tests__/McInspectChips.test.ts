@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-inspect-chips";
+import { activateStop, collectStops } from "../../../../dom/element-stops.js";
 import { McInspectChipsStyles } from "../mc-inspect-chips.styles.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -59,20 +60,37 @@ describe("mc-inspect-chips", () => {
     expect(chips.map((chip) => chip.getAttribute("data-face"))).toEqual([null, "flipSide"]);
   });
 
-  it("presses on the focus route's click, so the keyboard and a controller open a chip", async () => {
+  it("is pressed by its focus stop, saying the chip's own card, so the keyboard and a controller open it", async () => {
     const el = document.createElement("mc-inspect-chips");
     el.row = {
       heading: "Cards named here",
-      chips: [{ text: "Safehouse", action: { type: "cardId", id: "40197" } }],
+      chips: [
+        { text: "Dense", action: { type: "cardId", id: "26002" } },
+        { text: "Intangible", action: { type: "cardId", id: "26002", face: "flipSide" } },
+      ],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    for (const chip of el.shadowRoot!.querySelectorAll("mc-chip")) await chip.updateComplete;
+    const pressed: unknown[] = [];
+    el.addEventListener("mc-pressed", (event) => pressed.push((event as CustomEvent).detail));
+    // The route's own walk and press: the page's stops, then what Enter or A does on one.
+    const stop = collectStops(el, { includeHidden: true }).find((entry) => entry.key === "chip:cardId:26002:flipSide")!;
+    activateStop(stop.element);
+    expect(pressed).toMatchObject([{ action: { type: "cardId", id: "26002", face: "flipSide" } }]);
+  });
+
+  it("gives a villain's side chip its own stop and marks which side hover shows", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "Cards named here",
+      chips: [{ text: "Green Goblin", action: { type: "cardId", id: "02006a", side: 1 } }],
     };
     document.body.append(el);
     await el.updateComplete;
     const chip = el.shadowRoot!.querySelector("mc-chip")!;
-    await chip.updateComplete;
-    const pressed: unknown[] = [];
-    el.addEventListener("mc-pressed", (event) => pressed.push((event as CustomEvent).detail));
-    chip.click();
-    expect(pressed).toHaveLength(1);
+    expect(chip.getAttribute("data-stop")).toBe("chip:cardId:02006a:side1");
+    expect(chip.getAttribute("data-side")).toBe("1");
   });
 
   it("draws nothing for an empty row", async () => {

@@ -2,6 +2,7 @@
  * Issue #1679: the cards a card's printed text names, read from the card data. Each negative here is a false chip the
  * whole pool produced before its rule.
  */
+import { defaultFaceFor } from "../art/art-source.js";
 import { describe, expect, test } from "vitest";
 import type { AnyCard } from "@mc/content";
 import { currentCardsById } from "../content/pool.js";
@@ -13,6 +14,11 @@ const lookup = (id: string): AnyCard | undefined => cards.get(id);
 const named = (id: string, face: CardFace = { kind: "front" }, allSides = true): readonly string[] => {
   const card = cards.get(id)!;
   return namedCardsOf(card, cards, visibleTextsOf(card, face, allSides, lookup)).map((found) => found.name);
+};
+const opens = (id: string): Readonly<Record<string, string>> => {
+  const card = cards.get(id)!;
+  const texts = visibleTextsOf(card, { kind: "front" }, true, lookup);
+  return Object.fromEntries(namedCardsOf(card, cards, texts).map((found) => [found.name, found.card.id]));
 };
 /** What `card` would name if it printed `text`. */
 const namedIn = (id: string, text: string): readonly string[] =>
@@ -93,5 +99,122 @@ describe("the cards a card names", () => {
     const face = { kind: "mainSchemeStage", stageIndex: 0, side: "B" } as const;
     expect(visibleTextsOf(card, face, false, lookup)).toEqual([stage.text.current]);
     expect(visibleTextsOf(card, face, true, lookup)).toEqual([stage.aSide.text.current, stage.text.current]);
+  });
+
+  test("its own encounter set comes before the rest of its product", () => {
+    // Each scenario's villain, not the same character's card in another set of the same box.
+    expect(opens("60161a").Kingpin).toBe("60159a");
+    expect(opens("60068a").Bullseye).toBe("60065");
+    expect(opens("40166a").Stryfe).toBe("40163");
+    expect(opens("45149").Apocalypse).toBe("45184a");
+    expect(opens("21102")["Avengers Tower"]).toBe("21100a");
+    expect(opens("16082a").Collector).toBe("16080a");
+    expect(opens("56116")["Unregistered Super"]).toBe("56114");
+    expect(opens("32125a").Toad).toBe("32124a");
+    expect(opens("50163").Batroc).toBe("50161");
+  });
+
+  test("between printings as near as each other, the one on the table wins", () => {
+    const card = cards.get("60161a")!;
+    const found = namedCardsOf(card, cards, ["Kingpin attacks you."], new Set(["60160a"]));
+    expect(found.map((named) => named.card.id)).toEqual(["60160a"]);
+    // The card's own encounter set still comes first.
+    const nemesis = namedCardsOf(card, cards, ["Kingpin attacks you."], new Set(["60061"]));
+    expect(nemesis.map((named) => named.card.id)).toEqual(["60159a"]);
+  });
+
+  test("an unrelated printing on the table neither takes a chip over nor removes it", () => {
+    // Each with a card of the same name from further away in play: Wrecker, Dagger, Wrapped in Metal, Loki.
+    for (const [id, far] of [
+      ["07001a", "24065"],
+      ["60020", "56195"],
+      ["49010", "32150"],
+      ["21189a", "06028"],
+    ] as const) {
+      const card = cards.get(id)!;
+      const face = defaultFaceFor(card);
+      const texts = visibleTextsOf(card, face, true, (other) => cards.get(other));
+      const ids = (inPlay: ReadonlySet<string>) => namedCardsOf(card, cards, texts, inPlay).map((n) => n.card.id);
+      expect(ids(new Set([far]))).toEqual(ids(new Set()));
+    }
+  });
+
+  test("a villain that shares a hero's name is named by its own set, or by its type", () => {
+    expect(opens("32147").Magneto).toBe("32138");
+    expect(opens("50068")["Black Widow"]).toBe("50064");
+    expect(opens("65019")).toMatchObject({ Archpriestess: "65012a", Daredevil: "65013a", Gorgon: "65015a" });
+    expect(namedIn("40197", "Search the encounter deck for the Venom minion.")).toEqual(["56087"]);
+    expect(namedIn("40197", "Venom attacks you. Deal 1 damage to Iron Man.")).toEqual([]);
+    expect(opens("56177")).not.toHaveProperty("Venom");
+  });
+
+  test("a villain's side is named by its own name", () => {
+    expect(opens("60114")["Typhoid Mary"]).toBe("60110b");
+    // Both of its names in one text give one chip.
+    expect(named("02006a").filter((name) => name === "Norman Osborn" || name === "Green Goblin")).toHaveLength(1);
+  });
+
+  test("a list of encounter sets in brackets names no card", () => {
+    expect(opens("21165a")).not.toHaveProperty("Enchantress");
+  });
+
+  test('a villain or main scheme asked for as "front" reads the face the sheet shows', () => {
+    for (const id of ["01094", "01097a"]) {
+      expect(visibleTextsOf(cards.get(id)!, { kind: "front" }, false, lookup)).not.toEqual([]);
+    }
+  });
+});
+
+/** Every face a sheet can reach, each stage of a villain and a main scheme included. */
+function facesOf(card: AnyCard): readonly CardFace[] {
+  if (card.type === "main_scheme")
+    return card.stages.map((_, stageIndex) => ({ kind: "mainSchemeStage", stageIndex, side: "A" }));
+  if (card.type === "villain")
+    return card.sides.flatMap((side, sideIndex) =>
+      side.stages.map((_, stageIndex): CardFace => ({ kind: "villainStage", sideIndex, stageIndex })),
+    );
+  return [{ kind: "front" }];
+}
+
+describe("the whole pool", () => {
+  const reads = [...cards.values()]
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+    .map((card) => {
+      const texts = facesOf(card).flatMap((face) => visibleTextsOf(card, face, true, lookup));
+      return { card, texts, found: namedCardsOf(card, cards, texts) };
+    })
+    .filter((read) => read.found.length > 0);
+  const setsOf = (card: AnyCard): readonly string[] => ("encounterSetIds" in card ? card.encounterSetIds : []);
+  const namesOf = (card: AnyCard): readonly string[] => [
+    card.name,
+    ...("flipSide" in card && card.flipSide ? [card.flipSide.name] : []),
+    ...(card.type === "villain" ? card.sides.map((side) => side.name) : []),
+  ];
+
+  test("where the card's own encounter set has the name, the chip opens that card", () => {
+    const wrong: string[] = [];
+    for (const { card, texts, found } of reads) {
+      const inSet = (other: AnyCard): boolean => setsOf(other).some((id) => setsOf(card).some((own) => own === id));
+      for (const { name, card: opened } of found) {
+        if (inSet(opened)) continue;
+        const own = [...cards.values()].filter(
+          (other) => other.id !== card.id && other.type !== "hero_identity" && inSet(other),
+        );
+        if (!own.some((other) => namesOf(other).includes(name))) continue;
+        // The text may ask for another kind of card by its type ("the Avalanche minion", beside the villain).
+        if (texts.some((text) => text.includes(`${name} ${opened.type.replace("_", " ")}`))) continue;
+        wrong.push(`${card.id} ${name} -> ${opened.id}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  // A changed line here is a chip that changed: read it before updating the file (`vitest -u`).
+  test("every card's chips are as reviewed", async () => {
+    const lines = reads.map(({ card, found }) => {
+      const chips = found.map((named) => `${named.name} = ${named.card.id}${named.back ? " (back)" : ""}`);
+      return `${card.id} ${card.name}: ${chips.join(", ")}`;
+    });
+    await expect(`${lines.join("\n")}\n`).toMatchFileSnapshot("./named-cards.pool.txt");
   });
 });

@@ -74,19 +74,27 @@ export function linkedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[
 /** "Cards named here": what the printed text names (#1679), less the cards a linked or attached row already opens. */
 export function namedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[] {
   const links = ctx.model.attached;
+  // By id: an attached card's name is the live one, in the engine's words, and a chip's is the card language's.
   const listed = new Set(
     [
       ...(ctx.linked?.brings ?? []),
       ...(ctx.linked?.broughtBy ?? []),
       ...(links?.attachments ?? []),
       ...(links?.host ? [links.host] : []),
-    ].map((card) => card.name),
+    ].map((card) => card.cardId),
   );
   const chips = (ctx.named ?? [])
-    .filter((card) => !listed.has(card.name))
+    // A chip for the back side is not the link that opens the front.
+    .filter((card) => card.face !== undefined || Boolean(card.side) || !listed.has(card.cardId))
     .map((card) => ({
       text: card.name,
-      action: { type: "cardId" as const, id: card.cardId, ...(card.face ? { face: card.face } : {}) },
+      action: {
+        type: "cardId" as const,
+        id: card.cardId,
+        ...(card.face ? { face: card.face } : {}),
+        ...(card.side === undefined ? {} : { side: card.side }),
+        ...(card.shows ? { shows: card.shows } : {}),
+      },
     }));
   return chips.length === 0 ? [] : [{ heading: t("inspect.namedCards"), chips }];
 }

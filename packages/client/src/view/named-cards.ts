@@ -4,13 +4,16 @@
  * the English text, case-sensitive and longest first. It reads no rule, and no card is listed by hand.
  *
  * Precision before recall: a name that is also a trait, a keyword, an identity, an ability's title or part of a longer
- * phrase is left out unless the words around it say it is a card.
+ * phrase is left out unless the words around it (or, for an identity's name, a shared encounter set) say it is a card.
  */
 import type { AnyCard } from "@mc/content";
-import type { CardFace } from "../art/art-source.js";
-import { POOL_ENCOUNTER_SETS } from "../content/pool.js";
+import { defaultFaceFor, type CardFace } from "../art/art-source.js";
+import { currentEncounterSets } from "../content/pool.js";
 
-/** A card some printed text names: the face that carries the name, and the name as matched. */
+/**
+ * A card some printed text names: the face that carries the name, and the name as matched. A villain side's name
+ * ("Typhoid Mary" on the Bloody Mary villain) gives the villain, so `name` may differ from `card.name`.
+ */
 export interface NamedCard {
   readonly card: AnyCard;
   /** The name is its back side's (`flipSide`), so that side is the one to label and open. */
@@ -27,6 +30,8 @@ interface NameIndex {
   readonly byName: ReadonlyMap<string, readonly AnyCard[]>;
   /** Names that are also a trait or a keyword: a card only where the sentence says "the X <type>". */
   readonly generic: ReadonlySet<string>;
+  /** Heroes' and alter-egos' names: another card of that name is meant only by its own set, or by its type. */
+  readonly identities: ReadonlySet<string>;
   /** Encounter set names: a list of sets names the set, not the card of the same name. */
   readonly setNames: ReadonlySet<string>;
   /** Every name, identities' included (they block the shorter names inside them), longest first. */
@@ -74,19 +79,20 @@ function indexOf(cards: ReadonlyMap<string, AnyCard>): NameIndex {
       for (const form of card.additionalHeroForms ?? []) identities.add(form.faceName);
       continue;
     }
-    for (const name of new Set([card.name, ...("flipSide" in card && card.flipSide ? [card.flipSide.name] : [])])) {
+    for (const name of new Set(namesOf(card))) {
       const list = byName.get(name);
       if (list) list.push(card);
       else byName.set(name, [card]);
     }
   }
   const all = [...new Set([...byName.keys(), ...identities])].filter(Boolean).sort((a, b) => b.length - a.length);
-  for (const name of identities) byName.delete(name);
   const generic = new Set([...byName.keys()].filter((name) => words.has(name.toUpperCase())));
   const index: NameIndex = {
     byName,
     generic,
-    setNames: new Set(POOL_ENCOUNTER_SETS.map((set) => set.name)),
+    identities,
+    // Loaded packs' sets included: the index is per pool, and a pack change makes a new one.
+    setNames: new Set(currentEncounterSets().map((set) => set.name)),
     // Not inside a longer word, nor the last letter of an initialism ("A.I.M." names no card "M").
     pattern: new RegExp(`(?<![A-Za-z0-9]|[A-Za-z]\\.)(?:${all.map(escaped).join("|") || "(?!)"})(?![A-Za-z0-9])`, "g"),
   };
@@ -128,7 +134,9 @@ function namesACard(index: NameIndex, text: string, name: string, start: number)
   if (/^!?["”]?\s+[Aa]bility\b/.test(after)) return false;
   if (
     index.setNames.has(name) &&
-    /\bsets?\b\s*\(|\bencounter sets\b|recommended/.test(sentenceAround(text, start, start + name.length))
+    // Sets listed in brackets after their own sentence: "Two modular encounter sets. (Enchantress and Frost Giants)."
+    (/\bsets?\b\.?\s*\([^)]*$/.test(before) ||
+      /\bencounter sets\b|recommended/.test(sentenceAround(text, start, start + name.length)))
   )
     return false;
   if (index.generic.has(name)) return /\b(the|The|copy of)\s+$/.test(before) && TYPE_NOUN.test(after);
@@ -147,29 +155,51 @@ function namesACard(index: NameIndex, text: string, name: string, start: number)
   return true;
 }
 
-/** How near `other` is to `card` in print: its own set, its encounter sets, its cycle, anywhere. */
+const setsOf = (card: AnyCard): readonly string[] =>
+  "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
+
+const sharesSet = (card: AnyCard, other: AnyCard): boolean => setsOf(other).some((id) => setsOf(card).includes(id));
+
+/**
+ * How near `other` is to `card` in print: its encounter sets, its product, its cycle, anywhere. The encounter set comes
+ * first because one product holds several: a scenario's "Kingpin" is its villain, not the nemesis minion in the box.
+ */
 function distance(card: AnyCard, other: AnyCard): number {
-  if (other.setCode === card.setCode) return 0;
-  const sets = "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
-  if ("encounterSetIds" in other && (other.encounterSetIds as readonly string[]).some((id) => sets.includes(id)))
-    return 1;
+  if (sharesSet(card, other)) return 0;
+  if (other.setCode === card.setCode) return 1;
   return other.cycleId === card.cycleId ? 2 : 3;
 }
 
-/** The one printing a name means: of the type the sentence says, the nearest to the card, then the lowest id. */
-function printingOf(card: AnyCard, candidates: readonly AnyCard[], after: string): AnyCard | undefined {
-  const noun = TYPE_NOUN.exec(after)?.[1]?.replace(" ", "_");
+const typeNamed = (after: string): string | undefined => TYPE_NOUN.exec(after)?.[1]?.replace(" ", "_");
+
+/**
+ * The one printing a name means: of the type the sentence says, then the nearest in print, then, between printings as
+ * near as each other, one on the table, then the lowest id.
+ */
+function printingOf(
+  card: AnyCard,
+  candidates: readonly AnyCard[],
+  after: string,
+  inPlay: ReadonlySet<string>,
+): AnyCard | undefined {
+  const noun = typeNamed(after);
   const typed = candidates.filter((other) => other.type === noun);
+  const offTable = (other: AnyCard): number => (inPlay.has(other.id) ? 0 : 1);
   return [...(typed.length > 0 ? typed : candidates)].sort(
-    (a, b) => distance(card, a) - distance(card, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    (a, b) =>
+      distance(card, a) - distance(card, b) || offTable(a) - offTable(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   )[0];
 }
 
-/** The cards `texts` (the printed text of `card` a player can read) name, one per name, in the order first named. */
+/**
+ * The cards `texts` (the printed text of `card` a player can read) name, one per name, in the order first named.
+ * `inPlay` holds the card ids on the table, so that in a game a name opens the printing being played with.
+ */
 export function namedCardsOf(
   card: AnyCard,
   cards: ReadonlyMap<string, AnyCard>,
   texts: readonly string[],
+  inPlay: ReadonlySet<string> = new Set(),
 ): readonly NamedCard[] {
   const index = indexOf(cards);
   const own = new Set(namesOf(card));
@@ -177,32 +207,46 @@ export function namedCardsOf(
   for (const text of texts) {
     for (const match of text.matchAll(index.pattern)) {
       const name = match[0];
-      const candidates = index.byName.get(name);
+      let candidates = index.byName.get(name);
       if (!candidates || own.has(name) || !namesACard(index, text, name, match.index)) continue;
       const after = text.slice(match.index + name.length);
-      const printing = printingOf(card, candidates, after);
+      if (index.identities.has(name)) {
+        const noun = typeNamed(after);
+        const typed = candidates.filter((other) => other.type === noun);
+        candidates = typed.length > 0 ? typed : candidates.filter((other) => sharesSet(card, other));
+      }
+      const printing = printingOf(card, candidates, after, inPlay);
       if (!printing || printing.id === card.id) continue;
       // A one-word name found only in another cycle is more likely a word than that card.
       if (!name.includes(" ") && distance(card, printing) === 3 && !TYPE_NOUN.test(after)) continue;
       // One chip a name: a later mention that says its type ("the X environment") settles which printing it is.
       if (found.has(name) && !TYPE_NOUN.test(after)) continue;
-      found.set(name, { card: printing, back: printing.name !== name, name });
+      const back = "flipSide" in printing && printing.flipSide?.name === name && printing.name !== name;
+      found.set(name, { card: printing, back, name });
     }
   }
-  return [...found.values()];
+  // One chip a card face: a villain named by two of its sides' names ("Norman Osborn", "Green Goblin") is one card.
+  const faces = new Set<string>();
+  return [...found.values()].filter(({ card: other, back }) => {
+    const face = `${other.id}:${back}`;
+    return !faces.has(face) && faces.add(face);
+  });
 }
 
 /**
  * The English printed text of `card` that a sheet opened on `face` lets a player read: that face alone, or every face
  * its side toggle offers (`allSides`: false where there is no toggle, so a hidden reverse or an unreached stage is
- * never read). A villain's and a main scheme's other stages are not read.
+ * never read). A villain's and a main scheme's other stages are not read. A villain or main scheme opened as "front",
+ * which has no such face, reads the one the sheet shows for it (`defaultFaceFor`).
  */
 export function visibleTextsOf(
   card: AnyCard,
-  face: CardFace,
+  asked: CardFace,
   allSides: boolean,
   lookup: (id: string) => AnyCard | undefined,
 ): readonly string[] {
+  const face =
+    asked.kind === "front" && (card.type === "villain" || card.type === "main_scheme") ? defaultFaceFor(card) : asked;
   if (face.kind === "back") return [];
   if (card.type === "hero_identity") {
     const faces = [card.hero, card.alterEgo, ...(card.additionalHeroForms ?? [])];

@@ -29,7 +29,7 @@
 import Phaser from "phaser";
 import "../views/inspect/mc-inspect-page/mc-inspect-page.js";
 import type { InstanceId } from "@mc/engine";
-import type { AbilityId } from "@mc/content";
+import type { AbilityId, AnyCard } from "@mc/content";
 import type { InspectEventDetail } from "../components/inspect/shared/inspect-events.types.js";
 import { cardArt } from "../art/card-art.js";
 import type { ControlSpecs } from "../dom/control-glyphs.js";
@@ -37,18 +37,12 @@ import { collectStops } from "../dom/element-stops.js";
 import { guidePrefs } from "../guide/guide-store.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow, type CardPlaySection } from "../progression/card-play.js";
-import type { AnyCard } from "@mc/content";
-import { currentCardsById } from "../content/pool.js";
 import { loadSpanishSearch, spanishSearchReady } from "../view/spanish-search.js";
-import { linkedCardsOf } from "../view/linked-cards.js";
-import { namedCardsOf, visibleTextsOf } from "../view/named-cards.js";
 import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
-import type { LinkedChips, NamedChip } from "./inspect/context.js";
 import { cardById } from "./inspect/subject.js";
-import { artLanguageNow, defaultFaceFor } from "../art/art-source.js";
+import { artLanguageNow, defaultFaceFor, type CardFace } from "../art/art-source.js";
 import { localizedLabelOf } from "../view/card-text.js";
-import { cardInspectModel } from "../view/inspect-model.js";
 import { packInfos } from "./deck-builder/pool-data.js";
 import { appSession } from "../session.js";
 import { GuideStampGlide } from "../ui/guide-glide-run.js";
@@ -64,7 +58,10 @@ import { tuckedSiblings } from "../view/inspect-notes.js";
 import { formFactorFor, isTabbed, type Rect } from "../view/layout.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
-import { answerFor, steppedTo, type Opening } from "./inspect/opening.js";
+import { linkedChipsOf, namedChipsOf, villainSideNamed } from "./inspect/chips.js";
+import type { LinkedChips } from "./inspect/context.js";
+import { answerFor, behind, returnTo, stillShows, type Opening, type Trail } from "./inspect/opening.js";
+import { villainInPlay } from "./inspect/villain.js";
 import { inspectRouteOptions, inspectStopOrder } from "./inspect/route.js";
 import { steppedListOf } from "./inspect/siblings.js";
 import type { BoardScene } from "./board.js";
@@ -78,10 +75,10 @@ import {
   modelOf,
   playSubjectOf,
   printedCardOf,
-  readableCardOf,
   showsPrintedSide,
   sideStepShowing,
   sideToggleOf,
+  type NamedSide,
   type Subject,
 } from "./inspect/subject.js";
 import { SCENES } from "./keys.js";
@@ -95,30 +92,6 @@ const padOnly =
   (id: ShortcutId): ControlSpecs =>
   (set, snapshot) =>
     set === "pad" ? glyphsForShortcut(id, snapshot.state, snapshot.settings) : null;
-
-/** The linked cards of `card`, one chip each (a name once, however many copies the set holds). */
-function linkedChipsOf(card: AnyCard): LinkedChips | null {
-  const { brings, broughtBy } = linkedCardsOf(card, currentCardsById().values());
-  const named = (cards: readonly AnyCard[]) => {
-    const seen = new Set<string>();
-    return cards
-      .map((c) => ({ cardId: c.id as string, name: localizedLabelOf(c, artLanguageNow()) }))
-      .filter((c) => !seen.has(c.name) && seen.add(c.name));
-  };
-  return brings.length === 0 && broughtBy.length === 0 ? null : { brings: named(brings), broughtBy: named(broughtBy) };
-}
-
-/** The cards the sheet's readable text names (#1679), one chip each. */
-function namedChipsOf(subject: Subject, model: NonNullable<ReturnType<typeof modelOf>>): readonly NamedChip[] {
-  const read = readableCardOf(subject, model);
-  if (!read) return [];
-  const texts = visibleTextsOf(read.card, read.face, read.allSides, cardById);
-  return namedCardsOf(read.card, currentCardsById(), texts).map(({ card, back }) =>
-    back
-      ? { cardId: card.id as string, face: "flipSide", name: cardInspectModel(card, { kind: "flipSide" }).name }
-      : { cardId: card.id as string, name: localizedLabelOf(card, artLanguageNow()) },
-  );
-}
 
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
@@ -148,8 +121,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #about: CardPlaySection | null = null;
   #deckCopies: number | null = null;
   #aboutOn = false;
-  /** What the sheet was opened on, put back when a chip leads back to it. */
-  #opening!: Opening;
+  /** What the sheet was opened on: the card the open decision and the note are about. */
+  #answers!: Subject;
+  /** The cards chips led away from (#1679): what Back, B and Escape return to before they close the sheet. */
+  #trail: Trail = [];
   #linked: LinkedChips | null = null;
   #cards: CardEvents | null = null;
   #hover: HoverPreview | null = null;
@@ -183,17 +158,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
-    this.#opening = {
-      // The marked card, so a link chain back to it still reads it as the game's.
-      subject: this.#subject,
-      answers: this.#subject,
-      cardId:
-        (card?.cardId as string | undefined) ??
-        (data.instanceId ? ((game?.instances[data.instanceId]?.cardId as string | undefined) ?? null) : null),
-      siblings: this.#siblings,
-      handRow: this.#handRow,
-      deckCopies: this.#deckCopies,
-    };
+    // The marked card, so a link chain back to it still reads it as the game's.
+    this.#answers = this.#subject;
+    this.#trail = [];
     this.#note = data.note;
     this.#expanded = false;
 
@@ -215,6 +182,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         stepSide: () => {
           if (sideToggleOf(this.#subject)) this.#stepSide();
         },
+        cancel: () => {
+          if (!this.#back()) this.#close();
+        },
       }),
       // The page raises its own `dismiss` through `mc-inspect-page`; a scrim event of the dialog inside it is not a second route.
       onDismiss: null,
@@ -234,8 +204,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     region.forwardMouseMoves(() => hover.suppress());
     this.#cards = new CardEvents(region);
     // A hold or right-click on a chip opens the side the chip names.
-    this.#cards.onInspect = (id, face) =>
-      this.#openCardById(id, (face as { kind?: string } | undefined)?.kind === "flipSide" ? "flipSide" : undefined);
+    this.#cards.onInspect = (id, face) => {
+      const named = face as { kind?: string; sideIndex?: number } | undefined;
+      this.#openCardById(id, named?.kind === "flipSide" ? "flipSide" : named?.sideIndex);
+    };
     region.setHoles(() => this.#holes());
     // The close wording follows the input in use: a pad press (or a key) redraws the sheet when that changes it.
     const offInput = onInputDeviceChange(() => {
@@ -244,8 +216,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     });
 
     const { store } = appSession();
-    // Only a card in a game can change underneath the sheet.
-    if (!this.#subject.card && !this.#subject.reference) this.#unsubscribe = store.subscribe(() => this.#rebuild());
+    // Only a card in a game, or a chip from a sheet over one (a villain in play), can change underneath the sheet.
+    if (!this.#subject.reference && (!this.#subject.card || this.#subject.card.fromGame))
+      this.#unsubscribe = store.subscribe(() => this.#rebuild());
     // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
@@ -366,6 +339,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         this.#expanded = !this.#expanded;
         this.#rebuild();
         break;
+      case "back":
+        this.#back();
+        break;
       case "action":
         this.#runs.get(detail.id)?.();
         break;
@@ -379,7 +355,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         this.#openCard(detail.id as InstanceId);
         break;
       case "cardId":
-        this.#openCardById(detail.id, detail.face);
+        this.#openCardById(detail.id, detail.side ?? detail.face);
         break;
     }
   }
@@ -397,45 +373,69 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   /** Opens another card's sheet in place (a link from the host to an attachment, or back), stepping through its group. */
   #openCard(id: InstanceId): void {
     if (id === this.#subject.instanceId) return;
-    if (id === this.#opening.subject.instanceId) {
-      this.#restoreOpening();
-      return;
-    }
+    if (this.#returnTo((visit) => visit.subject.instanceId === id)) return;
     const game = tableGame(appSession().store.state.game);
-    if (!this.#siblings.includes(id) && game) {
-      this.#siblings = [...tuckedSiblings(game, id)];
-      this.#handRow = false;
-    }
-    this.#show(id);
+    const listed = this.#siblings.includes(id) || !game;
+    this.#leaveFor(
+      { instanceId: id, card: undefined, reference: undefined, sideStep: 0 },
+      listed ? this.#siblings : [...tuckedSiblings(game, id)],
+      listed && this.#handRow,
+      this.#deckCopies,
+    );
   }
 
-  /** Opens a card named by id (a linked or named card) as a printed card, in place (#1135), on the side the chip names. */
-  #openCardById(cardId: string, face?: "flipSide"): void {
+  /** Opens a card named by id (a linked or named card) in place (#1135), on the side the chip names. */
+  #openCardById(cardId: string, side?: NamedSide): void {
     const card = cardById(cardId);
     if (!card) return;
     this.#hover?.suppress();
     // The other side of the card shown is on its side toggle: turn it over rather than leave it.
-    if (this.#turnTo(card.id as string, face)) return;
-    if (card.id === this.#opening.cardId) {
-      this.#restoreOpening();
-      this.#turnTo(card.id as string, face);
+    if (this.#turnTo(card.id as string, side)) return;
+    // A villain in play opens as it stands on the table, at the stage the game has reached, not as its first stage.
+    const villain = this.#villainInPlay(card);
+    if (villain) {
+      this.#openCard(villain);
+      if (card.type === "villain" && typeof side === "number") this.#turnToVillainSide(villain, card.sides[side]!.name);
       return;
     }
-    this.#subject = {
-      instanceId: null,
-      card: this.#ownCard({ cardId: card.id, face: face ? { kind: face } : defaultFaceFor(card) }),
-      reference: undefined,
-      sideStep: 0,
-    };
-    this.#deckCopies = null;
-    this.#siblings = [];
-    this.#handRow = false;
-    this.#show(null);
+    const game = tableGame(appSession().store.state.game);
+    if (this.#returnTo((visit) => stillShows(visit, card.id as string, game))) {
+      this.#turnTo(card.id as string, side);
+      return;
+    }
+    const face: CardFace =
+      typeof side === "number"
+        ? { kind: "villainStage", sideIndex: side, stageIndex: 0 }
+        : side
+          ? { kind: side }
+          : defaultFaceFor(card);
+    this.#leaveFor(
+      { instanceId: null, card: this.#ownCard({ cardId: card.id, face }), reference: undefined, sideStep: 0 },
+      [],
+      false,
+      null,
+    );
   }
 
-  /** Steps the side toggle to `cardId`'s `face`, when the sheet offers it. */
-  #turnTo(cardId: string, face: "flipSide" | undefined): boolean {
-    const sideStep = sideStepShowing(this.#subject, cardId, face);
+  /** Turns the villain on the table to its side of that name, where the sheet offers it: its printing may differ. */
+  #turnToVillainSide(id: InstanceId, name: string): void {
+    const game = tableGame(appSession().store.state.game);
+    const card = game ? cardById(game.instances[id]?.cardId as string) : undefined;
+    const side = card ? villainSideNamed(card, name) : null;
+    if (card && side !== null) this.#turnTo(card.id as string, side);
+  }
+
+  /** The instance of the villain a chip names, when the sheet is over a game where that villain is in play. */
+  #villainInPlay(card: AnyCard): InstanceId | null {
+    const { game, perspectiveId } = appSession().store.state;
+    const overGame = this.scene.isActive(SCENES.board) || this.scene.isActive(SCENES.setupDeal);
+    const table = tableGame(game);
+    return overGame && table && perspectiveId !== null ? villainInPlay(table, card) : null;
+  }
+
+  /** Steps the side toggle to `cardId`'s `side`, when the sheet offers it. */
+  #turnTo(cardId: string, side: NamedSide): boolean {
+    const sideStep = sideStepShowing(this.#subject, cardId, side);
     if (sideStep === null) return false;
     this.#subject = { ...this.#subject, sideStep };
     this.route?.focusKey(null);
@@ -443,14 +443,56 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     return true;
   }
 
-  /** Back to what the sheet was opened on: the live card with its actions, its list and its decision. */
-  #restoreOpening(): void {
-    const { subject, siblings, handRow, deckCopies } = this.#opening;
-    this.#subject = subject;
+  /** The view now shown, as it goes on the trail. */
+  #here(): Opening {
+    const { instanceId, card } = this.#subject;
+    const game = tableGame(appSession().store.state.game);
+    return {
+      subject: this.#subject,
+      cardId:
+        (card?.cardId as string | undefined) ??
+        (instanceId ? ((game?.instances[instanceId]?.cardId as string | undefined) ?? null) : null),
+      siblings: this.#siblings,
+      handRow: this.#handRow,
+      deckCopies: this.#deckCopies,
+    };
+  }
+
+  /** A chip leads to another card: the one shown goes on the trail. */
+  #leaveFor(subject: Subject, siblings: readonly InstanceId[], handRow: boolean, deckCopies: number | null): void {
+    this.#trail = [...this.#trail, this.#here()];
     this.#siblings = siblings;
     this.#handRow = handRow;
     this.#deckCopies = deckCopies;
-    this.#show(subject.instanceId);
+    this.#show(subject);
+  }
+
+  /** Back one card; false when there is none to go back to. */
+  #back(): boolean {
+    const trail = behind(this.#trail, this.#subject);
+    const to = trail.at(-1);
+    if (!to) return false;
+    this.#trail = trail.slice(0, -1);
+    this.#hover?.suppress();
+    this.#restore(to);
+    return true;
+  }
+
+  /** Back to the latest card on the trail that matches, when there is one. */
+  #returnTo(matches: (visit: Opening) => boolean): boolean {
+    const found = returnTo(this.#trail, matches);
+    if (!found) return false;
+    this.#trail = found.trail;
+    this.#restore(found.to);
+    return true;
+  }
+
+  /** A card left behind, as it was: its actions, its list, its decision and the side it was turned to. */
+  #restore({ subject, siblings, handRow, deckCopies }: Opening): void {
+    this.#siblings = siblings;
+    this.#handRow = handRow;
+    this.#deckCopies = deckCopies;
+    this.#show(subject);
   }
 
   /** Steps through whatever list the overlay was opened from. */
@@ -462,19 +504,13 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const next = this.#siblings[(at + direction + this.#siblings.length) % this.#siblings.length];
     if (!next) return;
     this.#stepped = { direction: direction < 0 ? -1 : 1, turn: this.#stepped.turn + 1 };
-    this.#show(next, true);
-    // A card stepped to is where a chip's way back leads; the decision stays the one the sheet opened on.
-    const cardId = (tableGame(appSession().store.state.game)?.instances[next]?.cardId as string | undefined) ?? null;
-    this.#opening = steppedTo(this.#opening, this.#subject, cardId, {
-      siblings: this.#siblings,
-      handRow: this.#handRow,
-    });
+    this.#show({ ...this.#subject, instanceId: next, sideStep: 0 }, true);
   }
 
-  /** Shows `id`; `stepped` when it came in by a step through the siblings, which then slides it in from that side. */
-  #show(id: InstanceId | null, stepped = false): void {
+  /** Shows `subject`; `stepped` when it came in by a step through the siblings, which then slides it in from that side. */
+  #show(subject: Subject, stepped = false): void {
     if (!stepped) this.#stepped = { direction: 0, turn: this.#stepped.turn };
-    this.#subject = { ...this.#subject, instanceId: id, sideStep: 0 };
+    this.#subject = subject;
     this.#expanded = false;
     // Another card: a chip both cards have must not stay focused, or Enter would press it.
     this.route?.focusKey(null);
@@ -543,8 +579,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       );
     const drawer = this.glyphs!;
     drawer.reset();
+    const previous = behind(this.#trail, this.#subject).at(-1);
+    // With a way back, B and Escape take it: its button wears the glyph, not Close.
     const glyphs = {
-      close: drawer.glyph("close", [], "ink", 28, "inside", padOnly("cancel")) ?? null,
+      close: previous ? null : (drawer.glyph("close", [], "ink", 28, "inside", padOnly("cancel")) ?? null),
+      back: previous ? (drawer.glyph("back", [], "ink", 28, "inside", padOnly("cancel")) ?? null) : null,
       side: drawer.glyph("side", [], "ink", 44, "inside", padOnly("inspect")) ?? null,
       hint: drawer.glyph("hint", [], "ink", 18, "inside", padOnly("cancel")) ?? null,
     };
@@ -552,7 +591,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     return {
       model,
       instanceId,
-      ...answerFor(this.#opening, this.#subject, { choice: this.#choice, note: this.#note }),
+      ...answerFor(this.#answers, this.#subject, { choice: this.#choice, note: this.#note }),
+      back: previous ? { name: modelOf(previous.subject, this.#boardScene())?.name ?? null } : null,
       sideToggle: sideToggleOf(this.#subject),
       isHandCard,
       spendableTucked,

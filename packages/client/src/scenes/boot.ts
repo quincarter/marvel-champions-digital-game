@@ -39,6 +39,10 @@ import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
 import { idleSlot, needed } from "./scene-order.js";
 import { currentCardsById } from "../content/pool.js";
+import { hoverCardsById } from "../content/hover-card.js";
+import { appSession } from "../session.js";
+import { onLoadedPacksChange } from "../packs/pack-registry.js";
+import { startupPacksLoaded } from "../packs/startup-packs.js";
 import { warmNamedCards } from "../view/named-cards.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
 import { dismissBootLoader } from "../ui/boot-loader.js";
@@ -171,8 +175,21 @@ export class BootScene extends Phaser.Scene {
         this.scene.launch(SCENES.achievementToast);
         // Device sync's watcher (`scenes/sync-prompt.ts`): the conflict prompt and "Checking your other devices…".
         this.scene.launch(SCENES.syncPrompt);
-        // Inspect's index of card names (#1679), built while idle rather than on the first sheet a player opens.
-        idleSlot(() => warmNamedCards(currentCardsById()));
+        // Inspect's index of card names (#1679), built while idle rather than on the first sheet a player opens: once
+        // the installed packs are in (the pool it indexes), and again after a pack is added or removed.
+        const warmNames = (): void => idleSlot(() => warmNamedCards(currentCardsById()));
+        void startupPacksLoaded().then(() => {
+          warmNames();
+          onLoadedPacksChange(warmNames);
+          // A game with packs of its own reads another pool: its index is built when it starts, while idle too.
+          let warmed = currentCardsById();
+          appSession().store.subscribe(() => {
+            const cards = hoverCardsById();
+            if (cards === warmed) return;
+            warmed = cards;
+            idleSlot(() => warmNamedCards(cards));
+          });
+        });
         if (joinAppLink && replayScreen && !jump) {
           replayScreen.ready();
           return;

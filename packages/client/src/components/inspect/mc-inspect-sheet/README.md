@@ -20,9 +20,10 @@ the canvas, so it shows over a routed page whose canvas is hidden (#1148). `inpu
 
 ## Events
 
-`mc-inspect-page` `{ type: "close" | "side" | "expand" | "step" }` (`step` carries `direction` 1 or -1, from the
+`mc-inspect-page` `{ type: "back" | "close" | "side" | "expand" | "step" }` (`step` carries `direction` 1 or -1, from the
 stepper's arrows through the feature relay); sections and actions raise the rest.
 
 ## Slots
 
-None. Focus stops: `close`, `side`, `expand`, `step:previous`, `step:next`, and those of its children.
+None. With `input.back` ("Back to <card>", after a chip led to another card; #1679) its button takes the grab
+handle's place, over the stepper when there is one (whose swipe line then goes). Focus stops: `back`, `close`, `side`, `expand`, `step:previous`, `step:next`, and those of its children.

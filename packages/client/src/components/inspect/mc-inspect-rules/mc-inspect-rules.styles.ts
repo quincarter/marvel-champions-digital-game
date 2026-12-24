@@ -45,6 +45,17 @@ export const McInspectRulesStyles = [
       height: 44px;
       --mc-button-size: 11px;
     }
+    .back {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 44px;
+      --mc-button-size: 12px;
+    }
+    .back mc-button {
+      width: 100%;
+      height: 100%;
+    }
     .close {
       width: 100%;
       height: 100%;
