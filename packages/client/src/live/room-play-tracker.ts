@@ -3,9 +3,9 @@
  * `RoomState`s it already receives and from its own chat sends. A pure reducer: `platform/room.ts` keeps the tracker
  * and calls these on every published state; nothing here reads a socket, the engine or a clock.
  *
- * A game is tracked from the first state with `started` and not `gameOver`, and its record is made at the state with
- * `gameOver`. A game that stops being tracked any other way (the room returns to its lobby, this device leaves) is
- * dropped: it was not played to its end here.
+ * A game is tracked from the first state with `started` and not `gameOver` once the room has sent its lobby, and its
+ * record is made at the state with `gameOver`. A game that stops being tracked any other way (the room returns to its
+ * lobby, this device leaves) is dropped: it was not played to its end here.
  */
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
@@ -256,6 +256,8 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
   const team = state.competitive?.myTeam ?? null;
   return {
     ...tracker,
+    // A host demoted as it reloaded is tracked before the lobby came (`trackDemotedWithoutGame`), which says the mode.
+    mode: state.settings === null ? tracker.mode : state.mode,
     gameKey: gameKeyOf(state, tracker.gameKey),
     confirmed: tracker.confirmed || state.gid !== null,
     gid: tracker.gid ?? state.gid,
@@ -376,7 +378,9 @@ export function trackRoomState(
 ): TrackStep {
   if (!tracker) {
     const playing = state.started && !state.gameOver && (state.role === "host" || state.role === "guest");
-    if (!playing) return NOTHING;
+    // A device that reloads mid-game hears of the running game (`welcome`) before the lobby, and only the lobby says what
+    // the game is: whether the room is Epic, whose table this is, the seats and the campaign (#1670).
+    if (!playing || state.settings === null) return NOTHING;
     const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }
