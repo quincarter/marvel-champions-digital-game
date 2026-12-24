@@ -68,6 +68,27 @@ describe("mc-briefing-page", () => {
     expect(stops.filter((key) => key === "watch")).toHaveLength(1);
   });
 
+  it("offers the Mission guide in the top bar only when the issue has a scenario (#1678)", async () => {
+    const without = await mount("mc-briefing-page", { model: base });
+    expect(stopsOf(without)).not.toContain("mission-guide");
+    document.body.replaceChildren();
+    const el = await mount("mc-briefing-page", {
+      model: { ...base, topBar: { ...base.topBar, guideLabel: "Mission guide" } },
+    });
+    const seen = briefingEvents(el);
+    press(find(el, '[data-stop="mission-guide"]')!);
+    expect(seen).toEqual([{ type: "mission-guide" }]);
+  });
+
+  it("a phone with the Mission guide button moves the sealed caption under the bar", async () => {
+    const topBar = { ...base.topBar, right: "Envelope · sealed · 3 cards", guideLabel: "Mission guide" };
+    const phone = await mount("mc-briefing-page", { model: { ...base, phone: true, topBar } });
+    expect(find(phone, ".marker")?.textContent).toBe(topBar.right);
+    document.body.replaceChildren();
+    const wide = await mount("mc-briefing-page", { model: { ...base, topBar } });
+    expect(find(wide, ".marker")).toBeNull();
+  });
+
   it("every control raises one mc-briefing the scene hears", async () => {
     const el = await mount("mc-briefing-page", { model: base });
     const seen = briefingEvents(el);

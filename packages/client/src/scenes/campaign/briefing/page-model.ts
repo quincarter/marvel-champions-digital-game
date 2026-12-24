@@ -9,6 +9,8 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
+import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
 import type { BriefingPageModel } from "../../../views/briefing/mc-briefing-page/mc-briefing-page.types.js";
@@ -100,7 +102,12 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const bottom = bottomModelOf(state, record, problems, hints.glyph("open"), phone);
   return {
     phone,
-    topBar: topBarOf(state, record, frame, hints.glyph("back")),
+    topBar: {
+      ...topBarOf(state, record, frame, hints.glyph("back")),
+      ...(state.definition && issueScenarioIdOf(state.definition, currentNodeIdOf(record)) !== null
+        ? { guideLabel: t("missionGuide.title") }
+        : {}),
+    },
     art: artOf(record, leases),
     plan,
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),

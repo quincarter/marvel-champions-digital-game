@@ -5,6 +5,7 @@
  *
  * - `back`, `open`, `watch`: the top bar's Back, the red Open / Continue issue button and the "Let people watch this game"
  *   toggle.
+ * - `mission-guide`: the top bar's Mission guide button (#1678).
  * - `edit-decks` (no `seat`: the one a problem points at, else the "which deck?" chooser), `close-seat-picker`.
  * - `answer`: the pending call's answer (the options picked; empty for a decline).
  * - `toggle-easier`, `toggle-variant`, `set-mode`: the easier-start card, a pack scenario's setup variant card and a mode chip.
@@ -17,6 +18,7 @@ export type BriefingDetail =
   | { readonly type: "open" }
   | { readonly type: "retry" }
   | { readonly type: "watch" }
+  | { readonly type: "mission-guide" }
   | { readonly type: "edit-decks"; readonly seat?: number }
   | { readonly type: "close-seat-picker" }
   | { readonly type: "answer"; readonly picked: readonly string[] }

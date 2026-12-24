@@ -126,6 +126,7 @@ import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { missionGuideNow } from "./mission-guide/running-game.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -362,6 +363,17 @@ export class SetupDealScene extends Phaser.Scene {
       if (this.sys.isActive()) this.#draw();
     };
     pause?.events.on(Phaser.Scenes.Events.SHUTDOWN, onPauseClosed);
+    // The same for the Mission guide (#1678), which this screen opens itself. It may not be registered yet.
+    const onGuideClosed = (): void => {
+      if (this.sys.isActive()) this.#draw();
+    };
+    let guide: Phaser.Scene | null = null;
+    const watchGuide = (): void => {
+      if (guide) return;
+      guide = this.scene.get(SCENES.missionGuide) as Phaser.Scene | null;
+      guide?.events.on(Phaser.Scenes.Events.SHUTDOWN, onGuideClosed);
+    };
+    watchGuide();
     // A community pack's picture URL lands after the view model asked for it (`art/pack-art.ts` reads it from the store
     // asynchronously): the model carries each card's picture source, so it is built again, not only redrawn. Otherwise
     // the opening hand stays blank until the next game state (#738).
@@ -379,6 +391,7 @@ export class SetupDealScene extends Phaser.Scene {
       blocked: () =>
         this.#choiceOpen ||
         this.scene.isActive(SCENES.pause) ||
+        this.scene.isActive(SCENES.missionGuide) ||
         this.scene.isActive(SCENES.seatMove) ||
         this.scene.isActive(SCENES.inspect),
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
@@ -402,6 +415,7 @@ export class SetupDealScene extends Phaser.Scene {
       artSourcesOff();
       languageOff();
       pause?.events.off(Phaser.Scenes.Events.SHUTDOWN, onPauseClosed);
+      (guide as Phaser.Scene | null)?.events.off(Phaser.Scenes.Events.SHUTDOWN, onGuideClosed);
       roomOff();
       this.#visit.abort();
       this.#soleTarget.clear();
@@ -496,6 +510,35 @@ export class SetupDealScene extends Phaser.Scene {
     }
     this.#choiceOpen = false;
     return this.#visit.signal;
+  }
+
+  /** GUIDE, beside MENU (#1678): the scenario's Mission guide over this screen. None without a scenario. */
+  #drawGuideButton(): Rect | null {
+    const data = missionGuideNow();
+    if (!data) return null;
+    const { width, height } = this.scale.gameSize;
+    const { rect, hit: press } = setupHeaderButton(width, height, 1);
+    const button = new McButton(this, {
+      kind: "onInk",
+      label: t("setupScreen.guide"),
+      type: typeRole.label,
+      rect,
+      hit: press,
+      onClick: () => this.#openGuide(),
+    });
+    this.#buttons.push(button);
+    this.#focusRects.set("guide", rect);
+    this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === "guide" });
+    // The docked or full-screen sheet keeps both header buttons clear.
+    const menu = setupHeaderButton(width, height, 0).hit;
+    setSheetKeepClear({ ...press, width: menu.x + menu.width - press.x });
+    return rect;
+  }
+
+  #openGuide(): void {
+    const data = missionGuideNow();
+    if (!data || this.#handedOff || this.#leaving || this.scene.isActive(SCENES.missionGuide)) return;
+    this.scene.launch(SCENES.missionGuide, data);
   }
 
   /** The same Pause the Board opens: MENU, Escape, the pad's Start/Menu. */
@@ -656,6 +699,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#route = setupWalkthroughFocusOrder({
       optionIds: mulliganChoice ? cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) : [],
       mulligan: mulliganChoice !== null,
+      guide: missionGuideNow() !== null,
     });
 
     if (layout.mode === "allSeats") this.#drawAllSeats(layout, view, mulliganChoice);
@@ -683,6 +727,8 @@ export class SetupDealScene extends Phaser.Scene {
       .fillRect(layout.headerBar.x, layout.headerBar.y, layout.headerBar.width, layout.headerBar.height);
 
     const menu = this.#drawMenuButton();
+    // The leftmost header button: the caption keeps left of it.
+    const headerButtons = this.#drawGuideButton() ?? menu;
     if (underSheet) return;
     const { titleRow } = layout;
     const title = this.add
@@ -700,7 +746,7 @@ export class SetupDealScene extends Phaser.Scene {
       const titleSize = Math.min(typeRole.screenTitle.size, Math.round(titleRow.height * 0.95));
       fitText(title, Math.min(titleRow.width * 0.62, tab.x - 12 - titleRow.x), titleSize);
       const captionLeft = Math.max(titleRow.x + title.width, tab.x + tab.width) + 12;
-      const captionRight = Math.min(titleRow.x + titleRow.width, menu.x - 12);
+      const captionRight = Math.min(titleRow.x + titleRow.width, headerButtons.x - 12);
       if (captionRight - captionLeft > 40) {
         const caption = this.add
           .text(
@@ -1530,6 +1576,7 @@ export class SetupDealScene extends Phaser.Scene {
       }
       case "activate":
         if (this.#focus === "menu") this.#openPause();
+        else if (this.#focus === "guide") this.#openGuide();
         else if (choice) this.#activate(choice);
         break;
       case "inspect":

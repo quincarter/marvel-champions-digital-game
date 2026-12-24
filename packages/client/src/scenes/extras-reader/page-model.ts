@@ -22,6 +22,8 @@ export interface ReaderModelInput {
   readonly height: number;
   readonly padKeyboard: boolean;
   readonly backGlyph: HintGlyph | null;
+  /** A wide screen's Back word; the reader's own ("◂ EXTRAS") unless the opener is somewhere else. */
+  readonly backLabel?: string;
 }
 
 /** A book block as the article draws it: an illustration becomes the page picture (or the conversion's note). */
@@ -47,6 +49,18 @@ const MESSAGES: Readonly<Record<Exclude<ReaderStatus, "ready">, () => string>> =
   loading: () => t("reader.loading"),
 };
 
+/** The focus route's order over the stops the page drew. */
+export function readerStopOrderOf(keys: readonly string[], wide: boolean, pane: "toc" | "text"): readonly string[] {
+  const pdfs = keys.filter((key) => key.startsWith("pdf:"));
+  const toc = keys.filter((key) => key.startsWith("toc:"));
+  const order = wide
+    ? ["back", "search", ...toc, ...pdfs, "prev", "next"]
+    : pane === "toc"
+      ? ["back", "search", ...pdfs, ...toc]
+      : ["back", "contents", "prev", "next"];
+  return order.filter((key) => keys.includes(key));
+}
+
 export function readerPageModelOf(input: ReaderModelInput): ReaderPageModel {
   const { book, sections, current, wide, phone } = input;
   const status = readerStatusOf(book, sections, input.failed);
@@ -60,7 +74,7 @@ export function readerPageModelOf(input: ReaderModelInput): ReaderPageModel {
     phone,
     pane: input.pane,
     bar: {
-      backLabel: wide ? t("reader.back") : "◂",
+      backLabel: wide ? (input.backLabel ?? t("reader.back")) : "◂",
       title: book?.title ?? t("reader.rulebook"),
       right: ready && showText && sections.length > 0 ? `${current + 1} / ${sections.length}` : "",
       backGlyph: input.backGlyph,

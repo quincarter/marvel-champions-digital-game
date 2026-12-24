@@ -87,7 +87,15 @@ export function parseBook(markdown: string, options: BookParseOptions): readonly
   let current: { title: string; blocks: BookBlock[] } = { title: options.preamble ?? "Introduction", blocks: [] };
   let paragraph: string[] = [];
   let quote: string[] = [];
+  /** The list item the last line belongs to, while its hard-wrapped lines may still follow. */
+  let item: { depth: number; lines: string[] } | null = null;
 
+  const flushItem = (): void => {
+    if (!item) return;
+    const text = cleanInline(item.lines.join(" "));
+    if (!isNoise(text)) current.blocks.push({ kind: "bullet", text, depth: item.depth });
+    item = null;
+  };
   const flushParagraph = (): void => {
     const text = cleanInline(paragraph.join(" "));
     paragraph = [];
@@ -102,6 +110,7 @@ export function parseBook(markdown: string, options: BookParseOptions): readonly
     if (lines.length > 0) current.blocks.push({ kind: "quote", text: lines.join("\n") });
   };
   const flush = (): void => {
+    flushItem();
     if (paragraph.length > 0) flushParagraph();
     if (quote.length > 0) flushQuote();
   };
@@ -116,6 +125,7 @@ export function parseBook(markdown: string, options: BookParseOptions): readonly
 
     const quoteLine = /^>\s?(.*)$/.exec(trimmed);
     if (quoteLine) {
+      flushItem();
       if (paragraph.length > 0) flushParagraph();
       // `> [!NOTE] Card / Graphic Callout`: the converter's own label, not the card's text.
       const body = quoteLine[1]!.replace(/^\[![A-Z]+\]\s*(Card \/ Graphic Callout)?/i, "");
@@ -166,15 +176,49 @@ export function parseBook(markdown: string, options: BookParseOptions): readonly
         depth += 1;
         body = body.slice(sub[0].length);
       }
-      const text = cleanInline(body);
-      if (!isNoise(text)) current.blocks.push({ kind: "bullet", text, depth });
+      item = { depth, lines: [body] };
       continue;
     }
 
+    // An indented line right under a list item is the rest of it (the Shadowland rulebook is wrapped by hand).
+    if (item && /^\s/.test(line)) {
+      item.lines.push(trimmed);
+      continue;
+    }
+    flushItem();
     paragraph.push(trimmed);
   }
   closeSection();
   return sections;
+}
+
+/** One printed page (or a run of them the conversion kept together) of a campaign rulebook. */
+export interface BookPage {
+  readonly first: number;
+  readonly last: number;
+  /** The page's own title, without its number; "" where the conversion had none. */
+  readonly title: string;
+  readonly blocks: readonly BookBlock[];
+}
+
+/**
+ * A campaign rulebook by page, every heading kept as a block. The reader's sections split at a page's own large
+ * headings too, so they do not say which page a passage is on; the Mission guide (`view/mission-guide.ts`) needs that.
+ */
+export function parseBookPages(markdown: string): readonly BookPage[] {
+  return markdown.split(/^(?=## Pages? \d)/m).flatMap((chunk) => {
+    const title = /^## Pages? (\d+)(?: to (\d+))?(?:: (.*))?/.exec(chunk);
+    if (!title) return [];
+    const first = Number(title[1]);
+    const body = chunk.slice(chunk.indexOf("\n") + 1);
+    const name = cleanInline(title[3] ?? "");
+    return {
+      first,
+      last: Number(title[2] ?? first),
+      title: /^Page \d+ Rules$/.test(name) ? "" : name,
+      blocks: parseBook(body, { splitAt: [] }).flatMap((section) => section.blocks),
+    };
+  });
 }
 
 /**

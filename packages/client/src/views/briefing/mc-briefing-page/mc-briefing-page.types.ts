@@ -22,6 +22,8 @@ export interface BriefingTopBarModel {
   /** The hidden-evidence marker, or empty. */
   readonly right: string;
   readonly backGlyph: HintGlyph | null;
+  /** "Mission guide" (#1678); absent while the issue has no scenario to read about. */
+  readonly guideLabel?: string;
 }
 
 /** The box art faded across the page, and the colour the side pane fades into. */

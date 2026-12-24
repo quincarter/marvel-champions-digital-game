@@ -21,6 +21,7 @@ import type { PauseSearchSession } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } from "../../view/settings-rows.js";
 import type { ManualAdjustData } from "../manual-adjust.js";
+import { missionGuideNow } from "../mission-guide/running-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
@@ -56,6 +57,7 @@ export interface PauseSceneApi {
 /** The overlays Save & quit and Play the tutorial close before they leave the game. */
 const LEAVE_OVERLAYS = [
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.playerStats,
   SCENES.manualAdjust,
@@ -108,6 +110,7 @@ export class PauseActions {
   /** What the Reference rows and search results ask of Pause. */
   readonly quickHost: QuickHost = {
     openRules: (data) => this.#openRules(data),
+    missionGuide: () => missionGuideNow(),
     toggleFullGameLog: () => this.toggleFullGameLog(),
     launchOver: (key, data) => this.#launchOver(key, data),
     launch: (key, data) => this.#scenes.launch(key, data),
@@ -192,6 +195,11 @@ export class PauseActions {
         return this.toggleRoom();
       case "rules-reference":
         return this.#openRules({ initialTab: "glossary" });
+      case "mission-guide": {
+        const data = missionGuideNow();
+        if (data) this.#launchOver(SCENES.missionGuide, data);
+        return;
+      }
       case "settings":
         return this.#launchOver(SCENES.settings, {});
       case "stats":

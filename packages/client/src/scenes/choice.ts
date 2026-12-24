@@ -586,6 +586,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       blocked: () =>
         this.scene.isActive(SCENES.inspect) ||
         this.scene.isActive(SCENES.pause) ||
+        this.scene.isActive(SCENES.missionGuide) ||
         this.scene.isActive(SCENES.optionNotice) ||
         // Opened from a peek at the table: the pile owns B and A while it is up.
         this.scene.isActive(SCENES.pileView) ||

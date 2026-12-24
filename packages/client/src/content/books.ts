@@ -12,7 +12,13 @@
  * far too much for every web, desktop and mobile build to carry. A link opens the repo's own copy on GitHub, which
  * shows a PDF in the browser; `books.test.ts` fails if a link names a file the repo doesn't have.
  */
-import { parseBook, type BookParseOptions, type BookSection } from "../view/book-model.js";
+import {
+  parseBook,
+  parseBookPages,
+  type BookPage,
+  type BookParseOptions,
+  type BookSection,
+} from "../view/book-model.js";
 
 /** The public repo's copy of a file, by its path from the repo root. */
 export const REPO_FILE_URL = (path: string): string =>
@@ -161,7 +167,39 @@ export const BOOKS: readonly BookSpec[] = [
   // Civil War has no campaign mode (MC56 p. 3), so no log sheet and no Saga volume.
   campaign("MC56", "Civil War", "mc56_civil_war.md", "mc56_rulebook-web_1.pdf", null, undefined, "civil_war"),
   campaign("MC60", "Fear No Evil", "mc60_fear_no_evil.md", "mc60_rulebook-web.pdf", "mc60_campaign_log.pdf", "fne"),
+  campaign("MC65", "Shadowland", "mc65_shadowland.md", "mc65_rulebook-web.pdf", null, "shadowland"),
 ];
+
+/**
+ * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67) that the printed pages do not have. Official
+ * errata outranks the printed text, so a reader sees the corrected sentence, marked as such.
+ */
+const RULEBOOK_ERRATA: readonly { readonly source: string; readonly printed: string; readonly now: string }[] = [
+  {
+    // MC16 p. 10, Campaign Instructions, Setup, bullet 5.
+    source: "docs/campaign-modes/markdown/mc16_galaxys_most_wanted.md",
+    printed: "In player order, each player must choose 1 card from their hand and put it faceup into The Collection.",
+    now: "When setup ends, in player order, each player must choose 1 card from their hand and put it faceup into The Collection. (RRG v1.8 errata.)",
+  },
+  {
+    // MC21 p. 10, Two Main Schemes, paragraph 1.
+    source: "docs/campaign-modes/markdown/mc21_the_mad_titans_shadow.md",
+    printed: "and they are each affected by any acceleration and crisis icons in play.",
+    now: "and they are each affected by any acceleration and crisis icons in play. When a minion schemes, that threat is placed on the main scheme with the attachment “Focused Defense” attached to it. (RRG v1.8 errata.)",
+  },
+  {
+    // MC27 p. 22, Reputation Track, left column, paragraph 2.
+    source: "docs/campaign-modes/markdown/mc27_sinister_motives.md",
+    printed: "During step 13 of game setup, each player may take 1 additional mulligan.",
+    now: "During the Resolve Mulligans step of game setup, each player may take 1 additional mulligan. (RRG v1.8 errata.)",
+  },
+];
+
+const withErrata = (source: string, markdown: string): string =>
+  RULEBOOK_ERRATA.filter((entry) => entry.source === source).reduce(
+    (text, { printed, now }) => text.replaceAll(printed, now),
+    markdown,
+  );
 
 // One lazy chunk per file; the key is the path from this module, so it's matched on the path from the repo root.
 const SOURCES = import.meta.glob(
@@ -174,8 +212,10 @@ const SOURCES = import.meta.glob(
   { query: "?raw", import: "default" },
 ) as Record<string, () => Promise<string>>;
 
-const loaderFor = (source: string): (() => Promise<string>) | undefined =>
-  Object.entries(SOURCES).find(([key]) => key.endsWith(`/${source}`))?.[1];
+const loaderFor = (source: string): (() => Promise<string>) | undefined => {
+  const load = Object.entries(SOURCES).find(([key]) => key.endsWith(`/${source}`))?.[1];
+  return load && (() => load().then((markdown) => withErrata(source, markdown)));
+};
 
 /** Whether the build has this book's text. */
 export const hasBookText = (book: BookSpec): boolean => loaderFor(book.source) !== undefined;
@@ -192,6 +232,20 @@ export function loadBook(book: BookSpec): Promise<readonly BookSection[]> {
     parsed.set(book.id, sections);
   }
   return sections;
+}
+
+const paged = new Map<string, Promise<readonly BookPage[]>>();
+
+/** A campaign rulebook by page, for the Mission guide, fetched and parsed once per session. */
+export function loadBookPages(book: BookSpec): Promise<readonly BookPage[]> {
+  let pages = paged.get(book.id);
+  if (!pages) {
+    const load = loaderFor(book.source);
+    pages = load ? load().then(parseBookPages) : Promise.resolve([]);
+    pages.catch(() => paged.delete(book.id));
+    paged.set(book.id, pages);
+  }
+  return pages;
 }
 
 export const bookById = (id: string): BookSpec | undefined => BOOKS.find((book) => book.id === id);

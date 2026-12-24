@@ -980,6 +980,8 @@ describe("screen focus routes", () => {
 
   test("Setup with no mulligan on screen: MENU is still a stop (#1677)", () => {
     expect(setupWalkthroughFocusOrder({ optionIds: [], mulligan: false })).toEqual(["menu"]);
+    // With the Mission guide button beside it (#1678), left to right.
+    expect(setupWalkthroughFocusOrder({ optionIds: [], mulligan: false, guide: true })).toEqual(["guide", "menu"]);
   });
 
   test("stepping a key route wraps, and starts from either end", () => {

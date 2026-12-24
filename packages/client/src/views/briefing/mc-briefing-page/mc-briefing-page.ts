@@ -234,6 +234,11 @@ export class McBriefingPage extends BriefingElement {
     this.emit({ type: "back" });
   };
 
+  readonly #guide = (event: Event): void => {
+    event.stopPropagation();
+    this.emit({ type: "mission-guide" });
+  };
+
   readonly #retry = (event: Event): void => {
     event.stopPropagation();
     this.emit({ type: "retry" });
@@ -243,15 +248,31 @@ export class McBriefingPage extends BriefingElement {
     const m = this.model;
     if (!m) return nothing;
     if (m.fault) return this.#fault(m);
+    // A phone's bar has no room for Back, the caption and the Mission guide in one row: the caption goes under the bar.
+    const marker = m.phone && m.topBar.guideLabel ? m.topBar.right : "";
     return html`<mc-campaign-page
       .art=${m.art.picture}
       .heading=${m.topBar.title}
-      .right=${m.topBar.right}
+      .right=${marker ? "" : m.topBar.right}
       .backLabel=${m.topBar.backLabel}
       .backGlyph=${m.topBar.backGlyph}
       ?compact=${m.phone}
       @mc-campaign-back=${this.#back}
     >
+      ${
+        m.topBar.guideLabel
+          ? html`<mc-button
+              slot="end"
+              class="guide"
+              kind="onInk"
+              display
+              data-stop="mission-guide"
+              .label=${m.topBar.guideLabel}
+              @mc-press=${this.#guide}
+            ></mc-button>`
+          : nothing
+      }
+      ${marker ? html`<p class="marker">${marker}</p>` : nothing}
       <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
       ${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
       ${

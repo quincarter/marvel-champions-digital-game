@@ -16,6 +16,23 @@ export const McBriefingPageStyles = css`
   mc-campaign-page {
     --campaign-art-opacity: 0.12;
   }
+  .marker {
+    position: relative;
+    flex: none;
+    margin: 0;
+    padding: 4px var(--gutter);
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    text-align: right;
+  }
+  .guide {
+    height: 44px;
+    --mc-button-size: 14px;
+  }
   .body {
     position: relative;
     flex: 1 1 0;

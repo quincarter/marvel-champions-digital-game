@@ -72,6 +72,7 @@ type Page = MountedElement<HTMLElementTagNameMap["mc-pause-page"]>;
 /** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */
 const COVERING_SCENES = [
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
   SCENES.playerStats,
   SCENES.manualAdjust,
@@ -335,6 +336,7 @@ export class PauseOverlay extends Phaser.Scene {
       seatGame: seatGame(),
       roomChat: roomChatShown(),
       manualAdjustOn: manualAdjustOn(),
+      missionGuide: actions.quickHost.missionGuide() !== null,
       adjustLabel: actions.quickHost.adjustLabel(),
       quitLabel: seatGame() ? t("ask.leave") : t("pause.saveQuit"),
       concedeSentence: concedeSentenceOf(),
