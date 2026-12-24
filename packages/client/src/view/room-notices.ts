@@ -4,7 +4,7 @@
  * feeds these from `onRoomState` and plays the sounds; `scenes/room-toast.ts` draws the toasts; the lobby's Chat tab
  * shows the unread count. No timers or Phaser here, so every rule is a plain test.
  */
-import type { RoomChatLine, RoomDevice, RoomProblem, RoomState } from "../live/room-state.js";
+import { runsGame, type RoomChatLine, type RoomDevice, type RoomProblem, type RoomState } from "../live/room-state.js";
 import { closedUnderPlayer } from "./room-lobby-model.js";
 import { lobbyUndoFor } from "@mc/sync-worker/room-protocol";
 
@@ -57,7 +57,7 @@ export function newChatFromOthers(prev: RoomState, next: RoomState): RoomChatLin
  * not, because a host who missed the prompt kept the asker waiting (GarethMagis, 2026-11-25).
  */
 export function newRequestsForHost(prev: RoomState, next: RoomState): RoomState["requests"] {
-  if (next.role !== "host" || prev.roomId !== next.roomId) return [];
+  if (!runsGame(next) || prev.roomId !== next.roomId) return [];
   const known = new Set((prev.requests ?? []).map((request) => request.id));
   return (next.requests ?? []).filter((request) => !known.has(request.id));
 }
@@ -79,7 +79,7 @@ export function selfAnswered(room: RoomState, request: RoomState["requests"][num
   const settings = room.settings;
   // Only a bound Undo: one asked under "Ask the host" before the host switched stays the host's to answer.
   return (
-    room.role === "host" &&
+    runsGame(room) &&
     request.what === "undo" &&
     request.base !== undefined &&
     request.target !== undefined &&

@@ -2073,12 +2073,22 @@ async function epicRoomJump(screen: string, params: URLSearchParams): Promise<{ 
       });
     }
   };
-  const config = (deck: string) => ({
+  const config = (...decks: string[]) => ({
     scenarioId: "god-of-lies",
     difficulty: "standard" as const,
-    players: [{ starterDeckId: deck }],
+    players: decks.map((starterDeckId) => ({ starterDeckId })),
     seed: 0,
   });
+  /** `&guest=1` on both hosts: the second table has a second hero, for a player who joins with `&seat=s3`. */
+  const withGuest = params.get("guest") === "1";
+
+  if (params.get("seat") === "s3") {
+    await room.joinRoom(code, params.get("name") ?? "Ben");
+    await until(() => room.roomState().connection === "connected" && room.roomState().seats.length > 0, "the lobby");
+    room.requestSeat("s3");
+    await until(() => room.roomState().mySeats.length > 0, "its seat");
+    return { key: SCENES.roomLobby, data: {} };
+  }
 
   if (table === "t2") {
     await room.joinRoom(code, params.get("name") ?? "Theo");
@@ -2087,7 +2097,9 @@ async function epicRoomJump(screen: string, params: URLSearchParams): Promise<{ 
     await until(() => room.roomState().mySeats.length > 0, "its seat");
     await until(() => room.roomState().epic?.hostsTable === "t2", "being made the table's host");
     await until(() => room.roomState().epic?.start != null, "the organizer's start");
-    await room.startEpicTable(config("core-captain-marvel-leadership"));
+    await room.startEpicTable(
+      config("core-captain-marvel-leadership", ...(withGuest ? ["core-she-hulk-aggression"] : [])),
+    );
     await settle();
     return { key: SCENES.board, data: {} };
   }
@@ -2104,21 +2116,24 @@ async function epicRoomJump(screen: string, params: URLSearchParams): Promise<{ 
     [
       { id: "s1", label: "Spider-Man (Justice) - Core Set starter deck", table: "t1" },
       { id: "s2", label: "Captain Marvel (Leadership) - Core Set starter deck", table: "t2" },
+      ...(withGuest ? [{ id: "s3", label: "She-Hulk (Aggression) - Core Set starter deck", table: "t2" }] : []),
     ],
   );
   await until(() => room.roomState().epic?.tables.length === 2, "the tables");
   room.requestSeat("s1");
   await until(() => room.roomState().mySeats.length > 0, "its seat");
-  // The other host takes s2 at once when the lobby lets it, or asks for it and waits to be assigned.
-  await until(
-    () => room.roomState().seats.some((s) => s.id === "s2" && (s.holder !== null || s.requests.length > 0)),
-    "the other host taking or asking for s2",
-  );
-  const s2 = room.roomState().seats.find((s) => s.id === "s2");
-  const asker = s2?.holder === null ? s2.requests[0] : undefined;
-  if (asker) room.assignSeat("s2", asker.participant);
-  const other = s2?.holder ?? asker?.participant;
-  await until(() => room.roomState().seats.every((s) => s.holder !== null), "both seats held");
+  // Each other player takes their seat at once when the lobby lets them, or asks for it and waits to be assigned.
+  const seated = async (id: string): Promise<string | undefined> => {
+    const seat = () => room.roomState().seats.find((s) => s.id === id);
+    await until(() => seat()?.holder != null || !!seat()?.requests.length, `someone taking or asking for ${id}`);
+    const holder = seat()?.holder;
+    const asker = holder ? undefined : seat()?.requests[0]?.participant;
+    if (asker) room.assignSeat(id, asker);
+    return holder ?? asker;
+  };
+  const other = await seated("s2");
+  if (withGuest) await seated("s3");
+  await until(() => room.roomState().seats.every((s) => s.holder !== null), "every seat held");
   const me = room.roomState().me?.id;
   if (me) room.assignTableHost("t1", me);
   if (other) room.assignTableHost("t2", other);

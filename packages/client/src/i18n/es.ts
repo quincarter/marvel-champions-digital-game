@@ -1754,7 +1754,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "turn.vacant": "{hero} no tiene jugador",
   "prompt.vacant": "{hero} no tiene jugador ahora. La partida espera a este héroe.",
   "takeover.vacantTitle": "¿Tomar el control de {hero}?",
-  "takeover.vacantBody": "Jugarás con {hero} hasta que des el asiento a alguien.",
+  "takeover.vacantBody": "Jugarás con {hero} hasta que otra persona ocupe el asiento.",
   "concede.seatTitle": "¿Salir de la partida?",
   "concede.seatBody": "Tu héroe sigue en la mesa; el anfitrión puede tomar su control o dárselo a otra persona.",
   "concede.seatConfirm": "Salir de la partida",

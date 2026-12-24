@@ -3,14 +3,16 @@
  * `RoomState`s it already receives and from its own chat sends. A pure reducer: `platform/room.ts` keeps the tracker
  * and calls these on every published state; nothing here reads a socket, the engine or a clock.
  *
- * A game is tracked from the first state with `started` and not `gameOver`, and its record is made at the state with
- * `gameOver`. A game that stops being tracked any other way (the room returns to its lobby, this device leaves) is
- * dropped: it was not played to its end here.
+ * A game is tracked from the first state with `started` and not `gameOver` once the room has sent its lobby, and its
+ * record is made at the state with `gameOver`. A game that stops being tracked any other way (the room returns to its
+ * lobby, this device leaves) is dropped: it was not played to its end here.
  */
 import type { PlayerId } from "@mc/engine";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
+import { currentNodeIdOf } from "../view/campaign-issue-pick.js";
 import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
-import { seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
+import { runsGame, seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
 interface SeatSeen {
@@ -77,14 +79,6 @@ function seenOf(seats: readonly RoomSeat[]): Record<string, SeatSeen> {
   return seen;
 }
 
-/**
- * Does this device run the game in its own session? The room host of a standard or competitive game, and in Epic
- * Multiplayer each table host (a guest of the room, but it runs its table's game, #909); an organizer with no table of
- * its own runs none.
- */
-const runsGame = (state: RoomState): boolean =>
-  state.role !== "none" && (state.epic ? state.epic.hostsTable !== null : state.role === "host");
-
 /** The player's own seat: shown here, or still under the id of this device's last connection after a reconnect (#886). */
 const isOwn = (state: RoomState, seat: RoomSeat): boolean => seat.mine || state.seatMove.kept.includes(seat.id);
 
@@ -113,8 +107,9 @@ export function gameKeyOf(state: RoomState, current: string | null): string {
  */
 export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: RoomPlayRecord): RoomPlayRecord {
   if (!base || base.gameKey !== record.gameKey || base.roomId !== record.roomId) return record;
-  const tookOver = [...record.tookOver];
-  for (const t of base.tookOver) if (!tookOver.some((x) => x.player === t.player)) tookOver.push(t);
+  // The earlier run saw the seat being taken over; this one may only have found it so, and guessed why.
+  const tookOver = [...base.tookOver];
+  for (const t of record.tookOver) if (!tookOver.some((x) => x.player === t.player)) tookOver.push(t);
   const mySeats = [...new Set([...record.mySeats, ...base.tookOver.map((t) => t.player)])].sort();
   return {
     ...record,
@@ -133,24 +128,25 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
   };
 }
 
+/** The issue a run's copy is on; null when it names none, or can't be read (the run id still attributes the game). */
+function nodeIdOf(copy: NonNullable<RoomState["campaignCopy"]>): string | null {
+  try {
+    const node: unknown = currentNodeIdOf(JSON.parse(copy.record) as CampaignRecord);
+    return typeof node === "string" ? node : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The run a room game belongs to: the room's bound campaign, and the issue the run's copy was about to play when the
- * game began (`position.nextNodeId`, null when the copy is missing or does not say). Read once, at the game's start.
+ * The run a room game belongs to: the room's bound campaign, and the issue its copy is on (null while the copy is
+ * missing). Read at the game's start, and again only while the issue is unknown.
  */
 function campaignOf(state: RoomState): RoomPlayRecord["campaign"] | undefined {
   const runId = state.settings?.campaign?.runId;
   if (runId === undefined) return undefined;
-  let nodeId: string | null = null;
-  if (state.campaignCopy?.runId === runId) {
-    try {
-      const next = (JSON.parse(state.campaignCopy.record) as { position?: { nextNodeId?: unknown } }).position
-        ?.nextNodeId;
-      if (typeof next === "string") nodeId = next;
-    } catch {
-      // An unreadable copy leaves the issue unknown; the run id still attributes the game.
-    }
-  }
-  return { runId, nodeId };
+  const copy = state.campaignCopy;
+  return { runId, nodeId: copy?.runId === runId ? nodeIdOf(copy) : null };
 }
 
 /**
@@ -177,6 +173,13 @@ function seedHandover(
     // A device that reloads as the host again holds the game: its earlier hand-away no longer makes its save stale.
     ...(!host && persisted.handedOverTo ? { handedOverTo: persisted.handedOverTo } : {}),
   };
+}
+
+/** The running tracker with the hand-over its save kept, for a save read only after tracking had begun. */
+export function resumeHandover(tracker: RoomPlayTracker, persisted: RoomPlayRecord): RoomPlayTracker {
+  if (tracker.handover) return tracker;
+  const handover = seedHandover(persisted, tracker.gameKey, tracker.roomId, tracker.role === "host");
+  return handover ? { ...tracker, handover } : tracker;
 }
 
 function begin(state: RoomState, persisted?: RoomPlayRecord | null): RoomPlayTracker | null {
@@ -239,10 +242,11 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
         tookOver.push({ player: player as PlayerId, reason });
       }
     }
-    // A host that finds a seat already taken over when tracking begins took it from a holder who was away.
+    // A host that finds a seat already taken over when tracking begins (a reload) took it from a holder who was away, or
+    // who had left it if nobody holds it.
     if (mine && first && seat.takenOver && runsGame(state) && !taken.includes(player)) {
       taken.push(player);
-      tookOver.push({ player: player as PlayerId, reason: "away" });
+      tookOver.push({ player: player as PlayerId, reason: seat.holder === null ? "left" : "away" });
     }
     const theirs = seat.holder !== null && seat.holder !== meId && !isOwn(state, seat) && !away.includes(seat.id);
     if (theirs && seat.holderName && !friends.includes(seat.holderName)) {
@@ -256,6 +260,10 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
   const team = state.competitive?.myTeam ?? null;
   return {
     ...tracker,
+    // A host demoted as it reloaded began before the lobby came (`trackDemotedWithoutGame`), which says the mode and, in
+    // Epic, its table.
+    mode: state.mode,
+    table: tracker.confirmed ? tracker.table : (state.tableId ?? "main"),
     gameKey: gameKeyOf(state, tracker.gameKey),
     confirmed: tracker.confirmed || state.gid !== null,
     gid: tracker.gid ?? state.gid,
@@ -267,6 +275,8 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
     cheats: tracker.cheats || state.settings?.cheats === true,
     ...(myTable ? { epic: { groupId: myTable.id, tables: pod?.tables.length ?? epicTables.length } } : {}),
     ...(team !== null ? { competitive: { team, side: team } } : {}),
+    // After a reload the run's copy, which names the issue, comes after the lobby.
+    ...(tracker.campaign?.nodeId === null ? { campaign: campaignOf(state) ?? tracker.campaign } : {}),
     seen: seenOf(seats),
   };
 }
@@ -367,6 +377,13 @@ export function trackDemotedWithoutGame(state: RoomState, count: number): RoomPl
   return trackHostChange({ ...begun, role: "host" }, { to: "guest", atCount: count });
 }
 
+/**
+ * Whether the lobby here describes the game the room is playing. A device that reloads or reconnects hears of that game
+ * first (`welcome`), with no lobby or the one from before the drop; only the new lobby says whether the room is Epic,
+ * whose table this is, the seats, the settings and the campaign (#1670).
+ */
+const lobbyKnown = (state: RoomState): boolean => state.settings !== null && !state.lobbyStale;
+
 /** Feeds the tracker a room state (each one `platform/room.ts` publishes). */
 export function trackRoomState(
   tracker: RoomPlayTracker | null,
@@ -376,15 +393,16 @@ export function trackRoomState(
 ): TrackStep {
   if (!tracker) {
     const playing = state.started && !state.gameOver && (state.role === "host" || state.role === "guest");
-    if (!playing) return NOTHING;
+    if (!playing || !lobbyKnown(state)) return NOTHING;
     const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }
   // A game that changed hands keeps its tracker across the session swap's blip (role "none" or not started for a moment,
-  // in this room): the hand-over must survive it. Leaving for good is the caller's `null`.
+  // in this room): the hand-over must survive it. Leaving for good is the caller's `null`. The new session's own welcome
+  // is waited out too: it may already say the game is over, with no lobby yet to say who sat where (#1670).
   if (
     tracker.handover &&
-    (state.role === "none" || !state.started) &&
+    (state.role === "none" || !state.started || state.settings === null) &&
     (state.roomId === null || state.roomId === tracker.roomId)
   ) {
     return { tracker, progress: null, finished: null };
@@ -398,7 +416,8 @@ export function trackRoomState(
     tracker.confirmed &&
     (table !== tracker.table || (state.gid !== null && gameKeyOf(state, null) !== tracker.gameKey));
   if (another) {
-    if (state.gameOver) return NOTHING;
+    // (Begun on the next state that has its lobby.)
+    if (state.gameOver || !lobbyKnown(state)) return NOTHING;
     const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }

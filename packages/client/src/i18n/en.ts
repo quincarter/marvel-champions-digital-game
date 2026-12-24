@@ -1722,7 +1722,7 @@ export const en = {
   "turn.vacant": "{hero} has no player",
   "prompt.vacant": "{hero} has no player now. The game is waiting on this hero.",
   "takeover.vacantTitle": "Take over {hero}?",
-  "takeover.vacantBody": "You will play {hero} until you give the seat to someone.",
+  "takeover.vacantBody": "You will play {hero} until someone else takes the seat.",
   "concede.seatTitle": "Leave the game?",
   "concede.seatBody": "Your hero stays at the table; the host can take it over or hand it to someone else.",
   "concede.seatConfirm": "Leave the game",
