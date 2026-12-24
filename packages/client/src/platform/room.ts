@@ -32,7 +32,9 @@ import { parseJoinTarget } from "../live/room-socket.js";
 import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
 import {
   NO_ROOM,
+  runsGame,
   seatOfPlayerIn,
+  seatsOfMyTable,
   type LobbyPod,
   type LobbySeatSpec,
   type LobbySettingsPatch,
@@ -509,7 +511,7 @@ function publish(next: RoomState): void {
     selfAnsweredIds.add(request.id);
     void answerRequest(request.id, true);
   }
-  if (next.role !== "host") selfAnsweredIds.clear();
+  if (!runsGame(next)) selfAnsweredIds.clear();
   for (const listener of [...listeners]) listener(state);
 }
 
@@ -810,7 +812,9 @@ export function onRoomState(listener: (state: RoomState) => void): () => void {
 
 /** The engine players behind the seats a participant holds. */
 function playersOfParticipant(participantId: string): string[] {
-  return state.seats.filter((s) => s.holder === participantId && s.player !== null).map((s) => s.player as string);
+  return seatsOfMyTable(state)
+    .filter((s) => s.holder === participantId && s.player !== null)
+    .map((s) => s.player as string);
 }
 
 /**
@@ -1143,7 +1147,7 @@ export function denySeat(seat: string, participant: string): void {
  */
 export async function answerRequest(id: string, accepted: boolean): Promise<void> {
   const request = state.requests.find((r) => r.id === id);
-  if (state.role !== "host" || !request) return;
+  if (!runsGame(state) || !request) return;
   let answer = accepted;
   // The room's policy decides what may be asked: an undo only under "ask", a change only with cheats on (#904).
   if (!askAllowedOf(request.what, state.settings)) answer = false;

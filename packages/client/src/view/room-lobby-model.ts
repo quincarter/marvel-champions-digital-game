@@ -14,6 +14,7 @@ import { en } from "../i18n/en.js";
 import { t, tPlural, type MessageKey, type PluralBase } from "../i18n/translate.js";
 import type { RoomStartResult, SeatDeckRefusal } from "../live/room-start.js";
 import { pingLine, pingValue } from "./connection-ping.js";
+import { runsGame, seatsOfMyTable } from "../live/room-state.js";
 import type {
   BuildGap,
   DeckRefusalCode,
@@ -527,6 +528,8 @@ function playAction(seat: RoomSeat, started: boolean, handover: boolean): SeatAc
 export function seatRows(state: RoomState, ctx: SeatContext): readonly SeatRowView[] {
   const isHost = state.role === "host";
   const multi = state.settings?.multiSeat ?? false;
+  // An Epic table's host acts for its own table's absent players too.
+  const hosted = new Set(runsGame(state) ? seatsOfMyTable(state).map((seat) => seat.id) : []);
   return state.seats.map((seat, index) => ({
     id: seat.id,
     name: seatNameOf(seat, index),
@@ -543,7 +546,7 @@ export function seatRows(state: RoomState, ctx: SeatContext): readonly SeatRowVi
     mismatch: seat.mismatch,
     requestedByMe: seat.requestedByMe,
     takenOver: seat.takenOver,
-    play: isHost ? playAction(seat, state.started, handoverAllowed(state)) : null,
+    play: isHost || hosted.has(seat.id) ? playAction(seat, state.started, handoverAllowed(state)) : null,
     requests: isHost
       ? seat.requests.map((request) => {
           const who = state.participants.find((p) => p.id === request.participant);

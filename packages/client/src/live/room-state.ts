@@ -749,7 +749,7 @@ export interface SeatOfPlayer {
   readonly seat: RoomSeat;
   /** The holder's name (null for a seat nobody holds). */
   readonly holderName: string | null;
-  /** This device acts for the seat: I hold it, or I am the host and have taken it over. */
+  /** This device acts for the seat: I hold it, or I run the game (`runsGame`) and the seat is taken over. */
   readonly mine: boolean;
   readonly away: boolean;
   readonly takenOver: boolean;
@@ -763,22 +763,34 @@ export interface SeatOfPlayer {
 export const holdsSeat = (state: Pick<RoomState, "seatMove">, seat: Pick<RoomSeat, "id" | "mine">): boolean =>
   seat.mine || state.seatMove.settling.includes(seat.id);
 
+/** The Epic table of the game on this device: the one it plays at, else the one it follows. Undefined outside Epic. */
+export const tableHere = ({ epic, tableId }: Pick<RoomState, "epic" | "tableId">): EpicTable | undefined =>
+  epic?.tables.find((t) => t.id === (epic.myTable ?? tableId));
+
 /**
  * The seats of the game on this device: every seat outside Epic Multiplayer; in Epic, those of the table it plays at,
  * or, with no seat of its own (a watcher, or a player whose seat went to their other device), of the table it follows.
  * Look an engine player up here, never in `RoomState.seats`: every Epic table numbers its own heroes from `p1`.
  */
 export function seatsOfMyTable(state: RoomState): readonly RoomSeat[] {
-  const { epic } = state;
-  if (!epic) return state.seats;
-  const table = epic.tables.find((t) => t.id === (epic.myTable ?? state.tableId));
+  if (!state.epic) return state.seats;
+  const table = tableHere(state);
   return state.seats.filter((s) => table?.seats.includes(s.id));
 }
+
+/**
+ * Whether this device runs the game on it: the room's host, and in Epic the host of any table (whose `role` is `guest`
+ * unless it is the organizer's, while an organizer with no table of its own runs none). Ask this for what the game's host
+ * does (acting for an absent player, answering a request), and `role` for what only the organizer may (seats, settings).
+ */
+export const runsGame = (state: Pick<RoomState, "role" | "epic">): boolean =>
+  state.role !== "none" && (state.epic ? state.epic.hostsTable !== null : state.role === "host");
 
 /** `null` when this device's game has no seat for `playerId` (a solo game, a watcher before Start, no room). */
 export function seatOfPlayerIn(state: RoomState, playerId: string): SeatOfPlayer | null {
   const seat = seatsOfMyTable(state).find((s) => s.player === playerId);
   if (!seat) return null;
+  const host = runsGame(state);
   // (Away because its holder is this device's last connection.)
   const away = seat.away && !state.seatMove.settling.includes(seat.id);
   return {
@@ -787,8 +799,7 @@ export function seatOfPlayerIn(state: RoomState, playerId: string): SeatOfPlayer
     // A seat I hold but that is away (I left it) is not one I act for until I take it up again.
     // A guest's seat the host took over, or one on another build, is not theirs to act for.
     mine:
-      (holdsSeat(state, seat) && !away && (state.role === "host" || (!seat.takenOver && !seat.mismatch))) ||
-      (state.role === "host" && seat.takenOver),
+      (holdsSeat(state, seat) && !away && (host || (!seat.takenOver && !seat.mismatch))) || (host && seat.takenOver),
     away,
     takenOver: seat.takenOver,
   };

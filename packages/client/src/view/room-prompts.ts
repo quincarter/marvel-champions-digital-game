@@ -5,7 +5,7 @@
  * the board draws the first and says how many more wait. Nothing blocks: each is answered, or ignored, in its own time.
  */
 import type { MessageKey, Params } from "../i18n/translate.js";
-import { seatOfPlayerIn, type RoomState } from "../live/room-state.js";
+import { runsGame, seatOfPlayerIn, seatsOfMyTable, type RoomState } from "../live/room-state.js";
 import { heroNameOf, type Acting } from "./whose-turn.js";
 import { seatUndoPolicyOf } from "./room-ask-policy.js";
 import { selfAnswered } from "./room-notices.js";
@@ -20,6 +20,8 @@ export type RoomPrompt =
       readonly hero: string;
       /** Its holder left the seat (conceded) rather than dropping: nobody holds it. */
       readonly vacant: boolean;
+      /** This device may seat someone else there: the room's host only, never another Epic table's. */
+      readonly give: boolean;
     }
   /** Host: a seat it took over has its holder back. */
   | { readonly kind: "giveBack"; readonly seat: string; readonly name: string; readonly hero: string }
@@ -91,7 +93,7 @@ export function roomPromptsOf(
 ): readonly RoomPrompt[] {
   const prompts: RoomPrompt[] = [];
   const ownUndo = seatUndoPolicyOf(room.settings) === "own";
-  if (room.role === "host") {
+  if (runsGame(room)) {
     const found = acting ? seatOfPlayerIn(room, acting.playerId) : null;
     if (found && (found.away || found.seat.holder === null) && !found.takenOver && !waiting.has(found.seat.id)) {
       prompts.push({
@@ -99,10 +101,11 @@ export function roomPromptsOf(
         seat: found.seat.id,
         name: found.holderName ?? "",
         vacant: found.seat.holder === null,
+        give: room.role === "host",
         hero: heroNameOf(found.seat),
       });
     }
-    for (const seat of room.seats) {
+    for (const seat of seatsOfMyTable(room)) {
       if (seat.takenOver && !seat.away && seat.holder !== null) {
         prompts.push({ kind: "giveBack", seat: seat.id, name: seat.holderName ?? "", hero: heroNameOf(seat) });
       }
@@ -147,7 +150,7 @@ export function promptViewOf(
         detail: null,
         actions: [
           ...(handoverOn(room) ? [{ id: "take-over" as const, labelKey: "prompt.takeOver" as const }] : []),
-          ...(handoverOn(room) ? [{ id: "give" as const, labelKey: "prompt.giveTo" as const }] : []),
+          ...(handoverOn(room) && prompt.give ? [{ id: "give" as const, labelKey: "prompt.giveTo" as const }] : []),
           ...(roomChatOn(room) && !prompt.vacant
             ? [{ id: "message" as const, labelKey: "prompt.message" as const }]
             : []),

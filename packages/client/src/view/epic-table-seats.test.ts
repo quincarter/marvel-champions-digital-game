@@ -4,6 +4,8 @@ import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import { RoomModel } from "../live/room-model.js";
 import type { RoomState } from "../live/room-state.js";
 import { handVisibleTo, showHandToggleOf } from "./hand-privacy.js";
+import { seatRows } from "./room-lobby-model.js";
+import { promptViewOf, roomPromptsOf } from "./room-prompts.js";
 import { heldElsewhere, narrationViewer } from "./seat-gate.js";
 import { whoseTurnOf } from "./whose-turn.js";
 
@@ -27,7 +29,15 @@ const SEATS = [
   { id: "s4", label: "Iron Man", table: "t2", player: "p2", holder: "ben" },
 ];
 
-function roomOf(who: keyof typeof PEOPLE, table: "t1" | "t2", over: Record<string, object> = {}): RoomState {
+function roomOf(
+  who: keyof typeof PEOPLE,
+  table: "t1" | "t2",
+  over: Record<string, object> = {},
+  gone: readonly (keyof typeof PEOPLE)[] = [],
+  organizerAt: "t1" | "none" = "t1",
+): RoomState {
+  const { table: _, ...tableless } = PEOPLE.olga;
+  const people = { ...PEOPLE, olga: organizerAt === "none" ? tableless : PEOPLE.olga };
   const model = new RoomModel({
     role: who === "olga" ? "host" : "guest",
     name: PEOPLE[who].name,
@@ -40,10 +50,13 @@ function roomOf(who: keyof typeof PEOPLE, table: "t1" | "t2", over: Record<strin
   };
   say({
     kind: "welcome",
-    you: PEOPLE[who],
+    you: people[who],
     caps: ["seats", "play", "tables"],
-    participants: Object.values(PEOPLE),
-    tables: [],
+    participants: Object.values(people).filter((person) => !gone.includes(person.id)),
+    tables: [
+      { id: "t1", hostConnected: !gone.includes("olga"), commands: 0, ended: false, hasHeader: true },
+      { id: "t2", hostConnected: !gone.includes("theo"), commands: 0, ended: false, hasHeader: true },
+    ],
   });
   say({
     kind: "lobby",
@@ -116,5 +129,60 @@ describe("the other people at a second Epic table", () => {
 
   it("have a seat the organizer's Show my hand leaves alone when its player left it", () => {
     expect(showHandToggleOf(roomOf("olga", "t1", { s4: { holder: undefined } }))).toEqual({ seats: ["s1"], on: false });
+  });
+});
+
+/** A table's host runs its game, organizer or not, so it is the one to act for a player there who is gone (#1666). */
+describe("a player who dropped or left at a second Epic table", () => {
+  const promptOf = (room: RoomState) => promptViewOf(roomPromptsOf(room, turnOf("p2")), room);
+  const lobbyPlay = (room: RoomState) => seatRows(room, { installed: [] }).map((row) => row.play?.kind ?? null);
+
+  it.each([
+    ["dropped", {}, ["ben"], "prompt.away"],
+    ["left the seat", { s4: { holder: undefined } }, [], "prompt.vacant"],
+  ] as const)("is that table's host's to take over: they %s", (_, over, gone, titleKey) => {
+    const room = roomOf("theo", "t2", over, gone);
+    const view = promptOf(room);
+    expect(view?.titleKey).toBe(titleKey);
+    expect(view?.actions.map((action) => action.id)).toContain("take-over");
+    // Only the organizer may seat someone else there (`seat-assign`).
+    expect(view?.actions.map((action) => action.id)).not.toContain("give");
+    expect(lobbyPlay(room)).toEqual([null, null, null, "takeOver"]);
+  });
+
+  it("asks nothing of the organizer's board, whose own p2 is there", () => {
+    expect(promptOf(roomOf("olga", "t1", {}, ["ben"]))).toBeNull();
+  });
+
+  it("is played by the table's host once taken over, with the hand open, until they are back", () => {
+    const taken = { s4: { takenOver: true } };
+    const room = roomOf("theo", "t2", taken, ["ben"]);
+    expect(heldElsewhere(room, "p2", false)).toBe(false);
+    expect(seesHand(room, "p2")).toBe(true);
+    expect(whoseTurnOf(room, turnOf("p2"))).toMatchObject({ key: "turn.yourTurnHero", tone: "mine" });
+    expect(promptOf(room)).toBeNull();
+    const back = roomOf("theo", "t2", taken);
+    expect(promptOf(back)?.actions.map((action) => action.id)).toEqual(["give-back"]);
+    expect(lobbyPlay(back)).toEqual([null, null, null, "giveBack"]);
+  });
+
+  it("is not played by an organizer who only watches that table", () => {
+    const room = roomOf("olga", "t2", { s1: { holder: undefined }, s4: { takenOver: true } }, ["ben"], "none");
+    expect(heldElsewhere(room, "p2", false)).toBe(true);
+    expect(seesHand(room, "p2")).toBe(false);
+  });
+});
+
+describe("a second Epic table whose host dropped", () => {
+  const hostAway = { key: "turn.hostAway", tone: "away" };
+
+  it("says so to its players and watchers, with the organizer still here", () => {
+    expect(whoseTurnOf(roomOf("ben", "t2", {}, ["theo"]), turnOf("p2"))).toEqual(hostAway);
+    expect(whoseTurnOf(roomOf("wes", "t2", {}, ["theo"]), turnOf("p2"))).toEqual(hostAway);
+  });
+
+  it("is no news at the first table, nor is the organizer's drop at the second", () => {
+    expect(whoseTurnOf(roomOf("ann", "t1", {}, ["theo"]), turnOf("p2"))).toMatchObject({ tone: "mine" });
+    expect(whoseTurnOf(roomOf("ben", "t2", {}, ["olga"]), turnOf("p2"))).toMatchObject({ tone: "mine" });
   });
 });

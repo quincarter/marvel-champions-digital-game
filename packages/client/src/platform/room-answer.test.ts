@@ -96,6 +96,23 @@ describe("answering a request as the host", () => {
     expect(posted.at(-1)).toEqual({ kind: "room-answer", id: "r1", accepted: true });
   });
 
+  it("answers as the host of a second Epic table, for the hero the asker plays there (#1666)", async () => {
+    const table = (id: string, seats: string[]) => ({ id, seats, started: true, hostConnected: true });
+    const epic = { hostsTable: "t2", myTable: "t2", tables: [table("t1", ["s1", "s2"]), table("t2", ["s3", "s4"])] };
+    const state = {
+      ...hostState("undo", "ben"),
+      role: "guest" as const,
+      tableId: "t2",
+      epic: epic as unknown as RoomState["epic"],
+      // Ann's p2 at the first table is another hero than Ben's p2 here.
+      seats: [seat("s1", "p1", "olga"), seat("s2", "p2", "ann"), seat("s3", "p1", "me"), seat("s4", "p2", "ben")],
+    };
+    Object.assign(storeState, { game: turnOf("p2"), commandTrail: [move("p2")], version: 1 });
+    await answer(state);
+    expect(rewindTo).toHaveBeenCalledWith(0, { fromVersion: 1 });
+    expect(posted.at(-1)).toEqual({ kind: "room-answer", id: "r1", accepted: true });
+  });
+
   it("declines an undo ask when the room's policy is not ask (Host only, Off, Strict), without undoing", async () => {
     for (const settings of [
       { ...lobby, undo: "host" as const },
