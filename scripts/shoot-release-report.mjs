@@ -115,6 +115,14 @@ async function cutSections(out) {
   const { page } = await openPage(reportOf("en"), SECTION_WIDTH, 980, 2);
   await settle(page);
   // Those links lead back to the history, and the images are for GitHub.
+  // A video shows its poster, a frame picked for it, instead of wherever playback happens to be.
+  await page.evaluate(() => {
+    for (const video of document.querySelectorAll("video[poster]")) {
+      video.autoplay = false;
+      video.controls = false;
+      video.load();
+    }
+  });
   await page.addStyleTag({ content: "[data-history-link]{display:none !important}" });
   const sections = await page.evaluate((pad) => {
     const groups = [{ title: "the numbers", elements: [] }];

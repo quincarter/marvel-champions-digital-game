@@ -268,6 +268,7 @@
     const page = new DOMParser().parseFromString(await fetchOk(url, (r) => r.text()), "text/html");
     page.querySelectorAll("[data-history-link]").forEach((link) => link.remove());
     for (const el of page.querySelectorAll("[src]")) el.src = new URL(el.getAttribute("src"), url).href;
+    for (const el of page.querySelectorAll("[poster]")) el.poster = new URL(el.getAttribute("poster"), url).href;
     for (const el of page.querySelectorAll("[href]")) el.href = new URL(el.getAttribute("href"), url).href;
     const report = {
       css: reportStyles([...page.querySelectorAll("style")].map((s) => s.textContent).join("\n")),

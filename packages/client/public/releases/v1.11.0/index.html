@@ -1,0 +1,1421 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.11.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.11.0 of the fan-made Marvel Champions digital game: Tic-Tac-Toe and Rock, Paper, Scissors played as real games, a table and prompts that are easier to read, Spanish card search, new tools on the Account page and backups for your own room server."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.11.0" />
+    <meta
+      property="og:description"
+      content="Maximum Effort: Tic-Tac-Toe on a real grid, Rock, Paper, Scissors as a versus scene, and a table that is easier to read."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.11.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.11.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-replay {
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        align-items: start;
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .s3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .s-phones {
+        max-width: 860px;
+        margin-inline: auto;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figure video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--gold);
+        background: #000;
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s3,
+        .s-phone,
+        .s-replay,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phones figure,
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .stats .tile .n {
+          font-size: 36px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            Maximum Effort<span class="g sub"
+              >Tic-Tac-Toe on a real grid, Rock, Paper, Scissors face to face, and a table that tells you what is going
+              on</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.11.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1649">#1649</a><br />after v1.10.0
+          (Dec 23)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 24, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.11.0">All releases</a> ·
+            <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Fourth Wall, Broken</span></div>
+        </div>
+        <p>
+          <b>One player sent notes from nine games. Most of this release answers them.</b> Deadpool's party games now
+          play like the real thing, the table shows what moved and what you lost, and prompts say what they are about to
+          cost you. Your account page can move saves around, and your own room server can back itself up.
+        </p>
+      </section>
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>From one set of play notes</h4>
+          <div class="n">41</div>
+          <p>changes started with <b>#1655</b>, the notes @bluefireF5ran took over nine games.</p>
+        </div>
+        <div class="tile">
+          <h4>Changes</h4>
+          <div class="n c-blue">61</div>
+          <p>new features, changes and fixes in one release.</p>
+        </div>
+        <div class="tile">
+          <h4>Kinds of three in a line</h4>
+          <div class="n">3</div>
+          <p>rows, columns and diagonals, all drawn on the card's own grid.</p>
+        </div>
+      </section>
+
+      <!-- ============ FOURTH WALL ============ -->
+      <div class="band">
+        <h2>Break the fourth wall</h2>
+        <div class="lab">Issue #1655 · PRs #1662, #1671</div>
+      </div>
+      <p class="lead">
+        <b>Some 'Pool cards are real games, and here they felt like any other menu.</b> Now you play them.
+      </p>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="1280"
+            height="800"
+            poster="img/rock-paper-scissors-desktop.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="Rock, Paper, Scissors: Headpool, chosen from hand, faces Armed to the Teeth from the top of the deck. Physical beats energy, Headpool is ringed in gold and Armed to the Teeth goes to hand"
+          >
+            <source src="img/rock-paper-scissors-desktop.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: Rock, Paper, Scissors, your card against the top of your deck</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="1280"
+            height="800"
+            poster="img/tic-tac-toe-desktop.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="Tic-Tac-Toe: a space on the 3×3 grid is tapped, a card that generates energy pays for it, and the damage lands on that space"
+          >
+            <source src="img/tic-tac-toe-desktop.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: tap a space, pay for it, place the damage</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="1280"
+            height="800"
+            poster="img/tic-tac-toe-three-in-a-line-desktop.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            preload="metadata"
+            aria-label="Tic-Tac-Toe: the third damage lands top-right, a gold line is drawn through the row, and then an enemy is chosen to take the damage"
+          >
+            <source src="img/tic-tac-toe-three-in-a-line-desktop.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: three in a line</figcaption>
+        </figure>
+      </div>
+      <div class="shots s3 s-phones">
+        <figure class="a">
+          <video
+            width="412"
+            height="924"
+            poster="img/rock-paper-scissors-phone.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Rock, Paper, Scissors on a phone: Headpool beats Armed to the Teeth"
+          >
+            <source src="img/rock-paper-scissors-phone.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Press play: Rock, Paper, Scissors on a phone</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="412"
+            height="924"
+            poster="img/tic-tac-toe-phone.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Tic-Tac-Toe on a phone: choosing a space, paying and placing the damage"
+          >
+            <source src="img/tic-tac-toe-phone.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Press play: Tic-Tac-Toe on a phone</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="412"
+            height="924"
+            poster="img/tic-tac-toe-three-in-a-line-phone.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Three in a line on a phone"
+          >
+            <source src="img/tic-tac-toe-three-in-a-line-phone.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Press play: three in a line on a phone</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-replay">
+        <figure class="a">
+          <img
+            src="img/blackout.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="Blackout: Spend 1 resource. Pick what pays: energy or wild, with three cards that can pay"
+          />
+          <figcaption>Blackout only offers cards that can pay</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>House rules of the house of 'Pool</h3>
+          <ul class="ck">
+            <li>
+              <b>Tic-Tac-Toe</b> shows its 3×3 grid. The space you tap picks the resource, only cards that can pay it
+              are offered, and the card you used stays beside the grid.
+            </li>
+            <li>
+              <b>Rock, Paper, Scissors</b> puts your card against the top of your deck and says which resource beats
+              which.
+            </li>
+            <li><b>Blackout</b> offers only the cards that can pay the resource you picked.</li>
+            <li>
+              Tic-Tac-Toe and Blackout ask for the resource first, and can't be used when nothing you have fits an empty
+              space.
+            </li>
+            <li>
+              In an online game, another player's chosen card stays face down on your screen unless their hand is open
+              to you.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ TABLE ============ -->
+      <div class="band gold">
+        <h2>Eyes on the table</h2>
+        <div class="lab">Issue #1655 · PR #1660</div>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/table-attachments.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The table with Stinger's two attachments drawn as small cards, and Power Gloves enlarged under the mouse"
+          />
+          <figcaption>Attachments are small cards, and hovering one opens it</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/table-removed.webp"
+            width="921"
+            height="646"
+            loading="lazy"
+            alt="Removed from the game: Black Cat, shown over the table after Pirate Lackey takes her from the deck"
+          />
+          <figcaption>You see the card a pirate takes from you</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/table-power-stone.webp"
+            width="921"
+            height="646"
+            loading="lazy"
+            alt="The Power Stone, enlarged, on its way to Gamora"
+          />
+          <figcaption>The Power Stone flies to its new holder</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Allies</div>
+          <h3>Free is green</h3>
+          <p>
+            An ally's attack or thwart that costs no consequential damage shows a <b>green 0</b>, so you remember it is
+            free.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Side schemes</div>
+          <h3>Bars that drain</h3>
+          <p>
+            A side scheme's bar goes down as you remove threat, even when it took
+            <b>more threat than it was printed with</b>.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Looks and sound</div>
+          <h3>Softer edges</h3>
+          <p>
+            Stat labels, damage marks and HP bars have rounded corners, following <b>Card corners</b> in Settings. The
+            card sound at the end of your turn lasts about a second, not four.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ PROMPTS ============ -->
+      <div class="band">
+        <h2>Read before you press</h2>
+        <div class="lab">Issue #1655 · PRs #1656, #1661, #1668, #1669</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/prompt-cost.webp"
+            width="1280"
+            height="889"
+            loading="lazy"
+            alt="Energy Barrier's prompt: This damage is a cost. Unless you take all of it, the ability won't resolve"
+          />
+          <figcaption>A warning when the damage is a cost</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/prompt-amount.webp"
+            width="1280"
+            height="889"
+            loading="lazy"
+            alt="In Harm's Way: choose a target, Deal 2 damage"
+          />
+          <figcaption>In Harm's Way says how much</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Prompts</h3>
+          <ul class="ck">
+            <li>
+              When an interrupt could stop damage that <b>pays for something</b>, the prompt says you lose the ability
+              unless you take all of it, and no longer picks the interrupt for you.
+            </li>
+            <li>
+              Target picks say how much damage or threat they are for, and attack totals include extra damage such as
+              Take That!
+            </li>
+            <li>You can back out of H.E.R.B.I.E., and each Flexibility option names the card it returns.</li>
+            <li>The payment bar shows an icon for each resource you still owe.</li>
+            <li>The Collection opens as a pile, newest card first, marked with whose each card is.</li>
+            <li>Mitigated Threat lists the cards with an icon first. Every card is still a legal choice.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Universal Weapon, your way</h3>
+          <ul class="ck">
+            <li>
+              Its cost is 2 damage and a facedown encounter card. No official source says whether that card is still
+              dealt when some of the damage is prevented.
+            </li>
+            <li>
+              So it's a setting: Settings ▸ Game ▸ <b>Cost damage before the encounter card</b>. Off, as before, the
+              card is dealt either way. On, the damage comes first and the card is dealt only if you took all of it.
+            </li>
+            <li>It's <b>off</b> until you turn it on. An online room has its own switch under House rules.</li>
+            <li>A game keeps the rule it started with.</li>
+          </ul>
+        </div>
+      </div>
+      <div style="height: 24px"></div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/log-cost.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The game log: Armor Plating prevents 2 damage to Groot. Universal Weapon's cost was not paid: 0 of its 2 damage was taken, so what it pays for does not happen"
+          />
+          <figcaption>The log says which card prevented the damage, and when a cost was not paid</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/game-over-card.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The players win. What ended the game: The Great Escape ended the game"
+          />
+          <figcaption>Game Over names the card that won</figcaption>
+        </figure>
+      </div>
+      <div class="box" style="max-width: none">
+        <h3>A log that remembers</h3>
+        <ul class="ck">
+          <li>
+            Cards are named by what they were <b>when it happened</b>: Silver Surfer stays Silver Surfer after he flips.
+          </li>
+          <li>
+            New lines say when the Power Stone moves, which card a pirate removes and which support Build Support finds.
+          </li>
+          <li>
+            When a card's own text wins the game, such as The Great Escape, the log, <b>Past Games</b> and
+            <b>Game Over</b> name it. Past Games works it out for older games it can still replay.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ RULES ============ -->
+      <div class="band gold">
+        <h2>By the book</h2>
+        <div class="lab">Issue #1655 · PRs #1654, #1658</div>
+      </div>
+      <div class="shots s-replay">
+        <figure class="a">
+          <img
+            src="img/no-option.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="No option left: Confuse the villain, Rhino is already confused. Stun a minion, there is no minion in play. Ready an X-Men character, it has no valid target"
+          />
+          <figcaption>When nothing can be chosen, it says why</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>Choices that can't happen</h3>
+          <ul class="ck">
+            <li>
+              <b>Professor X</b>, Talon Line, Nick Fury, Sr., Evasive Maneuvering, The Pericles and Hex Bolt no longer
+              offer to stun or confuse a character that can't take it.
+            </li>
+            <li>
+              Regenerative Healing, Athletic Conditioning and Adam Warlock can't be used with nothing to heal or
+              discard.
+            </li>
+            <li>In an online room, these notices open only for the player who is choosing.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="paper">
+          <div class="eb">Track by Scent and ten more</div>
+          <h3>The last threat counts</h3>
+          <p>
+            Cards that ask whether you removed the <b>last threat</b> now go by the removal itself, so they still pay
+            off when the main scheme advances or a side scheme refills.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Heavy Cannon · Hyper Thrusters</div>
+          <h3>One hit, not two</h3>
+          <p>
+            With the Milano, both now resolve as <b>one amount</b>. A tough villain takes none of the Cannon's damage.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Power Stone</div>
+          <h3>Heroes and villains only</h3>
+          <p>It moves only to an attacking <b>hero or villain</b>, no longer to an ally or a minion.</p>
+        </div>
+        <div class="paper">
+          <div class="eb">Infinity Gauntlet</div>
+          <h3>Out means out</h3>
+          <p>
+            An encounter card's "against you" ability no longer resolves for a player who was <b>just eliminated</b>, so
+            no minion is left engaged with a defeated hero.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ DECKS ============ -->
+      <div class="band">
+        <h2>Plan the cameo</h2>
+        <div class="lab">Issue #1655 · PRs #1659, #1663</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/cameo-pick.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The deck builder's picker for Cameo's ally, searching spider, with Black Cat enlarged"
+          />
+          <figcaption>Pick the ally Cameo will bring</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/cameo-showcase.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="The Showcase picture of a Wonder Man deck, with Wolverine in a Cameo plan group at the end"
+          />
+          <figcaption>The plan shows in the Showcase</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/search-spanish.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The deck builder in Spanish, searching x:cambies, with six cards found"
+          />
+          <figcaption>Spanish search reads the Spanish text</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/stats-showcase.webp"
+            width="1280"
+            height="871"
+            loading="lazy"
+            alt="Your stats, Decks tab, with a Showcase button beside each deck"
+          />
+          <figcaption>A Showcase button on every deck in your stats</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Building</h3>
+          <ul class="ck">
+            <li>
+              <b>Cameo:</b> choose its ally with the deck. Deck check and the Showcase show it, the game suggests it
+              first, and copying the deck as text keeps it. A campaign deck doesn't keep it yet.
+            </li>
+            <li>
+              <b>Search in Spanish:</b> it reads the cards' Spanish text, and terms such as tipo:aliado and coste&lt;3
+              work beside the English ones.
+            </li>
+            <li>
+              A Core Set card is found by its version 2 wording too, and list view and Deck check show the wording of
+              the card you chose.
+            </li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Your stats</h3>
+          <ul class="ck">
+            <li>
+              <b>Campaign games count</b> toward the deck each hero started from. A campaign already under way starts
+              counting once you load the deck again between games.
+            </li>
+            <li>
+              Online games with a precon count toward that precon, and a deck's record no longer counts games another
+              player played from that seat.
+            </li>
+            <li>Each deck in the Decks tab opens its <b>Showcase</b>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ ACCOUNT ============ -->
+      <div class="band gold">
+        <h2>Your account, your call</h2>
+        <div class="lab">Issue #1159 · PRs #1641, #1642, #1645</div>
+      </div>
+      <div class="shots s3">
+        <figure class="a">
+          <img
+            src="img/account-import.webp"
+            width="720"
+            height="450"
+            loading="lazy"
+            alt="Import a save file: 2 games and 2 decks in the file, 1 game and 1 deck in your account, with Add everything, Choose games and Replace my account's data"
+          />
+          <figcaption>Import a save file</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/account-methods.webp"
+            width="720"
+            height="900"
+            loading="lazy"
+            alt="Ways to sign in: Google, Email and Discord, and Cloud space used, 8.1 MB of 9.5 MB"
+          />
+          <figcaption>Ways to sign in, and your cloud space</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/account-move.webp"
+            width="720"
+            height="720"
+            loading="lazy"
+            alt="Choose what moves: a game and a deck ticked, with Continue and Cancel"
+          />
+          <figcaption>Move games to another account</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>What it does</h3>
+          <ul class="ck">
+            <li>
+              <b>Export and import</b> your saves on the Account page: add everything, choose games, or replace what the
+              account has after a question.
+            </li>
+            <li>See your <b>ways to sign in</b>. Add Google, Discord or another email, or remove one.</li>
+            <li>See how much <b>cloud space</b> your saves use, and what to do when it is nearly full.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Two people, one account?</h3>
+          <ul class="ck">
+            <li>
+              <b>Move to another account</b> takes the games, campaigns and decks you pick to the other person's
+              account.
+            </li>
+            <li>
+              Games can be removed from the first account afterwards. Campaigns and decks are copied, and unlocks and
+              achievements stay where they are.
+            </li>
+            <li>
+              The pictures show test accounts. If something looks wrong with yours, export a backup first and tell me.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ ONLINE ============ -->
+      <div class="band">
+        <h2>Tables, rooms and pockets</h2>
+        <div class="lab">Issues #1454, #1621, #1651, #1665 · PRs #1635, #1643, #1646, #1652, #1667, #1668</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/room-epic-table.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="The second table of an Epic room against Loki: Your turn, with Captain Marvel's hand face up"
+          />
+          <figcaption>The second table of an Epic room, playing its own turn</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/room-backups.webp"
+            width="1280"
+            height="800"
+            loading="lazy"
+            alt="A room server's Content page: three stored rooms, Back up every day switched on, seven backups kept, and a Download button"
+          />
+          <figcaption>Stored rooms and backups on your own server</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Online rooms</h3>
+          <ul class="ck">
+            <li>
+              The host can <b>change the game mode</b> again after choosing Epic. Players keep their seats and decks
+              where the new mode has room.
+            </li>
+            <li>In an <b>Epic</b> room, players at the second table or later can play their own hero.</li>
+            <li>
+              <b>Copy watch link</b> is in the Pause menu right after the mulligan, even when the game loads slowly.
+            </li>
+            <li>
+              A Competitive game plays by the house rules picked in its lobby, and changing two rules quickly keeps
+              both.
+            </li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Your own room server</h3>
+          <ul class="ck">
+            <li>The admin panel's <b>Content</b> page lists the stored rooms and their sizes.</li>
+            <li>
+              Back them up <b>every day</b> or on demand, and download the file. Daily backups are off until you turn
+              them on.
+            </li>
+            <li>
+              A backup restores on <b>any room server</b>, so you can move to another machine. It replaces every room
+              there and names them before you say yes.
+            </li>
+            <li>Give the new machine the old address, or hosts won't come back as the host.</li>
+          </ul>
+        </div>
+      </div>
+      <div style="height: 24px"></div>
+      <div class="shots s-phone">
+        <div class="box" style="max-width: none">
+          <h3>Downloads in the background</h3>
+          <ul class="ck">
+            <li>
+              On <b>iPhone and iPad</b>, the picture and music download is built to carry on while you use another app
+              or lock the screen, and to pick up what arrived if iOS closed the game.
+            </li>
+            <li>Swiping the game away stops the download, but the parts already in stay.</li>
+            <li>
+              On Android too, Settings shows how far a download waiting for Wi-Fi is, with a <b>Cancel</b> button.
+            </li>
+            <li>I haven't been able to try this on a real iPhone or iPad yet. If you have one, tell me how it goes.</li>
+          </ul>
+        </div>
+        <figure class="a">
+          <img
+            src="img/download-phone.webp"
+            width="375"
+            height="667"
+            loading="lazy"
+            alt="Settings on a phone: 24 of 696 MB, You can switch to another app or lock the screen: the download carries on"
+          />
+          <figcaption>Simulated in a browser</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band gold">
+        <h2>Also in v1.11.0</h2>
+        <div class="lab">And there is still more</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>A tap in the instant a panel redraws is no longer lost.</li>
+          <li>"The game you'll get" shows every row again when you set up a game.</li>
+          <li>A card that plays by the Balanced house rule says Balanced in Inspect and on hover.</li>
+          <li>On a tablet held sideways, Filters no longer covers List view in the deck builder.</li>
+          <li>
+            When another player defends against Electro or Badoon Engineer, "after it activates against you" resolves
+            for the defender.
+          </li>
+          <li>Damage moved to another character, as by Scarlet Spider, no longer pays a cost.</li>
+          <li>The contributor docs agree on where to look up rules (#1653).</li>
+          <li>This report, in English and Spanish.</li>
+        </ul>
+      </div>
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>
+              Wrote the play notes behind most of this release, <b>#1655</b>, with replays of all nine games, and found
+              three places where the contributor docs disagreed, <b>#1653</b>.
+            </p>
+          </div>
+          <div class="person wide">
+            <h3>@GarethMagi</h3>
+            <p>Reported the room that could not leave Epic, <b>#1651</b>, on Discord.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.10.0</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.10.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">23</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">880</div>
+          <p>across the game, the room server, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">47,923</div>
+          <p>the new scenes, the account tools, the backups, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">2,624</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.11.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.11.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
