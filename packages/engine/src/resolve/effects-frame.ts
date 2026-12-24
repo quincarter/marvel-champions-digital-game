@@ -3205,6 +3205,25 @@ const forcedEnemyTeamSearch = (effect: Extract<EffectSpec, { kind: "chooseCards"
 const forcedEnemyTeamChoice = (effect: Extract<EffectSpec, { kind: "chooseTarget" }>): boolean =>
   effect.chooser.kind === "enemyTeamDecider" && isRequiredChoice(effect);
 
+/**
+ * Whether a `chooseCards` picks from the chooser's own hand and nowhere else, so asking shows them nothing new
+ * (`ChoicePrompt chooseCards.ownHand`; H.E.R.B.I.E.'s discard, issue #1655). Read off where the effect looks, never off
+ * the cards it found: a search of a hand and a deck that finds only hand cards has still said the deck held none.
+ */
+function looksOnlyThroughOwnHand(
+  state: GameState,
+  from: Extract<EffectSpec, { kind: "chooseCards" }>["from"],
+  chooser: PlayerId,
+  context: EffectContext,
+): boolean {
+  if (from.kind !== "zone" || from.random !== undefined) return false;
+  const zones = typeof from.zone === "string" ? [from.zone] : from.zone;
+  return (
+    zones.every((zone) => zone === "hand") &&
+    resolvePlayers(state, from.player, context).every((playerId) => playerId === chooser)
+  );
+}
+
 function executeChooseCards(
   ctx: Ctx,
   frame: Frame<"effects">,
@@ -3288,6 +3307,9 @@ function executeChooseCards(
       slot: effect.slot,
       ...(limit ? { maxTotal: { of: limit.of, atMost: limit.atMost, values } } : {}),
       ...(facedown ? { facedown: true as const } : {}),
+      ...(!effect.hiddenHands && looksOnlyThroughOwnHand(ctx.state, effect.from, chooser, context)
+        ? { ownHand: true as const }
+        : {}),
       ...(effect.note !== undefined ? { note: effect.note } : {}),
     },
     // "Different cards" by name: the offered ids are one per name, so any selection is legal.

@@ -1437,6 +1437,7 @@ export const preventThreat = (n?: Amount): EffectSpec =>
  * replaced damage would have, so "each character damaged this way" and `damageCardsCost`'s `bindDamaged` name the
  * character it reaches (ruling November 14, 2024, #34), and a further redirect of it keeps reporting there. A
  * `dealDamage` with its own `bind` reports to that bind as well, each once. A separate response's damage is its own.
+ * Except damage taken as a cost: moved, it was not taken by who pays, so the cost is unpaid (RRG 1.8 "Cost", p. 14).
  */
 export const instead = (...effects: readonly EffectArg[]): EffectSpec => ({
   kind: "replaceTriggeringEvent",

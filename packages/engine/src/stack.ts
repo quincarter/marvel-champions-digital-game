@@ -972,7 +972,8 @@ export type StackFrame =
        * .bindDamaged`). A replacing `dealDamage` with its own `bind` reports there too (`joinReports`). Never gates a
        * "then" (`gatesThen` dropped): the replaced event did not happen, and its own report already said so. Carried
        * with `replacesEvent` into every frame of the same replacement (`pushEffects`: `if`, "then", sentence, chosen
-       * option and loop frames), never into an independently triggered ability's frame.
+       * option and loop frames), never into an independently triggered ability's frame. Absent when the replaced damage
+       * was taken as a cost, which is then unpaid (RRG 1.8 "Cost", p. 14; `replaceTriggeringEvent`).
        */
       readonly replacesReport?: ReportTarget;
       /** The one thwart this "(thwart)" ability is making, on the root frame of its resolution (`ThwartSession`). */

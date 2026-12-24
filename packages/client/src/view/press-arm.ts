@@ -1,3 +1,5 @@
+import { drawnAbove } from "./draw-order.js";
+
 /**
  * How far a press may travel and still be a tap, in CSS pixels: roughly the touch slop iOS (10 pt) and Android
  * (8 dp) use before a touch becomes a scroll.
@@ -92,6 +94,20 @@ export interface PressTarget {
    * zone): that object owns the gesture, and the tracker never second-guesses it.
    */
   readonly foreign: boolean;
+}
+
+/**
+ * Whether the object the hit test found on top owns the press, rather than the topmost control at the point
+ * (`PressTarget.foreign`). A press shield takes hits from the moment it is made and the controls drawn over it a frame
+ * later (`ui/press-shield.ts`), so in between it is only their backing: it owns the press where no control is above it.
+ * `shield` and `control` are index paths (`view/draw-order.ts`), `shield` null when the object on top is not one.
+ */
+export function ownsPress(
+  top: { readonly registered: boolean; readonly shield: readonly number[] | null } | null,
+  control: readonly number[] | null,
+): boolean {
+  if (!top || top.registered) return false;
+  return !(top.shield && control && drawnAbove(control, top.shield));
 }
 
 interface Gesture {

@@ -579,10 +579,9 @@ export function drawScheme(
     const strip: Rect = { x: textLeft, y: abilityTop, width: textWidth, height: FOOT_STRIP_HEIGHT };
     drawFootStrip(scene, strip, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
     abilityTop += FOOT_STRIP_HEIGHT + 3;
-    const first = note.instanceIds[0];
     // Not a card's own target (`makeTapTarget`): the pile tile keeps the card's focus ring, and a target prompt
     // answers on the cards themselves, not on this line.
-    const open = first ? (): void => ctx.inspect(first, note.instanceIds) : null;
+    const open = note.instanceIds.length > 0 ? (): void => ctx.openScenarioArea(note.name) : null;
     if (open) areaTargets.push(() => addTapTarget(scene, strip, { onTap: open, onInspect: open }));
   }
   // Cards tucked under the scheme (Negative Zone Prison's defeated allies): the engine's target, then a row of card

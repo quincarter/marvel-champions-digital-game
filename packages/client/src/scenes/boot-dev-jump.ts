@@ -1464,6 +1464,32 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=board&fixture=prompt-*`: the prompts of issue #1655, each stopped where its wording shows
+  // (`store/dev-prompt-clarity-game.ts`).
+  if (screen === "board" && params.get("fixture")?.startsWith("prompt-")) {
+    const { startPromptClarityGame } = await import("../store/dev-prompt-clarity-game.js");
+    const { store } = appSession();
+    const finish = gameRunning(store) ? null : await startPromptClarityGame(store, params.get("fixture")!);
+    // As with the threat window: the walkthrough only collects beats while Board is mounted, so this waits for it.
+    const mounted = (): boolean => Boolean((window as { __mcBoardDebug?: unknown }).__mcBoardDebug);
+    const poll = window.setInterval(() => {
+      if (!mounted()) return;
+      window.clearInterval(poll);
+      void finish?.();
+    }, 250);
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `?screen=board&fixture=museum[&balanced=1]`: Galaxy's Most Wanted's Infiltrate the Museum as its campaign issue
+  // launches it, The Collection holding a card per seat; `balanced=1` signs the run on the Balanced house rule, so the
+  // Collector's Balanced scan and note show (issue #1655).
+  if (screen === "board" && params.get("fixture") === "museum" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const { store } = appSession();
+    if (!gameRunning(store)) await fixtures.startGmwMuseum(campaignService(), store, params.get("balanced") === "1");
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=enchantress`: a real Enchantress game stopped at round 3's turn with a Kiss of Temptation owed, the Crown
   // on Enchantress and the Gaze still hidden (`store/dev-enchantress-game.ts`).
   if (screen === "board" && params.get("fixture") === "enchantress") {

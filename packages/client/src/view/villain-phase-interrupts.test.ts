@@ -31,6 +31,12 @@ describe("interruptCardsLayout", () => {
     expect(interruptCardsLayout({ x: 0, y: 0, width: 800, height: 400 }, 0, "desktop", BUTTON)).toEqual([]);
   });
 
+  test("drops a scan too narrow to read and gives its room to the text", () => {
+    const [slot] = interruptCardsLayout({ x: 0, y: 0, width: 236, height: 112 }, 1, "tabletLandscape", BUTTON);
+    expect(slot!.art.width).toBe(0);
+    expect(slot!.text.width).toBe(216);
+  });
+
   test("a lone option on a big desktop window shows its scan, capped to a readable height", () => {
     const [slot] = interruptCardsLayout(CASES[3]!.rect, 1, "desktop", BUTTON);
     expect(slot!.art.width).toBeGreaterThan(0);

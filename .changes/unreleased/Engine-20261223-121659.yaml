@@ -1,0 +1,3 @@
+kind: Engine
+body: 'A cost of taking damage is no longer paid when the damage is moved to another character, as by Scarlet Spider (RRG 1.8 "Cost", #1655).'
+time: 2026-12-23T12:16:59.9186751-05:00

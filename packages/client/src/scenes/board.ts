@@ -142,6 +142,7 @@ import {
   isTabbed,
   scrollLayout,
   type BoardLayout,
+  type LayoutOptions,
   type PhoneTab,
   type Rect,
 } from "../view/layout.js";
@@ -151,7 +152,12 @@ import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
 import { choicePeeking, noteTableLogShut, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
-import { villainDockRects, type VillainDockRects, type VillainDockRequest } from "../view/villain-dock.js";
+import {
+  villainDockRects,
+  villainPanelOn,
+  type VillainDockRects,
+  type VillainDockRequest,
+} from "../view/villain-dock.js";
 import { sameSeatNote, type VillainSeatNote } from "../view/villain-seat-note.js";
 import { drawCompactIdentity } from "./board/compact-identity.js";
 import { sameHandTags, type VillainHandTag } from "../view/villain-hand-tags.js";
@@ -264,6 +270,7 @@ import { BoardMotion } from "./board/motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { drawSchemes, SchemeScrollState } from "./board/schemes.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
+import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -588,6 +595,11 @@ export class BoardScene extends Phaser.Scene {
     openVictoryDisplay: () => {
       if (this.#model) this.#openPile(t("board.pile.victoryDisplay"), this.#model.victoryDisplay);
     },
+    scenarioAreaStops: () =>
+      (this.#model?.scenarioAreas ?? [])
+        .map((area) => area.name)
+        .filter((name) => this.#frame.focusRects.has(focusKey({ kind: "scenarioArea", name }))),
+    openScenarioArea: (name) => this.#openScenarioArea(name),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
       if (stop?.enabled) stop.press();
@@ -2506,7 +2518,7 @@ export class BoardScene extends Phaser.Scene {
     this.#turnRowShown = Boolean(roomView.turn || competitiveTurn);
     this.#chatShown = roomView.chatOn;
     this.#chromeExtra = chromeExtra;
-    const atRest = boardLayout(viewport, {
+    const layoutOptions: LayoutOptions = {
       ...(chromeExtra > 0 ? { chromeExtra } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
@@ -2524,7 +2536,9 @@ export class BoardScene extends Phaser.Scene {
       ...(cardScale > 1 ? { cardScale } : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
       ...(this.#replayBarTop ? { replayBar: REPLAY_BAR_TOP_RESERVE } : {}),
-    });
+    };
+    this.#layoutOptions = layoutOptions;
+    const atRest = boardLayout(viewport, layoutOptions);
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -2578,6 +2592,7 @@ export class BoardScene extends Phaser.Scene {
       },
       inspect: (id, siblings) => this.#inspect(id, siblings),
       openPile: (name, ids) => this.#openPile(name, ids),
+      openScenarioArea: (name) => this.#openScenarioArea(name),
       deckLeftTabs: () => deckLeftTabsOf(appSession().settings),
       openDeckLeft: (tab) => this.#openDeckLeft(tab),
       inspectReference: (reference) => this.scene.launch(SCENES.inspect, { reference }),
@@ -4650,6 +4665,15 @@ export class BoardScene extends Phaser.Scene {
     this.scene.launch(SCENES.pileView, { from: SCENES.board, name, ids } satisfies PileViewData);
   }
 
+  #openScenarioArea(name: string): void {
+    // The game the pile was drawn from: while the villain phase replays, the live one is already past it.
+    const game = tableGame(appSession().store.state.game);
+    if (!game || this.scene.isActive(SCENES.pileView)) return;
+    const pile = scenarioAreaPile(game, name);
+    if (pile.ids.length === 0) return;
+    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile, game } satisfies PileViewData);
+  }
+
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {
     if (schemes.length === 0 || this.scene.isActive(SCENES.schemeFan)) return;
     const origin = this.#frame.hoverSizeRects.get(schemes[0]!.instanceId) ?? null;
@@ -4743,6 +4767,8 @@ export class BoardScene extends Phaser.Scene {
   #dockShown: { readonly width: number; readonly grow: number } = { width: 0, grow: 0 };
   #dockTween: Phaser.Tweens.Tween | null = null;
   #villainDockRects: VillainDockRects | null = null;
+  /** What the last draw laid the table out with. */
+  #layoutOptions: LayoutOptions | null = null;
 
   /**
    * Lays the table out around the docked villain phase (`view/villain-dock.ts`), or back to the whole screen with
@@ -5019,6 +5045,13 @@ export class BoardScene extends Phaser.Scene {
     if (sameHandTags(this.#villainHandTags, tags)) return;
     this.#villainHandTags = tags;
     this.#draw();
+  }
+
+  /** Where the villain phase would draw in the rail or the tall band (`villainPanelOn`); null before a first draw. */
+  villainPanelFor(request: "rail" | "band", dockWidth: number): Rect | null {
+    if (!this.#layoutOptions) return null;
+    const { width, height } = this.scale.gameSize;
+    return villainPanelOn(request, { x: 0, y: 0, width, height }, this.#layoutOptions, this.#tableScroll, dockWidth);
   }
 
   /** Where the docked villain phase draws, as of the Board's last draw; null when it is not docked. */

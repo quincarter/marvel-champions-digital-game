@@ -506,7 +506,7 @@ describe("§3.13 facedown attachments", () => {
     const handed = giveCard(start.state, p1, NOISY_CARD.id);
     // Pick the card to hide rather than letting the harness take the first card in hand.
     const atChoice = ok(handed.state, useAbility(p1, bruno, "bruno.attach"));
-    expect(atChoice.pendingChoice?.prompt).toEqual({ kind: "chooseCards", slot: "card" });
+    expect(atChoice.pendingChoice?.prompt).toEqual({ kind: "chooseCards", slot: "card", ownHand: true });
     const hidden = ok(atChoice, {
       type: "resolveChoice",
       playerId: p1,

@@ -50,7 +50,7 @@ import {
   printsBoostAbility,
 } from "./query.js";
 import {
-  attackExtraDamageAgainst,
+  attackAdditionalDamage,
   cannotBeDealtDamage,
   cannotTakeDamage,
   defendsWithoutExhausting,
@@ -674,7 +674,7 @@ function friendlyDefendPreview(
     const targetInstanceId = defenderInstanceId ?? targetCharacterInstanceId;
     const profile = defenderInstanceId ? characterProfile(state, defenderInstanceId, deps) : undefined;
     const defenseReduction = profile?.kind === "identity" ? profile.def : 0;
-    const extra = (frame.vars.extraDamage ?? 0) + attackExtraDamageAgainst(state, deps, attackerId, targetInstanceId);
+    const extra = attackAdditionalDamage(state, deps, attackerId, targetInstanceId, frame.vars);
     const defendingPlayerId = (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId;
     const exhausts =
       defenderInstanceId && !defendsWithoutExhausting(state, deps, defenderInstanceId) ? [defenderInstanceId] : [];

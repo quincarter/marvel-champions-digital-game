@@ -39,6 +39,8 @@ export type FocusTarget =
   | { readonly kind: "discard" }
   /** The victory display's pile in the encounter column: Enter opens the pile view, as a click on it does. */
   | { readonly kind: "victoryDisplay" }
+  /** A scenario's own area in the encounter column (The Collection): Enter opens its pile, as a click on it does. */
+  | { readonly kind: "scenarioArea"; readonly name: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
   /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
@@ -70,6 +72,8 @@ export type FocusMode =
       readonly discard?: true;
       /** True while the victory display has a pile on the table: a stop after the table's cards. */
       readonly victoryDisplay?: true;
+      /** The scenario areas with a pile on the table, by name: stops after the table's cards. */
+      readonly scenarioAreas?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
       /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
@@ -151,6 +155,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
     ...tableCards,
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
+    ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
     ...basics,
     ...teamUps,

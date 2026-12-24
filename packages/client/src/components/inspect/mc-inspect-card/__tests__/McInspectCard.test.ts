@@ -45,6 +45,13 @@ describe("mc-inspect-card", () => {
     expect(root.querySelector(".foot")!.textContent).toContain("Core Set");
   });
 
+  it("tags a card a house rule changes, and no other (issue #1655)", async () => {
+    const tagged = await mounted(card({ houseRule: "Balanced" }));
+    expect(tagged.shadowRoot!.querySelector(".house-rule")!.textContent).toBe("Balanced");
+    const plain = await mounted(card());
+    expect(plain.shadowRoot!.querySelector(".house-rule")).toBeNull();
+  });
+
   it("colors each pip as its resource type is printed on the card", async () => {
     const el = await mounted(
       card({ pips: { icons: ["m", "p", "e", "w"], types: ["mental", "physical", "energy", "wild"], label: "x" } }),

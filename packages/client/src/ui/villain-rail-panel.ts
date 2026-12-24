@@ -95,6 +95,8 @@ export interface RailInterrupt {
   readonly pause: Pause;
   /** What the first option would prevent of the damage about to be dealt, for the green stamp (#394); null if none. */
   readonly prevention?: PreventionPreview | null;
+  /** What to say when the damage is a cost the interrupt would leave unpaid (#1655); null when it is not. */
+  readonly costWarning: string | null;
   readonly picks: readonly string[];
   readonly onPick: (optionId: string) => void;
   readonly onResolve: (optionIds: readonly string[]) => void;
@@ -899,7 +901,8 @@ function drawInterrupt(
     ink.body,
   );
   fitText(windowTitle, layout.title.width, 11);
-  if (interrupt.prevention) {
+  // The stamp speaks for the card drawn large, so a window of buttons alone has none.
+  if (interrupt.prevention && !layout.picks) {
     const stampLeft = drawPreventionStamp(scene, frame, interrupt.prevention);
     fitText(windowTitle, Math.min(layout.title.width, stampLeft - 8 - layout.title.x), 11);
   }
@@ -921,8 +924,6 @@ function drawInterrupt(
   // Name, tags and the ability on offer, beside the card.
   const model = inspectModel(game, first.instanceId, null, viewerId, gameDeps(), { face });
   const { x, y, width, height } = layout.text;
-  const from = offeredFrom(game, first.instanceId);
-  const inHand = from === "hand";
   const name = scene.add
     .text(
       x,
@@ -932,50 +933,20 @@ function drawInterrupt(
     )
     .setOrigin(0, 0);
   fitText(name, width, 18);
+  name.setVisible(!layout.picks);
   let cursor = y + name.height + 6;
-  let tx = x;
-  const kindTag = first.abilityId
-    ? from !== null
-      ? "Card ability"
-      : "Hero ability"
-    : (model.typeLine.split(" · ")[0] ?? "Card");
-  const costTag = model.cost !== null && inHand ? `${kindTag} · cost ${model.currentCost ?? model.cost}` : kindTag;
-  tx += tag(scene, tx, cursor, costTag, true, signal.caution.hex) + 6;
-  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
-  const fromTag = inHand
-    ? "From your hand"
-    : from === "deckTop"
-      ? "From your deck"
-      : first.abilityId
-        ? "In play"
-        : "Free";
-  // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
-  // running off the panel (#394).
-  if (tx + tagWidth(scene, fromTag) > x + width) {
-    tx = x;
-    cursor += 24;
+  const toggleHeight = multi ? 40 : 0;
+  // Damage taken as a cost, which the interrupt would leave unpaid (#1655).
+  if (layout.warning && interrupt.costWarning) {
+    const { x: left, y: top, width: across, height: high } = layout.warning;
+    const warning = scene.add
+      .text(left, top + high / 2, interrupt.costWarning, textStyle({ ...typeRole.body, size: 13 }, signal.caution.hex))
+      .setOrigin(0, 0.5);
+    fitWrapped(warning, across, 2, high < 36 ? 12 : 13);
   }
-  tx += tag(scene, tx, cursor, fromTag, false, surface.paper.hex) + 6;
-  // Which copy is on its last counter (issue #1262): three Energy Barriers on offer read the same without it. A third
-  // tag where the row has room (the band's short text column), else a line of its own under the tags.
-  const firstCounters = inPlayCounterNote(game, first.instanceId);
-  const shortCounters = firstCounters ? tileCounterNote(firstCounters) : null;
-  const countersTagged = shortCounters !== null && tx + tagWidth(scene, shortCounters) <= x + width;
-  if (shortCounters && countersTagged) tag(scene, tx, cursor, shortCounters, false, signal.caution.hex);
-  cursor += 30;
-  // The hit point line can sit inside the text column (the band): the counters line stops short of it.
-  const textBottom =
-    layout.hpLine && layout.hpLine.y > cursor && layout.hpLine.x < x + width ? layout.hpLine.y : y + height;
-  if (firstCounters && !countersTagged && cursor + 16 <= textBottom) {
-    const countersLine = scene.add
-      .text(x, cursor, firstCounters, textStyle({ ...typeRole.label, size: 12 }, signal.caution.hex))
-      .setOrigin(0, 0);
-    fitText(countersLine, width, 12);
-    cursor += countersLine.height + 6;
-  }
+  cursor = drawInterruptTags(scene, layout, game, first, model, cursor, y + height - toggleHeight);
   const trigger = first.abilityId ? gameDeps().abilities[first.abilityId]?.trigger : undefined;
   const rulesText = trigger ? abilityFirst(model.rulesText, triggerLabel(trigger)) : model.rulesText;
-  const toggleHeight = multi ? 40 : 0;
   const rules = scene.add
     .text(x, cursor, rulesText, textStyle({ ...typeRole.body, size: 13 }, surface.paper.hex))
     .setOrigin(0, 0)
@@ -1001,12 +972,13 @@ function drawInterrupt(
     fitText(line, layout.hpLine.width, 12);
   }
 
-  const pickButton = (option: InlineInterruptOption, rect: Rect): void => {
+  const pickButton = (option: InlineInterruptOption, rect: Rect, counters: string | null = null): void => {
     const onClick = (): void => interrupt.onPick(option.optionId);
+    const action = interruptActionLabel(game, option);
     args.buttons.push(
       new McButton(scene, {
         kind: "onInk",
-        label: inlinePickLabel(interruptActionLabel(game, option), picks, option.optionId),
+        label: inlinePickLabel(counters ? `${action} · ${counters}` : action, picks, option.optionId),
         type: typeRole.label,
         rect,
         selected: picks.includes(option.optionId),
@@ -1015,7 +987,15 @@ function drawInterrupt(
     );
     stops.set(`interrupt:${option.optionId}`, { rect, activate: onClick });
   };
-  if (multi) {
+  if (layout.picks) {
+    // No row to say it on: each button carries the uses its card has left, a narrow one the number.
+    layout.picks.forEach((rect, i) => {
+      const counters = inPlayCounterNote(game, options[i]!.instanceId);
+      const note = counters ? tileCounterNote(counters) : null;
+      const short = note && rect.width < 260 ? note.split(" ")[0]! : note;
+      pickButton(options[i]!, rect, short);
+    });
+  } else if (multi) {
     pickButton(first, { x, y: y + height - toggleHeight + 2, width, height: toggleHeight - 4 });
     options.slice(1, 1 + layout.extraRows.length).forEach((option, i) => {
       const row = layout.extraRows[i]!;
@@ -1042,11 +1022,77 @@ function drawInterrupt(
     });
   }
 
+  // The window in the revealed card's place has no line for the uses the card has left: its answer says them.
+  const left = layout.picks?.length === 0 ? inPlayCounterNote(game, first.instanceId) : null;
   drawInterruptAnswer(scene, { use: layout.use, resolve: layout.resolve }, game, interrupt, args.buttons, stops, {
     thumb: args.layout.kind === "tab",
+    note: left ? tileCounterNote(left) : null,
     ...(args.hint ? { hint: args.hint } : {}),
     ...(args.hintSecondary ? { hintSecondary: args.hintSecondary } : {}),
   });
+}
+
+/** A row of tags, without the gap under it. */
+const TAG_ROW = 22;
+
+/**
+ * What the interrupt is, where it is offered from and the counters it holds, from `top`; returns where they end. What
+ * would pass `bottom` (a pick button, the foot of the text) is left out, the tags before the counters.
+ */
+function drawInterruptTags(
+  scene: Phaser.Scene,
+  layout: VillainRailInterruptLayout,
+  game: GameState,
+  first: InlineInterruptOption,
+  model: ReturnType<typeof inspectModel>,
+  top: number,
+  bottom: number,
+): number {
+  const { x, width } = layout.text;
+  const from = offeredFrom(game, first.instanceId);
+  const inHand = from === "hand";
+  let cursor = top;
+  let tx = x;
+  const kindTag = first.abilityId
+    ? from !== null
+      ? "Card ability"
+      : "Hero ability"
+    : (model.typeLine.split(" · ")[0] ?? "Card");
+  const costTag = model.cost !== null && inHand ? `${kindTag} · cost ${model.currentCost ?? model.cost}` : kindTag;
+  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
+  const fromTag = inHand
+    ? "From your hand"
+    : from === "deckTop"
+      ? "From your deck"
+      : first.abilityId
+        ? "In play"
+        : "Free";
+  // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
+  // running off the panel (#394).
+  const costWidth = tagWidth(scene, costTag) + 6;
+  const stacked = x + costWidth + tagWidth(scene, fromTag) > x + width;
+  const tagged = top + (stacked ? 24 : 0) + TAG_ROW <= bottom;
+  if (tagged) {
+    tag(scene, tx, cursor, costTag, true, signal.caution.hex);
+    if (stacked) cursor += 24;
+    else tx += costWidth;
+    tx += tag(scene, tx, cursor, fromTag, false, surface.paper.hex) + 6;
+  }
+  // Which copy is on its last counter (issue #1262): three Energy Barriers on offer read the same without it. A third
+  // tag where the row has room (the band's short text column), else a line of its own under the tags.
+  const firstCounters = inPlayCounterNote(game, first.instanceId);
+  const shortCounters = firstCounters ? tileCounterNote(firstCounters) : null;
+  const countersTagged = tagged && shortCounters !== null && tx + tagWidth(scene, shortCounters) <= x + width;
+  if (shortCounters && countersTagged) tag(scene, tx, cursor, shortCounters, false, signal.caution.hex);
+  if (tagged) cursor += 30;
+  if (firstCounters && !countersTagged && cursor + 16 <= bottom) {
+    const countersLine = scene.add
+      .text(x, cursor, firstCounters, textStyle({ ...typeRole.label, size: 12 }, signal.caution.hex))
+      .setOrigin(0, 0);
+    fitText(countersLine, width, 12);
+    cursor += countersLine.height + 6;
+  }
+  return cursor;
 }
 
 /**
@@ -1063,6 +1109,8 @@ export function drawInterruptAnswer(
   stops: Map<string, FocusStop>,
   options: {
     readonly thumb: boolean;
+    /** Said after a single answer's label: the uses its card has left, where the window has no other place for it. */
+    readonly note?: string | null;
     readonly hint?: RailHint;
     readonly hintSecondary?: (button: McButton, stop: string) => void;
   },
@@ -1080,7 +1128,8 @@ export function drawInterruptAnswer(
     ground.fillStyle(surface.ink.hex, 1).fillRect(left, top, right - left, bottom - top);
   }
   const use = (): void => interrupt.onResolve(multi ? picks : [first.optionId]);
-  const useLabel = multi ? inlineConfirmLabel(game, interrupt.options, picks) : interruptActionLabel(game, first);
+  const action = multi ? inlineConfirmLabel(game, interrupt.options, picks) : interruptActionLabel(game, first);
+  const useLabel = options.note ? `${action} · ${options.note}` : action;
   const useEnabled = !multi || picks.length > 0;
   const useButton = new McButton(scene, {
     kind: "primary",
@@ -1095,7 +1144,9 @@ export function drawInterruptAnswer(
   const useStop = multi ? "confirm" : `interrupt:${first.optionId}`;
   stops.set(useStop, { rect: rects.use, activate: use });
   // Use (or the pick list's Confirm) is the window's forward answer: A with nothing focused, and Start from anywhere.
-  if (useEnabled) options.hint?.(useButton, ["activate"], "ink", useStop);
+  // Not a single Use that would leave a cost unpaid (#1655): then the player picks an answer.
+  const undoesCost = !multi && interrupt.costWarning !== null;
+  if (useEnabled && !undoesCost) options.hint?.(useButton, ["activate"], "ink", useStop);
   const letItResolve = (): void => interrupt.onResolve([]);
   const resolveButton = new McButton(scene, {
     kind: options.thumb ? "primary" : "onInk",

@@ -48,6 +48,7 @@ import { cardName, faceUpName } from "./names.js";
 import { nextPickSet } from "./pick-sets.js";
 import { judgePayment, paymentContext, type PaymentVerdict } from "./payment-verdict.js";
 import { notForReason } from "./resource-limit.js";
+import type { OwedResource } from "./owed-resources-text.js";
 
 export interface PaymentState {
   readonly action: ActionRef;
@@ -228,8 +229,8 @@ export interface PaymentView {
   readonly priceNote: string | null;
   /** The card's search finds nothing unless a card in hand is spent to pay (`searchNoteOf`, issue #966). */
   readonly searchNote: string | null;
-  /** Typed requirements still outstanding, e.g. "1 energy". Empty when only generic is left. */
-  readonly outstanding: readonly string[];
+  /** Typed requirements still outstanding, by type. Empty when only generic is left. */
+  readonly outstanding: readonly OwedResource[];
   /**
    * Sources that can still be tapped, by option id — not instance id: several options can come off one card (Sync
    * Ratio, `spdr` 31001a's own "exhaust an Interface upgrade you control" resource ability offers one option per
@@ -1333,23 +1334,26 @@ function priceNoteFor(state: GameState, playerId: PlayerId, subject: InstanceId,
 const TYPED = ["physical", "mental", "energy"] as const satisfies readonly ResourceIconType[];
 
 /**
- * Typed requirements the selection doesn't cover yet, counting wild toward any
- * of them. This is an *advisory* count for the bar — the engine decides whether
+ * Typed requirements the selection doesn't cover yet: a wild slot takes only wilds, and the wilds left over count
+ * toward any of the other types. This is an *advisory* count for the bar — the engine decides whether
  * a payment works, and a wild spent against one requirement here may be
  * assigned differently when `applyCommand` actually resolves it.
  */
-function outstandingTypes(
-  query: PaymentQuery,
+export function outstandingTypes(
+  query: Pick<PaymentQuery, "requirement">,
   picked: readonly string[],
-  byOption: ReadonlyMap<string, PaymentSource>,
-): readonly string[] {
+  byOption: ReadonlyMap<string, Pick<PaymentSource, "pool">>,
+): readonly OwedResource[] {
   const pools = picked.flatMap((optionId) => {
     const source = byOption.get(optionId);
     return source ? [source.pool] : [];
   });
   let wild = pools.reduce((total, pool) => total + pool.wild, 0);
 
-  const short: string[] = [];
+  const short: OwedResource[] = [];
+  const wildSlots = query.requirement.wild ?? 0;
+  const wildShort = Math.max(0, wildSlots - wild);
+  wild = Math.max(0, wild - wildSlots);
   for (const type of TYPED) {
     const need = query.requirement[type];
     if (need <= 0) continue;
@@ -1360,8 +1364,9 @@ function outstandingTypes(
       wild -= covered;
       missing -= covered;
     }
-    if (missing > 0) short.push(resourceCount(missing, type));
+    if (missing > 0) short.push({ type, count: missing });
   }
+  if (wildShort > 0) short.push({ type: "wild", count: wildShort });
   return short;
 }
 
@@ -1369,7 +1374,7 @@ const poolTotal = (pool: Readonly<Record<string, number>> | undefined): number =
   pool ? Object.values(pool).reduce((total, count) => total + count, 0) : 0;
 
 /** "2 energy", Spanish "2 Energía": a count of one resource type, in the game's language. */
-function resourceCount(count: number, type: string): string {
+export function resourceCount(count: number, type: string): string {
   const key = `board.bar.resource.${type}`;
   return t("board.bar.missing", { count, type: Object.hasOwn(en, key) ? t(key as MessageKey) : type });
 }

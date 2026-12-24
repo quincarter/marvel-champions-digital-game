@@ -242,6 +242,8 @@ export interface InspectModel {
    * every other panel keeps showing `rulesText`, which is what the engine follows.
    */
   readonly scanText?: string;
+  /** "Balanced": the card plays by the Balanced house rule here (issue #1655), whatever picture is on screen. */
+  readonly balancedNote?: string;
   readonly flavor: string | null;
   readonly resourceIcons: readonly ResourceIconType[];
   readonly stats: readonly StatTile[];
@@ -819,10 +821,11 @@ function editedText(
   card: AnyCard,
   face: CardFace,
   errata: string | null,
-): Pick<InspectModel, "rulesText" | "printedText" | "scanText"> {
+): Pick<InspectModel, "rulesText" | "printedText" | "scanText" | "balancedNote"> {
   const art = artFor(card, face);
   const balanced = balancedTextOf(art);
-  if (balanced !== null) return { rulesText: cardTextDisplay(balanced), printedText: null };
+  if (balanced !== null)
+    return { rulesText: cardTextDisplay(balanced), printedText: null, balancedNote: t("campaign.balancedTag") };
   const v2 = coreV2TextOf(art);
   return {
     rulesText: cardTextDisplay(textOf(card, face).current),

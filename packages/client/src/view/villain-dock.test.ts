@@ -3,6 +3,7 @@ import { boardLayout, cardRow, scrollLayout, type Rect } from "./layout.js";
 import {
   villainDockRects,
   villainDockWidthFor,
+  villainPanelOn,
   villainPresentationFor,
   villainWideDockWidthFor,
 } from "./villain-dock.js";
@@ -219,5 +220,24 @@ describe("the tall band's animated growth", () => {
     });
     expect(heights).toEqual([...heights].sort((a, b) => a - b));
     expect(heights[4]).toBeGreaterThan(heights[0]!);
+  });
+});
+
+describe("villainPanelOn", () => {
+  test("measures the band on the table as scrolled, which is where the Board draws it", () => {
+    const viewport = rect(960, 540);
+    const options = { playerCount: 1, cardScale: 1.25 };
+    const atRest = villainPanelOn("band", viewport, options, 0, 0)!;
+    const scrolled = villainPanelOn("band", viewport, options, 9999, 0)!;
+    const drawn = scrollLayout(boardLayout(viewport, { ...options, villainBand: { tall: true } }), 9999);
+    expect(scrolled).toEqual(villainDockRects("band", drawn, 0).panel);
+    expect(scrolled.height).toBeLessThan(atRest.height);
+  });
+
+  test("ignores the dock the table was last laid out for", () => {
+    const viewport = rect(1280, 720);
+    const rail = villainPanelOn("rail", viewport, { playerCount: 1 }, 0, 440);
+    expect(rail!.width).toBe(440);
+    expect(villainPanelOn("rail", viewport, { playerCount: 1, villainDock: 760 }, 0, 440)).toEqual(rail);
   });
 });

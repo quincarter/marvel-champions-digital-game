@@ -8,7 +8,9 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW, paymentBarLayout } from "../../view/payment-bar-layout.js";
-import type { PaymentView } from "../../view/payment-model.js";
+import { ICON_ROOM, iconSpots, owedProse, type OwedResource } from "../../view/owed-resources-text.js";
+import { resourceCount, type PaymentView } from "../../view/payment-model.js";
+import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
@@ -66,12 +68,13 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   );
 
   // A line of the bar's words in its own rect, shrunk to fit and never past `lines` lines.
-  const words = (r: Rect, text: string, lines: number): void => {
+  const words = (r: Rect, text: string, lines: number): Phaser.GameObjects.Text => {
     const box = at(r);
     const t = scene.add
       .text(box.x, box.y + box.height / 2, text, textStyle(typeRole.emphasis, surface.paper.hex))
       .setOrigin(0, 0.5);
     fitWrapped(t, box.width, lines, WORDS_SIZE);
+    return t;
   };
 
   // A `playCostReduction` ability (docs/phase7-wave3.md §3.20; Star-Lord's "What could go wrong?") is never
@@ -133,8 +136,8 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), moreRect);
   }
 
-  const outstanding =
-    payment.outstanding.length > 0 ? ` ${t("board.bar.stillNeeds", { what: payment.outstanding.join(", ") })}` : "";
+  const owed = owedProse(payment.outstanding, ({ type, count }) => resourceCount(count, type));
+  const outstanding = owed ? ` ${t("board.bar.stillNeeds", { what: owed })}` : "";
   // The price note comes before the instruction: a denominator that isn't the number printed on the card is
   // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
   const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
@@ -147,7 +150,8 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
   const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
   const prose = `${payment.headline}.${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
-  words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
+  const line = words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
+  drawOwedIcons(scene, line, payment.outstanding);
   if (layout.over && payment.overpaidNote) words(layout.over, `${payment.overpaidNote}.`, 1);
   if (layout.lock && payment.lockedNote) words(layout.lock, `${payment.lockedNote}.`, 2);
   layout.helpers.forEach((row, index) => words(row, `${payment.helperLines[index] ?? ""}.`, 1));
@@ -180,4 +184,33 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   // (`scenes/board.ts`'s own `__mcBoardDebug`) instead of a hardcoded pixel guess.
   ctx.frame.focusRects.set("payment:pay", payRect);
   ctx.frame.focusRects.set("payment:cancel", cancelRect);
+}
+
+/** Each owed type's icon, over the room `owedProse` left for it, wherever the wrap put it (issue #1655). */
+function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed: readonly OwedResource[]): void {
+  if (owed.length === 0) return;
+  const lines = line.getWrappedText();
+  const { context, padding, letterSpacing } = line;
+  line.style.syncFont(line.canvas, context);
+  const widthOf = (text: string): number => context.measureText(text).width + text.length * letterSpacing;
+  // From the origin and the size, not `displayOriginY`: `McLazyText` lays out on a size read, so that is stale here.
+  const { width, height } = line;
+  const top = line.y - line.originY * height + (padding.top ?? 0);
+  const lineHeight = (height - (padding.top ?? 0) - (padding.bottom ?? 0)) / lines.length;
+  const left = line.x - line.originX * width + (padding.left ?? 0);
+  const size = Number.parseFloat(String(line.style.fontSize));
+  const room = widthOf(ICON_ROOM);
+  for (const spot of iconSpots(lines)) {
+    const entry = owed[spot.entry];
+    if (!entry) continue;
+    const glyph = scene.add
+      .text(
+        left + widthOf((lines[spot.line] ?? "").slice(0, spot.start)) + room / 2,
+        top + lineHeight * (spot.line + 0.5),
+        resourceGlyph(entry.type),
+        textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size }), surface.paper.hex),
+      )
+      .setOrigin(0.5, 0.5);
+    if (glyph.width > room) glyph.setScale(room / glyph.width);
+  }
 }

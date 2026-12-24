@@ -49,6 +49,9 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
 import { clipHoverRect } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
+import { costDamageWarningOf } from "../view/cost-damage-warning.js";
+import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
+import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost } from "../view/choice-dock.js";
 import {
@@ -141,8 +144,6 @@ import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
 import {
-  attackTargetNoteOf,
-  choiceNoteOf,
   engagedNoteForms,
   optionCounterNotesOf,
   optionEngagedNamesOf,
@@ -1054,7 +1055,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
-      this.#selected = report ? [...reportAnswerOf(report, report.start)] : [...initialChoiceSelection(choice)];
+      const game = this.#sessionState().game;
+      const undoesCost = game !== null && costDamageWarningOf(game, choice, gameDeps()) !== null;
+      this.#selected = report
+        ? [...reportAnswerOf(report, report.start)]
+        : [...initialChoiceSelection(choice, undoesCost)];
       this.#focus = isBreakChoice(choice) ? { kind: "confirm" } : null;
       this.#breakManual = false;
       this.#pairing = beginPairing(choice);
@@ -1140,9 +1145,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A boost card being turned faceup is shown in its place: the options already show the ability's own card, and
     // the boost card is on no table zone to look at (issue #1511).
     const viewer = state.perspectiveId ?? choice.playerId;
-    const sourcePanel =
-      triggerSubjectPanelOf(state.game, choice, viewer, gameDeps()) ??
-      choiceSourcePanelOf(state.game, choice, viewer, gameDeps());
+    const subjectPanel = triggerSubjectPanelOf(state.game, choice, viewer, gameDeps());
+    const sourcePanel = subjectPanel ?? choiceSourcePanelOf(state.game, choice, viewer, gameDeps());
     // No source *card* doesn't always mean nothing to show: a campaign/scenario setup instruction with no card of
     // its own (MC27 p. 22's reputation node 9) still names itself on the frame it pushed (`choiceInstructionOf`),
     // so the panel slot shows that instruction's own text/citation instead of going blank.
@@ -1179,6 +1183,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
     }
+    // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
+    // strip would push the cards on offer, and what the prompt says of them (#1655), under the buttons.
+    const smallSideways = formFactor === "phone" && width > height;
+    // A setup instruction and a boost card being turned up keep theirs: nowhere else shows them.
+    const noPanelRoom = !docked && asCards && smallSideways && sourcePanel !== null && subjectPanel === null;
     // Tic-Tac-Toe's sheets and Blackout's payment on a phone held sideways: the source strip and the "Your decision"
     // line give their height to the grid, or to the cards that pay. The title has the card's name, and the note says
     // what it asks for, and of whom when that is another player.
@@ -1189,7 +1198,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       ? dockOptions.sourceStrip && (sourcePanel || instruction)
         ? "strip"
         : null
-      : (sourcePanel || instruction) && !(tight && sourcePanelModeFor(formFactor) === "strip")
+      : (sourcePanel || instruction) && !noPanelRoom && !(tight && sourcePanelModeFor(formFactor) === "strip")
         ? sourcePanelModeFor(formFactor)
         : null;
     const railWidth = panelMode === "rail" ? railReserve(formFactor) : 0;
@@ -1240,7 +1249,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // On a tabbed layout PEEK AT TABLE takes a thumb strip under the sheet: the title bar sits where the Now playing
     // toast slides in, which covered it there.
     // Portrait only: a phone on its side has no height to spare under the sheet, so it keeps the title bar's control.
-    const peekStrip = canPeek && (formFactor === "phone" || formFactor === "tabletPortrait") ? CHOICE_PEEK_STRIP : 0;
+    const peekStrip =
+      canPeek && !smallSideways && (formFactor === "phone" || formFactor === "tabletPortrait") ? CHOICE_PEEK_STRIP : 0;
     // Over the table the chrome buttons stay on its top bar (`view/report-button.ts`), so the sheet starts below the
     // bar: on a phone it used to reach the top edge, and the buttons covered its title (#514).
     const margin = phone ? 8 : 40;
@@ -1735,6 +1745,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rowThwartStats = state.game
       ? thwartStatCaptionsOf(state.game, choice, gameDeps())
       : new Map<string, string>();
+    // The card each option answers, where one ability is offered once a card (#1655).
+    const rowAnswered = state.game ? answeredCardNamesOf(state.game, choice) : new Map<string, string>();
     const optionText = (option: (typeof shown.options)[number]): string => {
       // The engine labels a seat by its id; the table knows it by its hero. A branch's label is read in English for its
       // notes (`aosOptionLabelOf`), then shown in the app language (#1560).
@@ -1753,6 +1765,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             : aosOptionLabelOf(state.game, optionLabelOf(state.game, option));
       // Who a minion is engaged with and what it holds each take a line of their own (issue #1001).
       const notes = [
+        rowAnswered.get(option.optionId),
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
         rowCounters.get(option.optionId),
         rowThwartStats.get(option.optionId),
@@ -1813,9 +1826,25 @@ export class ChoiceOverlay extends Phaser.Scene {
         (text.includes("\n") ? 8 : 0),
     );
     // Every option is drawn; when they outrun the area they scroll in it (`view/choice-options-layout.ts`), never cut off.
-    const rowsLayout = choiceRowLayout(listTop, listHeight, heights);
+    // A sheet too short for cards (a phone on its side) lists rows, with no height to spare above them: what the prompt
+    // has to say (#1655) shares the line that says who decides, or takes it when that is only "Your decision".
+    let rowsArea: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    const note = asCards ? choiceSheetNoteOf(state.game, choice, gameDeps()) : null;
+    const shared = reasonText === t("decision.yours") ? note : `${reasonText} · ${note}`;
+    if (note && shared) {
+      const line = this.add
+        .text(advisory.x, advisory.y, shared, textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex))
+        .setOrigin(0, 0);
+      // Neither may be cut: when they don't share one line, the note is drawn above the rows after all.
+      if (!enemyTeam && !shared.includes("\n") && line.width <= sheet.width - 24) advisory.setVisible(false);
+      else {
+        line.destroy();
+        rowsArea = this.#drawChoiceNote(rowsArea, choice);
+      }
+    }
+    const rowsLayout = choiceRowLayout(rowsArea.y, rowsArea.height, heights);
     const tops = rowsLayout.tops;
-    const viewport: Rect = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+    const viewport: Rect = rowsArea;
     const rowWidth = sheet.width - 24 - (rowsLayout.scrolls ? 10 : 0);
     const sheetKey = key;
     /** Each player row's VIEW TABLE stop, by the row's option id, for the focus route. */
@@ -3221,6 +3250,26 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /**
+   * What the prompt has to say above its options, before any pick: a tucked card is out of play, why an enemy is
+   * missing from an attack's targets (issue #1236), damage that is a cost or how much a pick is for (issue #1655).
+   * Wrapped to the sheet's width. Returns the area left for the options.
+   */
+  #drawChoiceNote(area: Rect, choice: PendingChoice): Rect {
+    const note = choiceSheetNoteOf(this.#sessionState().game, choice, gameDeps());
+    if (!note) return area;
+    const text = this.add
+      .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })
+      .setOrigin(0, 0);
+    fitWrapped(text, area.width - 8, 3, 13);
+    const noteHeight = Math.ceil(text.height) + 6;
+    this.add
+      .graphics()
+      .fillStyle(signal.caution.hex, 1)
+      .fillRect(area.x, area.y, 4, noteHeight - 4);
+    return { ...area, y: area.y + noteHeight, height: area.height - noteHeight };
+  }
+
+  /**
    * The options as two rows: what you have picked, above what you have not.
    *
    * A single row of six cards has to overlap to fit, and an overlapped card
@@ -3233,23 +3282,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #drawCardChoice(area: Rect, choice: PendingChoice): void {
     const collection = this.#collectionRows(choice);
     if (collection) return this.#drawCollectionGrid(area, choice, collection);
-    // A warning the prompt carries (a tucked card is out of play), or why an enemy is missing from an attack's target
-    // choice (issue #1236): above the cards, before any pick, wrapped to the sheet's width, with the cards taking the
-    // rest of the area.
-    const noteState = this.#sessionState().game;
-    const note = choiceNoteOf(choice) ?? (noteState ? attackTargetNoteOf(noteState, choice, gameDeps()) : null);
-    if (note) {
-      const text = this.add
-        .text(area.x + 8, area.y, note, { ...textStyle(typeRole.body, surface.ink.hex), align: "left" })
-        .setOrigin(0, 0);
-      fitWrapped(text, area.width - 8, 3, 13);
-      const noteHeight = Math.ceil(text.height) + 6;
-      this.add
-        .graphics()
-        .fillStyle(signal.caution.hex, 1)
-        .fillRect(area.x, area.y, 4, noteHeight - 4);
-      area = { ...area, y: area.y + noteHeight, height: area.height - noteHeight };
-    }
+    area = this.#drawChoiceNote(area, choice);
     const barState = this.#sessionState().game;
     this.#tileBars = barState ? choiceTileBarsOf(barState, choice, this.#selected, gameDeps()) : new Map();
     this.#tileCounters = barState ? optionCounterNotesOf(barState, choice, gameDeps()) : new Map();
@@ -3690,6 +3723,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #twinOrdinal(state: GameState, option: PendingChoice["options"][number]): string {
     const choice = state.pendingChoice;
     if (!choice) return "";
+    // One ability answering several cards (Flexibility, three cards spent) names the card each option is for (#1655).
+    const answered = answeredCardNamesOf(state, choice).get(option.optionId);
+    if (answered) return ` · ${answered}`;
     return triggerOrdinal(choice.options, option.optionId, (a, b) => {
       const x = a as PendingChoice["options"][number]["ref"];
       const y = b as PendingChoice["options"][number]["ref"];

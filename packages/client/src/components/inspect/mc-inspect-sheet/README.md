@@ -5,7 +5,8 @@ stepper with previous / next arrows and, after a touch, a line saying a swipe st
 the card's words, callouts, keyword definitions, Your play, history) and an ink footer with the action row over a quiet
 row (Full rules text / Collapse, Close, side toggle). Full rules text grows the sheet to the whole screen. The scan is an
 image in the picture box (`mc-picture-tile`, from `input.card.picture`) and scrolls with the body; it is in the page, not
-the canvas, so it shows over a routed page whose canvas is hidden (#1148).
+the canvas, so it shows over a routed page whose canvas is hidden (#1148). `input.card.houseRule` draws a tag
+("Balanced", #1655) under the type line.
 
 ## Properties
 

@@ -8,7 +8,7 @@
  */
 import type { EngineDeps, GameState, PendingChoice, PlayerId } from "@mc/engine";
 import { choiceHeaderText, choosesActiveVillain, promptTitleOf } from "./choice-source.js";
-import { optionLabelOf } from "./names.js";
+import { answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { decisionLabel } from "./villain-walkthrough.js";
 
 /** The most options a notice lists before it says how many more there are. */
@@ -19,7 +19,8 @@ const isBareDecider = (authority: PendingChoice["authority"]): boolean => author
 
 /**
  * The notice's body: the rule line (when a rule, not the player's own turn, put the decision here), the question with
- * the card that asks it, and one line per option. Windows (`chooseTriggers`) are answered inline, not here.
+ * the card that asks it, and one line per option. A window (`chooseTriggers`) is here only with more options than the
+ * panel has buttons for (`inlineInterruptFor`).
  */
 export function decisionNoticeOf(
   state: GameState,
@@ -33,7 +34,7 @@ export function decisionNoticeOf(
     lines.push(decisionLabel(choice, state, viewer));
   }
   lines.push(question);
-  const labels = choice.options.map((option) => optionLabelOf(state, option));
+  const labels = answeredOptionLabelsOf(state, choice);
   const listed = labels.slice(0, MAX_LISTED).map((label) => `• ${label}`);
   lines.push(...listed);
   if (labels.length > listed.length) lines.push(`+${labels.length - listed.length} more`);

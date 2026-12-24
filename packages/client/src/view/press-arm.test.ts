@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTouchEcho, PressArm, TAP_SLOP_PX } from "./press-arm.js";
+import { isTouchEcho, ownsPress, PressArm, TAP_SLOP_PX } from "./press-arm.js";
 
 describe("PressArm", () => {
   it("does not count a bare pointer-up as a click", () => {
@@ -96,5 +96,23 @@ describe("isTouchEcho", () => {
     expect(isTouchEcho({ type: "touchstart", sourceCapabilities: caps })).toBe(false);
     expect(isTouchEcho({ type: "mousedown" })).toBe(false);
     expect(isTouchEcho(null)).toBe(false);
+  });
+});
+
+describe("ownsPress", () => {
+  const shield = { registered: false, shield: [4] };
+  it("leaves a press on a shield to the control drawn over it, whose zone Phaser cannot hit yet", () => {
+    expect(ownsPress(shield, [7])).toBe(false);
+  });
+
+  it("gives a shield the press where no control is over it: the table's own, under it, must not hear it", () => {
+    expect(ownsPress(shield, [2])).toBe(true);
+    expect(ownsPress(shield, null)).toBe(true);
+  });
+
+  it("gives a scrim or a scroll zone every press it takes, and a tap control none", () => {
+    expect(ownsPress({ registered: false, shield: null }, [7])).toBe(true);
+    expect(ownsPress({ registered: true, shield: null }, [7])).toBe(false);
+    expect(ownsPress(null, [7])).toBe(false);
   });
 });

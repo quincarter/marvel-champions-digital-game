@@ -25,6 +25,8 @@ const MAX_CARD_HEIGHT_PHONE = 260;
 /** Gap between stacked rows in the text-only fallback; matches the boost tiling's gap. */
 const GAP = 10;
 const PAD = 10;
+/** A scan narrower than this is a speck beside the text, not a card. */
+const MIN_ART_WIDTH = 24;
 /** A Play button wider than this on a desktop column reads as a banner, not a button. */
 const MAX_BUTTON_WIDTH = 280;
 
@@ -57,7 +59,9 @@ export function interruptCardsLayout(
 
   // Each slot's text column also has to hold the button beneath its text.
   const minTextHeight = buttonHeight + 40;
-  const scansFit = tiled.overflow === 0 && tiled.slots.every((slot) => slot.text.height >= minTextHeight);
+  const scansFit =
+    tiled.overflow === 0 &&
+    tiled.slots.every(({ art, text }) => art.width >= MIN_ART_WIDTH && text.height >= minTextHeight);
 
   if (scansFit) {
     return tiled.slots.map(({ card, art, text }) => withButton(card, art, text, buttonHeight));

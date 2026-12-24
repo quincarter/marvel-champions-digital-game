@@ -1,10 +1,12 @@
 import { css } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { InspectHouseRuleStyles } from "../shared/inspect-house-rule.styles.js";
 import { InspectPipsStyles } from "../shared/inspect-pips.styles.js";
 
 export const McInspectSheetStyles = [
   ThemeStyles,
   InspectPipsStyles,
+  InspectHouseRuleStyles,
   css`
     :host {
       display: flex;

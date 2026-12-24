@@ -9,8 +9,9 @@
  */
 import Phaser from "phaser";
 import { drawnAbove } from "../view/draw-order.js";
-import { isTouchEcho, PressArm, TapTracker, type PressTarget } from "../view/press-arm.js";
+import { isTouchEcho, ownsPress, PressArm, TapTracker, type PressTarget } from "../view/press-arm.js";
 import { zoneLocalPoint } from "../view/zone-local-point.js";
+import { isPressShield } from "./press-shield.js";
 
 interface TapEntry {
   /** Stable across a redraw: the same control drawn again has the same id. */
@@ -81,9 +82,17 @@ class SceneTaps {
   /** What is under the pointer: the topmost live tap control by its own rect, and whether another object took the hit. */
   #target(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[] | null): PressTarget {
     const top = over?.[0];
-    const foreign = top !== undefined && !this.entries.some((entry) => entry.zone === top);
-    if (this.#coveredAbove(pointer.x, pointer.y)) return { id: null, foreign };
     const entry = this.#entryAt(pointer.x, pointer.y, null);
+    const foreign = ownsPress(
+      top
+        ? {
+            registered: this.entries.some(({ zone }) => zone === top),
+            shield: isPressShield(top) ? top.getIndexList() : null,
+          }
+        : null,
+      entry?.zone.getIndexList() ?? null,
+    );
+    if (this.#coveredAbove(pointer.x, pointer.y)) return { id: null, foreign };
     return { id: entry ? entry.id() : null, foreign };
   }
 

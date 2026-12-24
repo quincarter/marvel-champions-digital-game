@@ -585,6 +585,17 @@ const optionIdOf = (candidate: TriggerCandidate, among: readonly TriggerCandidat
   return twinned ? `${plain}@${candidate.sharedEvent.index}` : plain;
 };
 
+/**
+ * The condition a trigger window's option answers, a read-only query for a view that tells apart one ability offered
+ * once for each condition (issue #1655). Null for an option of any other choice.
+ */
+export function eventAnsweredBy(state: GameState, frameId: FrameId | null, optionId: string): TriggerEvent | null {
+  const frame = state.stack.find((each) => each.frameId === frameId);
+  if (frame?.kind !== "window") return null;
+  const candidate = frame.pending.find((each) => optionIdOf(each, frame.pending) === optionId);
+  return candidate ? (candidate.sharedEvent?.event ?? frame.event) : null;
+}
+
 /** `frame` without `candidate`'s card in `eventsPlayed`, when it is an event from a hand that the window played before. */
 function consumeReturn(frame: Frame<"window">, candidate: TriggerCandidate): Frame<"window"> {
   if (candidate.fromHand !== true || !(frame.eventsPlayed ?? []).includes(candidate.instanceId)) return frame;

@@ -22,6 +22,7 @@ import type {
 } from "@mc/engine";
 import { AOA_MISSIONS, AOA_PROTECT_THE_PROFESSOR } from "@mc/cards";
 import { createCampaignLog, NO_STATUSES } from "@mc/engine";
+import type { SessionConfig } from "../engine/host.js";
 import {
   AOS_BOARD_MEMBER_LOG,
   campaignId,
@@ -186,6 +187,34 @@ function withHeadhunterDefeated(state: GameState): GameState {
     instances: { ...state.instances, [instance.instanceId]: instance },
     victoryDisplay: [...state.victoryDisplay, instance.instanceId],
   };
+}
+
+/**
+ * A dev jump's game (`?screen=board&fixture=museum`, issue #1655): a two-seat run past issue 1, its Infiltrate the
+ * Museum composed and started as the campaign launches it.
+ */
+export async function startGmwMuseum(
+  service: CampaignService,
+  store: { start(config: SessionConfig): Promise<unknown> },
+  balanced: boolean,
+): Promise<void> {
+  let record = await seedGmwRun(service, "afterIssue1", { balanced });
+  const answers: CampaignChoiceAnswer[] = [];
+  for (let guard = 0; guard < 48; guard++) {
+    const result = await service.compose(record, answers);
+    if (result.kind === "done") {
+      record = result.record;
+      break;
+    }
+    const { choice } = result;
+    answers.push({
+      instructionId: choice.instructionId,
+      slot: choice.slot,
+      seatNumber: choice.seatNumber,
+      picked: choice.options.slice(0, choice.count),
+    });
+  }
+  await store.start(service.launchConfig(record));
 }
 
 /**

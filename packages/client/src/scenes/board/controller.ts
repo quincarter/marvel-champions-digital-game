@@ -24,6 +24,7 @@ import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
 import {
+  attackSourceLabel,
   powerStatSuffix,
   powerCancelled,
   powerEntries,
@@ -137,7 +138,12 @@ import {
   type PaymentView,
 } from "../../view/payment-model.js";
 import type { PaymentVerdict } from "../../view/payment-verdict.js";
-import { targetingPanelOf, type TargetingPanel, type TargetingSource } from "../../view/targeting-panel.js";
+import {
+  targetingPanelOf,
+  targetOrderOf,
+  type TargetingPanel,
+  type TargetingSource,
+} from "../../view/targeting-panel.js";
 import { hintsFor, type Hint, type HintTrigger } from "../../view/guide-hints.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { GuideGateHolder, type GuideGate } from "./guide-gate.js";
@@ -255,6 +261,9 @@ export interface BoardControllerHost {
   openDiscard?(): void;
   hasVictoryDisplayStop?(): boolean;
   openVictoryDisplay?(): void;
+  /** The scenario areas (The Collection) with a pile drawn, by name. */
+  scenarioAreaStops?(): readonly string[];
+  openScenarioArea?(name: string): void;
 }
 
 /** What the "Who attacks?" bar shows: every character that could make the power, in the engine's order. */
@@ -330,19 +339,24 @@ function withController(command: Command, controllerId: PlayerId | null): Comman
  * Every `ActionRef` kind `BoardController` ever opens target-select mode for — `basicAttack`, `basicThwart`,
  * `useAbility` — names an instance, so this never falls back to a sourceless label in practice; the fallback exists
  * only so this stays total over `ActionRef` without a runtime throw if that ever changes.
+ *
+ * `divided`: for the divide picker, whose tiles say each target's additional damage.
  */
-function sourceOf(state: GameState, action: LegalAction): TargetingSource {
+function sourceOf(state: GameState, action: LegalAction, divided = false): TargetingSource {
   const { action: ref } = action;
   if (ref.kind === "basicAttack") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Attack${powerStat(state, action, "attack")}`,
+      label: attackSourceLabel(state, gameDeps(), action, divided),
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };
   }
   if (ref.kind === "basicThwart") {
     return {
-      label: `${cardName(state, ref.instanceId)} — Thwart${powerStat(state, action, "thwart")}`,
+      label: t("thwartAmount.plain", {
+        name: cardName(state, ref.instanceId),
+        total: powerStat(state, action, "thwart").trim(),
+      }),
       name: cardName(state, ref.instanceId),
       instanceId: ref.instanceId,
     };
@@ -563,7 +577,10 @@ export class BoardController {
     if (!model) return [];
     const marks = this.#host.marks();
     if (this.#selection.kind === "targeting") {
-      return focusOrder({ kind: "targeting", targets: this.#selection.action.targets }, marks);
+      const { action } = this.#selection;
+      const game = appSession().store.state.game;
+      const targets = game ? targetOrderOf(game, gameDeps(), action) : action.targets;
+      return focusOrder({ kind: "targeting", targets }, marks);
     }
     if (this.#selection.kind === "paying") {
       return focusOrder(
@@ -627,6 +644,7 @@ export class BoardController {
         ...(this.#host.hasThemeStop?.() ? { theme: true as const } : {}),
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
+        scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
@@ -655,7 +673,7 @@ export class BoardController {
     }
     if (this.#selection.kind === "dividingPower") {
       const { choice } = this.#selection;
-      return dividePanelOf(game, gameDeps(), choice, sourceOf(game, choice.action));
+      return dividePanelOf(game, gameDeps(), choice, sourceOf(game, choice.action, true));
     }
     if (this.#selection.kind === "choosingController") {
       const { action, controllers } = this.#selection;
@@ -711,6 +729,10 @@ export class BoardController {
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.
     if (focus.kind === "victoryDisplay") {
       this.#host.openVictoryDisplay?.();
+      return;
+    }
+    if (focus.kind === "scenarioArea") {
+      this.#host.openScenarioArea?.(focus.name);
       return;
     }
     // On a read-only table (a replay being looked around, #735) A on any other card reads it, a card in hand too, as Y does.

@@ -68,14 +68,18 @@ export function choiceFocusOrder(shownOptionIds: readonly string[], canDecline: 
  * A discard or a payment is never a yes/no: nothing optional starts picked ("you may discard any number" with one
  * card in hand must not start with that card thrown away). Only an amount the rules force, with no choice left in
  * it (every card must go), starts picked.
+ *
+ * Nor is a lone interrupt that would leave a cost unpaid (`undoesCost`, #1655): Confirm must not undo a payment.
  */
 export function initialChoiceSelection(
   choice: Pick<PendingChoice, "options" | "maxSelections"> & Partial<Pick<PendingChoice, "prompt" | "minSelections">>,
+  undoesCost = false,
 ): readonly string[] {
   if (choice.prompt && NEVER_PRESELECTED.has(choice.prompt.kind)) {
     const forced = (choice.minSelections ?? 0) > 0 && choice.minSelections === choice.options.length;
     return forced ? choice.options.map((option) => option.optionId) : [];
   }
+  if (undoesCost && !choice.minSelections) return [];
   const [only] = choice.options;
   return choice.options.length === 1 && choice.maxSelections >= 1 && only ? [only.optionId] : [];
 }

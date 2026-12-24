@@ -9,7 +9,7 @@
  * Escape, B and Close all close it.
  */
 import Phaser from "phaser";
-import type { InstanceId } from "@mc/engine";
+import type { GameState, InstanceId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
 import { artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
@@ -45,6 +45,10 @@ export interface PileViewData {
   readonly ids: readonly InstanceId[];
   /** A short tag under a card's name ("To hand"), by card: the cards of a reveal that went somewhere else. */
   readonly tags?: Readonly<Record<string, string>>;
+  /** A plain mark over a card's picture, by card, with no highlight: whose a card in a scenario area is. */
+  readonly labels?: Readonly<Record<string, string>>;
+  /** The game the pile was read from, when that is not the live one (a villain phase still replaying). */
+  readonly game?: GameState;
 }
 
 export class PileViewOverlay extends Phaser.Scene {
@@ -281,7 +285,7 @@ export class PileViewOverlay extends Phaser.Scene {
 
   #renderRow(rowRect: Rect, rowIndex: number, layout: PileViewLayout): VirtualListRow {
     const objects: Phaser.GameObjects.GameObject[] = [];
-    const game = appSession().store.state.game;
+    const game = this.#data.game ?? appSession().store.state.game;
     const { geometry } = layout;
     const first = rowIndex * geometry.columns;
     const inRow = Math.min(geometry.columns, this.#data.ids.length - first);
@@ -318,6 +322,15 @@ export class PileViewOverlay extends Phaser.Scene {
           .text(art.x + art.width / 2, art.y + art.height - 2, tag, textStyle(typeRole.label, surface.paper.hex))
           .setOrigin(0.5, 1)
           .setBackgroundColor(signal.heal.css);
+        fitText(mark, art.width - 4, typeRole.label.size);
+        objects.push(mark);
+      }
+      const label = this.#data.labels?.[id as string];
+      if (label) {
+        const mark = this.add
+          .text(art.x + art.width / 2, art.y + art.height - 2, label, textStyle(typeRole.label, surface.paper.hex))
+          .setOrigin(0.5, 1)
+          .setBackgroundColor(surface.ink.css);
         fitText(mark, art.width - 4, typeRole.label.size);
         objects.push(mark);
       }

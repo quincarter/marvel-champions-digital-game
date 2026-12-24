@@ -38,6 +38,7 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
             caption: perPlayer ? t("inspect.perPlayerCaption", { rate: perPlayer.rate }) : null,
           },
     stats: model.stats.length > 0 ? statLineOf(model.stats) : null,
+    houseRule: model.balancedNote ?? null,
     // A Core Set V2-style scan's wording (issue #1539), with the text the game plays under it.
     rulesText: model.scanText ?? model.rulesText,
     printed:

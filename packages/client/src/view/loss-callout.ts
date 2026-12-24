@@ -21,6 +21,7 @@ import {
   type LossPile,
   type ZoneId,
 } from "@mc/engine";
+import { scenarioAreaLabel } from "./scenario-area-pile.js";
 import type { Rect } from "./layout.js";
 
 /** One card that joined a count (or left one counting down). */
@@ -320,7 +321,8 @@ export function lossCalloutLines(
   const { template, cards } = headlineOf(callout, words);
   const card = cards && callout.moved.length === 1 ? nameOf(callout.moved[0]!.instanceId) : "";
   const host = lossCalloutHost(callout);
-  const where = host !== null ? nameOf(host) : callout.pile.kind === "scenarioArea" ? callout.pile.name : "";
+  const where =
+    host !== null ? nameOf(host) : callout.pile.kind === "scenarioArea" ? scenarioAreaLabel(callout.pile.name) : "";
   const count = cards ? callout.moved.length : callout.amount;
   const headline = fill(template, { card, count, host: where, area: where });
   const counted =

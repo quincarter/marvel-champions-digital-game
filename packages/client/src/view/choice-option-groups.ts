@@ -7,9 +7,10 @@
  * Only a hand card in a `chooseTriggers` window is grouped. Two copies in play can hold different counters or sit under
  * different attachments, and a target pick is never the same pick twice, so those keep a tile each. Two hand cards
  * group only when they are the same card offering the same ability and, in a damage window, would prevent the same
- * damage: options that differ in effect stay apart.
+ * damage: options that differ in effect stay apart. So do options that answer different cards (issue #1655).
  */
 import type { EngineDeps, GameState, PendingChoice } from "@mc/engine";
+import { answeredCardNamesOf } from "./trigger-answered-card.js";
 import { preventionAmountOf } from "./interrupt-prevention.js";
 
 export interface GroupedChoice {
@@ -20,7 +21,12 @@ export interface GroupedChoice {
 }
 
 /** The identity of what an option offers, or null when it is never grouped. */
-function groupKeyOf(state: GameState, option: PendingChoice["options"][number], deps: EngineDeps) {
+function groupKeyOf(
+  state: GameState,
+  option: PendingChoice["options"][number],
+  answered: string | undefined,
+  deps: EngineDeps,
+) {
   if (option.ref.kind !== "card" && option.ref.kind !== "ability") return null;
   const instanceId = option.ref.instanceId;
   if (!state.players.some((player) => player.hand.includes(instanceId))) return null;
@@ -32,6 +38,7 @@ function groupKeyOf(state: GameState, option: PendingChoice["options"][number], 
     prevented ? `${prevented.prevented}/${prevented.incoming}` : "",
     option.label,
     option.zone ?? "",
+    answered ?? "",
   ].join("|");
 }
 
@@ -41,8 +48,9 @@ export function groupIdenticalOptions(state: GameState, choice: PendingChoice, d
   const firstOf = new Map<string, string>();
   const sizes = new Map<string, number>();
   const shown: PendingChoice["options"][number][] = [];
+  const answered = answeredCardNamesOf(state, choice);
   for (const option of choice.options) {
-    const key = groupKeyOf(state, option, deps);
+    const key = groupKeyOf(state, option, answered.get(option.optionId), deps);
     const first = key === null ? undefined : firstOf.get(key);
     if (key !== null && first !== undefined) {
       sizes.set(first, (sizes.get(first) ?? 1) + 1);

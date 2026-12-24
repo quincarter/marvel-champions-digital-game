@@ -23,7 +23,7 @@ test("an attack's target sheet says which card stops the villain being attacked"
 
   const notes = await findText(page, "can't be attacked", "ChoiceOverlay");
   expect(notes.map((match) => match.text.replace(/\s+/g, " "))).toEqual([
-    "Rhino can't be attacked: Face the Past stops it.",
+    "Deal 6 damage. Rhino can't be attacked: Face the Past stops it.",
   ]);
 
   const name = `attack-barred-note-${isPhonePage(page) ? "phone" : "desktop"}.png`;

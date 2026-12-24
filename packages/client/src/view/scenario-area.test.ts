@@ -50,6 +50,15 @@ describe("scenarioAreaPanels", () => {
     expect(collection.topArt).not.toBeNull();
   });
 
+  test("the pile's face is the card added last, the one its viewer lists first (#1655)", async () => {
+    const { state, me } = await intoTurn(ROCKET_VS_BADOON);
+    const [name, ids] = Object.entries(state.scenarioAreas!)[0]!;
+    const added = state.players.find((player) => player.playerId === me)!.hand[0]!;
+    const [area] = scenarioAreaPanels({ ...state, scenarioAreas: { [name]: [...ids, added] } });
+    const [alone] = scenarioAreaPanels({ ...state, scenarioAreas: { [name]: [added] } });
+    expect(area!.topArt).toEqual(alone!.topArt);
+  });
+
   test("a scenario with no scenario area (Core's Rhino) reports none, not a missing/undefined field", async () => {
     const { state } = await intoTurn(CORE_RHINO);
     expect(scenarioAreaPanels(state)).toEqual([]);

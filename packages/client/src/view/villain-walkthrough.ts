@@ -42,8 +42,10 @@ import type {
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
-import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
+import { cardName, numberWord, playerName, shortSeatName } from "./names.js";
+import { answeredCardNamesOf, answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
+import { INLINE_INTERRUPT_MAX } from "./villain-rail-layout.js";
 
 export type { DealtBefore, EncounterDealSource } from "./log-lines.js";
 
@@ -981,7 +983,7 @@ function offerFor(choice: ChoiceLike, state: GameState): string {
     choice.prompt.kind === "declareDefender"
       ? `${cardName(state, choice.prompt.attack.enemyInstanceId)} → ${cardName(state, choice.prompt.attack.targetCharacterInstanceId)}. `
       : "";
-  const labels = choice.options.map((option) => optionLabelOf(state, option));
+  const labels = answeredOptionLabelsOf(state, choice);
   if (labels.length === 0) return context.trim();
   const shown = labels.slice(0, 4);
   const rest = labels.length - shown.length;
@@ -1060,7 +1062,8 @@ export interface InlineInterruptOption {
  * required decision with no "let it resolve" (a defend, an ordering) or not
  * the viewer's own card to play. Null whenever there is nothing of the
  * viewer's own to interrupt with, so the walkthrough falls back to the plain
- * narration (`pauseFor`) exactly as before.
+ * narration (`pauseFor`) exactly as before. Null too for more options than the window has buttons for: the choice
+ * sheet lists them all.
  *
  * `optionId` is submitted through the same `resolveChoice([optionId])` the
  * choice overlay would use for the same option, and an empty selection
@@ -1072,8 +1075,14 @@ export function inlineInterruptFor(
   choice: PendingChoice,
   viewer: PlayerId | null,
 ): readonly InlineInterruptOption[] | null {
-  if (choice.prompt.kind !== "chooseTriggers" || choice.playerId !== viewer) return null;
-  const options = choice.options.flatMap((option) =>
+  const options = offeredInterruptsOf(choice, viewer);
+  return options.length > 0 && options.length <= INLINE_INTERRUPT_MAX ? options : null;
+}
+
+/** The viewer's own cards and abilities an open window offers, however many; empty for any other choice. */
+export function offeredInterruptsOf(choice: PendingChoice, viewer: PlayerId | null): readonly InlineInterruptOption[] {
+  if (choice.prompt.kind !== "chooseTriggers" || choice.playerId !== viewer) return [];
+  return choice.options.flatMap((option) =>
     option.ref.kind === "card" || option.ref.kind === "ability"
       ? [
           {
@@ -1084,7 +1093,6 @@ export function inlineInterruptFor(
         ]
       : [],
   );
-  return options.length > 0 ? options : null;
 }
 
 /**
@@ -1101,15 +1109,19 @@ export function offeredFrom(state: GameState, instanceId: InstanceId): "hand" | 
  * What the option's button says. A card in a hand is *played* ("Play Backflip"); an ability on a card already in
  * play — an identity's own, an upgrade's — is *used*, and by its printed name where it has one ("Use Spider-Sense"),
  * since "Play Spider-Man" names something the player cannot do. The verb comes from where the card is, never from
- * the card's type: an ally's in-play response is used, and the same ally in hand would be played.
+ * the card's type: an ally's in-play response is used, and the same ally in hand would be played. One ability offered
+ * once a card (#1655) says which card each button is for.
  */
 export function interruptActionLabel(state: GameState, option: InlineInterruptOption): string {
   const name = cardName(state, option.instanceId);
-  if (offeredFrom(state, option.instanceId) !== null) return `Play ${name}`;
   const printed = option.abilityId
     ? activeAbilityRefs(state, option.instanceId).find((ref) => ref.id === option.abilityId)?.label
     : null;
-  return `Use ${printed || name}`;
+  const answered = state.pendingChoice
+    ? answeredCardNamesOf(state, state.pendingChoice).get(option.optionId)
+    : undefined;
+  const suffix = answered ? ` · ${answered}` : "";
+  return offeredFrom(state, option.instanceId) !== null ? `Play ${name}${suffix}` : `Use ${printed || name}${suffix}`;
 }
 
 /**

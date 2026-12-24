@@ -11,6 +11,8 @@
 
 import type { EngineDeps, GameState, InstanceId, LegalAction, LegalActions } from "@mc/engine";
 import { basicPowerStatOf, characterProfile, hasKeyword, statusActive } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
 import { cardName } from "./names.js";
 import { readyEntries } from "./pending-targets.js";
 
@@ -21,6 +23,8 @@ export interface PowerSource {
   readonly name: string;
   /** "ATK 2" / "THW 1", "THW 2–3" when it depends on the target; "THW 1 · ATK 2" when the legal schemes include an assault one and a normal one. */
   readonly stat: string;
+  /** Set for an attack whose additional damage is the same against every target: the stat, the addition, the total. */
+  readonly additional?: { readonly stat: string; readonly amount: number; readonly total: string };
   /** Set when a status cancels this power: the character exhausts and the status is discarded, nothing else. */
   readonly cancelledBy: "stunned" | "confused" | null;
   /** Set when this thwart reads ATK instead of THW and why ("ATK · assault"); null otherwise. */
@@ -53,6 +57,19 @@ export function powerStatSuffix(source: PowerSource): string {
   if (source.why === null) return source.stat.replace(/^(THW|ATK) /, "");
   const rest = source.stat.replace(/^THW /, "");
   return source.why === "ATK vs assault" ? `${rest} vs assault` : `${rest} · assault`;
+}
+
+/**
+ * The targeting panel's source line for a basic attack: "Spider-Man — Attack 2", with any additional damage in the
+ * total, "The Thing — Attack 3 (2 ATK + 1 additional)" (issue #1655). A `divided` attack adds it to every target that
+ * takes a share, so there is no one total: the line is the ATK alone, and the picker's tiles say the rest.
+ */
+export function attackSourceLabel(state: GameState, deps: EngineDeps, entry: LegalAction, divided = false): string {
+  const source = powerSources(state, [entry], "attack", deps)[0]!;
+  const { additional, name } = source;
+  if (!additional) return t("attackAmount.plain", { name, total: powerStatSuffix(source) });
+  if (divided) return t("attackAmount.plain", { name, total: additional.stat });
+  return t("attackAmount.source", { name, total: additional.total, atk: additional.stat, extra: additional.amount });
 }
 
 /** "2", or "2–3" when it depends on the target. */
@@ -146,11 +163,21 @@ export function powerSources(
     const shortNote = cancelledBy
       ? `${cancelledBy === "stunned" ? "Stunned" : "Confused"}: no ${power}`
       : damageNote(false);
+    // Additional damage shared by every target is part of what this attacker would do (`view/attack-amount.ts`).
+    const amounts = power === "attack" ? attackAmountsOf(state, deps, entry.example.playerId, id, targets) : null;
+    const extra = amounts ? sharedAdditional(amounts) : 0;
+    const additional =
+      amounts && extra !== null && extra > 0
+        ? { stat: `${main.value}`, amount: extra, total: span([...amounts.values()].map((a) => a.stat + extra)) }
+        : null;
     return [
       {
         instanceId: id,
         name: cardName(state, id),
-        stat: mixed ? `THW ${main.value} · ATK ${other.value}` : `${useAtk ? "ATK" : "THW"} ${main.value}`,
+        stat: mixed
+          ? `THW ${main.value} · ATK ${other.value}`
+          : `${useAtk ? "ATK" : "THW"} ${main.value}${additional ? ` + ${additional.amount}` : ""}`,
+        ...(additional ? { additional } : {}),
         why: assault ? "ATK · assault" : mixed ? "ATK vs assault" : null,
         cancelledBy,
         consequential,
