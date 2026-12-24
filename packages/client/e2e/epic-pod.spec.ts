@@ -1,6 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { test } from "./live-room-helpers.js";
-import { waitFor } from "./helpers.js";
+import { clickText, waitFor } from "./helpers.js";
 import { installWave6Helpers, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
 
@@ -144,6 +144,49 @@ test("two table hosts start a pod, Loki's damage on t1 shows on t2's strip, and 
     expect(await roomEval<string>(watcher.page, "s.connection")).toBe("connected");
   } finally {
     await watcher?.context.close();
+    await south.context.close();
+    await north.context.close();
+  }
+});
+
+test("a second table's host takes over a hero whose player dropped, and plays it (#1666)", async ({
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "three desktop contexts");
+  test.setTimeout(300_000);
+  const north = await openContext(browser, baseURL!, "/?screen=room-epic-host&table=t1&guest=1&name=Olga");
+  const code = await waitFor(
+    async () =>
+      (await north.page.evaluate(() => (globalThis as { __mcRoomCode?: string | null }).__mcRoomCode)) ?? null,
+    "the room code",
+    60000,
+  );
+  const join = `/?screen=room-epic-host&table=t2&guest=1&code=${code}`;
+  const south = await openContext(browser, baseURL!, `${join}&name=Theo`);
+  const guest = await openContext(browser, baseURL!, `${join}&seat=s3&name=Ben`);
+  const theo = south.page;
+  const line = (pattern: RegExp, label: string) =>
+    waitFor(async () => (await visibleTexts(theo)).find((t) => pattern.test(t.text)) ?? null, label, 60000);
+  try {
+    await waitForScene(theo, "Board", 120000);
+    // Theo has kept his opening hand, and the game waits for Ben to keep or change his.
+    await line(/Waiting for Ben \(She-Hulk\)/, "the game waiting for Ben");
+    await guest.context.close();
+
+    await line(/^Ben disconnected \(She-Hulk\)/, "the prompt that Ben is gone");
+    // Only the organizer may seat someone else, so Theo is not offered it.
+    expect((await visibleTexts(theo)).some((t) => /^give to/i.test(t.text))).toBe(false);
+    await clickText(theo, "Take over");
+    await line(/^Take over for Ben\?$/i, "the question");
+    await clickText(theo, "Take over", { sceneKey: "EndTurnConfirmOverlay" });
+    await line(/Your choice \(She-Hulk\)/, "She-Hulk's choice as Theo's to make");
+    // Her opening hand is his to answer for, and then the game goes on.
+    await waitForScene(theo, "ChoiceOverlay", 30000);
+    await clickText(theo, "Decline", { sceneKey: "ChoiceOverlay" });
+    await line(/Your turn \(Captain Marvel\)/, "the first turn");
+  } finally {
+    await guest.context.close();
     await south.context.close();
     await north.context.close();
   }
