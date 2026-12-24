@@ -140,6 +140,8 @@ const HAS_THREAT = query("scheme", { hasThreat: true });
 const DAMAGED = query("character", { damaged: true });
 
 const TYPES = ["energy", "mental", "physical"] as const;
+// The client draws Tic-Tac-Toe as its grid from these labels, "Column N", the counters `cell` names and the
+// `as.<type>` variables (`packages/client/src/view/tic-tac-toe-grid.ts`): change them there too.
 const labelOf = (type: string): string => `Spend an [${type}] resource`;
 
 /** The attack's defender (its bind's `defender` slot) is an ally or another player's hero. */
