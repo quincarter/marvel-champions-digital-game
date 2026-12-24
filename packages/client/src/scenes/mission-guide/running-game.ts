@@ -21,7 +21,7 @@ export function missionGuideNow(): MissionGuideData | null {
       ? {
           nodeId: config.campaign.nodeId,
           modes: config.campaign.modes,
-          toggles: balancedTogglesIn(config.campaign.log),
+          toggles: balancedTogglesIn(config.campaign.log, config.campaign.instructions),
         }
       : {}),
     ...(config.packs ? { packs: config.packs } : {}),

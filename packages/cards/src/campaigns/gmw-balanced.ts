@@ -66,6 +66,11 @@ export interface GmwBalancedToggle {
   readonly description: string;
   /** The scenario (campaign node id) the toggle changes. */
   readonly nodeId: string;
+  /**
+   * The setup instruction that carries the toggle out, where no rule or card script reads its flag: the flag then stays
+   * out of the game's frozen log (`logViewFor`), and this instruction is what a running game shows of it.
+   */
+  readonly instructionId?: string;
 }
 
 /** The optional toggles, each off by default and only meaningful with `balanced`. For the client's run-start prompt. */
@@ -83,6 +88,7 @@ export const GMW_BALANCED_TOGGLES: readonly GmwBalancedToggle[] = [
     label: "Expert Gallery of Splendor in the Museum deck",
     description: "For 3 or more players in standard mode: the harder Gallery of Splendor goes into the deck.",
     nodeId: "infiltrate-the-museum",
+    instructionId: "mc16.s2.setup.balanced-expert-gallery",
   },
   {
     id: "trimStandard",
@@ -90,6 +96,7 @@ export const GMW_BALANCED_TOGGLES: readonly GmwBalancedToggle[] = [
     label: "Trim the Museum's Standard set",
     description: "Only Shadow of the Past stays, for a leaner deck.",
     nodeId: "infiltrate-the-museum",
+    instructionId: "mc16.s2.setup.balanced-trim-standard",
   },
   {
     id: "milanoExhausted",

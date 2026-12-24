@@ -286,15 +286,24 @@ export interface MissionScheme {
   readonly text: string;
 }
 
-/** The Balanced house rule's optional toggles a run has on: hidden flags in its log, and in its games' frozen view of it. */
-export function balancedTogglesIn(log: {
-  readonly hidden?: Readonly<Record<string, LogValue>>;
-  readonly shared?: Readonly<Record<string, LogValue>>;
-}): readonly GmwBalancedToggleId[] {
+/**
+ * The Balanced house rule's optional toggles a run has on: hidden flags in its log. A running game's frozen view of the
+ * log keeps only the flags the game reads; its `instructions` tell the others that apply to it.
+ */
+export function balancedTogglesIn(
+  log: {
+    readonly hidden?: Readonly<Record<string, LogValue>>;
+    readonly shared?: Readonly<Record<string, LogValue>>;
+  },
+  instructions: readonly { readonly instructionId: string }[] = [],
+): readonly GmwBalancedToggleId[] {
   const on = (value: LogValue | undefined): boolean => value?.kind === "flag" && value.value;
-  return GMW_BALANCED_TOGGLES.filter(({ field }) => on(log.hidden?.[field]) || on(log.shared?.[field])).map(
-    (toggle) => toggle.id,
-  );
+  return GMW_BALANCED_TOGGLES.filter(
+    ({ field, instructionId }) =>
+      on(log.hidden?.[field]) ||
+      on(log.shared?.[field]) ||
+      instructions.some((instruction) => instruction.instructionId === instructionId),
+  ).map((toggle) => toggle.id);
 }
 
 /** What Balanced changes in this scenario: what is always on, then each optional toggle the run has on. */
