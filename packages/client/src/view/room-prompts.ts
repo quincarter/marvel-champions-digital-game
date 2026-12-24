@@ -106,7 +106,8 @@ export function roomPromptsOf(
       });
     }
     for (const seat of seatsOfMyTable(room)) {
-      if (seat.takenOver && !seat.away && seat.holder !== null) {
+      // (My own, taken over before I became the host, is already mine to play.)
+      if (seat.takenOver && !seat.away && !seat.mine && seat.holder !== null) {
         prompts.push({ kind: "giveBack", seat: seat.id, name: seat.holderName ?? "", hero: heroNameOf(seat) });
       }
     }

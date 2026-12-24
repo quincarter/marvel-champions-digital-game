@@ -1138,7 +1138,7 @@ export function denySeat(seat: string, participant: string): void {
 }
 
 /**
- * Host only: answers a seat holder's request (`RoomState.requests`). Accepted `undo`: the host performs its usual Undo,
+ * The game's host only (`runsGame`): answers a seat holder's request (`RoomState.requests`). Accepted `undo`: the host performs its usual Undo,
  * then answers; accepted `adjust`: answers yes and the host uses Manual adjust itself; declined: answers no.
  * (Stub in the API commit: the behavior follows.)
  */
@@ -1163,12 +1163,12 @@ export function dismissAsk(): void {
   postRoomCommand({ kind: "room-ask-clear" });
 }
 
-/** Host only: acts for a held seat whose holder is away (`RoomSeat.away`), until `giveBackSeat`. */
+/** The game's host only (`runsGame`): acts for a held seat whose holder is away (`RoomSeat.away`), until `giveBackSeat`. */
 export function takeOverSeat(seat: string): void {
   postRoomCommand({ kind: "room-seat", op: "take-over", seat });
 }
 
-/** Host only: hands a taken-over seat back to its holder. */
+/** The game's host only (`runsGame`): hands a taken-over seat back to its holder. */
 export function giveBackSeat(seat: string): void {
   postRoomCommand({ kind: "room-seat", op: "give-back", seat });
 }

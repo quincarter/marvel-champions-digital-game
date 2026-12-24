@@ -36,6 +36,7 @@ function roomOf(
   over: Record<string, object> = {},
   gone: readonly (keyof typeof PEOPLE)[] = [],
   organizerAt: "t1" | "none" = "t1",
+  ended = false,
 ): RoomState {
   const { table: _, ...tableless } = PEOPLE.olga;
   const people = { ...PEOPLE, olga: organizerAt === "none" ? tableless : PEOPLE.olga };
@@ -56,7 +57,7 @@ function roomOf(
     participants: Object.values(people).filter((person) => !gone.includes(person.id)),
     tables: [
       { id: "t1", hostConnected: !gone.includes("olga"), commands: 0, ended: false, hasHeader: true },
-      { id: "t2", hostConnected: !gone.includes("theo"), commands: 0, ended: false, hasHeader: true },
+      { id: "t2", hostConnected: !gone.includes("theo"), commands: 0, ended, hasHeader: true },
     ],
   });
   say({
@@ -171,6 +172,10 @@ describe("a player who dropped or left at a second Epic table", () => {
     expect(lobbyPlay(back)).toEqual([null, null, null, "giveBack"]);
   });
 
+  it("is not asked back from a host whose own seat it is: taken over before they became the host", () => {
+    expect(promptOf(roomOf("theo", "t2", { s3: { takenOver: true } }))).toBeNull();
+  });
+
   it("is not played by an organizer who only watches that table", () => {
     const room = roomOf("olga", "t2", { s1: { holder: undefined }, s4: { takenOver: true } }, ["ben"], "none");
     expect(heldElsewhere(room, "p2", false)).toBe(true);
@@ -184,6 +189,10 @@ describe("a second Epic table whose host dropped", () => {
   it("says so to its players and watchers, with the organizer still here", () => {
     expect(whoseTurnOf(roomOf("ben", "t2", {}, ["theo"]), turnOf("p2"))).toEqual(hostAway);
     expect(whoseTurnOf(roomOf("wes", "t2", {}, ["theo"]), turnOf("p2"))).toEqual(hostAway);
+  });
+
+  it("is no news once that table's game is over", () => {
+    expect(whoseTurnOf(roomOf("ben", "t2", {}, ["theo"], "t1", true), null)).toBeNull();
   });
 
   it("is no news at the first table, nor is the organizer's drop at the second", () => {

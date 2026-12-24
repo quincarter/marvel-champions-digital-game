@@ -65,7 +65,7 @@ export function hostAwayOf(room: RoomState): boolean {
   if (room.role === "none" || room.connection !== "connected" || runsGame(room)) return false;
   if (!room.epic) return !room.participants.some((p) => p.role === "host");
   const table = tableHere(room);
-  return !!table && table.started && !table.hostConnected;
+  return !!table && table.started && table.status !== "over" && !table.hostConnected;
 }
 
 /** How many heroes this device acts for: when more than one, the line names the hero. */
