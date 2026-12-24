@@ -16,12 +16,27 @@ export const printedCodeOf = (code: string): string => code.replace(/[a-z]$/, ""
 
 const SCAN_PATH = /\/cards\/(\d{5}[a-z]?)\.png$/;
 
+/** Where the raw records and the printed cards differ, by printed code. */
+export interface CatalogCorrections {
+  /** Printed cards with no raw record, which count all the same. */
+  readonly unlisted: ReadonlySet<string>;
+  /** Raw records that are no printed card, which do not count. */
+  readonly unprinted: ReadonlySet<string>;
+}
+
 /**
- * Printed cards MarvelCDB has no record of, so the catalog cannot count them: Peni Parker's separate alter-ego card
- * (31002, `spdr/provenance.ts`). Its face is drawn from a bundled scan named for its own code, which must not read as a
- * card outside the catalog.
+ * The corrections the real catalog is counted with. `catalog.test.ts` checks both lists against the app's cards and the
+ * records the ingest dropped.
+ *
+ * - 31002: Peni Parker's own card, printed apart from SP//dr's (`scripts/marvelcdb/curation/spdr.ts`). MarvelCDB has no
+ *   record of it.
+ * - 10098: a second record of The Rise of Red Skull's Shang-Chi ally, whose real card is 04098 (`ignoredRecords` in
+ *   `scripts/marvelcdb/curation/trors.ts`).
  */
-const UNLISTED_PRINTED_CODES: ReadonlySet<string> = new Set(["31002"]);
+export const CATALOG_CORRECTIONS: CatalogCorrections = {
+  unlisted: new Set(["31002"]),
+  unprinted: new Set(["10098"]),
+};
 
 /**
  * Every printed card `card` stands for: its own id, plus every face it carries a scan of (a villain's later stages, a
@@ -31,7 +46,6 @@ export function printedCodesOfCard(card: AnyCard, reprints: Readonly<Record<stri
   const codes = new Set<string>();
   const add = (code: string): void => {
     const printed = printedCodeOf(code);
-    if (UNLISTED_PRINTED_CODES.has(printed)) return;
     codes.add(reprints[printed] ?? printed);
   };
   if (/^\d{5}[a-z]?$/.test(String(card.id))) add(String(card.id));
@@ -62,13 +76,17 @@ export interface Catalog {
   readonly reprints: Readonly<Record<string, string>>;
 }
 
-/** Counts the catalog from the cached packs: one per printed code, reprints left out and mapped to their original. */
-export function catalogOf(packs: readonly RawCatalogPack[]): Catalog {
-  const cards = new Set<string>();
+/**
+ * Counts the catalog from the cached packs: one per printed code. Reprints are left out and map to their original.
+ * `corrections` adds the printed cards the packs lack and leaves out the records of no printed card.
+ */
+export function catalogOf(packs: readonly RawCatalogPack[], corrections?: CatalogCorrections): Catalog {
+  const cards = new Set<string>(corrections?.unlisted);
   const reprints: Record<string, string> = {};
   for (const pack of packs) {
     for (const card of pack.cards) {
       const code = printedCodeOf(card.code);
+      if (corrections?.unprinted.has(code)) continue;
       if (card.duplicate_of_code) reprints[code] = printedCodeOf(card.duplicate_of_code);
       else cards.add(code);
     }
