@@ -62,6 +62,7 @@ import {
   trackHostChange,
   trackDemotedWithoutGame,
   trackLogCount,
+  resumeHandover,
   trackRoomState,
   type RoomPlayTracker,
 } from "../live/room-play-tracker.js";
@@ -211,10 +212,7 @@ function primePersisted(next: RoomState): void {
         const record = saves.find((save) => save.id === gameId)?.roomPlay;
         if (!record || (!record.hosted && !record.handedOver && !record.handedOverTo)) return;
         persistedPlay.set(key, record);
-        const tracker = playTracker;
-        if (!tracker || tracker.gameKey !== record.gameKey || tracker.handover) return;
-        const seeded = trackRoomState(null, state, record).tracker;
-        if (seeded?.handover) playTracker = { ...tracker, handover: seeded.handover };
+        if (playTracker) playTracker = resumeHandover(playTracker, record);
       })
       .catch(() => {});
   } catch {
@@ -262,9 +260,15 @@ tapRoomHostEvents((event) => {
   if (event.kind === "room-host-changed") campaignRequests.settleAll("stale");
   const tracker = playTracker;
   if (!tracker) {
-    // A host that reloaded and was demoted by the welcome has no tracker (no started state seen yet): its stretch is
-    // [0, count), the commands the room already held.
-    if (event.kind === "room-host-changed" && !event.mine && state.role === "host" && state.roomId !== null) {
+    // A host that reloaded and was demoted by the welcome has no tracker (its lobby has not come yet): its stretch is
+    // [0, count), the commands the room already held. Another Epic table changing hands is not this device's demotion.
+    if (
+      event.kind === "room-host-changed" &&
+      !event.mine &&
+      event.slot === state.tableId &&
+      state.role === "host" &&
+      state.roomId !== null
+    ) {
       const demoted = trackDemotedWithoutGame(state, event.count ?? 0);
       const record = demoted ? progressOf(demoted) : null;
       playTracker = demoted;

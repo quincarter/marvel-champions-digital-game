@@ -42,6 +42,19 @@ describe("RoomPlayBindings", () => {
     expect(bindings.resolve("R", "main", () => ({ gameId: "save-C", owner: "h" }))?.gameId).toBe("save-C");
   });
 
+  test("a demoted Epic host keeps its save when the lobby names its table, and another table's game does not", () => {
+    const bindings = new RoomPlayBindings<string>();
+    // It is tracked before the lobby, at the default table.
+    const early = tracker({ table: "t1", gameKey: "R:5", confirmed: false });
+    bindings.advance(null, early);
+    bindings.resolve("R", "t1", () => ({ gameId: "save-A", owner: "h" }));
+    const known = tracker({ table: "t2", gameKey: "R:t2:g1" });
+    bindings.advance(early, known);
+    expect(bindings.resolve("R", "t2", () => ({ gameId: "save-B", owner: "h" }))?.gameId).toBe("save-A");
+    bindings.advance(known, tracker({ table: "t3", gameKey: "R:t3:g9" }));
+    expect(bindings.current).toBeNull();
+  });
+
   test("a rematch of the same room (another gid) is not bound to the first game save", () => {
     const bindings = new RoomPlayBindings<string>();
     bindings.advance(null, tracker());

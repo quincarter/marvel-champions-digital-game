@@ -220,6 +220,16 @@ describe("room play across a host hand-over", () => {
     expect(hostedAQuarter(finished[0]!)).toBe(true);
   });
 
+  it("another table changing hands before a reloaded host's lobby arrives leaves its own game its own", async () => {
+    const { emit } = await load();
+    h.publish!(room({ role: "host", settings: null, seats: [] }));
+    emit({ ...changed(false, 40), slot: "t2", host: "someone" });
+    h.publish!(room({ role: "host" }));
+    await flush();
+    expect(h.writes.map((w) => w.record.role)).toEqual(["host"]);
+    expect(last()).not.toHaveProperty("handedOverTo");
+  });
+
   it("the successor's first write waits for the save the swap resumed, not a null or another save", async () => {
     const { emit } = await load();
     h.publish!(room({ role: "guest" }));
@@ -256,7 +266,10 @@ describe("room play across a host hand-over", () => {
     expect(h.writes.every((w) => w.gameId === "save-2")).toBe(true);
   });
 
-  it("a successor that reloads mid-game resumes its stretch even when the save is not known at the first state", async () => {
+  it.each([
+    ["the save is not known at the first state", {}],
+    ["the connection drops before the save is read", { lobbyStale: true as const }],
+  ])("a successor that reloads mid-game resumes its stretch even when %s", async (_, whileReading) => {
     const { emit, onFinished } = await load();
     const finished: RoomPlayRecord[] = [];
     onFinished((record) => finished.push(record));
@@ -277,8 +290,9 @@ describe("room play across a host hand-over", () => {
     h.gameId = null;
     h.publish!(room({ role: "host" }));
     h.gameId = "save-1";
-    h.publish!(room({ role: "host" }));
+    h.publish!(room({ role: "host", ...whileReading }));
     await new Promise((r) => setTimeout(r, 30));
+    h.publish!(room({ role: "host" }));
     emit({ kind: "room-log-count", count: 400 });
     h.publish!(room({ role: "host", gameOver: true }));
     expect(finished).toHaveLength(1);

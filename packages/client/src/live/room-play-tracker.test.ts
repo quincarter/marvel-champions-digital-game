@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
+import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import type { RoomPlayRecord } from "../engine/room-play.js";
 import { hostedAQuarter, staleHostRowIds } from "../engine/room-play.js";
 import { mergeRoomGames } from "../progression/room-seats.js";
+import { RoomModel } from "./room-model.js";
 import { NO_ROOM, NO_SEAT_MOVE, type RoomSeat, type RoomState } from "./room-state.js";
 import {
   mergeRoomPlay,
@@ -9,6 +11,7 @@ import {
   recordOf,
   seatedAtGame,
   trackChatSent,
+  trackDemotedWithoutGame,
   trackHostChange,
   trackLogCount,
   trackRoomState,
@@ -583,5 +586,212 @@ describe("the player's own seat moving between their devices (#886)", () => {
     });
     expect(run([vacant, room(), { ...room(), gameOver: true }]).finished?.tookOver).toHaveLength(1);
     expect(run([vacant, room(), gone, { ...gone, gameOver: true }]).finished).toBeNull();
+  });
+});
+
+/**
+ * A page reload in the middle of a room game (#1670): the room says `welcome` first, which already shows the game
+ * running, and the lobby after it. The states are the room model's own, one after each message.
+ */
+describe("a device that reloads mid-game", () => {
+  const OLGA = { id: "olga", role: "host", name: "Olga", organizer: true };
+  const EPIC_TABLES = [
+    { id: "t1", name: "North", pod: "a" },
+    { id: "t2", name: "South", pod: "a" },
+  ];
+  const EPIC_SEATS = [
+    { id: "s1", table: "t1", player: "p1", holder: "theo" },
+    { id: "s2", table: "t2", player: "p1", holder: "ben" },
+  ];
+
+  interface Reload {
+    /** The tracker the device already has (a host the room demoted as it reloaded). */
+    readonly tracker?: RoomPlayTracker | null;
+    /** The game is over by the time of the reload. */
+    readonly ended?: boolean;
+    /** The table this device plays at, which the session follows once the lobby has named it. */
+    readonly table?: "t1" | "t2";
+    /** What the room says after the lobby. */
+    readonly then?: readonly object[];
+  }
+
+  function reload(
+    me: object,
+    others: readonly object[],
+    role: "host" | "guest",
+    lobby: object,
+    { tracker = null, ended = false, table = "t1", then = [] }: Reload = {},
+  ) {
+    const model = new RoomModel({
+      role,
+      name: "Me",
+      build: { appVersion: "1", contentVersion: "1" },
+      linkBase: "https://example.test/",
+      roomId: "room-1",
+    });
+    let step = trackRoomState(tracker, model.state());
+    const progress: (RoomPlayRecord | null)[] = [];
+    const say = (message: object): void => {
+      model.onMessage({ v: 1, ...message } as unknown as ServerMessage);
+      if ("kind" in message && message.kind === "lobby") model.setView(table);
+      step = trackRoomState(step.tracker, model.state());
+      progress.push(step.progress);
+    };
+    say({
+      ch: "room",
+      kind: "welcome",
+      you: me,
+      caps: ["seats", "play", "tables"],
+      participants: [me, ...others],
+      tables: ["t1", "t2"].map((id) => ({
+        id,
+        hostConnected: true,
+        commands: 12,
+        ended,
+        hasHeader: true,
+        gid: `g-${id}`,
+      })),
+    });
+    say({ ch: "room", kind: "lobby", code: "K7M2PQ", rev: 9, ...lobby });
+    for (const message of then) say(message);
+    if (!ended) say({ ch: "game", kind: "end", table });
+    return { progress, finished: step.finished };
+  }
+
+  test("an Epic table host who is not the organizer is the host of an Epic game", () => {
+    const theo = { id: "theo", role: "host", name: "Theo", table: "t1" };
+    const { progress, finished } = reload(theo, [OLGA], "guest", {
+      settings: { mode: "epic", playMode: "host" },
+      tables: EPIC_TABLES,
+      pods: [{ id: "a", name: "Pod A" }],
+      seats: EPIC_SEATS,
+    });
+    expect(finished).toMatchObject({ role: "host", mode: "epic", mySeats: ["p1"], epic: { groupId: "t1", tables: 2 } });
+    // Nothing is written to the save before the lobby has said what the game is.
+    expect(progress[0]).toBeNull();
+    expect(progress[1]).toMatchObject({ role: "host", mode: "epic" });
+  });
+
+  test("an Epic organizer who hosts no table and watches one has no record", () => {
+    const { progress, finished } = reload(OLGA, [], "host", {
+      settings: { mode: "epic", playMode: "host" },
+      tables: EPIC_TABLES,
+      pods: [{ id: "a", name: "Pod A" }],
+      seats: EPIC_SEATS,
+    });
+    expect(finished).toBeNull();
+    expect(progress).toEqual([null, null, null]);
+  });
+
+  test("an Epic organizer who hosts the first table keeps the Epic mode", () => {
+    const { finished } = reload({ ...OLGA, table: "t1" }, [], "host", {
+      settings: { mode: "epic", playMode: "host" },
+      tables: EPIC_TABLES,
+      pods: [{ id: "a", name: "Pod A" }],
+      seats: [{ ...EPIC_SEATS[0], holder: "olga" }, EPIC_SEATS[1]],
+    });
+    expect(finished).toMatchObject({ role: "host", mode: "epic", mySeats: ["p1"] });
+  });
+
+  test.each([
+    ["in order", { position: { nextNodeId: "crossbones" } }],
+    ["by choice", { position: { nextNodeId: null }, attempt: { nodeId: "crossbones" } }],
+  ])("a guest keeps the run and the issue, whose copy comes after the lobby, in a run played %s", (_, run) => {
+    const lobby = {
+      settings: { mode: "standard", playMode: "host", campaign: { runId: "run-1" } },
+      seats: [{ id: "s1", player: "p1", holder: "ben" }],
+    };
+    const record = JSON.stringify(run);
+    const { finished } = reload({ id: "ben", role: "watcher", name: "Ben" }, [OLGA], "guest", lobby, {
+      then: [{ ch: "room", kind: "campaign-copy", runId: "run-1", rev: 1, record }],
+    });
+    expect(finished).toMatchObject({ role: "guest", campaign: { runId: "run-1", nodeId: "crossbones" } });
+  });
+
+  test("a guest whose connection dropped into the room's next game records that game's settings, not the last one's", () => {
+    const model = new RoomModel({
+      role: "guest",
+      name: "Ben",
+      build: { appVersion: "1", contentVersion: "1" },
+      linkBase: "https://example.test/",
+      roomId: "room-1",
+    });
+    let step = trackRoomState(null, model.state());
+    const say = (message: object): void => {
+      model.onMessage({ v: 1, ...message } as unknown as ServerMessage);
+      step = trackRoomState(step.tracker, model.state());
+    };
+    const join = (gid: string, settings: object): void => {
+      const ben = { id: "ben", role: "watcher", name: "Ben" };
+      const table = { id: "t1", hostConnected: true, commands: 12, ended: false, hasHeader: true, gid };
+      say({
+        ch: "room",
+        kind: "welcome",
+        you: ben,
+        caps: ["seats", "play"],
+        participants: [ben, OLGA],
+        tables: [table],
+      });
+      const seats = [{ id: "s1", player: "p1", holder: "ben" }];
+      say({ ch: "room", kind: "lobby", code: "K7M2PQ", settings: { mode: "standard", ...settings }, seats });
+    };
+    join("g-1", { playMode: "strict", cheats: true });
+    expect(step.tracker).toMatchObject({ gid: "g-1", strict: true, cheats: true });
+    model.dropped();
+    step = trackRoomState(step.tracker, model.state());
+    join("g-2", { playMode: "host", campaign: { runId: "run-1" } });
+    say({ ch: "game", kind: "end", table: "t1" });
+    expect(step.finished).toMatchObject({ gid: "g-2", strict: false, campaign: { runId: "run-1" } });
+    expect(step.finished?.cheats ?? false).toBe(false);
+  });
+
+  test("a host keeps why it took a seat over: its player had left, and nobody holds it", () => {
+    const { finished } = reload(OLGA, [], "host", {
+      settings: { mode: "standard", playMode: "host" },
+      seats: [
+        { id: "s1", player: "p1", holder: "olga" },
+        { id: "s2", player: "p2", takenOver: true },
+      ],
+    });
+    const left = [{ player: "p2", reason: "left" }];
+    expect(finished).toMatchObject({ mySeats: ["p1", "p2"], tookOver: left });
+    // What the run before the reload saw wins over what this one found: the holder may have come and gone since.
+    const saved = { ...finished!, tookOver: [{ player: "p2" as never, reason: "away" as const }] };
+    expect(mergeRoomPlay(saved, finished!).tookOver).toEqual(saved.tookOver);
+  });
+
+  test("a guest of a Competitive room keeps the Competitive mode", () => {
+    const { finished } = reload({ id: "ben", role: "watcher", name: "Ben" }, [OLGA], "guest", {
+      settings: { mode: "competitive", playMode: "host" },
+      seats: [{ id: "s1", player: "p1", holder: "ben", team: "registration" }],
+    });
+    expect(finished).toMatchObject({ role: "guest", mode: "competitive", competitive: { team: "registration" } });
+  });
+
+  test.each([
+    ["t1", false],
+    ["t1", true],
+    ["t2", false],
+    ["t2", true],
+  ] as const)("a demoted Epic host at %s gets its guest row (game already over: %s)", (table, ended) => {
+    // The welcome demotes the old host session before any lobby: the hosted stretch is all that is known.
+    const before = room({ role: "host", settings: null, seats: [], tableId: "t1", rev: 0 });
+    const tracker = trackDemotedWithoutGame(before, 12);
+    const lobby = {
+      settings: { mode: "epic", playMode: "host" },
+      tables: EPIC_TABLES,
+      pods: [{ id: "a", name: "Pod A" }],
+      seats: EPIC_SEATS.map((seat) => (seat.table === table ? { ...seat, holder: "me" } : seat)),
+    };
+    const me = { id: "me", role: "watcher", name: "Me" };
+    const then = ended ? [] : [{ ch: "room", kind: "roster", participants: [me, OLGA], watchers: 0 }];
+    const { finished } = reload(me, [OLGA], "guest", lobby, { tracker, ended, table, then });
+    expect(finished).toMatchObject({
+      role: "guest",
+      mode: "epic",
+      mySeats: ["p1"],
+      epic: { groupId: table },
+      handedOverTo: { atCount: 12 },
+    });
   });
 });
