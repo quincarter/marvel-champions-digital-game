@@ -51,6 +51,7 @@ import {
 } from "@mc/engine";
 import type { ArtSource } from "../art/art-source.js";
 import { aspectName } from "./aspect-stamp.js";
+import { blindRevealOf, eventsForBlindLog, type BlindConfig } from "./civil-war-blind.js";
 import { characterPanel, deckAspect, handCardView, schemePanel, type HandCardView } from "./board-model.js";
 import { foeWord } from "./foe-words.js";
 import { cardDisplayName } from "./hero-names.js";
@@ -226,6 +227,8 @@ export interface SetupWalkthroughUpdate {
   readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
   /** The game's creation events, as the store keeps them (`creationEventsOf`); null when it never saw them. */
   readonly creationEvents: readonly GameEvent[] | null;
+  /** The game's config: a blind game's log never names its hidden stage 2 (Pause and a bug report read this log). */
+  readonly config?: BlindConfig | null;
 }
 
 /** The setup screen's running state: the accumulator it draws, and what it needs to build that again from scratch. */
@@ -278,8 +281,11 @@ export function trackSetupWalkthrough(
     seen.creationEvents === update.creationEvents
   )
     return tracker;
+  const blind = blindRevealOf(update.config, state);
+  const fold = (log: SetupWalkthroughLog, events: readonly GameEvent[]): SetupWalkthroughLog =>
+    advanceSetupWalkthroughLog(log, eventsForBlindLog(events, blind), state, perspectiveId, deps);
   const rebuild = (events: readonly GameEvent[]): SetupWalkthroughLog => {
-    const built = advanceSetupWalkthroughLog(emptySetupWalkthroughLog(), events, state, perspectiveId, deps);
+    const built = fold(emptySetupWalkthroughLog(), events);
     // A history without the game's creation keeps the seed already seen.
     return built.seed === null ? { ...built, seed: tracker.log.seed } : built;
   };
@@ -305,9 +311,7 @@ export function trackSetupWalkthrough(
   if (complete) return { log: rebuild([...(base ?? []), ...trailEvents]), base, seen: update };
 
   const fresh = seen === null || seen.version !== update.version || seen.lastEvents !== update.lastEvents;
-  const folded = fresh
-    ? advanceSetupWalkthroughLog(tracker.log, update.lastEvents, state, perspectiveId, deps)
-    : tracker.log;
+  const folded = fresh ? fold(tracker.log, update.lastEvents) : tracker.log;
   return {
     log: withTrailMulligans(folded, update.commandTrail, update.version, update.lastEvents),
     base,
