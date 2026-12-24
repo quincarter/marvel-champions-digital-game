@@ -103,6 +103,9 @@ Rules for the page:
   them with `curl` into a scratch folder and convert them with Pillow, which is on the rig: 1280 wide for a desktop
   shot, a phone shot left at its size, quality about 72 to 78. `img/og.jpg` is 1200x630, a crop of the top story's best
   screenshot. Keep each `<img>`'s `width` and `height` the file's real size.
+- **Videos:** H.264 `.mp4` under `img/`, muted, with `controls`, a `poster` frame of the same size and an `aria-label`.
+  A desktop clip can `autoplay` and `loop`; a phone clip gets `preload="none"` and no autoplay. The landing stage skips
+  a figure without an `<img>`, so keep screenshots in the first bands too.
 - Don't leave a test build's numbers unexplained: if a shot shows a made-up version, say so in its caption.
 - **No new `html` or `body` rules beyond the ones already there,** and use `max-width` and `min-width` media queries,
   which the history page turns into container queries.
@@ -180,8 +183,8 @@ or post to Discord yourself.
 
 - `RELEASE_NOTICE_VERSION` in `packages/client/src/view/release-notice.ts`, which `view/release-notice.test.ts` checks
   has a report.
-- The `/shadowland-info.html` redirect in `netlify.toml` and `packages/client/cloudflare/game/_redirects`, which older builds' title bar opens. It lives wherever the
-  game itself is served; if the game has moved off Netlify, update the redirect in its new host's config too.
+- The `/shadowland-info.html` redirect, which older builds' title bar opens, in both of the game's hosts' configs:
+  `netlify.toml` and `packages/client/cloudflare/game/_redirects`.
 - A changie fragment: `changie new -k Added -b "The <version> release report has its own page on the site, at /releases/<version>/"`.
 
 ## 7. Check and ship

@@ -7,7 +7,7 @@
  *     → report-<size>.png at se, pixel, tablet-portrait, tablet and desktop, and history-<size>.png, the report inside
  *       the release history, and the same with -es for the Spanish report, in [out] (default
  *       artifacts/qa/<version>-report). It prints each size's sideways overflow,
- *       broken images and images whose width and height attributes are wrong, and fails if it finds any.
+ *       broken images and videos and ones whose width and height attributes are wrong, and fails if it finds any.
  *   node scripts/shoot-release-report.mjs v0.41.0 sections
  *     → v0-41-0-release-NN-<slug>.jpg in docs/screenshots/releases/<version>/: the top of the page down to the number
  *       tiles, then one per band, with Thank you on its own.
@@ -44,7 +44,7 @@ async function openPage(url, width, height, deviceScaleFactor) {
   return { context, page };
 }
 
-/** Load every lazy image in `root`, the document or the history page's shadow root. */
+/** Load every lazy image and video poster, in the document and in the history page's shadow root. */
 const settle = (page) =>
   page.evaluate(async () => {
     const roots = [
@@ -53,8 +53,11 @@ const settle = (page) =>
     ];
     const images = roots.flatMap((root) => [...root.querySelectorAll("img")]);
     images.forEach((image) => (image.loading = "eager"));
+    const posters = roots
+      .flatMap((root) => [...root.querySelectorAll("video[poster]")])
+      .map((video) => Object.assign(new Image(), { src: video.poster }));
     await document.fonts.ready;
-    await Promise.all(images.map((image) => image.decode().catch(() => {})));
+    await Promise.all([...images, ...posters].map((image) => image.decode().catch(() => {})));
     return images.length;
   });
 
@@ -66,16 +69,42 @@ async function shootLanguage(out, language) {
   for (const [name, [width, height]] of Object.entries(SIZES)) {
     const { context, page } = await openPage(report, width, height, 1);
     await settle(page);
-    const problems = await page.evaluate(() => {
+    const problems = await page.evaluate(async () => {
       const root = document.documentElement;
       const images = [...document.images];
+      const videos = await Promise.all(
+        [...document.querySelectorAll("video")].map(async (video) => {
+          const poster = Object.assign(new Image(), { src: video.poster });
+          await poster.decode().catch(() => {});
+          const source = video.querySelector("source")?.src ?? video.src;
+          const played = await new Promise((resolve) => {
+            const probe = document.createElement("video");
+            probe.onloadedmetadata = () => resolve([probe.videoWidth, probe.videoHeight]);
+            probe.onerror = () => resolve(null);
+            probe.src = source;
+          });
+          const size = [+video.getAttribute("width"), +video.getAttribute("height")];
+          return {
+            poster: video.poster,
+            source,
+            broken: !poster.naturalWidth || !played,
+            misSized: `${size}` !== `${[poster.naturalWidth, poster.naturalHeight]}` || `${size}` !== `${played}`,
+          };
+        }),
+      );
       return {
         overflow: root.scrollWidth - root.clientWidth,
-        broken: images.filter((i) => !i.naturalWidth).map((i) => i.src),
-        misSized: images
-          .filter((i) => i.naturalWidth)
-          .filter((i) => +i.getAttribute("width") !== i.naturalWidth || +i.getAttribute("height") !== i.naturalHeight)
-          .map((i) => i.src),
+        broken: [
+          ...images.filter((i) => !i.naturalWidth).map((i) => i.src),
+          ...videos.filter((v) => v.broken).map((v) => v.source),
+        ],
+        misSized: [
+          ...images
+            .filter((i) => i.naturalWidth)
+            .filter((i) => +i.getAttribute("width") !== i.naturalWidth || +i.getAttribute("height") !== i.naturalHeight)
+            .map((i) => i.src),
+          ...videos.filter((v) => !v.broken && v.misSized).map((v) => v.source),
+        ],
       };
     });
     failed ||= problems.overflow > 0 || problems.broken.length > 0 || problems.misSized.length > 0;
@@ -114,7 +143,6 @@ async function shootSizes(out) {
 async function cutSections(out) {
   const { page } = await openPage(reportOf("en"), SECTION_WIDTH, 980, 2);
   await settle(page);
-  // Those links lead back to the history, and the images are for GitHub.
   // A video shows its poster, a frame picked for it, instead of wherever playback happens to be.
   await page.evaluate(() => {
     for (const video of document.querySelectorAll("video[poster]")) {
@@ -123,6 +151,7 @@ async function cutSections(out) {
       video.load();
     }
   });
+  // Those links lead back to the history, and the images are for GitHub.
   await page.addStyleTag({ content: "[data-history-link]{display:none !important}" });
   const sections = await page.evaluate((pad) => {
     const groups = [{ title: "the numbers", elements: [] }];

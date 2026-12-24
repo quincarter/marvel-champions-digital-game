@@ -225,6 +225,27 @@ test("a report keeps its own look and its pictures load", async ({ page }) => {
   expect(noSideways).toBe(true);
 });
 
+/** A report with a video whose files sit in its own `img/`, as v1.11.0's do. */
+async function serveVideoReport(page: Page): Promise<void> {
+  await page.route("**/releases/v0.40.0/index.html*", async (route) => {
+    const html = await (await route.fetch()).text();
+    const video = `<video poster="img/still.webp" controls muted><source src="img/clip.mp4" type="video/mp4" /></video>`;
+    await route.fulfill({ contentType: "text/html", body: html.replace(/(<h1[\s\S]*?<\/h1>)/, `$1${video}`) });
+  });
+}
+
+test("a report's video finds its poster and its file in the report's own folder", async ({ page }) => {
+  await serveVideoReport(page);
+  await page.goto(`${PAGE}#v0.40.0`);
+  const files = await page
+    .locator("#report video")
+    .evaluate((video: HTMLVideoElement) => [video.poster, video.querySelector("source")!.src]);
+  expect(files.map((file) => new URL(file).pathname)).toEqual([
+    "/releases/v0.40.0/img/still.webp",
+    "/releases/v0.40.0/img/clip.mp4",
+  ]);
+});
+
 test("a report links back to the history", async ({ page }) => {
   await page.goto("/releases/v0.40.0/index.html");
   await page.locator("a[href*='index.html#v0.40.0']").first().click();
@@ -356,6 +377,31 @@ test("a controller reaches a report's links, and a pager press keeps it on the p
   await expect(page.locator("main")).toBeFocused();
   await press(page, DOWN);
   expect(await page.evaluate(() => document.querySelector("main")!.contains(document.activeElement))).toBe(true);
+});
+
+test("a controller plays and pauses a report's video", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "the same stops as desktop, in one column");
+  await installPad(page, "Xbox 360 Controller (XInput STANDARD GAMEPAD)");
+  await serveVideoReport(page);
+  await page.goto(`${PAGE}#v0.40.0`);
+  const video = page.locator("#report video");
+  await expect(video).toBeVisible();
+  // The clip is not a real file, so stand in for playback and keep what the page asked of it.
+  await video.evaluate((el: HTMLVideoElement) => {
+    let paused = true;
+    Object.defineProperty(el, "paused", { get: () => paused });
+    el.play = async () => void (paused = false);
+    el.pause = () => void (paused = true);
+  });
+  const isPaused = () => video.evaluate((el: HTMLVideoElement) => el.paused);
+  const onVideo = () => page.evaluate(() => document.activeElement?.shadowRoot?.activeElement?.tagName === "VIDEO");
+  await press(page, RIGHT);
+  for (let stops = 0; stops < 10 && !(await onVideo()); stops++) await press(page, DOWN);
+  expect(await onVideo(), "Down reaches the video").toBe(true);
+  await press(page, A);
+  expect(await isPaused()).toBe(false);
+  await press(page, A);
+  expect(await isPaused()).toBe(true);
 });
 
 test("the phone bar's arrow goes nowhere at the oldest release", async ({ page }, info) => {

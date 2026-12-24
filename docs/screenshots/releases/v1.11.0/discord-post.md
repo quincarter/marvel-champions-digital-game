@@ -8,7 +8,7 @@
 
 ## 👀 Eyes on the table
 
-Attachments are small cards you can hover. You see the card a pirate takes from you, and prompts warn you when stopping damage would cost you the ability.
+Most attachments are small cards you can hover. You see the card a pirate takes from you, and prompts warn you when stopping damage would cost you the ability.
 
 ## 📖 By the book
 
@@ -43,11 +43,11 @@ Thank you @bluefireF5ran for the play notes behind most of this release, and @Ga
 
 ## 🎮 Rompe la cuarta pared
 
-Tic-Tac-Toe, de 'Pool, ahora se juega en su propia cuadrícula de 3×3, y Rock, Paper, Scissors enfrenta tu carta a la primera de tu mazo. El informe tiene vídeos de los dos.
+Tic-Tac-Toe, de 'Pool, ahora se juega en su propia cuadrícula de 3×3, y Rock, Paper, Scissors enfrenta tu carta a la primera de tu mazo. El informe tiene videos de los dos.
 
 ## 👀 Los ojos en la mesa
 
-Los accesorios son cartas pequeñas que puedes ampliar. Ves la carta que te quita un pirata, y las preguntas avisan cuando evitar un daño te costaría la capacidad.
+Casi todos los accesorios son cartas pequeñas que puedes ampliar. Ves la carta que te quita un pirata, y las preguntas avisan cuando evitar un daño te costaría la capacidad.
 
 ## 📖 Según el reglamento
 

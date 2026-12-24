@@ -1,32 +1,32 @@
 ## Maximum Effort
 
-@bluefireF5ran sent play notes from nine games, and most of this release answers them (#1655). Tic-Tac-Toe is played on its own 3×3 grid, and Rock, Paper, Scissors puts your card face to face with the top of your deck. Attachments show as small cards, you see the card a pirate takes from you, and prompts warn you when stopping damage would cost you the ability. Track by Scent and ten more cards still pay off when a scheme advances or refills, and Heavy Cannon, Hyper Thrusters and the Power Stone follow their text. You can pick Cameo's ally while you build the deck, search the cards in Spanish, and see campaign games in your stats. The Account page exports and imports your saves, shows how you sign in, and can move games to another account (#1159). In online rooms, the host can leave Epic again (#1651), and every Epic table can play its own turn (#1665). Your own room server can back itself up every day (#1454). On iPhone and iPad, the media download is built to carry on in the background (#1621); it hasn't been tried on a real device yet. Thanks to @bluefireF5ran, and to @GarethMagi (#1651) on Discord.
+@bluefireF5ran sent play notes from nine games, and most of this release answers them (#1655). Tic-Tac-Toe is played on its own 3×3 grid, and Rock, Paper, Scissors puts your card face to face with the top of your deck. Most attachments show as small cards, you see the card a pirate takes from you, and prompts warn you when stopping damage would cost you the ability. Track by Scent and ten more cards still pay off when a scheme advances or refills, and Heavy Cannon, Hyper Thrusters and the Power Stone follow their text. You can pick Cameo's ally while you build the deck, search the cards in Spanish, and see campaign games in your stats. The Account page exports and imports your saves, shows how you sign in, and can move games to another account (#1159). In online rooms, the host can leave Epic again (#1651), and every Epic table can play its own turn (#1665). Your own room server can back itself up every day (#1454). On iPhone and iPad, the media download is built to carry on in the background (#1621); it hasn't been tried on a real device yet. Thanks to @bluefireF5ran, and to @GarethMagi (#1651) on Discord.
 
 **[Read the full v1.11.0 report on the site ↗](https://champions-digital-game.com/releases/v1.11.0/)**: videos of Tic-Tac-Toe and Rock, Paper, Scissors, the table and the prompts, the rules fixes, Cameo and Spanish search, your account, online rooms and room servers, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.11.0/index.es.html)**
 
-![The numbers: 41 changes from one set of play notes, 61 changes in all](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-01-the-numbers.jpg)
+![The numbers: 41 changes from one set of play notes, 61 changes in all](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-01-the-numbers.jpg)
 
-![Break the fourth wall: Rock, Paper, Scissors as a versus scene, Tic-Tac-Toe on its 3×3 grid, and Blackout](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-02-break-the-fourth-wall.jpg)
+![Break the fourth wall: Rock, Paper, Scissors as a versus scene, Tic-Tac-Toe on its 3×3 grid, and Blackout](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-02-break-the-fourth-wall.jpg)
 
-![Eyes on the table: attachments as small cards, the card a pirate removes, and the Power Stone on its way to a new holder](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-03-eyes-on-the-table.jpg)
+![Eyes on the table: attachments as small cards, the card a pirate removes, and the Power Stone on its way to a new holder](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-03-eyes-on-the-table.jpg)
 
-![Read before you press: a warning when damage is a cost, amounts on target picks, the game log, and the card that won the game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-04-read-before-you-press.jpg)
+![Read before you press: a warning when damage is a cost, amounts on target picks, the game log, and the card that won the game](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-04-read-before-you-press.jpg)
 
-![By the book: a notice when no option is left, and the rules fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-05-by-the-book.jpg)
+![By the book: a notice when no option is left, and the rules fixes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-05-by-the-book.jpg)
 
-![Plan the cameo: picking Cameo's ally, the Showcase, Spanish card search and your stats](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-06-plan-the-cameo.jpg)
+![Plan the cameo: picking Cameo's ally, the Showcase, Spanish card search and your stats](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-06-plan-the-cameo.jpg)
 
-![Your account, your call: importing a save file, ways to sign in and moving games to another account](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-07-your-account-your-call.jpg)
+![Your account, your call: importing a save file, ways to sign in and moving games to another account](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-07-your-account-your-call.jpg)
 
-![Tables, rooms and pockets: an Epic room's second table, room server backups and downloads in the background](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-08-tables-rooms-and-pockets.jpg)
+![Tables, rooms and pockets: an Epic room's second table, room server backups and downloads in the background](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-08-tables-rooms-and-pockets.jpg)
 
-![Also in v1.11.0: smaller fixes to setup, the deck builder and defending](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-09-also-in-v1-11-0.jpg)
+![Also in v1.11.0: smaller fixes to setup, the deck builder and defending](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-09-also-in-v1-11-0.jpg)
 
-![Thank you to @bluefireF5ran and @GarethMagi](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-10-thank-you.jpg)
+![Thank you to @bluefireF5ran and @GarethMagi](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-10-thank-you.jpg)
 
-![Code shipped since v1.10.0: 23 pull requests, 880 files, 47,923 lines added and 2,624 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/6acdea7924a5c815c670b03574c06bdd215545ae/docs/screenshots/releases/v1.11.0/v1-11-0-release-11-code-shipped.jpg)
+![Code shipped since v1.10.0: 23 pull requests, 881 files, 48,026 lines added and 2,638 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/a19a7c09b8e48e4876ccaa794cd133fcffc33e64/docs/screenshots/releases/v1.11.0/v1-11-0-release-11-code-shipped.jpg)
 
 ---
 
@@ -111,3 +111,4 @@
 ### Special thanks
 
 - @bluefireF5ran reported #1653 and #1655.
+- @GarethMagi reported #1651 on Discord.

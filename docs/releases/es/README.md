@@ -68,7 +68,7 @@ an English screenshot. Game terms follow the official Spanish guide in `docs/rul
 | side scheme        | plan secundario       | resource         | recurso           |
 | threat             | amenaza               | obligation       | obligación        |
 | thwart             | intervenir            | treachery        | traición          |
-| attack / defend    | atacar / defender     | attachment       | vinculada         |
+| attack / defend    | atacar / defender     | attachment       | accesorio         |
 | damage             | daño                  | environment      | entorno           |
 | exhaust / ready    | agotar / preparar     | nemesis          | némesis           |
 | stunned / confused | aturdido / confundido | boost            | aumento           |

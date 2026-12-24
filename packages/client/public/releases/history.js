@@ -251,7 +251,7 @@
   function reportStyles(css) {
     return `
       :host { display: block; container: report / inline-size; }
-      a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+      a:focus-visible, video:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
       ${css
         .replace(/@font-face\s*\{[^}]*\}/g, "")
         .replace(/(^|\})\s*html\s*\{[^}]*\}/g, "$1")
@@ -562,7 +562,7 @@
     const bar = siteBar ? [...siteBar.querySelectorAll("a[href], button")] : [];
     const toggle = [...languageGroup.querySelectorAll("button")];
     const strip = [...main.querySelectorAll(".strip a")];
-    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href]")] : [];
+    const inReport = reportRoot ? [...reportRoot.querySelectorAll("a[href], video[controls]")] : [];
     const below = [...main.querySelectorAll(".state a, .notes a[href], .notes summary, .page a[href], .pager a")];
     return [...new Set([...bar, ...toggle, ...strip, ...inReport, ...below])].filter(visible);
   }
@@ -607,7 +607,11 @@
 
   function confirm() {
     const active = focusedEl();
-    if (active && active !== document.body && active !== main) active.click();
+    // A click on a video does nothing: its controls are out of a controller's reach.
+    if (active instanceof HTMLVideoElement) {
+      if (active.paused) active.play().catch(() => {});
+      else active.pause();
+    } else if (active && active !== document.body && active !== main) active.click();
     else intoRail();
   }
 
