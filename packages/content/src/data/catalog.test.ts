@@ -8,8 +8,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CATALOG_CARD_COUNT, CATALOG_PACK_COUNT, CATALOG_REPRINTS } from "./catalog.js";
-import { catalogOf, printedCodeOf, printedCodesOfCard, type RawCatalogPack } from "./catalog-codes.js";
-import { PLAYABLE_CARDS } from "./index.js";
+import {
+  CATALOG_CORRECTIONS,
+  catalogOf,
+  printedCodeOf,
+  printedCodesOfCard,
+  type RawCatalogPack,
+} from "./catalog-codes.js";
+import { DATA_ONLY_CARDS, PLAYABLE_CARDS } from "./index.js";
+import type { DroppedSourceRecord } from "./types.js";
 
 const rawDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "raw", "marvelcdb");
 // Cards MarvelCDB lacks (`raw/hallofheroes/<pack>.json`, generated from `addedRecords`) join the pack of the same name.
@@ -23,15 +30,15 @@ const packs: RawCatalogPack[] = readdirSync(rawDir)
     const added = JSON.parse(readFileSync(join(addedDir, name), "utf8")) as RawCatalogPack;
     return { ...pack, cards: [...pack.cards, ...added.cards] };
   });
-// A scan-only pack (raw/hallofheroes file with no MarvelCDB file, e.g. Shadowland) is a pack of its own; it counts what
-// the raw file holds (40 of 70 printed Shadowland cards so far).
+// A scan-only pack (raw/hallofheroes file with no MarvelCDB file, e.g. Shadowland) is a pack of its own, counted from
+// what the raw file holds.
 const marvelcdbNames = new Set(readdirSync(rawDir));
 for (const name of [...addedNames].filter((n) => n.endsWith(".json") && !marvelcdbNames.has(n)).sort())
   packs.push(JSON.parse(readFileSync(join(addedDir, name), "utf8")) as RawCatalogPack);
-const catalog = catalogOf(packs);
+const catalog = catalogOf(packs, CATALOG_CORRECTIONS);
 
 describe("card catalog", () => {
-  it("matches the MarvelCDB cache (re-run `pnpm --filter @mc/content catalog` if not)", () => {
+  it("matches the MarvelCDB cache (re-run `pnpm --filter @mc/content run catalog` if not)", () => {
     expect(CATALOG_PACK_COUNT).toBe(catalog.packCount);
     expect(CATALOG_CARD_COUNT).toBe(catalog.cardCount);
     expect(CATALOG_REPRINTS).toEqual(catalog.reprints);
@@ -62,6 +69,41 @@ describe("card catalog", () => {
     );
     expect(outside).toEqual([]);
     for (const card of PLAYABLE_CARDS) expect(printedCodesOfCard(card, CATALOG_REPRINTS).size).toBeGreaterThan(0);
+  });
+
+  it("counts no record the ingest dropped, unless a card in the app stands for its code", async () => {
+    // A dropped aggregate (04128) shares its code with the faces the app does ship (04128a/04128b), so it still counts.
+    // A dropped record that is no printed card (10098) has no card behind it and would leave the footer one short.
+    const dataDir = dirname(fileURLToPath(import.meta.url));
+    const dropped: string[] = [];
+    for (const pack of readdirSync(dataDir)) {
+      if (!existsSync(join(dataDir, pack, "provenance.ts"))) continue;
+      const module = (await import(`./${pack}/provenance.ts`)) as Record<string, readonly DroppedSourceRecord[]>;
+      for (const [name, records] of Object.entries(module))
+        if (name.endsWith("_DROPPED_SOURCE_RECORDS")) dropped.push(...records.map((record) => record.marvelcdbCode));
+    }
+    // Only a record the ingest dropped may be left out, so a real card cannot slip off the total.
+    expect(dropped).toEqual(expect.arrayContaining([...CATALOG_CORRECTIONS.unprinted]));
+    const shipped = new Set(
+      [...PLAYABLE_CARDS, ...DATA_ONLY_CARDS].flatMap((card) => [...printedCodesOfCard(card, CATALOG_REPRINTS)]),
+    );
+    expect(
+      dropped.filter((code) => catalog.codes.has(printedCodeOf(code)) && !shipped.has(printedCodeOf(code))),
+    ).toEqual([]);
+  });
+
+  it("lists as missing from MarvelCDB only cards the app has (Peni Parker, 31002)", () => {
+    const shipped = new Set(PLAYABLE_CARDS.flatMap((card) => [...printedCodesOfCard(card, CATALOG_REPRINTS)]));
+    for (const code of CATALOG_CORRECTIONS.unlisted) expect(shipped).toContain(code);
+  });
+
+  it("adds an unlisted card and leaves out an unprinted record", () => {
+    const counted = catalogOf([{ cards: [{ code: "01001a" }, { code: "01002" }] }], {
+      unlisted: new Set(["01003"]),
+      unprinted: new Set(["01002"]),
+    });
+    expect([...counted.codes].sort()).toEqual(["01001", "01003"]);
+    expect(counted.cardCount).toBe(2);
   });
 
   it("folds a villain's later stages into the villain card that carries their scans", () => {
