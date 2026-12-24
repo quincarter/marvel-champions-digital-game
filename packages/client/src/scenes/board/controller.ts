@@ -849,7 +849,7 @@ export class BoardController {
     }
     if (this.#selection.kind === "choosingController") {
       // A seat's tile is its identity card; picking it is the seat's answer.
-      const seat = this.#selection.controllers.find((playerId) => this.#identityOf(playerId) === id);
+      const seat = this.offeredSeatAt(id);
       if (seat) void this.chooseController(seat);
       return true;
     }
@@ -1521,6 +1521,12 @@ export class BoardController {
     if (!action.controllers?.includes(controllerId)) return;
     this.#selection = { kind: "idle" };
     await this.#playAs(action, controllerId);
+  }
+
+  /** The player asked for whose identity card this is, while a card asks whose play area it goes to. */
+  offeredSeatAt(id: InstanceId): PlayerId | null {
+    if (this.#selection.kind !== "choosingController") return null;
+    return this.#selection.controllers.find((playerId) => this.#identityOf(playerId) === id) ?? null;
   }
 
   /** A seat's identity card: the tile that stands for it in the "whose play area?" panel. */

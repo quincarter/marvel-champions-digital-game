@@ -8,6 +8,7 @@
  */
 import { locateCard, type GameOutcome, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { carrySchemePeaks } from "./scheme-peak-threat.js";
 import { revealOf } from "./villain-phase-reveal.js";
 import { dealtByBeat, type Walkthrough } from "./villain-walkthrough.js";
 
@@ -135,7 +136,7 @@ export function withFacedownHeld(game: GameState, facedown: readonly FacedownCar
   for (const [deckId, piles] of Object.entries(game.encounterDecks)) {
     encounterDecks[deckId] = { ...piles, discard: keep(piles.discard) };
   }
-  return {
+  return carrySchemePeaks(game, {
     ...game,
     instances,
     encounterDecks,
@@ -153,7 +154,7 @@ export function withFacedownHeld(game: GameState, facedown: readonly FacedownCar
         dealtEncounter: [...player.dealtEncounter, ...mine],
       };
     }),
-  };
+  });
 }
 
 /** Whether a finished game's outcome screen may replace the rail: every beat has been shown (or there is nothing to show). */

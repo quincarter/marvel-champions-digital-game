@@ -268,6 +268,16 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
 }
 
 /**
+ * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
+ * and not the card over it, so a picture never leaves a dead spot on a target. Choosing a player, only a hero answers.
+ */
+export function tapAnswersFor(selection: Selection, id: InstanceId, host: InstanceId): InstanceId {
+  if (selection.kind === "choosingController") return host;
+  const open = (card: InstanceId): boolean => targetState(selection, card) !== "unavailable";
+  return !open(id) && open(host) ? host : id;
+}
+
+/**
  * "Out of scope" opacity while a decision is open (dim, don't hide). During
  * targeting that means "not a legal target"; during payment it means "not
  * something you can spend" — a resource ability in play is, and the villain

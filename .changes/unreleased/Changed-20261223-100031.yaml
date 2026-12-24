@@ -1,0 +1,3 @@
+kind: Changed
+body: The stat labels, damage marks and HP bars on the table have rounded corners, following the Card corners setting (#1655)
+time: 2026-12-23T10:00:31.014935-05:00

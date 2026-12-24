@@ -5618,6 +5618,8 @@ export const en = {
   "lossCallout.sentBy": "Sent there by {card}",
   "lossCallout.loseAt": "lose at {count}",
   "lossCallout.facedownCard": "A facedown card",
+  "tableChange.removed": "Removed from the game",
+  "tableChange.collection": "Put into The Collection",
   "mill.discarded": "Discarded",
   "mill.toHand": "To hand",
   "mill.none": "none",

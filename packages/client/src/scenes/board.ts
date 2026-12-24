@@ -274,7 +274,7 @@ import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
-import { focusKey } from "./board/selection.js";
+import { focusKey, tapAnswersFor } from "./board/selection.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
@@ -378,6 +378,40 @@ interface BoardPad {
   /** Indexes into the padded play area row drawn exhausted; every other card ready (issue #1519). */
   readonly playAreaExhausted?: readonly number[];
 }
+
+/**
+ * Every sheet, splash and notice that opens over the table, but for the villain phase, the decision sheet and the boost
+ * spotlight, which the Board asks about on their own. The one list for what blocks the table's keys, what stops it
+ * scrolling, and what a table moment waits out: a new overlay goes here.
+ */
+const TABLE_OVERLAYS: readonly string[] = [
+  SCENES.inspect,
+  SCENES.pileView,
+  SCENES.deckLeft,
+  SCENES.schemeFan,
+  SCENES.evidence,
+  SCENES.pause,
+  SCENES.rules,
+  SCENES.settings,
+  SCENES.roundDebrief,
+  SCENES.campaignBeat,
+  SCENES.teamUpSplash,
+  SCENES.teamUpInfo,
+  SCENES.holdOn,
+  SCENES.optionNotice,
+  SCENES.endTurnConfirm,
+  SCENES.roomChat,
+  SCENES.roomGive,
+  SCENES.epicSheet,
+  SCENES.choosingSides,
+  SCENES.roomAsk,
+  SCENES.seatMove,
+  SCENES.roomServer,
+  SCENES.roomText,
+  SCENES.syncConflict,
+  SCENES.reportIssue,
+];
+
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
@@ -747,6 +781,18 @@ export class BoardScene extends Phaser.Scene {
 
   /** The hand's flick coasts frame by frame; everything else on the table moves by tween or by redraw. */
   override update(_time: number, deltaMs: number): void {
+    // An attachment that changed hands, or a card removed from the game (#1655): read once a frame, after every
+    // subscriber has had its say, so a draw made before the villain phase set its beat is never taken for the table.
+    if (
+      this.#model &&
+      this.#drawnGame &&
+      !this.#walkthroughLaunching &&
+      this.#motion.observeTable(this.#drawnGame, {
+        open: this.#villainReplay !== null,
+        behind: this.#villainReplay?.hold != null,
+      })
+    )
+      this.#draw();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
@@ -825,6 +871,7 @@ export class BoardScene extends Phaser.Scene {
     this.#pageWord = null;
     this.#hints.setLayer(this.#padLayer);
     this.#outcomeHeld = false;
+    this.#drawnGame = null;
     this.#villainReplay = null;
     holdTableGame(null);
     // Phaser reuses this one instance for every game — "Run it back" and
@@ -1059,37 +1106,9 @@ export class BoardScene extends Phaser.Scene {
         // paused to look around the table (#735): then they are the table's, read-only.
         (this.#replay !== null && !this.#lookingAround()) ||
         this.#choiceOpen ||
-        this.scene.isActive(SCENES.inspect) ||
         this.scene.isActive(SCENES.villainPhase) ||
-        this.scene.isActive(SCENES.pause) ||
-        this.scene.isActive(SCENES.roomChat) ||
-        this.scene.isActive(SCENES.roomAsk) ||
-        this.scene.isActive(SCENES.roomGive) ||
-        this.scene.isActive(SCENES.seatMove) ||
-        this.scene.isActive(SCENES.epicSheet) ||
-        // The campaign beat splash closes on A, B, Start, View, Y and Enter: the same press must not also act on the table.
-        this.scene.isActive(SCENES.campaignBeat) ||
-        this.scene.isActive(SCENES.rules) ||
-        this.scene.isActive(SCENES.settings) ||
-        this.scene.isActive(SCENES.roundDebrief) ||
-        this.scene.isActive(SCENES.teamUpSplash) ||
-        this.#turnSpotlightUp() ||
-        this.scene.isActive(SCENES.teamUpInfo) ||
-        this.scene.isActive(SCENES.evidence) ||
-        this.scene.isActive(SCENES.pileView) ||
-        this.scene.isActive(SCENES.deckLeft) ||
-        this.scene.isActive(SCENES.schemeFan) ||
-        // Device sync's "which copy?" question owns the keyboard and pad (`conflictPromptOwnsInput`).
-        this.scene.isActive(SCENES.syncConflict) ||
-        // "Hold on!" owns Escape (it dismisses with nothing sent); without this the board's own Escape opened Pause
-        // on top of it.
-        this.scene.isActive(SCENES.holdOn) ||
-        // The "You can still…" question owns the keys too: a shortcut must not act on the table beneath it.
-        this.scene.isActive(SCENES.endTurnConfirm) ||
-        this.scene.isActive(SCENES.roomServer) ||
-        this.scene.isActive(SCENES.roomText) ||
-        // The only-option notice (#412) owns its keys too.
-        this.scene.isActive(SCENES.optionNotice) ||
+        // Every sheet over the table owns the keys and the pad: a press that closes it must not also act on the table.
+        this.#overlayUp() ||
         // The opened achievements list owns B (it collapses on it): the same press must not also reach the table. The
         // toast scene itself runs all the time (boot.ts), so it is the open list that counts, not the scene.
         (this.scene.get(SCENES.achievementToast) as AchievementToastScene | null)?.listOpen === true,
@@ -1348,6 +1367,9 @@ export class BoardScene extends Phaser.Scene {
           const ids = this.#controller.pickIds();
           return ids === null ? null : { ids, offset: this.#controller.pickOffset() };
         },
+        // Issue #1655: the last attachment hand-over and the last removed-from-game reveal the table queued.
+        lastHandOver: () => this.#motion.tableChanges.lastHandOver,
+        lastRemovedReveal: () => this.#motion.tableChanges.lastRemoved,
         phaseBand: () => this.#motion.debugPhaseBand(),
         phaseBandLog: () => this.#motion.debugPhaseBandLog(),
         pendingChoice: () => appSession().store.state.game?.pendingChoice ?? null,
@@ -1496,7 +1518,18 @@ export class BoardScene extends Phaser.Scene {
     /** A new command played forward (not an undo, a seek or a redraw): its boost card flips may be spotlit (#1404). */
     const forward = fresh && state.version > this.#version;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
-    if (fresh && state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
+    if (fresh && state.version < this.#version) {
+      this.#soleTarget.rewoundTo(state.version);
+      // Also an Undo past a reload, which has no log to go back to below: nothing it takes back is told as a change.
+      this.#motion.tableChanges.reset();
+    }
+    // A catch-up brings several commands at once: none is told as a change. An open villain phase still steps through
+    // them, so whose doing each removal was comes from their own events.
+    if (fresh && state.resumedHistory.length > 0) {
+      this.#motion.tableChanges.reset();
+      const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
+      this.#motion.tableChanges.land(missed, state.game);
+    }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -1590,6 +1623,7 @@ export class BoardScene extends Phaser.Scene {
       appSession().gameLog = this.#log;
       this.#noteTabChanges(state);
       this.#motion.land(state.lastEvents, state.game);
+      if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
       if (!state.game.outcome) {
@@ -1722,21 +1756,8 @@ export class BoardScene extends Phaser.Scene {
   #tipBlocked(): boolean {
     return (
       this.#choiceOpen ||
-      this.scene.isActive(SCENES.inspect) ||
-      this.scene.isActive(SCENES.pileView) ||
-      this.scene.isActive(SCENES.deckLeft) ||
-      this.scene.isActive(SCENES.schemeFan) ||
       this.scene.isActive(SCENES.villainPhase) ||
-      this.scene.isActive(SCENES.pause) ||
-      this.scene.isActive(SCENES.rules) ||
-      this.scene.isActive(SCENES.settings) ||
-      this.scene.isActive(SCENES.roundDebrief) ||
-      this.scene.isActive(SCENES.campaignBeat) ||
-      this.scene.isActive(SCENES.teamUpSplash) ||
-      this.#turnSpotlightUp() ||
-      this.scene.isActive(SCENES.teamUpInfo) ||
-      this.scene.isActive(SCENES.holdOn) ||
-      this.scene.isActive(SCENES.optionNotice) ||
+      this.#overlayUp() ||
       (this.#guide?.hasCurrentStep() ?? false)
     );
   }
@@ -2042,11 +2063,12 @@ export class BoardScene extends Phaser.Scene {
 
   /** Whether the boost spotlight over the table is up, or launched and about to be (`#turnSpotlightLaunch`). */
   #turnSpotlightUp(): boolean {
-    return (
-      this.#turnSpotsWaiting.length > 0 ||
-      this.#turnSpotlightLaunch !== null ||
-      this.scene.isActive(SCENES.turnBoostSpotlight)
-    );
+    return this.#turnSpotsWaiting.length > 0 || this.#spotlightCovers();
+  }
+
+  /** The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live. */
+  #spotlightCovers(): boolean {
+    return this.#turnSpotlightLaunch !== null || this.scene.isActive(SCENES.turnBoostSpotlight);
   }
 
   /**
@@ -2247,6 +2269,28 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
+   * Whether the player can see the table now, for the hand-over and removed-card moments (#1655): no sheet or
+   * full-screen overlay over it, and a villain phase only where it is docked beside the table (the rail) or peeked
+   * past.
+   */
+  #tableInSight(): boolean {
+    const beside = this.#villainDock?.request === "rail" || this.#villainDock?.request === "peek";
+    if (this.#choiceOpen || this.#walkthroughLaunching) return false;
+    if (this.scene.isActive(SCENES.villainPhase) && !beside) return false;
+    // Boost flips waiting for the phase to close cover nothing: only the spotlight itself does. The top bar's own
+    // popups take their keys themselves, so they are not on the shared list, but they do cover the table.
+    return (
+      !this.#spotlightCovers() &&
+      ![...TABLE_OVERLAYS, SCENES.musicPlayer, SCENES.languagePopup].some((key) => this.scene.isActive(key))
+    );
+  }
+
+  /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */
+  #overlayUp(): boolean {
+    return this.#turnSpotlightUp() || TABLE_OVERLAYS.some((key) => this.scene.isActive(key));
+  }
+
+  /**
    * Counts what happened on the tabs the player isn't looking at, so a phone
    * board never changes silently off screen. Only meaningful on phone, but the
    * counting is cheap and keeps the badge correct if the window is narrowed
@@ -2427,6 +2471,7 @@ export class BoardScene extends Phaser.Scene {
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
+    this.#drawnGame = hold?.game ?? appSession().store.state.game ?? null;
     this.#playAreaScroll.beginDraw();
     this.#environmentScroll.beginDraw();
 
@@ -2539,8 +2584,8 @@ export class BoardScene extends Phaser.Scene {
       villainHandTags: this.#villainHandTags,
       actionsHeld: this.#villainReplay !== null,
       replay: this.#replay !== null,
-      makeTapTarget: (rect, id, onTap, drag, onHover, clip, modeTap) =>
-        this.#makeTapTarget(rect, id, onTap, drag, onHover, clip, modeTap),
+      makeTapTarget: (rect, id, onTap, drag, onHover, clip, modeTap, host) =>
+        this.#makeTapTarget(rect, id, onTap, drag, onHover, clip, modeTap, host),
       dealtCaptionOf: (ids) => {
         const game = tableGame(appSession().store.state.game);
         return dealtCaption(ids.length, game ? dealtReasonsOf(this.#cardHistory, ids, game) : []);
@@ -2782,12 +2827,26 @@ export class BoardScene extends Phaser.Scene {
       ? { x: guideRail.width, y: 0, width: width - guideRail.width, height }
       : { x: 0, y: 0, width, height };
     this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
-    // Held back while an overlay covers the table, so it isn't spent unseen.
-    this.#motion.drawBanners(
-      { x: 0, y: 0, width, height },
-      !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase),
-      () => this.#draw(),
+    // They wait out the phase band too, which would cross them and use up their time.
+    const visible = this.#tableInSight() && !this.#motion.bandShowing();
+    const changeView = {
+      frame: this.#frame,
+      layout,
+      seat: this.#model?.perspectiveId ?? null,
+      visible,
+      redraw: () => this.#draw(),
+    };
+    // An announcement ("Spider-Man is down") dims the whole table. A card on the move is let finish before one starts;
+    // the removed-card strip waits until it is over.
+    const announces = !this.#choiceOpen && !this.scene.isActive(SCENES.villainPhase);
+    const banner = announces ? this.#motion.banner() : null;
+    const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
+    const revealUp = this.#motion.tableChanges.drawReveal(
+      { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
+      { ...changeView, visible: visible && banner === null },
     );
+    // Held back while an overlay covers the table, so it isn't spent unseen.
+    this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
     this.#guide?.draw(layout, viewport);
@@ -4354,23 +4413,8 @@ export class BoardScene extends Phaser.Scene {
     const docked = this.#villainDock?.request === "rail";
     return (
       (this.scene.isActive(SCENES.villainPhase) && !docked) ||
-      this.scene.isActive(SCENES.inspect) ||
-      this.scene.isActive(SCENES.pause) ||
-      this.scene.isActive(SCENES.rules) ||
-      this.scene.isActive(SCENES.settings) ||
-      this.scene.isActive(SCENES.roundDebrief) ||
-      this.scene.isActive(SCENES.campaignBeat) ||
-      this.scene.isActive(SCENES.teamUpSplash) ||
-      // The spotlight itself, not flips waiting for a docked villain phase to close: the table beside it stays live.
-      this.#turnSpotlightLaunch !== null ||
-      this.scene.isActive(SCENES.turnBoostSpotlight) ||
-      this.scene.isActive(SCENES.teamUpInfo) ||
-      this.scene.isActive(SCENES.evidence) ||
-      this.scene.isActive(SCENES.pileView) ||
-      this.scene.isActive(SCENES.deckLeft) ||
-      this.scene.isActive(SCENES.schemeFan) ||
-      this.scene.isActive(SCENES.holdOn) ||
-      this.scene.isActive(SCENES.optionNotice)
+      this.#spotlightCovers() ||
+      TABLE_OVERLAYS.some((key) => this.scene.isActive(key))
     );
   }
 
@@ -4532,11 +4576,15 @@ export class BoardScene extends Phaser.Scene {
     onHover?: (over: boolean) => void,
     clip?: Rect,
     modeTap: "answer" | "own" = "answer",
+    host?: InstanceId,
   ): void {
-    this.#frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), rect);
+    const key = focusKey({ kind: "card", instanceId: id });
+    // A small picture over its host leaves the focus on a card's own place, where it has one.
+    if (!host || !this.#frame.focusRects.has(key)) this.#frame.focusRects.set(key, rect);
     addTapTarget(this, rect, {
       onTap: () => {
-        if (modeTap === "own" || !this.#controller.tapInMode(id)) onTap?.();
+        const answers = host ? tapAnswersFor(this.#controller.selection, id, host) : id;
+        if (modeTap === "own" || !this.#controller.tapInMode(answers)) onTap?.();
       },
       onInspect: () => this.#inspect(id),
       onHoldPeek: (pointer) => this.#startPeek(id, pointer),
@@ -4783,6 +4831,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The villain phase is replaying (not a review): its table chrome while it is behind the engine, null once it has caught up. */
   #villainReplay: { readonly hold: TableHold | null } | null = null;
+  /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
+  #drawnGame: GameState | null = null;
   /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
   #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */

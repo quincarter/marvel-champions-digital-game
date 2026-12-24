@@ -5713,6 +5713,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lossCallout.sentBy": "Enviada allí por {card}",
   "lossCallout.loseAt": "se pierde con {count}",
   "lossCallout.facedownCard": "Una carta boca abajo",
+  // The place's own name, for one card or several (Guía de referencia, "Retirar del juego").
+  "tableChange.removed": "Retirada del juego",
+  "tableChange.collection": "En La Colección",
   "mill.discarded": "Descartadas",
   "mill.toHand": "A la mano",
   "mill.none": "ninguna",
