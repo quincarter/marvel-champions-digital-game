@@ -5,6 +5,7 @@ import { RoomModel } from "../live/room-model.js";
 import type { RoomState } from "../live/room-state.js";
 import { handVisibleTo, showHandToggleOf } from "./hand-privacy.js";
 import { seatRows } from "./room-lobby-model.js";
+import { requestsForHostToAnswer } from "./room-notices.js";
 import { promptViewOf, roomPromptsOf } from "./room-prompts.js";
 import { heldElsewhere, narrationViewer } from "./seat-gate.js";
 import { whoseTurnOf } from "./whose-turn.js";
@@ -151,7 +152,11 @@ describe("a player who dropped or left at a second Epic table", () => {
   });
 
   it("asks nothing of the organizer's board, whose own p2 is there", () => {
-    expect(promptOf(roomOf("olga", "t1", {}, ["ben"]))).toBeNull();
+    const room = roomOf("olga", "t1", {}, ["ben"]);
+    expect(promptOf(room)).toBeNull();
+    // Nor in the lobby: the hero would be Theo's to play, not the organizer's.
+    expect(lobbyPlay(room)).toEqual([null, null, null, null]);
+    expect(lobbyPlay(roomOf("olga", "t1", {}, ["ann"]))).toEqual([null, "takeOver", null, null]);
   });
 
   it("is played by the table's host once taken over, with the hand open, until they are back", () => {
@@ -185,4 +190,12 @@ describe("a second Epic table whose host dropped", () => {
     expect(whoseTurnOf(roomOf("ann", "t1", {}, ["theo"]), turnOf("p2"))).toMatchObject({ tone: "mine" });
     expect(whoseTurnOf(roomOf("ben", "t2", {}, ["olga"]), turnOf("p2"))).toMatchObject({ tone: "mine" });
   });
+});
+
+it("a second Epic table's host hears a change request from its player, and is asked to answer it (#1666)", () => {
+  const before = roomOf("theo", "t2");
+  const asked = { id: "r1", from: "ben", name: "Ben", what: "adjust" as const, note: "" };
+  const after = { ...before, requests: [asked] };
+  expect(requestsForHostToAnswer(before, after)).toEqual([asked]);
+  expect(roomPromptsOf(after, null)).toMatchObject([{ kind: "request", id: "r1", name: "Ben" }]);
 });

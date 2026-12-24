@@ -1,3 +1,3 @@
 kind: Fixed
-body: The host of any Epic Multiplayer table, not only the first, can take over a hero whose player dropped or left, give the seat back, and answer that table's Undo and change requests. That table's players are told when their own host is away. (#1666)
+body: The host of any Epic Multiplayer table, not only the first, can take over a hero whose player dropped or left, give the seat back, and answer that table's change requests. That table's players are told when their own host is away. (#1666)
 time: 2026-12-24T07:45:47.7652183-05:00

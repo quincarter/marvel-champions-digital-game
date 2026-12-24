@@ -34,7 +34,6 @@ import {
   NO_ROOM,
   runsGame,
   seatOfPlayerIn,
-  seatsOfMyTable,
   type LobbyPod,
   type LobbySeatSpec,
   type LobbySettingsPatch,
@@ -812,9 +811,7 @@ export function onRoomState(listener: (state: RoomState) => void): () => void {
 
 /** The engine players behind the seats a participant holds. */
 function playersOfParticipant(participantId: string): string[] {
-  return seatsOfMyTable(state)
-    .filter((s) => s.holder === participantId && s.player !== null)
-    .map((s) => s.player as string);
+  return state.seats.filter((s) => s.holder === participantId && s.player !== null).map((s) => s.player as string);
 }
 
 /**

@@ -528,7 +528,7 @@ function playAction(seat: RoomSeat, started: boolean, handover: boolean): SeatAc
 export function seatRows(state: RoomState, ctx: SeatContext): readonly SeatRowView[] {
   const isHost = state.role === "host";
   const multi = state.settings?.multiSeat ?? false;
-  // An Epic table's host acts for its own table's absent players too.
+  // Whoever runs a table's game acts for its absent players: in Epic, the organizer only at a table of its own.
   const hosted = new Set(runsGame(state) ? seatsOfMyTable(state).map((seat) => seat.id) : []);
   return state.seats.map((seat, index) => ({
     id: seat.id,
@@ -546,7 +546,7 @@ export function seatRows(state: RoomState, ctx: SeatContext): readonly SeatRowVi
     mismatch: seat.mismatch,
     requestedByMe: seat.requestedByMe,
     takenOver: seat.takenOver,
-    play: isHost || hosted.has(seat.id) ? playAction(seat, state.started, handoverAllowed(state)) : null,
+    play: hosted.has(seat.id) ? playAction(seat, state.started, handoverAllowed(state)) : null,
     requests: isHost
       ? seat.requests.map((request) => {
           const who = state.participants.find((p) => p.id === request.participant);
