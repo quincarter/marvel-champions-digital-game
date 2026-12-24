@@ -5506,7 +5506,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "rps.stays": "{card} se queda en la pila de descartes",
   "rps.moved": "{card} sale de la pila de descartes",
   "ticTacToe.pickResource": "Toca una casilla: gastas el recurso que muestra",
-  "ticTacToe.pay": "Elige con qué pagas: {type} o Universal",
+  "spend.payType": "Elige con qué pagas: {type} o Universal",
   "ticTacToe.pickSpace": "Toca la casilla donde va el daño",
   "ticTacToe.paidWith": "Pagado con",
   "ticTacToe.confirmSpace": "Confirma, o toca otra casilla",

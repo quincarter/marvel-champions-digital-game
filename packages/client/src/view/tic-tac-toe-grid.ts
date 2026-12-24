@@ -6,24 +6,16 @@
  * space picks its row, and the space tapped is kept, so the second opens with it already picked. The answers stay the
  * engine's own option ids; a choice this does not recognise gives null, and the sheet lists its options as rows.
  */
-import {
-  paymentOptionsPool,
-  type ChoiceOption,
-  type EngineDeps,
-  type GameEvent,
-  type GameState,
-  type InstanceId,
-  type PendingChoice,
-} from "@mc/engine";
+import { type GameEvent, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import type { BackOutTrailEntry } from "./back-out.js";
 import { choiceSourceOf } from "./choice-source.js";
 import { SPACE_OPTION, TIC_TAC_TOE } from "./grid-space-name.js";
 import type { Rect } from "./layout.js";
-import { spentHandCardOf } from "./spend-choice.js";
+import { SPEND_TYPES, type SpendType } from "./typed-spend.js";
 
-export type GridType = "energy" | "mental" | "physical";
+export type GridType = SpendType;
 /** The rows of the printed grid, top to bottom. */
-export const GRID_ROWS: readonly GridType[] = ["energy", "mental", "physical"];
+export const GRID_ROWS: readonly GridType[] = SPEND_TYPES;
 const COLUMNS = [1, 2, 3] as const;
 
 const TYPE_OPTION = /^Spend an \[(energy|mental|physical)\] resource$/;
@@ -144,57 +136,6 @@ export function carriedSelection(
   if (!answered) return [];
   const space = grid.spaces.find((at) => at.row === tapped.row && at.column === tapped.column);
   return space?.optionId ? [space.optionId] : [];
-}
-
-/** The type Tic-Tac-Toe is asking to be paid, or null when this is not its payment. */
-export function gridPaymentTypeOf(game: GameState, choice: PendingChoice): GridType | null {
-  // Covering what a resource ability's failed cost left owed (#1235) has the sheet's own words, which say why.
-  return choice.prompt.kind === "spendResources" && choice.prompt.shortfall ? null : owedTypeOf(game, choice);
-}
-
-/** The card whose ability a cover is asked for: the asking frame settles the payment, and names the frame paid for. */
-function shortOf(game: GameState, choice: PendingChoice): InstanceId | null {
-  const asking = game.stack.find((frame) => frame.frameId === choice.frameId);
-  if (asking?.kind !== "effects") return null;
-  const settling = asking.effects.find((effect) => effect.kind === "settlePayment");
-  const paidFor = game.stack.find((frame) => frame.frameId === settling?.coverage?.frameId);
-  return paidFor?.kind === "effects" ? paidFor.selfInstanceId : null;
-}
-
-function owedTypeOf(game: GameState, choice: PendingChoice): GridType | null {
-  const { prompt } = choice;
-  if (prompt.kind !== "spendResources" || prompt.formChangeCost) return null;
-  const source = prompt.shortfall ? shortOf(game, choice) : choiceSourceOf(game, choice)?.instanceId;
-  if (!source || !isTicTacToe(game, source)) return null;
-  return GRID_ROWS.find((type) => (prompt.requirement[type] ?? 0) > 0) ?? null;
-}
-
-/**
- * Tic-Tac-Toe's payment, with only the cards that can pay the type picked: that type, a wild, or an ability that
- * generates either. The engine offers every card, as a payment may hold more than it needs. Anything it will not price
- * alone stays, and so does the whole list if nothing would be left.
- */
-export function payableForGrid(game: GameState, choice: PendingChoice, deps: EngineDeps): PendingChoice {
-  const asked = owedTypeOf(game, choice);
-  if (!asked) return choice;
-  const pays = (option: ChoiceOption): boolean => {
-    const pool = paymentOptionsPool(game, deps, choice.playerId, [option.optionId], null);
-    return pool === null || pool.wild > 0 || pool[asked] > 0;
-  };
-  // A card with several ways to spend it (Organizational Support, 50014, by exhausting others) stays whole when any of
-  // them pays: the sheet draws those ways under the card's plain option (`shownSpendChoice`).
-  const cards = new Set(choice.options.filter(pays).map((option) => spentHandCardOf(option.optionId)));
-  const options = choice.options.filter((option) => {
-    const card = spentHandCardOf(option.optionId);
-    return card === null ? pays(option) : cards.has(card);
-  });
-  if (options.length === 0 || options.length === choice.options.length) return choice;
-  return {
-    ...choice,
-    options,
-    minSelections: Math.min(choice.minSelections, options.length),
-    maxSelections: Math.min(choice.maxSelections, options.length),
-  };
 }
 
 /** The cards a command's events spent or used to pay. */
