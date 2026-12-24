@@ -3241,15 +3241,17 @@ function allCopiesInOneDeck(state: GameState, ids: readonly InstanceId[]): boole
 
 /**
  * Whether a required deck search leaves nothing to choose. The last copy left counts only where the search names its card
- * ("a copy of Black Order Besieger", the fourth player's): any other search that finds one card is still shown.
+ * ("a copy of Black Order Besieger", the fourth player's), in the deck or in the discard pile it also searches: any other
+ * search that finds one card is still shown. Several copies in a discard pile are asked about: that pile keeps its order.
  */
 function findsOnlyCopies(
   state: GameState,
   effect: Extract<EffectSpec, { kind: "chooseCards" }>,
   candidates: readonly InstanceId[],
 ): boolean {
-  if (effect.min < 1 || !isDeckSearch(effect) || !allCopiesInOneDeck(state, candidates)) return false;
-  return candidates.length > 1 || ("filter" in effect.from && effect.from.filter?.name !== undefined);
+  if (effect.min < 1 || !isDeckSearch(effect)) return false;
+  if (candidates.length === 1) return "filter" in effect.from && effect.from.filter?.name !== undefined;
+  return allCopiesInOneDeck(state, candidates);
 }
 
 const DECK_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck"]);

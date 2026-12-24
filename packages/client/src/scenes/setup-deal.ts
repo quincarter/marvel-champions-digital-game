@@ -59,8 +59,8 @@ import Phaser from "phaser";
 import { cameoPlansOf, forgetCameoPlans } from "./cameo-game-plans.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { onRoomState, talkedAnswer, type RoomState } from "../platform/room.js";
-import { attackTargetNoteOf } from "../view/choice-tile-notes.js";
-import { SoleTargetAnswerer, soleMandatoryTargetOf, soleTargetAnswerHeld } from "../view/sole-target-answer.js";
+import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
+import { TableAnswerer } from "../view/table-answer.js";
 import { activeSeat } from "../platform/seat-play.js";
 import { seatContext } from "../view/seat-context.js";
 import { boardMustFollowSeat } from "../view/seat-move-model.js";
@@ -87,7 +87,8 @@ import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
 import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
-import { setChoiceDock, setSheetKeepClear } from "../view/choice-dock.js";
+import { setChoiceDock, setSheetBase } from "../view/choice-dock.js";
+import { PAUSE_SHEETS, ROOM_SHEETS } from "./scene-order.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -136,17 +137,6 @@ import { fillCardShape, strokeCardShape, paintCardPanel } from "../ui/card-frame
  * stroke" sampled off D06's own chips — the stroke lands exactly on `signal.heal`), solid Hero Red for the one in
  * progress, a dim paper-on-ink outline for what's still ahead.
  */
-/** What a player can have open over the table while it is set up. */
-const OVER_THE_TABLE = [
-  SCENES.inspect,
-  SCENES.pause,
-  SCENES.seatMove,
-  SCENES.manualAdjust,
-  SCENES.playerStats,
-  SCENES.rules,
-  SCENES.settings,
-];
-
 const CHIP_SKIN: Readonly<
   Record<
     "done" | "current" | "pending",
@@ -417,7 +407,7 @@ export class SetupDealScene extends Phaser.Scene {
       roomOff();
       this.#visit.abort();
       this.#soleTarget.clear();
-      setSheetKeepClear(null);
+      setSheetBase(null);
       this.#focusRing?.destroy();
       this.#focusRing = null;
       this.#hints.dispose();
@@ -427,7 +417,7 @@ export class SetupDealScene extends Phaser.Scene {
       // Left for anything but the Board (Game over, a room that refused the start): what is open over the table closes
       // with it, as the Board's own shutdown does. The Board takes them over instead.
       if (!this.#toBoard)
-        for (const overlay of OVER_THE_TABLE)
+        for (const overlay of [...PAUSE_SHEETS, ...ROOM_SHEETS])
           if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
       setChoiceDock(null);
       this.#hover?.destroy();
@@ -510,9 +500,9 @@ export class SetupDealScene extends Phaser.Scene {
   /** A pick with nothing to choose between is on its way to the store: no sheet, no "waiting" line. */
   #answering = false;
   /** Sole-target picks sent, answered or refused, as on the Board (`view/sole-target-answer.ts`). */
-  #soleTarget = new SoleTargetAnswerer(() => {
+  #soleTarget = new TableAnswerer(() => {
     if (!this.#leaving && !this.#handedOff && this.sys.isActive()) this.#onState(appSession().store.state);
-  });
+  }, talkedAnswer);
 
   /** Leaving the seat from Pause (`scenes/seat-drop.ts`): what `BoardScene#holdForLeave` does, for this screen. */
   holdForLeave(): AbortSignal {
@@ -531,21 +521,13 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   /** As `BoardScene#answerSoleTarget`: "manual" means the sheet asks. */
-  #answerSoleTarget(state: SessionState): "sent" | "wait" | "hold" | "manual" {
+  #answerSoleTarget(state: SessionState): SoleTargetOutcome {
     const choice = state.game?.pendingChoice;
     if (!state.game || !choice || choice.prompt.kind === "mulligan") return "manual";
-    if (this.#leaving || soleTargetAnswerHeld(state.gameId)) return "manual";
-    const local = !this.#heldChoice(choice);
-    if (
-      local &&
-      soleMandatoryTargetOf(choice, local) !== null &&
-      attackTargetNoteOf(state.game, choice, gameDeps()) !== null
-    )
-      return "manual";
-    return this.#soleTarget.sync(
-      choice,
-      state.version,
-      { leaving: false, replay: false, villainPhaseOpen: false, local, knownAnswer: talkedAnswer(choice, local) },
+    return this.#soleTarget.answer(
+      state,
+      { leaving: this.#leaving, replay: false, villainPhaseOpen: false, local: !this.#heldChoice(choice) },
+      gameDeps(),
       appSession().store,
     );
   }
@@ -758,7 +740,7 @@ export class SetupDealScene extends Phaser.Scene {
 
   /**
    * MENU, top right, clear of the dark mode tab at the top centre, with room beside it for a second small button. The
-   * choice sheet leaves it uncovered (`setSheetKeepClear`), so it is in reach with a decision up.
+   * choice sheet leaves it uncovered (`setSheetBase`), so it is in reach with a decision up.
    */
   #drawMenuButton(): Rect {
     const { width, height } = this.scale.gameSize;
@@ -775,7 +757,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#focusRects.set("menu", rect);
     this.#hints.button(button, ["pause"], "ink", { when: () => this.#focus !== "menu" });
     this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === "menu" });
-    setSheetKeepClear(press);
+    setSheetBase({ keepClear: press, quotesSource: true, opensPause: true });
     return rect;
   }
 

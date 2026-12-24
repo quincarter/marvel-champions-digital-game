@@ -758,6 +758,8 @@ describe("Tower Defense while The Armies of Thanos 2A searches for Besiegers (#1
     expect(choiceHeaderOf(state, choice, deps, "Choose cards").subtitle).toContain("(2A)");
     const panel = choiceSourcePanelOf(state, choice, state.firstPlayerId, deps)!;
     expect(panel.name).toBe("The Armies of Thanos (2A)");
+    // Its B side is the one on the table, so a tap on the card opens the sheet turned over.
+    expect(panel.otherSide?.face).toMatchObject({ kind: "mainSchemeStage", side: "A" });
     expect(panel.rulesText).toContain("searches the encounter deck for a copy of Black Order Besieger");
   });
 

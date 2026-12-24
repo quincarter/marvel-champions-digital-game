@@ -2160,7 +2160,7 @@ export const en = {
   "setupScreen.checklist.revealed": "Setup cards revealed — {count}",
   "setupScreen.checklist.mulligan": "Opening hands — mulligan",
   "setupScreen.checklist.firstPlayer": "First player token",
-  "setupScreen.caption.placed": "{foe} & main scheme placed",
+  "setupScreen.caption.placed": "placing {foe} & main scheme",
   "setupScreen.caption.resolving": "resolving setup cards and abilities",
   "setupScreen.caption.mulligan": "opening hands — mulligan",
   "setupScreen.caption.firstPlayer": "first player token",

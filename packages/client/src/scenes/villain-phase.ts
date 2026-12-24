@@ -254,7 +254,7 @@ import {
 } from "../view/encounter-spotlight.js";
 import { type BoostSpotlight, boostSpotlightAt, type SpotlightTiming } from "../view/boost-spotlight.js";
 import type { SessionState } from "../store/session-store.js";
-import { openPauseOverBoard } from "./extra-input.js";
+import { openPauseOverTable } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { currentKeyboardHand } from "./board/input.js";
 import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
@@ -630,7 +630,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onPause: () => {
         // The gate's own button is "forward" even if the primary was not noted this draw: Start never opens Pause over it.
         if (this.#route?.pressPrimary() || this.#route?.pressStop("start") || this.#route?.pressStop("answer")) return;
-        openPauseOverBoard(this);
+        openPauseOverTable(this);
       },
       onView: () => this.padPeek(),
       onLog: () => this.toggleLog(),
