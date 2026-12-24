@@ -320,7 +320,7 @@ export class PauseOverlay extends Phaser.Scene {
       manualAdjustOn: manualAdjustOn(),
       adjustLabel: actions.quickHost.adjustLabel(),
       quitLabel: seatGame() ? t("ask.leave") : t("pause.saveQuit"),
-      concedeSentence: concedeSentenceOf(),
+      concedeSentence: actions.concedeRefusal ?? concedeSentenceOf(),
       confirmingConcede: actions.confirmingConcede,
       logExpanded: actions.logExpanded,
       quickExpanded: actions.quickExpanded,
