@@ -47,6 +47,7 @@ import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
 import { unlockNameIn } from "../progression/unlock-names.js";
 import { cardDisplayName, qualifiedHeroName } from "./hero-names.js";
+import { cardWinName, mainSchemeStageName } from "./card-win-name.js";
 import { competitiveGameOverOf, type CompetitiveGameOver } from "./competitive-game-over.js";
 
 /**
@@ -86,7 +87,8 @@ export interface GameOverModel {
   readonly summary: string;
   /**
    * What ended it. Null only if the record somehow holds no last event of the right kind. `cardInstanceId` is the card
-   * to show beside it, for a loss a card's own text caused (`GameOutcome` `"cardAbility"`): the scene draws its scan
+   * to show beside it, when a card's own text ended the game (a loss's `GameOutcome` `"cardAbility"`, a win's
+   * `GameRecord.wonBy`): the scene draws its scan
    * and opens Inspect on it, where the whole text is.
    */
   readonly finalBlow: {
@@ -95,7 +97,7 @@ export interface GameOverModel {
     readonly cardInstanceId?: InstanceId;
   } | null;
   /**
-   * For a loss a card's own text caused, the cause in a few plain words: "Robert Kelly left play. Stalked by
+   * When a card's own text ended the game, the cause in a few plain words: "Robert Kelly left play. Stalked by
    * Sabretooth ends the game." Null for every other outcome. The tall layout has no final blow box, so it prints this.
    */
   readonly cause: string | null;
@@ -167,13 +169,25 @@ function saidIn(lang: CardLanguage): Said {
   };
 }
 
-/** The sentence of a card's current text that says the players lose ("…MaGog wins again and the players lose the game."). */
-function losingSentenceOf(state: GameState, id: InstanceId, deps: EngineDeps): string | null {
+/** "The players win the game.", and Light at the End's "the players escape and win the game." */
+export const WINS = /\bplayers (?:escape and )?win the game\b/i;
+
+/**
+ * The sentence of a card's current text that says the players lose ("…MaGog wins again and the players lose the
+ * game."), or with `win` the one that says they win.
+ */
+function endingSentenceOf(
+  state: GameState,
+  id: InstanceId,
+  deps: EngineDeps,
+  result: "lose" | "win" = "lose",
+): string | null {
   const seat = state.players[0]?.playerId;
   if (!seat) return null;
   const text = inspectModel(state, id, null, seat, deps).rulesText;
   const sentences = text.split(/(?<=[.!?])\s+/);
-  return sentences.find((sentence) => /\blose the game\b/i.test(sentence))?.trim() ?? null;
+  const says = result === "win" ? WINS : /\blose the game\b/i;
+  return sentences.find((sentence) => says.test(sentence))?.trim() ?? null;
 }
 
 /**
@@ -276,11 +290,11 @@ export function gameOverModel(
   const losingScheme =
     [state.mainScheme, ...(state.extraMainSchemes ?? [])].find((entry) => entry.completed) ?? state.mainScheme;
   const scheme = mainSchemeStageOf(state, losingScheme);
-  // Stage one is the card's own printed name, which has a translation; a later stage's name has none.
+  const schemeCard = state.cardPool[losingScheme.cardId];
   const schemeName =
-    scheme.name === undefined || scheme.name === cardOf(state, losingScheme.instanceId)?.name
-      ? said.card(state, losingScheme.instanceId)
-      : scheme.name;
+    schemeCard?.type === "main_scheme"
+      ? mainSchemeStageName(schemeCard, losingScheme.stageIndex, lang)
+      : said.card(state, losingScheme.instanceId);
   const schemeTarget = scaleIn(state, scheme.targetThreat, losingScheme.instanceId);
   const swappedFrom = swapOrigin(state, record, losingScheme.instanceId);
 
@@ -291,14 +305,16 @@ export function gameOverModel(
     dial && lokiId
       ? say("gameOver.standing.dial", { villain, remaining: hpNumber(dial.remaining), hp: hpNumber(dial.hp) })
       : say("gameOver.standing.stage", { villain, stage, hp: villainHp });
-  // A win with the active villain still on his feet came from a card's own text ("If there are 3 villains under
-  // Routed, the players win the game."): the engine logs every such win as `villainDefeated`
-  // (`EffectSpec endGame`), so the screen reads the villain's hit points rather than the reason.
+  // A defeated Sinister Six villain is set aside undamaged, so his hit points alone say he stands.
+  const villainStands =
+    !dial?.defeated && !villainState.defeated && (remainingHitPoints(state, villainState.instanceId, deps) ?? 0) > 0;
+  // The engine logs every win as `villainDefeated`. The record names the card when its own text won, even with the
+  // active villain defeated too (Light at the End, won by the last villain's When Defeated). Any other win with the
+  // villain still on his feet came from the scenario's own rules. Morlock Siege's ("If there are 3 villains under
+  // Routed") is a defeat, as in the log and Past games: the last villain has just been defeated.
+  const wonBy = outcome?.result === "win" ? record.wonBy : undefined;
   const scenarioWin =
-    outcome?.result === "win" &&
-    outcome.reason === "villainDefeated" &&
-    !dial?.defeated &&
-    (remainingHitPoints(state, villainState.instanceId, deps) ?? 0) > 0;
+    outcome?.result === "win" && outcome.reason === "villainDefeated" && (wonBy !== undefined || villainStands);
   const heroesDown = record.seats.filter((seat) => seat.defeatedInRound !== null);
   const firstDown = [...heroesDown].sort((a, b) => (a.defeatedInRound ?? 0) - (b.defeatedInRound ?? 0))[0];
 
@@ -324,6 +340,24 @@ export function gameOverModel(
         kicker = say("gameOver.kicker.scenarioWon");
         headline = say("gameOver.headline.playersWin");
         summary = say("gameOver.summary.scenarioWon", { round, standing });
+        const card = wonBy ? state.cardPool[wonBy.cardId as keyof GameState["cardPool"]] : undefined;
+        if (wonBy && card) {
+          const source = cardWinName(card, wonBy.stageIndex, lang);
+          // Any copy will do: it is only the scan, its text and what Inspect opens on.
+          const shown = Object.values(state.instances).find((instance) => instance.cardId === card.id);
+          // The card's own sentence is English card text, as for a loss below.
+          const line = lang === "en" && shown ? endingSentenceOf(state, shown.instanceId, deps, "win") : null;
+          const body = line ?? say("gameOver.blow.ownTextWon", { round });
+          summary = villainStands
+            ? say("gameOver.summary.cardEnded", { source, round, standing })
+            : say("gameOver.summary.cardEndedOnly", { source, round });
+          finalBlow = {
+            title: say("gameOver.blow.endedTitle", { source }),
+            body,
+            ...(shown ? { cardInstanceId: shown.instanceId } : {}),
+          };
+          cause = say("gameOver.cause.body", { source, body });
+        }
         break;
       }
       kicker = dial && lokiId ? say("gameOver.kicker.sharedFell") : say("gameOver.kicker.stageCleared", { stage });
@@ -419,7 +453,7 @@ export function gameOverModel(
       headline = say("gameOver.headline.villainWins", { villain });
       summary = say("gameOver.summary.cardEnded", { source: source ?? say("gameOver.cardText"), round, standing });
       if (sourceId && source) {
-        const line = losingSentenceOf(state, sourceId, deps);
+        const line = endingSentenceOf(state, sourceId, deps);
         const reached = line ? reachedOn(state, sourceId, line, said) : null;
         const ended = say("gameOver.blow.endedTitle", { source });
         if (tripper) {
@@ -493,7 +527,7 @@ export function gameOverModel(
           ? dial.defeated
             ? say("gameOver.stat.defeated")
             : say("gameOver.stat.dialLeft", { remaining: hpNumber(dial.remaining), hp: hpNumber(dial.hp) })
-          : tone === "win" && !scenarioWin
+          : tone === "win" && !villainStands
             ? say("gameOver.stat.stageCleared", { stage })
             : say("gameOver.stat.stageLeft", { stage, hp: villainHp }),
       note: say("gameOver.stat.damageTo", { damage: dial && lokiId ? dial.damage : record.damageToVillain, villain }),

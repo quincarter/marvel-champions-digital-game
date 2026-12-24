@@ -12,6 +12,7 @@
  * fell is the game summary's (`engine/game-summary.ts`), written when a game ends; a game with no summary (one left
  * unfinished, or one from before summaries) says only what its save knows.
  */
+import type { CardWin } from "../engine/game-record.js";
 import type { SeatSummary } from "../engine/game-summary.js";
 import {
   isCompetitiveSave,
@@ -35,6 +36,8 @@ export type PastGameResult = "won" | "lost" | "tie" | "conceded" | "unfinished";
 /** Why the game ended, as the row and the details word it. */
 export type PastGameReason =
   | "villainDefeated"
+  /** A card's own text won the game (The Great Escape), whatever the villain's hit points. */
+  | "cardWin"
   | "schemeCompleted"
   | "heroesDefeated"
   | "conceded"
@@ -61,6 +64,8 @@ export interface PastGameNames extends GamesListNames {
   readonly scenarioCardId: (scenarioId: string) => string | undefined;
   /** A card's display name, for the cards a seat played most; absent: the card id stands in. */
   readonly cardName?: (cardId: string) => string | undefined;
+  /** The name of the card whose text won the game (`cardWinName`), or undefined when the pool has no such card. */
+  readonly wonByName?: (win: CardWin) => string | undefined;
   /**
    * The names for a game that carries its own packs (`SessionConfig.packs`: a custom hero, scenario or set, embedded at
    * save time): the base names plus those packs' cards and scenarios, whether or not the packs are installed now, so a
@@ -96,6 +101,8 @@ export interface PastGameRow {
   readonly campaign: string | null;
   readonly result: PastGameResult;
   readonly reason: PastGameReason;
+  /** With `cardWin`: the name of the card that won, or null when the pool doesn't know it. */
+  readonly wonByName: string | null;
   readonly round: number;
   /** When the game ended (its last write). */
   readonly endedAt: number;
@@ -135,6 +142,8 @@ function reasonOf(save: SaveMeta, result: PastGameResult): PastGameReason {
   if (result === "conceded") return "conceded";
   const outcome = save.outcome as { readonly result: string; readonly reason?: string } | null;
   if (outcome?.result === "teams") return "competitive";
+  // A summary from before version 9 can't say a card won: the backfill (`engine/summary-backfill.ts`) fills it in.
+  if (result === "won" && save.summary?.wonBy) return "cardWin";
   if (outcome?.result === "win") return "villainDefeated";
   if (outcome?.reason === "mainSchemeCompleted") return "schemeCompleted";
   if (outcome?.reason === "allPlayersDefeated") return "heroesDefeated";
@@ -275,6 +284,7 @@ export function pastGameRowsOf(
     .map((save) => {
       const result = resultOf(save)!;
       const names = namesOf(save, allNames);
+      const wonBy = save.summary?.wonBy;
       return {
         id: save.id,
         title: gameLabelOf(save.config, names),
@@ -282,6 +292,7 @@ export function pastGameRowsOf(
         campaign: save.campaignId === null ? null : (names.campaignName(save.campaignId) ?? save.campaignId),
         result,
         reason: reasonOf(save, result),
+        wonByName: (wonBy && names.wonByName?.(wonBy)) ?? null,
         round: save.round,
         endedAt: save.updatedAt,
         playedMs: save.playedMs ?? null,
@@ -296,9 +307,9 @@ export function pastGameRowsOf(
 
 /**
  * Whether a row matches the search box: every word of `query` finds a hero's name, the villain or scenario, the title,
- * a deck's name, the campaign or an aspect, through the app's one fuzzy matcher (`queryScoreOf`: accents and case
- * ignored, a typo or a letter left out forgiven, partial words). An empty query matches every row. The names are the
- * ones the row shows, so they follow the language the screen is in.
+ * a deck's name, the campaign, the card that won or an aspect, through the app's one fuzzy matcher (`queryScoreOf`:
+ * accents and case ignored, a typo or a letter left out forgiven, partial words). An empty query matches every row. The
+ * names are the ones the row shows, so they follow the language the screen is in.
  */
 export function pastGameMatches(row: PastGameRow, query: string): boolean {
   if (query.trim() === "") return true;
@@ -310,6 +321,7 @@ export function pastGameMatches(row: PastGameRow, query: string): boolean {
         ...row.seats.map((seat) => seat.name),
         ...row.seats.map((seat) => seat.deckName),
         row.campaign,
+        row.wonByName,
       ],
       secondary: row.seats.flatMap((seat) => seat.aspects),
     }) !== null

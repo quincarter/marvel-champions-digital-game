@@ -6,6 +6,7 @@
  */
 import { IdbGameStorage } from "../engine/idb-game-storage.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
+import type { CardWin } from "../engine/game-record.js";
 import type { SessionConfig, StateWithoutPool } from "../engine/host.js";
 import type { Deck } from "@mc/content";
 
@@ -22,9 +23,17 @@ interface DemoGame {
   readonly scenarioId: string;
   readonly won: boolean;
   readonly seats: readonly DemoSeat[];
+  readonly wonBy?: CardWin;
 }
 
 const GAMES: readonly DemoGame[] = [
+  // Won by the text of the main scheme's last stage, The Great Escape (#1655).
+  {
+    scenarioId: "escape-the-museum",
+    won: true,
+    seats: [{ identity: "01001a", aspects: ["justice"] }],
+    wonBy: { cardId: "16082a", stageIndex: 2 },
+  },
   { scenarioId: "rhino", won: true, seats: [{ identity: "01001a", aspects: ["justice"] }] },
   {
     scenarioId: "klaw",
@@ -79,6 +88,7 @@ export async function seedDemoPastGames(): Promise<void> {
       playedMs: (30 + index * 7) * 60_000,
       summary: {
         lossReason: game.won ? null : "playersDefeated",
+        wonBy: game.wonBy ?? null,
         heroesDefeated: game.seats.filter((seat) => seat.defeated).length,
         winners: [],
         alliesPlayed: 0,

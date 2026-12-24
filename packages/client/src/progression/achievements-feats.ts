@@ -177,6 +177,7 @@ export const FEATS_ACHIEVEMENTS: readonly MultiplayerDef[] = [
     100,
     wonWith((row) => {
       const summary = row.summary;
+      // Still earned when a card's own text won (`wonBy`): it asks who dealt the last damage, not what won.
       // Who dealt it: an event that made an ally attack is the card the blow names, not the one that dealt it.
       const blow = summary?.finalBlowDealerCardId ?? summary?.finalBlowCardId;
       if (!summary || !blow) return false;

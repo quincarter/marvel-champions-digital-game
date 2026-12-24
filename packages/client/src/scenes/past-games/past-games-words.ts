@@ -40,7 +40,10 @@ function summaryLines(row: PastGameRow): {
     ].join(" · ");
   }
   return {
-    reason: t(`pastGames.reason.${row.reason}` as MessageKey),
+    reason:
+      row.reason === "cardWin" && row.wonByName !== null
+        ? t("pastGames.reason.cardWinNamed", { card: row.wonByName })
+        : t(`pastGames.reason.${row.reason}` as MessageKey),
     when: [
       t(row.round === 1 ? "pastGames.oneRound" : "pastGames.rounds", { rounds: row.round }),
       ...(minutes === null ? [] : [t("pastGames.minutes", { minutes })]),

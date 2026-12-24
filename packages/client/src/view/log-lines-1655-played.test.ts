@@ -8,12 +8,16 @@ import { cardId } from "@mc/content";
 import { applyCommand, type Command, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
+import { emptyRecord, recordEvents } from "../engine/game-record.js";
+import { summarizeGame } from "../engine/game-summary.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { ARMOR_PLATING, UNIVERSAL_WEAPON, recardFromDeck } from "../store/dev-weapon-cost-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendCardHistory, cardHistoryOf, emptyCardHistoryLog } from "./card-history.js";
+import { PAST_GAME_NAMES } from "./game-label-names.js";
+import { gameOverModel } from "./game-over-model.js";
 import { fullLogLines } from "./log-export.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
@@ -258,6 +262,19 @@ describe("Escape the Museum", () => {
     expect(won.state.outcome).toEqual({ result: "win", reason: "villainDefeated" });
     expect(won.en).toEqual(["1 threat removed from The Great Escape.", "The Great Escape ended the game. You win."]);
     expect(won.es.at(-1)).toMatch(/ terminó la partida\. Victoria\.$/);
+
+    // Past games keeps which card won with the game, by the stage that did, and the final blow stats read it too.
+    const record = recordEvents(emptyRecord(), won.events, won.state, POOL_DEPS);
+    const summary = summarizeGame(won.state, record, POOL_DEPS)!;
+    expect(summary.wonBy).toEqual({ cardId: "16082a", stageIndex: 2 });
+    expect(PAST_GAME_NAMES.wonByName!(summary.wonBy!)).toBe("The Great Escape");
+    const over = gameOverModel(won.state, record, null, POOL_DEPS, "en");
+    expect(over.headline).toBe("The players win");
+    expect(over.finalBlow).toMatchObject({
+      title: "The Great Escape ended the game",
+      body: "If there is no threat here, the players win the game.",
+      cardInstanceId: scheme,
+    });
 
     // A reload during the villain phase words the game in two parts, each reading what came after it.
     const all = [...second.events, ...third.events, ...won.events];

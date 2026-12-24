@@ -224,6 +224,15 @@ export interface SchemeSwapMark {
   readonly round: number;
 }
 
+/**
+ * The card whose own text won the game (`gameEnded.wonByInstanceId`: The Great Escape's "If there is no threat here, the
+ * players win the game"). `stageIndex`: a main scheme's stage as it won, since every stage is one card with one id.
+ */
+export interface CardWin {
+  readonly cardId: string;
+  readonly stageIndex?: number;
+}
+
 export interface GameRecord {
   readonly round: number;
   /** In seat order. */
@@ -273,6 +282,8 @@ export interface GameRecord {
    * phase. Absent until the game is over, when it ended in setup, and on a record written before the field existed.
    */
   readonly lastPhase?: "player" | "villain";
+  /** Absent for every other end, and on a record written before the field existed. */
+  readonly wonBy?: CardWin;
   /**
    * Allies defending attacks still in progress, by the attacking enemy's instance (`AllyDefense`). The log marks no
    * attack's end, so one is over once it has resolved and the next attack, turn, round or encounter reveal begins.
@@ -501,7 +512,7 @@ export function recordEvents(
   } = record;
   let schemeSwaps = record.schemeSwaps ?? [];
   let { sideSchemesSeen, sideSchemesDefeated, sideSchemesInPlay } = record;
-  let { turn, allyDefending, encounterRevealed, hurtBy, lastHits, lastPhase, playSavings } = record;
+  let { turn, allyDefending, encounterRevealed, hurtBy, lastHits, lastPhase, wonBy, playSavings } = record;
   let actor = record.actor ?? initActor();
   let together = record.together ?? togetherFold.init();
   let feats = record.feats ?? featsFold.init();
@@ -1023,6 +1034,14 @@ export function recordEvents(
           { outgoing: event.outgoing, incoming: event.incoming, outgoingCardId: event.cardIds[0], round },
         ];
         break;
+      case "gameEnded": {
+        // Nothing resolves after the end, so the card and the stage in `state` are the ones that won.
+        const id = event.wonByInstanceId;
+        const cardId = id ? cardIdAt(id) : undefined;
+        const scheme = [state.mainScheme, ...(state.extraMainSchemes ?? [])].find((entry) => entry.instanceId === id);
+        if (cardId) wonBy = { cardId, ...(scheme ? { stageIndex: scheme.stageIndex } : {}) };
+        break;
+      }
       default:
         break;
     }
@@ -1061,6 +1080,7 @@ export function recordEvents(
     activation,
     ...(turn ? { turn } : {}),
     ...(lastPhase ? { lastPhase } : {}),
+    ...(wonBy ? { wonBy } : {}),
     ...(allyDefending && Object.keys(allyDefending).length > 0 ? { allyDefending } : {}),
     ...(encounterRevealed ? { encounterRevealed } : {}),
     ...(hurtBy ? { hurtBy } : {}),

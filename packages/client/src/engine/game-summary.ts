@@ -21,7 +21,7 @@ import {
   type TieBreakMeasure,
 } from "@mc/engine";
 import type { CorePlayer } from "@mc/cards";
-import type { GameRecord } from "./game-record.js";
+import type { CardWin, GameRecord } from "./game-record.js";
 import { boostsFold, type BoostsCounters } from "./record-boosts.js";
 import { featsFold, type FeatsCounters } from "./record-feats.js";
 import { togetherFold, type TogetherCounters } from "./record-together.js";
@@ -45,8 +45,9 @@ import { endStateOf, type EndStateCounters } from "./summary-end-state.js";
  * - 8: each seat's damage and thwart by the card that dealt it (`damageBy`, `thwartBy`) and the resources its plays
  *   saved on their printed costs (`costSaved`, `playedFree`), for the Cards tab (#1424). The final blow names the event or
  *   upgrade whose "(attack)" it was, before the hero attacking with it.
+ * - 9: the card whose own text won the game (`wonBy`), for Past games and the final blow stats (#1655).
  */
-export const SUMMARY_VERSION = 8;
+export const SUMMARY_VERSION = 9;
 
 /**
  * Why a game was lost, in the terms the "Read the Room" and "Respawn Pending" achievements care about. `competitive`:
@@ -228,6 +229,12 @@ export interface GameSummary {
    * Absent where the card dealt the blow itself, and before version 8.
    */
   readonly finalBlowDealerCardId?: string;
+  /**
+   * At a win a card's own text brought about, that card: the engine's outcome reads `villainDefeated` for every win, so
+   * this alone tells the two apart. Null for a win by the villain's defeat and for any other result. Absent before
+   * version 9.
+   */
+  readonly wonBy?: CardWin | null;
   /** A competitive game's own result (`CompetitiveSummary`); absent for every cooperative game. */
   readonly competitive?: CompetitiveSummary;
   /** What seats did for or to each other (`record-together.ts`). Absent before version 7. */
@@ -398,6 +405,7 @@ export function summarizeGame(
     hurtBy: record.hurtBy ?? {},
     finalBlowCardId: won ? finalBlowCardOf(state, record) : null,
     ...(finalBlowDealer ? { finalBlowDealerCardId: finalBlowDealer } : {}),
+    wonBy: won ? (record.wonBy ?? null) : null,
     ...(competitive ? { competitive } : {}),
     // A record folded before the counters existed has none: each fold's fresh state finishes as no counts.
     together: togetherFold.finish(record.together ?? togetherFold.init()),

@@ -119,6 +119,32 @@ describe("game over model, won", () => {
     expect(model.finalBlow?.body).toMatch(/^.+ finished Rhino in round \d+\.$/);
     // The summary the stats screen reads names the same card.
     expect(summarizeGame(state, through)?.finalBlowCardId).toBe(event.id);
+    expect(summarizeGame(state, through)?.wonBy, "the villain's defeat won, no card's text").toBeNull();
+  });
+
+  test("a card whose text won is what the screen names, though the villain is defeated too (#1655)", () => {
+    const { game, record, config } = store.state;
+    const { cardId } = game!.instances[game!.mainScheme.instanceId]!;
+    const won = { ...record, wonBy: { cardId: cardId as string } };
+    const model = gameOverModel(game!, won, config, CORE_DEPS);
+    expect(model.headline).toBe("The players win");
+    expect(model.finalBlow).toMatchObject({
+      title: `${game!.cardPool[cardId]!.name} ended the game`,
+      cardInstanceId: game!.mainScheme.instanceId,
+    });
+    expect(model.cause).toContain("the players win");
+    expect(model.summary, "no villain at 0 hit points left").toMatch(/ ended the game in round \d+\.$/);
+    expect(model.stats[0]!.value).toMatch(/cleared$/);
+
+    // The Sinister Six: a defeated villain is set aside with no damage on him, and may keep the active counter.
+    const villainId = game!.activeVillainId;
+    const healed = { ...game!.instances[villainId]!, damage: 0 };
+    const setAside: GameState = {
+      ...game!,
+      instances: { ...game!.instances, [villainId]: healed },
+      villains: game!.villains.map((villain) => ({ ...villain, defeated: true })),
+    };
+    expect(gameOverModel(setAside, won, config, CORE_DEPS).summary).toBe(model.summary);
   });
 
   test("the phone's MVP row names the seat that did the damage", () => {
