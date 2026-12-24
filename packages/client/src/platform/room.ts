@@ -262,8 +262,14 @@ tapRoomHostEvents((event) => {
   const tracker = playTracker;
   if (!tracker) {
     // A host that reloaded and was demoted by the welcome has no tracker (no started state seen yet): its stretch is
-    // [0, count), the commands the room already held.
-    if (event.kind === "room-host-changed" && !event.mine && state.role === "host" && state.roomId !== null) {
+    // [0, count), the commands the room already held. Another Epic table changing hands is not this device's demotion.
+    if (
+      event.kind === "room-host-changed" &&
+      !event.mine &&
+      event.slot === state.tableId &&
+      state.role === "host" &&
+      state.roomId !== null
+    ) {
       const demoted = trackDemotedWithoutGame(state, event.count ?? 0);
       const record = demoted ? progressOf(demoted) : null;
       playTracker = demoted;
