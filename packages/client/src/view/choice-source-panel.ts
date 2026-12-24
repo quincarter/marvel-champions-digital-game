@@ -17,6 +17,7 @@
 import type { AbilityId } from "@mc/content";
 import {
   activeAbilityRefs,
+  getInstance,
   type AbilityTriggerSpec,
   type EngineDeps,
   type GameState,
@@ -24,9 +25,9 @@ import {
   type PendingChoice,
   type PlayerId,
 } from "@mc/engine";
-import type { ArtSource } from "../art/art-source.js";
+import type { ArtSource, CardFace } from "../art/art-source.js";
 import { keywordAbilityLabel } from "./ability-label.js";
-import { abilityFaceOf } from "./board-model.js";
+import { abilityFaceOf, faceOf } from "./board-model.js";
 import { choiceSourceOf, sourceNameOf, type ChoiceSource } from "./choice-source.js";
 import { inspectModel, triggerLabel } from "./inspect-model.js";
 import { cardName } from "./names.js";
@@ -48,6 +49,8 @@ export interface ChoiceSourcePanel {
   readonly abilityLine: string | null;
   /** The rail's caption over the name, when the card is not the choice's source ("BOOST CARD"); absent, "SOURCE CARD". */
   readonly caption?: string;
+  /** The text is a side of the card that is not the one in play: a main scheme's A side, asking while its B side is up. */
+  readonly otherSide?: { readonly cardId: string; readonly face: CardFace };
 }
 
 /**
@@ -167,7 +170,20 @@ export function choiceSourcePanelOf(
     abilityLineFor(state, choice, source, deps),
     source.abilityId,
   );
-  return { ...panel, name: sourceNameOf(state, source, panel.name) };
+  const live = faceOf(state, source.instanceId);
+  const quoted = abilityFaceOf(state, source.instanceId, source.abilityId);
+  const otherSide =
+    live.kind === "mainSchemeStage" &&
+    quoted?.kind === "mainSchemeStage" &&
+    live.stageIndex === quoted.stageIndex &&
+    live.side !== quoted.side;
+  return {
+    ...panel,
+    name: sourceNameOf(state, source, panel.name),
+    ...(otherSide
+      ? { otherSide: { cardId: getInstance(state, source.instanceId)!.cardId as string, face: quoted } }
+      : {}),
+  };
 }
 
 /**

@@ -69,6 +69,15 @@ const besiegerAsked = async (page: Page): Promise<void> => {
   await waitFor(sceneUp(page, "ChoiceOverlay"), "the Besieger's Forced Response is asked", 60_000);
   await settle(page);
   expect(await table(page)).toEqual({ pending: "chooseOption", engaged: 1 });
+  // A phone held upright quotes the asking card in a strip on the sheet (a wide screen has the source rail).
+  if ((page.viewportSize()?.width ?? 0) >= 600) return;
+  const strip = await page.evaluate(() =>
+    (
+      window as unknown as { __mcChoiceDebug: { sourceStrip: () => { text: string; whole: boolean } | null } }
+    ).__mcChoiceDebug.sourceStrip(),
+  );
+  expect(strip?.text).toContain("Forced Response");
+  expect(strip?.whole).toBe(true);
 };
 
 const answerFirstOption = (page: Page) =>

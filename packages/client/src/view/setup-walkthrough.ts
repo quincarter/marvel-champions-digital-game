@@ -322,10 +322,11 @@ export function trackSetupWalkthrough(
 /** How far setup has got, as this screen tells it (its checklist's chips and whether hands are dealt). */
 export type SetupProgress = "beforeScenario" | "resolvingSetup" | "mulligan" | "playerSetup" | "done";
 
-/** A step kind with no place here is a type error, never a chip that silently reads as done (issue #1677). */
-const unmapped = (step: never): never => {
-  throw new Error(`unmapped setup step ${JSON.stringify(step)}`);
-};
+/**
+ * A step kind with no place here is a type error, never a chip that silently reads as done (issue #1677). An older build
+ * in a newer host's room can still meet one: `fallback` keeps its screen up.
+ */
+const unmapped = <T>(_step: never, fallback: T): T => fallback;
 
 /**
  * Where a `GameStep` stands. A campaign window pushes its instructions after moving the step on, so a choice one of them
@@ -346,7 +347,7 @@ export function setupProgressOf(step: GameStep): SetupProgress {
         case "afterMulligans":
           return "playerSetup";
         default:
-          return unmapped(step.window);
+          return unmapped(step.window, "resolvingSetup");
       }
     case "scenarioSetup":
       return "beforeScenario";
@@ -361,7 +362,7 @@ export function setupProgressOf(step: GameStep): SetupProgress {
     case "playerSetupAbilities":
       return "playerSetup";
     default:
-      return unmapped(step);
+      return unmapped(step, "resolvingSetup");
   }
 }
 
@@ -417,7 +418,7 @@ function captionOf(state: GameState, key: SetupChecklistItem["key"] | null): str
     case null:
       return t("setupScreen.caption.done");
     default:
-      return unmapped(key);
+      return unmapped(key, t("setupScreen.caption.resolving"));
   }
 }
 
