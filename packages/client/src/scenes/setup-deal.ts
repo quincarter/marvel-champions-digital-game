@@ -145,6 +145,7 @@ const OVER_THE_TABLE = [
   SCENES.manualAdjust,
   SCENES.playerStats,
   SCENES.rules,
+  SCENES.missionGuide,
   SCENES.settings,
 ];
 
@@ -371,21 +372,13 @@ export class SetupDealScene extends Phaser.Scene {
     const languageOff = onLanguageChange(() => this.#onState(store.state));
     // A setting changed in Pause (Card size, hover) shows once it closes; the choice sheet or Pause may open it.
     const pause = this.scene.get(SCENES.pause) as Phaser.Scene | null;
-    const onPauseClosed = (): void => {
+    const onOverlayClosed = (): void => {
       if (this.sys.isActive()) this.#draw();
     };
-    pause?.events.on(Phaser.Scenes.Events.SHUTDOWN, onPauseClosed);
-    // The same for the Mission guide (#1678), which this screen opens itself. It may not be registered yet.
-    const onGuideClosed = (): void => {
-      if (this.sys.isActive()) this.#draw();
-    };
-    let guide: Phaser.Scene | null = null;
-    const watchGuide = (): void => {
-      if (guide) return;
-      guide = this.scene.get(SCENES.missionGuide) as Phaser.Scene | null;
-      guide?.events.on(Phaser.Scenes.Events.SHUTDOWN, onGuideClosed);
-    };
-    watchGuide();
+    pause?.events.on(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
+    // The same for the Mission guide (#1678).
+    const guide = this.scene.get(SCENES.missionGuide) as Phaser.Scene | null;
+    guide?.events.on(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
     // A community pack's picture URL lands after the view model asked for it (`art/pack-art.ts` reads it from the store
     // asynchronously): the model carries each card's picture source, so it is built again, not only redrawn. Otherwise
     // the opening hand stays blank until the next game state (#738).
@@ -426,8 +419,8 @@ export class SetupDealScene extends Phaser.Scene {
       this.#artUnsubscribe = null;
       artSourcesOff();
       languageOff();
-      pause?.events.off(Phaser.Scenes.Events.SHUTDOWN, onPauseClosed);
-      (guide as Phaser.Scene | null)?.events.off(Phaser.Scenes.Events.SHUTDOWN, onGuideClosed);
+      pause?.events.off(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
+      guide?.events.off(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
       roomOff();
       this.#visit.abort();
       this.#soleTarget.clear();
@@ -531,7 +524,7 @@ export class SetupDealScene extends Phaser.Scene {
   /** Leaving the seat from Pause (`scenes/seat-drop.ts`): what `BoardScene#holdForLeave` does, for this screen. */
   holdForLeave(): AbortSignal {
     this.#leaving = true;
-    for (const key of [SCENES.choice, SCENES.pause, SCENES.seatMove]) {
+    for (const key of [SCENES.choice, SCENES.pause, SCENES.missionGuide, SCENES.seatMove]) {
       if (this.scene.isActive(key)) this.scene.stop(key);
     }
     this.#choiceOpen = false;
