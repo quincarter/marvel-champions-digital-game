@@ -148,6 +148,21 @@ describe("faceVisible: a player's own facedown card in their own play area (issu
   });
 });
 
+describe("faceVisible: a card removed from the game (FFG ruling, October 10, 2025)", () => {
+  it("a player's card taken off their deck is open to every viewer", () => {
+    const state = start();
+    const [id, ...deck] = mustPlayer(state, P1).deck as [InstanceId, ...InstanceId[]];
+    expect(eyes(state, id)).toEqual(all(false));
+    const gone = { ...withPlayer(state, P1, { deck }), removedFromGame: [...state.removedFromGame, id] };
+    expect(eyes(gone, id)).toEqual(all(true));
+  });
+
+  it("an encounter card removed facedown stays closed", () => {
+    const { state, id } = offDeck(start());
+    expect(eyes({ ...state, removedFromGame: [...state.removedFromGame, id] }, id)).toEqual(all(false));
+  });
+});
+
 describe("faceVisible: what stays closed", () => {
   it("an encounter deck card that no decision offers", () => {
     const state = start();

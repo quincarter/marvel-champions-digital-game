@@ -60,6 +60,8 @@ describe("boardModel on Age of Apocalypse scenarios", () => {
       counters: [{ name: "power", count: 1 }],
     } as unknown as CharacterPanel;
     expect(compactVillainNote(panel)).toBe("Stunned · Golden Horse · 1 power counter");
+    // The horse is shown as a picture.
+    expect(compactVillainNote(panel, [])).toBe("Stunned · 1 power counter");
     expect(compactVillainNote({ statuses: [], attachments: [], counters: [] } as unknown as CharacterPanel)).toBe("");
   });
 

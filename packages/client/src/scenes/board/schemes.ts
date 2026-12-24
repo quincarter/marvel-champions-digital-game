@@ -362,9 +362,9 @@ function drawScrollingRows(
   // the environment row's do (`zones.ts`): remembered at scroll 0 and re-placed by `place`.
   const rowCtx: BoardDrawContext = {
     ...ctx,
-    makeTapTarget: (target, id, onTap, drag, onHover, clip, modeTap) => {
+    makeTapTarget: (target, id, onTap, drag, onHover, clip, modeTap, host) => {
       if (!ids.includes(id)) registered.push({ id, rect: target });
-      ctx.makeTapTarget(target, id, onTap, drag, onHover, clip, modeTap);
+      ctx.makeTapTarget(target, id, onTap, drag, onHover, clip, modeTap, host);
     },
   };
   for (const row of rows) drawScheme(rowCtx, row.rect, all[row.index]!, shape);

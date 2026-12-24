@@ -38,7 +38,8 @@ import {
   traitsOf,
   keywordsOf,
   keywordTotal,
-  consequentialAmountOf,
+  playerCardOwnerOf,
+  standingConsequentialDamage,
   constantAbilitiesDormant,
   printedKeywordsOf,
   mainSchemeStageOf,
@@ -77,7 +78,7 @@ import {
   shownEncounterTop,
   villainStageOf,
 } from "@mc/engine";
-import { artFor, type ArtSource, type CardBack, type CardFace, type StandIn } from "../art/art-source.js";
+import { artFor, CARD_BACKS, type ArtSource, type CardBack, type CardFace, type StandIn } from "../art/art-source.js";
 import { gameEncounterSetName } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
 import { breakPointOf } from "./break-point.js";
@@ -90,6 +91,7 @@ import { counterGoalsOf } from "./counter-goal.js";
 import { scenarioAreaLimitsOf } from "./scenario-area-limit.js";
 import { counterLimitsOf } from "./counter-limit.js";
 import { threatGoalOf } from "./threat-goal.js";
+import { sideSchemeMeterMax } from "./scheme-peak-threat.js";
 import { otherFaceVisible } from "./hidden-reverse.js";
 import { keywordLabel } from "./keyword-label.js";
 import { faceVisible } from "./visibility.js";
@@ -324,9 +326,10 @@ export interface CharacterPanel {
   readonly retaliate?: number;
   /**
    * An ally's consequential damage under its ATK and under its THW as the engine will deal it now, standing modifiers
-   * included. Absent for a card that takes none (every other card, an ally with 0 for both).
+   * included. 0 is a stat that costs it nothing; a stat it does not have (a printed dash) is left out. Absent for a
+   * card that never takes consequential damage (every character but an ally, and a minion treated as one).
    */
-  readonly consequential?: { readonly attack: number; readonly thwart: number };
+  readonly consequential?: { readonly attack?: number; readonly thwart?: number };
 }
 
 /** What holds a character that sits on another card instead of in a play area. */
@@ -341,6 +344,8 @@ export interface HeldByView {
 export interface AttachmentChip {
   readonly instanceId: InstanceId;
   readonly name: string;
+  /** Its picture: its face, or the card back when it is facedown (never its face). */
+  readonly art: ArtSource | null;
   readonly exhausted: boolean;
   /** Counters left on it ("web" ×2), so a Uses card shows how many uses remain. */
   readonly counters: readonly { readonly name: string; readonly count: number }[];
@@ -358,6 +363,8 @@ export interface AttachmentChip {
    * any more than the table's own picture of it does (`faceOf`'s own `back` branch).
    */
   readonly faceup: boolean;
+  /** An encounter card, so no player's own (the Power Stone): said on a teammate's row and the compact hero row too. */
+  readonly encounter?: true;
   /**
    * Its constant ability is conditional and the condition is false now (Ronin's "while you do not control any allies"):
    * the chip is dimmed and says "inactive". Absent when it is on, or has no condition.
@@ -409,14 +416,15 @@ export function damageNote(damage: number, threshold: number | null): string | n
 /**
  * What a compact villain tile (the multi-villain row) says beyond its stats: statuses in words, then each attachment
  * and the card's own counters, "Stunned · Golden Horse · 1 power counter". Empty when the villain has none, so the
- * tile draws nothing. The single-villain panel draws the same facts as chips; this is their one-line form.
+ * tile draws nothing. The single-villain panel draws the same facts as chips; this is their one-line form. `named` are
+ * the attachments to name, when the tile shows the others as pictures.
  */
-export function compactVillainNote(panel: CharacterPanel): string {
+export function compactVillainNote(panel: CharacterPanel, named = panel.attachments): string {
   const statuses = panel.statuses.map((pip) => {
     const word = pip.status.charAt(0).toUpperCase() + pip.status.slice(1);
     return pip.count > 1 ? `${word} ×${pip.count}` : word;
   });
-  return [...statuses, ...panel.attachments.map((chip) => attachmentChipText(chip)), counterNote(panel.counters)]
+  return [...statuses, ...named.map((chip) => attachmentChipText(chip)), counterNote(panel.counters)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -797,6 +805,8 @@ export interface SeatRow {
   readonly done: boolean;
   /** The seat's identity card, so a beat or a target on this hero lands on its row. */
   readonly identityInstanceId: InstanceId;
+  /** The encounter cards attached to this hero, so the row says who holds the Power Stone (issue #1655). */
+  readonly attachments: readonly AttachmentChip[];
   /** Lasting effects aimed at this seat ("next card costs 1 less"). */
   readonly effects: readonly string[];
   /** Cards this seat controls that another player owns: "Heroic Intuition · from Black Panther". */
@@ -1570,11 +1580,14 @@ function combatFactsOf(
   deps: EngineDeps,
 ): Pick<CharacterPanel, "retaliate" | "consequential"> {
   const retaliate = keywordTotal(state, id, "retaliate", deps);
-  const attack = consequentialAmountOf(state, deps, id, "attack");
-  const thwart = consequentialAmountOf(state, deps, id, "thwart");
+  const missing = characterProfile(state, id, deps)?.missing ?? [];
+  const attack = missing.includes("atk") ? null : standingConsequentialDamage(state, deps, id, "attack");
+  const thwart = missing.includes("thw") ? null : standingConsequentialDamage(state, deps, id, "thwart");
   return {
     ...(retaliate > 0 ? { retaliate } : {}),
-    ...(attack !== null && thwart !== null && (attack > 0 || thwart > 0) ? { consequential: { attack, thwart } } : {}),
+    ...(attack !== null || thwart !== null
+      ? { consequential: { ...(attack !== null ? { attack } : {}), ...(thwart !== null ? { thwart } : {}) } }
+      : {}),
   };
 }
 
@@ -2048,7 +2061,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     // A player side scheme (Cable's, NeXt Evolution's) empties toward 0 the same way (issue #763: drawn blank before).
     meterMax:
       card?.type === "side_scheme" || card?.type === "player_side_scheme"
-        ? Math.max(scaleIn(state, card.startingThreat), instance.threat)
+        ? sideSchemeMeterMax(state, id, scaleIn(state, card.startingThreat), instance.threat)
         : null,
     ...(card?.type === "player_side_scheme" ? { playerScheme: true } : {}),
     isMain: false,
@@ -2099,6 +2112,14 @@ function schemeAttachmentChipsOf(
   return attachmentChipsOf(state, instance, deps).filter((chip) => heldByOf(state, chip.instanceId) === null);
 }
 
+/** An attached card's picture: its face, or the card back when it is facedown. */
+export function attachmentArt(state: GameState, id: InstanceId): ArtSource | null {
+  const instance = getInstance(state, id);
+  if (instance && !instance.faceup)
+    return playerCardOwnerOf(state, id) === null ? CARD_BACKS.encounter : CARD_BACKS.player;
+  return artFor(cardOf(state, id), faceOf(state, id));
+}
+
 /**
  * `CardInstance.attachments`, as chips — shared by `characterPanel` and `schemePanel`: Odin attached to the main
  * scheme captive-side faceup (Hela, `mts` 21139a, docs/phase7-wave4.md §3.8) and Focused Defense attached to
@@ -2114,12 +2135,14 @@ function attachmentChipsOf(state: GameState, instance: CardInstance, deps: Engin
       name: faceup
         ? (currentName(state, attachmentId) ?? cardOf(state, attachmentId)?.name ?? "Attachment")
         : "Facedown card",
+      art: attachmentArt(state, attachmentId),
       exhausted: attachmentInstance?.exhausted ?? false,
       counters: countersOf(state, attachmentId),
       damage: attachmentInstance?.damage ?? 0,
       // A facedown card's text is hidden, so its threshold is too.
       damageThreshold: faceup ? breakPointOf(state, attachmentId, deps) : null,
       faceup,
+      ...(playerCardOwnerOf(state, attachmentId) === null ? { encounter: true as const } : {}),
       ...(faceup && constantAbilitiesDormant(state, attachmentId, deps) ? { dormant: true } : {}),
       ownedBy: ownedEncounterLabel(state, attachmentId, true),
       ...(faceup ? { removalCost: removalCostOf(state, deps, attachmentId) } : {}),
@@ -2606,6 +2629,7 @@ export function seatRow(state: GameState, playerId: PlayerId, deps: EngineDeps):
         ? step.activePlayerId !== playerId && !step.remainingPlayerIds.includes(playerId)
         : false,
     identityInstanceId: identity,
+    attachments: instance ? attachmentChipsOf(state, instance, deps).filter((chip) => chip.encounter) : [],
     effects: seatEffectsOf(state, playerId),
     borrowed: player.playArea.flatMap((id) => {
       const ownerId = getInstance(state, id)?.ownerId ?? null;
