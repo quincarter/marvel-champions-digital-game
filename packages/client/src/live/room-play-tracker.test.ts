@@ -609,6 +609,8 @@ describe("a device that reloads mid-game", () => {
     readonly tracker?: RoomPlayTracker | null;
     /** The game is over by the time of the reload. */
     readonly ended?: boolean;
+    /** The table this device plays at, which the session follows once the lobby has named it. */
+    readonly table?: "t1" | "t2";
     /** What the room says after the lobby. */
     readonly then?: readonly object[];
   }
@@ -618,7 +620,7 @@ describe("a device that reloads mid-game", () => {
     others: readonly object[],
     role: "host" | "guest",
     lobby: object,
-    { tracker = null, ended = false, then = [] }: Reload = {},
+    { tracker = null, ended = false, table = "t1", then = [] }: Reload = {},
   ) {
     const model = new RoomModel({
       role,
@@ -631,6 +633,7 @@ describe("a device that reloads mid-game", () => {
     const progress: (RoomPlayRecord | null)[] = [];
     const say = (message: object): void => {
       model.onMessage({ v: 1, ...message } as unknown as ServerMessage);
+      if ("kind" in message && message.kind === "lobby") model.setView(table);
       step = trackRoomState(step.tracker, model.state());
       progress.push(step.progress);
     };
@@ -640,11 +643,18 @@ describe("a device that reloads mid-game", () => {
       you: me,
       caps: ["seats", "play", "tables"],
       participants: [me, ...others],
-      tables: [{ id: "t1", hostConnected: true, commands: 12, ended, hasHeader: true, gid: "g-1" }],
+      tables: ["t1", "t2"].map((id) => ({
+        id,
+        hostConnected: true,
+        commands: 12,
+        ended,
+        hasHeader: true,
+        gid: `g-${id}`,
+      })),
     });
     say({ ch: "room", kind: "lobby", code: "K7M2PQ", rev: 9, ...lobby });
     for (const message of then) say(message);
-    if (!ended) say({ ch: "game", kind: "end", table: "t1" });
+    if (!ended) say({ ch: "game", kind: "end", table });
     return { progress, finished: step.finished };
   }
 
@@ -721,7 +731,12 @@ describe("a device that reloads mid-game", () => {
     expect(finished).toMatchObject({ role: "guest", mode: "competitive", competitive: { team: "registration" } });
   });
 
-  test.each([false, true])("a demoted Epic host gets its guest row (game already over: %s)", (ended) => {
+  test.each([
+    ["t1", false],
+    ["t1", true],
+    ["t2", false],
+    ["t2", true],
+  ] as const)("a demoted Epic host at %s gets its guest row (game already over: %s)", (table, ended) => {
     // The welcome demotes the old host session before any lobby: the hosted stretch is all that is known.
     const before = room({ role: "host", settings: null, seats: [], tableId: "t1", rev: 0 });
     const tracker = trackDemotedWithoutGame(before, 12);
@@ -729,10 +744,17 @@ describe("a device that reloads mid-game", () => {
       settings: { mode: "epic", playMode: "host" },
       tables: EPIC_TABLES,
       pods: [{ id: "a", name: "Pod A" }],
-      seats: [{ ...EPIC_SEATS[0], holder: "me" }, EPIC_SEATS[1]],
+      seats: EPIC_SEATS.map((seat) => (seat.table === table ? { ...seat, holder: "me" } : seat)),
     };
     const me = { id: "me", role: "watcher", name: "Me" };
-    const { finished } = reload(me, [OLGA], "guest", lobby, { tracker, ended });
-    expect(finished).toMatchObject({ role: "guest", mode: "epic", mySeats: ["p1"], handedOverTo: { atCount: 12 } });
+    const then = ended ? [] : [{ ch: "room", kind: "roster", participants: [me, OLGA], watchers: 0 }];
+    const { finished } = reload(me, [OLGA], "guest", lobby, { tracker, ended, table, then });
+    expect(finished).toMatchObject({
+      role: "guest",
+      mode: "epic",
+      mySeats: ["p1"],
+      epic: { groupId: table },
+      handedOverTo: { atCount: 12 },
+    });
   });
 });

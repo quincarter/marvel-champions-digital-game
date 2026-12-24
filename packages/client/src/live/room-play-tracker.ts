@@ -271,8 +271,10 @@ function refresh(tracker: RoomPlayTracker, state: RoomState, first = false): Roo
   const team = state.competitive?.myTeam ?? null;
   return {
     ...tracker,
-    // A host demoted as it reloaded began before the lobby came (`trackDemotedWithoutGame`), which says the mode.
+    // A host demoted as it reloaded began before the lobby came (`trackDemotedWithoutGame`), which says the mode and, in
+    // Epic, its table.
     mode: state.mode,
+    table: tracker.confirmed ? tracker.table : (state.tableId ?? "main"),
     gameKey: gameKeyOf(state, tracker.gameKey),
     confirmed: tracker.confirmed || state.gid !== null,
     gid: tracker.gid ?? state.gid,
