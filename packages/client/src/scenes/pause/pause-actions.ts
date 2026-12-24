@@ -79,6 +79,7 @@ export class PauseActions {
   confirmingConcede = false;
   /** Why the last Concede did not go through, in the confirm's place for its question until it is answered again. */
   concedeRefusal: string | null = null;
+  #conceding = false;
   /** "Link copied" shows on the watch link item for a moment after a copy (#876). */
   linkCopied = false;
   /** The results read from their top on the next draw (a new query, the Reference toggled). */
@@ -369,7 +370,10 @@ export class PauseActions {
       if (table) void leaveSeatForWatch(table);
       return;
     }
-    const refusal = await concedeGame(appSession().store);
+    // A second press while the first is out would be refused for the first's sake.
+    if (this.#conceding) return;
+    this.#conceding = true;
+    const refusal = await concedeGame(appSession().store).finally(() => (this.#conceding = false));
     if (refusal === null) {
       this.setConfirmingConcede(false);
       this.resume();
