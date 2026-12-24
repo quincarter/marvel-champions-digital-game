@@ -117,7 +117,7 @@ describe("the #1655 prompt fixtures", () => {
     const whyNow = (deps: ReturnType<typeof gameDeps>) =>
       triggerWindowContextOf(game, game.pendingChoice!, game.players[0]!.playerId, deps)?.whyNow;
     expect(whyNow(gameDeps())).toBeNull();
-    expect(whyNow(withEffects([]))).toBe("This damage is taken as a cost.");
+    expect(whyNow(withEffects([]))).toBe("This damage is a cost.");
   }, 60_000);
 
   test("In Harm's Way's enemy pick says how much damage", async () => {
