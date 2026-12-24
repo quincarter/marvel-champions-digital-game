@@ -9,6 +9,7 @@
 import type { AnyCard } from "@mc/content";
 import { defaultFaceFor, type CardFace } from "../art/art-source.js";
 import { currentEncounterSets } from "../content/pool.js";
+import { nameIndexDataOf, namesOf, type NameIndexData } from "./named-cards-index.js";
 
 /**
  * A card some printed text names: the face that carries the name, and the name as matched. A villain side's name
@@ -23,7 +24,7 @@ export interface NamedCard {
 
 /** The type word a sentence puts after a card's name ("the Safehouse support"). */
 const TYPE_NOUN =
-  /^\s+(side scheme|support|upgrade|ally|environment|attachment|event|minion|villain|resource|treachery|obligation)\b/;
+  /^\s+(side scheme|support|upgrade|ally|environment|attachment|event|minion|villain|resource|treachery|obligation|leader)\b/;
 
 interface NameIndex {
   /** Every card by a printed name it can be named by. */
@@ -42,55 +43,22 @@ const indexes = new WeakMap<object, NameIndex>();
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Every name a card goes by on its faces (a villain's sides, a double-sided card's back). */
-function namesOf(card: AnyCard): readonly string[] {
-  return [
-    card.name,
-    ...("flipSide" in card && card.flipSide ? [card.flipSide.name] : []),
-    ...(card.type === "villain" ? card.sides.map((side) => side.name) : []),
-  ];
-}
+/** Whether `cards` has its index already, so a text can be read without building one. */
+export const hasNameIndex = (cards: ReadonlyMap<string, AnyCard>): boolean => indexes.has(cards);
 
-/** Every `traits` entry and keyword name anywhere on a card, upper-cased. */
-function wordsOfGame(value: unknown, into: Set<string>): void {
-  if (!value || typeof value !== "object") return;
-  for (const [key, entry] of Object.entries(value)) {
-    if (key === "traits" && Array.isArray(entry)) for (const trait of entry) into.add(String(trait).toUpperCase());
-    else if (key === "keywords" && Array.isArray(entry))
-      for (const keyword of entry as readonly { readonly name?: unknown }[]) {
-        if (typeof keyword.name === "string") into.add(keyword.name.toUpperCase());
-      }
-    else wordsOfGame(entry, into);
-  }
-}
-
-function indexOf(cards: ReadonlyMap<string, AnyCard>): NameIndex {
-  const cached = indexes.get(cards);
-  if (cached) return cached;
-  const byName = new Map<string, AnyCard[]>();
-  const identities = new Set<string>();
-  const words = new Set<string>();
-  for (const card of cards.values()) {
-    wordsOfGame(card, words);
-    if (card.type === "hero_identity") {
-      identities.add(card.name);
-      identities.add(card.hero.faceName);
-      identities.add(card.alterEgo.faceName);
-      for (const form of card.additionalHeroForms ?? []) identities.add(form.faceName);
-      continue;
-    }
-    for (const name of new Set(namesOf(card))) {
-      const list = byName.get(name);
-      if (list) list.push(card);
-      else byName.set(name, [card]);
-    }
-  }
-  const all = [...new Set([...byName.keys(), ...identities])].filter(Boolean).sort((a, b) => b.length - a.length);
-  const generic = new Set([...byName.keys()].filter((name) => words.has(name.toUpperCase())));
+/** Keeps the index `data` describes for `cards`: worked out by the pool worker (`view/named-cards-client.ts`), or here. */
+export function setNameIndex(cards: ReadonlyMap<string, AnyCard>, data: NameIndexData): NameIndex {
+  const byName = new Map(
+    data.byName.flatMap(([name, ids]) => {
+      const found = ids.flatMap((id) => cards.get(id) ?? []);
+      return found.length > 0 ? [[name, found] as const] : [];
+    }),
+  );
+  const all = [...new Set([...byName.keys(), ...data.identities])].filter(Boolean).sort((a, b) => b.length - a.length);
   const index: NameIndex = {
     byName,
-    generic,
-    identities,
+    generic: new Set(data.generic),
+    identities: new Set(data.identities),
     // Loaded packs' sets included: the index is per pool, and a pack change makes a new one.
     setNames: new Set(currentEncounterSets().map((set) => set.name)),
     // Not inside a longer word, nor the last letter of an initialism ("A.I.M." names no card "M").
@@ -100,10 +68,8 @@ function indexOf(cards: ReadonlyMap<string, AnyCard>): NameIndex {
   return index;
 }
 
-/** Builds the name index of `cards` ahead of the first sheet that asks (about 35 ms, so called when idle). */
-export function warmNamedCards(cards: ReadonlyMap<string, AnyCard>): void {
-  indexOf(cards);
-}
+const indexOf = (cards: ReadonlyMap<string, AnyCard>): NameIndex =>
+  indexes.get(cards) ?? setNameIndex(cards, nameIndexDataOf(cards.values()));
 
 /** Where a sentence starts: the text's or a line's start, or after the punctuation that opens a clause. */
 const startsSentence = (before: string): boolean => /(^|[.:!?•→\n]["”]?)\s*["“]?$/.test(before);
@@ -170,11 +136,16 @@ function distance(card: AnyCard, other: AnyCard): number {
   return other.cycleId === card.cycleId ? 2 : 3;
 }
 
-const typeNamed = (after: string): string | undefined => TYPE_NOUN.exec(after)?.[1]?.replace(" ", "_");
+/** The card type a sentence says after the name; a leader (Civil War's) is a villain card. */
+function typeNamed(after: string): string | undefined {
+  const noun = TYPE_NOUN.exec(after)?.[1];
+  return noun === "leader" ? "villain" : noun?.replace(" ", "_");
+}
 
 /**
- * The one printing a name means: of the type the sentence says, then the nearest in print, then, between printings as
- * near as each other, one on the table, then the lowest id.
+ * The one printing a name means: the card's own other side (each Holding Cell has its own prisoner behind it), else of
+ * the type the sentence says, then the nearest in print, then, between printings as near as each other, one on the
+ * table, then the lowest id.
  */
 function printingOf(
   card: AnyCard,
@@ -182,6 +153,8 @@ function printingOf(
   after: string,
   inPlay: ReadonlySet<string>,
 ): AnyCard | undefined {
+  const behind = card.otherFaceId && candidates.find((other) => other.id === card.otherFaceId);
+  if (behind) return behind;
   const noun = typeNamed(after);
   const typed = candidates.filter((other) => other.type === noun);
   const offTable = (other: AnyCard): number => (inPlay.has(other.id) ? 0 : 1);

@@ -62,6 +62,28 @@ describe("Cards named here (#1679)", () => {
   });
 });
 
+describe("a villain's side named beside a link to the villain (#1679)", () => {
+  const attachment = PLAYABLE_CARDS.find((c) => c.id === "60114")!;
+  const sidesNamed = (stands: number): readonly string[] =>
+    namedRowsOf({
+      model: {
+        ...cardInspectModel(attachment, { kind: "front" }),
+        attached: { host: { instanceId: "i1" as InstanceId, name: "The villain", cardId: "60110" }, attachments: [] },
+      },
+      linked: null,
+      choice: null,
+      named: [
+        { cardId: "60110", name: "Bloody Mary", side: 0, stands },
+        { cardId: "60110", name: "Typhoid Mary", side: 1, stands },
+      ],
+    } as unknown as InspectContext).flatMap((row) => row.chips.map((chip) => chip.text));
+
+  test("only the side the link does not open keeps its chip", () => {
+    expect(sidesNamed(1)).toEqual(["Bloody Mary"]);
+    expect(sidesNamed(0)).toEqual(["Typhoid Mary"]);
+  });
+});
+
 describe("the Icons section (#1518)", () => {
   const ctxFor = (card: AnyCard): InspectContext =>
     ({ model: cardInspectModel(card, { kind: "front" }), linked: null, choice: null }) as unknown as InspectContext;

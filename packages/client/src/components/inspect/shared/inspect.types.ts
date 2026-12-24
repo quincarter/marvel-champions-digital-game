@@ -234,6 +234,8 @@ export interface InspectPageInput {
   readonly hint: { readonly lead: string; readonly close: string; readonly glyph: ControlGlyph | null };
   /** Height reserved at the foot for the guide strip the canvas draws (0: none). */
   readonly stripHeight: number;
+  /** Counts the cards shown in this sheet: when it changes, the new card is shown from its top. */
+  readonly shown: number;
   /** The list the sheet steps through, when there is one: a sideways swipe on the page steps it (#1498). */
   readonly stepper: InspectStepperInput | null;
 }

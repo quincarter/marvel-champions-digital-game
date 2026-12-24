@@ -637,11 +637,11 @@
 50105a Holding Cell: Flying Inhuman = 50105b
 50105b Flying Inhuman: Holding Cell = 50105a
 50106a Holding Cell: Psionic Inhuman = 50106b
-50106b Psionic Inhuman: Holding Cell = 50105a
+50106b Psionic Inhuman: Holding Cell = 50106a
 50107a Holding Cell: Sarah Garza = 50107b
-50107b Sarah Garza: Holding Cell = 50105a
+50107b Sarah Garza: Holding Cell = 50107a
 50108a Holding Cell: Strong Inhuman = 50108b
-50108b Strong Inhuman: Holding Cell = 50105a
+50108b Strong Inhuman: Holding Cell = 50108a
 50114 Automated Mobile Unit: M.O.D.O.K. = 50103a
 50116 Nanobots: M.O.D.O.K. = 50103a
 50118 Psionic Machetes: M.O.D.O.K. = 50103a
@@ -741,8 +741,14 @@
 56107 Bring Them In: Unregistered Super = 56106
 56116 Heroes for Hire: Unregistered Super = 56114
 56118 Paladin's Pistol: Paladin = 56117
-56135 Alpha Flight Recruit: Energy Channel = 56098
-56136 Raw Power: Energy Channel = 56098
+56129 The Futurist: Iron Man = 56059
+56130 Target Lock: Iron Man = 56059
+56131 High-Tech Suit: Iron Man = 56059
+56132 Suit Up: Iron Man = 56059
+56133 Provoked Response: Captain Marvel = 56092
+56134 You Started This: Captain Marvel = 56092
+56135 Alpha Flight Recruit: Captain Marvel = 56092, Energy Channel = 56098
+56136 Raw Power: Captain Marvel = 56092, Energy Channel = 56098
 56137 Captain America: Cap's Shield = 56143
 56141a Superhero Resistance: Choosing Sides = 56128a
 56143 Cap's Shield: Captain America = 56137
@@ -765,9 +771,12 @@
 56181 Tangled Up: Spider-Man = 56180
 56194 Cloak: Dagger = 56195
 56195 Dagger: Cloak = 56194
-56207 No, You Move!: Cap's Shield = 56143
-56213 Hard to Hit: Finesse = 56174
-56214 Secret Contact: Finesse = 56174
+56207 No, You Move!: Cap's Shield = 56143, Captain America = 56137
+56208 Fighting Dirty: Captain America = 56137
+56210 The People's Hero: Captain America = 56137
+56212 Spider-Blast: Spider-Woman = 56168
+56213 Hard to Hit: Spider-Woman = 56168, Finesse = 56174
+56214 Secret Contact: Spider-Woman = 56168, Finesse = 56174
 57001 She-Hulk: Superhuman Strength = 57007
 57005a Superhero Registration Act: Choosing Sides = 57039a
 57007 Superhuman Strength: She-Hulk = 57001
@@ -776,6 +785,8 @@
 57023 Taskmaster's Sword: Taskmaster = 57022
 57024 Taskmaster's Shield: Taskmaster = 57022
 57025 Mimicked Move: Taskmaster = 57022
+57033 She-Hulk Smash: She-Hulk = 57001
+57034 Make Me Angry: She-Hulk = 57001
 57040 Vision: Dense = 57046a
 57044a Superhero Resistance: Choosing Sides = 57039a
 57046a Dense: Vision = 57040
@@ -788,7 +799,8 @@
 57053 Phase Disruption: Intangible = 57046a (back), Dense = 57046a
 57066 Crescent Dart: Moon Knight = 57065
 57073 The Royal Guard: Blood Debt = 57072
-57075 Synthezoid Strike: Dense = 57046a, Intangible = 57046a (back)
+57075 Synthezoid Strike: Vision = 57040, Dense = 57046a, Intangible = 57046a (back)
+57077 Android Assistance: Vision = 57040
 58001a Wonder Man: Ionic Physiology = 58002
 58007 Wonder Fans: Ionic Physiology = 58002
 58008 Jet Belt: Ionic Physiology = 58002

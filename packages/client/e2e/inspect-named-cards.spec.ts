@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { swipeOver } from "./global-stats-helpers.js";
 import { settle } from "./helpers.js";
 import { installPad, PAD, padTap, padWake } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
@@ -152,6 +153,39 @@ test("issue #1679: Back returns from a card that does not name the first one, wi
   await expect(select).toBeVisible();
   await expect(back).toHaveCount(0);
   await expect(chip).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+test("issue #1679: on a phone, a swipe that lifts over a chip or Back opens nothing (#227), and a chip's card opens at its top", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a finger on a phone");
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await openOneWay(page);
+
+  const body = page.locator(`${PAGE} mc-inspect-sheet .body`);
+  const chip = page.locator(`${PAGE} [data-stop="chip:cardId:40197"]`).first();
+  const back = page.locator(`${PAGE} [data-stop="back"]`).first();
+  const box = async (of: typeof chip) => (await of.boundingBox())!;
+  await chip.scrollIntoViewIfNeeded();
+  // Sideways, so the body stays put and the finger lifts over the chip itself.
+  const onChip = await box(chip);
+  await swipeOver(page, { ...onChip, x: onChip.x > 160 ? onChip.x - 120 : onChip.x + 120 }, onChip);
+  await settle(page, { quietMs: 400, maxMs: 2500 });
+  await expect(back, "the swipe over the chip did not press it").toHaveCount(0);
+
+  await chip.scrollIntoViewIfNeeded();
+  const at = await box(chip);
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(back).toBeVisible();
+  await settle(page, { quietMs: 500, maxMs: 4000 });
+  expect(await body.evaluate((el) => el.scrollTop), "the chip's card opens at its top").toBe(0);
+
+  const onBack = await box(back);
+  await swipeOver(page, { ...onBack, y: onBack.y + 160 }, onBack);
+  await settle(page, { quietMs: 400, maxMs: 2500 });
+  await expect(back, "the swipe over Back did not press it").toBeVisible();
   expect(errors).toEqual([]);
 });
 

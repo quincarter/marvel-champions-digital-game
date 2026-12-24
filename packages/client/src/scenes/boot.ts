@@ -43,7 +43,7 @@ import { hoverCardsById } from "../content/hover-card.js";
 import { appSession } from "../session.js";
 import { onLoadedPacksChange } from "../packs/pack-registry.js";
 import { startupPacksLoaded } from "../packs/startup-packs.js";
-import { warmNamedCards } from "../view/named-cards.js";
+import { nameIndexClient } from "../view/named-cards-client.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
 import { dismissBootLoader } from "../ui/boot-loader.js";
 import { mountChromeLayer } from "../dom/chrome-layer.js";
@@ -175,9 +175,9 @@ export class BootScene extends Phaser.Scene {
         this.scene.launch(SCENES.achievementToast);
         // Device sync's watcher (`scenes/sync-prompt.ts`): the conflict prompt and "Checking your other devices…".
         this.scene.launch(SCENES.syncPrompt);
-        // Inspect's index of card names (#1679), built while idle rather than on the first sheet a player opens: once
+        // Inspect's index of card names (#1679), asked of the pool worker while idle rather than on the first sheet: once
         // the installed packs are in (the pool it indexes), and again after a pack is added or removed.
-        const warmNames = (): void => idleSlot(() => warmNamedCards(currentCardsById()));
+        const warmNames = (): void => idleSlot(() => nameIndexClient().ready(currentCardsById()));
         void startupPacksLoaded().then(() => {
           warmNames();
           onLoadedPacksChange(warmNames);
@@ -187,7 +187,7 @@ export class BootScene extends Phaser.Scene {
             const cards = hoverCardsById();
             if (cards === warmed) return;
             warmed = cards;
-            idleSlot(() => warmNamedCards(cards));
+            idleSlot(() => nameIndexClient().ready(cards, appSession().store.state.config?.packs));
           });
         });
         if (joinAppLink && replayScreen && !jump) {
