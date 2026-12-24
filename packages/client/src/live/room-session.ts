@@ -1150,7 +1150,7 @@ export class RoomSession {
     participant?: string,
   ): void {
     if (op === "take-over" || op === "give-back") {
-      if (this.role === "host") this.#say({ ch: "room", kind: op, seat });
+      if (this.hosting) this.#say({ ch: "room", kind: op, seat });
       return;
     }
     if (op === "request") {

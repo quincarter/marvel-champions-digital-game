@@ -32,6 +32,7 @@ import { parseJoinTarget } from "../live/room-socket.js";
 import { loadLiveWatch, type WatchOpenDeps } from "../live/watch-open.js";
 import {
   NO_ROOM,
+  runsGame,
   seatOfPlayerIn,
   type LobbyPod,
   type LobbySeatSpec,
@@ -509,7 +510,7 @@ function publish(next: RoomState): void {
     selfAnsweredIds.add(request.id);
     void answerRequest(request.id, true);
   }
-  if (next.role !== "host") selfAnsweredIds.clear();
+  if (!runsGame(next)) selfAnsweredIds.clear();
   for (const listener of [...listeners]) listener(state);
 }
 
@@ -1137,13 +1138,13 @@ export function denySeat(seat: string, participant: string): void {
 }
 
 /**
- * Host only: answers a seat holder's request (`RoomState.requests`). Accepted `undo`: the host performs its usual Undo,
+ * The game's host only (`runsGame`): answers a seat holder's request (`RoomState.requests`). Accepted `undo`: the host performs its usual Undo,
  * then answers; accepted `adjust`: answers yes and the host uses Manual adjust itself; declined: answers no.
  * (Stub in the API commit: the behavior follows.)
  */
 export async function answerRequest(id: string, accepted: boolean): Promise<void> {
   const request = state.requests.find((r) => r.id === id);
-  if (state.role !== "host" || !request) return;
+  if (!runsGame(state) || !request) return;
   let answer = accepted;
   // The room's policy decides what may be asked: an undo only under "ask", a change only with cheats on (#904).
   if (!askAllowedOf(request.what, state.settings)) answer = false;
@@ -1162,12 +1163,12 @@ export function dismissAsk(): void {
   postRoomCommand({ kind: "room-ask-clear" });
 }
 
-/** Host only: acts for a held seat whose holder is away (`RoomSeat.away`), until `giveBackSeat`. */
+/** The game's host only (`runsGame`): acts for a held seat whose holder is away (`RoomSeat.away`), until `giveBackSeat`. */
 export function takeOverSeat(seat: string): void {
   postRoomCommand({ kind: "room-seat", op: "take-over", seat });
 }
 
-/** Host only: hands a taken-over seat back to its holder. */
+/** The game's host only (`runsGame`): hands a taken-over seat back to its holder. */
 export function giveBackSeat(seat: string): void {
   postRoomCommand({ kind: "room-seat", op: "give-back", seat });
 }

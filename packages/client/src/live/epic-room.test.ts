@@ -388,6 +388,16 @@ describe("a table host", () => {
     expect(t.seatStore.records.get("room00000001")?.tokens["table:t2"]).toBeUndefined();
   });
 
+  it("takes over and gives back a seat at its table, and leaves seating people to the organizer (#1666)", async () => {
+    const t = await tableHost();
+    t.controller.onRoomCommand({ kind: "room-seat", op: "take-over", seat: "s3" });
+    t.controller.onRoomCommand({ kind: "room-seat", op: "give-back", seat: "s3" });
+    t.controller.onRoomCommand({ kind: "room-seat", op: "assign", seat: "s3", participant: "org" });
+    expect(t.sock.of("room", "take-over")).toEqual([expect.objectContaining({ seat: "s3" })]);
+    expect(t.sock.of("room", "give-back")).toEqual([expect.objectContaining({ seat: "s3" })]);
+    expect(t.sock.of("room", "seat-assign")).toHaveLength(0);
+  });
+
   it("streams its own table, not the first", async () => {
     const t = await tableHost();
     t.controller.onGameMessage({

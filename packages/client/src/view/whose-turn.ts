@@ -7,7 +7,14 @@
  */
 import type { GameState } from "@mc/engine";
 import type { MessageKey, Params } from "../i18n/translate.js";
-import { seatOfPlayerIn, seatsOfMyTable, type RoomSeat, type RoomState } from "../live/room-state.js";
+import {
+  runsGame,
+  seatOfPlayerIn,
+  seatsOfMyTable,
+  tableHere,
+  type RoomSeat,
+  type RoomState,
+} from "../live/room-state.js";
 
 /** `turn`: it is that hero's turn to act. `choice`: the game waits on a decision addressed to them (a villain-phase choice). */
 export type TurnKind = "turn" | "choice";
@@ -50,9 +57,16 @@ export function heroNameOf(seat: Pick<RoomSeat, "label"> & Partial<Pick<RoomSeat
 export const inRoomGame = (room: RoomState): boolean =>
   room.role !== "none" && room.seats.some((seat) => seat.player !== null);
 
-/** The host left the room and the game waits for them to come back: no host in the roster of a connected guest. */
-export const hostAwayOf = (room: RoomState): boolean =>
-  room.role === "guest" && room.connection === "connected" && !room.participants.some((p) => p.role === "host");
+/**
+ * The host left the room and the game waits for them to come back: in Epic, the host of the table on this screen, whoever
+ * else is connected; elsewhere, no host in the roster of a connected guest.
+ */
+export function hostAwayOf(room: RoomState): boolean {
+  if (room.role === "none" || room.connection !== "connected" || runsGame(room)) return false;
+  if (!room.epic) return !room.participants.some((p) => p.role === "host");
+  const table = tableHere(room);
+  return !!table && table.started && table.status !== "over" && !table.hostConnected;
+}
 
 /** How many heroes this device acts for: when more than one, the line names the hero. */
 function heldHeroes(room: RoomState): number {

@@ -10,7 +10,7 @@
 import type { PlayerId } from "@mc/engine";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
 import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
-import { seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
+import { runsGame, seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
 
 /** What was seen of a seat at the previous state: who held it and whether the game was waiting on it. */
 interface SeatSeen {
@@ -76,14 +76,6 @@ function seenOf(seats: readonly RoomSeat[]): Record<string, SeatSeen> {
   }
   return seen;
 }
-
-/**
- * Does this device run the game in its own session? The room host of a standard or competitive game, and in Epic
- * Multiplayer each table host (a guest of the room, but it runs its table's game, #909); an organizer with no table of
- * its own runs none.
- */
-const runsGame = (state: RoomState): boolean =>
-  state.role !== "none" && (state.epic ? state.epic.hostsTable !== null : state.role === "host");
 
 /** The player's own seat: shown here, or still under the id of this device's last connection after a reconnect (#886). */
 const isOwn = (state: RoomState, seat: RoomSeat): boolean => seat.mine || state.seatMove.kept.includes(seat.id);

@@ -96,6 +96,12 @@ describe("answering a request as the host", () => {
     expect(posted.at(-1)).toEqual({ kind: "room-answer", id: "r1", accepted: true });
   });
 
+  it("answers a change request as the host of a second Epic table, a guest of the room (#1666)", async () => {
+    const epic = { hostsTable: "t2", myTable: "t2", tables: [] } as unknown as RoomState["epic"];
+    await answer({ ...hostState("adjust", "ben"), role: "guest", tableId: "t2", epic });
+    expect(posted.at(-1)).toEqual({ kind: "room-answer", id: "r1", accepted: true });
+  });
+
   it("declines an undo ask when the room's policy is not ask (Host only, Off, Strict), without undoing", async () => {
     for (const settings of [
       { ...lobby, undo: "host" as const },
