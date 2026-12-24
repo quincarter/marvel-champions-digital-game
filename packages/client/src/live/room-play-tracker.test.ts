@@ -708,6 +708,43 @@ describe("a device that reloads mid-game", () => {
     expect(finished).toMatchObject({ role: "guest", campaign: { runId: "run-1", nodeId: "crossbones" } });
   });
 
+  test("a guest whose connection dropped into the room's next game records that game's settings, not the last one's", () => {
+    const model = new RoomModel({
+      role: "guest",
+      name: "Ben",
+      build: { appVersion: "1", contentVersion: "1" },
+      linkBase: "https://example.test/",
+      roomId: "room-1",
+    });
+    let step = trackRoomState(null, model.state());
+    const say = (message: object): void => {
+      model.onMessage({ v: 1, ...message } as unknown as ServerMessage);
+      step = trackRoomState(step.tracker, model.state());
+    };
+    const join = (gid: string, settings: object): void => {
+      const ben = { id: "ben", role: "watcher", name: "Ben" };
+      const table = { id: "t1", hostConnected: true, commands: 12, ended: false, hasHeader: true, gid };
+      say({
+        ch: "room",
+        kind: "welcome",
+        you: ben,
+        caps: ["seats", "play"],
+        participants: [ben, OLGA],
+        tables: [table],
+      });
+      const seats = [{ id: "s1", player: "p1", holder: "ben" }];
+      say({ ch: "room", kind: "lobby", code: "K7M2PQ", settings: { mode: "standard", ...settings }, seats });
+    };
+    join("g-1", { playMode: "strict", cheats: true });
+    expect(step.tracker).toMatchObject({ gid: "g-1", strict: true, cheats: true });
+    model.dropped();
+    step = trackRoomState(step.tracker, model.state());
+    join("g-2", { playMode: "host", campaign: { runId: "run-1" } });
+    say({ ch: "game", kind: "end", table: "t1" });
+    expect(step.finished).toMatchObject({ gid: "g-2", strict: false, campaign: { runId: "run-1" } });
+    expect(step.finished?.cheats ?? false).toBe(false);
+  });
+
   test("a host keeps why it took a seat over: its player had left, and nobody holds it", () => {
     const { finished } = reload(OLGA, [], "host", {
       settings: { mode: "standard", playMode: "host" },

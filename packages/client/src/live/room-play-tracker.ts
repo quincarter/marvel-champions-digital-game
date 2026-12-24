@@ -8,7 +8,9 @@
  * lobby, this device leaves) is dropped: it was not played to its end here.
  */
 import type { PlayerId } from "@mc/engine";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { RoomPlayRecord, RoomTakeover } from "../engine/room-play.js";
+import { currentNodeIdOf } from "../view/campaign-issue-pick.js";
 import type { LiveRoomHostOut, LiveRoomLogCountOut } from "./live-room-protocol.js";
 import { seatsOfMyTable, type RoomSeat, type RoomState } from "./room-state.js";
 
@@ -134,26 +136,14 @@ export function mergeRoomPlay(base: RoomPlayRecord | null | undefined, record: R
   };
 }
 
-/** The issue each relayed copy names, so that a large copy is parsed once and not on every room update. */
-const nodeOfCopy = new WeakMap<object, string | null>();
-
-/**
- * The issue a run's copy is on: the one composed to play, or the next in a run played in order. Null when it says
- * neither, or can't be read.
- */
+/** The issue a run's copy is on; null when it names none, or can't be read (the run id still attributes the game). */
 function nodeIdOf(copy: NonNullable<RoomState["campaignCopy"]>): string | null {
-  const known = nodeOfCopy.get(copy);
-  if (known !== undefined) return known;
-  let nodeId: string | null = null;
   try {
-    const run = JSON.parse(copy.record) as { attempt?: { nodeId?: unknown }; position?: { nextNodeId?: unknown } };
-    const node = run.attempt?.nodeId ?? run.position?.nextNodeId;
-    if (typeof node === "string") nodeId = node;
+    const node: unknown = currentNodeIdOf(JSON.parse(copy.record) as CampaignRecord);
+    return typeof node === "string" ? node : null;
   } catch {
-    // The run id still attributes the game.
+    return null;
   }
-  nodeOfCopy.set(copy, nodeId);
-  return nodeId;
 }
 
 /**
@@ -388,6 +378,13 @@ export function trackDemotedWithoutGame(state: RoomState, count: number): RoomPl
   return trackHostChange({ ...begun, role: "host" }, { to: "guest", atCount: count });
 }
 
+/**
+ * Whether the lobby here describes the game the room is playing. A device that reloads or reconnects hears of that game
+ * first (`welcome`), with no lobby or the one from before the drop; only the new lobby says whether the room is Epic,
+ * whose table this is, the seats, the settings and the campaign (#1670).
+ */
+const lobbyKnown = (state: RoomState): boolean => state.settings !== null && !state.lobbyStale;
+
 /** Feeds the tracker a room state (each one `platform/room.ts` publishes). */
 export function trackRoomState(
   tracker: RoomPlayTracker | null,
@@ -397,9 +394,7 @@ export function trackRoomState(
 ): TrackStep {
   if (!tracker) {
     const playing = state.started && !state.gameOver && (state.role === "host" || state.role === "guest");
-    // A device that reloads mid-game hears of the running game (`welcome`) before the lobby, and only the lobby says what
-    // the game is: whether the room is Epic, whose table this is, the seats and the campaign (#1670).
-    if (!playing || state.settings === null) return NOTHING;
+    if (!playing || !lobbyKnown(state)) return NOTHING;
     const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }
@@ -422,7 +417,8 @@ export function trackRoomState(
     tracker.confirmed &&
     (table !== tracker.table || (state.gid !== null && gameKeyOf(state, null) !== tracker.gameKey));
   if (another) {
-    if (state.gameOver) return NOTHING;
+    // (Begun on the next state that has its lobby.)
+    if (state.gameOver || !lobbyKnown(state)) return NOTHING;
     const begun = begin(state, persisted);
     return { tracker: begun, progress: begun ? progressOf(begun) : null, finished: null };
   }
