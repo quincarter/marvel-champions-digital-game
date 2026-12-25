@@ -230,8 +230,9 @@ for (const { campaign, setting, first, next, says, stop = "afterIssue3", places 
     setting: "radar-city",
     first: "art-museum-heist",
     // They stand where they last won until they choose.
-    next: "protection-racket",
+    next: "the-getaway",
     says: "tough status card",
+    stop: "afterIssue2",
     places: 6,
   },
 ]) {

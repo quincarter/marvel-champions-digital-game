@@ -547,7 +547,7 @@ describe("Fear No Evil's map, where the players choose the order", () => {
     expect(ids(map).at(-1)).toBe("kingpin");
     expect(map().stage.here).toBe(2);
     expect(looks(map)).toEqual(["won", "won", "won", "next", "next", "sealed"]);
-    expect(JSON.stringify(map("protection-racket").plate)).toMatch(/Electro.*Choose a case/);
+    expect(JSON.stringify(map("protection-racket").plate)).toMatch(/Electro.*Briefing/);
     expect(plateOf(map, "protection-racket")).toContain("may search for a support");
     expect(plateOf(map, "the-raft-breakout")).toContain("2 marks against it. At 3 it fails");
   }, 120_000);

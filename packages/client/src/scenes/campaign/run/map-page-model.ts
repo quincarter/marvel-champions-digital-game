@@ -288,9 +288,10 @@ function plateOf(input: Input, place: MapPlace): RunPlateModel {
   const ended = run.won || run.lost || run.finished;
   const actions: Plate["actions"] = [
     ...plate.actions,
-    // Between two choices the crew is at the place they last played: their way on is to choose.
+    // Between two choices the crew is at the place they last played: their way on is the Briefing, which marks two
+    // more cases before anyone chooses, and may leave nothing to choose.
     ...(!ended && crew?.id === place.id && map.anyOrder && plate.actions.every((action) => !action.primary)
-      ? [act("briefing", map.choosing ? t("map.act.choose") : t("run.cta.briefing"))]
+      ? [act("briefing", t("run.cta.briefing"))]
       : []),
     // A won run's way on is its Finale, from every place; a run under way always offers the way back to the crew.
     ...(run.won ? [act("finale", t("run.finale"))] : []),
