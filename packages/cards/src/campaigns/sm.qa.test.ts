@@ -532,7 +532,8 @@ describe("Expert Campaign: a player defeated in a won scenario (MC27 p. 6)", () 
     const { log } = sandmanWonWithoutSeatTwo(EXPERT);
     const next: CampaignLog = { ...log, position: { ...log.position, nextNodeId: nodeId } };
     const offered: string[] = [];
-    // Rejoining is the promise to pay (MC27 p. 6), so the heal must not then offer them "Decline": this picker would take it.
+    // Rejoining is the promise to pay (MC27 p. 6), so the heal must not then offer them "Decline": this picker would
+    // take it.
     const rejoinThenDecline: Picker = (game) => {
       const rejoin = game.pendingChoice?.options.find((o) => o.label.startsWith(REJOIN));
       if (rejoin) offered.push(rejoin.label);

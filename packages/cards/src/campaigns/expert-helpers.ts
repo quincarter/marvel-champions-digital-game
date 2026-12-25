@@ -8,8 +8,8 @@
  * MC45, 2026-10-08): `rejoinOrSitOut` asks, before the scenario is set up, and the heal is then the price of the
  * player who chose to rejoin.
  *
- * First used by `next_evol.ts`. `mut_gen.ts`, `mts.ts`, `mojo.ts` and `sm.ts` still carry their own copies of the same shapes
- * and are not touched here.
+ * First used by `next_evol.ts`. `mut_gen.ts`, `mts.ts`, `mojo.ts` and `sm.ts` still carry their own copies of the same
+ * shapes and are not touched here.
  */
 import { trait } from "@mc/content";
 import type { CampaignInstruction, TargetRef } from "@mc/engine";

@@ -456,7 +456,8 @@ const rejoin = (id: string, dealCount: 1 | 2 | 3): CampaignInstruction =>
     `Rejoin and heal to printed HP · +${dealCount} facedown card${dealCount > 1 ? "s" : ""}`,
   );
 
-/** A scenario's expert hit point steps, in order. One `dealCount` is both the price `rejoin` names and the one the heal takes. */
+/** A scenario's expert hit point steps, in order. One `dealCount` is both the price `rejoin` names and the one the heal
+ * takes. */
 const expertHitPoints = (prefix: string, citation: string, dealCount: 1 | 2 | 3): readonly CampaignInstruction[] => [
   rejoin(`${prefix}.rejoin`, dealCount),
   hpSet(`${prefix}.hp-set`, citation),
