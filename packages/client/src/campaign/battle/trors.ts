@@ -261,7 +261,7 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "villain",
       text: "One city was a rehearsal, {you}. Now the Gem takes the world.",
-      note: "If this stage fills, you lose. In an Expert campaign, losing this issue ends it.",
+      note: "If this stage fills, you lose. In an Expert campaign, losing this issue ends the campaign.",
       citation: "MC10 p. 15",
     },
   ],

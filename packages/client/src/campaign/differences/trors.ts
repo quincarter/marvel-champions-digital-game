@@ -28,7 +28,7 @@ const persistentHp = (id: string, page: string, add: readonly DifferenceSentence
   id,
   from: "campaign",
   expertCampaign: true,
-  title: { en: "Expert: wounds carry over", es: "Experto: las heridas se arrastran" },
+  title: { en: "Expert campaign: wounds carry over", es: "Campaña experta: las heridas se arrastran" },
   text: HP_KEPT,
   page,
   cards: ["04163", "04164", "04165", "04166"],
@@ -90,7 +90,7 @@ export const TRORS_DIFFERENCES: MissionDifferences = {
       id: "crossbones-hp",
       from: "campaign",
       expertCampaign: true,
-      title: { en: "Expert: wounds carry over", es: "Experto: las heridas se arrastran" },
+      title: { en: "Expert campaign: wounds carry over", es: "Campaña experta: las heridas se arrastran" },
       text: {
         en: "The hit points you have left when you win are what you start issue #2 with.",
         es: "Los puntos de vida que te queden al ganar serán los que tengas al empezar el número 2.",

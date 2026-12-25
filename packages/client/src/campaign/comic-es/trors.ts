@@ -154,7 +154,7 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
   "The Sleeper is removed from the game.": "El Durmiente se retira del juego.",
   "One city was a rehearsal, {you}. Now the Gem takes the world.":
     "Una ciudad fue el ensayo, {you}. Ahora la Gema se queda con el mundo.",
-  "If this stage fills, you lose. In an Expert campaign, losing this issue ends it.":
+  "If this stage fills, you lose. In an Expert campaign, losing this issue ends the campaign.":
     "Si esta etapa se completa, perdéis. En una campaña Experto, perder este número la termina.",
   "The Skull sent me the toys from your mountain, {you}. Suit up. I need something to test them on.":
     "Cráneo Rojo me ha mandado los juguetes de tu montaña, {you}. Ponte el traje. Necesito probarlos con alguien.",

@@ -74,6 +74,13 @@ const carried = (
       en: `Expert campaign: you start with the hit points you had left, or at your identity's printed hit points if you take ${cards} facedown encounter ${cards === 1 ? "card" : "cards"}.`,
       es: `Campaña experta: empiezas con los puntos de vida que te quedaban, o con los impresos en tu identidad si te das ${cards} ${cards === 1 ? "carta" : "cartas"} de encuentro boca abajo.`,
     },
+    {
+      expertCampaign: true,
+      seatsAtLeast: 2,
+      campaign: true,
+      en: `A player defeated in the last issue rejoins by taking ${cards === 1 ? "that card" : "those cards"}.`,
+      es: `Quien fuera derrotado en el número anterior vuelve dándose ${cards === 1 ? "esa carta" : "esas cartas"}.`,
+    },
     ...add,
   ],
 });
@@ -85,8 +92,8 @@ export const SM_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Sand in the streets", es: "Arena en las calles" },
       text: {
-        en: "City Streets starts in play with 4 sand counters. When Sandman's attack damages your identity, its Surging Sands ability adds 1, then discards a card from the encounter deck for each counter there. Other cards set it off too. Once per round, each player in hero form can exhaust a character to remove counters equal to its ATK.",
-        es: "Calles de la ciudad empieza en juego con 4 contadores de arena. Cuando un ataque del Hombre de Arena daña a tu identidad, su capacidad Acumulación de arena añade 1 y luego descarta una carta del mazo de encuentros por cada contador que haya allí. Otras cartas también la activan. Una vez por ronda, cada jugador en forma de héroe puede agotar un personaje para quitar tantos contadores como su ATQ.",
+        en: "City Streets starts in play with 4 sand counters. When Sandman's attack damages your identity, City Streets' Surging Sands ability adds 1, then discards a card from the encounter deck for each counter there. Other cards set it off too. Once per round, each player in hero form can exhaust a character to remove counters equal to its ATK.",
+        es: "Calles de la ciudad empieza en juego con 4 contadores de arena. Cuando un ataque del Hombre de Arena daña a tu identidad, la capacidad Acumulación de arena de Calles de la ciudad añade 1 y luego descarta una carta del mazo de encuentros por cada contador que haya allí. Otras cartas también la activan. Una vez por ronda, cada jugador en forma de héroe puede agotar un personaje para quitar tantos contadores como su ATQ.",
       },
       page: "MC27 p. 9",
       cards: ["27061", "27064a", "27065"],
@@ -278,7 +285,7 @@ export const SM_DIFFERENCES: MissionDifferences = {
       id: "goblin-last-chance",
       from: "campaign",
       expertCampaign: true,
-      title: { en: "Expert: one chance", es: "Experto: una sola oportunidad" },
+      title: { en: "Expert campaign: one chance", es: "Campaña experta: una sola oportunidad" },
       text: {
         en: "Each main scheme starts with 1 more threat per player. Lose this issue and the campaign is lost.",
         es: "Cada plan principal empieza con 1 de amenaza más por jugador. Si perdéis este número, perdéis la campaña.",
