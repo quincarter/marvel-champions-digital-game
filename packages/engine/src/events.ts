@@ -2366,6 +2366,13 @@ export type GameEvent =
       readonly status: "stunned" | "confused" | "tough";
       /** `constant`: given by a `keepsGivingStatus` rule between frames (docs/phase7-wave6.md §3.9). */
       readonly reason?: "constant";
+      /**
+       * The card whose ability, cost or keyword gave it (`StatusGiver.sourceInstanceId`): an event, a treachery, an
+       * attachment, a boost card, the villain itself. The character's own id when its own card did (toughness). Absent
+       * when no card is named (a campaign instruction, a manual adjustment) and on events from older logs.
+       * Informational only (campaign battle dialogue, #1681); nothing in the engine reads it back.
+       */
+      readonly sourceInstanceId?: InstanceId;
     }
   | {
       readonly type: "cardDiscardedFromPlay";

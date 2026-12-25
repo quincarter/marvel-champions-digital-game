@@ -453,7 +453,13 @@ export function giveStatus(
   if (!canTakeStatus(ctx.state, id, status, ctx.deps, by.sourceInstanceId)) return false;
   const held = instance.statuses[status] + 1;
   updateInstance(ctx, id, (i) => ({ ...i, statuses: { ...i.statuses, [status]: held } }));
-  emit(ctx, { type: "statusGiven", instanceId: id, status, ...(reason ? { reason } : {}) });
+  emit(ctx, {
+    type: "statusGiven",
+    instanceId: id,
+    status,
+    ...(reason ? { reason } : {}),
+    ...(by.sourceInstanceId !== null ? { sourceInstanceId: by.sourceInstanceId } : {}),
+  });
   if (!by.replacing && listensForStatusPlaced(ctx.deps)) {
     const placed = { instanceId: id, status, sourceInstanceId: by.sourceInstanceId, playerId: by.playerId };
     ctx.state = { ...ctx.state, pendingStatusPlaced: [...(ctx.state.pendingStatusPlaced ?? []), placed] };
