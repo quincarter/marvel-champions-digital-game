@@ -51,7 +51,7 @@ const splashText = async (page: Page): Promise<string> =>
     .replace(/\s+/g, " ");
 
 test("the villain stage splash reads in Spanish, and only a tap dismisses it", async ({ page }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(200_000);
   await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
   const errors = trackErrors(page);
   await installWave6Helpers(page);
@@ -106,9 +106,10 @@ test("the villain stage splash reads in Spanish, and only a tap dismisses it", a
   // the bubble (Crossbones's), and the keyboard's hint up: at this size, on a narrow tablet, in a short laptop window
   // and on a phone held sideways.
   await page.evaluate((key) => (window as any).__mcGame.scene.stop(key), SPLASH);
-  const sizes = [
+  const sizes: { width: number; height: number; hints?: number }[] = [
     { width, height },
     { width: 768, height: 1024 },
+    { width: 768, height: 1024, hints: 200 },
     { width: 1366, height: 650 },
     { width: 852, height: 393 },
     { width: 860, height: 360 },
@@ -117,16 +118,30 @@ test("the villain stage splash reads in Spanish, and only a tap dismisses it", a
     { campaignId: "sm", nodeId: "mysterio", villainName: "Mysterio", line: "Mysterio nunca" },
     { campaignId: "trors", nodeId: "crossbones", villainName: "Crossbones", line: "Se acabó" },
   ];
-  /** From the story line's words to the outside of its bubble's shadow. */
-  const BUBBLE_EDGE = 21;
+  /** The room each text takes: the story line's reaches the outside of its bubble and the bubble's shadow. */
+  const boxOf = (text: { text: string; x: number; y: number; w: number; h: number }, line: string) => {
+    const bubble = text.text.startsWith(line) ? { left: 16, top: 12, right: 21, bottom: 17 } : null;
+    return {
+      text: text.text,
+      left: text.x - text.w / 2 - (bubble?.left ?? 0),
+      right: text.x + text.w / 2 + (bubble?.right ?? 0),
+      top: text.y - text.h / 2 - (bubble?.top ?? 0),
+      bottom: text.y + text.h / 2 + (bubble?.bottom ?? 0),
+    };
+  };
   for (const size of info.project.name === "phone" ? sizes.slice(0, 1) : sizes) {
-    await page.setViewportSize(size);
+    const { width: w, height: h, hints = 130 } = size;
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(async (glyphSize) => {
+      const { appSession } = (await import("/src/session.ts")) as any;
+      Object.assign(appSession().settings, { glyphSize });
+    }, hints);
     await settle(page);
     for (const { line, ...beat } of beats) {
       await openSplash(page, { ...beat, stage: 2, round: 4, scenarioId: beat.nodeId });
       await page.keyboard.press("Shift");
       await page.waitForTimeout(600);
-      const at = `${beat.nodeId}, ${size.width}x${size.height}`;
+      const at = `${beat.nodeId}, ${w}x${h}, hints at ${hints}%`;
       const drawn = (await visibleTexts(page)).filter((text) => text.scene === SPLASH);
       expect(
         drawn.map((text) => text.text),
@@ -136,14 +151,14 @@ test("the villain stage splash reads in Spanish, and only a tap dismisses it", a
         drawn.some((text) => text.text.startsWith(line)),
         `the story line is up: ${at}`,
       ).toBe(true);
-      for (const [index, a] of drawn.entries()) {
-        const edge = a.text.startsWith(line) ? BUBBLE_EDGE : 0;
-        expect(a.x - a.w / 2, `"${a.text}" clears the left edge: ${at}`).toBeGreaterThanOrEqual(0);
-        expect(a.x + a.w / 2 + edge, `"${a.text}" clears the right edge: ${at}`).toBeLessThanOrEqual(size.width);
-        expect(a.y - a.h / 2, `"${a.text}" clears the top edge: ${at}`).toBeGreaterThanOrEqual(0);
-        expect(a.y + a.h / 2, `"${a.text}" clears the bottom edge: ${at}`).toBeLessThanOrEqual(size.height);
-        for (const b of drawn.slice(index + 1)) {
-          const apart = Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
+      const boxes = drawn.map((text) => boxOf(text, line));
+      for (const [index, a] of boxes.entries()) {
+        expect(a.left, `"${a.text}" clears the left edge: ${at}`).toBeGreaterThanOrEqual(0);
+        expect(a.right, `"${a.text}" clears the right edge: ${at}`).toBeLessThanOrEqual(w);
+        expect(a.top, `"${a.text}" clears the top edge: ${at}`).toBeGreaterThanOrEqual(0);
+        expect(a.bottom, `"${a.text}" clears the bottom edge: ${at}`).toBeLessThanOrEqual(h);
+        for (const b of boxes.slice(index + 1)) {
+          const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
           expect(apart, `"${a.text}" and "${b.text}" overlap: ${at}`).toBe(true);
         }
       }

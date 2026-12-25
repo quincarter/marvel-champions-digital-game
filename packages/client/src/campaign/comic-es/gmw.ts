@@ -166,7 +166,7 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
     "Supremacía kree ya no reparte una carta de encuentro adicional en cada fase del villano.",
   // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
   "Terrestrial invasion. You cannot stop what is already landed.":
-    "Invasión terrestre. No podéis detener lo que ya ha aterrizado.",
+    "Invasión extraterrestre. No podéis detener lo que ya ha aterrizado.",
   "Alert every hall. Nothing leaves my collection.": "Alertad a todas las salas. Nada sale de mi colección.",
   "The roof is not an exit. It is a dead end with a view.":
     "El tejado no es una salida. Es un callejón sin salida con vistas.",

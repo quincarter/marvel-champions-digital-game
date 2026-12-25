@@ -302,9 +302,7 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     const noteLabel = this.add
       .text(0, 0, noteText.toUpperCase(), textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
       .setOrigin(0, 0)
-      .setWordWrapWidth(noteWrap);
-    // Phaser leaves the letter spacing on spaces out of its wrap, so a full line can come out wider than asked.
-    if (noteLabel.width > noteWrap) noteLabel.setWordWrapWidth(noteWrap * 2 - noteLabel.width);
+      .setWordWrapWidth(noteWrap, true);
     const noteBg = this.add
       .rectangle(0, 0, phone ? width : noteLabel.width + 16, noteLabel.height + 8, surface.ink.hex)
       .setOrigin(0, 0);
