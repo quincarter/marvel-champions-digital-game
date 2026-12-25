@@ -4,8 +4,8 @@ import { openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
 /**
- * Issue #1687: a decision sheet docked beside the cards is a scene above them, so the hover popover of a card next to it
- * was drawn under the sheet and lost part of its text. The popover opens beside the sheet instead.
+ * Issue #1687: a decision sheet docked beside the cards is a scene above them, so the hover popover of a card next to
+ * it was drawn under the sheet and lost part of its text. The popover opens beside the sheet instead.
  */
 test.skip(({ isMobile }) => isMobile, "the hover popover is for a mouse on a desktop");
 test.use({ viewport: { width: 1600, height: 900 } });

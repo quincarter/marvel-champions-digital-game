@@ -118,7 +118,7 @@ export interface HoverPreviewDeps {
   readonly area: (pointer: Phaser.Input.Pointer) => Rect | null;
   /**
    * What scenes above this one draw over part of that area: a docked sheet (`choiceDock`), a peeking one's banner
-   * (`peekBanner`), a replay's bar (`replayCover`). The pointer may rest on any card in the area, but the popover,
+   * (`peekBanner`), a replay's bar (`replayCovers`). The pointer may rest on any card in the area, but the popover,
    * pinned or not, is sized and placed clear of them, never under them (#1687).
    */
   readonly covers?: () => readonly (Rect | null)[];
@@ -523,8 +523,8 @@ export class HoverPreview {
   }
 
   /**
-   * An overlay opening over a popover that is already up (a choice sheet, Pause) takes it down at once. A docked sheet or
-   * banner that moved (MOVE pressed by key or pad, which redraws only the sheet's scene) has it built again beside it.
+   * An overlay opening over a popover that is already up (a choice sheet, Pause) takes it down at once. A docked sheet
+   * or banner that moved (MOVE pressed by key or pad, which redraws only the sheet's scene) has it built again beside it.
    */
   #onUpdate(): void {
     if (this.#visual && !sameRects(this.#besideCovers, this.#covers())) {

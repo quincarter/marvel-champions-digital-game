@@ -35,7 +35,7 @@ import { onLanguageChange } from "../language-change.js";
 import { t } from "../i18n/translate.js";
 import { accent, surface, typeRole } from "../tokens.js";
 import { destroyChildren } from "../ui/destroy-children.js";
-import { setReplayCover } from "../view/replay-cover.js";
+import { setReplayCovers } from "../view/replay-cover.js";
 import { GlyphHints, type CustomSpecs } from "../ui/glyph-hints.js";
 import { onTap, tapId } from "../ui/tap.js";
 import { fitTight, McButton, paintPanel } from "../ui/widgets.js";
@@ -367,7 +367,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.#endDrag, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
-      setReplayCover(null);
+      setReplayCovers([]);
       unPosition();
       unLive();
       unLocked();
@@ -860,7 +860,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     board?.setReplayBarTop(onTop);
     const bar = board?.replayBarRect(onTop) ?? null;
     this.#drawnKey = this.#placementKey(board);
-    setReplayCover(bar);
+    // A late redraw, after the replay has closed, has no replay to cover for.
+    setReplayCovers(host && state && bar ? [bar] : []);
     if (!host || !state || !bar) return;
     const { info } = state;
     if (replayInspecting()) {
@@ -899,7 +900,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const strip = this.#drawBanner(layout, info, onTop);
     const top = Math.min(whole.y, strip?.y ?? whole.y);
     const bottom = Math.max(whole.y + whole.height, strip ? strip.y + strip.height : 0);
-    setReplayCover({ ...whole, y: top, height: bottom - top });
+    setReplayCovers([{ ...whole, y: top, height: bottom - top }, ...(layout.titleCover ? [layout.titleCover] : [])]);
     this.#drawSeek(layout, state);
 
     const shown = this.#drag?.position ?? state.position;

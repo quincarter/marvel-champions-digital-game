@@ -315,7 +315,8 @@ export class SetupDealScene extends Phaser.Scene {
       covers: () => [choiceDock(), peekBanner()],
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
-        // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its banner.
+        // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its
+        // banner.
         const overlays = Object.values(SCENES).filter(
           (key) =>
             key !== SCENES.setupDeal &&
