@@ -9,6 +9,7 @@
  * Escape, B and Close all close it.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import type { GameState, InstanceId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
 import { artFor } from "../art/art-source.js";
@@ -293,7 +294,7 @@ export class PileViewOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: close,
         onClick: () => this.#close(),
@@ -385,7 +386,8 @@ export class PileViewOverlay extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setWordWrapWidth(caption.width - 8, true);
       objects.push(name);
-      const tag = this.#data.tags?.[id as string];
+      // The gallery's labels say whose each card is, so the newest card's tag is only that.
+      const tag = this.#data.tags?.[id as string] && (museum ? t("pile.area.newest") : this.#data.tags[id as string]);
       if (tag) {
         // A green edge and the words, so the mark is never color alone.
         const edge = this.add.graphics();
