@@ -126,9 +126,15 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 function holds(beat: BattleBeat, game: GameState): boolean {
   if (beat.unlessHero && game.players.some((seat) => nameOf(game, seat.identity.cardId) === beat.unlessHero))
     return false;
-  if (!beat.when) return true;
-  const { flag, is, atLeast = 1 } = beat.when;
-  return countOf(game.campaign?.log.shared[flag]) >= atLeast === is;
+  return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
+}
+
+/** Whether a `when` holds in a campaign log's shared fields; "What's different in this mission" asks the same way. */
+export function logConditionHolds(
+  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  shared: Readonly<Record<string, LogValue>>,
+): boolean {
+  return countOf(shared[flag]) >= atLeast === is;
 }
 
 const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;

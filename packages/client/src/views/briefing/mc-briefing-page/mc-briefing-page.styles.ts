@@ -17,7 +17,7 @@ export const McBriefingPageStyles = css`
     --campaign-art-opacity: 0.12;
   }
   /*
-   * The entrance (#1680): the speaker (0ms, the bubble at 120ms), the pool and handled rows (340ms, one every 70ms),
+   * The entrance (#1680): the speaker (0ms, the bubble at 120ms), what's different (240ms), the pool and handled rows (340ms, one every 70ms),
    * the decks (860ms), the issue sections and modes (940ms), then one pulse on Open (1100ms to 1500ms).
    */
   :host([entering]) {
@@ -27,6 +27,9 @@ export const McBriefingPageStyles = css`
     --mc-enter-row-delay: 400ms;
     --mc-enter-step-ms: 70ms;
     --mc-enter-cta: mc-enter-pulse 400ms 1100ms ease-in-out;
+  }
+  :host([entering]) mc-briefing-differences {
+    animation: mc-enter 220ms 240ms ease-out both;
   }
   :host([entering]) :is(mc-briefing-pool, mc-briefing-handled) {
     animation: mc-enter 220ms 340ms ease-out both;
