@@ -91,6 +91,21 @@ describe("EntranceController", () => {
     expect(entering(host)).toBe(false);
   });
 
+  it("plays each named scene once for its own length, a new one ending the one before", () => {
+    const host = mount();
+    host.entrance.play(false, { name: "question" });
+    expect(host.getAttribute("entering")).toBe("question");
+    vi.advanceTimersByTime(500);
+    host.entrance.play(false, { name: "log", durationMs: 300 });
+    expect(host.getAttribute("entering")).toBe("log");
+    vi.advanceTimersByTime(300);
+    expect(entering(host)).toBe(false);
+    host.entrance.play(false, { name: "question" });
+    host.entrance.play(false, { name: "log" });
+    expect(entering(host)).toBe(false);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
   it("never starts with the app setting on", () => {
     const host = mount();
     host.entrance.play(true);

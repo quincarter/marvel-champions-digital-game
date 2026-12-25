@@ -56,6 +56,16 @@ export const McDossierLogStyles = css`
     height: 8px;
     background: var(--mc-fill-cost);
   }
+  mc-campaign-mark {
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+  }
+  .entry:has(mc-campaign-mark) .cite {
+    grid-row: 2;
+  }
+  :host([phone]) .entry:has(mc-campaign-mark) .cite {
+    grid-row: auto;
+  }
   .headline {
     grid-column: 1;
   }

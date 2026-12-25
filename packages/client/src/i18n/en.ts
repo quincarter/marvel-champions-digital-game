@@ -6425,4 +6425,11 @@ export const en = {
   "cameoPlan.tile": "Suggested: your plan",
   "cameoPlan.group": "Cameo plan · not in the deck",
   "cameoPlan.showcase": "Cameo plan",
+  // Beside a line of the campaign log (#1680): what the last issue changed, and which way it counts.
+  "campaign.mark.new": "New",
+  "campaign.mark.newHelps": "New · helps you",
+  "campaign.mark.newHarms": "New · against you",
+  "campaign.mark.helps": "Helps you",
+  "campaign.mark.harms": "Against you",
+  "campaign.mark.logged": "Logged",
 } as const;

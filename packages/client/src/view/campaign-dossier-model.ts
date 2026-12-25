@@ -149,6 +149,8 @@ function nodeIndexLabel(definition: CampaignDefinition, node: CampaignNode | nul
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface DossierOverviewRow {
+  /** The log field it shows. */
+  readonly id: string;
   readonly label: string;
   readonly value: string;
   /** "earned in #3" when the field is still unset and a later node's own instructions write it. Null otherwise. */
@@ -362,6 +364,12 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   resultFind: { hidden: true },
 };
 
+/** The sentence that says when a shared field matters later ("Shuffled into every remaining issue."); null for none. */
+export function fieldMattersWhen(fieldId: string): string | null {
+  const presentation = WORLD_FIELD_PRESENTATION[fieldId];
+  return presentation && "when" in presentation ? presentation.when : null;
+}
+
 const printingOf = (record: CampaignLog, seatNumber: number): { readonly identityPrinting?: string } => {
   const printing = record.seats.find((seat) => seat.seatNumber === seatNumber)?.identityPrinting;
   return printing ? { identityPrinting: printing as string } : {};
@@ -401,6 +409,7 @@ export function campaignDossierOverview(
       const empty = row.rendered === "—" || row.rendered === "(none)";
       const earning = empty ? nodeWritingField(definition, id) : null;
       return {
+        id,
         label: SEAT_FIELD_LABELS[id] ?? row.label,
         // A choice reads as its words ("brawler" -> "Brawler"), the way the briefing names a role.
         value: isChoiceField(definition, id) && !empty ? idWords(row.rendered) : row.rendered,
@@ -640,6 +649,8 @@ const LADDER_FIELD_TITLE: Readonly<Record<string, string>> = {
 };
 
 export interface DossierBountyLadder {
+  /** The log field it counts. */
+  readonly fieldId: string;
   readonly title: string;
   /** "2 HEADHUNTER MARKS" — the field's live count, in the same words the World box already uses for it. */
   readonly marksLabel: string;
@@ -668,6 +679,7 @@ function campaignDossierBountyLadder(
   const presentation = WORLD_FIELD_PRESENTATION[fieldId];
   const countLabel = presentation && "label" in presentation ? presentation.label : (fieldMeta?.label ?? fieldId);
   return {
+    fieldId,
     title: LADDER_FIELD_TITLE[fieldId] ?? (fieldMeta?.label ?? fieldId).toUpperCase(),
     marksLabel: `${currentMarks} ${countLabel.toUpperCase()}`,
     rungs,
@@ -692,6 +704,8 @@ export interface DossierReputationNode {
 }
 
 export interface DossierReputationTrack {
+  /** The log field it counts. */
+  readonly fieldId: string;
   readonly label: string;
   /** "4 REPUTATION" — the field's live value, in the same words `WORLD_FIELD_PRESENTATION`'s own label uses. */
   readonly valueLabel: string;
@@ -776,6 +790,7 @@ function campaignDossierReputationTrack(
   const label = presentation && "label" in presentation ? presentation.label : (fieldMeta?.label ?? fieldId);
   const instructions = definition.conditionalInstructions ?? {};
   return {
+    fieldId,
     label,
     valueLabel: `${currentValue} ${label.toUpperCase()}`,
     nodes: nodes.map(({ threshold, inForceIds }) => {
@@ -851,11 +866,27 @@ function inForceWorldRows(
 // Log
 // ---------------------------------------------------------------------------------------------------------------
 
+/** One thing the game changed: a field it wrote, or a card it added to or removed from the campaign. */
+export type LogChange =
+  | { readonly kind: "write"; readonly field: string; readonly seatNumber: number | null; readonly value: LogValue }
+  | { readonly kind: "removed"; readonly cardId: CardId }
+  | { readonly kind: "grant"; readonly cardId: CardId };
+
+/** What made a line of the log: the instruction that ran and what it changed. */
+export interface DossierLogSource {
+  readonly instructionId: string;
+  /** The instruction as the rulebook prints it. */
+  readonly text: string;
+  readonly change: LogChange;
+}
+
 export interface DossierLogEntryRow {
   readonly key: string;
   readonly headline: string;
   readonly detail: string;
   readonly citation: string;
+  /** Absent on a line no instruction wrote (a lost attempt). */
+  readonly source?: DossierLogSource;
 }
 
 export interface DossierLogSection {
@@ -968,6 +999,11 @@ export function campaignDossierLog(
       const unlisted = unlistedFieldIds(definition);
       for (const group of resolvedWritesOf(winning, (fieldId) => !unlisted.has(fieldId))) {
         const { field, seatNumber, value, stepIndex, writeIndex, step } = group;
+        const source: DossierLogSource = {
+          instructionId: step.instructionId,
+          text: step.text,
+          change: { kind: "write", field, seatNumber, value },
+        };
         // A `cardRef` write is always paired with this same step's `grantCard` — the grant row below already
         // names the card, so the write row would only repeat it. An unset flag is a non-event on the sheet.
         if (value.kind === "cardRef") continue;
@@ -984,6 +1020,7 @@ export function campaignDossierLog(
             headline: `${hero} took the ${idWords(value.option)} role.`,
             detail: "Each player takes a different role.",
             citation: step.citation,
+            source,
           });
           continue;
         }
@@ -995,6 +1032,7 @@ export function campaignDossierLog(
               headline: row.headline,
               detail: row.detail,
               citation: step.citation,
+              source,
             });
           });
           continue;
@@ -1006,6 +1044,7 @@ export function campaignDossierLog(
             headline: `${cardsWords.verb}: ${value.cardIds.map((id) => cardName(id)).join(", ")}`,
             detail: cardsWords.detail,
             citation: step.citation,
+            source,
           });
           continue;
         }
@@ -1024,6 +1063,7 @@ export function campaignDossierLog(
           headline: hero ? `${base} → ${hero}` : base,
           detail: step.text,
           citation: step.citation,
+          source,
         });
       }
       winning.steps.forEach((step, stepIndex) => {
@@ -1033,12 +1073,18 @@ export function campaignDossierLog(
         const namedByListWrite = new Set(
           step.writes.flatMap((write) => (write.value.kind === "cardList" ? write.value.cardIds : [])),
         );
+        const sourceOf = (kind: "removed" | "grant", cardId: CardId): DossierLogSource => ({
+          instructionId: step.instructionId,
+          text: step.text,
+          change: { kind, cardId },
+        });
         step.removedFromCampaign.forEach((card, removedIndex) => {
           entries.push({
             key: `${node.id}:removed:${stepIndex}:${removedIndex}`,
             headline: `${cardName(card.cardId)} removed from the campaign`,
             detail: "Gone for the rest of the campaign.",
             citation: step.citation,
+            source: sourceOf("removed", card.cardId),
           });
         });
         step.grants.forEach((grant, grantIndex) => {
@@ -1050,6 +1096,7 @@ export function campaignDossierLog(
             headline: `${cardName(grant.cardId)} added`,
             detail: hero ? `Added to ${hero}'s deck · ${forRest}.` : `Added to the deck · ${forRest}.`,
             citation: step.citation,
+            source: sourceOf("grant", grant.cardId),
           });
         });
       });

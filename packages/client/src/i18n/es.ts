@@ -6554,4 +6554,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "cameoPlan.tile": "Sugerido: tu plan",
   "cameoPlan.group": "Plan de Cameo · fuera del mazo",
   "cameoPlan.showcase": "Plan de Cameo",
+  "campaign.mark.new": "Nuevo",
+  "campaign.mark.newHelps": "Nuevo · de tu lado",
+  "campaign.mark.newHarms": "Nuevo · en tu contra",
+  "campaign.mark.helps": "De tu lado",
+  "campaign.mark.harms": "En tu contra",
+  "campaign.mark.logged": "Anotado",
 };

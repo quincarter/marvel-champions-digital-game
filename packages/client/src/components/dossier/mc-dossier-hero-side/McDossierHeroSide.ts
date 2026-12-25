@@ -29,7 +29,7 @@ export class McDossierHeroSide extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<mc-section-heading label=${m.cardsHeading}></mc-section-heading>
-      <div class="cards">
+      <div class="cards mc-enter-rows">
         ${m.cards.map(
           (card) =>
             html`<div class="card box-frame">
@@ -41,7 +41,7 @@ export class McDossierHeroSide extends LitElement {
         )}
       </div>
       <mc-section-heading class="stats-head" label=${m.statsHeading}></mc-section-heading>
-      <div class="box stats">
+      <div class="box stats mc-enter-rows">
         ${m.stats.map(
           (stat) =>
             html`<div class="stat">

@@ -9,6 +9,10 @@ const INTERRUPTS = ["pointerdown", "keydown", "wheel", "click"] as const;
 /** A stick pushed this far counts as a press. */
 const STICK = 0.5;
 
+/** Less motion is asked for, by the app's own setting or by the system: nothing on a campaign page moves. */
+export const prefersLessMotion = (setting: boolean): boolean =>
+  setting || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 /** The pad buttons and stick directions down now, across every pad. */
 function padHeld(): Set<string> {
   const held = new Set<string>();
@@ -31,15 +35,23 @@ export interface EntranceOptions {
   readonly onDone?: () => void;
 }
 
+/** One of several entrances a page has, for a page whose phases each arrive on their own (the Aftermath's question, then its log). */
+export interface EntranceScene {
+  /** Its name: the value of `entering` while it plays, for the page's styles. */
+  readonly name: string;
+  /** How long this one runs, when not the controller's own length. */
+  readonly durationMs?: number;
+}
+
 /**
- * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element (a later draw or model change never
- * replays it); a press, key, wheel or controller press ends it at once. With less motion asked for, by the system or by
+ * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element, or once per named scene of a page
+ * with several (a later draw or model change never replays one; a new scene ends the one still playing); a press, key, wheel or controller press ends it at once. With less motion asked for, by the system or by
  * the app setting passed in, it never starts. The page's styles do the moving (`entrance.styles.ts`).
  */
 export class EntranceController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
   readonly #options: EntranceOptions;
-  #played = false;
+  readonly #played = new Set<string>();
   #timer: ReturnType<typeof setTimeout> | null = null;
   #frame: number | null = null;
 
@@ -49,13 +61,14 @@ export class EntranceController implements ReactiveController {
     host.addController(this);
   }
 
-  play(reducedMotion: boolean): void {
-    if (this.#played) return;
-    this.#played = true;
-    if (reducedMotion || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    this.#host.toggleAttribute(ENTERING_ATTRIBUTE, true);
+  play(reducedMotion: boolean, scene: EntranceScene = { name: "" }): void {
+    if (this.#played.has(scene.name)) return;
+    this.#played.add(scene.name);
+    if (prefersLessMotion(reducedMotion)) return;
+    this.#stop();
+    this.#host.setAttribute(ENTERING_ATTRIBUTE, scene.name);
     for (const type of INTERRUPTS) window.addEventListener(type, this.#finish, { capture: true, passive: true });
-    this.#timer = setTimeout(this.#finish, this.#options.durationMs);
+    this.#timer = setTimeout(this.#finish, scene.durationMs ?? this.#options.durationMs);
     // A controller sends no event: its presses are read each frame. One already down (the press that came here) is not.
     let before = padHeld();
     const read = (): void => {

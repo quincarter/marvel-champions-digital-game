@@ -21,21 +21,15 @@ export const McDossierHeroStyles = css`
     flex: 1 1 0;
     min-height: 0;
   }
-  .bubble {
+  mc-briefing-speech-bubble {
     position: absolute;
     top: 10px;
     left: 10px;
-    max-width: min(280px, calc(100% - 20px));
-    margin: 0;
-    padding: 8px 10px;
-    font-weight: 800;
-    font-style: italic;
-    font-size: var(--mc-small-12);
-    line-height: 1.3;
-    background: var(--mc-fill-card);
+    max-width: min(280px, calc(100% - 24px));
     color: var(--mc-text-ink);
-    border: 2px solid var(--mc-line-ink);
-    box-shadow: 3px 3px 0 var(--mc-fill-red);
+    --bubble-pad: 8px 12px;
+    --bubble-size: var(--mc-small-12);
+    --bubble-tail-at: 72%;
   }
   .band {
     display: flex;

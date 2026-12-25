@@ -1,0 +1,61 @@
+/**
+ * What the last won issue changed, so the Dossier can make it stand out until the player has seen it (#1680): the log
+ * lines, the fields and the issue itself. Each tab is seen on its own, the first time it is opened after the win.
+ */
+import type { CampaignLog } from "@mc/engine";
+import type { CampaignMarkTone } from "../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
+import type { DossierLog } from "./campaign-dossier-model.js";
+import { logChangeTone, type LogToneLookups } from "./campaign-log-tone.js";
+
+export interface DossierFresh {
+  /** Which attempt of the run made them, from 1: what "seen" is counted in. */
+  readonly attempts: number;
+  readonly nodeId: string;
+  /** The log lines it wrote, by key. */
+  readonly entries: ReadonlyMap<string, CampaignMarkTone>;
+  /** The fields it wrote, by `freshFieldKey`. */
+  readonly fields: ReadonlyMap<string, CampaignMarkTone>;
+}
+
+/** A field of one seat, or a shared one (`seatNumber` null). */
+export const freshFieldKey = (field: string, seatNumber: number | null = null): string =>
+  `${field}:${seatNumber ?? "shared"}`;
+
+/** The latest win's changes; null for a run with none. A loss since then put the log back to right after that win. */
+export function dossierFreshOf(
+  record: Pick<CampaignLog, "history" | "position">,
+  log: DossierLog,
+  lookups: LogToneLookups,
+): DossierFresh | null {
+  const last = record.history
+    .filter((entry) => entry.outcome === "won" && record.position.resolved[entry.nodeId] === "completed")
+    .at(-1);
+  if (!last) return null;
+  const section = log.sections.find((candidate) => candidate.nodeId === last.nodeId);
+  if (!section) return null;
+  const entries = new Map<string, CampaignMarkTone>();
+  const fields = new Map<string, CampaignMarkTone>();
+  for (const entry of section.entries) {
+    if (!entry.source) continue;
+    const { change } = entry.source;
+    const tone = logChangeTone(change, lookups);
+    entries.set(entry.key, tone);
+    if (change.kind === "write") fields.set(freshFieldKey(change.field, change.seatNumber), tone);
+  }
+  // A seat's card write is named by its grant's line, and a flag switched off by none: the fields still changed.
+  for (const step of last.steps) {
+    if (step.skipped) continue;
+    for (const { field, seatNumber, value } of step.writes) {
+      const key = freshFieldKey(field, seatNumber);
+      if (!fields.has(key) && !isNothing(value))
+        fields.set(key, logChangeTone({ kind: "write", field, seatNumber, value }, lookups));
+    }
+  }
+  return { attempts: record.history.indexOf(last) + 1, nodeId: last.nodeId, entries, fields };
+}
+
+const isNothing = (value: CampaignLog["shared"][string]): boolean =>
+  (value.kind === "number" && value.value === 0) ||
+  (value.kind === "flag" && !value.value) ||
+  (value.kind === "cardList" && value.cardIds.length === 0) ||
+  (value.kind === "strikeList" && value.struck.length === 0);

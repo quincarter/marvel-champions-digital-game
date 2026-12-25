@@ -16,6 +16,7 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import { campaignDossierHero } from "../../../view/campaign-dossier-model.js";
@@ -24,12 +25,13 @@ import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc-dossier-page.types.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
 import { copyWhoOf } from "../saga/copy-models.js";
+import { dossierMarksOf, type DossierMarks } from "./marks.js";
 import { overviewModelOf } from "./overview-model.js";
 import { STACKED_HEROES_BELOW, tabsOf, type DossierState, type LoadedDossier } from "./state.js";
 
 const cardOf = (id: string) => campaignCardsById().get(id);
 
-function logOf(log: DossierLog): DossierLogModel {
+function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
   return {
     sections: log.sections.map((section) => ({
       nodeId: section.nodeId,
@@ -41,6 +43,7 @@ function logOf(log: DossierLog): DossierLogModel {
         headline: entry.headline,
         detail: entry.detail,
         citation: entry.citation,
+        mark: marks.entry(entry.key),
       })),
     })),
     next: log.next ? { headline: log.next.headline, promise: log.next.promise } : null,
@@ -100,7 +103,7 @@ function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeas
   };
 }
 
-function issueRowOf(issue: RunIssueRow, leases: PictureLeases): DossierIssueRowModel {
+function issueRowOf(issue: RunIssueRow, leases: PictureLeases, marks: DossierMarks): DossierIssueRowModel {
   const finished = issue.status === "finished";
   const sealed = issue.status === "sealed";
   const kicker = sealed
@@ -117,19 +120,24 @@ function issueRowOf(issue: RunIssueRow, leases: PictureLeases): DossierIssueRowM
     result: finished ? issue.resultLine : null,
     picture: sealed ? null : sourcePicture(leases, villainPicture(issue.nodeId), { x: 0.5, y: 0.12, centered: true }),
     grey: finished,
+    mark: marks.issue(issue.nodeId),
   };
 }
 
 function bodyOf(state: DossierState, loaded: LoadedDossier, leases: PictureLeases): DossierBodyModel {
+  const marks = dossierMarksOf(loaded, state.tab);
   switch (state.tab) {
-    case "overview":
-      return { tab: "overview", overview: overviewModelOf(loaded.overview, leases) };
+    case "overview": {
+      const aspectOf = (seatNumber: number) =>
+        loaded.record.seats.find((seat) => seat.seatNumber === seatNumber)?.deck.aspects[0];
+      return { tab: "overview", overview: overviewModelOf(loaded.overview, leases, marks, aspectOf) };
+    }
     case "log":
-      return { tab: "log", log: logOf(loaded.log) };
+      return { tab: "log", log: logOf(loaded.log, marks) };
     case "heroes":
       return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases) };
     case "issues":
-      return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases)) };
+      return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases, marks)) };
   }
 }
 
@@ -163,6 +171,8 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const backKey = state.data.fromRoom ? "room.campaign.logBack" : readOnly ? "online.copy.back" : "dossier.back";
   return {
     phone: frame.phone,
+    reducedMotion: appSession().settings.reducedMotion,
+    accent: loaded ? campaignAccentOf(loaded.campaignId) : null,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
     topBar: {
       backLabel: frame.phone ? "◂" : t(backKey),

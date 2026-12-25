@@ -55,6 +55,8 @@ const model = (body: DossierBodyModel | null, edit = false, phone = false): Doss
   edit: edit ? { label: "Edit Hawkeye's deck", glyph: null } : null,
 });
 
+const log1: DossierBodyModel = { tab: "log", log };
+
 const stops = (el: Element): string[] =>
   findAll(el, "[data-stop]")
     .map((node) => node.getAttribute("data-stop") ?? "")
@@ -74,7 +76,7 @@ describe("mc-dossier-page for a stored online copy", () => {
   });
 
   it("shows the Online copy chip and whose table it was, and Continue online as the one action", async () => {
-    const el = await mount("mc-dossier-page", { model: copyModel() });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: copyModel() });
     expect(wordsOf(el)).toContain("Table of Olga · Your seat: #2");
     expect(findAll(el, "mc-stamp")[0]?.getAttribute("label")).toBe("Online copy");
     expect(stops(el)).toContain("continue-online");
@@ -83,7 +85,7 @@ describe("mc-dossier-page for a stored online copy", () => {
   });
 
   it("raises continue-online on a press", async () => {
-    const el = await mount("mc-dossier-page", { model: copyModel() });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: copyModel() });
     const seen = events(el);
     findAll(el, "[data-stop='continue-online']")[0]!.click();
     expect(seen).toEqual([{ type: "continue-online" }]);
@@ -91,27 +93,29 @@ describe("mc-dossier-page for a stored online copy", () => {
 
   it("says why a Continue online did nothing", async () => {
     const m = copyModel();
-    const el = await mount("mc-dossier-page", {
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
       model: { ...m, copy: { ...m.copy!, notice: "A pack is not installed." } },
     });
     expect(wordsOf(el)).toContain("A pack is not installed.");
   });
 
   it("a finished copy offers no action at all", async () => {
-    const el = await mount("mc-dossier-page", { model: { ...copyModel(), continueOnline: null } });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
+      model: { ...copyModel(), continueOnline: null },
+    });
     expect(stops(el)).not.toContain("continue-online");
   });
 });
 
 describe("mc-dossier-page", () => {
   it("says it is loading while there is no body, with no tabs", async () => {
-    const el = await mount("mc-dossier-page", { model: model(null) });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: model(null) });
     expect(wordsOf(el)).toContain("Loading…");
     expect(stops(el)).toEqual(["back"]);
   });
 
   it("draws the Overview under the tab rail, with the tabs and Back as stops", async () => {
-    const el = await mount("mc-dossier-page", { model: model(overview) });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: model(overview) });
     expect(wordsOf(el)).toContain("SPIDER-MAN");
     expect(wordsOf(el)).toContain("MISSION PREP");
     expect(wordsOf(el)).toContain("Delay counters");
@@ -119,7 +123,7 @@ describe("mc-dossier-page", () => {
   });
 
   it("raises one typed event for Back and for a tab", async () => {
-    const el = await mount("mc-dossier-page", { model: model(overview) });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: model(overview) });
     const seen = events(el);
     findAll(el, "[data-stop='tab:log']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
@@ -127,12 +131,14 @@ describe("mc-dossier-page", () => {
   });
 
   it("draws the Log with its citation, the Heroes tab with its seat stops and edit bar, and the Issues rows", async () => {
-    const logEl = await mount("mc-dossier-page", { model: model({ tab: "log", log }) });
+    const logEl = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
+      model: model({ tab: "log", log }),
+    });
     expect(wordsOf(logEl)).toContain("p. 7");
     expect(wordsOf(logEl)).toContain("In force now");
     document.body.replaceChildren();
 
-    const heroesEl = await mount("mc-dossier-page", {
+    const heroesEl = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
       model: model(
         {
           tab: "heroes",
@@ -149,7 +155,7 @@ describe("mc-dossier-page", () => {
     expect(seen).toEqual([{ type: "seat", seat: 3 }, { type: "edit-deck" }]);
     document.body.replaceChildren();
 
-    const issuesEl = await mount("mc-dossier-page", {
+    const issuesEl = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
       model: model({
         tab: "issues",
         issues: [
@@ -167,8 +173,48 @@ describe("mc-dossier-page", () => {
   });
 
   it("is one column on a phone", async () => {
-    const el = await mount("mc-dossier-page", { model: model(overview, false, true) });
+    const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
+      model: model(overview, false, true),
+    });
     expect(el.hasAttribute("phone")).toBe(true);
     expect(findAll(el, "mc-dossier-overview")[0]!.hasAttribute("phone")).toBe(true);
+  });
+
+  describe("its motion", () => {
+    it("arrives once, when there is a run to show, and never again on a redraw or another tab", async () => {
+      const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: model(null) });
+      expect(el.hasAttribute("entering")).toBe(false);
+      el.model = model(overview);
+      await el.updateComplete;
+      expect(el.hasAttribute("entering")).toBe(true);
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(el.hasAttribute("entering")).toBe(false);
+      el.model = model(log1);
+      await el.updateComplete;
+      expect(el.hasAttribute("entering")).toBe(false);
+    });
+
+    it("turns to another tab from the side it stands on, and not for a redraw of the same one", async () => {
+      const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", { model: model(overview) });
+      el.model = model(overview);
+      await el.updateComplete;
+      expect(el.hasAttribute("turned")).toBe(false);
+      el.model = model(log1);
+      await el.updateComplete;
+      expect(el.getAttribute("turned")).toBe("next");
+      el.model = model(overview);
+      await el.updateComplete;
+      expect(el.getAttribute("turned")).toBe("prev");
+    });
+
+    it("stands still from the first frame with Reduced motion", async () => {
+      const el = await mount<HTMLElementTagNameMap["mc-dossier-page"]>("mc-dossier-page", {
+        model: { ...model(overview), reducedMotion: true },
+      });
+      el.model = { ...model(log1), reducedMotion: true };
+      await el.updateComplete;
+      expect(el.hasAttribute("entering")).toBe(false);
+      expect(el.hasAttribute("turned")).toBe(false);
+    });
   });
 });

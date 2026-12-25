@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { freshOf, markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierSeatCardModel } from "../dossier.types.js";
 import { McDossierSeatCardStyles } from "./mc-dossier-seat-card.styles.js";
@@ -37,16 +38,17 @@ export class McDossierSeatCard extends LitElement {
         ground="ink"
         .frame=${2}
       ></mc-card-art>
-      <div class="plate">
+      <div class="plate" data-aspect=${m.aspect ?? nothing}>
         <span class="display name">${m.name.toLocaleUpperCase()}</span>
         <span class="label plate-note">${m.plate}</span>
       </div>
-      <div class="box rows">
+      <div class="box rows mc-enter-rows">
         ${m.rows.map(
           (row) =>
-            html`<div class="row" ?data-empty=${row.empty}>
+            html`<div class="row" ?data-empty=${row.empty} data-fresh=${freshOf(row.mark)}>
               <span class="emph label-text">${row.label}</span>
               <span class="body">${row.value}</span>
+              ${markTemplate(row.mark)}
             </div>`,
         )}
       </div>`;

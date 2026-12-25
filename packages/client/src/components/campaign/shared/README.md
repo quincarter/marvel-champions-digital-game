@@ -15,6 +15,8 @@ this.#entrance.play(model.reducedMotion);
 ```
 
 - The page's host carries `entering` while it plays. It never replays on the same element.
+- A page whose phases each arrive on their own names them: `play(reduced, { name: "log", durationMs: 1400 })`. Each name
+  plays once, `entering` holds the name (`:host([entering="log"])`), and a new scene ends the one still playing.
 - A pointer press, key, wheel, click or controller press ends it at once and still does its own job.
 - Nothing plays under `prefers-reduced-motion: reduce` or when `play(true)` is called (the app's own setting).
 - The page's styles, under `:host([entering])`, set the animations. A section is animated from the page's own sheet; a

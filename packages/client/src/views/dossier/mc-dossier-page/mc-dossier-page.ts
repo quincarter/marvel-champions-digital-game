@@ -1,4 +1,4 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
@@ -8,6 +8,8 @@ import "../../../components/dossier/mc-dossier-heroes/mc-dossier-heroes.js";
 import "../../../components/dossier/mc-dossier-issues/mc-dossier-issues.js";
 import "../../../components/dossier/mc-dossier-log/mc-dossier-log.js";
 import "../../../components/dossier/mc-dossier-overview/mc-dossier-overview.js";
+import { EntranceController, prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
+import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import { DOSSIER_FEATURE } from "../../../components/dossier/dossier.feature.js";
 import type { McDossierHeroes } from "../../../components/dossier/mc-dossier-heroes/McDossierHeroes.js";
 import type { DossierEvent } from "../../../components/dossier/dossier.types.js";
@@ -25,10 +27,13 @@ import type { DossierPageModel } from "./mc-dossier-page.types.js";
  * @element mc-dossier-page
  * @prop model - `DossierPageModel`.
  * @attr phone - Set from the model: tighter gutters and one column.
+ * @attr entering - While the entrance plays, once, the first time the page has a run to show (#1680).
+ * @attr turned - next | prev, from the first change of tab: which way the new tab wipes in. Never set with less motion.
  * @fires mc-dossier - `DossierEvent`, from any part.
+ * @fires mc-dossier-rendered - When the entrance ends: the parts are in place, so the stops' rects are read again.
  */
 export class McDossierPage extends LitElement {
-  static override styles = [ThemeStyles, DossierResponsive, McDossierPageStyles];
+  static override styles = [ThemeStyles, DossierResponsive, EntranceStyles, McDossierPageStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -38,6 +43,10 @@ export class McDossierPage extends LitElement {
   declare model: DossierPageModel | null;
   declare phone: boolean;
   readonly #relay = new FeatureRelay<DossierEvent>(this, DOSSIER_FEATURE);
+  readonly #entrance = new EntranceController(this, {
+    durationMs: 1000,
+    onDone: () => this.dispatchEvent(new CustomEvent("mc-dossier-rendered")),
+  });
 
   constructor() {
     super();
@@ -56,8 +65,21 @@ export class McDossierPage extends LitElement {
     return scrollerHolding(control, [...(heroes?.scrollers ?? []), ...(this.scroller ? [this.scroller] : [])]);
   }
 
-  protected override willUpdate(): void {
-    this.phone = this.model?.phone ?? false;
+  protected override willUpdate(changed: PropertyValues): void {
+    const m = this.model;
+    this.phone = m?.phone ?? false;
+    if (!m?.body) return;
+    this.style.setProperty("--mc-heading-rule", m.accent ?? "");
+    this.#turn(m, (changed.get("model") as DossierPageModel | null | undefined)?.body?.tab);
+    // Before the render, so the first frame already starts from the beginning.
+    this.#entrance.play(m.reducedMotion ?? false);
+  }
+
+  /** Another tab than the last draw's: its body wipes in from the side it stands on. */
+  #turn(m: DossierPageModel, from: string | undefined): void {
+    if (from === undefined || from === m.tab || prefersLessMotion(m.reducedMotion ?? false)) return;
+    const at = (id: string): number => m.tabs.findIndex((tab) => tab.id === id);
+    this.setAttribute("turned", at(m.tab) > at(from) ? "next" : "prev");
   }
 
   #body(m: DossierPageModel) {

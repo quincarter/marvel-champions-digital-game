@@ -20,6 +20,22 @@ export const McDossierSeatCardStyles = [
       min-height: 34px;
       padding: 4px 10px;
       background: var(--mc-fill-parchment);
+      border-top: 4px solid var(--aspect, transparent);
+    }
+    .plate[data-aspect="aggression"] {
+      --aspect: var(--mc-fill-aggression);
+    }
+    .plate[data-aspect="justice"] {
+      --aspect: var(--mc-fill-justice);
+    }
+    .plate[data-aspect="leadership"] {
+      --aspect: var(--mc-fill-leadership);
+    }
+    .plate[data-aspect="protection"] {
+      --aspect: var(--mc-fill-protection);
+    }
+    .plate[data-aspect="pool"] {
+      --aspect: var(--mc-fill-pool);
     }
     .name {
       font-size: 16px;
