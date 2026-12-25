@@ -4,6 +4,7 @@ import { ThemeStyles } from "@mc/ui";
 import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.js";
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
 import "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.js";
+import "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.js";
 import "../../../components/briefing/mc-briefing-easier-start/mc-briefing-easier-start.js";
 import "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.js";
 import "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.js";
@@ -177,6 +178,7 @@ export class McBriefingPage extends BriefingElement {
         plan.seatCall
           ? nothing
           : html`${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
+            ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
             ${
               plan.hasPool && m.pool
                 ? html`<mc-briefing-pool ?phone=${m.phone} .model=${m.pool}></mc-briefing-pool>`

@@ -31,6 +31,7 @@ import {
   missionBookIdOf,
   missionBookOf,
   missionCampaignOf,
+  missionDifferencesIn,
   missionPageModelOf,
   missionSchemesOf,
   missionSectionsOf,
@@ -89,7 +90,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     this.#current = 0;
     this.#chosen = false;
     this.#query = "";
-    this.#pane = "toc";
+    this.#pane = data.section ? "text" : "toc";
     this.#searchFocused = false;
     this.#tocFromTop = true;
     this.#shownSection = -1;
@@ -201,7 +202,9 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     const lang = artLanguageNow();
     const { scenarioId, nodeId, modes, toggles, packs, mainSchemeStageIds } = this.#data;
     const scenario = scenarioOf(scenarioId, packs);
+    const differences = missionDifferencesIn(this.#data);
     const guide = missionGuideOf({
+      differences,
       scenarioId,
       pages: MISSION_PAGES.get(scenarioId) ?? null,
       book: this.#pages,
@@ -224,6 +227,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     });
     this.#sections = missionSectionsOf({
       guide,
+      translated: differences.length > 0 ? 1 : 0,
       book: this.#rulebook,
       loading: this.#loading,
       failed: this.#failed,

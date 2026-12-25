@@ -5,6 +5,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  type CampaignLogView,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -129,19 +130,21 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  if (!beat.when) return true;
-  const { flag, is, atLeast = 1 } = beat.when;
-  return loggedCount(game, flag) >= atLeast === is;
+  const log = game.campaign?.log;
+  return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
 }
 
-/** What a log field holds: the table's own, or for one kept per hero, all the heroes' together. */
-function loggedCount(game: GameState, field: string): number {
-  const log = game.campaign?.log;
-  if (!log) return 0;
-  return [log.shared[field], ...log.perSeat.map((seat) => seat.fields[field])].reduce(
-    (sum, value) => sum + countOf(value),
-    0,
-  );
+/**
+ * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way. What a field
+ * holds is the table's own, or for one kept per hero, all the heroes' together (where `perSeat` is given).
+ */
+export function logConditionHolds(
+  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  shared: Readonly<Record<string, LogValue>>,
+  perSeat: CampaignLogView["perSeat"] = [],
+): boolean {
+  const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
+  return held.reduce((sum, value) => sum + countOf(value), 0) >= atLeast === is;
 }
 
 function countOf(value: LogValue | undefined): number {
