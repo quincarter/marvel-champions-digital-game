@@ -27,7 +27,7 @@ export type BattleMoment =
   | { readonly kind: "villainHeldAtZero" }
   /** The villain healed itself by its own ability (Citizen V, in place of activating). */
   | { readonly kind: "villainHealsItself" }
-  /** This card was to enter play and could not: a card with its unique name is there already (RRG v1.8 pp. 45-46). */
+  /** This card was to enter play and could not, because it is one of the heroes (RRG v1.8 pp. 45-46, unique). */
   | { readonly kind: "keptOut"; readonly cardIds: readonly string[] }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
@@ -66,9 +66,9 @@ export interface BattleBeat {
   readonly when?: LogCondition | readonly LogCondition[];
   /** Only against this villain, by its encounter set: any of Fear No Evil's scenarios can have any of its underlings. */
   readonly villain?: string;
-  /** Not told while this hero is playing: their ally cannot come into play, so it did not (RRG v1.8 p. 45, unique). */
+  /** An opening not told when the battle started with this hero: their ally could not enter play (RRG v1.8 p. 45). */
   readonly unlessHero?: string;
-  /** Told only while this hero is playing: that battle's own wording where `unlessHero` drops the usual one. */
+  /** Told only when it started with this hero: that battle's own wording where `unlessHero` drops the usual one. */
   readonly onlyHero?: string;
   /**
    * Not once this beat has been told, by something earlier in the same command too: a mission turns over after its last
