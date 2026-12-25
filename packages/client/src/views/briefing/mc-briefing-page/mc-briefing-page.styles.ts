@@ -16,6 +16,36 @@ export const McBriefingPageStyles = css`
   mc-campaign-page {
     --campaign-art-opacity: 0.12;
   }
+  /*
+   * The entrance (#1680): the speaker (0ms, the bubble at 120ms), the pool and handled rows (340ms, one every 70ms),
+   * the decks (860ms), the issue sections and modes (940ms), then one pulse on Open (1100ms to 1500ms).
+   */
+  :host([entering]) {
+    --mc-enter-portrait: mc-enter 220ms ease-out both;
+    --mc-bubble-pop: mc-bubble-pop 380ms 120ms ease-out both;
+    --mc-enter-row: mc-enter 220ms ease-out both;
+    --mc-enter-row-delay: 400ms;
+    --mc-enter-step-ms: 70ms;
+    --mc-enter-cta: mc-enter-pulse 400ms 1100ms ease-in-out;
+  }
+  :host([entering]) :is(mc-briefing-pool, mc-briefing-handled) {
+    animation: mc-enter 220ms 340ms ease-out both;
+  }
+  /* The decks' paper panel comes as one, so it never stands empty. With a pool it holds the handled rows instead. */
+  :host([entering]) .panel:not(:has(> mc-briefing-handled)) {
+    animation: mc-enter 240ms 860ms ease-out both;
+  }
+  :host([entering])
+    :is(
+      mc-briefing-scheme,
+      mc-briefing-mission,
+      mc-briefing-shield,
+      mc-briefing-easier-start,
+      mc-briefing-setup-variants,
+      mc-briefing-modes
+    ) {
+    animation: mc-enter 240ms 940ms ease-out both;
+  }
   .marker {
     position: relative;
     flex: none;

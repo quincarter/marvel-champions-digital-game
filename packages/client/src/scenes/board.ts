@@ -111,6 +111,7 @@ import {
   stepFocus,
   turnKeyOf,
   turnStartFocus,
+  focusAfterStory,
   type FocusTarget,
 } from "../view/focus.js";
 import {
@@ -240,6 +241,9 @@ import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
+import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { BoardStoryMount } from "./board/story-mount.js";
+import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -535,6 +539,10 @@ export class BoardScene extends Phaser.Scene {
    * for *every* game with a perspective player, not only a guided tutorial run: an opportunistic tip at the Full
    * guide level is "the main use" in an ordinary game (`scenes/board/tip-mount.ts`'s own header). */
   #tip: BoardTipMount | null = null;
+  /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
+  #story: BoardStoryMount | null = null;
+  /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
+  #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -564,6 +572,8 @@ export class BoardScene extends Phaser.Scene {
     teamUpKeys: () =>
       [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("teamUp:")).map((key) => key.slice(7)),
     barStops: () => ({ count: this.#frame.barStops.length, cancel: this.#frame.focusRects.has("cancel") }),
+    hasStoryStop: () => this.#frame.focusRects.has(focusKey({ kind: "story" })),
+    pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
@@ -816,6 +826,7 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
+    this.#story?.tick(deltaMs, () => this.#storyCovered());
   }
 
   create(): void {
@@ -826,6 +837,7 @@ export class BoardScene extends Phaser.Scene {
       this.#visit.abort();
       setPeekTableDock(null);
       setTableLogLine(null);
+      setPeekBarGrowth(0);
       this.#decisionLogCue = false;
       forgetCameoPlans();
     });
@@ -911,6 +923,8 @@ export class BoardScene extends Phaser.Scene {
     // Fresh scheduler state for a fresh game (guided mode G10e part 2) — "Run it back"/"Continue" reuse this same
     // scene instance, and the opening-turn hold/one-per-turn cap must reset the same way `#guide` does above.
     this.#tip = new BoardTipMount(this);
+    // A replay tells no story: the lines are for the game being played.
+    this.#story = tellsStory(this.#replay) ? new BoardStoryMount(this) : null;
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -1219,6 +1233,7 @@ export class BoardScene extends Phaser.Scene {
       this.#guide?.destroy();
       this.#guide = null;
       this.#tip = null;
+      this.#story = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1370,6 +1385,7 @@ export class BoardScene extends Phaser.Scene {
         guideHighlightAlpha: () => this.#guide?.debugHighlightAlpha() ?? null,
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
+        story: () => this.#story?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1721,6 +1737,8 @@ export class BoardScene extends Phaser.Scene {
     // open this frame, so `#tipBlocked()` already sees this command's own overlay, not last frame's. Gated on
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
+    // Before the tip, which waits while the story has something to say.
+    if (fresh) this.#story?.observe(state);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1740,7 +1758,44 @@ export class BoardScene extends Phaser.Scene {
       this.#choiceOpen ||
       this.scene.isActive(SCENES.villainPhase) ||
       this.#overlayUp() ||
-      (this.#guide?.hasCurrentStep() ?? false)
+      (this.#guide?.hasCurrentStep() ?? false) ||
+      (this.#story?.wantsSpot ?? false)
+    );
+  }
+
+  /** What the story bubble (#1681) should stand clear of: cards in play most of all, then the other controls. */
+  #storyCardRects(): Weighted[] {
+    const game = appSession().store.state.game;
+    // A pile's top card has a hit rect too: a deck or a discard is not a card in play.
+    const piled = new Set(
+      [...Object.values(game?.encounterDecks ?? {}), ...(game?.players ?? [])].flatMap((pile) => [
+        ...pile.deck,
+        ...pile.discard,
+      ]),
+    );
+    // Only what stands like a card counts as one: a hero's or a villain's whole panel is a tap target too, and mostly
+    // bare ground, so its picture and numbers (counted as drawn) are what matter there.
+    const card = (rect: Rect): boolean => rect.height > rect.width;
+    return [
+      ...[...this.#frame.hitRects].flatMap(([id, rect]) => (piled.has(id) || !card(rect) ? [] : [{ rect, weight: 4 }])),
+      ...[...this.#frame.focusRects.values()].flatMap((rect) =>
+        card(rect) || rect.height <= 60 ? [{ rect, weight: 1 }] : [],
+      ),
+    ];
+  }
+
+  /** A story line waits (#1681) while anything covers the table or the player is picking targets or paying. */
+  #storyCovered(): boolean {
+    return (
+      !this.#tableInSight() ||
+      this.scene.isActive(SCENES.villainPhase) ||
+      this.#villainReplay !== null ||
+      this.#pendingCampaignBeat !== null ||
+      this.#logOpen ||
+      this.#controller.selection.kind !== "idle" ||
+      !!appSession().store.state.game?.pendingChoice ||
+      this.#motion.bandShowing() ||
+      this.#motion.banner() !== null
     );
   }
 
@@ -2478,8 +2533,11 @@ export class BoardScene extends Phaser.Scene {
     this.#turnRowShown = Boolean(roomView.turn || competitiveTurn);
     this.#chatShown = roomView.chatOn;
     this.#chromeExtra = chromeExtra;
+    // Kept out of `#chromeExtra`, which is the rows under the bar: this one is the bar itself grown.
+    const storyRow = this.#story?.rowFor(viewport) ?? 0;
+    setPeekBarGrowth(storyRow);
     const layoutOptions: LayoutOptions = {
-      ...(chromeExtra > 0 ? { chromeExtra } : {}),
+      ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
       playerCount: model.team.length + 1,
       neutralArea: model.scenarioPlayAreas.some((area) => area.neutral),
       // The open log takes the tab area; the tab under it comes back when it shuts.
@@ -2644,6 +2702,7 @@ export class BoardScene extends Phaser.Scene {
               watchToast: this.#watchToast,
               onWatchRect: (rect: Rect) => this.#frame.focusRects.set(focusKey({ kind: "watch" }), rect),
             }),
+        ...(storyRow > 0 ? { storyRow } : {}),
         onMenu: () => this.#openPause(),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         buttons: this.#frame.buttons,
@@ -2814,7 +2873,32 @@ export class BoardScene extends Phaser.Scene {
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
     this.#tip?.draw(viewport, layout.tabbed, zones.actionBar, this.#tipBlocked());
+    this.#story?.draw({
+      viewport,
+      tabbed: layout.tabbed,
+      tab: layout.activeTab,
+      handRect: zones.hand!,
+      playAreaRect: zones.playArea,
+      logRect: this.#logTickerRect,
+      // The bars and the tabs.
+      keepClear: [zones.chrome, zones.actionBar, zones.tabs].flatMap((zone) => (zone ? [zone] : [])),
+      cards: () => this.#storyCardRects(),
+      covered: () => this.#storyCovered(),
+    });
     this.#syncGuideFocusRegion();
+    const storyStop = this.#story?.focusRect();
+    if (storyStop) {
+      this.#frame.focusRects.set(focusKey({ kind: "story" }), storyStop);
+      if (this.#focus?.kind === "story") this.#drawFocusRing();
+    } else if (this.#focus?.kind === "story") {
+      // The line has gone: back to where the keyboard or pad was before it.
+      this.#focus = focusAfterStory(
+        this.#focusBeforeStory,
+        this.#model?.hand.map((card) => card.instanceId) ?? [],
+        this.#controller.focusOrder(),
+      );
+      this.#drawFocusRing();
+    }
     this.#drawVillainReviewHandle(layout, viewport);
     this.#hover?.onDraw();
   }
@@ -3171,6 +3255,9 @@ export class BoardScene extends Phaser.Scene {
           this.toggleLog();
           break;
         }
+        // A story line closes on Escape, ahead of the tip waiting behind it. A mode, a press still waiting for its
+        // targets and a look at a teammate are backed out of first.
+        if (this.#storyTakesEscape() && this.#story?.handleEscape()) break;
         // A visible tip toast dismisses on Escape, like its own "Got it" (guided mode G10e).
         if (this.#tip?.handleEscape()) break;
         // Escape/B backs out of a mode first, same as everywhere else in this
@@ -4441,13 +4528,22 @@ export class BoardScene extends Phaser.Scene {
     this.#hints.refresh();
   }
 
+  #storyTakesEscape(): boolean {
+    return storyTakesEscape({
+      idle: this.#controller.selection.kind === "idle",
+      queuedPress: this.#controller.hasQueuedPress(),
+      peeking: appSession().store.state.peekSeat !== null,
+    });
+  }
+
   /** What Esc / B does right now (`view/escape-meaning.ts`): back out of something, or open Pause. */
   #escapeMeaning(): "back" | "pause" {
     return escapeMeaning({
       guideGateOpen: this.#controller.hasGuideGate(),
       guideStepActive: this.#guide?.escapeActs() ?? false,
       logFocused: this.#logOpen,
-      tipShown: this.#tip?.escapeActs() ?? false,
+      tipShown:
+        (this.#storyTakesEscape() && (this.#story?.escapeActs() ?? false)) || (this.#tip?.escapeActs() ?? false),
       selectionIdle: this.#controller.selection.kind === "idle" && !this.#controller.hasQueuedPress(),
       seatPeek: appSession().store.state.peekSeat !== null,
     });
@@ -4499,6 +4595,9 @@ export class BoardScene extends Phaser.Scene {
     }
     const focus = this.#focus;
     if (!focus) return null;
+    if (focus.kind !== "story") this.#focusBeforeStory = focus;
+    // The story line is drawn after this pass: the ring is drawn again once it has its place.
+    if (focus.kind === "story" && !this.#frame.focusRects.has(focusKey(focus))) return null;
     // Focus that has fallen off the route (the card was played) is dropped
     // rather than drawn somewhere stale.
     if (!this.#controller.focusOrder().some((target) => sameTarget(target, focus))) {
@@ -4511,6 +4610,8 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    // The story line is drawn above the table, so its ring goes above it.
+    if (focus.kind === "story") this.#focusRing.graphics.setDepth(1002);
     // On a hand card the ring runs along the card's top edge, where its tag hangs: the ring goes under the tags, over
     // the cards, so the tag stays readable (#1126). It is then also under what the board draws after the hand (the
     // tabbed strip's scroll fade, the piles), as the card itself is.

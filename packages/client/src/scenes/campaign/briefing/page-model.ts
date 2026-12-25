@@ -59,6 +59,8 @@ export interface PageModelInput {
   readonly state: BriefingState;
   readonly leases: PictureLeases;
   readonly hints: BriefingHints;
+  /** The app's Reduced motion setting. */
+  readonly reducedMotion?: boolean;
   /** The seats whose deck setup would refuse, by the engine own check. */
   readonly deckProblems: (record: CampaignRecord) => ReadonlyMap<number, string>;
 }
@@ -102,6 +104,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const bottom = bottomModelOf(state, record, problems, hints.glyph("open"), phone);
   return {
     phone,
+    reducedMotion: input.reducedMotion ?? false,
     topBar: {
       ...topBarOf(state, record, frame, hints.glyph("back")),
       ...(state.definition && issueScenarioIdOf(state.definition, currentNodeIdOf(record)) !== null

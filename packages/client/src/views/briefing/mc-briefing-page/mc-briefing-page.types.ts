@@ -61,6 +61,8 @@ export interface BriefingSectionsModel {
 export interface BriefingPageModel {
   /** A phone: one scrolling page, a smaller bar and tighter gutters. Otherwise the left column and the coloured right pane. */
   readonly phone: boolean;
+  /** The app's Reduced motion setting: no entrance (the system's own preference is read by the page). */
+  readonly reducedMotion?: boolean;
   readonly topBar: BriefingTopBarModel;
   readonly art: BriefingArtModel;
   readonly plan: BriefingPlan;

@@ -1,0 +1,89 @@
+import type { ReactiveController, ReactiveControllerHost } from "lit";
+
+/** Present on the host while its entrance plays. */
+export const ENTERING_ATTRIBUTE = "entering";
+
+/** Input that ends the entrance at once. Heard on the way down and never consumed, so it still does its own job. */
+const INTERRUPTS = ["pointerdown", "keydown", "wheel", "click"] as const;
+
+/** A stick pushed this far counts as a press. */
+const STICK = 0.5;
+
+/** The pad buttons and stick directions down now, across every pad. */
+function padHeld(): Set<string> {
+  const held = new Set<string>();
+  for (const pad of globalThis.navigator?.getGamepads?.() ?? []) {
+    if (!pad?.connected) continue;
+    pad.buttons.forEach((button, index) => {
+      if (button.pressed) held.add(`${pad.index}:b${index}`);
+    });
+    pad.axes.forEach((value, index) => {
+      if (Math.abs(value) > STICK) held.add(`${pad.index}:a${index}${value > 0 ? "+" : "-"}`);
+    });
+  }
+  return held;
+}
+
+export interface EntranceOptions {
+  /** How long the whole entrance runs: the last animation's delay plus its length, or a little more. */
+  readonly durationMs: number;
+  /** The entrance is over (run out or interrupted): everything is in its place, so rects can be read again. */
+  readonly onDone?: () => void;
+}
+
+/**
+ * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element (a later draw or model change never
+ * replays it); a press, key, wheel or controller press ends it at once. With less motion asked for, by the system or by
+ * the app setting passed in, it never starts. The page's styles do the moving (`entrance.styles.ts`).
+ */
+export class EntranceController implements ReactiveController {
+  readonly #host: ReactiveControllerHost & HTMLElement;
+  readonly #options: EntranceOptions;
+  #played = false;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #frame: number | null = null;
+
+  constructor(host: ReactiveControllerHost & HTMLElement, options: EntranceOptions) {
+    this.#host = host;
+    this.#options = options;
+    host.addController(this);
+  }
+
+  play(reducedMotion: boolean): void {
+    if (this.#played) return;
+    this.#played = true;
+    if (reducedMotion || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    this.#host.toggleAttribute(ENTERING_ATTRIBUTE, true);
+    for (const type of INTERRUPTS) window.addEventListener(type, this.#finish, { capture: true, passive: true });
+    this.#timer = setTimeout(this.#finish, this.#options.durationMs);
+    // A controller sends no event: its presses are read each frame. One already down (the press that came here) is not.
+    let before = padHeld();
+    const read = (): void => {
+      const now = padHeld();
+      if ([...now].some((key) => !before.has(key))) return this.#finish();
+      before = now;
+      this.#frame = requestAnimationFrame(read);
+    };
+    this.#frame = requestAnimationFrame(read);
+  }
+
+  hostDisconnected(): void {
+    this.#stop();
+  }
+
+  readonly #finish = (): void => {
+    if (this.#stop()) this.#options.onDone?.();
+  };
+
+  /** Ends the entrance; false when none was playing. */
+  #stop(): boolean {
+    if (this.#timer === null) return false;
+    clearTimeout(this.#timer);
+    this.#timer = null;
+    if (this.#frame !== null) cancelAnimationFrame(this.#frame);
+    this.#frame = null;
+    for (const type of INTERRUPTS) window.removeEventListener(type, this.#finish, { capture: true });
+    this.#host.removeAttribute(ENTERING_ATTRIBUTE);
+    return true;
+  }
+}

@@ -17,6 +17,13 @@ The white speech bubble of the story line: a 3px ink border, an offset ink shado
 | `text`    | attribute | The line, already translated.                        |
 | `speaker` | attribute | Who says it, already translated; none for narration. |
 
+## Custom properties
+
+| Name              | What it does                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `--mc-bubble-pop` | An `animation` naming `mc-bubble-pop`, such as `mc-bubble-pop 360ms 120ms ease-out both`: the bubble pops |
+|                   | open from its tail and settles with a small bounce. Scale and opacity only; the words are always there.   |
+
 ## Events
 
 - none

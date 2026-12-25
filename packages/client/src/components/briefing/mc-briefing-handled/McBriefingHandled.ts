@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import "../mc-briefing-handled-row/mc-briefing-handled-row.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import { McBriefingHandledStyles } from "./mc-briefing-handled.styles.js";
 import type { HandledModel } from "./mc-briefing-handled.types.js";
 
@@ -14,7 +15,7 @@ import type { HandledModel } from "./mc-briefing-handled.types.js";
  * @prop model - `HandledModel`.
  */
 export class McBriefingHandled extends LitElement {
-  static override styles = [ThemeStyles, McBriefingHandledStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McBriefingHandledStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -35,7 +36,7 @@ export class McBriefingHandled extends LitElement {
           ? html`<p class="note">${m.waiting}</p>`
           : m.rows.length === 0
             ? html`<p class="none">${t("briefing.handled.none")}</p>`
-            : html`<div class="list">
+            : html`<div class="list mc-enter-rows">
                 ${m.rows.map((row) => html`<mc-briefing-handled-row .row=${row}></mc-briefing-handled-row>`)}
               </div>`
       }`;

@@ -2,6 +2,7 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import "../mc-briefing-watch-toggle/mc-briefing-watch-toggle.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import { McBriefingActionBarStyles } from "./mc-briefing-action-bar.styles.js";
 import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
 
@@ -19,7 +20,7 @@ import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
  * @fires mc-briefing - `{ type: "edit-decks" }`, `{ type: "open" }` and `{ type: "watch" }`.
  */
 export class McBriefingActionBar extends BriefingElement {
-  static override styles = [ThemeStyles, McBriefingActionBarStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McBriefingActionBarStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },

@@ -17,6 +17,8 @@ import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js"
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
+import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
+import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import { ModalController } from "../../../dom/modal-controller.js";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
 import type { McBriefingActionBar } from "../../../components/briefing/mc-briefing-action-bar/McBriefingActionBar.js";
@@ -39,10 +41,12 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @element mc-briefing-page
  * @prop model - `BriefingPageModel`.
  * @attr phone - Set from the model: the phone arrangement.
+ * @attr entering - While the entrance plays, once, the first time the page has a run to show (#1680).
  * @fires mc-briefing - `BriefingDetail`, from any section.
+ * @fires mc-briefing-rendered - Also when the entrance ends: the parts are in place, so the stops' rects are read again.
  */
 export class McBriefingPage extends BriefingElement {
-  static override styles = [ThemeStyles, BriefingResponsive, McBriefingPageStyles];
+  static override styles = [ThemeStyles, BriefingResponsive, EntranceStyles, McBriefingPageStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -63,6 +67,12 @@ export class McBriefingPage extends BriefingElement {
     returnFocus: () => this.renderRoot.querySelector<McBriefingActionBar>("mc-briefing-action-bar")?.editButton ?? null,
   });
 
+  /** The entrance's length: the Open button's pulse (1100ms + 400ms) is its last beat. */
+  readonly #entrance = new EntranceController(this, {
+    durationMs: 1550,
+    onDone: () => this.dispatchEvent(new CustomEvent("mc-briefing-rendered")),
+  });
+
   constructor() {
     super();
     this.model = null;
@@ -71,6 +81,8 @@ export class McBriefingPage extends BriefingElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    // Before the render, so the first frame already starts from the beginning.
+    if (this.model && !this.model.fault) this.#entrance.play(this.model.reducedMotion ?? false);
   }
 
   protected override updated(changed: PropertyValues): void {

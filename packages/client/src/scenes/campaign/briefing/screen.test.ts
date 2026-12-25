@@ -20,7 +20,7 @@ vi.mock("../../../session.js", () => ({
     definitionFor: () => ({}),
     launchConfig: () => ({ scenarioId: "rhino" }),
   }),
-  appSession: () => ({ store: { listSaves: async () => [] }, music: null }),
+  appSession: () => ({ store: { listSaves: async () => [] }, music: null, settings: { reducedMotion: false } }),
 }));
 vi.mock("../../../campaign/unfolded-game.js", () => ({ gameInProgressOf: () => null }));
 vi.mock("../unfolded-game-route.js", () => ({ routeUnfoldedGame: async () => ({ kind: "none" }) }));

@@ -42,6 +42,10 @@ export const McBriefingActionBarStyles = css`
     height: 62px;
     --mc-button-size: 22px;
   }
+  /* The entrance's last beat, only on a button that can be pressed. */
+  .open:not([disabled]) {
+    animation: var(--mc-enter-cta, none);
+  }
   :host([phone]) {
     height: 80px;
     padding: 0 12px;

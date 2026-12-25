@@ -16,6 +16,11 @@
 | ------- | -------- | --------------- |
 | `model` | property | `HandledModel`. |
 
+## Entrance
+
+The rows are a `mc-enter-rows` list: they arrive one after another when a page sets `--mc-enter-row`
+(`components/campaign/shared/README.md`).
+
 ## Events
 
 - none

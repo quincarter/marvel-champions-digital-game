@@ -146,7 +146,11 @@ describe("mc-briefing-page", () => {
     });
     const before = find(el, "mc-briefing-call")!;
     press(find(find(before, "mc-briefing-options")!, '[data-stop="call-option:a"]')!);
-    el.model = { ...base, phone: true, call: { ...call, head: { ...call.head, phone: true } } };
+    (el as HTMLElement & { model: unknown }).model = {
+      ...base,
+      phone: true,
+      call: { ...call, head: { ...call.head, phone: true } },
+    };
     await el.updateComplete;
     await settle(el);
     expect(find(el, "mc-briefing-call")).toBe(before);
@@ -169,7 +173,7 @@ describe("mc-briefing-page", () => {
     expect(frame.background).toHaveLength(3);
     expect(frame.background.every((part) => part.hasAttribute("inert"))).toBe(true);
     expect(dialog.hasAttribute("inert")).toBe(false);
-    el.model = base;
+    (el as HTMLElement & { model: unknown }).model = base;
     await el.updateComplete;
     await settle(el);
     expect(find(el, "mc-briefing-seat-picker")).toBeNull();
@@ -213,5 +217,49 @@ describe("mc-briefing-page", () => {
     press(find(el, '[data-stop="retry"]')!);
     press(find(el, '[data-stop="back"]')!);
     expect(seen).toEqual([{ type: "retry" }, { type: "back" }]);
+  });
+});
+
+describe("mc-briefing-page entrance (#1680)", () => {
+  const entering = (el: Element): boolean => el.hasAttribute("entering");
+
+  it("plays when first opened and not again on a model change", async () => {
+    const el = await mount("mc-briefing-page", { model: base });
+    expect(entering(el)).toBe(true);
+    window.dispatchEvent(new Event("keydown"));
+    expect(entering(el)).toBe(false);
+    (el as HTMLElement & { model: unknown }).model = { ...base, composing: "Getting issue #2 ready...", phone: true };
+    await settle(el);
+    expect(entering(el)).toBe(false);
+  });
+
+  it("a press ends it and the press still lands, then the stops are read again", async () => {
+    const el = await mount("mc-briefing-page", { model: base });
+    const seen = briefingEvents(el);
+    let reread = 0;
+    el.addEventListener("mc-briefing-rendered", () => (reread += 1));
+    press(find(el, '[data-stop="deck-seat-1"]')!);
+    expect(entering(el)).toBe(false);
+    expect(reread).toBe(1);
+    expect(seen).toEqual([{ type: "edit-decks", seat: 1 }]);
+  });
+
+  it("never starts with the app's Reduced motion on", async () => {
+    const el = await mount("mc-briefing-page", { model: { ...base, reducedMotion: true } });
+    expect(entering(el)).toBe(false);
+  });
+
+  it("waits for a run to show: a fault is not the opening", async () => {
+    const el = await mount("mc-briefing-page", { model: { ...base, fault: { message: "No", retry: "Again" } } });
+    expect(entering(el)).toBe(false);
+    (el as HTMLElement & { model: unknown }).model = base;
+    await settle(el);
+    expect(entering(el)).toBe(true);
+  });
+
+  it("lists that arrive one after another are marked for it", async () => {
+    const el = await mount("mc-briefing-page", { model: base });
+    const handled = find(el, "mc-briefing-handled")!;
+    expect(handled.shadowRoot!.querySelector(".mc-enter-rows > mc-briefing-handled-row")).not.toBeNull();
   });
 });

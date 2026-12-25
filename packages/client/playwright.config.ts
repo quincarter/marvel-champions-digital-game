@@ -248,6 +248,7 @@ export default defineConfig({
         "decks-list-back.spec.ts",
         "discard-stale-pick.spec.ts",
         "villain-review-handle.spec.ts",
+        "battle-story.spec.ts",
         "live-host.spec.ts",
         "live-watch.spec.ts",
         "live-setup.spec.ts",
