@@ -523,18 +523,28 @@ describe("Expert Campaign: a player defeated in a won scenario (MC27 p. 6)", () 
     expect(log.seats[1]?.fields.remainingHp).toEqual({ kind: "number", value: 0 });
   });
 
-  it("rejoins at the next Setup by dealing themself the facedown card, at printed hit points", () => {
+  it.each<[NodeId, number]>([
+    ["venom", 1],
+    ["mysterio", 2],
+    ["sinister-six", 2],
+    ["venom-goblin", 3],
+  ])("rejoins at %s's Setup at printed hit points, for the %i facedown card(s) the option names", (nodeId, price) => {
     const { log } = sandmanWonWithoutSeatTwo(EXPERT);
+    const next: CampaignLog = { ...log, position: { ...log.position, nextNodeId: nodeId } };
+    const offered: string[] = [];
     // Rejoining is the promise to pay (MC27 p. 6), so the heal must not then offer them "Decline": this picker would take it.
-    const rejoinThenDecline: Picker = (game) =>
-      picking(game.pendingChoice?.options.some((o) => o.label.startsWith(REJOIN)) ? REJOIN : "Decline")(game);
-    const state = started(log, "venom", rejoinThenDecline);
-    // Seat 1, who is asked, did decline.
-    expect(state.players[0]!.dealtEncounter.length).toBe(0);
-    const seatTwo = state.players[1]!;
+    const rejoinThenDecline: Picker = (game) => {
+      const rejoin = game.pendingChoice?.options.find((o) => o.label.startsWith(REJOIN));
+      if (rejoin) offered.push(rejoin.label);
+      return picking(rejoin ? REJOIN : "Decline")(game);
+    };
+    const state = started(next, nodeId, rejoinThenDecline);
+    const [seatOne, seatTwo] = [state.players[0]!, state.players[1]!];
+    expect(offered).toEqual([expect.stringContaining(`+${price} facedown card`)]);
     expect(seatTwo.eliminated).toBe(false);
     expect(inst(state, seatTwo.identity.instanceId).damage).toBe(0);
-    expect(seatTwo.dealtEncounter.length).toBe(1);
+    // Seat 1 was asked and declined, so what seat 2 was dealt beyond them is the price.
+    expect(seatTwo.dealtEncounter.length - seatOne.dealtEncounter.length).toBe(price);
   });
 
   it("may decline, and then sits that scenario out", () => {

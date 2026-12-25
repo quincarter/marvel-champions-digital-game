@@ -456,6 +456,13 @@ const rejoin = (id: string, dealCount: 1 | 2 | 3): CampaignInstruction =>
     `Rejoin and heal to printed HP · +${dealCount} facedown card${dealCount > 1 ? "s" : ""}`,
   );
 
+/** A scenario's expert hit point steps, in order. One `dealCount` is both the price `rejoin` names and the one the heal takes. */
+const expertHitPoints = (prefix: string, citation: string, dealCount: 1 | 2 | 3): readonly CampaignInstruction[] => [
+  rejoin(`${prefix}.rejoin`, dealCount),
+  hpSet(`${prefix}.hp-set`, citation),
+  optionalPrintedHeal(`${prefix}.heal`, citation, dealCount),
+];
+
 /** MC27 p. 9/11/13/15/17, printed identically: "Expert Campaign Only: Record each identity's remaining hit points." */
 function hpRecord(id: string, citation: string): CampaignInstruction {
   return {
@@ -1080,9 +1087,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
           shuffleSmearCampaign("sm.s2.setup.smear-campaign", "MC27 p. 11"),
           communityServicePick("sm.s2", "MC27 p. 11", true),
           communityServiceShuffleIn("sm.s2.setup.community-service", "MC27 p. 11"),
-          rejoin("sm.s2.setup.rejoin", 1),
-          hpSet("sm.s2.setup.hp-set", "MC27 p. 11"),
-          optionalPrintedHeal("sm.s2.setup.heal", "MC27 p. 11", 1),
+          ...expertHitPoints("sm.s2.setup", "MC27 p. 11", 1),
           {
             id: "sm.s2.setup.boost-cards",
             text: "Expert Campaign Only: Place 1 facedown boost card on each identity.",
@@ -1118,9 +1123,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
           shuffleSmearAndSnitches("sm.s3.setup.smear-and-snitches", "MC27 p. 13"),
           communityServicePick("sm.s3", "MC27 p. 13", true),
           communityServiceShuffleIn("sm.s3.setup.community-service", "MC27 p. 13"),
-          rejoin("sm.s3.setup.rejoin", 2),
-          hpSet("sm.s3.setup.hp-set", "MC27 p. 13"),
-          optionalPrintedHeal("sm.s3.setup.heal", "MC27 p. 13", 2),
+          ...expertHitPoints("sm.s3.setup", "MC27 p. 13", 2),
           {
             id: "sm.s3.setup.shuffle-top-2",
             text: "Expert Campaign Only: In player order, each player must shuffle the top 2 cards of the encounter deck into their deck.",
@@ -1177,9 +1180,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
               effects: [placeThreat(campaignLogValue("wakingNightmare"), named("Light at the End"))],
             },
           },
-          rejoin("sm.s4.setup.rejoin", 2),
-          hpSet("sm.s4.setup.hp-set", "MC27 p. 15"),
-          optionalPrintedHeal("sm.s4.setup.heal", "MC27 p. 15", 2),
+          ...expertHitPoints("sm.s4.setup", "MC27 p. 15", 2),
         ],
         victory: [
           communityServiceRecord("sm.s4.victory.community-service", "MC27 p. 15"),
@@ -1227,9 +1228,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
               ],
             },
           },
-          rejoin("sm.s5.setup.rejoin", 3),
-          hpSet("sm.s5.setup.hp-set", "MC27 p. 17"),
-          optionalPrintedHeal("sm.s5.setup.heal", "MC27 p. 17", 3),
+          ...expertHitPoints("sm.s5.setup", "MC27 p. 17", 3),
           {
             id: "sm.s5.setup.extra-threat",
             text: "Expert Campaign Only: Place 1[per_hero] additional threat on each main scheme.",

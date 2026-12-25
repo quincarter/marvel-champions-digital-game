@@ -4,11 +4,11 @@
  * lets a player restore their identity to full, which a defeated player must pay to rejoin (wave 6 §4.1 Q11). The
  * heal's price is the box's: an acceleration token on the main scheme (`healToFull`), a facedown encounter card
  * (`healWithFacedownCard`), threat on a scheme the box names (`healForThreat`) or a secret counter
- * (`healRecForSecret`). The last two boxes (MC45, MC50) let a defeated player decline and sit the scenario out (owner
- * decision, 2026-10-08): `rejoinOrSitOut` asks, before the scenario is set up, and the heal is then the price of the
+ * (`healRecForSecret`). Some boxes let a defeated player decline and sit the scenario out (the owner's decision for
+ * MC45, 2026-10-08): `rejoinOrSitOut` asks, before the scenario is set up, and the heal is then the price of the
  * player who chose to rejoin.
  *
- * First used by `next_evol.ts`. `mut_gen.ts`, `mts.ts` and `mojo.ts` still carry their own copies of the same shapes
+ * First used by `next_evol.ts`. `mut_gen.ts`, `mts.ts`, `mojo.ts` and `sm.ts` still carry their own copies of the same shapes
  * and are not touched here.
  */
 import { trait } from "@mc/content";
