@@ -51,6 +51,11 @@ export class McRewindPage extends LitElement {
     this.lost = false;
   }
 
+  /** The tear covers the page, or the press that ended it is still down: no control takes a key or pad press yet. */
+  get covered(): boolean {
+    return this.lost && this.#entrance.holdsPress;
+  }
+
   /** The scroller the stick and the page keys move. */
   get scroller(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".body");

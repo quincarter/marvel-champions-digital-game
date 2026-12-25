@@ -6,6 +6,9 @@ export const ENTERING_ATTRIBUTE = "entering";
 /** Input that ends the entrance at once. Heard on the way down and never consumed, so it still does its own job. */
 const INTERRUPTS = ["pointerdown", "keydown", "wheel", "click"] as const;
 
+/** The longest a timer can run, for an e2e spec that holds an entrance open (`__mcHoldEntrances`). */
+const FOREVER_MS = 2 ** 31 - 1;
+
 /** A stick pushed this far counts as a press. */
 const STICK = 0.5;
 
@@ -53,6 +56,8 @@ export class EntranceController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
   readonly #options: EntranceOptions;
   readonly #played = new Set<string>();
+  /** Whether the key or pad press that ended the entrance is still down. */
+  #pressDown: () => boolean = () => false;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #frame: number | null = null;
 
@@ -62,6 +67,14 @@ export class EntranceController implements ReactiveController {
     host.addController(this);
   }
 
+  /**
+   * The entrance is playing, or the key or pad press that ended it is still down. For a page whose entrance covers its
+   * controls: its screen holds the focus route while this is true, so that press does not also reach one of them unseen.
+   */
+  get holdsPress(): boolean {
+    return this.#timer !== null || this.#pressDown();
+  }
+
   play(reducedMotion: boolean, scene: EntranceScene = { name: "" }): void {
     if (this.#played.has(scene.name)) return;
     this.#played.add(scene.name);
@@ -69,12 +82,17 @@ export class EntranceController implements ReactiveController {
     this.#stop();
     this.#host.setAttribute(ENTERING_ATTRIBUTE, scene.name);
     for (const type of INTERRUPTS) window.addEventListener(type, this.#interrupt, { capture: true, passive: true });
-    this.#timer = setTimeout(this.#finish, scene.durationMs ?? this.#options.durationMs);
+    const held = __MC_TEST_HOOKS__ && (globalThis as { __mcHoldEntrances?: boolean }).__mcHoldEntrances === true;
+    this.#timer = setTimeout(this.#finish, held ? FOREVER_MS : (scene.durationMs ?? this.#options.durationMs));
     // A controller sends no event: its presses are read each frame. One already down (the press that came here) is not.
     let before = padHeld();
     const read = (): void => {
       const now = padHeld();
-      if ([...now].some((key) => !before.has(key))) return this.#finish();
+      const pressed = [...now].filter((key) => !before.has(key));
+      if (pressed.length > 0) {
+        this.#pressDown = () => pressed.some((key) => padHeld().has(key));
+        return this.#finish();
+      }
       before = now;
       this.#frame = requestAnimationFrame(read);
     };
@@ -95,8 +113,23 @@ export class EntranceController implements ReactiveController {
    */
   readonly #interrupt = (event: Event): void => {
     if (event.type === "click" && (event as MouseEvent).detail > 0) return;
+    if (event.type === "keydown") this.#holdKey((event as KeyboardEvent).code);
     this.#finish();
   };
+
+  #holdKey(code: string): void {
+    let down = true;
+    this.#pressDown = () => down;
+    const up = (event: Event): void => {
+      if (event.type === "keyup" && (event as KeyboardEvent).code !== code) return;
+      down = false;
+      window.removeEventListener("keyup", up, { capture: true });
+      window.removeEventListener("blur", up);
+    };
+    window.addEventListener("keyup", up, { capture: true });
+    // A window that loses focus hears no keyup.
+    window.addEventListener("blur", up);
+  }
 
   /** Ends the entrance; false when none was playing. */
   #stop(): boolean {

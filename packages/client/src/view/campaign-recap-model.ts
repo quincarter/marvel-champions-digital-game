@@ -12,6 +12,7 @@ import { t } from "../i18n/translate.js";
 import { campaignDossierLog, fieldMattersWhen, type DossierLogEntryRow } from "./campaign-dossier-model.js";
 import type { CardNameOf } from "./campaign-log-model.js";
 import { logChangeTone } from "./campaign-log-tone.js";
+import { crossedNodesOf, queuedInstructionsOf, unlockTone, type CrossedNode } from "./campaign-recap-nodes.js";
 import { recapWords } from "./campaign-recap-es.js";
 import { campaignDossierPool, type PoolCopy } from "./campaign-pool-model.js";
 
@@ -64,7 +65,8 @@ const reads = (instruction: CampaignInstruction, field: string): boolean =>
 
 /**
  * The rulebook's sentence behind an instruction. A second half the box splits off keeps a note of ours (`unprinted`): its
- * sentence is the printed one it follows.
+ * sentence is the printed one it follows. One printed as the end of a sentence ("… then mark that number of nodes") is
+ * quoted with its beginning.
  */
 export function printedReasonOf(
   instructions: readonly CampaignInstruction[],
@@ -72,17 +74,19 @@ export function printedReasonOf(
 ): { readonly text: string; readonly citation: string } | null {
   const at = instructions.findIndex((instruction) => instruction.id === id);
   const own = instructions[at];
-  if (!own?.unprinted) return own ?? null;
-  return (
-    instructions
-      .slice(0, at)
-      .filter((each) => !each.unprinted)
-      .at(-1) ?? null
-  );
+  if (!own) return null;
+  const before = instructions
+    .slice(0, at)
+    .filter((each) => !each.unprinted)
+    .at(-1);
+  if (own.unprinted) return before ?? null;
+  if (!own.text.startsWith("…") || !before) return own;
+  return { text: `${before.text.replace(/\.$/, "")} ${own.text}`, citation: own.citation };
 }
 
 /**
  * The first later issue whose printed setup (its own, or every issue's) reads `field`, and that instruction in the rulebook's words. Null when none does.
+ * One the log itself has switched on (MC27 p. 22's reputation nodes) runs in every issue still to come, which it says first.
  * An instruction this run's modes ignore (an expert campaign's) is not one that will run, and the one that asks a defeated
  * player whether to rejoin is about them, not about the value.
  */
@@ -91,10 +95,15 @@ export function laterUseOf(
   definition: CampaignDefinition,
   nodeId: string,
   field: string,
-): { readonly issue: number | null; readonly text: string } | null {
+): { readonly issue: number | "every" | null; readonly text: string } | null {
   const { nodes } = definition.graph;
   // A box whose players pick their next scenario has no issue number to give, only the scenarios still to play.
   const free = definition.graph.kind === "choice";
+  const ahead = free
+    ? nodes.some((node) => node.id !== nodeId && !record.position.resolved[node.id])
+    : nodes.findIndex((node) => node.id === nodeId) + 1 < nodes.length;
+  const queued = ahead && queuedInstructionsOf(record, definition).find((instruction) => reads(instruction, field));
+  if (queued) return { issue: "every", text: queued.text };
   const expert = record.modes.campaign?.expertCampaign === true;
   for (let at = free ? 0 : nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
     const node = nodes[at]!;
@@ -140,8 +149,12 @@ export function campaignRecapOf(
   const slots = new Map((pool?.cards ?? []).map((card) => [card.fieldId, card] as const));
   const poolHelps = (fieldId: string): boolean | undefined => slots.get(fieldId)?.helps;
 
-  const inIssue = (issue: number | null, text: string): string =>
-    issue === null ? text : t("aftermath.recap.later", { number: issue, text });
+  const inIssue = (issue: number | "every" | null, text: string): string =>
+    issue === null
+      ? text
+      : issue === "every"
+        ? t("aftermath.recap.every", { text })
+        : t("aftermath.recap.later", { number: issue, text });
   const nextOf = (field: string): string | null => {
     const later = laterUseOf(record, definition, nodeId, field);
     const destination = slots.get(field)?.destination;
@@ -158,6 +171,41 @@ export function campaignRecapOf(
     ),
   );
 
+  const winning = record.history.find((entry) => entry.nodeId === nodeId && entry.outcome === "won");
+  const crossed = winning ? crossedNodesOf(definition, winning) : [];
+  const last = definition.graph.nodes.at(-1)?.id === nodeId;
+  /** The nodes that gave this change: a card of theirs was not logged for the reputation total itself. */
+  const nodesBehind = ({
+    instructionId,
+    change,
+  }: NonNullable<DossierLogEntryRow["source"]>): readonly CrossedNode[] => {
+    const step = winning?.steps.find((each) => each.instructionId === instructionId);
+    const field =
+      change.kind === "write"
+        ? change.field
+        : step?.writes.find(({ value }) => value.kind === "cardRef" && value.cardId === change.cardId)?.field;
+    return crossed.filter((each) => each.instructionId === instructionId && field && each.fields.has(field));
+  };
+  /** What the nodes crossed by the total this row logs add to every later issue, but for what a card's own row says. */
+  const unlockedBy = (row: RecapRow, instructionId: string, field: string): RecapRow[] =>
+    last
+      ? []
+      : crossed
+          .filter((node) => node.track === field && node.instructionId === instructionId)
+          .flatMap((node) =>
+            node.unlocks
+              .filter((unlock) => ![...node.fields].some((each) => reads(unlock, each)))
+              .map((unlock) => ({
+                key: `${row.key}:${unlock.id}`,
+                headline: t("aftermath.recap.node", { number: node.threshold }),
+                count: null,
+                tone: unlockTone(unlock.id),
+                why: row.why,
+                citation: row.citation,
+                next: t("aftermath.recap.every", { text: unlock.text }),
+              })),
+          );
+
   const rowOf = (entry: DossierLogEntryRow): RecapRow[] => {
     const { source } = entry;
     if (!source) return [];
@@ -170,18 +218,23 @@ export function campaignRecapOf(
     // A line whose detail is its own sentence already says what the change does later; else the field's sentence does.
     const own =
       entry.detail === source.text || entry.detail === "" || (field && RULEBOOK_SAYS.has(field)) ? null : entry.detail;
-    const headline = recapWords(entry.headline);
-    return [
-      {
-        key: entry.key,
-        headline,
-        count: countOf(headline),
-        tone: logChangeTone(source.change, { cardType: lookups.cardType, poolHelps }),
-        why: reason.text,
-        citation: reason.citation,
-        next: own !== null ? recapWords(own) : field ? nextOf(field) : null,
-      },
-    ];
+    const slot = field === null ? undefined : slots.get(field);
+    // The log prints a field's name in small letters; a pool slot's is a card's.
+    const headline = recapWords(slot ? `${slot.name} added to campaign pool` : entry.headline);
+    const nodes = nodesBehind(source);
+    const row: RecapRow = {
+      key: entry.key,
+      headline,
+      count: countOf(headline),
+      tone: logChangeTone(source.change, { cardType: lookups.cardType, poolHelps }),
+      why:
+        nodes.length > 0
+          ? t("aftermath.recap.nodeWhy", { number: nodes.map((each) => each.threshold).join(", ") })
+          : reason.text,
+      citation: reason.citation,
+      next: own !== null ? recapWords(own) : field ? nextOf(field) : null,
+    };
+    return field ? [row, ...unlockedBy(row, source.instructionId, field)] : [row];
   };
   return (section?.entries ?? []).flatMap(rowOf);
 }

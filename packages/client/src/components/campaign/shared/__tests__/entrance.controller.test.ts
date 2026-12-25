@@ -52,6 +52,27 @@ describe("EntranceController", () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps hold of the key or pad press that ended it until it is let go", () => {
+    const host = mount();
+    host.entrance.play(false);
+    expect(host.entrance.holdsPress).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Enter" }));
+    expect(entering(host)).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyA" }));
+    expect(host.entrance.holdsPress).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "Enter" }));
+    expect(host.entrance.holdsPress).toBe(false);
+
+    const other = mount();
+    other.entrance.play(false);
+    pads = [pad(true)];
+    frame();
+    expect(entering(other)).toBe(false);
+    expect(other.entrance.holdsPress).toBe(true);
+    pads = [pad(false)];
+    expect(other.entrance.holdsPress).toBe(false);
+  });
+
   for (const type of ["pointerdown", "keydown", "wheel", "click"]) {
     it(`a ${type} ends it at once and still reaches its target`, () => {
       const host = mount();

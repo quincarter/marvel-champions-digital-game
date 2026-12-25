@@ -33,6 +33,7 @@ import type {
   CampaignHistoryEntry,
   CampaignLogSnapshot,
   CampaignOp,
+  CampaignStepGrant,
   CampaignStepTrace,
   LogValue,
   LogWrite,
@@ -197,20 +198,23 @@ export function resolvedWritesOf(
 }
 
 /**
- * Says whose each granted card is, asked once per grant in the order they were made. A grant names no seat, so it is read
- * off the `cardRef` writes that name the card: two heroes who took the same card (MC27 p. 22's Aspect Advantage) are told
+ * Says whose each granted card is, asked once per grant in the order they were made. The grant names its seat; one in a
+ * history written before it did is read off the `cardRef` writes that name the card: two heroes who took the same card (MC27 p. 22's Aspect Advantage) are told
  * apart by their order. Null for a card no seat's write names.
  */
-export function grantSeatReader(entry: Pick<CampaignHistoryEntry, "steps">): (cardId: string) => number | null {
+export function grantSeatReader(
+  entry: Pick<CampaignHistoryEntry, "steps">,
+): (grant: CampaignStepGrant) => number | null {
   const seatsOfCard = new Map<string, number[]>();
   for (const { value, seatNumber } of entry.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
     if (value.kind !== "cardRef" || seatNumber === null) continue;
     const seats = seatsOfCard.get(value.cardId as string) ?? [];
     if (!seats.includes(seatNumber)) seatsOfCard.set(value.cardId as string, [...seats, seatNumber]);
   }
-  return (cardId) => {
-    const [first, ...rest] = seatsOfCard.get(cardId) ?? [];
-    if (rest.length > 0) seatsOfCard.set(cardId, rest);
+  return (grant) => {
+    if (grant.seatNumber !== undefined) return grant.seatNumber;
+    const [first, ...rest] = seatsOfCard.get(grant.cardId as string) ?? [];
+    if (rest.length > 0) seatsOfCard.set(grant.cardId as string, rest);
     return first ?? null;
   };
 }

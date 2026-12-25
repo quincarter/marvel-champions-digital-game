@@ -1,5 +1,5 @@
 /**
- * The game's own words in the Aftermath's recap, in Spanish (#1680): the log's headlines and the short sentences that say what
+ * The game's own words in the Aftermath's recap and the Dossier's log, in Spanish (#1680): the log's headlines and the short sentences that say what
  * a line does later, which the log models write in English (`campaign-dossier-model.ts`, `campaign-write-words.ts`,
  * `campaign-mission-model.ts`, the boxes' pool copy). The client swaps them at display time and falls back to the English.
  * The rulebook's own sentences are quoted as printed, so they are not here. `campaign-recap-es.test.ts` checks every line of
@@ -59,6 +59,21 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "One copy shuffled into each deck.": "Se baraja una copia en cada mazo.",
   "In play, on his King side.": "En juego, por su cara de Rey.",
   "Shuffled into the encounter deck.": "Se baraja en el mazo de encuentros.",
+  "Issue #3: their owners remove the recorded cards from the game.":
+    "Número 3: sus propietarios retiran del juego las cartas anotadas.",
+  "Was in play when the last issue ended.": "Estaba en juego al terminar el último número.",
+  "in every encounter deck": "en todos los mazos de encuentros",
+  "starting threat, next issue": "Amenaza inicial, próximo número",
+  "nodes crossed so far": "casillas superadas hasta ahora",
+  "Log restored to issue start; nothing kept from that game.":
+    "El registro vuelve al inicio del número; no se conserva nada de esa partida.",
+  "Can be put into play next issue, at a price.": "Puede ponerse en juego en el próximo número, a un precio.",
+  "nothing lost yet": "nada perdido todavía",
+  "removed from the campaign": "fuera de la campaña",
+  "no penalty": "sin penalización",
+  "no penalty, any difficulty": "sin penalización, en cualquier dificultad",
+  "free on Standard": "gratis en Estándar",
+  LOST: "PERDIDO",
 };
 
 /** The log sheets' own field names, as the headlines write them. `campaign-recap-es.test.ts` checks every box's. */
@@ -138,6 +153,9 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^Added to (.+)'s deck · for this game only\.$/, (who) => `Añadida al mazo de ${who} · solo en esta partida.`],
   [/^In play, engaged with (.+)\.$/, (who) => `En juego, enfrentado a ${who}.`],
   [/^In play, under (.+)'s control\.$/, (who) => `En juego, bajo el control de ${who}.`],
+  [/^Attempt (\d+) lost · rewound$/, (n) => `Intento ${n} perdido · rebobinado`],
+  [/^WON · (\d+)\w\w try$/, (n) => `GANADO · intento ${n}`],
+  [/^(.+) · NEXT$/, (what) => `${what} · SIGUIENTE`],
   [/^(.+) → (.+)$/, (what, who) => `${recapWordsEs(what)} → ${who}`],
   [/^([+-]?\d+) units?$/, (n) => many(n, "unidad", "unidades")],
   [/^(\d+) HP left$/, (n) => `Quedan ${n} PV`],
@@ -147,6 +165,8 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^(.+) added$/, (what) => `${what}: carta añadida`],
   [/^(.+) recorded (.+)$/, (who, what) => `${who} anotó ${what}`],
   [/^(.+) took the (.+) role\.$/, (who, what) => `${who} tomó el rol ${what}.`],
+  [/^Struck: (.+) (?:list of villains|mission side schemes)$/, (what) => `Tachado: ${what}`],
+  [/^(\S+) villain: (.+)$/, (who, where) => `Villano ${who}: ${where}`],
   [/^Checked off: (.+)$/, (what) => `Tachado: ${what}`],
   [/^Recorded: (.+)$/, (what) => `Anotado: ${what}`],
   [/^Earned: (.+)$/, (what) => `Ganado: ${what}`],

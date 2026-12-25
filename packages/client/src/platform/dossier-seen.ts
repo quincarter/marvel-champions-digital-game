@@ -42,6 +42,7 @@ export function rememberDossierSeen(
 ): void {
   try {
     const { [runId]: run, ...others } = read(storage);
+    if (run?.[tab] === attempts) return;
     const kept = Object.entries(others).slice(-(KEEP - 1));
     storage?.setItem(
       DOSSIER_SEEN_KEY,

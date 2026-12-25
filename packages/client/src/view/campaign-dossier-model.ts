@@ -746,18 +746,24 @@ function inForceInstructionIdsIn(ops: readonly CampaignOp[], definition: Campaig
   return found;
 }
 
-/** Every `{ field, threshold, inForceIds }` an `everyNodeVictory` `if(crossed(field, n), then: […])` names, in
+export interface ReputationNode {
+  readonly field: string;
+  readonly threshold: number;
+  readonly inForceIds: readonly string[];
+  /** Everything marking it does. */
+  readonly ops: readonly CampaignOp[];
+}
+
+/** Every `{ field, threshold, inForceIds, ops }` an `everyNodeVictory` `if(crossed(field, n), then: […])` names, in
  * printed order (MC27 p. 5's "whenever a node is marked"). A campaign with no such shape (every box but MC27
  * today) returns an empty list. */
-function reputationNodesOf(
-  definition: CampaignDefinition,
-): readonly { readonly field: string; readonly threshold: number; readonly inForceIds: readonly string[] }[] {
-  const found: { field: string; threshold: number; inForceIds: readonly string[] }[] = [];
+export function reputationNodesOf(definition: CampaignDefinition): readonly ReputationNode[] {
+  const found: ReputationNode[] = [];
   const walk = (ops: readonly CampaignOp[]): void => {
     for (const op of ops) {
       if (op.kind === "if") {
         const shape = crossedNodeShape(op.when);
-        if (shape) found.push({ ...shape, inForceIds: inForceInstructionIdsIn(op.then, definition) });
+        if (shape) found.push({ ...shape, inForceIds: inForceInstructionIdsIn(op.then, definition), ops: op.then });
         walk(op.then);
         if (op.else) walk(op.else);
       } else if (op.kind === "forEachSeat") {
@@ -1083,7 +1089,7 @@ export function campaignDossierLog(
         });
         step.grants.forEach((grant, grantIndex) => {
           if (namedByListWrite.has(grant.cardId)) return;
-          const seat = seatOfGrant(grant.cardId as string);
+          const seat = seatOfGrant(grant);
           const hero = seat === null ? null : heroNameOfSeat(seat);
           const forRest = grant.permanence === "campaign" ? "for the rest of the campaign" : "for this game only";
           entries.push({

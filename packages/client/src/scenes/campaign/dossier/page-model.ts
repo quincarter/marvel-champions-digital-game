@@ -24,6 +24,7 @@ import type { DossierLog } from "../../../view/campaign-dossier-model.js";
 import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc-dossier-page.types.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
+import { recapWords } from "../../../view/campaign-recap-es.js";
 import { copyWhoOf } from "../saga/copy-models.js";
 import { dossierMarksOf, type DossierMarks } from "./marks.js";
 import { overviewModelOf } from "./overview-model.js";
@@ -36,20 +37,20 @@ function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
     sections: log.sections.map((section) => ({
       nodeId: section.nodeId,
       headline: section.headline,
-      outcome: section.outcomeLabel,
+      outcome: recapWords(section.outcomeLabel),
       won: section.outcomeLabel.startsWith("WON"),
       entries: section.entries.map((entry) => ({
         key: entry.key,
-        headline: entry.headline,
-        detail: entry.detail,
+        headline: recapWords(entry.headline),
+        detail: recapWords(entry.detail),
         citation: entry.citation,
         mark: marks.entry(entry.key),
       })),
     })),
-    next: log.next ? { headline: log.next.headline, promise: log.next.promise } : null,
+    next: log.next ? { headline: recapWords(log.next.headline), promise: log.next.promise } : null,
     inForce: {
       heading: t("dossier.inForce"),
-      rows: log.inForce.map((row) => ({ label: row.label, value: row.value, note: row.note })),
+      rows: log.inForce.map((row) => ({ label: row.label, value: row.value, note: recapWords(row.note) })),
       footer: t("dossier.inForce.footer"),
     },
   };

@@ -1,6 +1,7 @@
 /** Every line the recap lists over a played run of each box, with its reason, its issue and its Spanish. */
 import { describe, expect, it } from "vitest";
 import { CAMPAIGNS } from "@mc/cards";
+import type { CampaignDefinition } from "@mc/engine";
 import { CampaignService } from "../campaign/campaign-service.js";
 import {
   seedAoaRun,
@@ -18,6 +19,7 @@ import {
 import { storyFor } from "../campaign/story.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
+import { campaignDossierLog, fieldMattersWhen, type DossierLog } from "./campaign-dossier-model.js";
 import { unlistedFieldIds } from "./campaign-log-deltas.js";
 import { campaignRecapOf, type RecapRow } from "./campaign-recap-model.js";
 import { FIELD_SHORT_LABEL } from "./campaign-run-model.js";
@@ -26,16 +28,27 @@ import { FIELD_LABELS_ES, recapWordsEs } from "./campaign-recap-es.js";
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
 const nameOf = (id: string): string => byId.get(id)?.name ?? id;
 
-async function played(
-  seed: (service: CampaignService) => Promise<CampaignRecord>,
-): Promise<Map<string, readonly RecapRow[]>> {
+type Seed = (service: CampaignService) => Promise<CampaignRecord>;
+
+async function runOf(
+  seed: Seed,
+): Promise<{ readonly record: CampaignRecord; readonly definition: CampaignDefinition }> {
   const service = new CampaignService({
     storage: new MemoryCampaignStorage(),
     campaignDeps: { pool: Object.fromEntries(byId) },
     engineDeps: POOL_DEPS,
   });
   const record = await seed(service);
-  const definition = service.definitionFor(record);
+  return { record, definition: service.definitionFor(record) };
+}
+
+async function dossierLogOf(seed: Seed): Promise<DossierLog> {
+  const { record, definition } = await runOf(seed);
+  return campaignDossierLog(record, definition, nameOf, nameOf);
+}
+
+async function played(seed: Seed): Promise<Map<string, readonly RecapRow[]>> {
+  const { record, definition } = await runOf(seed);
   const poolCopy = storyFor(record.campaignId as string)?.poolCopy;
   return new Map(
     definition.graph.nodes.map((node) => [
@@ -73,9 +86,12 @@ describe("the recap of every box", () => {
       expect(row.why).not.toMatch(/^\(/);
       expect(row.headline).not.toMatch(/\w\.\w+\.|: $|Struck/);
       // "+ Card, Card" is only names.
-      if (!row.headline.startsWith("+ ")) expect(recapWordsEs(row.headline)).not.toBe(row.headline);
+      if (!row.headline.startsWith("+ ") && !row.headline.startsWith("Reputation "))
+        expect(recapWordsEs(row.headline)).not.toBe(row.headline);
+      expect(row.why).not.toMatch(/^…/);
       // What is quoted from the rulebook names its issue; the rest is ours.
-      if (row.next !== null && !row.next.startsWith("Issue #")) expect(recapWordsEs(row.next)).not.toBe(row.next);
+      if (row.next !== null && !/^(Issue #|Every later issue: )/.test(row.next))
+        expect(recapWordsEs(row.next)).not.toBe(row.next);
     }
   });
 
@@ -91,7 +107,29 @@ describe("the recap of every box", () => {
         .map((field) => FIELD_SHORT_LABEL[field.id] ?? field.label.toLowerCase());
       expect(labels.filter((label) => !(label in FIELD_LABELS_ES) && recapWordsEs(label) === label)).toEqual([]);
     }
+    const notes = Object.values(CAMPAIGNS).flatMap(({ logFields }) =>
+      logFields.map((field) => fieldMattersWhen(field.id)),
+    );
+    expect(notes.filter((note) => note !== null && recapWordsEs(note) === note)).toEqual([]);
     expect(recapWordsEs("+1 headhunter defeated?")).toBe("+1 Cazarrecompensas derrotado");
+  });
+
+  it.each(BOXES)("%s: the Dossier's log has the same Spanish", async (_name, seed) => {
+    const log = await dossierLogOf(seed);
+    const ours = [
+      ...log.sections.flatMap((section) => [
+        section.outcomeLabel,
+        ...section.entries.flatMap((entry) => [
+          // "+ Card, Card" is only names.
+          ...(entry.headline.startsWith("+ ") ? [] : [entry.headline]),
+          // A line with no words of its own quotes the rulebook.
+          ...(entry.detail === "" || entry.detail === entry.source?.text ? [] : [entry.detail]),
+        ]),
+      ]),
+      ...log.inForce.map((row) => row.note),
+    ];
+    expect(ours.length).toBeGreaterThan(0);
+    expect(ours.filter((text) => recapWordsEs(text) === text)).toEqual([]);
   });
 
   it("lists the reputation track every Sinister Motives issue moves", async () => {
@@ -101,7 +139,7 @@ describe("the recap of every box", () => {
 
   it("names a pool card's own issue, and Shadowland's price from its own book", async () => {
     const titan = (await played((service) => seedMtsRun(service, "beforeFinale"))).get("ebony-maw")!;
-    expect(titan.find((row) => row.headline.startsWith("cosmo"))?.next).toMatch(/^Issue #3: In play/);
+    expect(titan.find((row) => row.headline.startsWith("Cosmo"))?.next).toMatch(/^Issue #3: In play/);
     const shadow = (await played((service) => seedShadowlandRun(service))).get("shadows-in-the-night")!;
     expect(shadow.find((row) => row.headline.includes("recorded"))?.next).toContain("Creeping Corruption");
     expect(shadow.find((row) => row.headline.includes("Elektra"))?.tone).toBe("plain");

@@ -6453,5 +6453,8 @@ export const en = {
   "aftermath.recap.why": "Why:",
   "aftermath.recap.next": "What next:",
   "aftermath.recap.later": "Issue #{number}: {text}",
+  "aftermath.recap.every": "Every later issue: {text}",
+  "aftermath.recap.node": "Reputation {number} reached",
+  "aftermath.recap.nodeWhy": "Your reputation reached {number}.",
   "aftermath.recap.open": "What went in the log ▸",
 } as const;

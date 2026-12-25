@@ -160,6 +160,8 @@ export function startRewindScreen(
     },
     renderedEvent: "mc-rewind-rendered",
     focus: () => ({
+      // A press on the tear only ends it, as a pointer's does.
+      blocked: () => host.element.covered,
       // B shelves the run (back to the saga, nothing lost); Start and A with nothing focused rewind.
       onCancel: saga,
       onScroll: (_dx, dy) => scrollBy(dy),

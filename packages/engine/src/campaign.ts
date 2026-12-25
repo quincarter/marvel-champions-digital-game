@@ -1269,6 +1269,12 @@ export interface CampaignGrant {
   readonly grantedAtNodeId: string;
 }
 
+/** A grant as the step that made it remembers it: with the seat it went to, which `CampaignSeat.grants` says by its place. */
+export interface CampaignStepGrant extends CampaignGrant {
+  /** By `CampaignSeat.seatNumber`. Absent in a history written before the field: whose it was is not recorded. */
+  readonly seatNumber?: number;
+}
+
 /**
  * Which of a switching seat's campaign-added cards (`CampaignSeat.grants`) follow it to the new hero. **An engine
  * reading, the pack's to choose:** no official source covers a mid-campaign switch (the official campaign rulebooks
@@ -1440,7 +1446,7 @@ export interface CampaignStepTrace {
   readonly writes: readonly LogWrite[];
   readonly choices: readonly CampaignChoiceRecord[];
   readonly removedFromCampaign: readonly CampaignCardFace[];
-  readonly grants: readonly CampaignGrant[];
+  readonly grants: readonly CampaignStepGrant[];
 }
 
 /** What a `choose`/`random` op actually picked, so a step list is replayable from `(logBefore, result, choices)`. */

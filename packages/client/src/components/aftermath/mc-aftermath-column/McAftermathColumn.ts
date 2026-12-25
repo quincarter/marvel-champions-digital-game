@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { AspectStyles } from "../../campaign/shared/aspect.styles.js";
 import { repeat } from "lit/directives/repeat.js";
 import "../mc-aftermath-decline/mc-aftermath-decline.js";
 import "../mc-aftermath-option/mc-aftermath-option.js";
@@ -18,7 +19,7 @@ import { McAftermathColumnStyles } from "./mc-aftermath-column.styles.js";
  * @fires mc-aftermath - `{ type: "pick" | "decline" | "inspect" }`, from its rows.
  */
 export class McAftermathColumn extends AftermathElement {
-  static override styles = [AftermathTextStyles, McAftermathColumnStyles];
+  static override styles = [AspectStyles, AftermathTextStyles, McAftermathColumnStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },

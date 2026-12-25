@@ -15,6 +15,8 @@ const ENCOUNTER_TYPES: ReadonlySet<string> = new Set([
   "obligation",
   "main_scheme",
   "villain",
+  "attachment",
+  "environment",
 ]);
 
 const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
@@ -43,6 +45,8 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   heldAllies: "harm",
   // Sinister Motives: its counters go on as threat
   wakingNightmare: "harm",
+  // Shuffled into every later encounter deck (MC27 p. 22)
+  osbornTech: "harm",
   // Each comes back in issue #5's encounter deck
   lastOnesStanding: "harm",
   // MojoMania and Shadowland

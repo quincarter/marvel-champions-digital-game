@@ -114,7 +114,7 @@ function open(fresh = false) {
     h.records.shift()!(record);
     await flush();
   };
-  return { visit, host, view, painted, press, redraw, loaded };
+  return { visit, host, view, page, painted, press, redraw, loaded };
 }
 
 describe("the Rewind screen", () => {
@@ -136,6 +136,15 @@ describe("the Rewind screen", () => {
       tears.push(one.painted().tearing);
     }
     expect(tears).toEqual([false, true, false]);
+  });
+
+  it("holds the keys and the pad while the page says the tear covers it", () => {
+    const { view, page } = open(true);
+    const blocked = view.focus().blocked!;
+    Object.assign(page, { covered: true });
+    expect(blocked()).toBe(true);
+    Object.assign(page, { covered: false });
+    expect(blocked()).toBe(false);
   });
 
   it("skips the tear when there is no villain to come through it", async () => {

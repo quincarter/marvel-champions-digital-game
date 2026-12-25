@@ -115,6 +115,14 @@ test("with Reduced motion a loss shows Rewind at once", async ({ page }) => {
   expect(await entrances()).toEqual([]);
 });
 
+/** Keeps every entrance at its first frame, so a press lands on it however slow the machine is. */
+async function holdEntrances(page: Page): Promise<void> {
+  await page.addInitScript(() => void ((globalThis as { __mcHoldEntrances?: boolean }).__mcHoldEntrances = true));
+  const animations = await page.context().newCDPSession(page);
+  await animations.send("Animation.enable");
+  await animations.send("Animation.setPlaybackRate", { playbackRate: 0 });
+}
+
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" });
 
@@ -124,24 +132,7 @@ test.describe("with motion", () => {
     const entrances = await recordEntrances(page);
     await installWave6Helpers(page);
     const nodeId = "escape-the-museum";
-    // The entrance is held open, so the press lands on the tear however slow the machine is.
-    await page.addInitScript(() => {
-      const real = window.setTimeout.bind(window);
-      (window as unknown as { setTimeout: unknown }).setTimeout = (
-        run: TimerHandler,
-        ms?: number,
-        ...rest: unknown[]
-      ) => real(run, ms === 2100 ? 60_000 : ms, ...rest);
-      const css = new CSSStyleSheet();
-      css.replaceSync("mc-rewind-tear { animation: none !important; }");
-      const attach = Element.prototype.attachShadow;
-      Element.prototype.attachShadow = function (init) {
-        const root = attach.call(this, init);
-        if (this.localName === "mc-rewind-page")
-          queueMicrotask(() => (root.adoptedStyleSheets = [...root.adoptedStyleSheets, css]));
-        return root;
-      };
-    });
+    await holdEntrances(page);
     const runId = await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId, fresh: true });
     const tear = page.locator("mc-rewind-tear");
     await expect(tear).toBeVisible({ timeout: 30_000 });
@@ -156,5 +147,19 @@ test.describe("with motion", () => {
     await clickStop(page, "rewind", "CampaignRewind");
     await waitForScene(page, "CampaignBriefing", 40_000);
     expect(errors).toEqual([]);
+  });
+
+  test("a key that ends the tear does not also press the button under it", async ({ page }) => {
+    test.setTimeout(120_000);
+    await installWave6Helpers(page);
+    await holdEntrances(page);
+    await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId: "escape-the-museum", fresh: true });
+    const tear = page.locator("mc-rewind-tear");
+    await expect(tear).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press("Enter", { delay: 200 });
+    await expect(tear).toBeHidden();
+    await expect.poll(() => stopKeys(page, "CampaignRewind")).toContain("rewind");
+    await page.keyboard.press("Enter");
+    await waitForScene(page, "CampaignBriefing", 40_000);
   });
 });

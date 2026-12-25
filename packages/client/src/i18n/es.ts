@@ -6581,5 +6581,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.recap.why": "Por qué:",
   "aftermath.recap.next": "Después:",
   "aftermath.recap.later": "Número {number}: {text}",
+  "aftermath.recap.every": "Todos los números siguientes: {text}",
+  "aftermath.recap.node": "Reputación {number} alcanzada",
+  "aftermath.recap.nodeWhy": "Vuestra reputación llegó a {number}.",
   "aftermath.recap.open": "Lo que quedó en el registro ▸",
 };

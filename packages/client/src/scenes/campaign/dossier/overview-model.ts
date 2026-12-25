@@ -1,7 +1,8 @@
 /**
  * The Dossier Overview's model: every panel the box has, from the overview view model (`view/campaign-dossier-model.ts`, which owns
  * every number, note and citation) as the strings the elements show. The chrome (headings, state words, captions) is translated here;
- * the authored story text (a row's note, a pool card's destination) stays as the box wrote it.
+ * the authored story text (a pool card's destination) stays as the box wrote it, and a world row's note is
+ * shown in Spanish as the log is (`view/campaign-recap-es.ts`).
  */
 import type { PictureSource } from "@mc/ui";
 import type {
@@ -24,6 +25,7 @@ import type {
   DossierOverview,
   DossierReputationTrack,
 } from "../../../view/campaign-dossier-model.js";
+import { recapWords } from "../../../view/campaign-recap-es.js";
 import type { MissionTable, MissionState } from "../../../view/campaign-mission-model.js";
 import type { SideSchemeTable, SideSchemeTableRow } from "../../../view/campaign-side-scheme-model.js";
 import type { CampaignPoolOverview } from "../../../view/campaign-pool-model.js";
@@ -233,7 +235,7 @@ function worldOf(overview: DossierOverview, marks: DossierMarks): DossierWorldMo
     rows: overview.world.map((row) => ({
       big: row.bigValue,
       label: row.label,
-      when: row.when,
+      when: recapWords(row.when),
       mark: marks.field(row.id),
     })),
     note: t("dossier.world.note"),

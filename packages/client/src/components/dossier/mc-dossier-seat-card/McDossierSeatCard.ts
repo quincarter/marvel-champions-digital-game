@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { AspectStyles } from "../../campaign/shared/aspect.styles.js";
 import { freshOf, markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierSeatCardModel } from "../dossier.types.js";
@@ -14,7 +15,7 @@ import { McDossierSeatCardStyles } from "./mc-dossier-seat-card.styles.js";
  * @prop model - `DossierSeatCardModel`.
  */
 export class McDossierSeatCard extends LitElement {
-  static override styles = [DossierTextStyles, McDossierSeatCardStyles];
+  static override styles = [AspectStyles, DossierTextStyles, McDossierSeatCardStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },

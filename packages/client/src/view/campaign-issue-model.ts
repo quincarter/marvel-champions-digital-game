@@ -148,7 +148,7 @@ function writeRowsOf(
     );
     step.grants.forEach((grant, grantIndex) => {
       if (namedByListWrite.has(grant.cardId)) return;
-      const seat = seatOfGrant(grant.cardId as string);
+      const seat = seatOfGrant(grant);
       const hero = seat === null ? null : heroNameOfSeat(seat);
       const base = cardName(grant.cardId);
       const forRest = grant.permanence === "campaign" ? t("issue.forCampaign") : t("issue.forGame");

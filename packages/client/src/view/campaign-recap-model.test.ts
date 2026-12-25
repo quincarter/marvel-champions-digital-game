@@ -15,6 +15,7 @@ import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { dossierFreshOf, freshFieldKey } from "./campaign-dossier-fresh.js";
 import { campaignDossierLog } from "./campaign-dossier-model.js";
 import { logChangeTone } from "./campaign-log-tone.js";
+import { unlockTone } from "./campaign-recap-nodes.js";
 import { campaignRecapOf, countOf, laterUseOf, type RecapRow } from "./campaign-recap-model.js";
 
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
@@ -66,6 +67,7 @@ describe("campaignRecapOf", () => {
     const toneOf = (name: string) => rows.find((row) => row.headline.toLowerCase().includes(name))?.tone;
     expect(toneOf("shawarma")).toBe("help");
     expect(toneOf("black swan")).toBe("harm");
+    expect(rows.map((row) => row.headline)).toContain("Black Swan added to campaign pool");
   });
 
   it("reads a mission by how it went", async () => {
@@ -80,6 +82,40 @@ describe("campaignRecapOf", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]!.headline).toBe(rows[1]!.headline);
     expect(rows[0]!.next).not.toBe(rows[1]!.next);
+  });
+
+  it("says what a crossed reputation node gave and what it adds to every later issue, once", async () => {
+    const run = await seedSmRun(service, "afterIssue4");
+    const one = recap(run, "sandman");
+    const osborn = one.find((row) => row.headline.startsWith("+ "))!;
+    expect(osborn).toMatchObject({ tone: "harm", why: "Your reputation reached 1." });
+    expect(osborn.next).toMatch(/^Every later issue: .*Osborn Tech/);
+    // Its own row says it, so the node does not again.
+    expect(one.some((row) => row.headline === "Reputation 1 reached")).toBe(false);
+    expect(one[0]!.why).toMatch(/^Using the "Conditions" section, .* … then mark that number of nodes/);
+    const two = recap(run, "venom").filter((row) => row.headline === "Reputation 5 reached");
+    expect(two.map((row) => row.tone)).toEqual(["help", "harm"]);
+    const four = recap(run, "sinister-six");
+    expect(four.filter((row) => row.headline.startsWith("Reputation ")).map((row) => row.headline)).toEqual([
+      "Reputation 13 reached",
+    ]);
+    expect(four.find((row) => row.next?.includes("Osborn Tech"))?.why).toBe("Your reputation reached 13.");
+  });
+
+  it("has a side for every instruction a reputation node can switch on", () => {
+    const { conditionalInstructions } = service.definitionFor({ ...gmw, campaignId: "sm" as never });
+    const printed = Object.values(conditionalInstructions ?? {}).filter((each) => !each.unprinted);
+    expect(printed.filter((each) => unlockTone(each.id) === "plain").map((each) => each.id)).toEqual([]);
+  });
+
+  it("says which hero each reward went to in a box that logs no name for it", async () => {
+    const rows = recap(await seedAoaRun(service, "finished"), "four-horsemen").filter((row) =>
+      row.headline.endsWith(" added"),
+    );
+    expect(rows.map((row) => row.next)).toEqual([
+      expect.stringContaining("Added to Bishop's deck"),
+      expect.stringContaining("Added to Magik's deck"),
+    ]);
   });
 
   it("names a card once when the log lists it and a later step puts it in a deck", async () => {
