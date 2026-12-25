@@ -181,4 +181,18 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Toda la ciudad habla de ti, {you}. ¡Y has traído esa preciosa reputación a mi teatro!",
   "Every Setup box you have reached on the reputation track, good or bad, applies again in each later battle. Encounter cards can end up in your own deck. When you would draw or discard one from it, it is dealt to you facedown and you draw a card.":
     "Cada casilla de Preparación que habéis alcanzado en el registro de reputación, buena o mala, vuelve a aplicarse en cada batalla posterior. En tu mazo pueden acabar cartas de encuentro. Cuando vayas a robar o descartar una de él, se te reparte boca abajo y robas una carta.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Sandman doesn't hold a shape long enough to hit twice the same way.":
+    "El Hombre de Arena no mantiene una forma el tiempo suficiente para golpear dos veces igual.",
+  "If his attack damages your hero, Surging Sands resolves.":
+    "Si su ataque daña a tu héroe, se resuelve Acumulación de arena.",
+  "Venom stops pretending to be Eddie Brock about here.": "Más o menos aquí, Veneno deja de fingir que es Eddie Brock.",
+  "Mysterio never actually throws a punch. Everything you're fighting is somebody else's face on him.":
+    "Mysterio nunca llega a dar un puñetazo. Todo aquello contra lo que luchas es él con la cara de otro.",
+  "An Illusion card he uses as a boost goes to the bottom of your deck.":
+    "Una carta de Ilusión que use como Aumento va a la parte inferior de tu mazo.",
+  "Six villains means six ways for this to get worse at once.":
+    "Seis villanos son seis formas de que esto empeore a la vez.",
+  "There's no more Osborn under the mask to reason with. Just the two of them, agreeing.":
+    "Bajo la máscara ya no queda un Osborn con quien razonar. Solo ellos dos, de acuerdo.",
 };

@@ -179,4 +179,14 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Mira la Tierra, {you}. Al amanecer tendrá un solo soberano, y ya no habrá odio.",
   "Last stage: if it fills, you lose, and in an Expert campaign that ends the campaign. It starts with 2 magnet counters.":
     "Última etapa: si se llena, perdéis, y en una campaña experta eso acaba con la campaña. Empieza con 2 contadores de Magnetismo.",
+  // The villain's stage splash (`stageLines` and `stageNotes`, `scenes/campaign/beat.ts`).
+  "Sabretooth enjoys this more the longer it goes.": "Cuanto más dura esto, más lo disfruta Dientes de Sable.",
+  "The Sentinels do not tire, and they do not stop to ask which of you is the mutant.":
+    "Los Centinelas no se cansan, y no se paran a preguntar quién de vosotros es el mutante.",
+  "Master Mold is the factory, the plan and the army, all at once.":
+    "El Molde Maestro es la fábrica, el plan y el ejército, todo a la vez.",
+  "This is a home, not a battlefield. They did not ask, and neither did the Brotherhood.":
+    "Esto es un hogar, no un campo de batalla. Nadie pidió permiso, y la Hermandad tampoco.",
+  "Magneto stops holding back. Metal bends for him, and so do the walls.":
+    "Magneto deja de contenerse. El metal se dobla ante él, y las paredes también.",
 };

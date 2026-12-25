@@ -190,7 +190,7 @@ export interface CampaignBeatData {
   readonly nodeId: string;
   readonly stage: number;
   readonly round: number;
-  /** The villain card's printed name ("Crossbones"), for the top bar. */
+  /** The villain card's name in the app language ("Crossbones", "Calavera"), for the top bar. */
   readonly villainName: string;
   readonly scenarioId: string;
 }
