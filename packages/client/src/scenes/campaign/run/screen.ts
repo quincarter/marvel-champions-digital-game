@@ -131,11 +131,14 @@ export function startRunScreen(
           nodeId: detail.nodeId,
           returnTo: { key: SCENES.campaignRun, data: { runId: data.runId, place: detail.nodeId } },
         });
-      case "place":
+      case "place": {
+        // "Back to the crew" goes with the plate it was on: a keyboard or pad player's focus follows to the place.
+        const hadFocus = host.route.focused === "crew";
         selected = detail.placeId;
         host.draw();
-        // The plate's own "Back to the crew" goes with the plate it was on: the focus follows to the place.
-        return void host.after(() => host.route.focusKey(`place:${detail.placeId}`));
+        if (hadFocus) void host.after(() => host.route.focusKey(`place:${detail.placeId}`));
+        return;
+      }
       case "inspect":
         return screen.launch(SCENES.inspect, {
           card: { cardId: detail.cardId as CardId, face: { kind: "front" } },

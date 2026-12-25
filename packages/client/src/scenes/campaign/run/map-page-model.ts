@@ -116,7 +116,7 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
   const picture = pictureOf(input, story, place.kind, place.spec.window);
   const name = sealed ? t("map.sealedName") : t(place.spec.name);
   const line = lineOf(place, look);
-  const number = place.kind === "issue" ? place.row.number : null;
+  const number = place.kind === "issue" ? place.row.number || null : null;
   return {
     id: place.id,
     kind: place.kind,
@@ -158,11 +158,12 @@ const act = (type: "market" | "briefing" | "finale", label: string): Plate["acti
 function issuePlate(input: Input, place: MapIssuePlace): Plate {
   const { row } = place;
   const { seats, model: map } = input.map;
-  const issue = t("map.kicker.issue", { number: row.number });
+  // An issue still to be chosen has no number and no villain to name yet.
+  const issue = row.number ? t("map.kicker.issue", { number: row.number }) : "";
   const title = issueTitleIn(input.campaignId, row.nodeId, row.title);
   if (row.status === "finished") {
     return {
-      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, lookOf(place))].join(" · "),
+      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, lookOf(place))].filter(Boolean).join(" · "),
       title,
       lines: [
         ...earnedLines(seats, place.earned),
@@ -190,7 +191,7 @@ function issuePlate(input: Input, place: MapIssuePlace): Plate {
   if (row.status === "current" || row.status === "open") {
     const stop = map.places[map.here];
     return {
-      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, "next")].join(" · "),
+      kicker: [issue, villainIn(row.villain ?? ""), lineOf(place, "next")].filter(Boolean).join(" · "),
       title,
       lines: [
         ...(place.losses > 0 ? [tPlural("map.tries", place.losses)] : []),

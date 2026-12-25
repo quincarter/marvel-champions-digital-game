@@ -86,6 +86,34 @@ test("a phone swipe that lifts over a place scrolls and selects nothing", async 
   await expect(place(page, "market-infiltrate-the-museum")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("a phone swipe along a Market's cards opens none of them, and a tap does", async ({ page }) => {
+  test.skip(!isPhonePage(page), "a finger's swipe");
+  await openMap(page, "afterIssue3");
+  await clickStop(page, "place:market-infiltrate-the-museum", SCENE);
+  const card = page.locator('mc-run-plate [data-stop^="card:"]').first();
+  const target = (await card.boundingBox())!;
+  const x = target.x + target.width * 0.8;
+  const y = target.y + target.height / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const at = (dx: number) => ({ touchPoints: [{ x: x - dx, y, id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", ...at(0) });
+  for (let dx = 6; dx <= 30; dx += 6) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(dx) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(500);
+  expect(await isSceneUp(page, "InspectOverlay")).toBe(false);
+  await card.tap();
+  await waitForScene(page, "InspectOverlay");
+});
+
+test("on a phone, Back to the crew brings the crew back into view", async ({ page }) => {
+  test.skip(!isPhonePage(page), "a map that scrolls");
+  await openMap(page, "afterIssue4");
+  await place(page, "brotherhood-of-badoon").scrollIntoViewIfNeeded();
+  await clickStop(page, "place:brotherhood-of-badoon", SCENE);
+  await clickStop(page, "crew", SCENE);
+  await expect(page.locator('mc-run-map [aria-pressed="true"]')).toBeInViewport({ ratio: 0.6 });
+});
+
 test("the arrow keys walk from place to place and Enter selects one", async ({ page }) => {
   test.skip(isPhonePage(page), "a keyboard");
   await openMap(page, "afterIssue3");

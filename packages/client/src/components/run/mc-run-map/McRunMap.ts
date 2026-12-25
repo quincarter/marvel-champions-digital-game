@@ -75,8 +75,8 @@ export class McRunMap extends LitElement {
   readonly #relay = new FeatureRelay<RunEvent>(this, RUN_FEATURE);
   readonly #entrance = new EntranceController(this, { durationMs: ENTRANCE_MS });
   #observer: ResizeObserver | null = null;
-  /** The box the crew (or the place come back to) was last scrolled to the middle of, so choosing a place never moves the map. */
-  #centred = "";
+  /** The box and place last brought into view. */
+  #shown = { box: "", place: "" };
 
   constructor() {
     super();
@@ -119,13 +119,18 @@ export class McRunMap extends LitElement {
     if (!this.model || !this.box) return;
     this.#entrance.play(this.model.reducedMotion || this.model.returning);
     const key = `${this.box.width}x${this.box.height}`;
-    const { places, here, selected, returning } = this.model;
-    const at = returning ? places.findIndex((place) => place.id === selected) : here;
-    const node = this.#layout(this.model).nodes[at];
-    if (this.#centred === key || !node || !this.scroller) return;
-    this.#centred = key;
-    this.scroller.scrollLeft = node.x - this.box.width / 2;
-    this.scroller.scrollTop = node.y - this.box.height / 2;
+    const { places, selected } = this.model;
+    const node = this.#layout(this.model).nodes[places.findIndex((place) => place.id === selected)];
+    const view = this.scroller;
+    const { box, place } = this.#shown;
+    if (!node || !view || (box === key && place === selected)) return;
+    this.#shown = { box: key, place: selected };
+    // A place pressed on the map is under the finger already: only one out of sight ("Back to the crew") moves it.
+    const x = node.x - view.scrollLeft;
+    const y = node.y - view.scrollTop;
+    if (box === key && x > 0 && x < this.box.width && y > 0 && y < this.box.height) return;
+    view.scrollLeft = node.x - this.box.width / 2;
+    view.scrollTop = node.y - this.box.height / 2;
   }
 
   #layout(m: RunMapModel): MapLayout {
@@ -221,7 +226,7 @@ export class McRunMap extends LitElement {
   #crew(m: RunMapModel, layout: MapLayout) {
     const face = Math.min(44, Math.max(28, layout.nodes[m.here]!.r * 0.52));
     return html`<div
-      class="crew"
+      class=${layout.beside ? "crew beside" : "crew"}
       style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${face}px` })}
       aria-hidden="true"
     >

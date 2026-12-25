@@ -287,6 +287,9 @@ export const McRunMapStyles = css`
     offset-distance: 100%;
     offset-anchor: center;
   }
+  .crew.beside {
+    offset-anchor: left center;
+  }
   .ship {
     display: flex;
     align-items: center;
