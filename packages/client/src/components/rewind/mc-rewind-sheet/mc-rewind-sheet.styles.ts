@@ -12,7 +12,8 @@ export const McRewindSheetStyles = css`
   .tag {
     margin: 0;
     align-self: flex-start;
-    transform: rotate(-2deg);
+    rotate: -2deg;
+    animation: var(--mc-enter-mark, none);
     padding: 4px 8px;
     background: var(--mc-fill-caution);
     color: var(--mc-text-ink-on-hue);
@@ -48,19 +49,25 @@ export const McRewindSheetStyles = css`
   }
   .label {
     flex: none;
-    width: 52px;
+    align-self: flex-start;
+    box-sizing: border-box;
+    min-width: 52px;
+    padding: 2px 6px;
+    text-align: center;
+    color: var(--mc-text-paper);
     font-weight: 800;
     font-size: var(--mc-small-11);
     letter-spacing: 1px;
   }
   .label.heal {
-    color: var(--mc-text-heal);
+    background: var(--mc-fill-heal);
   }
   .label.cost {
-    color: var(--mc-text-cost);
+    background: var(--mc-fill-cost);
   }
   .label.caution {
-    color: var(--mc-text-caution);
+    background: var(--mc-fill-caution);
+    color: var(--mc-text-ink-on-hue);
   }
   .text {
     flex: 1 1 0;
@@ -68,6 +75,7 @@ export const McRewindSheetStyles = css`
     opacity: 0.85;
   }
   .primary {
+    animation: var(--mc-enter-cta, none);
     height: 56px;
     --mc-button-size: 17px;
   }

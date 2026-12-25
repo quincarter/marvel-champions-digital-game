@@ -2,7 +2,7 @@
 
 `<mc-rewind-photo>`
 
-The photo torn from the log: a tilted paper frame with a jagged bottom edge, the villain in grey (or a page-based box's last panel), and the villain's taunt over the torn edge.
+The photo torn from the log: a tilted paper frame with a jagged bottom edge, the villain (in colour after the tear, grey on a later visit) or a page-based box's last panel, and the villain's taunt over the torn edge.
 
 ## Properties
 

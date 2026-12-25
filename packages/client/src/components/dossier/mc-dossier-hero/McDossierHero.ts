@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../../briefing/mc-briefing-speech-bubble/mc-briefing-speech-bubble.js";
 import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierHeroModel } from "../dossier.types.js";
 import { McDossierHeroStyles } from "./mc-dossier-hero.styles.js";
@@ -37,13 +38,13 @@ export class McDossierHero extends LitElement {
           ground="ink"
           .frame=${0}
         ></mc-card-art>
-        ${m.quote ? html`<p class="bubble">${m.quote}</p>` : nothing}
+        ${m.quote ? html`<mc-briefing-speech-bubble tail="down" text=${m.quote}></mc-briefing-speech-bubble>` : nothing}
         <div class="band">
           <span class="display name">${m.name.toLocaleUpperCase()}</span>
           <span class="label subtitle">${m.subtitle}</span>
         </div>
       </div>
-      <div class="boxes">
+      <div class="boxes mc-enter-rows">
         ${m.boxes.map(
           (box) =>
             html`<div class="issue" data-state=${box.state}>

@@ -7,7 +7,12 @@ import type { CampaignChoiceAnswer } from "@mc/engine";
 import type { PickerSearch } from "../roster/picker-search.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { SavedGame } from "../../../engine/host.js";
-import type { AftermathChoiceGroup, AftermathSeat } from "../../../view/campaign-aftermath-model.js";
+import {
+  leaveSummaryDestination,
+  type AftermathChoiceGroup,
+  type AftermathSeat,
+} from "../../../view/campaign-aftermath-model.js";
+import type { RecapRow } from "../../../view/campaign-recap-model.js";
 import type { ResolvedComicBeat } from "../../../view/comic-reader-model.js";
 import type { CampaignAftermathData } from "../routes.js";
 
@@ -32,6 +37,12 @@ export interface AftermathState {
   /** Set only once the fold reaches "summary" for a page-based box's issue that names `aftermathBeats`; empty keeps the plain summary. */
   comicSteps: readonly ResolvedComicBeat[];
   comicCurrent: number;
+  /**
+   * The comic is read and what the issue logged is up: only when there is something to list and an issue to go on to.
+   */
+  comicRead: boolean;
+  /** What the committed fold logged, why, and what it changes (#1681). */
+  recap: readonly RecapRow[];
   /** MC27 p. 22's node 9 collection picker: its search (the epoch-safe state machine Roster's picker uses) and the aspect chip. Reset with each new group. */
   readonly search: PickerSearch;
   pickerAspect: PickerAspect;
@@ -57,8 +68,18 @@ export function newAftermathState(data: CampaignAftermathData, search: PickerSea
     error: null,
     comicSteps: [],
     comicCurrent: 0,
+    comicRead: false,
+    recap: [],
     search,
     pickerAspect: null,
     exit: null,
   };
 }
+
+/** The guided comic read is what the summary shows now. */
+export const comicUp = (state: Pick<AftermathState, "phase" | "comicSteps" | "comicRead">): boolean =>
+  state.phase === "summary" && state.comicSteps.length > 0 && !state.comicRead;
+
+/** The comic's last beat leads to what the issue logged; a finished campaign goes straight on to its Finale. */
+export const opensLogAfterComic = (state: Pick<AftermathState, "record" | "recap">): boolean =>
+  state.recap.length > 0 && state.record !== null && leaveSummaryDestination(state.record.status) !== "finale";
