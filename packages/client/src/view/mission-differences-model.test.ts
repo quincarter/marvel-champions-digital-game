@@ -8,7 +8,8 @@ import { MISSION_PAGES } from "../content/mission-pages.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = ["gmw", "mts", "sm", "trors"] as const;
+const BOOK: Readonly<Record<string, string>> = { gmw: "MC16", mts: "MC21", sm: "MC27", trors: "MC10" };
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
   campaign: { campaignId: "gmw" as never, ...extra },
@@ -37,7 +38,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for those written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -69,7 +70,7 @@ describe("the points' data", () => {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(campaignId === "gmw" ? /^MC16 pp?\. \d/ : /^MC21 pp?\. \d/);
+        expect(point.page, point.id).toMatch(new RegExp(`^${BOOK[campaignId]} pp?\\. \\d`));
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -96,6 +97,12 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        experimental: { kind: "cardList", cardIds: ["a" as never] },
+        delayCounters: { kind: "number", value: 4 },
+        reputation: { kind: "number", value: 5 },
+        osbornTech: { kind: "cardList", cardIds: ["a" as never] },
+        wakingNightmare: { kind: "number", value: 1 },
+        lastOnesStanding: { kind: "cardList", cardIds: ["a" as never] },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -167,6 +174,19 @@ describe("what is true for a run", () => {
     expect(textOf(ronan)).not.toContain("You may also start Kree Supremacy");
   });
 
+  it("Red Skull's delay threat follows the counters recorded and the campaign's difficulty", () => {
+    const skull = (value: number, extra: { expertCampaign?: true } = {}) =>
+      textOf(
+        run("trors", "red-skull", {
+          shared: { delayCounters: { kind: "number", value } },
+          modes: campaignModes(extra),
+        }),
+      );
+    expect(skull(0)).not.toContain("delay counters");
+    expect(skull(2)).toContain("before you start: 1 for each counter.");
+    expect(skull(2, { expertCampaign: true })).toContain("before you start: 1 per player for each counter.");
+  });
+
   it("Loki's victory condition follows the modes played", () => {
     const loki = (modes: PlayModes) => textOf(run("mts", "loki", { modes }));
     expect(loki({})).toContain("to win: 2.");
@@ -193,7 +213,7 @@ describe("what is true for a run", () => {
 
   it("is empty for a box with nothing written, and for an unknown node", () => {
     expect(missionDifferencesFor("trors", "rhino")).toEqual([]);
-    expect(ids(run("trors", "crossbones"))).toEqual([]);
+    expect(ids(run("shadowland", "crossbones"))).toEqual([]);
     expect(ids(run("gmw", "nowhere"))).toEqual([]);
   });
 });

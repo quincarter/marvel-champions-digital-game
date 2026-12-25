@@ -287,9 +287,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     heroHalf: [
       ["villain", "Don't fold yet, {you}. I'm enjoying this.", "No te rindas aún, {you}. Me lo estoy pasando bien."],
     ],
-    mainEdge: [
-      ["villain", "Almost done here. Hydra pays on delivery.", "Esto está casi hecho. Hydra paga a la entrega."],
-    ],
+    mainEdge: [["villain", "Move it! Hydra pays on delivery.", "¡Moveos! Hydra paga a la entrega."]],
   },
   "Absorbing Man": {
     villainHalf: [
@@ -310,11 +308,7 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
       ],
     ],
     mainEdge: [
-      [
-        "villain",
-        "Keep swinging. All I gotta do is stand here.",
-        "Sigue dando golpes. A mí me basta con quedarme aquí.",
-      ],
+      ["villain", "Wear yourself out. All I gotta do is stand here.", "Tú cánsate. A mí me basta con quedarme aquí."],
     ],
   },
   Taskmaster: {
@@ -343,10 +337,10 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
       ["villain", "This chassis is replaceable. My mind is not!", "Este chasis se puede reemplazar. ¡Mi mente no!"],
     ],
     heroHalf: [["villain", "Do try to stay in one piece, {you}.", "Procura seguir de una pieza, {you}."]],
-    mainEdge: [["villain", "The experiment is nearly complete.", "El experimento está casi completo."]],
+    mainEdge: [["villain", "The experiment is going beautifully.", "El experimento va de maravilla."]],
   },
   "Red Skull": {
-    villainHalf: [["villain", "You will pay dearly for this insult.", "Pagarás muy cara esta afrenta."]],
+    villainHalf: [["villain", "Someone will pay dearly for this insult.", "Alguien pagará muy cara esta afrenta."]],
     villainQuarter: [
       ["villain", "Cut off a head, and two more take its place!", "¡Corta una cabeza y otras dos ocuparán su lugar!"],
     ],
@@ -422,7 +416,11 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
   },
   Scorpion: {
     villainHalf: [
-      ["villain", "A scratch on the suit?! You'll pay for that!", "¿Un rasguño en el traje? ¡Me las pagarás!"],
+      [
+        "villain",
+        "A scratch on the suit?! Somebody's paying for that!",
+        "¿Un rasguño en el traje? ¡Alguien me lo va a pagar!",
+      ],
     ],
     villainQuarter: [["villain", "Stay back! This tail still stings!", "¡Atrás! ¡Esta cola todavía pica!"]],
     heroHalf: [["villain", "Feeling the sting yet, {you}?", "¿Ya notas el aguijón, {you}?"]],

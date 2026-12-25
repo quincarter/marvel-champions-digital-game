@@ -90,8 +90,8 @@ describe("Sinister Motives' battle lines", () => {
       "six-opening",
     ]);
     expect(opening(withLog(game, { wakingNightmare: number(0) }), node)).toEqual(["six-opening-awake", "six-opening"]);
-    const down = lines(node, { state: game, events: defeat("characterDefeated", "27099") });
-    expect(down).toEqual(["six-down"]);
+    for (const id of ["27094", "27095", "27096", "27097", "27098", "27099"])
+      expect(lines(node, { state: game, events: defeat("characterDefeated", id) }), id).toEqual(["six-down"]);
     expect(lines(node, { state: game, events: defeat("schemeDefeated", "27177") })).toEqual(["six-service"]);
     const barricade = lines(node, { state: game, events: defeat("schemeDefeated", "27107") });
     expect(barricade).toEqual(["six-barricade"]);

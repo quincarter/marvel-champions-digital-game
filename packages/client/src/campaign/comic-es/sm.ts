@@ -104,8 +104,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "En tu mazo pueden acabar cartas de encuentro. Cuando vayas a robar o descartar una de él, se te reparte boca abajo y robas una carta.",
   "Something huge drops down beside {first}. For once, Venom is snarling at somebody else.":
     "Algo enorme cae junto a {first}. Por una vez, Veneno le gruñe a otro.",
-  "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, it takes 1 off the reputation you earn for winning, never below 0.":
-    "Veneno empieza en juego como aliado de {first}. Si un villano lo derrota por No hay traición sin castigo, resta 1 a la reputación que ganéis por la victoria, nunca por debajo de 0.",
+  "Venom starts in play as {first}'s ally. If a villain defeats him through Snitches Get Stitches, you lose 1 victory point when reputation is counted. Victory points never count below 0.":
+    "Veneno empieza en juego como aliado de {first}. Si un villano lo derrota por No hay traición sin castigo, perdéis 1 punto de victoria al contar la reputación. Los puntos de victoria nunca cuentan por debajo de 0.",
   "Glass and smoke. That's all it ever was.": "Cristal y humo. Nunca fue nada más.",
   "Defeat a Shifting Apparition with more damage than it needed, and an encounter card is shuffled into your deck.":
     "Si derrotas a una Aparición omnipresente con más daño del necesario, se baraja una carta de encuentro en tu mazo.",
@@ -129,8 +129,8 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
     "Ellos son seis, y hay una sola salida. {friend}, ¡ve hacia esa luz!",
   "Six of them, one way out. I have to get to that light!":
     "Ellos son seis, y hay una sola salida. ¡Tengo que llegar a esa luz!",
-  "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Only the villain with the active counter activates, and their card says when it moves on.":
-    "Ganáis escapando, no derrotando a los villanos: quitad toda la amenaza de La luz al final del túnel y luego la de su otra cara. Solo se activa el villano que tiene el contador de activo, y su carta indica cuándo pasa al siguiente.",
+  "You win by escaping, not by beating the villains: clear Light at the End, then clear its other side. Each villain phase only the villain with the active counter takes the usual activation, though some encounter cards make another one act. Their card says when the counter moves on.":
+    "Ganáis escapando, no derrotando a los villanos: quitad toda la amenaza de La luz al final del túnel y luego la de su otra cara. En cada fase del villano, solo el que tiene el contador de villano activo hace la activación habitual, aunque algunas cartas de encuentro hacen actuar a otro. Su carta indica cuándo pasa el contador al siguiente.",
   "One down. Don't turn your back on him.": "Uno menos. Pero no le deis la espalda.",
   "Defeating a villain removes threat from a side scheme. They are set aside and can come back. Each villain in play when you win returns as a minion in issue #5's encounter deck.":
     "Derrotar a un villano quita amenaza de un plan secundario. Se aparta y puede volver. Cada villano que esté en juego cuando ganéis vuelve como esbirro en el mazo de encuentros del número 5.",
@@ -172,10 +172,7 @@ export const COMIC_ES_SM: Readonly<Record<string, string>> = {
   "That thing was breathing. Please let it be done breathing.": "Esa cosa respiraba. Por favor, que no respire más.",
   "Festering Mass counted as a symbiote environment while no other was in play.":
     "Masa infecciosa contaba como entorno simbionte mientras no hubiera otro en juego.",
-  "I left you standing in that silo. Not this time.": "En aquel silo te dejé en pie. Esta vez no.",
-  "We left you standing in that silo. Not this time.": "En aquel silo te dejamos en pie. Esta vez no.",
-  "That was one of the villains in play when you won issue #4.":
-    "Era uno de los villanos que estaban en juego cuando ganasteis el número 4.",
+  "You again? Stay down this time.": "¿Otra vez tú? Ahora quédate en el suelo.",
   "Osborn's toys are all over this place, {you}. We remember who built the cages.":
     "Los juguetes de Osborn están por todas partes, {you}. Recordamos quién construyó las jaulas.",
   "The reputation track has put Osborn Tech in the encounter deck. Each attack by you or your allies that damages Venom puts a facedown boost card on your identity, or two for the first attack each turn against Venom III. When he activates against you, he takes them all.":

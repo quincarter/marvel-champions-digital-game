@@ -98,8 +98,8 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Campamento de instrucción del Supervisor ya no da una carta de estado Duro a cada esbirro nuevo.",
   "Your friends are quite comfortable, {you}. I have not started on them yet.":
     "Tus amigos están muy cómodos, {you}. Todavía no he empezado con ellos.",
-  "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
-    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
+  "Hydra Prison holds one ally from each hero's own cards, if they have one. Allies rescued from Taskmaster are not taken. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.":
+    "Prisión de Hydra retiene a un aliado propio del héroe de cada jugador que tenga alguno. Los aliados rescatados del Supervisor no cuentan. Derrotadla y volverán a las manos de sus propietarios. Si ganáis con ella aún en juego, esos aliados quedan fuera de vuestros mazos el resto de la campaña.",
   "Look at those tanks. He's growing them faster than I can knock them down.":
     "Mira esos tanques. Los cultiva más rápido de lo que puedo tumbarlos.",
   "Look at those tanks. He's growing them faster than we can knock them down.":
@@ -160,6 +160,6 @@ export const COMIC_ES_TRORS: Readonly<Record<string, string>> = {
     "Cráneo Rojo me ha mandado los juguetes de tu montaña, {you}. Ponte el traje. Necesito probarlos con alguien.",
   "Each time a player changes to hero form, they discard the top card of the encounter deck and take damage equal to its boost icons. The Experimental Weapons from issue #1 are in that deck.":
     "Cada vez que un jugador cambia a la forma de héroe, descarta la primera carta del mazo de encuentros y sufre tanto daño como iconos de Aumento tenga. Las Armas Experimentales del número 1 están en ese mazo.",
-  "Taskmaster let his guests walk out with you, {you}. My glass is thicker than his doors.":
-    "Supervisor dejó que sus invitados se marcharan contigo, {you}. Mi cristal es más grueso que sus puertas.",
+  "Taskmaster let his guests walk out with you, {you}. I have others, and my glass is thicker than his doors.":
+    "El Supervisor dejó que sus invitados se marcharan contigo, {you}. Yo tengo otros, y mi cristal es más grueso que sus puertas.",
 };

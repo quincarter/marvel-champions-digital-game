@@ -143,8 +143,8 @@ export const TRORS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       when: { flag: "rescuedAllies", is: true },
       voice: "villain",
-      text: "Taskmaster let his guests walk out with you, {you}. My glass is thicker than his doors.",
-      note: "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
+      text: "Taskmaster let his guests walk out with you, {you}. I have others, and my glass is thicker than his doors.",
+      note: "Hydra Prison holds one ally from each hero's own cards, if they have one. Allies rescued from Taskmaster are not taken. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
       citation: "MC10 p. 12",
     },
     {
@@ -153,7 +153,7 @@ export const TRORS_BATTLE: BattleStory = {
       when: { flag: "rescuedAllies", is: false },
       voice: "villain",
       text: "Your friends are quite comfortable, {you}. I have not started on them yet.",
-      note: "Hydra Prison holds a hero ally from each player who has one. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
+      note: "Hydra Prison holds one ally from each hero's own cards, if they have one. Allies rescued from Taskmaster are not taken. Clear it and they return to their owners' hands. Win while it is still in play and those allies are out of your decks for the rest of the campaign.",
       citation: "MC10 p. 12",
     },
     {
