@@ -17,6 +17,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr wrap - A label that wraps onto a second line, shrinking a step before it would need a third.
  * @attr grow - With `wrap`: the button grows to as many lines as the label needs, and the label is never shrunk.
+ * @prop expanded - For a button that shows or hides something: read as `aria-expanded`. Unset, neither.
  * @attr still - No label slide when a glyph makes room (reduced motion).
  * @attr accessible-label - What a screen reader says when the label is a symbol (translated by the owner).
  * @attr disabled - Unavailable: kept in place, dimmed, presses do nothing. `reason` says why, as a tooltip.
@@ -54,6 +55,7 @@ export class McButton extends LitElement {
     chevron: { type: Boolean },
     accessibleLabel: { type: String, attribute: "accessible-label" },
     tabbable: { type: Boolean, reflect: true },
+    expanded: { attribute: false },
   };
 
   declare kind: McButtonKind;
@@ -87,6 +89,8 @@ export class McButton extends LitElement {
   declare accessibleLabel: string;
   /** Reached by Tab: a page whose keyboard the browser owns, not a focus route. */
   declare tabbable: boolean;
+  /** Whether what this button opens is showing; undefined for a button that opens nothing. */
+  declare expanded: boolean | undefined;
   #resize: ResizeObserver | null = null;
   #frame = 0;
 
@@ -216,6 +220,7 @@ export class McButton extends LitElement {
       aria-label=${ifDefined(this.accessibleLabel || undefined)}
       aria-pressed=${ifDefined(this.tabbable && !this.selected ? undefined : this.selected ? "true" : "false")}
       aria-disabled=${this.disabled ? "true" : "false"}
+      aria-expanded=${ifDefined(this.expanded === undefined ? undefined : this.expanded ? "true" : "false")}
       title=${this.disabled && this.reason ? this.reason : ""}
     >
       ${

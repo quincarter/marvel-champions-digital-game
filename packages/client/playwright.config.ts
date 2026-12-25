@@ -135,6 +135,7 @@ export default defineConfig({
         "table-change-moments.spec.ts",
         "fourth-wall-cards.spec.ts",
         "loss-callout.spec.ts",
+        "collector-museum.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",
         "room-lobby-footer-fit.spec.ts",

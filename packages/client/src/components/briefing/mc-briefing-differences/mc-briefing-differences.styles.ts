@@ -44,6 +44,17 @@ export const McBriefingDifferencesStyles = css`
   li {
     min-width: 0;
   }
+  ul.items {
+    list-style: disc;
+    padding-inline-start: 18px;
+    gap: 2px;
+    margin-top: 2px;
+    font-size: var(--mc-small-12);
+    line-height: 1.4;
+  }
+  .items li {
+    opacity: 0.85;
+  }
   h3 {
     font-weight: 800;
     font-size: var(--mc-small-12);

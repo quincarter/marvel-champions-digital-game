@@ -57,6 +57,8 @@ export interface MissionDifference extends DifferenceGate {
   readonly cards?: readonly string[];
   /** Sentences after `text`, each only where it is true. */
   readonly add?: readonly DifferenceSentence[];
+  /** The sentences are shown as a bullet list under `text`, not run on after it. */
+  readonly list?: true;
   /** `text` only leads into the sentences: with none of them true, the point is not shown. */
   readonly onlyWithAdd?: true;
 }

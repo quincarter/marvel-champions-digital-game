@@ -24,22 +24,27 @@ export class McBriefingDifferences extends BriefingElement {
     open: { state: true },
   };
 
+  /**
+   * Open or closed per issue, fixed the first time the player sees it: nothing but their own press changes it after that,
+   * not an answered question, a resize or a second visit to the Briefing.
+   */
+  static readonly seen = new Map<string, boolean>();
+
   declare model: DifferencesModel | null;
-  /** The player's own choice for this issue; null while they have made none. */
-  declare open: boolean | null;
-  #key: string | null = null;
+  declare open: boolean;
 
   constructor() {
     super();
     this.model = null;
-    this.open = null;
+    this.open = false;
   }
 
   protected override willUpdate(): void {
-    const key = this.model?.key ?? null;
-    if (key === this.#key) return;
-    this.#key = key;
-    this.open = null;
+    const m = this.model;
+    if (!m || m.points.length === 0) return;
+    const open = McBriefingDifferences.seen.get(m.key) ?? m.startOpen;
+    McBriefingDifferences.seen.set(m.key, open);
+    this.open = open;
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -49,7 +54,9 @@ export class McBriefingDifferences extends BriefingElement {
 
   readonly #toggle = (event: Event): void => {
     event.stopPropagation();
-    this.open = !(this.open ?? this.model?.startOpen ?? false);
+    if (!this.model) return;
+    McBriefingDifferences.seen.set(this.model.key, !this.open);
+    this.open = !this.open;
   };
 
   readonly #guide = (event: Event): void => {
@@ -60,7 +67,7 @@ export class McBriefingDifferences extends BriefingElement {
   override render() {
     const m = this.model;
     if (!m || m.points.length === 0) return nothing;
-    const open = this.open ?? m.startOpen;
+    const open = this.open;
     return html`<section aria-labelledby="heading">
       <h2 id="heading">${t("differences.title")}</h2>
       <ul class=${open ? "open" : "closed"}>
@@ -69,6 +76,13 @@ export class McBriefingDifferences extends BriefingElement {
             html`<li>
               <h3>${point.title}</h3>
               ${open ? html`<p>${point.text} <span class="page">${point.page}</span></p>` : nothing}
+              ${
+                open && point.items.length > 0
+                  ? html`<ul class="items">
+                      ${point.items.map((item) => html`<li>${item}</li>`)}
+                    </ul>`
+                  : nothing
+              }
             </li>`,
         )}
       </ul>
@@ -76,6 +90,7 @@ export class McBriefingDifferences extends BriefingElement {
         <mc-button
           class="more"
           data-stop="differences-more"
+          .expanded=${open}
           .label=${t(open ? "differences.less" : "differences.more")}
           @mc-press=${this.#toggle}
         ></mc-button>
