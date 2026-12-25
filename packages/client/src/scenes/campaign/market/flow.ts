@@ -246,6 +246,8 @@ export class MarketFlow {
       visit: () => this.host.alive(),
     });
     state.busy = false;
+    // Over, for a checkout that failed: its last draw is of a shelf in use again.
+    if (result.status !== "committed") state.checkingOut = false;
     if (result.status === "refused") {
       // The hand-over was refused: the ask is put back as it was found, with a word for the player.
       state.answers = before.answers;

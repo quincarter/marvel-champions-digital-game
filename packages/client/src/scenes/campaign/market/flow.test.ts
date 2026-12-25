@@ -36,8 +36,8 @@ const ask = (tier: number, seatNumber = 1): CampaignPendingChoice =>
   }) as unknown as CampaignPendingChoice;
 
 /** A host that runs each load once, as the real one does for the latest request. */
-function hostFlow(state: MarketState, left: string[]): MarketFlow {
-  return new MarketFlow(state, () => undefined, {
+function hostFlow(state: MarketState, left: string[], draw: () => void = () => undefined): MarketFlow {
+  return new MarketFlow(state, draw, {
     load: async (_key, run) => {
       try {
         return { status: "ok", value: await run(new AbortController().signal) };
@@ -119,6 +119,15 @@ describe("the stall keeper's cart word", () => {
     await flow.checkout();
     expect(seen).toEqual([true, true]);
     expect(state.checkingOut).toBe(false);
+  });
+
+  it("is over by the last draw of a Done that failed, so the shelf in use again has its own line", async () => {
+    const { state } = setup();
+    const drawn: boolean[] = [];
+    const flow = hostFlow(state, [], () => void drawn.push(state.checkingOut));
+    compose.mockRejectedValueOnce(new Error("storage"));
+    await flow.checkout();
+    expect(drawn.at(-1)).toBe(false);
   });
 });
 

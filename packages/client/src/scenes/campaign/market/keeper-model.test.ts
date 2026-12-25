@@ -6,7 +6,7 @@ import type { MarketView } from "../../../view/campaign-market-model.js";
 vi.mock("./catalog.js", () => ({ cardOf: (id: string) => ({ id, name: `Card ${id}` }) }));
 
 import { keeperModelOf } from "./keeper-model.js";
-import { greetedRuns, newMarketState, type MarketState } from "./state.js";
+import { greetedFaces, newMarketState, type MarketState } from "./state.js";
 
 interface Seat {
   readonly hero: string;
@@ -54,7 +54,7 @@ const later = { number: 3, previousNodeId: "escape-the-museum" };
 const say = (state: MarketState, view: MarketView, issue = later) =>
   keeperModelOf(state, view, { issue, reducedMotion: false, stallArt: null })?.text;
 
-beforeEach(() => greetedRuns.clear());
+beforeEach(() => greetedFaces.clear());
 
 describe("keeperModelOf", () => {
   it("speaks of the Collection's card only on the visit straight from the museum", () => {
@@ -106,10 +106,10 @@ describe("keeperModelOf", () => {
     expect(say(spent.state, spent.view())).toContain("Back again, Groot");
   });
 
-  it("welcomes a new face once for the run", () => {
+  it("welcomes each new face once for the run", () => {
     const { state, view } = setup([groot, rocket]);
     expect(say(state, view(1), first)).toContain("New face! Groot");
-    expect(say(state, view(2), first)).toContain("Rocket and Groot, both flush");
+    expect(say(state, view(2), first)).toContain("New face! Rocket");
     const back = setup([groot]);
     expect(say(back.state, back.view(), first)).toBe("Back again, Groot. I dusted off the good stuff.");
   });

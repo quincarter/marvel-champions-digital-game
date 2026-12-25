@@ -9,7 +9,7 @@ import type { MarketView } from "../../../view/campaign-market-model.js";
 import { cardNameIn } from "../../../view/market-card-text.js";
 import { keeperGreetingOf, type KeeperLine } from "../../../view/market-keeper.js";
 import { cardOf } from "./catalog.js";
-import { greetedRuns, type MarketState } from "./state.js";
+import { greetedFaces, type MarketState } from "./state.js";
 
 /** MC16 issue 2: the visit after it is the one that follows the Collection taking cards. */
 const MUSEUM_NODE_ID = "infiltrate-the-museum";
@@ -42,13 +42,14 @@ function greetingOf(state: MarketState, view: MarketView, issue: KeeperInput["is
     };
   });
   const collection = record.shared?.collection;
+  const face = `${record.id}:${view.activeSeatNumber}`;
   const line = keeperGreetingOf({
     seats,
     activeSeatNumber: view.activeSeatNumber,
-    firstVisit: issue.number === 1 && !greetedRuns.has(record.id) && seats.every((seat) => seat.lastBought === null),
+    firstVisit: issue.number === 1 && !greetedFaces.has(face) && seats.every((seat) => seat.lastBought === null),
     lostAtMuseum: issue.previousNodeId === MUSEUM_NODE_ID && collection?.kind === "cardList" ? collection.cardIds : [],
   });
-  if (line?.kind === "first") greetedRuns.add(record.id);
+  if (line?.kind === "first") greetedFaces.add(face);
   return line;
 }
 

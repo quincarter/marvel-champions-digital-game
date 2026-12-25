@@ -42,8 +42,8 @@ export interface MarketState {
   view: { readonly key: string; readonly value: MarketView } | null;
 }
 
-/** Runs whose keeper has already welcomed a new face, for as long as the game is open. */
-export const greetedRuns = new Set<string>();
+/** The run and seat of each new face the keeper has welcomed, for as long as the game is open. */
+export const greetedFaces = new Set<string>();
 
 export interface KeeperState {
   /** Chosen once for each shopper, when their shelf is first drawn. */
