@@ -1,9 +1,14 @@
 import { css } from "lit";
 import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 
-/** The type every Aftermath element shares: paper words on the ink ground, tracked capitals, the body face and Bangers. */
+/**
+ * The type every Aftermath element shares: paper words on the ink ground, tracked capitals, the body face and Bangers,
+ * and the entrance's keyframes.
+ */
 export const AftermathTextStyles = [
   CampaignTextStyles,
+  EntranceStyles,
   css`
     :host {
       display: block;

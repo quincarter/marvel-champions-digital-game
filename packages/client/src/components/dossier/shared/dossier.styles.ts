@@ -1,12 +1,16 @@
 import { css } from "lit";
 import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 
 /**
  * The type every Dossier element shares, from the panel layer's design tokens: the small tracked capitals line, the body face,
- * the emphasis line and Bangers. A size that grows on desktop is a `--mc-small-*` custom property.
+ * the emphasis line and Bangers. A size that grows on desktop is a `--mc-small-*` custom property. The campaign
+ * entrance comes with it: a list in `.mc-enter-rows` arrives in turn, and `--mc-enter-mark` is the `animation` of the
+ * marks.
  */
 export const DossierTextStyles = [
   CampaignTextStyles,
+  EntranceStyles,
   css`
     :host {
       display: block;
@@ -29,6 +33,23 @@ export const DossierTextStyles = [
     .note {
       --campaign-body-opacity: 0.55;
     }
+    mc-campaign-mark {
+      justify-self: start;
+      align-self: start;
+      animation: var(--mc-enter-mark, none);
+    }
+    /* What the last issue changed, until it has been seen: its mark says so in words, this only finds it. */
+    [data-fresh] {
+      --fresh: var(--mc-fill-caution);
+      background: color-mix(in srgb, var(--fresh) 14%, transparent);
+      box-shadow: inset 5px 0 0 var(--fresh);
+    }
+    [data-fresh="help"] {
+      --fresh: var(--mc-fill-heal);
+    }
+    [data-fresh="harm"] {
+      --fresh: var(--mc-fill-red);
+    }
   `,
 ];
 
@@ -49,10 +70,11 @@ export const DossierBoxStyles = css`
     line-height: 1.2;
     text-transform: uppercase;
     white-space: nowrap;
-    background: var(--mc-fill-spent);
+    box-shadow: inset 0 0 0 1px var(--mc-fill-ink);
     color: var(--mc-text-ink);
   }
   .badge[data-on] {
+    box-shadow: none;
     background: var(--mc-fill-red);
     color: var(--mc-text-paper);
   }

@@ -19,9 +19,9 @@ import { activeEncounterDeck, locateCard, mustInstance, mustPlayer } from "./que
 import type { EffectSpec, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
-import { stubEvent, stubMinion, stubSupport, stubVillain } from "./testing/fixtures.js";
+import { stubEvent, stubMinion, stubSupport, stubUpgrade, stubVillain } from "./testing/fixtures.js";
 import { ALLY } from "./testing/scenario.js";
-import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, playerCardIntoPlay, playFree } from "./testing/wave3.js";
+import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay, playFree } from "./testing/wave3.js";
 
 const n = (value: number) => ({ kind: "const", value }) as const;
 const AREA = "The Collection";
@@ -60,6 +60,13 @@ const CURATOR_RESPONSE = stubAbility("curator.response", {
 const CURATOR = stubSupport({ id: "curator", cost: 0, abilities: [CURATOR_RESPONSE.ref] });
 const GRUNT = stubMinion({ id: "grunt", atk: 1, sch: 1, hp: 2 });
 const BOUNTY = stubMinion({ id: "bounty", atk: 1, sch: 1, hp: 2, keywords: [{ name: "victory", value: 1 }] });
+
+/** "If this leaves play, the players lose the game." */
+const KEYSTONE_RULE = stubAbility("keystone.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "leavingPlayLoses", target: { self: true } }] },
+  effects: [],
+});
+const KEYSTONE = stubSupport({ id: "keystone", cost: 0, abilities: [KEYSTONE_RULE.ref] });
 
 const actionEvent = (id: string, effects: readonly EffectSpec[]) => {
   const ability = stubAbility(`${id}.action`, { trigger: { kind: "action" }, effects });
@@ -101,10 +108,33 @@ const TOP_CARD = actionEvent("top-card", [
     to: { scenarioArea: AREA },
   },
 ]);
-const EVENTS = [CREATE, SMASH, DISMISS, RECLAIM, COUNT, TOP_CARD];
+/** Permanent cards: a player's own, and one no player owns. */
+const HEIRLOOM = stubUpgrade({ id: "heirloom", cost: 0, keywords: [{ name: "permanent" }] });
+const RELIC = stubSupport({ id: "relic", cost: 0, keywords: [{ name: "permanent" }] });
+/** Defeats the player who plays it. */
+const DOOM = actionEvent("doom", [
+  { kind: "dealDamage", target: { kind: "identityOf", player: { kind: "controller" } }, amount: n(99) },
+]);
+const EVENTS = [CREATE, SMASH, DISMISS, RECLAIM, COUNT, TOP_CARD, DOOM];
 
-const deps: EngineDeps = depsOf(COLLECTOR_RULE, COLLECTOR_III_RULE, CURATOR_RESPONSE, ...EVENTS.map((e) => e.ability));
-const CARDS = [COLLECTOR, COLLECTOR_III, CURATOR, GRUNT, BOUNTY, ...EVENTS.map((e) => e.card)];
+const deps: EngineDeps = depsOf(
+  COLLECTOR_RULE,
+  COLLECTOR_III_RULE,
+  CURATOR_RESPONSE,
+  KEYSTONE_RULE,
+  ...EVENTS.map((e) => e.ability),
+);
+const CARDS = [
+  COLLECTOR,
+  COLLECTOR_III,
+  CURATOR,
+  KEYSTONE,
+  HEIRLOOM,
+  RELIC,
+  GRUNT,
+  BOUNTY,
+  ...EVENTS.map((e) => e.card),
+];
 const ENCOUNTER: readonly CardId[] = [GRUNT.id, BOUNTY.id, ...copiesOf(GRUNT.id, 10)];
 
 function start(): { state: GameState; curator: InstanceId } {
@@ -197,5 +227,95 @@ describe("§3.14 The Collection: a scenario out-of-play area", () => {
     const replayed = replay(session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(session.state);
+  });
+});
+
+/** RRG 1.8 "Player Elimination" (p. 34) steps 3-4 place cards from play into discard piles, which the redirect replaces. */
+const againstCollectorIII = (players: 1 | 2): GameState =>
+  playFree(
+    gameAtFirstTurn({
+      cards: CARDS,
+      deps,
+      villain: COLLECTOR_III,
+      encounter: ENCOUNTER,
+      deck: [KEYSTONE.id, HEIRLOOM.id, RELIC.id, ...EVENTS.flatMap((e) => copiesOf(e.card.id, 2))],
+      players,
+    }),
+    deps,
+    CREATE.card.id,
+  ).state;
+
+/** Attaches a card in `player`'s play area to `host` (surgery). */
+const onHost = (state: GameState, id: InstanceId, host: InstanceId): GameState => ({
+  ...state,
+  players: state.players.map((p) => ({ ...p, playArea: p.playArea.filter((x) => x !== id) })),
+  instances: {
+    ...state.instances,
+    [id]: { ...mustInstance(state, id), attachedTo: host },
+    [host]: { ...mustInstance(state, host), attachments: [...mustInstance(state, host).attachments, id] },
+  },
+});
+
+describe("§3.14 an eliminated player's permanent cards, and their cards already in the area", () => {
+  it("their own permanent card goes there (step 4); one nobody owns is removed from the game (step 3)", () => {
+    const heirloom = playerCardIntoPlay(againstCollectorIII(2), HEIRLOOM.id);
+    const relic = playerCardIntoPlay(heirloom.state, RELIC.id);
+    const unowned: GameState = {
+      ...relic.state,
+      instances: { ...relic.state.instances, [relic.id]: { ...mustInstance(relic.state, relic.id), ownerId: null } },
+    };
+    const { state } = playFree(unowned, deps, DOOM.card.id);
+    expect(collection(state)).toEqual([heirloom.id]);
+    expect(state.removedFromGame).toContain(relic.id);
+  });
+
+  it("a card of theirs already there stays; another player discarding it removes it from the game (RRG 1.8 p. 31)", () => {
+    const put = playFree(againstCollectorIII(2), deps, TOP_CARD.card.id).state;
+    const [card] = collection(put);
+    const gone = playFree(put, deps, DOOM.card.id).state;
+    expect(collection(gone)).toEqual([card]);
+    const { state, session, events } = playFree(gone, deps, RECLAIM.card.id, P2);
+    expect(collection(state)).toEqual([]);
+    expect(state.removedFromGame).toContain(card);
+    expect(mustPlayer(state, P1).discard).not.toContain(card);
+    // The move says the owner was gone, so a campaign that records removed cards leaves it out (`cardsRemovedFromGame`).
+    expect(events.find((e) => e.type === "cardMoved" && e.instanceId === card)).toMatchObject({
+      why: { kind: "takenByEffect", ownerEliminated: true },
+    });
+    const replayed = replay(session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
+  });
+});
+
+describe("§3.14 an eliminated player's card whose leaving play loses the game", () => {
+  const eliminated = (players: 1 | 2, attached = false) => {
+    const keystone = playerCardIntoPlay(againstCollectorIII(players), KEYSTONE.id);
+    const ally = playerCardIntoPlay(keystone.state, ALLY.id);
+    const staged = attached ? onHost(ally.state, keystone.id, ally.id) : ally.state;
+    const { state, events, session } = playFree(staged, deps, DOOM.card.id);
+    expect(collection(state)).toEqual(expect.arrayContaining([keystone.id, ally.id]));
+    const types = events.map((e) => e.type);
+    expect(types.indexOf("playerEliminated")).toBeGreaterThan(-1);
+    expect(types.indexOf("playerEliminated")).toBeLessThan(types.indexOf("gameEnded"));
+    const replayed = replay(session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(session.state);
+    return { state, keystone: keystone.id };
+  };
+
+  it("the elimination finishes, then the game is lost by that card", () => {
+    const { state, keystone } = eliminated(2);
+    expect(state.outcome).toMatchObject({ result: "loss", reason: "cardAbility", sourceInstanceId: keystone });
+  });
+
+  it("the same when it leaves with the card it is attached to", () => {
+    const { state, keystone } = eliminated(2, true);
+    expect(state.outcome).toMatchObject({ result: "loss", reason: "cardAbility", sourceInstanceId: keystone });
+    expect(eliminated(1, true).state.outcome).toMatchObject({ result: "loss", reason: "allPlayersDefeated" });
+  });
+
+  it("with no player left, the game is lost by the elimination instead", () => {
+    expect(eliminated(1).state.outcome).toMatchObject({ result: "loss", reason: "allPlayersDefeated" });
   });
 });

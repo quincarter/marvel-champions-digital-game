@@ -36,6 +36,11 @@ function hash(text: string): string {
 }
 
 const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
+/** A listed side stands for the whole card: `16182a` brings `16182b`, where the pool has it as a card of its own. */
+const sidesOf = (id: string): string[] => {
+  const other = id.endsWith("a") ? `${id.slice(0, -1)}b` : id.endsWith("b") ? `${id.slice(0, -1)}a` : id;
+  return [...new Set([id, other])].filter((side) => side === id || cards.has(side));
+};
 const fileOf = (campaignId: string): string =>
   fileURLToPath(new URL(`./fingerprints/${campaignId}.json`, import.meta.url));
 
@@ -43,7 +48,7 @@ describe("the cards the mission's points restate", () => {
   for (const [campaignId, byNode] of Object.entries(MISSION_DIFFERENCES)) {
     it(`${campaignId}: are as they were when the points were written`, () => {
       const points = Object.values(byNode).flat();
-      const ids = [...new Set(points.flatMap((point) => point.cards ?? []))].sort();
+      const ids = [...new Set(points.flatMap((point) => (point.cards ?? []).flatMap(sidesOf)))].sort();
       const now = Object.fromEntries(ids.map((id) => [id, hash(JSON.stringify(rulesOf(cards.get(id))))]));
       const file = fileOf(campaignId);
       if (process.env.UPDATE_CARD_FINGERPRINTS) {
@@ -57,7 +62,9 @@ describe("the cards the mission's points restate", () => {
       const changed = [...new Set([...ids, ...Object.keys(kept)])]
         .filter((id) => now[id] !== kept[id])
         .map((id) => {
-          const mentions = points.filter((point) => point.cards?.includes(id)).map((point) => point.id);
+          const mentions = points
+            .filter((point) => point.cards?.some((card) => sidesOf(card).includes(id)))
+            .map((point) => point.id);
           return `${id} ${cards.get(id)?.name ?? "(not in the pool)"}: points ${mentions.join(", ") || "(none now)"}`;
         });
       expect(

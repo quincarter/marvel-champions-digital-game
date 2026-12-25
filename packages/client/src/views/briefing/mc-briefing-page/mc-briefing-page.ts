@@ -82,6 +82,7 @@ export class McBriefingPage extends BriefingElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.style.setProperty("--mc-heading-rule", this.model?.accent ?? "");
     // Before the render, so the first frame already starts from the beginning.
     if (this.model && !this.model.fault) {
       const { openingKey, reducedMotion } = this.model;

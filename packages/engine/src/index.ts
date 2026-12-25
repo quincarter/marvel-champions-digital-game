@@ -488,6 +488,7 @@ export type {
   CampaignGameQuery,
   CampaignGameResult,
   CampaignGrant,
+  CampaignStepGrant,
   CampaignGrantFace,
   CampaignGraph,
   CampaignHistoryEntry,

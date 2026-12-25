@@ -1998,6 +1998,7 @@ describe("MC16 p. 12/p. 14 — Galactic Artifacts recorded in the victory displa
 
 const ENERGY = "16021";
 const ROOT_STOMP = "16005";
+const BATTERY_PACK = "16034";
 
 /** Groot and Rocket, Rocket's deck carrying Groot's printing of Energy, so both heroes own one card id. */
 const SHARED_ENERGY_SEATS: readonly CampaignSeatSetup[] = seatsOf(TWO_SEATS).map((seat, i) =>
@@ -2192,6 +2193,52 @@ describe("MC16 p. 10/p. 12 — The Collection's record takes every player card, 
     const next = issueThree(log, SHARED_ENERGY_SEATS, EXPERT);
     expect(copiesAfterRemoval(next, 0, ENERGY).removed).toBe(0);
     expect(copiesAfterRemoval(next, 1, ENERGY).removed).toBe(1);
+  });
+
+  it("the cards an elimination puts into The Collection are recorded for the eliminated player (RRG 1.8 p. 34, #1691)", () => {
+    let lost: InstanceId | undefined;
+    const { log } = winMuseum(EXPERT, SHARED_ENERGY_SEATS, (s) => {
+      const emptied = withCollection(s, []);
+      const [first, second] = emptied.players;
+      lost = [...second!.deck, ...second!.hand].find(
+        (id) => (emptied.instances[id]!.cardId as string) === BATTERY_PACK,
+      )!;
+      const without = (ids: readonly InstanceId[]) => ids.filter((id) => id !== lost);
+      const staged: GameState = {
+        ...emptied,
+        players: emptied.players.map((p, i) =>
+          i === 1
+            ? { ...p, deck: without(p.deck), hand: without(p.hand), playArea: [...p.playArea, lost!] }
+            : { ...p, identity: { ...p.identity, form: "hero" as const, heroFormIndex: 0 } },
+        ),
+        instances: {
+          ...emptied.instances,
+          [lost]: { ...emptied.instances[lost]!, faceup: true, controllerId: second!.playerId },
+          [second!.identity.instanceId]: { ...emptied.instances[second!.identity.instanceId]!, damage: 99 },
+        },
+      };
+      // The first player's attack sweeps the second player's spent hit points.
+      const attack = applyCommand(
+        staged,
+        {
+          type: "basicAttack",
+          playerId: first!.playerId,
+          attackerInstanceId: first!.identity.instanceId,
+          targetInstanceId: staged.villains[0]!.instanceId,
+        },
+        WAVE3_DEPS,
+      );
+      if (!attack.ok) throw new Error(attack.error.message);
+      const after = settle(attack.state, firstLegal, undefined, WAVE3_DEPS);
+      expect(after.players[1]!.eliminated).toBe(true);
+      expect(after.scenarioAreas!["The Collection"]).toEqual([lost]);
+      return after;
+    });
+    expect(recorded(log)).toEqual([BATTERY_PACK]);
+    expect(log.seats.map((seat) => seat.fields.collectionOwned)).toEqual([
+      expect.not.objectContaining({ cardIds: [BATTERY_PACK] }),
+      expect.objectContaining({ cardIds: [BATTERY_PACK] }),
+    ]);
   });
 
   it("a record saved without owners still removes one copy for each title listed", () => {

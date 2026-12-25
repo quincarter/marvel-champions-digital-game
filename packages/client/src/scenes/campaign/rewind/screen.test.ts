@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   requests: [] as { key: string; data: unknown }[],
   interludes: [] as string[],
   accept: true,
+  villain: "villain.webp" as string | null,
+  decoded: true,
   stops: ["rewind"] as string[],
 }));
 
@@ -18,15 +20,22 @@ vi.mock("../../../session.js", () => ({
     load: () => new Promise((resolve) => h.records.push(resolve)),
     definitionFor: () => ({ graph: { nodes: [{ id: "n1" }, { id: "n2" }] } }),
   }),
-  appSession: () => ({ music: { playInterlude: (id: string) => h.interludes.push(id) } }),
+  appSession: () => ({
+    music: { playInterlude: (id: string) => h.interludes.push(id) },
+    settings: { reducedMotion: false },
+  }),
 }));
+vi.mock("../../../ui/campaign-chrome.js", () => ({ villainPicture: () => h.villain }));
 vi.mock("../../../campaign/story.js", () => ({ issueNumberOf: () => 2 }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/campaign-rewind-model.js", () => ({
   rewindViewOf: () => ({ replaySeed: 77 }),
 }));
 vi.mock("../../../views/rewind/mc-rewind-page/mc-rewind-page.js", () => ({}));
-vi.mock("./page-model.js", () => ({ rewindPageModelOf: (input: unknown) => input }));
+vi.mock("./page-model.js", () => ({
+  rewindPageModelOf: (input: unknown) => input,
+  printedPagePicture: () => "page.webp",
+}));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {
     h.requests.push({ key, data });
@@ -41,7 +50,18 @@ const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 const { SCENES } = await import("../../keys.js");
 const { startRewindScreen } = await import("./screen.js");
 
+/** The villain's picture, there at once or not at all. */
+vi.stubGlobal(
+  "Image",
+  class {
+    src = "";
+    decode = () => (h.decoded ? Promise.resolve() : Promise.reject(new Error("no picture")));
+  },
+);
+
 afterEach(() => {
+  h.villain = "villain.webp";
+  h.decoded = true;
   h.records.length = 0;
   h.requests.length = 0;
   h.interludes.length = 0;
@@ -56,11 +76,12 @@ const flush = async (): Promise<void> => {
 interface Painted {
   status: { kind: string; retry?: boolean } | null;
   view: { replaySeed: number } | null;
+  tearing: boolean;
 }
 
-const RECORD = { id: "run-1", campaignId: "trors", seats: [{ seatNumber: 3 }] };
+const RECORD = { id: "run-1", campaignId: "trors", seats: [{ seatNumber: 3 }], history: [] as unknown[] };
 
-function open() {
+function open(fresh = false) {
   const visit = new RouteVisit();
   const page = document.createElement("div") as unknown as HTMLElementTagNameMap["mc-rewind-page"];
   const redraw = vi.fn();
@@ -68,7 +89,7 @@ function open() {
     visit,
     sceneUp: () => true,
     element: page,
-    leases: {} as never,
+    leases: { image: (src: string | null) => ({ src }) } as never,
     frame: () => campaignFrameOf({ width: 1440, height: 900 }),
     ready: () => true,
     redraw,
@@ -79,7 +100,7 @@ function open() {
   });
   const view = startRewindScreen({
     scene: {} as never,
-    data: { runId: "run-1", nodeId: "n2" },
+    data: { runId: "run-1", nodeId: "n2", ...(fresh ? { fresh } : {}) },
     host,
     screen: {} as never,
     hints: { glyph: () => null } as never,
@@ -89,11 +110,11 @@ function open() {
     return page.model as unknown as Painted;
   };
   const press = (detail: object): void => void page.dispatchEvent(new CustomEvent(REWIND_EVENT, { detail }));
-  const loaded = async (): Promise<void> => {
-    h.records.shift()!(RECORD);
+  const loaded = async (record: object = RECORD): Promise<void> => {
+    h.records.shift()!(record);
     await flush();
   };
-  return { visit, host, view, painted, press, redraw, loaded };
+  return { visit, host, view, page, painted, press, redraw, loaded };
 }
 
 describe("the Rewind screen", () => {
@@ -105,6 +126,43 @@ describe("the Rewind screen", () => {
     expect(painted().status).toBeNull();
     expect(painted().view).toEqual({ replaySeed: 77 });
     expect(h.interludes).toEqual(["trors"]);
+  });
+
+  it("tears once for a loss just now, never for the same loss again or for a visit from the run", async () => {
+    const tears: boolean[] = [];
+    for (const fresh of [false, true, true]) {
+      const one = open(fresh);
+      await one.loaded();
+      tears.push(one.painted().tearing);
+    }
+    expect(tears).toEqual([false, true, false]);
+  });
+
+  it("holds the keys and the pad while the page says the tear covers it", () => {
+    const { view, page } = open(true);
+    const blocked = view.focus().blocked!;
+    Object.assign(page, { covered: true });
+    expect(blocked()).toBe(true);
+    Object.assign(page, { covered: false });
+    expect(blocked()).toBe(false);
+  });
+
+  it("skips the tear when there is no villain to come through it", async () => {
+    const another = { ...RECORD, id: "run-2" };
+    h.villain = null;
+    const bare = open(true);
+    await bare.loaded(another);
+    expect(bare.painted().tearing).toBe(false);
+    h.villain = "villain.webp";
+    h.decoded = false;
+    const broken = open(true);
+    await broken.loaded({ ...RECORD, id: "run-3" });
+    expect(broken.painted().tearing).toBe(false);
+    // The page has been seen by now: a picture that comes later does not bring the tear back.
+    h.decoded = true;
+    const back = open(true);
+    await back.loaded({ ...RECORD, id: "run-3" });
+    expect(back.painted().tearing).toBe(false);
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

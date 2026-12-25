@@ -66,6 +66,8 @@ export interface BriefingPageModel {
   readonly openingKey?: string;
   /** The app's Reduced motion setting: no entrance (the system's own preference is read by the page). */
   readonly reducedMotion?: boolean;
+  /** The campaign's own colour as a CSS value, on the headings' rules. */
+  readonly accent?: string;
   readonly topBar: BriefingTopBarModel;
   readonly art: BriefingArtModel;
   readonly plan: BriefingPlan;

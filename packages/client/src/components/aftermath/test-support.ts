@@ -6,6 +6,7 @@ import type {
   AftermathOptionModel,
   AftermathPickerCellModel,
   AftermathPickerModel,
+  AftermathRecapModel,
   AftermathStoryModel,
 } from "./aftermath.types.js";
 
@@ -62,6 +63,49 @@ export const story: AftermathStoryModel = {
   picture: null,
   note: "Panel art: Crossbones",
   bubble: { speaker: "Nick Fury", text: "Good work, team." },
+};
+
+export const recap: AftermathRecapModel = {
+  heading: "What went in the log",
+  why: "Why:",
+  next: "Next:",
+  groups: [
+    {
+      key: "units",
+      rows: [
+        {
+          key: "units:1",
+          text: "+3 units → Groot",
+          count: { sign: "+", value: 3, rest: " units → Groot" },
+          mark: { label: "Helps you", tone: "help" },
+          next: null,
+        },
+        {
+          key: "units:2",
+          text: "+2 units → Rocket",
+          count: { sign: "+", value: 2, rest: " units → Rocket" },
+          mark: { label: "Helps you", tone: "help" },
+          next: "Spend them at the Market.",
+        },
+      ],
+      why: "Record units for each player.",
+      citation: "MC16 p. 8",
+    },
+    {
+      key: "collection",
+      rows: [
+        {
+          key: "collection:1",
+          text: "Vine Shield is in The Collection",
+          count: null,
+          mark: { label: "Against you", tone: "harm" },
+          next: "Issue #3: it leaves the game.",
+        },
+      ],
+      why: "Record each card left in The Collection.",
+      citation: "MC16 p. 10",
+    },
+  ],
 };
 
 export const bar: AftermathBarModel = {

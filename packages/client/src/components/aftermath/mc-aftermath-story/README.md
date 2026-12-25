@@ -2,7 +2,7 @@
 
 `<mc-aftermath-story>`
 
-The issue's villain art with its closing line in a speech bubble.
+The issue's villain art with its closing line in a speech bubble (`mc-briefing-speech-bubble`, its tail up to the art).
 
 ## Usage
 
