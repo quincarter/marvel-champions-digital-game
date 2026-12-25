@@ -56,7 +56,7 @@ function extraCards(
       es: `La campaña pone en juego ${scheme.es} desde el principio y baraja al Esbirro Cazador de cabezas badoon en el mazo de Encuentros.`,
     },
     page,
-    cards: [...cards, "16183"],
+    cards: [...cards, "16183", ...["16184", "16185", "16186", "16187"].slice(0, upTo)],
     add: [...headhunterCards(upTo), ...add],
   };
 }
@@ -74,7 +74,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "La Nave badoon acumula contadores de Andanada por el plan principal en cada fase del villano y por Drang. Con 4 inflige 2 de daño indirecto a cada jugador. El jugador inicial puede agotar la Milano para quitar 3 de amenaza del plan principal.",
       },
       page: "MC16 p. 8",
-      cards: ["16063", "16061a", "16058"],
+      cards: ["16058", "16061a", "16063", "16142"],
     },
     extraCards(
       "badoon-extras",
@@ -89,7 +89,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           es: "Campaña experta: además, cada jugador empieza enfrentado a un Esbirro del mazo de Encuentros.",
         },
       ],
-      ["16178a"],
+      ["16178a", "16178b"],
     ),
     {
       id: "badoon-units",
@@ -188,7 +188,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           es: "Campaña experta: tras los mulligan, cada jugador pone en la Colección una carta de su mano.",
         },
       ],
-      ["16179a", "16179b"],
+      ["16179a", "16179b", "01190"],
     ),
     {
       id: "museum-kept",
@@ -199,6 +199,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Tus cartas que sigan en la Colección al ganar se anotan en el registro y se retiran de la partida en el número 3.",
       },
       page: "MC16 pp. 10, 12",
+      cards: ["16070", "16073a"],
     },
     {
       id: "museum-units",
@@ -221,7 +222,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Ganas quitando la amenaza del plan principal en sus tres etapas, no derrotando al Coleccionista. Tumbarlo quita 3 de amenaza por héroe, y se levanta al acabar la ronda. Si una etapa se llena, pierdes.",
       },
       page: "MC16 p. 12",
-      cards: ["16080a", "16082a"],
+      cards: ["16080a", "16081a", "16082a"],
     },
     {
       id: "escape-removed",
@@ -248,7 +249,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           es: "Campaña experta: además, cada jugador muestra un Accesorio del mazo de Encuentros.",
         },
       ],
-      ["16180a"],
+      ["16180a", "16180b"],
     ),
     {
       id: "escape-units",
@@ -259,7 +260,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador gana 1 unidad por ganar, hasta 3 por cartas de victoria y 1 por cada 2 Planes secundarios Artefactos galácticos en la zona de victoria. Esos artefactos se anotan y vuelven para ayudar a Nébula en el número 4.",
       },
       page: "MC16 pp. 12, 14",
-      cards: ["16127", "16128", "16129", "16130"],
+      cards: ["16088", "16127", "16128", "16129", "16130"],
     },
   ],
   nebula: [
@@ -272,7 +273,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "La Nave de Nébula gana un contador de Evasión en cada fase del villano, y el plan principal crece según cuántos tenga. El jugador inicial puede agotar la Milano y gastar hasta 2 recursos para quitar 1 contador por cada uno.",
       },
       page: "MC16 p. 14",
-      cards: ["16091a", "16093"],
+      cards: ["16088", "16091a", "16093", "16142"],
       add: [
         {
           balanced: true,
@@ -291,7 +292,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Nébula empieza con la Gema del Poder. El héroe o villano que inflija 3 o más de daño en un solo ataque a quien la tenga, se la queda.",
       },
       page: "MC16 p. 14",
-      cards: ["16149", "16091a"],
+      cards: ["16088", "16091a", "16149"],
     },
     extraCards(
       "nebula-extras",
@@ -313,7 +314,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           es: "Campaña experta: además, Nébula empieza con una Técnica más vinculada.",
         },
       ],
-      ["16181a"],
+      ["16088", "16181a", "16181b"],
     ),
     {
       id: "nebula-carry",
@@ -324,7 +325,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "El héroe que tenga la Gema del Poder se anota y recibirá ¡Se os acusa! en el número 5. También se anotan los contadores de Evasión que queden: con menos de 3, el número 5 añade amenaza a Maniobra de pinza.",
       },
       page: "MC16 pp. 15, 18",
-      cards: ["16116", "16112"],
+      cards: ["16112", "16116", "16149"],
     },
     {
       id: "nebula-units",
@@ -335,6 +336,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Cada jugador gana 1 unidad por ganar, hasta 3 por cartas de victoria, 1 si la Nave de Nébula tiene 1 contador de Evasión o menos y 1 si el plan principal sigue en la etapa 1.",
       },
       page: "MC16 pp. 14, 15",
+      cards: ["16093"],
     },
   ],
   "ronan-the-accuser": [
@@ -358,7 +360,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "El jugador inicial empieza con la Gema del Poder. Ronan recibe una carta de aumento adicional contra quien la tenga. Un solo ataque de 3 o más de daño la mueve: el de Ronan se la da a él, el de un héroe a ese héroe. También la toma en la etapa 2, y mientras la tenga no se puede quitar amenaza de esa etapa. Mientras Superioridad táctica esté en juego, no puede perderla.",
       },
       page: "MC16 p. 18",
-      cards: ["16103", "16106a", "16149"],
+      cards: ["16103", "16106a", "16113", "16149"],
     },
     {
       id: "ronan-extras",
@@ -370,7 +372,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Maniobra de pinza se muestra al preparar la partida, y el Esbirro Cazador de cabezas badoon se baraja en el mazo de Encuentros.",
       },
       page: "MC16 p. 18",
-      cards: ["16112", "16183"],
+      cards: ["16112", "16116", "16149", "16182a", "16183", "16184", "16185", "16186", "16187"],
       add: [
         {
           when: { flag: "evasionCounters", atLeast: 3, is: false },
@@ -419,7 +421,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         es: "Sin Nave de mando kree, sin Arma universal vinculada al empezar, un plan principal más lento y mejoras de la Milano gratis.",
       },
       page: "MC16 p. 18",
-      cards: ["16108", "16109", "16106a"],
+      cards: ["16106a", "16108", "16109", "16142", "16170", "16171", "16172", "16173"],
       add: [
         {
           expertCampaign: false,

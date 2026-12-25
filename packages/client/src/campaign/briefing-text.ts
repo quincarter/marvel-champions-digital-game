@@ -33,7 +33,10 @@ export function briefingLineIn(
 /** A printed citation's words in Spanish ("MC40 p. 9" -> "MC40 pág. 9", "Insert p. 7" -> "Inserto pág. 7"). */
 export function citationIn(citation: string, lang: CardLanguage = artLanguageNow()): string {
   if (lang === "en") return citation;
-  return citation.replace(/^Insert\b/, "Inserto").replace(/\bp\. (?=\d)/g, "pág. ");
+  return citation
+    .replace(/^Insert\b/, "Inserto")
+    .replace(/\bpp\. (?=\d)/g, "págs. ")
+    .replace(/\bp\. (?=\d)/g, "pág. ");
 }
 
 /**

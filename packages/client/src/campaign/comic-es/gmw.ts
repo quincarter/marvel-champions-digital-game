@@ -26,7 +26,7 @@ export const COMIC_ES_GMW: Readonly<Record<string, string>> = {
   "THOOM!": "¡BUM!",
   "She's not running from us. She's running to someone.": "No huye de nosotros. Corre hacia alguien.",
   "Knowhere. The bill for the Collector's roof comes due.":
-    "Knowhere. Vence la factura por el tejado del Coleccionista.",
+    "Sapiencial. Vence la factura por el tejado del Coleccionista.",
   "Walk.": "Camina.",
   "Careful. I bite.": "Cuidado. Muerdo.",
   "Everybody's got a sob story out here. Yours better be good.":

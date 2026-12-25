@@ -265,15 +265,15 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     expect(accused?.text).toBe("Rocket Raccoon. You took what was not yours. You stand accused.");
 
     const stone = find(composed, "16149");
-    const moved = {
-      type: "cardMoved",
-      instanceId: stone.instanceId,
-      cardId: stone.cardId,
-      from: { kind: "attachment", hostInstanceId: stone.attachedTo },
-      to: { kind: "attachment", hostInstanceId: composed.activeVillainId },
-    } as GameEvent;
     // Setup puts the Stone on Ronan and at once on the first player: a move it did not stay on says nothing.
-    expect(lines("ronan-the-accuser", { state: composed, events: [moved] })).toEqual([]);
+    const started = await launch("afterIssue4");
+    const answered = play(started.state, null);
+    const setup = [...started.events, ...answered.events];
+    const stoneMoves = setup.filter(
+      (event) => event.type === "cardMoved" && event.cardId === "16149" && event.to.kind === "attachment",
+    );
+    expect(stoneMoves.length).toBeGreaterThan(1);
+    expect(lines("ronan-the-accuser", { state: answered.state, events: setup })).not.toContain("ronan-stone");
     // Stage 2's When Revealed really takes it.
     const second = advance(composed, "16106a");
     expect(second.state.instances[stone.instanceId]!.attachedTo).toBe(second.state.activeVillainId);

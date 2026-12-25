@@ -243,8 +243,6 @@ export interface BoardControllerHost {
   openMusic?(): void;
   /** True while a story line is drawn (#1681), and what Enter on it does. */
   hasStoryStop?(): boolean;
-  /** True while that stop is banter's, which stands last. */
-  storyStopLast?(): boolean;
   pressStory?(): void;
   /** True while the top bar's dark mode button is drawn (a stop before the note), and what Enter on it does (#735). */
   hasThemeStop?(): boolean;
@@ -643,7 +641,7 @@ export class BoardController {
         kind: "idle",
         hand: model.hand.map((card) => card.instanceId),
         teamUps: this.#host.teamUpKeys?.() ?? [],
-        ...(this.#host.hasStoryStop?.() ? { story: this.#host.storyStopLast?.() ? ("last" as const) : true } : {}),
+        ...(this.#host.hasStoryStop?.() ? { story: true as const } : {}),
         ...(this.#host.hasMusicStop?.() ? { music: true as const } : {}),
         ...(this.#host.hasWatchStop?.() ? { watch: true as const } : {}),
         ...((this.#host.promptStops?.() ?? 0) > 0 ? { prompts: this.#host.promptStops!() } : {}),

@@ -78,7 +78,8 @@ export function replayLogAfter(
 
 /**
  * Each card's exhibit number: its place in the order cards went on display, so it keeps it when others leave. A card
- * that comes back is a new accession. Cards on display that no event tells of (a staged state) were there first; the area lists the newest first.
+ * that comes back is a new accession. Cards on display that no event tells of (a staged state) were there first, in
+ * the order of `shown` (the area's own: oldest first).
  */
 export function exhibitNumbers(
   log: readonly GameEvent[],
@@ -86,7 +87,7 @@ export function exhibitNumbers(
 ): (instanceId: InstanceId) => number | null {
   const arrivals = exhibitArrivals(log);
   const told = new Set(arrivals);
-  const book = [...shown.filter((id) => !told.has(id)).reverse(), ...arrivals];
+  const book = [...shown.filter((id) => !told.has(id)), ...arrivals];
   const last = new Map(book.map((id, index) => [id, index + 1]));
   return (instanceId) => last.get(instanceId) ?? null;
 }

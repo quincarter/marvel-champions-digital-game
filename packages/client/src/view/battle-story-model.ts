@@ -1,6 +1,7 @@
 /**
- * Which story lines a battle tells right now (#1681, `campaign/battle/`): matches the events of the command just applied
- * against the issue's beats and words them for the heroes in this game. Pure, and never an input to the game.
+ * Which story lines a battle tells (#1681, `campaign/battle/`): matches each command's events against the issue's beats,
+ * and words them for the heroes in this game. What has been told is read off the game's own log (`storyLogOf`), so a
+ * reload, a late join and a catch-up of several commands all agree on it. Pure, and never an input to the game.
  */
 import type { CardId } from "@mc/content";
 import {
@@ -12,10 +13,14 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
+import { artLanguageNow, type CardFace } from "../art/art-source.js";
+import { citationIn } from "../campaign/briefing-text.js";
 import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
+import { faceOf } from "./board-model.js";
 import { localizedFaceOf } from "./card-text.js";
+import { hashOf, seededPick } from "./seeded-pick.js";
 import type { CampaignBeatConfig } from "./campaign-beat-model.js";
 
 export interface BattleLine {
@@ -28,62 +33,180 @@ export interface BattleLine {
   readonly meaning?: string;
   /** The villain speaking, where the game has more than one. */
   readonly instanceId?: InstanceId;
+  /** The speaker's face as it was when they spoke; a hero is shown as the hero. */
+  readonly face?: CardFace;
   readonly note: string | null;
   readonly citation: string | null;
 }
 
-/** At most this many lines after one command: a long resolution is not a monologue. */
-const MOST_AT_ONCE = 2;
-
-/** The lines the battle opens with. The caller asks once, at the start of a new game. */
-export function battleOpening(game: GameState, config: CampaignBeatConfig | null): BattleLine[] {
-  return linesOf(game, config, new Set(), ({ on }) => on.kind === "opening", []);
+/** Who a beat is about and who says it, fixed when it is set off. Card ids, so it can be worded in any language. */
+export interface BeatCast {
+  readonly you: CardId;
+  readonly first: CardId;
+  /** Another hero still in the game; absent for a hero alone. */
+  readonly friend?: CardId;
+  readonly holder: CardId;
+  readonly villain?: { readonly instanceId: InstanceId; readonly cardId: CardId; readonly face: CardFace };
 }
 
-/** The lines `events` (one command's) set off, leaving out those in `told`. */
+/** The campaign's issue, and the game's seed, which settles who `{friend}` is. */
+export type StoryConfig = CampaignBeatConfig & { readonly seed?: number | string };
+
+export interface ToldBeat {
+  readonly id: string;
+  /** The command count that set it off (0 for the opening and setup), so an undo can take it back. */
+  readonly at: number;
+  readonly beat: BattleBeat;
+  readonly cast: BeatCast;
+}
+
+/** The game's events by command: entry 0 is setup, entry n is the nth command's. */
+export interface StoryLog {
+  readonly entries: readonly (readonly GameEvent[])[];
+  /**
+   * False for a game held without its command trail (a watched one). Its past is then in the last entry only right after a
+   * seek; once a step is played, what came before is not here.
+   */
+  readonly whole: boolean;
+}
+
+/** What the store holds of a game's past. */
+export interface StoryLogSource {
+  readonly version: number;
+  readonly creationEvents: readonly GameEvent[] | null;
+  readonly commandTrail: readonly { readonly events: readonly GameEvent[] }[];
+  readonly lastEvents: readonly GameEvent[];
+  readonly resumedHistory: readonly GameEvent[];
+}
+
+export function storyLogOf(state: StoryLogSource): StoryLog {
+  const { version, commandTrail, lastEvents } = state;
+  const setup = state.creationEvents ?? (version === 0 ? lastEvents : []);
+  if (version === 0) return { entries: [setup], whole: true };
+  // This device's own command joins the trail a beat after its state lands (`SessionStore.dispatch`).
+  const whole = commandTrail.length >= version - 1;
+  const past = whole
+    ? commandTrail.slice(0, version).map((entry) => entry.events)
+    : Array.from({ length: version - 1 }, (): readonly GameEvent[] => []);
+  if (past.length < version) past.push(whole ? lastEvents : [...state.resumedHistory, ...lastEvents]);
+  return { entries: [setup, ...past], whole };
+}
+
+const fingerprints = new WeakMap<readonly GameEvent[], number>();
+
+/**
+ * A fingerprint of each entry's content, which tells a log that grew from one that was replaced: a reload or a room's
+ * snapshot brings the same commands in new arrays. Null with no command trail: its entries stand for nothing.
+ */
+export function logMarks(log: StoryLog): readonly number[] | null {
+  if (!log.whole) return null;
+  return log.entries.map((events) => {
+    let mark = fingerprints.get(events);
+    if (mark === undefined) fingerprints.set(events, (mark = hashOf(JSON.stringify(events))));
+    return mark;
+  });
+}
+
+const leavesSetup = (event: GameEvent): boolean =>
+  event.type === "stepChanged" && event.from.phase === "setup" && event.to.phase !== "setup";
+
+/**
+ * Whether what the battle has said so far has not been read: nothing has been played past setup. A guest (`guest`)
+ * joins after the host has started, so for them the whole of round 1 is; reloading the page in round 1 tells it again.
+ */
+export function storyUnread(log: StoryLog, game: GameState, guest = false): boolean {
+  if (guest && game.round <= 1) return true;
+  const end = log.whole ? log.entries.findIndex((events) => events.some(leavesSetup)) : -1;
+  if (end >= 0) return log.entries.length - 1 <= end;
+  return log.entries.length === 1 || game.step.phase === "setup";
+}
+
+/** The step the game stood in once entry `at` was applied: where the next step change left from. */
+function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"] {
+  for (let next = at + 1; next < log.entries.length; next++) {
+    const change = log.entries[next]!.find((event) => event.type === "stepChanged");
+    if (change) return change.from;
+  }
+  return game.step;
+}
+
+/**
+ * What the log's entries from `from` on set off, in order, leaving out the beats in `told`: each beat once. The opening
+ * comes with entry 0. Every beat is cast from `game` as it is now, so an older entry's speaker can have changed since.
+ */
+export function beatsTold(
+  log: StoryLog,
+  game: GameState,
+  config: StoryConfig | null,
+  from = 0,
+  told: ReadonlySet<string> = new Set(),
+): ToldBeat[] {
+  const campaign = config?.campaign;
+  if (!campaign) return [];
+  const beats = battleStoryFor(campaign.campaignId, campaign.nodeId);
+  if (beats.length === 0) return [];
+  const found: ToldBeat[] = [];
+  const seen = new Set(told);
+  const tell = (beat: BattleBeat, at: number, events: readonly GameEvent[], step: GameState["step"]): void => {
+    seen.add(beat.id);
+    const pick = `${config.seed ?? ""}|${beat.id}`;
+    found.push({ id: beat.id, at, beat, cast: castOf(beat, game, events, step, pick) });
+  };
+  for (let at = from; at < log.entries.length; at++) {
+    if (at === 0) {
+      for (const beat of beats) {
+        if (beat.on.kind === "opening" && !seen.has(beat.id) && holds(beat, game))
+          tell(beat, 0, [], stepAfter(log, 0, game));
+      }
+    }
+    const events = log.entries[at]!;
+    // The Aftermath speaks once the game is over.
+    if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
+    let step: GameState["step"] | null = null;
+    for (const beat of beats) {
+      if (seen.has(beat.id) || !holds(beat, game)) continue;
+      step ??= stepAfter(log, at, game);
+      if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
+    }
+  }
+  return found;
+}
+
+/** The lines the battle opens with. */
+export function battleOpening(game: GameState, config: StoryConfig | null): BattleLine[] {
+  return beatsTold({ entries: [[]], whole: true }, game, config).map((told) => wordBeat(told, game));
+}
+
+/** The lines `events` (one command's, the latest) set off, leaving out those in `told`. */
 export function battleLinesFor(
   events: readonly GameEvent[],
   game: GameState,
-  config: CampaignBeatConfig | null,
+  config: StoryConfig | null,
   told: ReadonlySet<string>,
 ): BattleLine[] {
-  // The Aftermath speaks once the game is over.
-  if (events.some((event) => event.type === "gameEnded")) return [];
-  return linesOf(game, config, told, (beat) => setBy(beat.on, events, game) !== undefined, events);
+  return beatsTold({ entries: [[], events], whole: true }, game, config, 1, told).map((beat) => wordBeat(beat, game));
 }
 
 /** The event of one command that sets `on` off, if any. */
-function setBy(on: BattleMoment, events: readonly GameEvent[], game: GameState): GameEvent | undefined {
-  // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
-  const counted = on.kind === "playerCardTaken" ? duringPlay(events, game) : events;
-  return counted.find((event) => sets(on, event, game));
-}
-
-/** `events` from the end of setup on; none of them while setup is still going. */
-function duringPlay(events: readonly GameEvent[], game: GameState): readonly GameEvent[] {
-  const end = events.findIndex(
-    (event) => event.type === "stepChanged" && event.from.phase === "setup" && event.to.phase !== "setup",
-  );
-  if (end >= 0) return events.slice(end + 1);
-  return game.step.phase === "setup" ? [] : events;
-}
-
-function linesOf(
-  game: GameState,
-  config: CampaignBeatConfig | null,
-  told: ReadonlySet<string>,
-  due: (beat: BattleBeat) => boolean,
+function setBy(
+  on: BattleMoment,
   events: readonly GameEvent[],
-): BattleLine[] {
-  const campaign = config?.campaign;
-  if (!campaign) return [];
-  return battleStoryFor(campaign.campaignId, campaign.nodeId)
-    .filter((beat) => !told.has(beat.id) && due(beat) && holds(beat, game))
-    .slice(0, MOST_AT_ONCE)
-    .map((beat) => worded(beat, game, events));
+  game: GameState,
+  step: GameState["step"],
+): GameEvent | undefined {
+  // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
+  const counted = on.kind === "playerCardTaken" ? duringPlay(events, step) : events;
+  return counted.find((event) => sets(on, event, game, events));
 }
 
-function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
+/** `events` from the end of setup on; none of them while setup is still going (`step` is where they left the game). */
+function duringPlay(events: readonly GameEvent[], step: GameState["step"]): readonly GameEvent[] {
+  const end = events.findIndex(leavesSetup);
+  if (end >= 0) return events.slice(end + 1);
+  return step.phase === "setup" ? [] : events;
+}
+
+function sets(on: BattleMoment, event: GameEvent, game: GameState, events: readonly GameEvent[]): boolean {
   switch (on.kind) {
     case "opening":
       return false;
@@ -108,9 +231,10 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
       if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
       const host = event.to.hostInstanceId;
       // Still there once the command is over: Ronan's setup puts the Stone on him and then on the first player.
-      if (game.instances[event.instanceId]?.attachedTo !== host) return false;
+      const later = events.slice(events.indexOf(event) + 1);
+      if (later.some((other) => other.type === "cardMoved" && other.instanceId === event.instanceId)) return false;
       return on.to === "villain"
-        ? host === game.activeVillainId
+        ? game.villains.some((villain) => villain.instanceId === host)
         : game.players.some((seat) => seat.identity.instanceId === host);
     }
     case "counterRemoved":
@@ -151,48 +275,79 @@ function countOf(value: LogValue | undefined): number {
 }
 
 /** The identity card of the hero a beat's `{holder}` names, or undefined. */
-function holderOf(beat: BattleBeat, game: GameState, events: readonly GameEvent[]): CardId | undefined {
+function holderOf(
+  beat: BattleBeat,
+  game: GameState,
+  events: readonly GameEvent[],
+  step: GameState["step"],
+): CardId | undefined {
   if (beat.on.kind === "playerCardTaken") {
-    const taken = setBy(beat.on, events, game);
+    const taken = setBy(beat.on, events, game, step);
     const owner = taken?.type === "cardMoved" ? game.instances[taken.instanceId]?.ownerId : undefined;
     return game.players.find((seat) => seat.playerId === owner)?.identity.cardId;
   }
   if (beat.on.kind === "attached") {
-    const { cardId } = beat.on;
-    const hosts = Object.values(game.instances).flatMap((card) => (card.cardId === cardId ? [card.attachedTo] : []));
-    return game.players.find((seat) => hosts.includes(seat.identity.instanceId))?.identity.cardId;
+    const taken = setBy(beat.on, events, game, step);
+    const host = taken?.type === "cardMoved" && taken.to.kind === "attachment" ? taken.to.hostInstanceId : undefined;
+    return game.players.find((seat) => seat.identity.instanceId === host)?.identity.cardId;
   }
   const value = beat.when ? game.campaign?.log.shared[beat.when.flag] : undefined;
   return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
-function worded(beat: BattleBeat, game: GameState, events: readonly GameEvent[]): BattleLine {
-  const you = speakingSeat(game);
+/** The active villain: its card, and the face it shows. */
+function villainNow(game: GameState): BeatCast["villain"] {
+  const instanceId = game.activeVillainId;
+  const cardId = game.instances[instanceId]?.cardId;
+  return cardId ? { instanceId, cardId, face: faceOf(game, instanceId) } : undefined;
+}
+
+function castOf(
+  beat: BattleBeat,
+  game: GameState,
+  events: readonly GameEvent[],
+  step: GameState["step"],
+  pick: string,
+): BeatCast {
+  const you = speakingSeat(game, step);
   const first = game.players.find((seat) => seat.playerId === game.firstPlayerId) ?? you;
-  const friend = game.players.find((seat) => seat.playerId !== you.playerId && !seat.eliminated);
-  const holder = printedName(game, holderOf(beat, game, events) ?? you.identity.cardId);
+  const others = game.players.filter((seat) => seat.playerId !== you.playerId && !seat.eliminated);
+  const friend = seededPick(others, pick);
+  const villain = beat.voice === "villain" ? villainNow(game) : undefined;
+  return {
+    you: you.identity.cardId,
+    first: first.identity.cardId,
+    ...(friend ? { friend: friend.identity.cardId } : {}),
+    holder: holderOf(beat, game, events, step) ?? you.identity.cardId,
+    ...(villain ? { villain } : {}),
+  };
+}
+
+/** A beat in the words of the app language now. */
+export function wordBeat({ beat, cast }: ToldBeat, game: GameState): BattleLine {
   const named = (words: string): string =>
     comicTextIn(words)
-      .replaceAll("{you}", printedName(game, you.identity.cardId))
-      .replaceAll("{first}", printedName(game, first.identity.cardId))
-      .replaceAll("{friend}", friend ? printedName(game, friend.identity.cardId) : "")
-      .replaceAll("{holder}", holder);
-  const text = named(friend || !beat.solo ? beat.text : beat.solo);
-  const by =
-    beat.voice === "you"
-      ? you.identity.cardId
-      : beat.voice === "villain"
-        ? game.instances[game.activeVillainId]?.cardId
-        : undefined;
+      .replaceAll("{you}", printedName(game, cast.you))
+      .replaceAll("{first}", printedName(game, cast.first))
+      .replaceAll("{friend}", cast.friend ? printedName(game, cast.friend) : "")
+      .replaceAll("{holder}", printedName(game, cast.holder));
+  const text = named(cast.friend || !beat.solo ? beat.text : beat.solo);
+  const by = beat.voice === "you" ? cast.you : beat.voice === "villain" ? cast.villain?.cardId : undefined;
   return {
     id: beat.id,
     voice: beat.voice,
     speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
-    ...(beat.voice === "you" ? heroWords(game, you.identity.cardId, text) : { text }),
+    ...(beat.voice === "villain" && cast.villain
+      ? { instanceId: cast.villain.instanceId, face: cast.villain.face }
+      : { face: { kind: "hero" } as const }),
+    ...(beat.voice === "you" ? heroWords(game, cast.you, text) : { text }),
     note: beat.note ? named(beat.note) : null,
-    citation: beat.citation ?? null,
+    citation: beat.citation ? citationIn(beat.citation, artLanguageNow()) : null,
   };
 }
+
+/** The language a worded line reads in, to tell when it has to be worded again. */
+export const wordingLanguage = (): string => `${languageNow()}/${artLanguageNow()}`;
 
 /** What a hero's bubble says for `words`: Groot only ever says the one thing, and the words are what he means. */
 export function heroWords(game: GameState, id: CardId, words: string): { text: string; meaning?: string } {
@@ -205,8 +360,8 @@ export function printedName(game: GameState, id: CardId): string {
 }
 
 /** Whoever's turn it is, else the first player, else anyone still in the game. */
-function speakingSeat(game: GameState): GameState["players"][number] {
-  const turn: PlayerId = "activePlayerId" in game.step ? game.step.activePlayerId : game.firstPlayerId;
+function speakingSeat(game: GameState, step: GameState["step"]): GameState["players"][number] {
+  const turn: PlayerId = "activePlayerId" in step ? step.activePlayerId : game.firstPlayerId;
   const alive = game.players.filter((seat) => !seat.eliminated);
   return (
     alive.find((seat) => seat.playerId === turn) ??
