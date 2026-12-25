@@ -237,6 +237,7 @@ describe("what is true for a run", () => {
   it("words the points in Spanish", () => {
     useSpanish();
     expect(missionDifferencesOf(run("gmw", "brotherhood-of-badoon"))[0]!.title).toBe("La Nave badoon responde");
+    expect(missionDifferencesOf(run("mojo", "magog"))[0]!.page).toBe("Inserto pág. 7");
   });
 
   it("is empty for a box with nothing written, and for an unknown node", () => {

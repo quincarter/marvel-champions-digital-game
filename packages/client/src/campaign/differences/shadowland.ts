@@ -175,10 +175,10 @@ export const SHADOWLAND_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "The ritual has two halves", es: "El ritual tiene dos mitades" },
       text: {
-        en: "When stage 1 of the main scheme would fill, it empties instead, and each player chooses 2 corruption counters, or 3 damage and a facedown encounter card. Defeating Krahllak's first stage starts stage 2: each villain phase, each player adds 1 corruption counter or puts 3 threat there. If stage 2 fills, you lose.",
-        es: "Cuando vaya a completarse la etapa 1 del plan principal, en vez de eso se vacía y cada jugador elige entre 2 contadores de corrupción, o 3 de daño y una carta de encuentro boca abajo. Al derrotar la primera etapa de Krahllak empieza la etapa 2: en cada fase del villano, cada jugador añade 1 contador de corrupción o pone allí 3 de amenaza. Si se completa la etapa 2, pierdes.",
+        en: "When stage 1 of the main scheme would fill, it empties instead, and each player chooses 2 corruption counters, or 3 damage and a facedown encounter card. Defeating Krahllak's first stage starts stage 2. Each player then discards a random card from hand if their Creeping Corruption is OVERPOWERING, or else a card they control (in expert mode, each is also dealt a facedown encounter card). From then on, each villain phase, each player adds 1 corruption counter or puts 3 threat there. If stage 2 fills, you lose.",
+        es: "Cuando vaya a completarse la etapa 1 del plan principal, en vez de eso se vacía y cada jugador elige entre 2 contadores de corrupción, o 3 de daño y una carta de encuentro boca abajo. Al derrotar la primera etapa de Krahllak empieza la etapa 2. Cada jugador descarta entonces una carta al azar de su mano si su Creeping Corruption está en OVERPOWERING o, si no, una carta que controle (en modo experto, además recibe una carta de encuentro boca abajo). Desde entonces, en cada fase del villano, cada jugador añade 1 contador de corrupción o pone allí 3 de amenaza. Si se completa la etapa 2, pierdes.",
       },
-      cards: ["65057", "65060a"],
+      cards: ["65057", "65060a", "65072a"],
     },
     {
       id: "heart-carried",

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { missionDifferencesIn } from "../../mission-guide/page-model.js";
+import { issueGuideDataOf } from "./guide-data.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { newBriefingState, type BriefingState } from "./context.js";
@@ -157,6 +159,10 @@ describe("what's different, on the Briefing", () => {
     const later = { ...heist, record: { ...heist.record, attempt: { nodeId: node, input: { instructions } } } };
     const carried = points({ ...later, definition: campaignDefinitionOf("fne")! } as unknown as typeof heist).at(-1)!;
     expect(carried.items.join(" ")).toContain("The Getaway, failed:");
+    // The Mission guide opened from here says the same.
+    const record = later.record as never;
+    const guide = missionDifferencesIn(issueGuideDataOf(campaignDefinitionOf("fne")!, record)!);
+    expect(guide).toEqual(points({ ...later, definition: campaignDefinitionOf("fne")! } as unknown as typeof heist));
   });
 
   it("starts open on a wide screen, closed on a phone or under a question", () => {

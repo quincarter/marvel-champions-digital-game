@@ -6,6 +6,7 @@ import type { PlayModes } from "@mc/content";
 import type { LogValue } from "@mc/engine";
 import type { Bilingual, DifferenceGate, MissionDifference } from "../campaign/differences/difference.js";
 import { missionDifferencesFor } from "../campaign/differences/index.js";
+import { citationIn } from "../campaign/briefing-text.js";
 import { POOL_SCENARIOS } from "../content/pool.js";
 import { languageNow } from "../i18n/translate.js";
 import { conditionsOf, logConditionHolds } from "./battle-story-model.js";
@@ -77,7 +78,7 @@ function shown(point: MissionDifference, run: DifferencesRun): ShownDifference |
     title: point.title[lang],
     text: (point.list ? [point.text] : [point.text, ...added]).map(words).join(" "),
     items: point.list ? added.map(words) : [],
-    ...(point.page === undefined ? {} : { page: point.page }),
+    ...(point.page === undefined ? {} : { page: citationIn(point.page, lang) }),
   };
 }
 

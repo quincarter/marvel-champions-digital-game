@@ -1,6 +1,6 @@
 /**
  * MojoMania's "What's different in this mission" points (#1681): the insert's pp. 5, 7, 9, 11, 13, 14, 16 and 17 (cited
- * as MC39, the pack's number), and the scenarios' own cards.
+ * as "Insert", as the battle lines do), and the scenarios' own cards.
  */
 import type { DifferenceSentence, MissionDifference, MissionDifferences } from "./difference.js";
 

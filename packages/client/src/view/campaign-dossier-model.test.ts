@@ -14,7 +14,7 @@ import {
   type CampaignRunnerResult,
   type CampaignSeatSetup,
 } from "@mc/engine";
-import { TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
+import { campaignDefinitionOf, TRORS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { TRORS_STARTER_DECKS } from "@mc/content";
 import { buildScenario, CARDS_BY_ID, POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -135,6 +135,22 @@ describe("campaignDossierOverview / campaignDossierLog / campaignDossierHero", (
     expect(experimental.bigValue).toBe("1");
     // A bookkeeping field the printed log sheet has no column for is never shown, even though it's `shared` scope.
     expect(overview.world.some((row) => row.id === "hydraPrison")).toBe(false);
+  });
+
+  it("names the villain a Fear No Evil scenario used", () => {
+    const definition = campaignDefinitionOf("fne")!;
+    const fresh = createCampaignLog(definition, {
+      id: "dossier-fne",
+      seats: SEATS,
+      modes: { campaign: { campaignId: definition.campaignId } },
+      poolVersion: "dossier-model-test",
+      seed: 1,
+    });
+    const shared = { ...fresh.shared, "villain.the-getaway": { kind: "choice" as const, option: "purple_man" } };
+    const run = { ...fresh, shared, name: "Fear No Evil", box: "MC60" };
+    const { world } = campaignDossierOverview(run, definition, heroNameOf, cardName);
+    expect(world.find((row) => row.id === "villain.the-getaway")?.bigValue).toBe("Purple Man");
+    expect(world.find((row) => row.id === "villain.art-museum-heist")?.bigValue).toBe("—");
   });
 
   it("log: one finished section for Crossbones, WON · 1st try, and a next-issue preview", () => {

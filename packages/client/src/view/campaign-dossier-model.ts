@@ -21,6 +21,7 @@ import type {
   LogValue,
   Predicate,
 } from "@mc/engine";
+import { villainIn } from "../campaign/campaign-text.js";
 import { issueNumberOf, issueStoryFor, type CampaignStory } from "../campaign/story.js";
 import {
   campaignDossierPool,
@@ -438,7 +439,10 @@ export function campaignDossierOverview(
     .map((field) => {
       const presentation = WORLD_FIELD_PRESENTATION[field.id];
       const raw = record.shared[field.id];
-      const bigValue = bigValueOf(raw, heroNameOf, cardName);
+      const bigValue =
+        field.id.startsWith("villain.") && raw?.kind === "choice"
+          ? villainIn(raw.option.split("_").map(idWords).join(" "))
+          : bigValueOf(raw, heroNameOf, cardName);
       return {
         id: field.id,
         bigValue,
