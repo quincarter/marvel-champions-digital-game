@@ -26,3 +26,6 @@ When it ends the page fires `mc-briefing-rendered`, so the stops' rects are read
 chosen in the Inspect sheet ("Take this card") to role-building.
 
 With `model.topBar.guideLabel` set, the top bar's right end holds the Mission guide button (stop `mission-guide`, #1678). On a phone that button moves `topBar.right` to a line under the bar.
+
+**What's different (#1681):** `model.differences` draws `mc-briefing-differences` in the story column, under the speaker;
+null (nothing written for the issue) draws nothing.

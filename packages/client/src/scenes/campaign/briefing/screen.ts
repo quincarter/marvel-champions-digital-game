@@ -45,7 +45,7 @@ export function startBriefingScreen(
   };
 
   /** The box's insert for this issue's scenario (#1678), over the page; not while the shared store is busy. */
-  const openGuide = (): void => {
+  const openGuide = (section?: string): void => {
     const record = state.record;
     const scenarioId = record ? issueScenarioIdOf(state.definition, currentNodeIdOf(record)) : null;
     if (!record || scenarioId === null || briefingBusy(state)) return;
@@ -56,6 +56,9 @@ export function startBriefingScreen(
       campaignId: record.campaignId as string,
       ...(nodeId ? { nodeId } : {}),
       modes: { ...record.modes, ...record.issueModes },
+      log: record.shared,
+      players: record.seats.length,
+      ...(section === "differences" ? { section } : {}),
       toggles: balancedTogglesIn(record),
       packs: runPacksOf(record),
     });
@@ -69,7 +72,7 @@ export function startBriefingScreen(
       case "back":
         return back();
       case "mission-guide":
-        return openGuide();
+        return openGuide(detail.section);
       case "open":
         return void flow.openIssue();
       case "retry":
