@@ -5,7 +5,7 @@ import type { MarketView } from "../../../view/campaign-market-model.js";
 // Every card id in these tests is a priced Market card of the unit cost its id says.
 vi.mock("./catalog.js", () => ({ cardOf: (id: string) => ({ id, name: `Card ${id}` }) }));
 
-import { keeperModelOf } from "./keeper-model.js";
+import { greetKeeper, holdKeeper, keeperModelOf } from "./keeper-model.js";
 import { greetedFaces, newMarketState, type MarketState } from "./state.js";
 
 interface Seat {
@@ -51,8 +51,19 @@ const first = { number: 1, previousNodeId: "brotherhood-of-badoon" };
 const museum = { number: 2, previousNodeId: "infiltrate-the-museum" };
 const later = { number: 3, previousNodeId: "escape-the-museum" };
 
-const say = (state: MarketState, view: MarketView, issue = later) =>
-  keeperModelOf(state, view, { issue, reducedMotion: false, stallArt: null })?.text;
+/** A draw of the stall: the greeting is chosen, then the model is built. */
+const draw = (state: MarketState, view: MarketView, issue = later) => {
+  greetKeeper(state, view, issue);
+  return keeperModelOf(state, view, { issue, reducedMotion: false, stallArt: null });
+};
+const say = (state: MarketState, view: MarketView, issue = later) => draw(state, view, issue)?.text;
+
+/** The log's own record of who lost what, a list per seat in seat order. */
+function recordLost(state: MarketState, ...lost: (readonly string[])[]): void {
+  state.record!.seats.forEach((seat, index) => {
+    (seat.fields as Record<string, unknown>).collectionOwned = { kind: "cardList", cardIds: lost[index] ?? [] };
+  });
+}
 
 beforeEach(() => greetedFaces.clear());
 
@@ -92,6 +103,32 @@ describe("keeperModelOf", () => {
     expect(say(shared.state, shared.view(), museum)).toBe("Word is Card a never left the museum.");
   });
 
+  it("reads who lost the card from the log, even when two decks hold it", () => {
+    const seats = [
+      { ...groot, deck: ["a"] },
+      { ...rocket, deck: ["a"] },
+    ];
+    const one = setup(seats, ["a"]);
+    recordLost(one.state, [], ["a"]);
+    expect(say(one.state, one.view(1), museum)).toBe("Word is Card a never left the museum. Tough break, Rocket.");
+    const both = setup(seats, ["a", "a"]);
+    recordLost(both.state, ["a"], ["a"]);
+    expect(say(both.state, both.view(2), museum)).toBe("Word is Card a never left the museum. Tough break, Rocket.");
+    const nobody = setup(seats, ["a"]);
+    recordLost(nobody.state, [], []);
+    expect(say(nobody.state, nobody.view(1), museum)).toBe("Word is Card a never left the museum.");
+  });
+
+  it("builds the model without changing anything", () => {
+    const { state, view } = setup([groot]);
+    const before = JSON.stringify(state);
+    expect(keeperModelOf(state, view(), { issue: first, reducedMotion: false, stallArt: null })).toBeNull();
+    expect(JSON.stringify(state)).toBe(before);
+    expect(greetedFaces.size).toBe(0);
+    greetKeeper(state, view(), first);
+    expect(greetedFaces.size).toBe(1);
+  });
+
   it("does not mock a first shopper who has just spent everything", () => {
     const { state, view } = setup([{ ...groot, after: 0 }, rocket]);
     expect(say(state, view(2))).toBe("Back again, Rocket. I dusted off the good stuff.");
@@ -120,7 +157,7 @@ describe("keeperModelOf", () => {
     state.cart = [{ cardId: "a", price: 1 }];
     state.keeper.reaction = { cart: ["a"], line: { kind: "firstPick" } };
     expect(say(state, view())).toBe("Good eye. No returns.");
-    expect(state.keeper.shown?.greeting).toBe(greeting);
+    expect(draw(state, view())?.greeting).toBe(greeting);
     state.cart = [...state.cart, { cardId: "b", price: 1 }];
     expect(say(state, view())).toBe("Good eye. No returns.");
     state.cart = [{ cardId: "b", price: 1 }];
@@ -132,6 +169,8 @@ describe("keeperModelOf", () => {
     state.cart = [{ cardId: "a", price: 1 }];
     state.keeper.reaction = { cart: ["a"], line: { kind: "cleanedOut" } };
     expect(say(state, view())).toBe("Every last unit, Groot.");
+    state.pending = { seatNumber: 1 } as never;
+    holdKeeper(state);
     state.cart = [];
     state.busy = true;
     expect(say(state, view())).toBe("Every last unit, Groot.");

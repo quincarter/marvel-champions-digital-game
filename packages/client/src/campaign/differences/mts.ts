@@ -93,7 +93,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Dos villanos, dos planes principales. En cada fase del villano solo se activa el villano cuyo plan tenga Defensa tenaz, que cambia tras cada fase de jugadores. Ninguno puede ser derrotado mientras al otro le queden puntos de vida.",
       },
       page: "MC21 pp. 10, 11",
-      cards: ["21092", "21095", "21101"],
+      cards: ["21092", "21095", "21098a", "21101"],
     },
     {
       id: "tower-tower",
@@ -115,7 +115,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Derrota Salvar el local de shawarmas: Shawarma entra en tus mazos y aparece Cisne Negro. Si ganas sin derrotarla, volverá en el número 3.",
       },
       page: "MC21 p. 13",
-      cards: ["21182a", "21182b"],
+      cards: ["21182a", "21182b", "21183"],
     },
     {
       id: "tower-carry",
@@ -126,6 +126,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Si la Torre está en su cara Dañada cuando ganes, cada héroe recibe 3 de daño al empezar el número 3.",
       },
       page: "MC21 pp. 13, 17",
+      cards: ["21100a"],
       add: [PERSISTENT_HP],
     },
     {
@@ -138,7 +139,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Violación de seguridad está en el mazo de Encuentros porque Sapiencial fue asaltada en el número 1.",
       },
       page: "MC21 p. 13",
-      cards: ["21181"],
+      cards: ["17022", "21181"],
     },
   ],
   thanos: [
@@ -151,7 +152,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Una Gema empieza en juego. Cuando Thanos se activa contra ti, cada Gema en juego usa su capacidad Especial y se descarta; si no hay ninguna, sale una nueva.",
       },
       page: "MC21 p. 16",
-      cards: ["21129", "21114a"],
+      cards: ["21111", "21114a", "21129", "21130", "21131", "21132", "21133", "21134", "21135"],
     },
     {
       id: "thanos-sanctuary",
@@ -162,7 +163,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "El Plan secundario Santuario empieza en juego. Mientras siga ahí, tus cartas no pueden dañar a Thanos.",
       },
       page: "MC21 p. 16",
-      cards: ["21116", "21114a"],
+      cards: ["21111", "21114a", "21116"],
     },
     {
       id: "thanos-half",
@@ -204,6 +205,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Los números anteriores marcan esta preparación.",
       },
       page: "MC21 p. 17",
+      cards: ["21100a", "21180b", "21181", "21182b", "21183"],
       add: [
         {
           when: flag("cosmoInPool"),
@@ -249,7 +251,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "No puedes vencer a Hela mientras Odín esté cautivo: solo pasa a Herida, hasta que se derrote un Plan secundario. Libéralo y después derrótala. Si Odín sale del juego estando cautivo, pierdes.",
       },
       page: "MC21 p. 20",
-      cards: ["21136a", "21138a", "21139a"],
+      cards: ["21136a", "21137a", "21138a", "21139a"],
     },
     {
       id: "hela-chain",
@@ -260,7 +262,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Odín se libera derrotando Gnipahellir, luego Gjallerbru y luego Salón de Nastrond, cada uno vigilado por un Esbirro que impide quitarle amenaza. Cada plan secundario en la zona de victoria hace más fuerte a Hela.",
       },
       page: "MC21 p. 20",
-      cards: ["21140", "21141", "21142", "21143", "21144", "21145"],
+      cards: ["21136a", "21139a", "21140", "21141", "21142", "21143", "21144", "21145"],
     },
     {
       id: "hela-gifts",
@@ -271,7 +273,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "En busca de las piedras de las nornas empieza en juego; solo se le quita amenaza con Hela Herida. Si ganas tras derrotarlo, las piedras van al número 5. Odín también irá si Recuperar la armadura de Odín, que exige haberlo liberado, está en la zona de victoria.",
       },
       page: "MC21 p. 21",
-      cards: ["21186a", "21186b"],
+      cards: ["21136a", "21139a", "21186a", "21186b", "21187a"],
     },
     {
       id: "hela-extras",
@@ -283,7 +285,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a tu Esbirro Archienemigo.",
       },
       page: "MC21 p. 21",
-      cards: ["21188"],
+      cards: ["21114a", "21183", "21185", "21188"],
       add: [...LATE_CARRIED, PERSISTENT_HP],
     },
   ],
@@ -304,11 +306,11 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "More than one Loki", es: "Más de un Loki" },
       text: {
-        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters (a Stalwart Loki drops stunned and confused cards). Lokis you must have in the victory display to win: {lokis}.",
-        es: "Empieza un Loki al azar. Si lo derrotas, otro ocupa su lugar y conserva Accesorios, cartas de estado y contadores (un Loki con Firmeza pierde las de Aturdido y Confundido). Lokis que debe haber en la zona de victoria para ganar: {lokis}.",
+        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters (a Stalwart Loki drops stunned and confused cards). Lokis you must have in the victory display to win: {victoryCount}.",
+        es: "Empieza un Loki al azar. Si lo derrotas, otro ocupa su lugar y conserva Accesorios, cartas de estado y contadores (un Loki con Firmeza pierde las de Aturdido y Confundido). Lokis que debe haber en la zona de victoria para ganar: {victoryCount}.",
       },
       page: "MC21 p. 24",
-      cards: ["21160", "21165a"],
+      cards: ["21160", "21161", "21162", "21163", "21164", "21165a"],
     },
     {
       id: "loki-gauntlet",
@@ -319,7 +321,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Loki lleva el Guantelete del Infinito, así que las Gemas actúan contra ti cuando se activa. Guerra en Asgard empieza en juego; derrotarlo muestra una Gema y cambia de Loki.",
       },
       page: "MC21 p. 24",
-      cards: ["21129", "21167", "21165a"],
+      cards: ["21129", "21130", "21131", "21132", "21133", "21134", "21135", "21160", "21165a", "21167"],
     },
     {
       id: "loki-allies",
@@ -330,7 +332,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Abrir las mazmorras empieza en juego. Derrotarlo da a cada jugador un Aliado cautivo, y después Jormungand se vincula a Loki y le da más puntos de vida.",
       },
       page: "MC21 p. 25",
-      cards: ["21189a", "21189b"],
+      cards: ["21160", "21189a", "21189b"],
     },
     {
       id: "loki-carried",
@@ -342,7 +344,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a tu Esbirro Archienemigo.",
       },
       page: "MC21 p. 25",
-      cards: ["21188"],
+      cards: ["21114a", "21139a", "21183", "21185", "21187a", "21188"],
       add: [
         {
           when: flag("odinInPool"),

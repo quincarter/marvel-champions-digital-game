@@ -323,7 +323,10 @@ function drawScrollingRows(
   let armed = false;
   let hint: ((offset: number) => void) | null = null;
   const registered: { readonly id: InstanceId; readonly rect: Rect; hover?: boolean }[] = [];
+  // Each card's picture as drawn, at scroll 0: it moves with its row, whole, since the popover takes its size from it.
+  const art = new Map<InstanceId, Rect>();
   const place = (offset: number): void => {
+    for (const [id, drawn] of art) ctx.frame.hoverSizeRects.set(id, { ...drawn, y: drawn.y - offset });
     rows.forEach((row, at) => {
       const id = ids[at]!;
       const slice = visibleSlice(row.rect, offset, viewport);
@@ -370,6 +373,10 @@ function drawScrollingRows(
   for (const row of rows) drawScheme(rowCtx, row.rect, all[row.index]!, shape);
   // Which of them also stand as their card's hover rect (an attachment's strip does, by identity).
   for (const entry of registered) entry.hover = ctx.frame.hitRects.get(entry.id) === entry.rect;
+  for (const id of [...ids, ...registered.map((entry) => entry.id)]) {
+    const drawn = ctx.frame.hoverSizeRects.get(id);
+    if (drawn) art.set(id, drawn);
+  }
   region.content.add(scene.children.list.slice(before));
   hint = drawScrollHint(ctx, viewport, list.heights);
   region.syncInteractivity();

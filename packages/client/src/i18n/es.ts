@@ -5473,7 +5473,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "market.error": "no se pudo abrir el Mercado",
   "market.retry": "Reintentar",
   "market.theMarket": "El Mercado",
-  "market.panelArt": "Viñeta: el puesto del mercado negro de Knowhere",
+  "market.panelArt": "Viñeta: el puesto del mercado negro de Sapiencial",
   "market.price": "Precio",
   "market.onShelf": "En el estante",
   "market.jump": "Ir al precio",

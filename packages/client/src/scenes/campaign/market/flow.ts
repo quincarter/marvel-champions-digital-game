@@ -28,6 +28,7 @@ import {
   type MarketCartItem,
 } from "../../../view/campaign-market-model.js";
 import { keeperReactionOf } from "../../../view/market-keeper.js";
+import { holdKeeper } from "./keeper-model.js";
 import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
 import { runTransaction, step as step_ } from "../shared/transaction.js";
 import { cardOf, marketCatalog, numberField } from "./catalog.js";
@@ -195,6 +196,7 @@ export class MarketFlow {
     if (state.busy || state.receiptOpen) return;
     const seatNumber = state.pending?.seatNumber ?? null;
     state.notice = null;
+    holdKeeper(state);
     state.checkingOut = true;
     try {
       for (;;) {
@@ -204,6 +206,7 @@ export class MarketFlow {
       }
     } finally {
       state.checkingOut = false;
+      state.keeper.held = null;
     }
     this.syncSeat();
     this.draw();

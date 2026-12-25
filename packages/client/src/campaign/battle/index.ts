@@ -11,8 +11,7 @@ import { SHADOWLAND_BATTLE } from "./shadowland.js";
 import { SM_BATTLE } from "./sm.js";
 import { TRORS_BATTLE } from "./trors.js";
 
-/** Every box's battle lines, by campaign id. */
-export const BATTLE_STORIES: Readonly<Record<string, BattleStory>> = {
+const BOXES: Readonly<Record<string, BattleStory>> = {
   aoa: AOA_BATTLE,
   aos: AOS_BATTLE,
   fne: FNE_BATTLE,
@@ -26,6 +25,16 @@ export const BATTLE_STORIES: Readonly<Record<string, BattleStory>> = {
   trors: TRORS_BATTLE,
 };
 
+/**
+ * A campaign's battle lines by node: the one way in, so that a community pack's campaign can be answered here too.
+ */
+export function battleStoryOf(campaignId: string): BattleStory {
+  return Object.hasOwn(BOXES, campaignId) ? BOXES[campaignId]! : {};
+}
+
+/** The campaigns that ship with battle lines. */
+export const BATTLE_CAMPAIGNS: readonly string[] = Object.keys(BOXES);
+
 export function battleStoryFor(campaignId: string, nodeId: string): readonly BattleBeat[] {
-  return BATTLE_STORIES[campaignId]?.[nodeId] ?? [];
+  return battleStoryOf(campaignId)[nodeId] ?? [];
 }

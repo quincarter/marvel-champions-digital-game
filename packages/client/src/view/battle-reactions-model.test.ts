@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   applyCommand,
   maxHitPoints,
@@ -9,6 +9,7 @@ import {
   type GameState,
   type InstanceId,
 } from "@mc/engine";
+import { setArtLanguage } from "../art/art-source.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { en } from "../i18n/en.js";
@@ -70,6 +71,30 @@ const show = (reactions: Reactions) => {
 };
 /** A game at `round`, so two commands are turns apart. */
 const round = (game: GameState, n: number): GameState => ({ ...game, round: n });
+
+test("a line already up is worded again when the language changes", () => {
+  const reactions = new Reactions();
+  command(reactions, 1, GAME, left(GAME, VILLAIN, 0.4));
+  const english = show(reactions)!;
+  vi.stubGlobal("__CARD_LANGS__", "en,es");
+  setArtLanguage("es");
+  const spanish = reactions.lineFor("g")!;
+  setArtLanguage("en");
+  vi.unstubAllGlobals();
+  expect(spanish.id).toBe(english.id);
+  expect(spanish.text).not.toBe(english.text);
+});
+
+/** `game` with two more seats, each a copy of the second under another hero's identity card. */
+function fourSeats(game: GameState): GameState {
+  const [first, second] = game.players as [GameState["players"][number], GameState["players"][number]];
+  const extra = ["01001a", "01010a"].map((id, index) => ({
+    ...second,
+    playerId: `p${index + 3}` as typeof second.playerId,
+    identity: { ...second.identity, cardId: id as typeof second.identity.cardId },
+  }));
+  return { ...game, players: [first, second, ...extra] };
+}
 
 describe("hit points", () => {
   for (const [who, id] of [
@@ -186,6 +211,18 @@ describe("statuses and attachments", () => {
       expect(moments(faceup, event)[0]?.card).toBeUndefined();
     }
     expect(moments(patch(faceup, source, { faceup: false }), status(HERO, source))[0]?.card).toBeUndefined();
+  });
+
+  test("a villain's or a hero's own ability names no card", () => {
+    const shown = patch(patch(patch(faceup, VILLAIN, { faceup: true }), HERO, { faceup: true }), FRIEND, {
+      faceup: true,
+    });
+    for (const by of [VILLAIN, FRIEND]) {
+      const [moment] = moments(shown, status(HERO, by));
+      expect(moment?.kind).toBe("heroStunned");
+      expect(moment?.card).toBeUndefined();
+    }
+    expect(moments(shown, status(VILLAIN, HERO))[0]?.card).toBeUndefined();
   });
 
   test("a status a rule keeps handing back is not news", () => {
@@ -306,6 +343,24 @@ describe("lines", () => {
     const pool = new Set(said).size;
     expect(new Set(said.slice(0, pool)).size).toBe(pool);
     expect(said[pool]).toBe(said[0]);
+  });
+
+  test("at four seats the friend is any of the others, the same one for the same game", () => {
+    const seats = fourSeats(GAME);
+    const moment: ReactionMoment = { kind: "heroHalf", subject: HERO };
+    const friends = new Set<string>();
+    for (let seed = 0; seed < 60; seed++) {
+      const said: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const line = reactionLine(seats, moment, `${seed}`, said)!;
+        expect(reactionLine(seats, moment, `${seed}`, [...said])).toEqual(line);
+        said.push(line.lineId);
+        const entry = SHARED_LINES.heroHalf.find(([, english]) => english === line.lineId);
+        if (entry?.[0] === "friend") friends.add(line.speaker!.cardId as string);
+      }
+    }
+    const others = seats.players.slice(1).map((seat) => seat.identity.cardId as string);
+    expect([...friends].sort()).toEqual([...others].sort());
   });
 
   test("Groot only says the one thing, with what he means underneath", () => {

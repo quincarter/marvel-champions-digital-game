@@ -8,12 +8,14 @@ import type Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
 import { artFor, type CardFace } from "../art/art-source.js";
 import { cardArt } from "../art/card-art.js";
-import { bakedBadge } from "../scenes/board/team-up-badge.js";
+import { bakedBadge } from "../art/baked-badge.js";
+import { villainFaceOf } from "../campaign/battle/villain-faces.js";
 import { accent, border, signal, surface, typeRole } from "../tokens.js";
 import { badgeCropRect } from "../view/badge-crop.js";
 import type { BattleLine } from "../view/battle-story-model.js";
 import type { Rect } from "../view/layout.js";
 import {
+  coversCard,
   HARD,
   placeStory,
   popAt,
@@ -37,25 +39,6 @@ const NOTE_PAD = 8;
 const PLATE = 10;
 /** Where the face sits in a card scan's art window. */
 const HERO_FACE = { x: 0.55, y: 0.3, zoom: 1.4 };
-const VILLAIN_FACE = { x: 0.5, y: 0.3, zoom: 1.4 };
-/** Villain art is rarely posed the same way twice: the head, read off each speaking villain's scan. */
-const VILLAIN_FACES: Readonly<Record<string, typeof VILLAIN_FACE>> = {
-  "16058": { x: 0.52, y: 0.19, zoom: 2.7 },
-  "16070": { x: 0.59, y: 0.21, zoom: 2.5 },
-  "16080a": { x: 0.76, y: 0.22, zoom: 2.6 },
-  "16081a": { x: 0.76, y: 0.22, zoom: 2.6 },
-  "16088": { x: 0.65, y: 0.245, zoom: 3.2 },
-  "16103": { x: 0.565, y: 0.168, zoom: 3.6 },
-  "21071": { x: 0.33, y: 0.22, zoom: 2.3 },
-  "21092": { x: 0.37, y: 0.24, zoom: 1.8 },
-  "21095": { x: 0.5, y: 0.25, zoom: 1.8 },
-  "21111": { x: 0.43, y: 0.25, zoom: 1.9 },
-  "21136a": { x: 0.5, y: 0.27, zoom: 1.8 },
-  "21137a": { x: 0.5, y: 0.27, zoom: 1.8 },
-  "21160": { x: 0.33, y: 0.24, zoom: 2 },
-  "21161": { x: 0.3, y: 0.25, zoom: 2 },
-};
-
 export interface StoryBubbleInput {
   readonly line: BattleLine;
   /** The speaker's card; undefined for the narrator. */
@@ -72,7 +55,10 @@ export interface StoryBubbleInput {
   readonly cards: readonly Weighted[];
   /** Where this line already stands, or null for a new line, screen size or tab. */
   readonly spot: StorySpot | null;
-  readonly onDismiss: () => void;
+  /** Draw nothing, and answer null, when the best spot lies over a card: the line has a strip to go to instead. */
+  readonly offCards?: boolean;
+  /** Absent for a line that leaves by itself (banter): no close mark and no press, so a click goes under it. */
+  readonly onDismiss?: () => void;
 }
 
 export interface DrawnStoryBubble {
@@ -81,13 +67,22 @@ export interface DrawnStoryBubble {
   /** The whole of it, on screen, and the width its words were laid out at: hand them back as the next `spot`. */
   readonly bounds: Rect;
   readonly width: number;
-  /** The patches that take a tap, on screen. */
+  /** The patches that take a tap, on screen; none for a line that leaves by itself. */
   readonly rects: readonly Rect[];
+  /** What is painted, for the check that no card lies under it. */
+  readonly parts: readonly Rect[];
   /** A phone's one-line strip, which a press opens rather than closes. */
   readonly strip?: true;
+  /** The speaker's portrait, for the card popover over it. */
+  readonly portrait?: Rect;
 }
 
-export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble {
+export function drawStoryBubble(
+  scene: Phaser.Scene,
+  input: StoryBubbleInput & { readonly offCards?: false },
+): DrawnStoryBubble;
+export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble | null;
+export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble | null {
   const { line } = input;
   const narrator = line.speaker === null;
   const sizes = storySizesOf(input.viewport, input.tabbed, narrator);
@@ -121,11 +116,14 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
           pointAt: { x: sizes.portrait, y: sizes.portrait / 2 },
         });
     const objects = [...words.objects];
-    const close = scene.add
-      .text(words.rect.x + words.rect.width - 10, words.rect.y + 10, "×", textStyle(typeRole.emphasis, surface.ink.hex))
-      .setFontSize(16)
-      .setOrigin(0.5);
-    objects.push(close);
+    if (input.onDismiss) {
+      const x = words.rect.x + words.rect.width - 10;
+      const close = scene.add
+        .text(x, words.rect.y + 10, "×", textStyle(typeRole.emphasis, surface.ink.hex))
+        .setFontSize(16)
+        .setOrigin(0.5);
+      objects.push(close);
+    }
     let body: Rect = words.rect;
     if (line.note) {
       const note = noteStrip(scene, words.rect, line.note, line.citation, { ...sizes, bubbleWidth });
@@ -160,7 +158,15 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   }
   const { words, objects, body, rect: at } = laid;
 
-  if (!narrator) drawPortrait(scene, input, { x: at.x, y: at.y, width: sizes.portrait, height: sizes.portrait });
+  const portrait = narrator ? null : { x: at.x, y: at.y, width: sizes.portrait, height: sizes.portrait };
+  const parts: Rect[] = [{ x: at.x + left, y: at.y, width: body.width, height: body.height }];
+  if (portrait) parts.push({ x: at.x, y: at.y, width: left, height: sizes.portrait });
+  if (input.offCards && coversCard(parts, input.cards)) {
+    for (const object of objects) object.destroy();
+    return null;
+  }
+
+  if (portrait) drawPortrait(scene, input, portrait);
 
   // The tail's tip, or the caption's middle: what the pop grows from.
   const pivot = narrator
@@ -169,15 +175,15 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   const inner = scene.add.container(-pivot.x, -pivot.y, objects);
   const popping = scene.add.container(at.x + pivot.x, at.y + pivot.y, [inner]).setDepth(DEPTH);
 
-  const rects: Rect[] = [{ x: at.x + left, y: at.y, width: body.width, height: body.height }];
-  if (!narrator) rects.push({ x: at.x, y: at.y, width: left, height: sizes.portrait });
+  const { onDismiss } = input;
+  const rects = onDismiss ? parts : [];
   for (const rect of rects) {
     const zone = scene.add
       .zone(rect.x, rect.y, rect.width, rect.height)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 1)
       .setInteractive({ useHandCursor: true });
-    onTap(zone, input.onDismiss, `story:${line.id}`);
+    onTap(zone, onDismiss!, `story:${line.id}`);
   }
 
   return {
@@ -188,6 +194,8 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     bounds: at,
     width: laid.bubbleWidth,
     rects,
+    parts,
+    ...(portrait ? { portrait } : {}),
   };
 }
 
@@ -219,10 +227,12 @@ export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): Dra
   const objects: Phaser.GameObjects.GameObject[] = [box];
 
   let x = rect.x + 8;
+  let portrait: Rect | null = null;
   if (!narrator) {
     const side = Math.min(32, rect.height - 6);
     const face = { x: rect.x + 4, y: middle - side / 2, width: side, height: side };
     objects.push(...drawPortrait(scene, input, face));
+    portrait = face;
     x = face.x + face.width + 8;
   }
   const ink = narrator ? surface.inkOnHue.hex : surface.ink.hex;
@@ -281,7 +291,9 @@ export function drawStoryStrip(scene: Phaser.Scene, input: StoryStripInput): Dra
     bounds: input.hitRect,
     width: rect.width,
     rects: opens ? [input.hitRect] : [],
+    parts: [input.rect],
     strip: true,
+    ...(portrait ? { portrait } : {}),
   };
 }
 
@@ -384,7 +396,7 @@ function drawPortrait(
   const key = card ? cardArt(scene).request(scene, artFor(card, input.speakerFace)) : null;
   if (key && scene.textures.exists(key)) {
     const source = scene.textures.get(key).getSourceImage() as { width: number; height: number };
-    const square = badgeCropRect(source, hero ? HERO_FACE : (VILLAIN_FACES[card!.id as string] ?? VILLAIN_FACE));
+    const square = badgeCropRect(source, hero ? HERO_FACE : villainFaceOf(card!, input.speakerFace));
     const baked = bakedBadge(scene, key, source, 192, true, square);
     const image = scene.add.image(rect.x, rect.y, baked).setOrigin(0, 0).setDisplaySize(rect.width, rect.height);
     objects.push(image.setDepth(DEPTH));

@@ -66,8 +66,14 @@ const gameKeyOf = (state: SessionState): string | null =>
 
 /** The exhibit numbers for the cards now on display (`shown`), read from the game's log. */
 function numbersFor(shown: readonly InstanceId[]): (id: InstanceId) => number | null {
-  return exhibitNumbers(replayLog?.events ?? liveLog(appSession().store.state), shown);
+  const { state } = appSession().store;
+  const of = [replayLog?.events, state.creationEvents, state.commandTrail, state.lastEvents, state.version, shown];
+  if (!numbered || of.some((part, index) => part !== numbered!.of[index]))
+    numbered = { of, numberOf: exhibitNumbers(replayLog?.events ?? liveLog(state), shown) };
+  return numbered.numberOf;
 }
+/** The last answer, for as long as what it was read from stands: every draw asks, once a card. */
+let numbered: { readonly of: readonly unknown[]; readonly numberOf: (id: InstanceId) => number | null } | null = null;
 
 const shownIn = (game: GameState): readonly InstanceId[] => game.scenarioAreas?.[COLLECTION_AREA] ?? [];
 
@@ -154,6 +160,8 @@ interface Returned {
   readonly label: ExhibitLabel;
   readonly facedown: boolean;
   startedAt: number | null;
+  /** Where it stands, kept while the screen and the pile stay as they were. */
+  spot?: { readonly at: string; readonly found: ReturnType<typeof returnSpot<(typeof RETURN_SIZES)[number]>> };
 }
 
 export class BoardMuseumMount {
@@ -314,13 +322,18 @@ export class BoardMuseumMount {
       // Drawn again when it goes, so its hover popover goes with it.
       scene.time.delayedCall(RETURN_MS + 20, view.redraw);
     }
-    const spot = returnSpot({
-      viewport: view.viewport,
-      // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
-      anchor: view.pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
-      sizes: RETURN_SIZES,
-      taken: view.taken(),
-    });
+    const at = JSON.stringify([view.viewport, view.pile]);
+    if (entry.spot?.at !== at) {
+      const found = returnSpot({
+        viewport: view.viewport,
+        // Beside the pile; where the pile is not drawn (a phone's other tab), under the title bar.
+        anchor: view.pile ?? { x: view.viewport.x + view.viewport.width / 2, y: view.viewport.y, width: 0, height: 0 },
+        sizes: RETURN_SIZES,
+        taken: view.taken(),
+      });
+      entry.spot = { at, found };
+    }
+    const spot = entry.spot.found;
     // No bare ground at all: the pile's count says it left.
     if (!spot) return;
     const elapsed = now - entry.startedAt;
