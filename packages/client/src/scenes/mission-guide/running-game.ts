@@ -14,6 +14,10 @@ export function missionGuideNow(): MissionGuideData | null {
     [...packScenarioRecords(config.packs ?? []), ...gameScenarios()].find(
       (candidate) => (candidate.id as string) === config.scenarioId,
     ) ?? null;
+  // A default pick isn't in the config (`villainSessionFields`). A card-keyed choice has no set of its own to name.
+  const options = scenario?.villainOptions;
+  const villain =
+    config.villainSetId ?? (options && options.keyedBy !== "card" ? (options.defaultSetId as string) : undefined);
   const mainSchemeStageIds = missionStageIdsOf(config, game, scenario);
   return {
     scenarioId: config.scenarioId,
@@ -25,9 +29,11 @@ export function missionGuideNow(): MissionGuideData | null {
       ? {
           nodeId: config.campaign.nodeId,
           log: config.campaign.log.shared,
+          instructions: config.campaign.instructions.map((each) => each.instructionId),
           toggles: balancedTogglesIn(config.campaign.log, config.campaign.instructions),
         }
       : {}),
+    ...(villain ? { villain } : {}),
     ...(config.packs ? { packs: config.packs } : {}),
     ...(mainSchemeStageIds ? { mainSchemeStageIds } : {}),
   };

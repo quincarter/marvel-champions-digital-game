@@ -24,12 +24,12 @@ export type BattleMoment =
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
   | { readonly kind: "playerCardTaken"; readonly area: string }
-  /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
-  | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
-  /** An ability took this kind of counter off this card. */
-  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string }
-  /** This ability of a card resolved: one that does something else instead of the usual thing. */
-  | { readonly kind: "abilityResolved"; readonly abilityId: string };
+  /** This card, or one of these, became attached to a hero or to the villain (the Power Stone changing hands). */
+  | { readonly kind: "attached"; readonly cardId: string | readonly string[]; readonly to: "hero" | "villain" }
+  /** An ability took this kind of counter off this card, or off one of these. */
+  | { readonly kind: "counterRemoved"; readonly cardId: string | readonly string[]; readonly counter: string }
+  /** This ability of a card, or one of these, resolved: one that does something else instead of the usual thing. */
+  | { readonly kind: "abilityResolved"; readonly abilityId: string | readonly string[] };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are
@@ -37,15 +37,24 @@ export type BattleMoment =
  */
 export type BattleVoice = "you" | "villain" | "narrator";
 
+/** What a campaign log field must hold: at least `atLeast` (default 1), or with `is: false` less than that. */
+export interface LogCondition {
+  readonly flag: string;
+  readonly is: boolean;
+  readonly atLeast?: number;
+}
+
 export interface BattleBeat {
   /** Unique in its box; each beat shows once a game. */
   readonly id: string;
   readonly on: BattleMoment;
   /**
-   * Only when this campaign log field holds at least `atLeast` (default 1), or with `is: false` does not: how an earlier
-   * issue ended. A set flag or card counts 1, a number itself, a list its length; a field kept per hero is added up.
+   * Only when the campaign log holds this, or every one of a list: how an earlier issue ended. A set flag or card counts
+   * 1, a number itself, a list its length; a field kept per hero is added up.
    */
-  readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
+  readonly when?: LogCondition | readonly LogCondition[];
+  /** Only against this villain, by its encounter set: any of Fear No Evil's scenarios can have any of its underlings. */
+  readonly villain?: string;
   /** An opening not told when the battle started with this hero: their ally could not enter play (RRG v1.8 p. 45). */
   readonly unlessHero?: string;
   /** Told only when it started with this hero: that battle's own wording where `unlessHero` drops the usual one. */

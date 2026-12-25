@@ -21,6 +21,7 @@ import type {
   LogValue,
   Predicate,
 } from "@mc/engine";
+import { villainIn } from "../campaign/campaign-text.js";
 import { issueNumberOf, issueStoryFor, type CampaignStory } from "../campaign/story.js";
 import {
   campaignDossierPool,
@@ -327,6 +328,17 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // MojoMania (insert p. 9): the genre sets already played, and Longshot's carry-over.
   modularSets: { label: "Genre sets checked off", when: "Not picked again while others remain." },
   longshotInPlay: { label: "Longshot", when: "Was in play when the last issue ended." },
+  // Fear No Evil (MC60 pp. 9, 28). Which villain each scenario used and what came of it reads off the labels.
+  unrecordedVillains: { label: "Villains already used", when: "Each villain is picked for one scenario only." },
+  removedTitles: {
+    label: "Allies and supports lost",
+    when: "Removed from a game you won: out for the rest of the campaign.",
+  },
+  trustEstablished: {
+    label: "Mary's trust",
+    when: "Earned: Typhoid Mary starts each later game as an ally, until she is defeated.",
+  },
+  maryDefeated: { label: "Mary defeated", when: "Defeated: Typhoid Mary doesn't come back as an ally." },
   // NeXt Evolution (MC40 p. 24): the six-row scheme table and its tallies are their own panel (`sideSchemes`), so the
   // fields that panel reads are not repeated as world rows.
   sideSchemes: { hidden: true },
@@ -431,7 +443,10 @@ export function campaignDossierOverview(
     .map((field) => {
       const presentation = WORLD_FIELD_PRESENTATION[field.id];
       const raw = record.shared[field.id];
-      const bigValue = bigValueOf(raw, heroNameOf, cardName);
+      const bigValue =
+        field.id.startsWith("villain.") && raw?.kind === "choice"
+          ? villainIn(raw.option.split("_").map(idWords).join(" "))
+          : bigValueOf(raw, heroNameOf, cardName);
       return {
         id: field.id,
         bigValue,
@@ -440,8 +455,11 @@ export function campaignDossierOverview(
         // page ref) told the player nothing.
         when: [
           // A card list kept as a checklist names each entry (Shadowland's checked-off villains, MC65 p. 20).
-          field.id === "removedVillains" && raw?.kind === "cardList" && raw.cardIds.length > 0
-            ? `Checked off: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
+          // Fear No Evil's lost allies and supports too (MC60 p. 9 step 8).
+          (field.id === "removedVillains" || field.id === "removedTitles") &&
+          raw?.kind === "cardList" &&
+          raw.cardIds.length > 0
+            ? `${field.id === "removedVillains" ? "Checked off" : "Lost"}: ${raw.cardIds.map((id) => cardName(id)).join(", ")}.`
             : "",
           presentation && "when" in presentation ? presentation.when : "",
         ]

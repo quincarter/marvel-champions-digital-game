@@ -2008,9 +2008,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
   // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
-  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`. `&campaign=sm` and `&campaign=trors` take
-  // the same stops. `&campaign=mut_gen` and `&campaign=next_evol` take `&wins=<0-4>`, the issues won before it.
-  // `&view=briefing` shows that issue's Briefing instead. Dev builds only.
+  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`; `&campaign=sm` and `&campaign=trors` take the same stops.
+  // `&campaign=mojo` and `&campaign=shadowland` stop at `<fresh|afterIssue1|afterIssue2>`, `&campaign=fne` takes
+  // `&node=<scenario>&villain=<encounter set>`, and `&campaign=mut_gen` and `&campaign=next_evol` take `&wins=<0-4>`.
+  // `&view=briefing` stops on that issue's Briefing. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
@@ -2026,6 +2027,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       mut_gen: async () => fixtures.seedComposedAfter(service, await fixtures.seedFreshRun(service, "mut_gen"), wins),
       next_evol: async () =>
         fixtures.seedComposedAfter(service, await fixtures.seedNextEvolRun(service, "fresh"), wins),
+      mojo: () => fixtures.seedMojoComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
+      shadowland: () => fixtures.seedShadowlandComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
+      fne: () => {
+        const node = params.get("node") ?? "art-museum-heist";
+        return fixtures.seedFneComposed(service, {
+          node,
+          ...(node === "kingpin" ? {} : { villain: params.get("villain") ?? "hammerhead" }),
+        });
+      },
     };
     const record = await (seeds[params.get("campaign") ?? "mts"] ?? seeds["mts"]!)();
     if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: record.id } };

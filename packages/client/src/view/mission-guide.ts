@@ -378,7 +378,7 @@ export function missionGuideOf(input: MissionGuideInput): readonly BookSection[]
     t("differences.title"),
     (input.differences ?? []).flatMap((point): readonly BookBlock[] => [
       { kind: "heading", text: point.title },
-      { kind: "paragraph", text: `${point.text} (${point.page})` },
+      { kind: "paragraph", text: point.page ? `${point.text} (${point.page})` : point.text },
       ...point.items.map((item): BookBlock => ({ kind: "bullet", text: item, depth: 0 })),
     ]),
   );

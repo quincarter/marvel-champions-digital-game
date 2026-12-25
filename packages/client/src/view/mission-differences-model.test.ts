@@ -11,7 +11,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts", "mut_gen", "next_evol", "sm", "trors"] as const;
+const WRITTEN = ["fne", "gmw", "mojo", "mts", "mut_gen", "next_evol", "shadowland", "sm", "trors"] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -55,7 +55,8 @@ describe("the points' data", () => {
       const nodes = campaignDefinitionOf(campaignId)!.graph.nodes.map((node) => node.id);
       for (const nodeId of Object.keys(byNode)) {
         expect(nodes, campaignId).toContain(nodeId);
-        expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
+        // MojoMania's insert is not in the app, so its scenarios have no pages to open.
+        if (campaignId !== "mojo") expect(MISSION_PAGES.get(nodeId)?.campaignId).toBe(campaignId);
       }
     }
   });
@@ -68,12 +69,22 @@ describe("the points' data", () => {
     }
   });
 
+  it("names only instructions the campaign gives in that scenario or another", () => {
+    for (const campaignId of Object.keys(MISSION_DIFFERENCES)) {
+      const known = JSON.stringify(campaignDefinitionOf(campaignId));
+      for (const { instruction } of gatesOf(campaignId))
+        if (instruction) expect(known, instruction).toContain(`"id":"${instruction}"`);
+    }
+  });
+
   it("has both languages and a page on every point and sentence, and unique ids", () => {
     for (const byNode of Object.values(MISSION_DIFFERENCES)) {
       const all = Object.values(byNode).flat();
       expect(new Set(all.map((point) => point.id)).size).toBe(all.length);
       for (const point of all) {
-        expect(point.page, point.id).toMatch(/^MC\d+ pp?\. \d/);
+        // A page, or the cards that say it.
+        if (point.page !== undefined) expect(point.page, point.id).toMatch(/^(MC\d+|Insert) pp?\. \d/);
+        else expect(point.cards?.length, point.id).toBeGreaterThan(0);
         for (const words of [point.title, point.text, ...(point.add ?? [])]) {
           expect(words.en.trim(), point.id).not.toBe("");
           expect(words.es.trim(), point.id).not.toBe("");
@@ -100,6 +111,9 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        longshotInPlay: flag,
+        trustEstablished: flag,
+        checks: { kind: "number", value: 2 },
         experimental: { kind: "cardList", cardIds: ["a" as never] },
         delayCounters: { kind: "number", value: 4 },
         reputation: { kind: "number", value: 5 },
@@ -127,9 +141,14 @@ describe("the points' data", () => {
             campaignModes(),
             { ...campaignModes({ expertCampaign: true, balanced: true }), expert: true as const },
           ]) {
-            const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4 }));
-            expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
-            expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            // Fear No Evil's five scenarios each have one of five villains, and a point for each.
+            const points = MISSION_DIFFERENCES[campaignId]![nodeId]!;
+            const villains = new Set(points.flatMap((point) => point.villain ?? []));
+            for (const villain of villains.size > 0 ? villains : [undefined]) {
+              const shown = ids(run(campaignId, nodeId, { shared, modes, seats: 4, villain }));
+              expect(shown.length, `${campaignId} ${nodeId}`).toBeGreaterThanOrEqual(2);
+              expect(shown.length, `${campaignId} ${nodeId}: ${shown.join()}`).toBeLessThanOrEqual(5);
+            }
           }
   });
 });
@@ -164,6 +183,27 @@ describe("what is true for a run", () => {
     const counters = (value: number) => ({ evasionCounters: { kind: "number" as const, value } });
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(2) }))).toContain("extra threat, because");
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(3) }))).not.toContain("extra threat, because");
+  });
+
+  it("Fear No Evil says what each settled scenario does to this game, and only those", () => {
+    const instructions = [
+      "mc60.setup.environment.the-getaway.completed",
+      "mc60.setup.environment.protection-racket.failed",
+    ];
+    const fresh = textOf(run("fne", "art-museum-heist"));
+    expect(fresh).not.toMatch(/completed:|failed:|your REC/);
+    for (const node of ["art-museum-heist", "kingpin"]) {
+      const later = textOf(run("fne", node, { instructions }));
+      expect(later).toContain("The Getaway, completed: each player may add an upgrade");
+      expect(later).toContain("Protection Racket, failed: each player starts by discarding 1 card");
+      expect(later).not.toMatch(/The Raft Breakout, |Stop the Presses!, /);
+      expect(textOf(run("fne", node, { instructions: ["mc60.setup.heal"] }))).toContain("equal to your REC");
+    }
+    // The random marks come in every campaign; only what losing does differs.
+    const expert = textOf(run("fne", "art-museum-heist", { modes: campaignModes({ expertCampaign: true }) }));
+    for (const text of [fresh, expert]) expect(text).toContain("two of those left get a mark at random");
+    expect(expert).toContain("losing adds a mark here too");
+    expect(textOf(run("fne", "art-museum-heist", { instructions, inCampaign: false }))).not.toContain("completed:");
   });
 
   it("Expert and the Expert campaign each add only their own", () => {
@@ -260,6 +300,7 @@ describe("what is true for a run", () => {
   it("words the points in Spanish", () => {
     useSpanish();
     expect(missionDifferencesOf(run("gmw", "brotherhood-of-badoon"))[0]!.title).toBe("La Nave badoon responde");
+    expect(missionDifferencesOf(run("mojo", "magog"))[0]!.page).toBe("Inserto pág. 7");
   });
 
   it("is empty for a box with nothing written, and for an unknown node", () => {
@@ -289,8 +330,12 @@ const NOT_A_NAMING = new Set([
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);
+/** Without its article, or the side the Spanish data names in brackets ("Ruleta de géneros (Girando)"). */
 const spanishNameOf = (id: string, english: string): string =>
-  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english).replace(/^(El|La|Las|Los|Una) | [AB]$/g, "").toLowerCase();
+  (CARD_TEXT_ES[id]?.n ?? CARD_NAMES_ES[id] ?? english)
+    .replace(/^(El|La|Las|Los|Una) /, "")
+    .replace(/ \([^)]*\)$| [AB]$/, "")
+    .toLowerCase();
 
 /** `text` with each of `names` it holds taken out, longest first, so "War in Asgard" is not also a "War". */
 function namedIn(text: string, names: readonly string[]): string[] {

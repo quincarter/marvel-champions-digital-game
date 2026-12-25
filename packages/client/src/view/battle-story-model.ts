@@ -14,9 +14,9 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
-import { artLanguageNow, type CardFace } from "../art/art-source.js";
+import { artLanguageNow, printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
-import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
+import type { BattleBeat, BattleMoment, BattleVoice, LogCondition } from "../campaign/battle/battle-story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
@@ -206,7 +206,8 @@ function setBy(
   step: GameState["step"],
 ): GameEvent | undefined {
   // Setup deals cards into The Collection too (and in Expert, a card given up after mulligans): a capture is one in play.
-  const counted = on.kind === "playerCardTaken" ? duringPlay(events, step) : events;
+  // A marked Stop the Presses! takes stamina off its supports there (MC60 p. 21): a counter spent is one in play too.
+  const counted = on.kind === "playerCardTaken" || on.kind === "counterRemoved" ? duringPlay(events, step) : events;
   return counted.find((event) => sets(on, event, game, events));
 }
 
@@ -250,7 +251,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return !!game.instances[event.instanceId]?.ownerId && !!card && isPlayerCardType(card);
     }
     case "attached": {
-      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || event.cardId !== on.cardId) return false;
+      if (event.type !== "cardMoved" || event.to.kind !== "attachment" || !isOneOf(on.cardId, event.cardId))
+        return false;
       const host = event.to.hostInstanceId;
       // Still there once the command is over: Ronan's setup puts the Stone on him and then on the first player.
       const later = events.slice(events.indexOf(event) + 1);
@@ -263,23 +265,34 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return (
         event.type === "counterRemoved" &&
         event.counterType === on.counter &&
-        game.instances[event.instanceId]?.cardId === on.cardId
+        isOneOf(on.cardId, game.instances[event.instanceId]?.cardId)
       );
     case "abilityResolved":
-      return event.type === "abilityResolved" && event.abilityId === on.abilityId;
+      return event.type === "abilityResolved" && isOneOf(on.abilityId, event.abilityId);
   }
 }
 
+const isOneOf = (wanted: string | readonly string[], id: string | undefined): boolean =>
+  id !== undefined && [wanted].flat().includes(id);
+
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
+  if (beat.villain !== undefined) {
+    const villain = game.cardPool[game.instances[game.activeVillainId]?.cardId as string];
+    if (villain?.type !== "villain" || !villain.encounterSetIds.some((set) => set === beat.villain)) return false;
+  }
   // Who the battle started with: a hero eliminated since was still here when it opened.
   const plays = (hero: string) =>
     game.players.some((seat) => !seat.sittingOut && nameOf(game, seat.identity.cardId) === hero);
   if (beat.unlessHero && plays(beat.unlessHero)) return false;
   if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   const log = game.campaign?.log;
-  return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
+  return conditionsOf(beat.when).every((when) => logConditionHolds(when, log?.shared ?? {}, log?.perSeat));
 }
+
+/** A gate's conditions as a list: none, the one, or all of them. */
+export const conditionsOf = (when: BattleBeat["when"]): readonly LogCondition[] =>
+  when === undefined ? [] : "flag" in when ? [when] : when;
 
 /**
  * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the
@@ -287,7 +300,7 @@ function holds(beat: BattleBeat, game: GameState): boolean {
  * (where `perSeat` is given).
  */
 export function logConditionHolds(
-  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  { flag, is, atLeast = 1 }: LogCondition,
   shared: Readonly<Record<string, LogValue>>,
   perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
@@ -329,7 +342,8 @@ function holderOf(
     const host = taken?.type === "cardMoved" && taken.to.kind === "attachment" ? taken.to.hostInstanceId : undefined;
     return game.players.find((seat) => seat.identity.instanceId === host)?.identity.cardId;
   }
-  const value = beat.when ? game.campaign?.log.shared[beat.when.flag] : undefined;
+  const [when] = conditionsOf(beat.when);
+  const value = when ? game.campaign?.log.shared[when.flag] : undefined;
   return value?.kind === "cardRef" && value.cardId ? value.cardId : undefined;
 }
 
@@ -374,7 +388,13 @@ export function wordBeat({ beat, cast }: ToldBeat, game: GameState): BattleLine 
   return {
     id: beat.id,
     voice: beat.voice,
-    speaker: by === undefined ? null : { name: printedName(game, by), cardId: by },
+    speaker:
+      by === undefined
+        ? null
+        : {
+            name: beat.voice === "villain" ? villainName(game, by, cast.villain!.face) : printedName(game, by),
+            cardId: by,
+          },
     ...(beat.voice === "villain" && cast.villain
       ? { instanceId: cast.villain.instanceId, face: cast.villain.face }
       : { face: { kind: "hero" } as const }),
@@ -395,6 +415,15 @@ export function heroWords(game: GameState, id: CardId, words: string): { text: s
 /** The card's printed name in the app language: a hero is named as the hero, whatever form they are in. */
 export function printedName(game: GameState, id: CardId): string {
   return localizedFaceOf(id as string, languageNow())?.n ?? game.cardPool[id as string]?.name ?? "";
+}
+
+/** A villain's name on the side they show: Typhoid Mary and Bloody Mary are one card. */
+export function villainName(game: GameState, id: CardId, face: CardFace): string {
+  const card = game.cardPool[id as string];
+  if (card?.type !== "villain" || face.kind !== "villainStage") return printedName(game, id);
+  const side = card.sides[face.sideIndex]?.name ?? card.name;
+  const local = localizedFaceOf(printedFaceCodeOf(card, face), languageNow())?.n;
+  return local ?? (side === card.name ? printedName(game, id) : side);
 }
 
 /** Whoever's turn it is, else the first player, else anyone still in the game. */
