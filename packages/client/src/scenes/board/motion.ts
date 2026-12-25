@@ -28,6 +28,7 @@ import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
 import { HoverPreview, screenHoverArea, type HoverCardHit } from "../../ui/card-hover-preview.js";
 import { fitText, hatchRect } from "../../ui/widgets.js";
+import { replayCovers } from "../../view/replay-cover.js";
 
 /** How long a table announcement holds once it is on screen. */
 const BANNER_MS = 3600;
@@ -653,6 +654,7 @@ export class BoardMotion {
     this.#millHover ??= new HoverPreview(scene, {
       hits: () => this.#millHits,
       area: (pointer) => screenHoverArea(scene, pointer),
+      covers: replayCovers,
     });
     this.#millHover.onDraw();
     return true;

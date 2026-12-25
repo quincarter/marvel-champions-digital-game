@@ -40,6 +40,7 @@ import { holderRect, TableMoments, type HandOverMoment } from "../../view/table-
 import { playerName } from "../../view/names.js";
 import { tableGame } from "../../view/table-game.js";
 import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
+import { replayCovers } from "../../view/replay-cover.js";
 import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
 import type { BoardFrame } from "./context.js";
@@ -522,6 +523,7 @@ export class TableChangeMotion {
       hits: () => [],
       cardIds: () => this.#plain,
       area: (pointer) => screenHoverArea(scene, pointer),
+      covers: replayCovers,
     });
     this.#hover.onDraw();
   }

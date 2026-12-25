@@ -144,7 +144,8 @@ import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
-import { choicePeeking, noteTableLogShut, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
+import { replayCovers } from "../view/replay-cover.js";
+import { choicePeeking, noteTableLogShut, peekBanner, setPeekTableDock, setTableLogLine } from "../view/choice-peek.js";
 import {
   villainDockRects,
   villainPanelOn,
@@ -965,6 +966,7 @@ export class BoardScene extends Phaser.Scene {
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
         ]),
+      covers: () => [...replayCovers(), peekBanner()],
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
