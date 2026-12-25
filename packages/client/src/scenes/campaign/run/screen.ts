@@ -57,8 +57,12 @@ export function startRunScreen(
     if (!campaignId) go(SCENES.campaignSaga, {});
     else go(SCENES.campaignCover, { campaignId, runId: data.runId });
   };
-  const scrollBy = (top: number): void => {
-    if (host.alive) host.element.scroller?.scrollBy({ top });
+  /** Down the page, or along a map that only runs sideways. */
+  const scrollBy = (by: number): void => {
+    const scroller = host.alive ? host.element.scroller : null;
+    if (!scroller) return;
+    const sideways = scroller.scrollHeight <= scroller.clientHeight;
+    scroller.scrollBy(sideways ? { left: by } : { top: by });
   };
 
   /** The sealed page as a few big pixels, if it is baked; else null, with the bake asked for and the page drawn again once it is ready. */
@@ -109,8 +113,8 @@ export function startRunScreen(
     campaignId = outcome.value.campaignId;
     model = outcome.value.model;
     if (chart) {
-      // A preview that failed leaves the Market closed on the map; the Briefing still asks it.
-      const marketOpen = market?.status === "ok" && market.value;
+      // A preview that failed is said as such on the map; the Briefing still asks the Market's questions.
+      const marketOpen = market?.status === "ok" ? market.value : null;
       const { start } = chart;
       map = {
         model: campaignMapModelOf(chart, model, record, service.definitionFor(record), marketOpen),
@@ -172,7 +176,7 @@ export function startRunScreen(
       // Start and A with nothing focused: the page's one main button (the Market, Briefing, Read issue, Finale).
       primary: () => PRIMARY.find((key) => host.stops.has(key)) ?? "status-back",
       // The phone's issue list scrolls under the right stick and Page Up / Down.
-      onScroll: (_dx, dy) => scrollBy(dy),
+      onScroll: (dx, dy) => scrollBy(dy || dx),
       onPage: (direction) => scrollBy(direction * 400),
     }),
   };

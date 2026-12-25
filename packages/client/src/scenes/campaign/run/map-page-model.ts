@@ -82,6 +82,8 @@ function lineOf(place: MapPlace, look: MapPlaceLook): string {
       return t("map.state.marketLater");
     case "shut":
       return t("map.state.marketShut");
+    case "unknown":
+      return t("map.state.marketUnknown");
   }
 }
 
@@ -216,6 +218,8 @@ function marketPlate(input: Input, place: MapMarketPlace): Plate {
         return [t("map.market.later", { number: place.before - 1 })];
       case "shut":
         return [t("map.market.shut")];
+      case "unknown":
+        return [t("map.market.unknown")];
     }
   };
   return {
@@ -270,7 +274,7 @@ export function runMapPageOf(input: Input): { readonly stage: RunMapModel; reado
       selected: chosen.id,
       crew: seats.map((seat) => ({
         name: heroNameOf(seats, seat.seatNumber),
-        picture: heroFace(input.leases, seat.identityCardId),
+        picture: heroFace(input.leases, seat.identityCardId, seat.identityPrinting),
       })),
       reducedMotion,
     },

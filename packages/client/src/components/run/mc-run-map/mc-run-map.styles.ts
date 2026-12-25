@@ -7,13 +7,18 @@ import { css } from "lit";
  */
 export const McRunMapStyles = css`
   :host {
+    --space: #07060f;
+    --starlight: #f4efe3;
+    --gold: #ffd36a;
+    --flame: #ff8a2b;
+    --ink: #14110e;
     display: block;
     position: relative;
     flex: 1 1 0;
     min-height: 0;
     overflow: hidden;
-    background: #07060f;
-    color: #f4efe3;
+    background: var(--space);
+    color: var(--starlight);
   }
   .scroll {
     position: absolute;
@@ -28,7 +33,7 @@ export const McRunMapStyles = css`
     overflow: hidden;
     background:
       radial-gradient(120% 90% at 20% 0%, #1c1440 0%, transparent 60%),
-      radial-gradient(110% 100% at 90% 100%, #06283a 0%, transparent 62%), #07060f;
+      radial-gradient(110% 100% at 90% 100%, #06283a 0%, transparent 62%), var(--space);
   }
   .glow {
     position: absolute;
@@ -57,7 +62,7 @@ export const McRunMapStyles = css`
     pointer-events: none;
   }
   .stars {
-    fill: #f4efe3;
+    fill: var(--starlight);
   }
   .stars.b {
     animation-delay: -2.4s;
@@ -67,7 +72,7 @@ export const McRunMapStyles = css`
   }
   .ring {
     fill: none;
-    stroke: #f4efe3;
+    stroke: var(--starlight);
     stroke-width: 1;
     opacity: 0.1;
   }
@@ -76,18 +81,18 @@ export const McRunMapStyles = css`
     stroke-linecap: round;
   }
   .ahead {
-    stroke: #f4efe3;
+    stroke: var(--starlight);
     stroke-width: 3;
     stroke-dasharray: 1 12;
     opacity: 0.5;
   }
   .trail {
-    stroke: #ff8a2b;
+    stroke: var(--flame);
     stroke-width: 11;
     opacity: 0.28;
   }
   .flown {
-    stroke: #ffd36a;
+    stroke: var(--gold);
     stroke-width: 4;
   }
 
@@ -120,9 +125,9 @@ export const McRunMapStyles = css`
     border: 4px solid var(--glow);
     border-radius: 50%;
     overflow: hidden;
-    background: #14110e;
+    background: var(--ink);
     box-shadow:
-      0 0 0 3px #07060f,
+      0 0 0 3px var(--space),
       0 0 26px -4px var(--glow);
   }
   .market .lens {
@@ -141,16 +146,18 @@ export const McRunMapStyles = css`
   }
   .sealed .lens,
   .later .lens,
-  .shut .lens {
+  .shut .lens,
+  .unknown .lens {
     border-color: rgb(244 239 227 / 45%);
     border-style: dashed;
-    box-shadow: 0 0 0 3px #07060f;
+    box-shadow: 0 0 0 3px var(--space);
   }
   .sealed .lens > * {
     filter: grayscale(0.7) brightness(0.55);
   }
   .later .lens > *,
-  .shut .lens > * {
+  .shut .lens > *,
+  .unknown .lens > * {
     filter: grayscale(1) brightness(0.5);
   }
   .lost .lens > * {
@@ -161,11 +168,11 @@ export const McRunMapStyles = css`
     transform: scale(1.06);
   }
   .place[aria-pressed="true"] .lens {
-    outline: 3px solid #f4efe3;
+    outline: 3px solid var(--starlight);
     outline-offset: 5px;
   }
   .place:focus-visible .lens {
-    outline: 4px solid #ffd36a;
+    outline: 4px solid var(--gold);
     outline-offset: 5px;
   }
   /* The circle a chart draws round where you are. */
@@ -186,9 +193,9 @@ export const McRunMapStyles = css`
     box-sizing: border-box;
     display: grid;
     place-items: center;
-    border: 2px solid #07060f;
+    border: 2px solid var(--space);
     border-radius: 50%;
-    background: #f4efe3;
+    background: var(--starlight);
     color: #14110f;
   }
   .mark svg {
@@ -231,7 +238,8 @@ export const McRunMapStyles = css`
   }
   .sealed .tag,
   .later .tag,
-  .shut .tag {
+  .shut .tag,
+  .unknown .tag {
     border-left-color: rgb(244 239 227 / 45%);
   }
   .name,
@@ -288,10 +296,10 @@ export const McRunMapStyles = css`
     width: var(--face);
     height: var(--face);
     box-sizing: border-box;
-    border: 3px solid #ffd36a;
+    border: 3px solid var(--gold);
     border-radius: 50%;
     overflow: hidden;
-    background: #14110e;
+    background: var(--ink);
     display: grid;
     place-items: center;
     font-family: var(--mc-font-display);
@@ -309,16 +317,9 @@ export const McRunMapStyles = css`
     width: calc(var(--face) * 0.8);
     height: calc(var(--face) * 0.42);
     margin-right: calc(var(--face) * -0.22);
-    background: linear-gradient(90deg, transparent, #ff8a2b 45%, #fff3b0);
+    background: linear-gradient(90deg, transparent, var(--flame) 45%, #fff3b0);
     clip-path: polygon(100% 0, 100% 100%, 0 50%);
     transform-origin: right center;
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   @keyframes map-twinkle {

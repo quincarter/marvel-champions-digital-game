@@ -138,7 +138,7 @@ export const McRunPlateStyles = css`
     height: 70px;
   }
   /* A phone on its side has the width and not the height. */
-  @media (orientation: landscape) {
+  @container mc-screen (orientation: landscape) {
     :host([phone]) {
       height: 96px;
     }

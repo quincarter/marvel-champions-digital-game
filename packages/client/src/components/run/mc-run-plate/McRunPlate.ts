@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { RUN_FEATURE } from "../run.feature.js";
@@ -50,7 +51,7 @@ export class McRunPlate extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<div class="plate" style=${`--glow:${m.glow}`}>
+    return html`<div class="plate" style=${styleMap({ "--glow": m.glow })}>
       <div class="words" aria-live="polite">
         <p class="kicker">${m.kicker}</p>
         <h2 class="title">${m.title}</h2>

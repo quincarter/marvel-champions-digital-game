@@ -3,7 +3,7 @@ import type { MapSpot } from "../../campaign/maps/campaign-map.js";
 import type { RunPageCrop } from "../../view/campaign-run-model.js";
 
 /** How a place on the campaign map stands, each with its own mark and word as well as its own look. */
-export type MapPlaceLook = "won" | "lost" | "next" | "sealed" | "open" | "passed" | "later" | "shut";
+export type MapPlaceLook = "won" | "lost" | "next" | "sealed" | "open" | "passed" | "later" | "shut" | "unknown";
 
 export interface MapPlaceModel {
   /** What a press says (`{ type: "place", placeId }`). */

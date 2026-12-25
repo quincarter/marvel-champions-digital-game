@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { mapLayoutOf, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
@@ -36,6 +37,7 @@ const MARKS: Readonly<Record<MapPlaceLook, string>> = {
   sealed: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   later: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   shut: "M5 12h14",
+  unknown: "M5 12h14",
   open: "M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0",
 };
 
@@ -137,7 +139,7 @@ export class McRunMap extends LitElement {
         const node = nodes[index]!;
         return html`<div
           class=${`glow ${place.kind} ${lit(place.look) ? "lit" : ""}`}
-          style=${`${this.#where(node)};--glow:${place.glow};--at:${this.#delay(m, index)}ms`}
+          style=${styleMap({ ...this.#where(node), "--glow": place.glow, "--at": `${this.#delay(m, index)}ms` })}
         ></div>`;
       })}
       <svg class="sky" viewBox=${`0 0 ${width} ${height}`} aria-hidden="true">
@@ -160,8 +162,8 @@ export class McRunMap extends LitElement {
       </svg>`;
   }
 
-  #where(node: MapNode): string {
-    return `--x:${node.x}px;--y:${node.y}px;--r:${node.r}px`;
+  #where(node: MapNode): Record<string, string> {
+    return { "--x": `${node.x}px`, "--y": `${node.y}px`, "--r": `${node.r}px` };
   }
 
   /** A place lights up as the route reaches it; those still ahead follow, one after another. */
@@ -180,7 +182,13 @@ export class McRunMap extends LitElement {
     return html`<button
       type="button"
       class=${`place ${place.kind} ${place.look}`}
-      style=${`${this.#where(node)};--glow:${place.glow};--tag:${tag}px;--name:${name}px;--at:${this.#delay(m, index)}ms`}
+      style=${styleMap({
+        ...this.#where(node),
+        "--glow": place.glow,
+        "--tag": `${tag}px`,
+        "--name": `${name}px`,
+        "--at": `${this.#delay(m, index)}ms`,
+      })}
       data-stop=${`place:${place.id}`}
       aria-label=${here ? `${place.label}. ${m.hereLabel}` : place.label}
       aria-pressed=${m.selected === place.id ? "true" : "false"}
@@ -213,7 +221,11 @@ export class McRunMap extends LitElement {
 
   #crew(m: RunMapModel, layout: MapLayout) {
     const face = Math.min(44, Math.max(28, layout.nodes[m.here]!.r * 0.52));
-    return html`<div class="crew" style=${`offset-path:path("${layout.flight}");--face:${face}px`} aria-hidden="true">
+    return html`<div
+      class="crew"
+      style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${face}px` })}
+      aria-hidden="true"
+    >
       <span class="ship"
         ><span class="flame"></span>${m.crew.map(
           (hero) =>
@@ -238,7 +250,7 @@ export class McRunMap extends LitElement {
         class="stage"
         role="group"
         aria-label=${m.label}
-        style=${`width:${layout.width}px;height:${layout.height}px`}
+        style=${styleMap({ width: `${layout.width}px`, height: `${layout.height}px` })}
       >
         ${this.#sky(m, layout)}
         ${repeat(

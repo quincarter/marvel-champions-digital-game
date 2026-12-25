@@ -2,12 +2,12 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AnyCard } from "@mc/content";
 import { CampaignService } from "../../../campaign/campaign-service.js";
-import { seedGmwRun, type GmwRunStop } from "../../../campaign/dev-fixtures.js";
+import { seedGmwComposed, seedGmwRun, type GmwRunStop } from "../../../campaign/dev-fixtures.js";
 import { GMW_MAP } from "../../../campaign/maps/gmw.js";
 import { storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { POOL_CARDS, POOL_DEPS } from "../../../content/pool.js";
-import { MemoryCampaignStorage } from "../../../engine/campaign-storage.js";
+import { MemoryCampaignStorage, type CampaignRecord } from "../../../engine/campaign-storage.js";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import { campaignMapModelOf } from "../../../view/campaign-map-model.js";
 import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
@@ -26,15 +26,17 @@ const cardOf = (id: string): AnyCard | undefined => campaignCardsById().get(id);
 
 type Map = (selected?: string) => ReturnType<typeof runMapPageOf>;
 
-async function mapAt(stop: GmwRunStop): Promise<Map> {
+type Change = (record: CampaignRecord, service: CampaignService) => CampaignRecord | Promise<CampaignRecord>;
+
+async function mapAt(stop: GmwRunStop, change: Change = (record) => record): Promise<Map> {
   const service = new CampaignService({
     storage: new MemoryCampaignStorage(),
     campaignDeps: { pool: cardPool },
     engineDeps: POOL_DEPS,
   });
-  const record = await seedGmwRun(service, stop);
+  const record = await change(await seedGmwRun(service, stop), service);
   const definition = service.definitionFor(record);
-  const choice = record.position.nextNodeId ? await service.previewNextChoice(record) : null;
+  const choice = record.position.nextNodeId && !record.attempt ? await service.previewNextChoice(record) : null;
   const run = campaignRunModel(record, definition, storyFor("gmw"), (id) => cardOf(id)?.name ?? id);
   const model = campaignMapModelOf(
     GMW_MAP,
@@ -122,6 +124,39 @@ describe("the campaign map's page", () => {
   it("says a lost issue was lost, and still offers it", () => {
     expect(at.lostIssue3("escape-the-museum").plate.lines[0]).toContain("lost here once");
     expect(stops(at.lostIssue3, "escape-the-museum")).toContain("briefing");
+  });
+
+  it("names whoever left with the Power Stone, and says nothing when nobody did", async () => {
+    const nebula = async (change?: Change) => (await mapAt("afterIssue4", change))("nebula").plate.lines.join(" ");
+    expect(await nebula()).not.toContain("Power Stone");
+    const held = await nebula((record) => ({
+      ...record,
+      history: JSON.parse(
+        JSON.stringify(record.history).replaceAll('"cardId":""', `"cardId":"${record.seats[0]!.identityCardId}"`),
+      ),
+    }));
+    expect(held).toContain("Groot left with the Power Stone.");
+  });
+
+  it("closes the visit once the issue after it is composed, with what was bought on it", async () => {
+    const map = await mapAt("afterIssue2", (record, service) => seedGmwComposed(service, record));
+    const { stage } = map();
+    expect(stage.places[stage.here]!.id).toBe("escape-the-museum");
+    expect(looks(map)[3]).toBe("passed");
+    expect(map("market-escape-the-museum").plate.cards.map((card) => card.cardId)).toEqual(["16155", "16156"]);
+    expect(stops(map)).toEqual(["briefing"]);
+  });
+
+  it("ends an Expert run Ronan won where it was lost, with nothing more to play", async () => {
+    const map = await mapAt("expertLostIssue5");
+    const { stage, plate } = map();
+    expect([stage.places[stage.here]!.id, stage.places[stage.here]!.look]).toEqual(["ronan-the-accuser", "lost"]);
+    expect(plate.lines[0]).toContain("This run is over.");
+    for (const place of stage.places) {
+      expect(stops(map, place.id).filter((stop) => ["briefing", "finale", "market", "crew"].includes(stop))).toEqual(
+        [],
+      );
+    }
   });
 
   it("leads a won run to its Finale from every place", () => {

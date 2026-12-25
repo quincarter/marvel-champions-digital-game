@@ -1,7 +1,7 @@
 /**
  * What the campaign map (#1688) knows of a run: the state of each place, where the crew is, and what each place remembers.
  * Pure, over the Run's own model and the log. Nothing here decides what may be played or when the Market opens: `marketOpen`
- * is the campaign runner's answer (its very next question is the Market's).
+ * is the campaign runner's answer (its very next question is the Market's), null when it could not be asked.
  */
 import type { CampaignAttempt, CampaignDefinition, CampaignHistoryEntry, CampaignLog, LogValue } from "@mc/engine";
 import type {
@@ -23,7 +23,9 @@ export type MapMarketState =
   /** The issue before it is not won yet. */
   | "later"
   /** The crew is here, and the runner has nothing to ask (no units to spend). */
-  | "shut";
+  | "shut"
+  /** The crew is here, and the runner's next question could not be read. */
+  | "unknown";
 
 export interface MapSeatUnits {
   readonly seatNumber: number;
@@ -78,7 +80,8 @@ const amountOf = (value: LogValue): number => (value.kind === "number" ? value.v
 
 function cardsOf(value: LogValue): readonly string[] {
   if (value.kind === "cardList") return value.cardIds;
-  return value.kind === "cardRef" ? [value.cardId] : [];
+  // An empty name is the engine's "nobody" (no identity held the Power Stone).
+  return value.kind === "cardRef" && value.cardId !== "" ? [value.cardId] : [];
 }
 
 /** The writes of `steps` a won issue's Victory instructions made. */
@@ -128,7 +131,7 @@ export function campaignMapModelOf(
   run: CampaignRunModel,
   log: MapLog,
   definition: CampaignDefinition,
-  marketOpen: boolean,
+  marketOpen: boolean | null,
 ): CampaignMapModel {
   const wallet = walletFieldsOf(definition);
   const rowOf = (nodeId: string): RunIssueRow | undefined => run.issues.find((issue) => issue.nodeId === nodeId);
@@ -141,7 +144,9 @@ export function campaignMapModelOf(
         ? "passed"
         : marketOpen
           ? "open"
-          : "shut";
+          : marketOpen === null
+            ? "unknown"
+            : "shut";
     return {
       kind: "market",
       spec,

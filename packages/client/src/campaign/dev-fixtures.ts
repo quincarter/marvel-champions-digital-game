@@ -126,6 +126,7 @@ export type GmwRunStop =
   | "afterIssue4"
   | "expertAfterIssue1"
   | "lostIssue3"
+  | "expertLostIssue5"
   | "finished";
 
 /**
@@ -250,7 +251,7 @@ export async function seedGmwRun(
   let record = await service.start({
     campaignId: "gmw",
     seats: [deck("groot"), deck("rocket-raccoon")],
-    expertCampaign: options.expertCampaign ?? stop === "expertAfterIssue1",
+    expertCampaign: options.expertCampaign ?? stop.startsWith("expert"),
     ...(options.balanced ? { balanced: { toggles: [] } } : {}),
     poolVersion: POOL_VERSION,
     seed: 1616,
@@ -278,6 +279,8 @@ export async function seedGmwRun(
   if (stop === "afterIssue3") return record;
   record = await playIssueWith(service, record, "win", gmwAutoAnswer);
   if (stop === "afterIssue4") return record;
+  // MC16 p. 18: an Expert campaign ends when Ronan wins.
+  if (stop === "expertLostIssue5") return playIssueWith(service, record, "loss", gmwAutoAnswer);
   while (record.status === "active") record = await playIssueWith(service, record, "win", gmwAutoAnswer);
   return record;
 }

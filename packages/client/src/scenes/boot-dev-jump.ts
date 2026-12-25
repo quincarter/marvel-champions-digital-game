@@ -2004,6 +2004,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       "afterIssue1",
       "afterIssue2",
       "lostIssue3",
+      "expertLostIssue5",
       "afterIssue3",
       "afterIssue4",
       "finished",

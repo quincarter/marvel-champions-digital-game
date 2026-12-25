@@ -29,7 +29,13 @@ vi.mock("../../../campaign/maps/index.js", () => ({
   campaignMapOf: (id: string) => (id === "gmw" ? { start: "start" } : undefined),
 }));
 vi.mock("../../../view/campaign-map-model.js", () => ({
-  campaignMapModelOf: (_map: unknown, _run: unknown, _log: unknown, _definition: unknown, marketOpen: boolean) => ({
+  campaignMapModelOf: (
+    _map: unknown,
+    _run: unknown,
+    _log: unknown,
+    _definition: unknown,
+    marketOpen: boolean | null,
+  ) => ({
     marketOpen,
   }),
 }));
@@ -77,7 +83,7 @@ interface Painted {
   status: { kind: string; message?: string; retry?: boolean } | null;
   model: unknown;
   campaignId: string;
-  map: { model: { marketOpen: boolean }; selected: string | null } | null;
+  map: { model: { marketOpen: boolean | null }; selected: string | null } | null;
 }
 
 function open(stops: string[] = ["briefing"]) {
@@ -247,6 +253,15 @@ describe("the Run screen", () => {
       };
       const { painted } = await openMap();
       expect(painted().status).toBeNull();
+      expect(painted().map?.model.marketOpen).toBeNull();
+    });
+
+    it("never asks about an issue already composed: that visit is over", async () => {
+      h.preview = async () => "market";
+      const { painted } = open(["briefing"]);
+      h.records.shift()!({ ...run, attempt: { nodeId: "nebula" } });
+      await flush();
+      await flush();
       expect(painted().map?.model.marketOpen).toBe(false);
     });
 
