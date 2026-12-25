@@ -5,7 +5,7 @@
 import { MTS_SCENARIOS, type PlayModes } from "@mc/content";
 import type { GmwBalancedToggleId } from "@mc/cards";
 import type { LogValue } from "@mc/engine";
-import type { DifferenceGate, MissionDifference } from "../campaign/differences/difference.js";
+import type { Bilingual, DifferenceGate, MissionDifference } from "../campaign/differences/difference.js";
 import { missionDifferencesFor } from "../campaign/differences/index.js";
 import { languageNow } from "../i18n/translate.js";
 import { logConditionHolds } from "./battle-story-model.js";
@@ -14,6 +14,8 @@ export interface ShownDifference {
   readonly id: string;
   readonly title: string;
   readonly text: string;
+  /** The sentences shown as a list under `text`; empty for most points. */
+  readonly items: readonly string[];
   readonly page: string;
 }
 
@@ -61,13 +63,12 @@ function shown(point: MissionDifference, run: DifferencesRun): ShownDifference |
   const added = (point.add ?? []).filter((each) => (run.inCampaign || !each.campaign) && holds(each, run));
   if (point.onlyWithAdd && added.length === 0) return null;
   const lang = languageNow() === "es" ? "es" : "en";
+  const words = (each: Bilingual): string => each[lang].replaceAll("{lokis}", lokisToDefeat(run));
   return {
     id: point.id,
     title: point.title[lang],
-    text: [point.text, ...added]
-      .map((words) => words[lang])
-      .join(" ")
-      .replaceAll("{lokis}", lokisToDefeat(run)),
+    text: (point.list ? [point.text] : [point.text, ...added]).map(words).join(" "),
+    items: point.list ? added.map(words) : [],
     page: point.page,
   };
 }

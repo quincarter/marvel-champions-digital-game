@@ -63,21 +63,24 @@ export const MTS_DIFFERENCES: MissionDifferences = {
     {
       id: "maw-breach",
       from: "campaign",
-      title: { en: "A breach follows you", es: "La brecha os sigue" },
+      title: { en: "A breach follows you", es: "La brecha te sigue" },
       text: {
         en: "Security Breach is in the encounter deck. If the main scheme reaches stage 2 and you still win, it follows you into issues #2 and #3.",
-        es: "Violación de seguridad está en el mazo de Encuentros. Si el plan principal llega a la etapa 2 y aun así ganas, os seguirá a los números 2 y 3.",
+        es: "Violación de seguridad está en el mazo de Encuentros. Si el plan principal llega a la etapa 2 y aun así ganas, te seguirá a los números 2 y 3.",
       },
       page: "MC21 pp. 7, 13, 17",
       cards: ["21181", "21074a"],
-      add: [
-        {
-          expertCampaign: true,
-          campaign: true,
-          en: "Expert campaign: the hit points you have left carry into the next issue.",
-          es: "Campaña experta: los puntos de vida que os queden pasan al número siguiente.",
-        },
-      ],
+    },
+    {
+      id: "maw-hp",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "Hit points carry over", es: "Los puntos de vida se arrastran" },
+      text: {
+        en: "Expert campaign: the hit points you have left carry into the next issue.",
+        es: "Campaña experta: los puntos de vida que te queden pasan al número siguiente.",
+      },
+      page: "MC21 p. 7",
     },
   ],
   "tower-defense": [
@@ -86,8 +89,8 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Two villains at once", es: "Dos villanos a la vez" },
       text: {
-        en: "Two villains and two main schemes. Only the villain matching Focused Defense activates, and it moves after each player phase. Neither villain can be defeated while the other has hit points left.",
-        es: "Dos villanos y dos planes principales. Solo se activa el villano que corresponda a Defensa tenaz, que cambia de plan tras cada fase de jugadores. Ninguno puede ser derrotado mientras al otro le queden puntos de vida.",
+        en: "Two villains, two main schemes. Each villain phase, only the villain whose scheme has Focused Defense activates; it switches after each player phase. Neither can be defeated while the other has hit points.",
+        es: "Dos villanos, dos planes principales. En cada fase del villano solo se activa el villano cuyo plan tenga Defensa tenaz, que cambia tras cada fase de jugadores. Ninguno puede ser derrotado mientras al otro le queden puntos de vida.",
       },
       page: "MC21 pp. 10, 11",
       cards: ["21092", "21095", "21101"],
@@ -98,7 +101,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       title: { en: "Guard the Tower", es: "Protege la Torre" },
       text: {
         en: "Avengers Tower can take damage. At 9 per player it turns to its Damaged side; fill that side the same way and you lose.",
-        es: "La Torre de los Vengadores puede recibir daño. Con 9 por jugador pasa a su cara Dañada; si esa cara se llena igual, perdéis.",
+        es: "La Torre de los Vengadores puede recibir daño. Con 9 por jugador pasa a su cara Dañada; si esa cara se llena igual, pierdes.",
       },
       page: "MC21 p. 11",
       cards: ["21100a"],
@@ -108,18 +111,11 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       from: "campaign",
       title: { en: "Shawarma, then a hunter", es: "Shawarma y una cazadora" },
       text: {
-        en: "Save the Shawarma Place starts in play. Defeating it shuffles Shawarma into your decks and brings out Black Swan. If she is not in the victory display when you win, even because she never came out, she returns in issue #3.",
-        es: "Salvar el local de shawarmas empieza en juego. Derrotarlo mezcla Shawarma en vuestros mazos y hace salir a Cisne Negro. Si al ganar no está en la zona de victoria, aunque nunca haya salido, volverá en el número 3.",
+        en: "Defeat Save the Shawarma Place: Shawarma joins your decks and Black Swan appears. Win without defeating her and she is back in issue #3.",
+        es: "Derrota Salvar el local de shawarmas: Shawarma entra en tus mazos y aparece Cisne Negro. Si ganas sin derrotarla, volverá en el número 3.",
       },
       page: "MC21 p. 13",
       cards: ["21182a", "21182b"],
-      add: [
-        {
-          campaign: true,
-          en: "Win after defeating the shop's scheme, and Shawarma is in your decks again from issue #3.",
-          es: "Si ganas tras derrotar ese plan, Shawarma volverá a estar en vuestros mazos desde el número 3.",
-        },
-      ],
     },
     {
       id: "tower-carry",
@@ -127,7 +123,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       title: { en: "Damage carries over", es: "Los daños se arrastran" },
       text: {
         en: "If the Tower is on its Damaged side when you win, each hero takes 3 damage at the start of issue #3.",
-        es: "Si la Torre está en su cara Dañada cuando ganéis, cada héroe recibe 3 de daño al empezar el número 3.",
+        es: "Si la Torre está en su cara Dañada cuando ganes, cada héroe recibe 3 de daño al empezar el número 3.",
       },
       page: "MC21 pp. 13, 17",
       add: [PERSISTENT_HP],
@@ -163,7 +159,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       title: { en: "Sanctuary protects him", es: "Santuario lo protege" },
       text: {
         en: "The Sanctuary side scheme starts in play. While it is there, your cards cannot damage Thanos.",
-        es: "El Plan secundario Santuario empieza en juego. Mientras siga ahí, vuestras cartas no pueden dañar a Thanos.",
+        es: "El Plan secundario Santuario empieza en juego. Mientras siga ahí, tus cartas no pueden dañar a Thanos.",
       },
       page: "MC21 p. 16",
       cards: ["21116", "21114a"],
@@ -173,8 +169,8 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Half of everything", es: "La mitad de todo" },
       text: {
-        en: "If the main scheme reaches stage 2, each player removes the top half of their deck from the game.",
-        es: "Si el plan principal llega a la etapa 2, cada jugador retira del juego la mitad superior de su mazo.",
+        en: "If the main scheme reaches stage 2, each player shuffles their discard pile into their deck, then removes the top half from the game.",
+        es: "Si el plan principal llega a la etapa 2, cada jugador baraja su pila de descartes con su mazo y luego retira del juego la mitad superior.",
       },
       page: "MC21 p. 16",
       cards: ["21114a"],
@@ -182,17 +178,17 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         {
           campaign: true,
           en: "Win from there and you also discard half your deck at the start of issues #4 and #5.",
-          es: "Si ganáis desde ahí, además descartaréis medio mazo al empezar los números 4 y 5.",
+          es: "Si ganas desde ahí, además descartarás medio mazo al empezar los números 4 y 5.",
         },
       ],
     },
     {
       id: "thanos-hack",
       from: "campaign",
-      title: { en: "Hack the ship", es: "Piratead la nave" },
+      title: { en: "Hack the ship", es: "Piratea la nave" },
       text: {
-        en: "Hack Sanctuary's Computer starts in play. Defeating it brings out Defensive Protocols, which must be beaten before 2 player phases end, or each player gets a System Shock in hand. Win without it in the victory display, and System Shock goes into your decks in issues #4 and #5.",
-        es: "Piratear los sistemas de Santuario empieza en juego. Derrotarlo saca Protocolos de defensa, que hay que vencer antes de que acaben 2 fases de jugadores o cada jugador recibe un Calambrazo en la mano. Si ganáis sin él en la zona de victoria, Calambrazo entrará en vuestros mazos en los números 4 y 5.",
+        en: "Defeat Hack Sanctuary's Computer to bring out Defensive Protocols. Beat that within 2 player phases or each player gets a System Shock. Win without beating it, and System Shock joins your decks in issues #4 and #5.",
+        es: "Derrota Piratear los sistemas de Santuario para que salgan los Protocolos de defensa. Véncelos en 2 fases de jugadores o cada jugador recibe un Calambrazo. Si ganas sin vencerlos, Calambrazo entra en tus mazos en los números 4 y 5.",
       },
       page: "MC21 p. 17",
       cards: ["21184a", "21184b", "21185"],
@@ -201,7 +197,8 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       id: "thanos-carried",
       from: "campaign",
       onlyWithAdd: true,
-      title: { en: "Carried in from before", es: "Lo que traéis de antes" },
+      list: true,
+      title: { en: "Carried in from before", es: "Lo que traes de antes" },
       text: {
         en: "Your earlier issues shape this setup.",
         es: "Los números anteriores marcan esta preparación.",
@@ -246,10 +243,10 @@ export const MTS_DIFFERENCES: MissionDifferences = {
     {
       id: "hela-goal",
       from: "scenario",
-      title: { en: "Free Odin first", es: "Primero, liberad a Odín" },
+      title: { en: "Free Odin first", es: "Primero, libera a Odín" },
       text: {
-        en: "While Odin is captive on the main scheme, defeating Hela only flips her to Wounded, where she cannot be defeated; defeating a side scheme flips her back. Free him, then defeat her to win. If Odin leaves play while on his Captive side, you lose.",
-        es: "Mientras Odín esté cautivo en el plan principal, derrotar a Hela solo la pasa a Herida, donde no puede ser derrotada; derrotar un plan secundario la devuelve. Liberadlo y derrotadla para ganar. Si Odín sale del juego por su cara de Cautivo, perdéis.",
+        en: "Hela can't be beaten while Odin is captive: she only flips to Wounded, until a side scheme is defeated. Free him, then defeat her. If captive Odin leaves play, you lose.",
+        es: "No puedes vencer a Hela mientras Odín esté cautivo: solo pasa a Herida, hasta que se derrote un Plan secundario. Libéralo y después derrótala. Si Odín sale del juego estando cautivo, pierdes.",
       },
       page: "MC21 p. 20",
       cards: ["21136a", "21138a", "21139a"],
@@ -271,7 +268,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       title: { en: "Help for Asgard", es: "Ayuda para Asgard" },
       text: {
         en: "Find the Norn Stones starts in play; threat comes off it only while Hela is Wounded. Win after defeating it and the Norn Stones go with you to issue #5. Odin goes too if Retrieve Odin's Armor, which needs Odin freed, is in the victory display.",
-        es: "En busca de las piedras de las nornas empieza en juego; solo se le quita amenaza con Hela Herida. Si ganáis tras derrotarlo, las piedras van al número 5. Odín también irá si Recuperar la armadura de Odín, que exige haberlo liberado, está en la zona de victoria.",
+        es: "En busca de las piedras de las nornas empieza en juego; solo se le quita amenaza con Hela Herida. Si ganas tras derrotarlo, las piedras van al número 5. Odín también irá si Recuperar la armadura de Odín, que exige haberlo liberado, está en la zona de victoria.",
       },
       page: "MC21 p. 21",
       cards: ["21186a", "21186b"],
@@ -279,10 +276,11 @@ export const MTS_DIFFERENCES: MissionDifferences = {
     {
       id: "hela-extras",
       from: "campaign",
-      title: { en: "Extra cards", es: "Cartas extra" },
+      title: { en: "At the start", es: "Al empezar" },
+      list: true,
       text: {
         en: "Summoned Back is in the encounter deck: it brings your nemesis minion.",
-        es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a vuestro Esbirro Némesis.",
+        es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a tu Esbirro Archienemigo.",
       },
       page: "MC21 p. 21",
       cards: ["21188"],
@@ -291,12 +289,23 @@ export const MTS_DIFFERENCES: MissionDifferences = {
   ],
   loki: [
     {
+      id: "loki-last-chance",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "No retry", es: "Sin reintento" },
+      text: {
+        en: "Expert campaign: if you lose this game, you lose the campaign.",
+        es: "Campaña experta: si pierdes esta partida, pierdes la campaña.",
+      },
+      page: "MC21 p. 25",
+    },
+    {
       id: "loki-many",
       from: "scenario",
       title: { en: "More than one Loki", es: "Más de un Loki" },
       text: {
-        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters. Lokis you must have in the victory display to win: {lokis}.",
-        es: "Empieza un Loki al azar. Si lo derrotáis, otro ocupa su lugar y conserva Vínculos, cartas de estado y contadores. Lokis que debe haber en la zona de victoria para ganar: {lokis}.",
+        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters (a Stalwart Loki drops stunned and confused cards). Lokis you must have in the victory display to win: {lokis}.",
+        es: "Empieza un Loki al azar. Si lo derrotas, otro ocupa su lugar y conserva Accesorios, cartas de estado y contadores (un Loki con Firmeza pierde las de Aturdido y Confundido). Lokis que debe haber en la zona de victoria para ganar: {lokis}.",
       },
       page: "MC21 p. 24",
       cards: ["21160", "21165a"],
@@ -307,7 +316,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       title: { en: "He holds the Gauntlet", es: "Él tiene el Guantelete" },
       text: {
         en: "Loki wears the Infinity Gauntlet, so Infinity Stones act against you when he activates. War in Asgard starts in play; defeating it reveals a Stone and swaps in another Loki.",
-        es: "Loki lleva el Guantelete del Infinito, así que las Gemas actúan contra vosotros cuando se activa. Guerra en Asgard empieza en juego; derrotarlo revela una Gema y cambia de Loki.",
+        es: "Loki lleva el Guantelete del Infinito, así que las Gemas actúan contra ti cuando se activa. Guerra en Asgard empieza en juego; derrotarlo muestra una Gema y cambia de Loki.",
       },
       page: "MC21 p. 24",
       cards: ["21129", "21167", "21165a"],
@@ -315,7 +324,7 @@ export const MTS_DIFFERENCES: MissionDifferences = {
     {
       id: "loki-allies",
       from: "campaign",
-      title: { en: "Open the dungeons", es: "Abrid las mazmorras" },
+      title: { en: "Open the dungeons", es: "Abre las mazmorras" },
       text: {
         en: "Open the Dungeons starts in play. Defeating it gives each player a captive ally, and then Jormungand attaches to Loki and gives him more hit points.",
         es: "Abrir las mazmorras empieza en juego. Derrotarlo da a cada jugador un Aliado cautivo, y después Jormungand se vincula a Loki y le da más puntos de vida.",
@@ -326,10 +335,11 @@ export const MTS_DIFFERENCES: MissionDifferences = {
     {
       id: "loki-carried",
       from: "campaign",
-      title: { en: "Carried in from before", es: "Lo que traéis de antes" },
+      list: true,
+      title: { en: "Carried in from before", es: "Lo que traes de antes" },
       text: {
         en: "Summoned Back is in the encounter deck: it brings your nemesis minion.",
-        es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a vuestro Esbirro Némesis.",
+        es: "Convocado de entre los muertos está en el mazo de Encuentros: trae a tu Esbirro Archienemigo.",
       },
       page: "MC21 p. 25",
       cards: ["21188"],
@@ -349,17 +359,6 @@ export const MTS_DIFFERENCES: MissionDifferences = {
         ...LATE_CARRIED,
         PERSISTENT_HP,
       ],
-    },
-    {
-      id: "loki-last-chance",
-      from: "campaign",
-      expertCampaign: true,
-      title: { en: "No retry", es: "Sin reintento" },
-      text: {
-        en: "Expert campaign: if you lose this game, you lose the campaign.",
-        es: "Campaña experta: si perdéis esta partida, perdéis la campaña.",
-      },
-      page: "MC21 p. 25",
     },
   ],
 };

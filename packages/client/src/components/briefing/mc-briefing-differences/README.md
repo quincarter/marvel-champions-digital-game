@@ -5,7 +5,8 @@ the campaign Briefing. A headline per point; opened, each has its words and rule
 for the run (`view/mission-differences-model.ts`, data in `campaign/differences/`).
 
 It starts open on a wide screen with no question waiting, and closed (headlines only) on a phone or under a pending call,
-so the story and the call stay in reach. The player's own choice holds for that issue.
+so the story and the call stay in reach. That is fixed the first time the player sees the issue's section; after that
+only their own press changes it. A point with `items` shows them as a list under its words.
 
 | Property | Type                       | Notes                       |
 | -------- | -------------------------- | --------------------------- |

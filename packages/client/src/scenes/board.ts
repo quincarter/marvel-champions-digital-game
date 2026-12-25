@@ -242,6 +242,7 @@ import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
 import { BoardStoryMount } from "./board/story-mount.js";
 import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
@@ -541,6 +542,8 @@ export class BoardScene extends Phaser.Scene {
   #tip: BoardTipMount | null = null;
   /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
   #story: BoardStoryMount | null = null;
+  /** The Collector's museum (#1682): the alarm light and a case opening. */
+  #museum: BoardMuseumMount | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
@@ -573,10 +576,10 @@ export class BoardScene extends Phaser.Scene {
       [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("teamUp:")).map((key) => key.slice(7)),
     barStops: () => ({ count: this.#frame.barStops.length, cancel: this.#frame.focusRects.has("cancel") }),
     hasStoryStop: () => this.#frame.focusRects.has(focusKey({ kind: "story" })),
+    storyStopLast: () => this.#story?.banterUp ?? false,
     pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
-    storyStopLast: () => this.#story?.banterUp ?? false,
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
     hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
@@ -827,9 +830,15 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
-    this.#story?.tick(
+    this.#museum?.tick(
       deltaMs,
       () => this.#storyCovered(),
+      () => this.#draw(),
+    );
+    this.#story?.tick(
+      deltaMs,
+      // The battle's first line waits for the alarm.
+      () => this.#storyCovered() || (this.#museum?.sounding ?? false),
       () => (this.#tip?.displayed ?? null) !== null,
       () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
     );
@@ -931,6 +940,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tip = new BoardTipMount(this);
     // A replay tells no story: the lines are for the game being played.
     this.#story = tellsStory(this.#replay) ? new BoardStoryMount(this) : null;
+    this.#museum = new BoardMuseumMount(this, this.#replay !== null);
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -1240,6 +1250,7 @@ export class BoardScene extends Phaser.Scene {
       this.#guide = null;
       this.#tip = null;
       this.#story = null;
+      this.#museum = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1392,6 +1403,7 @@ export class BoardScene extends Phaser.Scene {
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
         story: () => this.#story?.debug() ?? null,
+        museum: () => this.#museum?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1745,6 +1757,7 @@ export class BoardScene extends Phaser.Scene {
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
     if (fresh) this.#story?.observe(state, previousGame);
+    if (fresh) this.#museum?.observe(state, previousGame);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -2624,6 +2637,7 @@ export class BoardScene extends Phaser.Scene {
 
     // The table felt, and nothing else.
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
+    this.#museum?.drawLight(viewport, this.#drawnGame);
 
     const { zones } = layout;
     const drawTopBand = (): void => {
@@ -2870,6 +2884,12 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
+    this.#museum?.drawOver({
+      slot: this.#logTickerRect,
+      tableWindow: layout.tableWindow,
+      visible: visible && banner === null && !revealUp,
+      redraw: () => this.#draw(),
+    });
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
@@ -2886,10 +2906,12 @@ export class BoardScene extends Phaser.Scene {
       handRect: zones.hand!,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
-      // The bars and the tabs.
-      keepClear: [zones.chrome, zones.actionBar, zones.tabs].flatMap((zone) => (zone ? [zone] : [])),
+      // The bars, the tabs, and a warning just drawn: a card's capture sets off both it and a line.
+      keepClear: [zones.chrome, zones.actionBar, zones.tabs, this.#motion.lossCallouts.panel].flatMap((zone) =>
+        zone ? [zone] : [],
+      ),
       cards: () => this.#storyCardRects(),
-      covered: () => this.#storyCovered(),
+      covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),
     });
     this.#syncGuideFocusRegion();
     const storyStop = this.#story?.focusRect();
@@ -4738,7 +4760,15 @@ export class BoardScene extends Phaser.Scene {
     if (!game || this.scene.isActive(SCENES.pileView)) return;
     const pile = scenarioAreaPile(game, name);
     if (pile.ids.length === 0) return;
-    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile, game } satisfies PileViewData);
+    // In the Collector's museum the pile is a gallery (#1682), with the count against the number that loses.
+    const limit = this.#model?.scenarioAreas.find((area) => area.name === name)?.limit ?? null;
+    const museum = museumGallery(game, name, pile.ids, limit);
+    this.scene.launch(SCENES.pileView, {
+      from: SCENES.board,
+      ...pile,
+      game,
+      ...(museum ? { museum } : {}),
+    } satisfies PileViewData);
   }
 
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {

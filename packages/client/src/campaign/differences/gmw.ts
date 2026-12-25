@@ -24,7 +24,7 @@ function headhunterCards(upTo: 0 | 1 | 2 | 3 | 4): readonly DifferenceSentence[]
       when: count < upTo ? [marks(count, true), marks(count + 1, false)] : marks(count, true),
       campaign: true as const,
       en: `Your log's Headhunter marks also shuffle in ${listed("en", "and")}.`,
-      es: `Las marcas de cazador de tu registro también mezclan en él ${listed("es", "y")}.`,
+      es: `Las marcas de cazador de tu registro también barajan en él ${listed("es", "y")}.`,
     };
   });
 }
@@ -49,10 +49,11 @@ function extraCards(
   return {
     id,
     from: "campaign",
-    title: { en: "Extra cards at the start", es: "Cartas extra al empezar" },
+    title: { en: "At the start", es: "Al empezar" },
+    list: true,
     text: {
       en: `The campaign starts ${scheme.en} in play and shuffles the Badoon Headhunter minion into the encounter deck.`,
-      es: `La campaña pone en juego ${scheme.es} desde el principio y mezcla al Esbirro Cazador de cabezas badoon en el mazo de Encuentros.`,
+      es: `La campaña pone en juego ${scheme.es} desde el principio y baraja al Esbirro Cazador de cabezas badoon en el mazo de Encuentros.`,
     },
     page,
     cards: [...cards, "16183"],
@@ -119,8 +120,8 @@ export const GMW_DIFFERENCES: MissionDifferences = {
       balanced: false,
       title: { en: "Watch The Collection", es: "Vigila la Colección" },
       text: {
-        en: "Each player's top card starts there, and a card that would be discarded from play goes there instead. At 5 cards per hero you lose. The main scheme's Hero Action sends 1 back to its owner's discard pile: exhaust your hero or spend 2 resources.",
-        es: "La primera carta del mazo de cada jugador empieza allí, y una carta que fuera a descartarse desde el juego va allí en su lugar. Con 5 cartas por héroe pierdes. La acción de Héroe del plan principal devuelve 1 a los descartes de su propietario: agota a tu héroe o gasta 2 recursos.",
+        en: "Each player's top card starts there. Cards leaving play for a discard pile go to The Collection instead (not events you play or cards from hand). At 5 per hero, you lose. Once per round each, exhaust your hero or spend 2 resources to discard 1 from it.",
+        es: "La primera carta del mazo de cada jugador empieza allí. Las cartas que salgan del juego hacia una pila de descartes van a la Colección (no los Eventos que juegues ni las cartas de la mano). Con 5 por héroe, pierdes. Una vez por ronda cada jugador, agota a tu héroe o gasta 2 recursos para descartar 1 de ella.",
       },
       page: "MC16 p. 10",
       cards: ["16070", "16073a"],
@@ -131,22 +132,17 @@ export const GMW_DIFFERENCES: MissionDifferences = {
       balanced: true,
       title: { en: "Watch The Collection", es: "Vigila la Colección" },
       text: {
-        en: "Each player's top card starts there. At 5 cards per hero you lose. The main scheme's Hero Action sends 1 back to its owner's discard pile: exhaust your hero or spend 2 resources.",
-        es: "La primera carta del mazo de cada jugador empieza allí. Con 5 cartas por héroe pierdes. La acción de Héroe del plan principal devuelve 1 a los descartes de su propietario: agota a tu héroe o gasta 2 recursos.",
+        en: "Each player's top card starts there. Your allies, upgrades and supports that would be discarded from play go there; encounter cards don't. At 5 per hero, you lose. Once per round each, exhaust your hero or spend 2 resources to discard 1 from it.",
+        es: "La primera carta del mazo de cada jugador empieza allí. Tus Aliados, Mejoras y Apoyos que fueran a descartarse desde el juego van allí; las cartas de Encuentro no. Con 5 por héroe, pierdes. Una vez por ronda cada jugador, agota a tu héroe o gasta 2 recursos para descartar 1 de ella.",
       },
       page: "MC16 p. 10",
       cards: ["16070", "16073a"],
       add: [
         {
-          campaign: true,
-          en: "Balanced: the Collector's redirect takes only your own cards, not encounter cards.",
-          es: "Equilibrado: el desvío del Coleccionista solo se lleva tus cartas, no las de Encuentro.",
-        },
-        {
           toggle: "spacePirates",
           campaign: true,
           en: "Space Pirates are added, and what they would remove goes to The Collection.",
-          es: "Se añaden los Piratas del espacio, y lo que retirarían va a la Colección.",
+          es: "Se añaden los Piratas espaciales, y lo que retirarían va a la Colección.",
         },
       ],
     },
@@ -182,7 +178,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           toggle: "trimStandard",
           campaign: true,
           en: "Of the Standard set, only Shadow of the Past stays in the deck.",
-          es: "Del conjunto Estándar solo se queda en el mazo Sombra del pasado.",
+          es: "Del conjunto Normal solo queda en el mazo Una sombra del pasado.",
         },
         PERSISTENT_HP,
         {
@@ -249,7 +245,7 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           expertCampaign: true,
           campaign: true,
           en: "Expert campaign: each player also reveals an attachment from the encounter deck.",
-          es: "Campaña experta: además, cada jugador revela un Vínculo del mazo de Encuentros.",
+          es: "Campaña experta: además, cada jugador muestra un Accesorio del mazo de Encuentros.",
         },
       ],
       ["16180a"],
@@ -306,8 +302,8 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         {
           when: { flag: "galacticArtifacts", is: true },
           campaign: true,
-          en: "The artifacts recorded in issue #3 are shuffled in too, and each gave her side an edge as the game was set up.",
-          es: "Los artefactos anotados en el número 3 también se mezclan, y cada uno le dio ventaja a su bando al preparar la partida.",
+          en: "The artifacts recorded in issue #3 are shuffled in too, and each gives her side an edge at setup.",
+          es: "Los artefactos anotados en el número 3 también se barajan, y cada uno da ventaja a su bando al preparar la partida.",
         },
         PERSISTENT_HP,
         {
@@ -343,29 +339,35 @@ export const GMW_DIFFERENCES: MissionDifferences = {
   ],
   "ronan-the-accuser": [
     {
+      id: "ronan-last-chance",
+      from: "campaign",
+      expertCampaign: true,
+      title: { en: "No retry", es: "Sin reintento" },
+      text: {
+        en: "Expert campaign: if you lose this game, you lose the campaign.",
+        es: "Campaña experta: si pierdes esta partida, pierdes la campaña.",
+      },
+      page: "MC16 p. 18",
+    },
+    {
       id: "ronan-stone",
       from: "scenario",
-      title: { en: "Keep the Power Stone", es: "No sueltes la Gema" },
+      title: { en: "Keep the Power Stone", es: "No sueltes la Gema del Poder" },
       text: {
-        en: "The first player starts with the Power Stone, and Ronan gets an extra boost card against whoever holds it. At stage 2 he takes it, and no threat can be removed from it while he has it. A single attack of 3 or more damage takes it back.",
-        es: "El jugador inicial empieza con la Gema del Poder, y Ronan recibe una carta de aumento adicional contra quien la tenga. En la etapa 2 se la queda, y mientras la tenga no se puede quitar amenaza de él. Un solo ataque de 3 o más de daño la recupera.",
+        en: "The first player starts with the Power Stone. Ronan gets an extra boost card against whoever holds it. One attack dealing 3 or more damage moves it: Ronan's to him, a hero's to that hero. He also takes it at stage 2, and while he has it no threat can be removed from that stage. While Superior Tactics is in play, he can't lose it.",
+        es: "El jugador inicial empieza con la Gema del Poder. Ronan recibe una carta de aumento adicional contra quien la tenga. Un solo ataque de 3 o más de daño la mueve: el de Ronan se la da a él, el de un héroe a ese héroe. También la toma en la etapa 2, y mientras la tenga no se puede quitar amenaza de esa etapa. Mientras Superioridad táctica esté en juego, no puede perderla.",
       },
       page: "MC16 p. 18",
       cards: ["16103", "16106a", "16149"],
-      add: [
-        {
-          en: "Superior Tactics, if it comes out, locks the Stone on him.",
-          es: "Superioridad táctica, si aparece, le deja la Gema fija.",
-        },
-      ],
     },
     {
       id: "ronan-extras",
       from: "campaign",
-      title: { en: "Extra cards at the start", es: "Cartas extra al empezar" },
+      title: { en: "At the start", es: "Al empezar" },
+      list: true,
       text: {
         en: "Pincer Maneuver is revealed at setup, and the Badoon Headhunter minion is shuffled into the encounter deck.",
-        es: "Maniobra de pinza se revela al preparar la partida, y el Esbirro Cazador de cabezas badoon se mezcla en el mazo de Encuentros.",
+        es: "Maniobra de pinza se muestra al preparar la partida, y el Esbirro Cazador de cabezas badoon se baraja en el mazo de Encuentros.",
       },
       page: "MC16 p. 18",
       cards: ["16112", "16183"],
@@ -373,8 +375,8 @@ export const GMW_DIFFERENCES: MissionDifferences = {
         {
           when: { flag: "evasionCounters", atLeast: 3, is: false },
           campaign: true,
-          en: "It carries extra threat, because fewer than 3 evasion counters were left in issue #4.",
-          es: "Lleva amenaza extra, porque en el número 4 quedaron menos de 3 contadores de Evasión.",
+          en: "Pincer Maneuver gets extra threat, because fewer than 3 evasion counters were left in issue #4.",
+          es: "Maniobra de pinza recibe amenaza extra, porque en el número 4 quedaron menos de 3 contadores de Evasión.",
         },
         {
           when: { flag: "powerStoneControl", is: true },
@@ -395,11 +397,12 @@ export const GMW_DIFFERENCES: MissionDifferences = {
           seatsAtLeast: 2,
           campaign: true,
           en: "Kree Supremacy is shuffled into the encounter deck.",
-          es: "Supremacía kree se mezcla en el mazo de Encuentros.",
+          es: "Supremacía kree se baraja en el mazo de Encuentros.",
         },
         PERSISTENT_HP,
         {
           expertCampaign: true,
+          balanced: false,
           campaign: true,
           en: "Expert campaign: the main scheme also starts with 1 more threat per player.",
           es: "Campaña experta: además, el plan principal empieza con 1 de amenaza más por jugador.",
@@ -407,28 +410,29 @@ export const GMW_DIFFERENCES: MissionDifferences = {
       ],
     },
     {
-      id: "ronan-last-chance",
-      from: "campaign",
-      expertCampaign: true,
-      title: { en: "No retry", es: "Sin reintento" },
-      text: {
-        en: "Expert campaign: if you lose this game, you lose the campaign.",
-        es: "Campaña experta: si perdéis esta partida, perdéis la campaña.",
-      },
-      page: "MC16 p. 18",
-    },
-    {
       id: "ronan-balanced",
       from: "campaign",
       balanced: true,
       title: { en: "Balanced setup", es: "Preparación equilibrada" },
       text: {
-        en: "No Kree Command Ship, no Universal Weapon attached at setup, no starting threat, a slower main scheme, and free Milano Mods.",
-        es: "Sin Nave de mando kree, sin Arma universal vinculada al empezar, sin amenaza inicial, un plan principal más lento y mejoras de la Milano gratis.",
+        en: "No Kree Command Ship, no Universal Weapon attached at setup, a slower main scheme, and free Milano Mods.",
+        es: "Sin Nave de mando kree, sin Arma universal vinculada al empezar, un plan principal más lento y mejoras de la Milano gratis.",
       },
       page: "MC16 p. 18",
       cards: ["16108", "16109", "16106a"],
       add: [
+        {
+          expertCampaign: false,
+          campaign: true,
+          en: "The main scheme has no starting threat.",
+          es: "El plan principal no tiene amenaza inicial.",
+        },
+        {
+          expertCampaign: true,
+          campaign: true,
+          en: "The main scheme starts with only 1 threat per player.",
+          es: "El plan principal empieza con solo 1 de amenaza por jugador.",
+        },
         {
           toggle: "milanoExhausted",
           campaign: true,
