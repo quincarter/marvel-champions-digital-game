@@ -1255,3 +1255,41 @@ export async function seedOnlineCopy(
   });
   return record;
 }
+
+/** The Mad Titan's Shadow won, for its map (#1688): `seedMtsRun`'s run with its finale played too. */
+export async function seedMtsFinishedRun(service: CampaignService): Promise<CampaignRecord> {
+  return playIssue(service, await seedMtsRun(service, "beforeFinale"), "win");
+}
+
+export type MutGenRunStop = "fresh" | "afterIssue1" | "afterIssue2" | "afterIssue3" | "afterIssue4" | "finished";
+
+/**
+ * Mutant Genesis for its map (#1688): each win defeated that issue's campaign side scheme (MC32 pp. 7-16), and Rictor was
+ * among the captives of Project Wideawake.
+ */
+export async function seedMutGenRun(service: CampaignService, stop: MutGenRunStop): Promise<CampaignRecord> {
+  const stops: readonly MutGenRunStop[] = [
+    "fresh",
+    "afterIssue1",
+    "afterIssue2",
+    "afterIssue3",
+    "afterIssue4",
+    "finished",
+  ];
+  const schemes = ["Frightened Police", "Enemy of My Enemy", "Find the Prisoners", "Surprise Attack", null];
+  let record = await seedFreshRun(service, "mut_gen");
+  for (const [index, scheme] of schemes.slice(0, stops.indexOf(stop)).entries()) {
+    record = await playIssueWith(
+      service,
+      record,
+      "win",
+      autoAnswer,
+      (state) => state,
+      (state) => [
+        ...(scheme ? schemeDefeatedEventFor(state, scheme) : []),
+        ...(index === 1 ? enteredPlayEventsFor(state, "Rictor") : []),
+      ],
+    );
+  }
+  return record;
+}

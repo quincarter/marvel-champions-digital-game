@@ -83,7 +83,10 @@ describe("mc-run-map", () => {
       const scenery = find(el, `.scenery.${setting}`)!;
       expect(scenery.querySelectorAll("path, circle").length, setting).toBeGreaterThan(5);
       expect(scenery.innerHTML, setting).not.toMatch(/NaN|undefined|Infinity/);
-      expect(scenery.querySelector(".house, .stone, .banner, .prison"), setting).toBeNull();
+      expect(
+        scenery.querySelector(".house, .stone, .banner, .prison, .helm, .brick, .asteroid, .hull, .horns, .gold"),
+        setting,
+      ).toBeNull();
     }
   });
 

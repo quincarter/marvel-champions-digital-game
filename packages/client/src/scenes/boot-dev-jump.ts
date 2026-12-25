@@ -1995,7 +1995,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
-  // `?screen=campaign-map[&campaign=<gmw|trors|sm>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
+  // `?screen=campaign-map[&campaign=<gmw|trors|sm|mts|mut_gen>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
   // (issue #1688). Dev builds only.
   if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
@@ -2023,6 +2023,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         ),
       sm: () =>
         fixtures.seedSmRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      mts: () => {
+        const stop = at("fresh", "afterIssue2", "afterIssue3", "beforeFinale", "finished");
+        return stop === "finished" ? fixtures.seedMtsFinishedRun(service) : fixtures.seedMtsRun(service, stop);
+      },
+      mut_gen: () =>
+        fixtures.seedMutGenRun(
           service,
           at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
         ),

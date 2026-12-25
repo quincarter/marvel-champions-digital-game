@@ -62,7 +62,7 @@ export interface MapMarketSpec extends MapPlaceBase {
 export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
 
 /** What the map is drawn over (`components/run/mc-run-map/settings/`): each campaign's own ground, route and way to travel. */
-export type MapSetting = "space" | "hydra-america" | "new-york";
+export type MapSetting = "space" | "hydra-america" | "new-york" | "five-worlds" | "mutant-america";
 
 /** The words a map says its own way. */
 export interface MapWords {

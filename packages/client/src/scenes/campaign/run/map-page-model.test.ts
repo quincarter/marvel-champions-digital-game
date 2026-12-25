@@ -4,6 +4,8 @@ import type { AnyCard } from "@mc/content";
 import { CampaignService } from "../../../campaign/campaign-service.js";
 import {
   seedDesignRun,
+  seedMtsRun,
+  seedMutGenRun,
   seedGmwComposed,
   seedGmwRun,
   seedSmRun,
@@ -251,5 +253,31 @@ describe("the ground campaigns' maps", () => {
     expect(plateOf(await mapOf((service) => seedDesignRun(service, "afterIssue3")), "zola")).not.toContain("Quinjet");
     const city = await mapOf((service) => seedSmRun(service, "afterIssue4"));
     expect(plateOf(city, "mysterio")).toContain("choice of cards: Brawn ×2.");
+  }, 60_000);
+
+  it("carries the campaign pool from world to world", async () => {
+    const map = await mapOf((service) => seedMtsRun(service, "beforeFinale"));
+    expect(map().stage.setting).toBe("five-worlds");
+    expect(looks(map)).toEqual(["won", "won", "won", "won", "next"]);
+    expect(plateOf(map, "ebony-maw")).toContain("Cosmo joined you");
+    expect(plateOf(map, "tower-defense")).toMatch(/saved the shawarma place.*Black Swan got away/);
+    expect(plateOf(map, "thanos")).toContain("System Shock");
+    expect(plateOf(map, "hela")).toMatch(/Norn Stones.*Odin has his armor back/);
+    const early = await mapOf((service) => seedMtsRun(service, "afterIssue2"));
+    expect(JSON.stringify([early("hela").plate, early("loki").plate])).not.toMatch(/hela|loki|asgard|\bhel\b/i);
+  }, 60_000);
+
+  it("says who came home with the X-Men, and what each win earned", async () => {
+    const map = await mapOf((service) => seedMutGenRun(service, "afterIssue4"));
+    expect(map().stage.setting).toBe("mutant-america");
+    expect(plateOf(map, "sabretooth")).toContain("You calmed the frightened police");
+    expect(plateOf(map, "project-wideawake")).toContain("You got Rictor away from the Sentinels");
+    expect(plateOf(map, "master-mold")).toContain("You found the prisoners");
+    expect(plateOf(map, "mansion-attack")).toContain("You broke the surprise attack");
+    expect(plateOf(map, "magneto")).toContain("The Blackbird is ready for orbit");
+    const early = await mapOf((service) => seedMutGenRun(service, "afterIssue2"));
+    expect(JSON.stringify([early("mansion-attack").plate, early("magneto").plate])).not.toMatch(
+      /mansion|magneto|asteroid/i,
+    );
   }, 60_000);
 });
