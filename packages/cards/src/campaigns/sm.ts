@@ -31,10 +31,8 @@
  * 3, 2026 (4) #2) are `sm-queries.test.ts`'s own `crossed(n)`/`clampAtZero` pattern, reused unchanged.
  *
  * ---------------------------------------------------------------------------------------------------------------
- * SKIPPED (engine gaps; see the report this file's own commit/PR cites, and the module-level TODOs beside each).
- * Gaps 1, 2, 4 and 5 are closed and kept here, numbered as before, because comments below cite the others by number.
- * Nothing below is worked around with a near-miss effect — each is left unauthored, with the printed text kept as
- * a comment so it can be picked up the moment the primitive exists:
+ * FORMER ENGINE GAPS, now authored.
+ * All five are closed and kept here, numbered as before, because comments below cite the others by number.
  *
  * 1. *(Closed.)* **"Deal 3 … at random to a player. That player may choose 1 …" (node 1's reward, MC27 p. 22)**
  *    is authored in `sm.reputation.mark`: a `random` (count 3) into a per-seat slot, then a `choose` from
@@ -45,11 +43,9 @@
  *    setup) plus an `inGame` `putIntoPlay` from `encounterSetAside` (`bringIntoGame`, `putVenomIntoPlay`,
  *    `eachPlayerMayPutIntoPlay`). Whoever the card enters play under becomes its owner (RRG 1.8 "Ownership and
  *    Control", p. 31), so it leaves play to that player's discard pile.
- * 3. **Sandman's Expert-Campaign-Only "Place 2 additional sand counters on the City Streets environment. Resolve
- *    its 'Surging Sands' ability'" (MC27 p. 9).** `addCounters` reaches the counters; there is no generic "resolve
- *    the named sub-ability '[X]' printed on this card" primitive (only `resolveWhenRevealedOf`/`resolveSpecialsOf`,
- *    neither of which is what "Surging Sands" is — City Streets' own custom ability, scripted by whoever writes
- *    `wave5/sm/sandman.ts`, not campaign data). Unauthored.
+ * 3. *(Closed.)* **Sandman's Expert-Campaign-Only "Place 2 additional sand counters on the City Streets environment.
+ *    Resolve its 'Surging Sands' ability" (MC27 p. 9)** is authored as `sm.s1.setup.sand-counters`: "Surging Sands" is
+ *    City Streets' Special ability, so `resolveSpecialsOf` resolves it, as Sandman's own cards do.
  * 4. *(Closed.)* **Node 17's penalty, "Setup: The first player must search the encounter deck and discard pile for
  *    a scenario-specific side scheme, then reveal it. Place 1[per_hero] threat on that side scheme. (Shuffle.)"
  *    (MC27 p. 22)** is authored as `sm.rep.node17.penalty` with `TargetQuery.scenarioSpecific` (RRG 1.8
@@ -74,6 +70,8 @@ import {
   type CampaignOp,
 } from "@mc/engine";
 import {
+  addCounters,
+  campaignLogAtLeast,
   campaignLogCards,
   campaignLogValue,
   chooseCards,
@@ -103,6 +101,7 @@ import {
   printedHpOf,
   putIntoPlay,
   query,
+  resolveSpecialsOf,
   revealCard,
   selectCards,
   setRemainingHitPoints,
@@ -111,6 +110,7 @@ import {
   thatPlayer,
   zone,
 } from "../dsl/index.js";
+import { defeatedSeatRecordsZero, rejoinOrSitOut } from "./expert-helpers.js";
 
 const SM_CAMPAIGN_ID: CampaignId = campaignId("sm");
 
@@ -387,7 +387,12 @@ function communityServiceRecord(id: string, citation: string): CampaignInstructi
 }
 
 /** MC27 p. 11/13/15/17, printed identically: "Expert Campaign Only: Set each player's hit point dial to their
- * remaining hit point value recorded in the campaign log." Not printed on scenario 1, which has nothing recorded yet. */
+ * remaining hit point value recorded in the campaign log." Not printed on scenario 1, which has nothing recorded yet.
+ *
+ * It resolves at RRG v1.8 p. 51 step 13 (Campaign Setup), after step 11 put a S.H.I.E.L.D. Tech with extra hit points
+ * (Impact-Dampening Suit) into play, so the dial shows exactly the recorded value. Ruling June 2, 2026 (3) #2, which
+ * `gmw.ts` and `trors.ts` follow by setting the dial before scenario setup, is about step 12 damage on MC16's
+ * Collector; no scenario of this box damages an identity in steps 11 or 12. */
 function hpSet(id: string, citation: string): CampaignInstruction {
   return {
     id,
@@ -408,9 +413,11 @@ function hpSet(id: string, citation: string): CampaignInstruction {
 }
 
 /** MC27 p. 11/13/15/17: "Expert Campaign Only: Each player may deal themself N facedown encounter card(s) from the
- * encounter deck to set their hit point dial to their identity's printed hit point value." */
+ * encounter deck to set their hit point dial to their identity's printed hit point value." A seat recorded at 0 was
+ * defeated last time and chose to rejoin (`rejoinOrSitOut`): the cards are the price (MC27 p. 6), so it is not asked. */
 function optionalPrintedHeal(id: string, citation: string, dealCount: 1 | 2 | 3): CampaignInstruction {
   const dealCards = Array.from({ length: dealCount }, () => dealEncounterCard(thatPlayer));
+  const setToPrinted = setRemainingHitPoints(printedHpOf(identityOf(thatPlayer)), identityOf(thatPlayer));
   return {
     id,
     text: `Expert Campaign Only: Each player may deal themself ${dealCount} facedown encounter card${dealCount > 1 ? "s" : ""} from the encounter deck to set their hit point dial to their identity's printed hit point value.`,
@@ -422,20 +429,42 @@ function optionalPrintedHeal(id: string, citation: string, dealCount: 1 | 2 | 3)
       effects: [
         forEachPlayer(
           eachPlayer,
-          chooseOneBy(
-            thatPlayer,
-            option(
-              "Deal cards and heal to printed HP",
-              ...dealCards,
-              setRemainingHitPoints(printedHpOf(identityOf(thatPlayer)), identityOf(thatPlayer)),
+          ifThen(
+            campaignLogAtLeast("remainingHp", 1, { seat: thatPlayer }),
+            chooseOneBy(
+              thatPlayer,
+              option("Deal cards and heal to printed HP", ...dealCards, setToPrinted),
+              option("Decline", []),
             ),
-            option("Decline", []),
+            [...dealCards, setToPrinted],
           ),
         ),
       ],
     },
   };
 }
+
+/**
+ * MC27 p. 6 "Elimination and Victory": "the defeated player may rejoin their teammates and reset their hit point dial
+ * to their identity's printed hit point value by dealing themselves facedown encounter cards". "May" is an option (RRG
+ * v1.8 p. 28). What a player who declines does is not printed: they sit this scenario out and are asked again at the
+ * next one, the owner's decision for the same rule in MC45 (2026-10-08, docs/phase7-wave8.md §4.1 row 72), an
+ * interpretation. `dealCount` is the price `optionalPrintedHeal` then takes.
+ */
+const rejoin = (id: string, dealCount: 1 | 2 | 3): CampaignInstruction =>
+  rejoinOrSitOut(
+    id,
+    "MC27 p. 6",
+    `Rejoin and heal to printed HP · +${dealCount} facedown card${dealCount > 1 ? "s" : ""}`,
+  );
+
+/** A scenario's expert hit point steps, in order. One `dealCount` is both the price `rejoin` names and the one the heal
+ * takes. */
+const expertHitPoints = (prefix: string, citation: string, dealCount: 1 | 2 | 3): readonly CampaignInstruction[] => [
+  rejoin(`${prefix}.rejoin`, dealCount),
+  hpSet(`${prefix}.hp-set`, citation),
+  optionalPrintedHeal(`${prefix}.heal`, citation, dealCount),
+];
 
 /** MC27 p. 9/11/13/15/17, printed identically: "Expert Campaign Only: Record each identity's remaining hit points." */
 function hpRecord(id: string, citation: string): CampaignInstruction {
@@ -1009,7 +1038,16 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
   // MC27 p. 4: "If the players lost, they may reset the scenario and try again with no penalty" for every scenario
   // except Venom Goblin's Expert-Campaign-Only exception (MC27 p. 17), the same shape `mts.ts` uses for Loki.
   loss: { retry: "byInstruction", retryBaseline: "nodeStart" },
-  everyNodeVictory: REPUTATION_VICTORY,
+  // MC27 p. 6 "Elimination and Victory": a player defeated in a scenario their teammates win skips its Victory steps:
+  // no hit points recorded, and none of the rewards for each player that marking nodes resolves there (p. 22). Their
+  // record is set to 0, which is what `rejoin` and `optionalPrintedHeal` read at the next Setup.
+  everyNodeVictory: [...REPUTATION_VICTORY, defeatedSeatRecordsZero("sm.victory.defeated-hp", "MC27 p. 6")],
+  elimination: {
+    id: "sm.elimination",
+    text: "In an expert campaign, if a player is defeated during a scenario that their teammates go on to win, the defeated player does not participate in the Victory steps of that scenario.",
+    citation: "MC27 p. 6",
+    whenModes: { expertCampaign: true },
+  },
   conditionalInstructions: CONDITIONAL_INSTRUCTIONS,
   logUpgrades: SM_LOG_UPGRADES,
   graph: {
@@ -1025,8 +1063,17 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
           shuffleSmearCampaign("sm.s1.setup.smear-campaign", "MC27 p. 9"),
           communityServicePick("sm.s1", "MC27 p. 9", false),
           communityServiceShuffleIn("sm.s1.setup.community-service", "MC27 p. 9"),
-          // Expert Campaign Only "Place 2 additional sand counters … resolve its 'Surging Sands' ability" is
-          // unauthored (file header, gap 3): no primitive resolves a card's own named sub-ability from campaign data.
+          {
+            id: "sm.s1.setup.sand-counters",
+            text: 'Expert Campaign Only: Place 2 additional sand counters on the City Streets environment. Resolve its "Surging Sands" ability.',
+            citation: "MC27 p. 9",
+            whenModes: { expertCampaign: true },
+            step: {
+              kind: "inGame",
+              window: DEFAULT_CAMPAIGN_WINDOW,
+              effects: [addCounters("sand", 2, named("City Streets")), resolveSpecialsOf(named("City Streets"))],
+            },
+          },
         ],
         victory: [
           communityServiceRecord("sm.s1.victory.community-service", "MC27 p. 9"),
@@ -1043,8 +1090,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
           shuffleSmearCampaign("sm.s2.setup.smear-campaign", "MC27 p. 11"),
           communityServicePick("sm.s2", "MC27 p. 11", true),
           communityServiceShuffleIn("sm.s2.setup.community-service", "MC27 p. 11"),
-          hpSet("sm.s2.setup.hp-set", "MC27 p. 11"),
-          optionalPrintedHeal("sm.s2.setup.heal", "MC27 p. 11", 1),
+          ...expertHitPoints("sm.s2.setup", "MC27 p. 11", 1),
           {
             id: "sm.s2.setup.boost-cards",
             text: "Expert Campaign Only: Place 1 facedown boost card on each identity.",
@@ -1080,8 +1126,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
           shuffleSmearAndSnitches("sm.s3.setup.smear-and-snitches", "MC27 p. 13"),
           communityServicePick("sm.s3", "MC27 p. 13", true),
           communityServiceShuffleIn("sm.s3.setup.community-service", "MC27 p. 13"),
-          hpSet("sm.s3.setup.hp-set", "MC27 p. 13"),
-          optionalPrintedHeal("sm.s3.setup.heal", "MC27 p. 13", 2),
+          ...expertHitPoints("sm.s3.setup", "MC27 p. 13", 2),
           {
             id: "sm.s3.setup.shuffle-top-2",
             text: "Expert Campaign Only: In player order, each player must shuffle the top 2 cards of the encounter deck into their deck.",
@@ -1138,8 +1183,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
               effects: [placeThreat(campaignLogValue("wakingNightmare"), named("Light at the End"))],
             },
           },
-          hpSet("sm.s4.setup.hp-set", "MC27 p. 15"),
-          optionalPrintedHeal("sm.s4.setup.heal", "MC27 p. 15", 2),
+          ...expertHitPoints("sm.s4.setup", "MC27 p. 15", 2),
         ],
         victory: [
           communityServiceRecord("sm.s4.victory.community-service", "MC27 p. 15"),
@@ -1187,8 +1231,7 @@ export const SM_CAMPAIGN_DEFINITION: CampaignDefinition = {
               ],
             },
           },
-          hpSet("sm.s5.setup.hp-set", "MC27 p. 17"),
-          optionalPrintedHeal("sm.s5.setup.heal", "MC27 p. 17", 3),
+          ...expertHitPoints("sm.s5.setup", "MC27 p. 17", 3),
           {
             id: "sm.s5.setup.extra-threat",
             text: "Expert Campaign Only: Place 1[per_hero] additional threat on each main scheme.",

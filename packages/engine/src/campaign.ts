@@ -515,7 +515,8 @@ export type CampaignGameQuery =
   /**
    * MC27 p. 22's "(+1) No defeated identities": the number of players eliminated this game. RRG 1.8 "Player
    * Elimination" (p. 34): "A player is eliminated from the game if their identity is defeated", so the two are one
-   * count. Every player, whatever an `EliminationPolicy` does with the seat afterwards.
+   * count. Every player who started the scenario, whatever an `EliminationPolicy` does with the seat afterwards; one
+   * who sat it out (`PlayerState.sittingOut`) did not.
    */
   | { readonly kind: "defeatedIdentities" }
   /**

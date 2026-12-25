@@ -256,7 +256,11 @@ function evaluateQuery(
       return { kind: "number", value: onSchemes + offSchemeAccelerationTokens(state) };
     }
     case "defeatedIdentities":
-      return { kind: "number", value: state.players.filter((player) => player.eliminated).length };
+      // A player who sat the scenario out was never in it (docs/phase7-wave9.md §4.1 row 66 = B), as in the next case.
+      return {
+        kind: "number",
+        value: state.players.filter((player) => player.eliminated && !player.sittingOut).length,
+      };
     case "cardsInPlayerDecks":
       return {
         kind: "cards",
