@@ -26,10 +26,19 @@ export interface RewindPanelModel {
   readonly h: number;
 }
 
+/** The villain tearing through the page, right after a loss: its colour picture, and the page it comes through. */
+export interface RewindTearModel {
+  readonly villain: PictureSource;
+  /** The last page read, else the box's cover. */
+  readonly page: PictureSource;
+}
+
 /** The photo torn from the log, with the villain's taunt over its torn edge. */
 export interface RewindPhotoModel {
   /** The villain's own picture; null when the scenario has none and the last panel is shown. */
   readonly picture: PictureSource | null;
+  /** The villain just tore through: it stays in colour while the page around it is grey. */
+  readonly inColour?: boolean;
   readonly panel: RewindPanelModel | null;
   readonly taunt: string;
   /** Who says it, only for a page-based box; empty for the plain portrait. */
@@ -75,4 +84,8 @@ export interface RewindPageModel {
   } | null;
   readonly photo: RewindPhotoModel | null;
   readonly sheet: RewindSheetModel | null;
+  /** Set right after the issue was lost; null when the page is only visited again. */
+  readonly tear?: RewindTearModel | null;
+  /** The app's Reduced motion setting: nothing on the page moves. */
+  readonly reducedMotion?: boolean;
 }

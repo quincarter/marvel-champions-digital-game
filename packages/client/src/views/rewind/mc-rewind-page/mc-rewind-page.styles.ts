@@ -22,6 +22,29 @@ export const McRewindPageStyles = css`
     opacity: 0.12;
     pointer-events: none;
   }
+  :host([lost]) .page-art {
+    filter: grayscale(1);
+    opacity: 0.2;
+  }
+  mc-rewind-tear {
+    display: none;
+  }
+  :host([entering="tear"]) mc-rewind-tear {
+    display: block;
+  }
+  /* The entrance (#1680): the tag stamps on, the taunt pops, the rows of the log follow. After the tear it all waits for it. */
+  :host([entering]) {
+    --at: 0ms;
+    --mc-enter-mark: mc-enter-stamp 320ms var(--at) ease-out both;
+    --mc-bubble-pop: mc-bubble-pop 380ms calc(var(--at) + 120ms) ease-out both;
+    --mc-enter-row: mc-enter 220ms ease-out both;
+    --mc-enter-row-delay: calc(var(--at) + 260ms);
+    --mc-enter-step-ms: 70ms;
+    --mc-enter-cta: mc-enter-pulse 300ms calc(var(--at) + 460ms) ease-in-out;
+  }
+  :host([entering="tear"]) {
+    --at: 1300ms;
+  }
   .body {
     position: relative;
     box-sizing: border-box;

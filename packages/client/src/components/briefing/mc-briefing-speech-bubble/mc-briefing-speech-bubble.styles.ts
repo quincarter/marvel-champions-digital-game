@@ -77,6 +77,23 @@ export const McBriefingSpeechBubbleStyles = css`
     bottom: -9px;
     border-color: var(--mc-fill-card) transparent transparent;
   }
+  /* Tail up, --bubble-tail-at along the bubble: whoever speaks is above it. */
+  :host([tail="up"]) .bubble {
+    transform-origin: var(--bubble-tail-at, 50%) -12px;
+  }
+  :host([tail="up"]) .bubble::before,
+  :host([tail="up"]) .bubble::after {
+    left: calc(var(--bubble-tail-at, 50%) - 8px);
+    border-width: 0 8px 12px;
+    border-color: transparent transparent var(--mc-line-ink);
+  }
+  :host([tail="up"]) .bubble::before {
+    top: -15px;
+  }
+  :host([tail="up"]) .bubble::after {
+    top: -9px;
+    border-color: transparent transparent var(--mc-fill-card);
+  }
   .words {
     font-weight: 700;
     font-size: var(--bubble-size, 15px);

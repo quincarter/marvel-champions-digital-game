@@ -45,7 +45,7 @@ import {
   fieldIdWords,
 } from "./campaign-run-model.js";
 import { seatDeckSizeSplit } from "./campaign-deck-edit-model.js";
-import { resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
+import { grantSeatReader, resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
 import { idWords } from "./campaign-option-labels.js";
 import { plainWriteRows } from "./campaign-write-words.js";
 import { heroFaceDisplayName } from "./hero-names.js";
@@ -150,6 +150,8 @@ function nodeIndexLabel(definition: CampaignDefinition, node: CampaignNode | nul
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface DossierOverviewRow {
+  /** The log field it shows. */
+  readonly id: string;
   readonly label: string;
   readonly value: string;
   /** "earned in #3" when the field is still unset and a later node's own instructions write it. Null otherwise. */
@@ -381,6 +383,12 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   resultFind: { hidden: true },
 };
 
+/** The sentence that says when a shared field matters later ("Shuffled into every remaining issue."); null for none. */
+export function fieldMattersWhen(fieldId: string): string | null {
+  const presentation = WORLD_FIELD_PRESENTATION[fieldId];
+  return presentation && "when" in presentation ? presentation.when : null;
+}
+
 const printingOf = (record: CampaignLog, seatNumber: number): { readonly identityPrinting?: string } => {
   const printing = record.seats.find((seat) => seat.seatNumber === seatNumber)?.identityPrinting;
   return printing ? { identityPrinting: printing as string } : {};
@@ -422,6 +430,7 @@ export function campaignDossierOverview(
       const empty = row.rendered === "—" || row.rendered === "(none)";
       const earning = empty ? nodeWritingField(definition, id) : null;
       return {
+        id,
         label: SEAT_FIELD_LABELS[id] ?? row.label,
         // A choice reads as its words ("brawler" -> "Brawler"), the way the briefing names a role.
         value: isChoiceField(definition, id) && !empty ? idWords(row.rendered) : row.rendered,
@@ -667,6 +676,8 @@ const LADDER_FIELD_TITLE: Readonly<Record<string, string>> = {
 };
 
 export interface DossierBountyLadder {
+  /** The log field it counts. */
+  readonly fieldId: string;
   readonly title: string;
   /** "2 HEADHUNTER MARKS" — the field's live count, in the same words the World box already uses for it. */
   readonly marksLabel: string;
@@ -695,6 +706,7 @@ function campaignDossierBountyLadder(
   const presentation = WORLD_FIELD_PRESENTATION[fieldId];
   const countLabel = presentation && "label" in presentation ? presentation.label : (fieldMeta?.label ?? fieldId);
   return {
+    fieldId,
     title: LADDER_FIELD_TITLE[fieldId] ?? (fieldMeta?.label ?? fieldId).toUpperCase(),
     marksLabel: `${currentMarks} ${countLabel.toUpperCase()}`,
     rungs,
@@ -719,6 +731,8 @@ export interface DossierReputationNode {
 }
 
 export interface DossierReputationTrack {
+  /** The log field it counts. */
+  readonly fieldId: string;
   readonly label: string;
   /** "4 REPUTATION" — the field's live value, in the same words `WORLD_FIELD_PRESENTATION`'s own label uses. */
   readonly valueLabel: string;
@@ -759,18 +773,24 @@ function inForceInstructionIdsIn(ops: readonly CampaignOp[], definition: Campaig
   return found;
 }
 
-/** Every `{ field, threshold, inForceIds }` an `everyNodeVictory` `if(crossed(field, n), then: […])` names, in
+export interface ReputationNode {
+  readonly field: string;
+  readonly threshold: number;
+  readonly inForceIds: readonly string[];
+  /** Everything marking it does. */
+  readonly ops: readonly CampaignOp[];
+}
+
+/** Every `{ field, threshold, inForceIds, ops }` an `everyNodeVictory` `if(crossed(field, n), then: […])` names, in
  * printed order (MC27 p. 5's "whenever a node is marked"). A campaign with no such shape (every box but MC27
  * today) returns an empty list. */
-function reputationNodesOf(
-  definition: CampaignDefinition,
-): readonly { readonly field: string; readonly threshold: number; readonly inForceIds: readonly string[] }[] {
-  const found: { field: string; threshold: number; inForceIds: readonly string[] }[] = [];
+export function reputationNodesOf(definition: CampaignDefinition): readonly ReputationNode[] {
+  const found: ReputationNode[] = [];
   const walk = (ops: readonly CampaignOp[]): void => {
     for (const op of ops) {
       if (op.kind === "if") {
         const shape = crossedNodeShape(op.when);
-        if (shape) found.push({ ...shape, inForceIds: inForceInstructionIdsIn(op.then, definition) });
+        if (shape) found.push({ ...shape, inForceIds: inForceInstructionIdsIn(op.then, definition), ops: op.then });
         walk(op.then);
         if (op.else) walk(op.else);
       } else if (op.kind === "forEachSeat") {
@@ -803,6 +823,7 @@ function campaignDossierReputationTrack(
   const label = presentation && "label" in presentation ? presentation.label : (fieldMeta?.label ?? fieldId);
   const instructions = definition.conditionalInstructions ?? {};
   return {
+    fieldId,
     label,
     valueLabel: `${currentValue} ${label.toUpperCase()}`,
     nodes: nodes.map(({ threshold, inForceIds }) => {
@@ -878,11 +899,27 @@ function inForceWorldRows(
 // Log
 // ---------------------------------------------------------------------------------------------------------------
 
+/** One thing the game changed: a field it wrote, or a card it added to or removed from the campaign. */
+export type LogChange =
+  | { readonly kind: "write"; readonly field: string; readonly seatNumber: number | null; readonly value: LogValue }
+  | { readonly kind: "removed"; readonly cardId: CardId }
+  | { readonly kind: "grant"; readonly cardId: CardId };
+
+/** What made a line of the log: the instruction that ran and what it changed. */
+export interface DossierLogSource {
+  readonly instructionId: string;
+  /** The instruction as the rulebook prints it. */
+  readonly text: string;
+  readonly change: LogChange;
+}
+
 export interface DossierLogEntryRow {
   readonly key: string;
   readonly headline: string;
   readonly detail: string;
   readonly citation: string;
+  /** Absent on a line no instruction wrote (a lost attempt). */
+  readonly source?: DossierLogSource;
 }
 
 export interface DossierLogSection {
@@ -925,16 +962,6 @@ function ordinal(n: number): string {
   }
 }
 
-/** `seatOfCard.get(cardId)` resolved to a hero name, or null when this card's grant has no known owning seat. */
-function heroNameOfSeatOrNull(
-  seatOfCard: ReadonlyMap<string, number>,
-  cardId: string,
-  heroNameOfSeat: (seatNumber: number) => string | null,
-): string | null {
-  const seatNumber = seatOfCard.get(cardId);
-  return seatNumber === undefined ? null : heroNameOfSeat(seatNumber);
-}
-
 /**
  * A card-list field's Log row in plain words, keyed by field id: what the cards in it do from here on, in place of
  * the instruction's whole printed sentence (MC32 p. 7: Future Past cards found in the encounter deck, discard pile
@@ -943,6 +970,9 @@ function heroNameOfSeatOrNull(
 const CARD_LIST_LOG_WORDS: Readonly<Record<string, { readonly verb: string; readonly detail: string }>> = {
   futurePast: { verb: "Recorded", detail: "Joins later encounter decks." },
 };
+
+/** Counts whose zero is a result of its own, and not a good one. */
+const ZERO_COUNTS: ReadonlySet<string> = new Set(["evasionCounters"]);
 
 export function campaignDossierLog(
   record: CampaignLog,
@@ -980,14 +1010,7 @@ export function campaignDossierLog(
     });
     if (winning) {
       const fieldLabel = fieldLabelOf(definition);
-      // A `cardRef` write's seat, keyed by the card it names (`campaign-issue-model.ts`'s `seatOfCard`) — a
-      // single-card grant below reads the hero it belongs to off this map instead of showing no name at all.
-      const seatOfCard = new Map<string, number>();
-      for (const write of winning.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
-        if (write.value.kind === "cardRef" && write.seatNumber !== null) {
-          seatOfCard.set(write.value.cardId as string, write.seatNumber);
-        }
-      }
+      const seatOfGrant = grantSeatReader(winning);
       // `resolvedWritesOf`: an `add`-mode number write only appears here at its group's *last* (delta-adjusted)
       // occurrence — every other write kind/mode still appears once per write, exactly as printed today.
       // A `hidden` field is the campaign's own bookkeeping (MC32's roles-taken strike list) and is never listed, and a
@@ -995,13 +1018,32 @@ export function campaignDossierLog(
       const unlisted = unlistedFieldIds(definition);
       for (const group of resolvedWritesOf(winning, (fieldId) => !unlisted.has(fieldId))) {
         const { field, seatNumber, value, stepIndex, writeIndex, step } = group;
+        const source: DossierLogSource = {
+          instructionId: step.instructionId,
+          text: step.text,
+          change: { kind: "write", field, seatNumber, value },
+        };
         // A `cardRef` write is always paired with this same step's `grantCard` — the grant row below already
         // names the card, so the write row would only repeat it. An unset flag is a non-event on the sheet.
-        if (value.kind === "cardRef") continue;
+        if (value.kind === "cardRef" && (value.cardId as string) === "") continue;
+        // Who plays which hero is on every other line.
+        if (field === "identity") continue;
+        // Only the first field that names it: a second one is another fact (MC27 p. 22: the card a player just took for
+        // Aspect Advantage can be their Planning Ahead card too).
+        if (value.kind === "cardRef" && step.grants.some((grant) => grant.cardId === value.cardId)) {
+          const naming = step.writes.find(
+            (write) =>
+              write.seatNumber === seatNumber && write.value.kind === "cardRef" && write.value.cardId === value.cardId,
+          );
+          if (naming?.field === field) continue;
+        }
         if (value.kind === "flag" && !value.value) continue;
         if (value.kind === "cardList" && value.cardIds.length === 0) continue;
         // A number write that stayed at (or fell back to) zero is a non-event, the same as an unset flag above.
-        if (value.kind === "number" && value.value === 0) continue;
+        if (value.kind === "number" && value.value === 0 && !ZERO_COUNTS.has(field)) continue;
+        // The ids of setup instructions a crossed reputation node queues up: the sheet shows the node, never these.
+        if (value.kind === "instructionList") continue;
+        if (value.kind === "strikeList" && value.struck.length === 0) continue;
         const hero = seatNumber !== null ? heroNameOfSeat(seatNumber) : null;
         const cardsWords = value.kind === "cardList" ? CARD_LIST_LOG_WORDS[field] : undefined;
         if (value.kind === "choice" && field === "role" && hero) {
@@ -1011,6 +1053,7 @@ export function campaignDossierLog(
             headline: `${hero} took the ${idWords(value.option)} role.`,
             detail: "Each player takes a different role.",
             citation: step.citation,
+            source,
           });
           continue;
         }
@@ -1022,6 +1065,7 @@ export function campaignDossierLog(
               headline: row.headline,
               detail: row.detail,
               citation: step.citation,
+              source,
             });
           });
           continue;
@@ -1033,24 +1077,28 @@ export function campaignDossierLog(
             headline: `${cardsWords.verb}: ${value.cardIds.map((id) => cardName(id)).join(", ")}`,
             detail: cardsWords.detail,
             citation: step.citation,
+            source,
           });
           continue;
         }
         const base =
           value.kind === "flag"
             ? fieldLabel(field)
-            : value.kind === "number"
-              ? deltaWords(field, value.value, pluralizeFieldWord(fieldLabel(field), field, value.value))
-              : value.kind === "cardList"
-                ? `+ ${value.cardIds.map((id) => cardName(id)).join(", ")}`
-                : value.kind === "choice"
-                  ? `${idWords(value.option)} ${fieldLabel(field)}`
-                  : `${renderLogValue(value, cardName)} ${fieldLabel(field)}`;
+            : value.kind === "cardRef"
+              ? `${fieldLabel(field)}: ${cardName(value.cardId)}`
+              : value.kind === "number"
+                ? deltaWords(field, value.value, pluralizeFieldWord(fieldLabel(field), field, value.value))
+                : value.kind === "cardList"
+                  ? `+ ${value.cardIds.map((id) => cardName(id)).join(", ")}`
+                  : value.kind === "choice"
+                    ? `${idWords(value.option)} ${fieldLabel(field)}`
+                    : `${renderLogValue(value, cardName)} ${fieldLabel(field)}`;
         entries.push({
           key: `${node.id}:write:${stepIndex}:${writeIndex}`,
           headline: hero ? `${base} → ${hero}` : base,
           detail: step.text,
           citation: step.citation,
+          source,
         });
       }
       winning.steps.forEach((step, stepIndex) => {
@@ -1060,23 +1108,36 @@ export function campaignDossierLog(
         const namedByListWrite = new Set(
           step.writes.flatMap((write) => (write.value.kind === "cardList" ? write.value.cardIds : [])),
         );
+        const sourceOf = (kind: "removed" | "grant", cardId: CardId): DossierLogSource => ({
+          instructionId: step.instructionId,
+          text: step.text,
+          change: { kind, cardId },
+        });
+        // A two-sided card is struck by both its sides, and is one card gone.
+        const gone = new Set<string>();
         step.removedFromCampaign.forEach((card, removedIndex) => {
+          const printed = (card.cardId as string).replace(/[a-z]$/, "");
+          if (gone.has(printed)) return;
+          gone.add(printed);
           entries.push({
             key: `${node.id}:removed:${stepIndex}:${removedIndex}`,
             headline: `${cardName(card.cardId)} removed from the campaign`,
             detail: "Gone for the rest of the campaign.",
             citation: step.citation,
+            source: sourceOf("removed", card.cardId),
           });
         });
         step.grants.forEach((grant, grantIndex) => {
           if (namedByListWrite.has(grant.cardId)) return;
-          const hero = heroNameOfSeatOrNull(seatOfCard, grant.cardId as string, heroNameOfSeat);
+          const seat = seatOfGrant(grant);
+          const hero = seat === null ? null : heroNameOfSeat(seat);
           const forRest = grant.permanence === "campaign" ? "for the rest of the campaign" : "for this game only";
           entries.push({
             key: `${node.id}:grant:${stepIndex}:${grantIndex}`,
             headline: `${cardName(grant.cardId)} added`,
             detail: hero ? `Added to ${hero}'s deck · ${forRest}.` : `Added to the deck · ${forRest}.`,
             citation: step.citation,
+            source: sourceOf("grant", grant.cardId),
           });
         });
       });
@@ -1135,6 +1196,8 @@ export interface DossierHeroCampaignCard {
   readonly name: string;
   readonly textLine: string;
   readonly improvesIn: string | null;
+  /** The issue that gave it; null for a card the hero only recorded. */
+  readonly grantedAtNodeId: string | null;
 }
 
 export interface DossierHeroStatRow {
@@ -1157,7 +1220,7 @@ export interface DossierHero {
 }
 
 /** Per-seat card-list fields whose cards the Heroes tab shows as that hero's campaign cards. */
-const HERO_RECORDED_FIELDS: readonly string[] = ["recordedCards"];
+export const HERO_RECORDED_FIELDS: readonly string[] = ["recordedCards"];
 
 export function campaignDossierHero(
   record: CampaignLog & { readonly name: string },
@@ -1212,24 +1275,25 @@ export function campaignDossierHero(
     const value = seat.fields[fieldId];
     return value?.kind === "cardList" ? value.cardIds : [];
   }).filter((id) => !seat.grants.some((grant) => grant.cardId === id));
-  const cardsOfHero: readonly { readonly cardId: CardId; readonly recorded: boolean }[] = [
-    ...seat.grants.map((grant: CampaignGrant) => ({ cardId: grant.cardId, recorded: false })),
-    ...recordedIds.map((id) => ({ cardId: id, recorded: true })),
+  const cardsOfHero: readonly { readonly cardId: CardId; readonly grantedAtNodeId: string | null }[] = [
+    ...seat.grants.map((grant: CampaignGrant) => ({ cardId: grant.cardId, grantedAtNodeId: grant.grantedAtNodeId })),
+    ...recordedIds.map((id) => ({ cardId: id, grantedAtNodeId: null })),
   ];
-  const campaignCards: DossierHeroCampaignCard[] = cardsOfHero.map(({ cardId: grantedCardId, recorded }) => {
+  const campaignCards: DossierHeroCampaignCard[] = cardsOfHero.map(({ cardId: grantedCardId, grantedAtNodeId }) => {
     const grant = { cardId: grantedCardId };
     const card = cardOf(grant.cardId as string);
     const typeLabel = card ? card.type.replace(/_/g, " ") : "card";
     const textLine =
       card && "text" in card ? (card as { readonly text: { readonly current: string } }).text.current : "";
     const grantFieldId = fieldIdOfGrant(grant.cardId as string);
-    const improving = grantFieldId && !recorded ? nodeImprovingField(definition, grantFieldId) : null;
+    const improving = grantFieldId && grantedAtNodeId !== null ? nodeImprovingField(definition, grantFieldId) : null;
     return {
       cardId: grant.cardId as string,
       typeLabel,
       name: card?.name ?? (grant.cardId as string),
       textLine: firstLineOf(textLine),
       improvesIn: nodeIndexLabel(definition, improving),
+      grantedAtNodeId,
     };
   });
 

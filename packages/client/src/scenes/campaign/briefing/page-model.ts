@@ -9,6 +9,7 @@ import type { HandledModel } from "../../../components/briefing/mc-briefing-hand
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
@@ -124,6 +125,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   return {
     phone,
     reducedMotion: input.reducedMotion ?? false,
+    accent: campaignAccentOf(record.campaignId as string),
     ...(state.definition ? { openingKey: `${record.id}:${currentNodeIdOf(record)}` } : {}),
     topBar: {
       ...topBarOf(state, record, frame, hints.glyph("back")),

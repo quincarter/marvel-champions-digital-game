@@ -6,14 +6,17 @@ The whole Dossier screen as one element that only composes (`components/dossier/
 
 ## Properties
 
-| Name    | What it is                                                |
-| ------- | --------------------------------------------------------- |
-| `model` | `DossierPageModel` (`mc-dossier-page.types.ts`).          |
-| `phone` | Reflected from the model: tighter gutters and one column. |
+| Name       | What it is                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `model`    | `DossierPageModel` (`mc-dossier-page.types.ts`).                                                            |
+| `phone`    | Reflected from the model: tighter gutters and one column.                                                   |
+| `entering` | Set while the entrance plays, once a session for a run and how many attempts it holds.                      |
+| `turned`   | `next` or `prev`, from the first change of tab: which way the new tab wipes in. Never set with less motion. |
 
 ## Events
 
 - `mc-dossier`: a `DossierEvent` (`back`, `tab`, `seat`, `edit-deck`, `issue`), from any part.
+- `mc-dossier-rendered`: the controls sit where they will stay (once the entrance is over).
 
 ## Files
 

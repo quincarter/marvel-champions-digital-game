@@ -306,7 +306,7 @@ async function finishAftermath(page: Page, guest: Page): Promise<void> {
     lastSig = sig;
     if (repeats > 40) throw new Error(`the Aftermath is stuck, controls: ${sig}`);
     const pick =
-      ["next", "continue", "done", "commit", "cta", "open"].find((k) => keys.includes(k)) ??
+      ["next", "next-issue", "continue", "done", "commit", "cta", "open"].find((k) => keys.includes(k)) ??
       keys.find((k) => k.startsWith("pick:") || k.startsWith("option:") || k.startsWith("choice:"));
     if (pick) await clickStop(page, pick, "CampaignAftermath");
     await answerAsGuest(guest);
