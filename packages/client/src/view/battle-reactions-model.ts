@@ -26,9 +26,11 @@ import {
   type InstanceId,
 } from "@mc/engine";
 import { languageNow } from "../i18n/translate.js";
+import { faceOf } from "./board-model.js";
 import { SHARED_LINES, VILLAIN_LINES, type ReactionKind, type ReactionLine } from "./battle-reaction-lines.js";
-import { heroWords, printedName, type BattleLine } from "./battle-story-model.js";
-import type { Rect } from "./layout.js";
+import { heroWords, printedName, wordingLanguage, type BattleLine } from "./battle-story-model.js";
+import { hashOf, seededPick } from "./seeded-pick.js";
+import { LinePlace } from "./story-bubble-model.js";
 
 /** Most important first: when one command sets off several, the first that may be said wins. */
 const PRIORITY: readonly ReactionKind[] = [
@@ -65,6 +67,8 @@ export interface ReactionMoment {
   readonly subject?: InstanceId;
   /** The card that did it, named in the line: faceup, and not the character's own. */
   readonly card?: string | undefined;
+  /** That card's id, so the name is read again in the language the line is worded in. */
+  readonly cardId?: string | undefined;
   /** The scheme it is about, by card id. */
   readonly scheme?: string | undefined;
   /** A threshold crossed: these are told once a game. */
@@ -88,6 +92,12 @@ function seenName(game: GameState, id: InstanceId | undefined): string | undefin
   const card = id === undefined ? undefined : game.instances[id];
   if (!card || !card.faceup || card.facedownAs) return undefined;
   return printedName(game, card.cardId) || undefined;
+}
+
+/** `id`'s card as a moment names it: nothing for a card whose face the table cannot see. */
+function namedCard(game: GameState, id: InstanceId | undefined): { card: string | undefined; cardId?: string } {
+  const card = seenName(game, id);
+  return card === undefined ? { card } : { card, cardId: game.instances[id!]!.cardId as string };
 }
 
 /** Hit points left as a share of the maximum; null with no finite maximum. */
@@ -212,6 +222,16 @@ function thwartMoments(
   return found;
 }
 
+/**
+ * Whether a status's source is a card to name. A villain's or a hero's own ability is them doing it, not a card: "Rhino,
+ * was it? You look dazed" would call the villain an object.
+ */
+function namesSource(game: GameState, source: InstanceId | undefined, on: InstanceId): boolean {
+  if (source === undefined || source === on) return false;
+  const type = game.cardPool[game.instances[source]?.cardId as string]?.type;
+  return type !== "villain" && type !== "hero_identity";
+}
+
 const STATUS_KIND = { stunned: "Stunned", confused: "Confused", tough: "Tough" } as const;
 
 function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMoment[] {
@@ -224,12 +244,12 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
       if (!hero && !isVillainOf(after, event.instanceId)) continue;
       // Spent or removed within the same command: nothing to talk about.
       if (!after.instances[event.instanceId]?.statuses[event.status]) continue;
-      const source = event.sourceInstanceId === event.instanceId ? undefined : event.sourceInstanceId;
+      const source = namesSource(after, event.sourceInstanceId, event.instanceId) ? event.sourceInstanceId : undefined;
       found.push({
         kind: `${hero ? "hero" : "villain"}${STATUS_KIND[event.status]}`,
         subject: event.instanceId,
         status: event.status,
-        card: seenName(after, source),
+        ...namedCard(after, source),
       });
     } else if (event.type === "cardMoved" && event.to.kind === "attachment") {
       const host = event.to.hostInstanceId;
@@ -240,7 +260,8 @@ function cardMoments(after: GameState, events: readonly GameEvent[]): ReactionMo
       if (!attached || attached.attachedTo !== host || attached.ownerId !== null) continue;
       const card = seenName(after, event.instanceId);
       const kind = `${hero ? "hero" : "villain"}Attached` as const;
-      if (card) found.push({ kind, subject: host, attachment: event.instanceId, card });
+      if (card)
+        found.push({ kind, subject: host, attachment: event.instanceId, ...namedCard(after, event.instanceId) });
     }
   }
   return found;
@@ -324,13 +345,6 @@ export function turnSlotOf(before: GameState, events: readonly GameEvent[]): num
   return before.round * (seats + 1) + turn;
 }
 
-/** A small stable hash (FNV-1a): the same game and line always sort the same way. */
-function hashOf(words: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < words.length; i++) hash = Math.imul(hash ^ words.charCodeAt(i), 0x01000193);
-  return hash >>> 0;
-}
-
 const TOKENS = ["you", "friend", "villain", "card", "scheme"] as const;
 type Token = (typeof TOKENS)[number];
 
@@ -350,7 +364,8 @@ export function reactionLine(
   const acting = alive.find((seat) => seat.playerId === turn) ?? alive[0];
   const hero = (moment.subject === undefined ? undefined : seatOf(game, moment.subject)) ?? acting;
   if (!hero) return null;
-  const friend = alive.find((seat) => seat.playerId !== hero.playerId);
+  const others = alive.filter((seat) => seat.playerId !== hero.playerId);
+  const friend = seededPick(others, `${seed}|friend|${moment.kind}|${said.length}`);
   const villainId =
     moment.subject !== undefined && isVillainOf(game, moment.subject) ? moment.subject : game.activeVillainId;
   const villainCard = game.instances[villainId]?.cardId;
@@ -373,7 +388,7 @@ export function reactionLine(
       case "villain":
         return printedName(game, villainCard);
       case "card":
-        return moment.card;
+        return moment.cardId ? printedName(game, moment.cardId as typeof villainCard) : moment.card;
       case "scheme":
         return moment.scheme ? printedName(game, moment.scheme as typeof villainCard) : undefined;
     }
@@ -402,6 +417,7 @@ export function reactionLine(
     lineId: en,
     voice: who === "villain" ? "villain" : "you",
     speaker: { name: printedName(game, by), cardId: by },
+    face: who === "villain" ? faceOf(game, villainId) : { kind: "hero" },
     ...(who === "villain" ? { instanceId: villainId, text: words } : heroWords(game, by, words)),
     note: null,
     citation: null,
@@ -435,15 +451,11 @@ interface Said {
 
 interface Due {
   readonly line: BattleLine & { readonly lineId: string };
+  /** The same line worded again, in the language of the moment. */
+  readonly word: () => BattleLine;
   readonly moment: ReactionMoment;
   readonly slot: number;
   readonly version: number;
-}
-
-/** Where a shown line stands, as `StoryQueue.spot` keeps the story's. */
-export interface ReactionSpot {
-  readonly bounds: Rect;
-  readonly width: number;
 }
 
 /** What a game has already had said: kept so a reload neither repeats a threshold nor starts the count over. */
@@ -468,7 +480,9 @@ export class Reactions {
   #waiting: (Due & { waited: number }) | null = null;
   #shown: Due | null = null;
   #elapsed = 0;
-  #spot: (ReactionSpot & { readonly screen: string }) | null = null;
+  #worded: { readonly due: Due; readonly language: string; readonly line: BattleLine } | null = null;
+  /** How and where the line up now is shown; gone with the line. */
+  readonly place = new LinePlace();
 
   constructor(memory: BanterMemory | null = null) {
     this.#memory = memory;
@@ -515,7 +529,8 @@ export class Reactions {
       const said = this.#said.map((entry) => entry.lineId);
       const line = reactionLine(after, moment, seen.seed, said);
       if (!line) continue;
-      this.#waiting = { line, moment, slot, version: seen.version, waited: 0 };
+      const word = (): BattleLine => reactionLine(after, moment, seen.seed, said) ?? line;
+      this.#waiting = { line, word, moment, slot, version: seen.version, waited: 0 };
       return;
     }
   }
@@ -560,22 +575,18 @@ export class Reactions {
     return this.#shown !== null || this.#waiting !== null;
   }
 
-  /** The line up now, for `game` alone. */
+  /** The line up now, for `game` alone, in the app language. */
   lineFor(game: string | null): BattleLine | null {
-    return game === this.#game ? (this.#shown?.line ?? null) : null;
+    const due = game === this.#game ? this.#shown : null;
+    if (!due) return null;
+    const language = wordingLanguage();
+    if (this.#worded?.due !== due || this.#worded.language !== language)
+      this.#worded = { due, language, line: due.word() };
+    return this.#worded.line;
   }
 
   get elapsed(): number {
     return this.#elapsed;
-  }
-
-  /** Where the line up now was put on this `screen`; gone with the line. */
-  spot(screen: string): ReactionSpot | null {
-    return this.#spot?.screen === screen ? this.#spot : null;
-  }
-
-  keep(screen: string, spot: ReactionSpot): void {
-    this.#spot = { screen, bounds: spot.bounds, width: spot.width };
   }
 
   /**
@@ -606,7 +617,8 @@ export class Reactions {
 
   dismiss(): void {
     this.#shown = null;
-    this.#spot = null;
+    this.#worded = null;
+    this.place.reset();
     this.#elapsed = 0;
   }
 

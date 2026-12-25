@@ -29,7 +29,7 @@ export const CAMPAIGN_COPY_ES: Readonly<Record<string, CampaignCopyEs>> = {
   mts: {
     tagline: "Una historia en cinco números",
     blurb:
-      "Thanos quiere todas las Gemas del universo, y la sombra que proyecta llega de Knowhere a Asgard. Cada carta que la reserva de campaña arrastra es una deuda pagada, o una que aún se debe.",
+      "Thanos quiere todas las Gemas del universo, y la sombra que proyecta llega de Sapiencial a Asgard. Cada carta que la reserva de campaña arrastra es una deuda pagada, o una que aún se debe.",
   },
   sm: {
     tagline: "Una historia en cinco números",
