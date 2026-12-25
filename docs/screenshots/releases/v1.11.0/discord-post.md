@@ -4,7 +4,7 @@
 
 ## 🗺️ Every campaign, on its own map
 
-All eleven campaigns have a map to cross. Your heroes and the villains talk during the battles, and remember what you did. The Knowhere Market has a keeper, and the Collector has a museum.
+All eleven campaigns have a map to cross: Campaign > your campaign > Continue > The Map (new campaign: sign the roster first). Your heroes and the villains talk during the battles, and remember what you did. The Knowhere Market has a keeper, and the Collector has a museum.
 
 ## 🧭 Know the mission
 
@@ -51,7 +51,7 @@ Thank you @bluefireF5ran, @GarethMagi, @ZanVanSer, @zackburnley and firedudeman7
 
 ## 🗺️ Cada campaña, en su propio mapa
 
-Las once campañas tienen un mapa que cruzar. Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. El Mercado de Sapiencial tiene tendero, y el Coleccionista, un museo.
+Las once campañas tienen un mapa que cruzar: Campaña > tu campaña > Continuar > El Mapa (si es nueva, firma antes la plantilla). Tus héroes y los villanos hablan durante los combates, y recuerdan lo que hiciste. El Mercado de Sapiencial tiene tendero, y el Coleccionista, un museo.
 
 ## 🧭 Conoce la misión
 
