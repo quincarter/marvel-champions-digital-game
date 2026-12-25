@@ -65,7 +65,7 @@ export type FocusMode =
       /** How many buttons the room prompt draws under the top bar (#881): the first stops on the route. */
       readonly prompts?: number;
       /** True while a story line is drawn: a stop before the hand, so one step back from its first card reaches it. */
-      readonly story?: true;
+      readonly story?: true | "last";
       /** True while the top bar's music note is drawn: the route's last stop. */
       readonly music?: true;
       /** True while the top bar's dark mode button is drawn: the stop before the note. */
@@ -154,7 +154,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   const prompts: FocusTarget[] = Array.from({ length: mode.prompts ?? 0 }, (_, index) => ({ kind: "prompt", index }));
   return [
     ...prompts,
-    ...(mode.story ? [{ kind: "story" as const }] : []),
+    ...(mode.story === true ? [{ kind: "story" as const }] : []),
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
@@ -167,6 +167,8 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...(mode.watch ? [{ kind: "watch" as const }] : []),
     ...(mode.theme ? [{ kind: "theme" as const }] : []),
     ...(mode.music ? [{ kind: "music" as const }] : []),
+    // Banter passes by itself: it never takes the place the keyboard or pad starts from.
+    ...(mode.story === "last" ? [{ kind: "story" as const }] : []),
   ];
 }
 

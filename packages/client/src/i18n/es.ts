@@ -3545,6 +3545,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.notOffered.title": "Explicar habilidades no ofrecidas",
   "settings.notOffered.detail":
     "La primera vez que no se pueda usar la interrupción o respuesta de una carta (sin objetivo, o con un coste que no puedes pagar), explica por qué. El registro siempre lo dice.",
+  "settings.battleBanter.title": "Pullas en combate",
+  "settings.battleBanter.detail":
+    "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",
+  "story.groot": "Yo soy Groot.",
   "settings.lossCallouts.title": "Avisar de cartas que acercan la derrota",
   "settings.lossCallouts.detail":
     "Cuando una carta va debajo de un plan o a una pila que hace perder la partida al llenarse (Operación Tolerancia Cero, La Colección), muestra la carta, por qué fue allí y cuántas cartas faltan.",
