@@ -243,6 +243,7 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
+import { COLLECTION_AREA } from "../view/table-changes.js";
 import { BoardStoryMount } from "./board/story-mount.js";
 import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
@@ -576,10 +577,10 @@ export class BoardScene extends Phaser.Scene {
       [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("teamUp:")).map((key) => key.slice(7)),
     barStops: () => ({ count: this.#frame.barStops.length, cancel: this.#frame.focusRects.has("cancel") }),
     hasStoryStop: () => this.#frame.focusRects.has(focusKey({ kind: "story" })),
-    storyStopLast: () => this.#story?.banterUp ?? false,
     pressStory: () => this.#story?.press(),
     hasMusicStop: () => this.#frame.focusRects.has(focusKey({ kind: "music" })),
     openMusic: () => (this.scene.manager.getScene(SCENES.musicButton) as MusicButtonScene | null)?.togglePlayer(),
+    storyStopLast: () => this.#story?.banterUp ?? false,
     hasWatchStop: () => this.#frame.focusRects.has(focusKey({ kind: "watch" })),
     hasPlayAreaSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaSort" })),
     hasHandSortStop: () => this.#frame.focusRects.has(focusKey({ kind: "handSort" })),
@@ -951,7 +952,8 @@ export class BoardScene extends Phaser.Scene {
       sizeRects: () => this.#frame.hoverSizeRects,
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
-      cardIds: () => this.#logPanel.hoveredCards(),
+      // And the card coming back out of the Collector's museum (#1682).
+      cardIds: () => new Map([...this.#logPanel.hoveredCards(), ...(this.#museum?.hoverCards() ?? [])]),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -2886,7 +2888,23 @@ export class BoardScene extends Phaser.Scene {
     );
     this.#museum?.drawOver({
       slot: this.#logTickerRect,
-      tableWindow: layout.tableWindow,
+      viewport,
+      pile: this.#frame.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null,
+      // Every card, pile and control drawn, the hand, the bars and a warning on screen.
+      taken: () =>
+        [
+          ...this.#frame.hitRects.values(),
+          ...this.#frame.focusRects.values(),
+          ...this.#frame.pileRects.values(),
+          zones.chrome,
+          zones.actionBar,
+          zones.tabs,
+          zones.hand,
+          // The other heroes' column, heading and all (a phone keeps it on its own tab).
+          layout.tabbed ? null : zones.team,
+          this.#logTickerRect,
+          this.#motion.lossCallouts.panel,
+        ].flatMap((rect) => (rect ? [rect] : [])),
       visible: visible && banner === null && !revealUp,
       redraw: () => this.#draw(),
     });
@@ -2906,10 +2924,14 @@ export class BoardScene extends Phaser.Scene {
       handRect: zones.hand!,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
-      // The bars, the tabs, and a warning just drawn: a card's capture sets off both it and a line.
-      keepClear: [zones.chrome, zones.actionBar, zones.tabs, this.#motion.lossCallouts.panel].flatMap((zone) =>
-        zone ? [zone] : [],
-      ),
+      // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
+      keepClear: [
+        zones.chrome,
+        zones.actionBar,
+        zones.tabs,
+        this.#motion.lossCallouts.panel,
+        this.#museum?.returnGround,
+      ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
       covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),
     });

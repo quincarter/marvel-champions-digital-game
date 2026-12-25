@@ -1,19 +1,27 @@
 import type { GameEvent, GameState, InstanceId, ZoneId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { SessionStore } from "../store/session-store.js";
+import { scenarioAreaPanels } from "./board-model.js";
+import { loadCardNames } from "./card-names.js";
 import {
   ALARM_OPENING_MS,
   ALARM_RISE_MS,
   alarmOpening,
-  ExhibitLedger,
-  exhibitReturns,
   exhibitCountLine,
   exhibitLabel,
+  exhibitNumbers,
+  exhibitReturns,
   hasAlarm,
   inMuseum,
+  liveLog,
   museumLight,
+  replayLogAfter,
+  returnSpot,
+  type LogSource,
+  type ReplayLog,
 } from "./museum-model.js";
 
 const AREA = { kind: "scenarioArea", name: "The Collection" } as ZoneId;
@@ -23,15 +31,6 @@ const move = (name: string, from: ZoneId, to: ZoneId): GameEvent =>
   ({ type: "cardMoved", instanceId: id(name), cardId: "x", from, to }) as GameEvent;
 const into = (name: string): GameEvent => move(name, DISCARD, AREA);
 const out = (name: string): GameEvent => move(name, AREA, DISCARD);
-
-const observe = (
-  ledger: ExhibitLedger,
-  version: number,
-  events: readonly GameEvent[],
-  shown: readonly string[],
-  history: readonly GameEvent[] = [],
-  game = "g",
-): void => ledger.observe({ game, version, events, history, shown: shown.map(id) });
 
 describe("where the museum is", () => {
   it("covers both museum scenarios, one-off or in the campaign, and no other", () => {
@@ -44,41 +43,98 @@ describe("where the museum is", () => {
   });
 });
 
+const logged = (
+  creation: readonly GameEvent[],
+  commands: readonly (readonly GameEvent[])[],
+  more: Partial<LogSource> = {},
+): LogSource => ({
+  version: commands.length,
+  creationEvents: creation,
+  commandTrail: commands.map((events) => ({ events })),
+  lastEvents: commands.at(-1) ?? [],
+  resumedHistory: [],
+  ...more,
+});
+const numbers = (log: readonly GameEvent[], shown: readonly string[], ...of: string[]): (number | null)[] => {
+  const numberOf = exhibitNumbers(log, shown.map(id));
+  return of.map((name) => numberOf(id(name)));
+};
+
 describe("exhibit numbers", () => {
   it("number cards as they arrive and keep the numbers when one leaves", () => {
-    const ledger = new ExhibitLedger();
-    observe(ledger, 1, [into("a"), into("b")], ["a", "b"]);
-    observe(ledger, 2, [into("c")], ["a", "b", "c"]);
-    observe(ledger, 3, [out("a")], ["b", "c"]);
-    expect([ledger.numberOf(id("b")), ledger.numberOf(id("c"))]).toEqual([2, 3]);
-    observe(ledger, 4, [into("a")], ["b", "c", "a"]);
-    expect(ledger.numberOf(id("a"))).toBe(4);
+    const log = [into("a"), into("b"), into("c"), out("a")];
+    expect(numbers(log, ["b", "c"], "b", "c")).toEqual([2, 3]);
+    expect(numbers([...log, into("a")], ["b", "c", "a"], "a")).toEqual([4]);
   });
 
-  it("strike out what an undo takes back", () => {
-    const ledger = new ExhibitLedger();
-    observe(ledger, 1, [into("a")], ["a"]);
-    observe(ledger, 2, [into("b")], ["a", "b"]);
-    observe(ledger, 1, [], ["a"]);
-    observe(ledger, 2, [into("c")], ["a", "c"]);
-    expect([ledger.numberOf(id("a")), ledger.numberOf(id("c")), ledger.numberOf(id("b"))]).toEqual([1, 2, null]);
+  it("read the command the store has published but not yet put in its trail", () => {
+    const published = logged([into("a")], [[into("b")]], { version: 2, lastEvents: [into("c")] });
+    expect(numbers(liveLog(published), ["a", "b", "c"], "a", "b", "c")).toEqual([1, 2, 3]);
   });
 
-  it("come out the same from a resumed game's history", () => {
-    const ledger = new ExhibitLedger();
-    observe(ledger, 3, [], ["b"], [into("a"), into("b"), out("a")]);
-    expect(ledger.numberOf(id("b"))).toBe(2);
+  it("stay the same through an undo after a resume", () => {
+    const creation = [into("a")];
+    const commands = [[into("b")], [into("c")]];
+    // The resume brings the whole history with the trail; the undo brings the trail cut back and no history.
+    const resumed = logged(creation, commands, {
+      lastEvents: [],
+      resumedHistory: [...creation, ...commands.flat()],
+    });
+    const undone = logged(creation, commands.slice(0, 1), { lastEvents: [] });
+    expect(numbers(liveLog(resumed), ["a", "b", "c"], "a", "b", "c")).toEqual([1, 2, 3]);
+    expect(numbers(liveLog(undone), ["a", "b"], "a", "b", "c")).toEqual([1, 2, null]);
+    const again = logged(creation, [commands[0]!, [into("d")]]);
+    expect(numbers(liveLog(again), ["a", "b", "d"], "d")).toEqual([3]);
   });
 
-  it("start over in another game, and number a card no event told of", () => {
-    const ledger = new ExhibitLedger();
-    observe(ledger, 1, [into("a")], ["a"]);
-    observe(ledger, 0, [], ["z"], [], "other");
-    expect([ledger.numberOf(id("a")), ledger.numberOf(id("z"))]).toEqual([null, 1]);
+  it("go back with a replay's seek, and start again when it is reopened", () => {
+    const update = (kept: ReplayLog | null, version: number, events: GameEvent[], history: GameEvent[] = []) =>
+      replayLogAfter(kept, { version, lastEvents: events, resumedHistory: history });
+    // The replay host counts what it publishes, so its versions only climb.
+    let log = update(null, 1, [], [into("a")]);
+    log = update(log, 2, [into("b")]);
+    log = update(log, 3, [into("c")]);
+    expect(update(log, 3, [into("c")])).toBe(log);
+    expect(numbers(log.events, ["a", "b", "c"], "c")).toEqual([3]);
+    log = update(log, 4, [], [into("a")]);
+    log = update(log, 5, [into("c")]);
+    expect(numbers(log.events, ["a", "c"], "a", "b", "c")).toEqual([1, null, 2]);
+    expect(numbers(update(log, 1, [], [into("a")]).events, ["a"], "a")).toEqual([1]);
+  });
+
+  it("put cards no event told of first, the oldest as No. 1", () => {
+    expect(numbers([into("b")], ["y", "z", "b"], "y", "z", "b")).toEqual([1, 2, 3]);
   });
 
   it("tell a card that came back out", () => {
     expect(exhibitReturns([into("a"), out("b")])).toEqual(["b"]);
+  });
+});
+
+describe("the returning card", () => {
+  const viewport = { x: 0, y: 0, width: 400, height: 300 };
+  const pile = { x: 340, y: 100, width: 50, height: 70 };
+  const sizes = [
+    { width: 120, height: 160, labeled: true },
+    { width: 40, height: 60, labeled: false },
+  ];
+  const overlaps = (a: typeof viewport, b: typeof viewport): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  it("stands on bare ground beside the pile, covering no card or control", () => {
+    const villain = { x: 0, y: 0, width: 180, height: 300 };
+    const spot = returnSpot({ viewport, anchor: pile, sizes, taken: [villain, pile] })!;
+    expect(spot.size.labeled).toBe(true);
+    for (const taken of [villain, pile]) expect(overlaps(spot.rect, taken)).toBe(false);
+    expect(spot.rect.x + spot.rect.width).toBeGreaterThan(pile.x - 16);
+  });
+
+  it("gives up its label where ground is short, and stands nowhere when there is none", () => {
+    const most = { x: 0, y: 0, width: 400, height: 220 };
+    const spot = returnSpot({ viewport, anchor: pile, sizes, taken: [most] })!;
+    expect(spot.size.labeled).toBe(false);
+    expect(overlaps(spot.rect, most)).toBe(false);
+    expect(returnSpot({ viewport, anchor: pile, sizes, taken: [viewport] })).toBeNull();
   });
 });
 
@@ -108,12 +164,14 @@ describe("the alarm light", () => {
 
 describe("the labels", () => {
   /** A real Infiltrate the Museum: its setup puts the top card of the player's deck into The Collection. */
-  async function museumGame(): Promise<{ game: GameState; card: InstanceId }> {
+  async function museumGame(
+    decks: readonly string[] = ["groot-protection"],
+  ): Promise<{ game: GameState; card: InstanceId }> {
     const store = new SessionStore(new LocalEngineHost());
     await store.start({
       scenarioId: "infiltrate-the-museum",
       difficulty: "standard",
-      players: [{ starterDeckId: "groot-protection" }],
+      players: decks.map((starterDeckId) => ({ starterDeckId })),
       seed: 2026,
     });
     for (let step = 0; step < 8 && store.state.legal?.actions.kind === "choice"; step++) {
@@ -135,7 +193,7 @@ describe("the labels", () => {
     expect([mine.number, mine.loan, mine.source]).toEqual(["Exhibit No. 7", "On loan from Groot", "player"]);
     expect(mine.name.length).toBeGreaterThan(0);
     const encounter = exhibitLabel(changed(game, card, { ownerId: null }), card, 2);
-    expect([encounter.loan, encounter.source]).toEqual(["Found in the encounter deck", "encounter"]);
+    expect([encounter.loan, encounter.source]).toEqual(["An encounter card", "encounter"]);
     expect(exhibitLabel(changed(game, card, { faceup: false }), card, 3)).toEqual({
       number: "Exhibit No. 3",
       name: "A facedown card",
@@ -151,5 +209,27 @@ describe("the labels", () => {
     useSpanish();
     expect(exhibitCountLine(3, 10)).toBe("3 de 10 cartas expuestas. Con 10, los jugadores pierden.");
     useEnglish();
+  });
+
+  it("names a card in the card language, and a facedown one not at all", async () => {
+    const { game, card } = await museumGame();
+    const english = exhibitLabel(game, card, 1).name;
+    useSpanish();
+    await loadCardNames("es", async () => ({ [game.instances[card]!.cardId]: "Nombre en español" }));
+    expect(exhibitLabel(game, card, 1).name).toBe("Nombre en español");
+    expect(exhibitLabel(changed(game, card, { faceup: false }), card, 1).name).not.toBe("Nombre en español");
+    useEnglish();
+    expect(exhibitLabel(game, card, 1).name).toBe(english);
+  });
+
+  it.each([
+    [["groot-protection"], 5],
+    [["groot-protection", "rocket-raccoon-aggression", "core-spider-man-justice"], 15],
+    [["groot-protection", "rocket-raccoon-aggression", "core-spider-man-justice", "core-she-hulk-aggression"], 20],
+  ] as const)("read the limit the scheme sets for %j", async (decks, limit) => {
+    const { game } = await museumGame(decks);
+    const area = scenarioAreaPanels(game, POOL_DEPS).find((panel) => panel.name === "The Collection")!;
+    expect(area.limit).toBe(limit);
+    expect(exhibitCountLine(area.count, area.limit)).toContain(`At ${limit}, the players lose.`);
   });
 });

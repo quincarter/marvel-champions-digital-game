@@ -43,6 +43,8 @@ export interface MarketPageModel {
   /** A desktop, which gets three columns of cards on a wide stall. */
   readonly desktop: boolean;
   readonly columns: number;
+  /** The run and the issue this visit follows: its arrival plays once a session. Without it, once per page element. */
+  readonly openingKey?: string;
   /** The app's Reduced motion setting: the arrival does not play. */
   readonly reducedMotion?: boolean;
   readonly topBar: MarketTopBarModel;

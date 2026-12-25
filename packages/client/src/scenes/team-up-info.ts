@@ -7,6 +7,7 @@
  * reachable by the focus route. Informational only: it sends no command.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import { ensurePictureLoaded, type Picture } from "../art/pictures.js";
 import { accent, hit, surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
@@ -255,7 +256,7 @@ export class TeamUpInfoOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: closeRect,
         onClick: () => this.scene.stop(),

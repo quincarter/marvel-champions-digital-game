@@ -10,7 +10,7 @@ import { installWave6Helpers } from "./wave6-helpers-a.js";
  * table that takes presses as before.
  */
 
-type Museum = { light: { key: string; alpha: number } | null; sounding: boolean };
+type Museum = { light: { key: string; alpha: number } | null; sounding: boolean; returning: Rect | null };
 
 /** Runs `body` with the app's session store. */
 const withStore = <T>(page: Page, body: string): Promise<T> =>
@@ -72,6 +72,16 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
+
+/** The Grand Collection's Hero Action: flips to the hero, exhausts them and takes a card back. */
+const RETRIEVE = `const legal = () => store.state.legal?.actions.kind === "turn" ? store.state.legal.actions.legal : [];
+  const flip = legal().find((e) => e.action.kind === "changeForm"); if (flip) await store.dispatch(flip.example);
+  const use = legal().find((e) => e.action.kind === "useAbility" && e.action.abilityId.startsWith("16073b"));
+  await store.dispatch(use.example);
+  for (let i = 0; i < 8 && store.state.legal?.actions.kind === "choice"; i++) {
+    const { choice } = store.state.legal.actions;
+    await store.resolveChoice(choice.options.slice(0, Math.max(1, choice.minSelections)).map((o) => o.optionId));
+  }`;
 
 /** Gives the first hero an ally from their deck with 1 hit point left, and thwarts with it: one real command. */
 const loseAnAlly = (page: Page): Promise<string> =>
@@ -181,6 +191,36 @@ test("a captured card goes on display, and the pile opens as a gallery a swipe p
   }
   await press(page, phone, close);
   await waitFor(async () => ((await activeScenes(page)).includes("PileViewOverlay") ? null : true), "closed", 10_000);
+
+  // A card comes back out: its case opens on bare ground, covering no card on the table.
+  await settle(page, { quietMs: 600, maxMs: 5000 });
+  await withStore(page, RETRIEVE);
+  const returning = await waitFor(
+    async () => (await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning,
+    "the returning card",
+    10_000,
+  );
+  const state = await withStore<string[]>(
+    page,
+    `const game = store.state.game; return [game.villain?.instanceId ?? game.villains?.[0]?.instanceId,
+      game.mainScheme.instanceId, game.players[0].identity.instanceId].filter(Boolean);`,
+  );
+  for (const id of state) {
+    const card = await hook<Rect | null>(page, "__mcBoardDebug", "hitRect", id);
+    if (!card) continue;
+    const covers =
+      returning.x < card.x + card.width &&
+      card.x < returning.x + returning.width &&
+      returning.y < card.y + card.height &&
+      card.y < returning.y + returning.height;
+    expect(covers, id).toBe(false);
+  }
+  await page.screenshot({ path: info.outputPath("museum-return.png") });
+  await waitFor(
+    async () => ((await hook<Museum>(page, "__mcBoardDebug", "museum"))!.returning ? null : true),
+    "it goes",
+    10_000,
+  );
   expect(errors).toEqual([]);
 });
 
@@ -207,4 +247,35 @@ test("Escape the Museum's alarm is a still light that takes no press", async ({ 
   else await inspectAt(page, art, "right");
   await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect", 10_000);
   expect(errors).toEqual([]);
+});
+
+test.describe("with motion on", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("the alarm opens once on the Board, then holds still at the stage's light", async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackPageErrors(page);
+    await installWave6Helpers(page);
+    await openApp(page, "screen=campaign-battle&campaign=gmw&stop=afterIssue2", { landing: "Board" });
+    await withStore(page, ANSWER_ALL);
+    const museum = () => hook<Museum>(page, "__mcBoardDebug", "museum");
+    // The opening waits for the Team-Up splash to go, so the lettering is caught while it plays.
+    await waitFor(
+      async () => {
+        if ((await activeScenes(page)).includes("TeamUpSplashOverlay")) await page.keyboard.press("Escape");
+        return (await shown(page, "ALARM", "Board")) ? true : null;
+      },
+      "the alarm's lettering",
+      30_000,
+    );
+    expect((await museum())!.sounding).toBe(true);
+    await waitFor(async () => ((await museum())!.sounding ? null : true), "the opening ends", 15_000);
+    await settle(page, { quietMs: 600, maxMs: 8000 });
+    const after = (await museum())!;
+    expect(after.light).toEqual({ key: "museum-light-alarm", alpha: 0.45 });
+    expect(await shown(page, "ALARM", "Board")).toBe(false);
+    await page.waitForTimeout(1000);
+    expect((await museum())!.light).toEqual(after.light);
+    expect(errors).toEqual([]);
+  });
 });

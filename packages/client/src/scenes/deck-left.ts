@@ -285,7 +285,7 @@ export class DeckLeftOverlay extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "secondary",
-        label: "Close",
+        label: t("common.close"),
         type: { ...typeRole.label, size: 13 },
         rect: close,
         onClick: () => this.#close(),
