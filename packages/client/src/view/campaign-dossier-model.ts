@@ -948,6 +948,9 @@ const CARD_LIST_LOG_WORDS: Readonly<Record<string, { readonly verb: string; read
   futurePast: { verb: "Recorded", detail: "Joins later encounter decks." },
 };
 
+/** Counts whose zero is a result of its own, and not a good one. */
+const ZERO_COUNTS: ReadonlySet<string> = new Set(["evasionCounters"]);
+
 export function campaignDossierLog(
   record: CampaignLog,
   definition: CampaignDefinition,
@@ -1006,11 +1009,15 @@ export function campaignDossierLog(
         };
         // A `cardRef` write is always paired with this same step's `grantCard` — the grant row below already
         // names the card, so the write row would only repeat it. An unset flag is a non-event on the sheet.
-        if (value.kind === "cardRef") continue;
+        if (value.kind === "cardRef" && (value.cardId as string) === "") continue;
+        if (value.kind === "cardRef" && step.grants.some((grant) => grant.cardId === value.cardId)) continue;
         if (value.kind === "flag" && !value.value) continue;
         if (value.kind === "cardList" && value.cardIds.length === 0) continue;
         // A number write that stayed at (or fell back to) zero is a non-event, the same as an unset flag above.
-        if (value.kind === "number" && value.value === 0) continue;
+        if (value.kind === "number" && value.value === 0 && !ZERO_COUNTS.has(field)) continue;
+        // The ids of setup instructions a crossed reputation node queues up: the sheet shows the node, never these.
+        if (value.kind === "instructionList") continue;
+        if (value.kind === "strikeList" && value.struck.length === 0) continue;
         const hero = seatNumber !== null ? heroNameOfSeat(seatNumber) : null;
         const cardsWords = value.kind === "cardList" ? CARD_LIST_LOG_WORDS[field] : undefined;
         if (value.kind === "choice" && field === "role" && hero) {
@@ -1051,13 +1058,15 @@ export function campaignDossierLog(
         const base =
           value.kind === "flag"
             ? fieldLabel(field)
-            : value.kind === "number"
-              ? deltaWords(field, value.value, pluralizeFieldWord(fieldLabel(field), field, value.value))
-              : value.kind === "cardList"
-                ? `+ ${value.cardIds.map((id) => cardName(id)).join(", ")}`
-                : value.kind === "choice"
-                  ? `${idWords(value.option)} ${fieldLabel(field)}`
-                  : `${renderLogValue(value, cardName)} ${fieldLabel(field)}`;
+            : value.kind === "cardRef"
+              ? `${fieldLabel(field)}: ${cardName(value.cardId)}`
+              : value.kind === "number"
+                ? deltaWords(field, value.value, pluralizeFieldWord(fieldLabel(field), field, value.value))
+                : value.kind === "cardList"
+                  ? `+ ${value.cardIds.map((id) => cardName(id)).join(", ")}`
+                  : value.kind === "choice"
+                    ? `${idWords(value.option)} ${fieldLabel(field)}`
+                    : `${renderLogValue(value, cardName)} ${fieldLabel(field)}`;
         entries.push({
           key: `${node.id}:write:${stepIndex}:${writeIndex}`,
           headline: hero ? `${base} → ${hero}` : base,

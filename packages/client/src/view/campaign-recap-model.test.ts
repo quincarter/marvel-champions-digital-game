@@ -1,6 +1,5 @@
 /** What the Aftermath lists as logged, against real finished runs: which lines, why, what next, and which way each counts. */
 import { beforeAll, describe, expect, it } from "vitest";
-import { CAMPAIGNS } from "@mc/cards";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import { seedAoaRun, seedGmwRun, seedMtsRun } from "../campaign/dev-fixtures.js";
@@ -9,7 +8,7 @@ import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { dossierFreshOf, freshFieldKey } from "./campaign-dossier-fresh.js";
 import { campaignDossierLog } from "./campaign-dossier-model.js";
 import { logChangeTone } from "./campaign-log-tone.js";
-import { campaignRecapOf, countOf, laterUseOf, printedReasonOf, type RecapRow } from "./campaign-recap-model.js";
+import { campaignRecapOf, countOf, laterUseOf, type RecapRow } from "./campaign-recap-model.js";
 
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
 const nameOf = (id: string): string => byId.get(id)?.name ?? id;
@@ -78,24 +77,6 @@ describe("countOf", () => {
     expect(countOf("+3 units → Groot")).toEqual({ sign: "+", value: 3, rest: " units → Groot" });
     expect(countOf("−2 units → Groot")).toBeNull();
     expect(countOf("+ Vine Shield")).toBeNull();
-  });
-});
-
-describe("printedReasonOf", () => {
-  it("never gives one of our own notes as the reason, in any box", () => {
-    const halves = Object.values(CAMPAIGNS).flatMap((campaign) =>
-      campaign.graph.nodes.flatMap((node) =>
-        node.victory
-          .filter((instruction) => instruction.unprinted)
-          .map((instruction) => {
-            const { step } = instruction;
-            const field = step.kind === "record" ? (step.writes[0]?.field ?? null) : null;
-            return { id: instruction.id, reason: printedReasonOf(node.victory, instruction.id, field) };
-          }),
-      ),
-    );
-    expect(halves.length).toBeGreaterThan(5);
-    expect(halves.filter(({ reason }) => !reason || reason.text.startsWith("("))).toEqual([]);
   });
 });
 

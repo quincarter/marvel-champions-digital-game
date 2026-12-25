@@ -17,15 +17,16 @@ import { rewindViewOf, type RewindView } from "../../../view/campaign-rewind-mod
 import "../../../views/rewind/mc-rewind-page/mc-rewind-page.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignRewindData } from "../routes.js";
+import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
-import { rewindPageModelOf } from "./page-model.js";
+import { printedPagePicture, rewindPageModelOf } from "./page-model.js";
 
 /** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
 const torn = new Set<string>();
 
-/** How long the villain's picture may hold the page back. Without it there is nobody to tear through, so no tear. */
-const PICTURE_WAIT_MS = 800;
+/** How long the tear's two pictures may hold the page back: the villain and the page torn. Without both there is no tear. */
+const PICTURE_WAIT_MS = 1200;
 
 const pictureReady = async (src: string | null): Promise<boolean> => {
   if (src === null) return false;
@@ -103,8 +104,13 @@ export function startRewindScreen(
       );
       const loss = `${found.id}:${found.history.length}`;
       const fresh = data.fresh === true && !torn.has(loss);
-      const tears = fresh && (await pictureReady(host.leases.image(villainPicture(data.nodeId)).src));
-      return { record: found, view: rewound, loss: tears ? loss : null };
+      const pictures = [villainPicture(data.nodeId), printedPagePicture(found.campaignId as string, data.nodeId)];
+      if (fresh) torn.add(loss);
+      const tears =
+        fresh &&
+        !prefersLessMotion(appSession().settings.reducedMotion) &&
+        (await Promise.all(pictures.map((picture) => pictureReady(host.leases.image(picture).src)))).every(Boolean);
+      return { record: found, view: rewound, tears };
     });
     if (outcome.status === "stale") return;
     if (outcome.status === "error") return fail(t("rewind.failed"), true);
@@ -112,10 +118,7 @@ export function startRewindScreen(
     appSession().music?.playInterlude(outcome.value.record.campaignId as string);
     record = outcome.value.record;
     view = outcome.value.view;
-    if (outcome.value.loss !== null) {
-      torn.add(outcome.value.loss);
-      tearing = true;
-    }
+    tearing = outcome.value.tears;
     status = null;
     host.draw();
   };

@@ -218,6 +218,13 @@ export function startAftermathScreen(
     return flow.confirmSeat();
   };
 
+  /** Off the comic, however the player asks: what the issue logged first, when there is any, then on. */
+  const leaveComic = (): void => {
+    if (!comic() || !opensLogAfterComic(state)) return leaveToNext();
+    state.comicRead = true;
+    host.draw();
+  };
+
   /** "On to issue #N ▸" (or the finale, past the last issue). */
   const leaveToNext = (): void => {
     const record = state.record;
@@ -292,11 +299,7 @@ export function startAftermathScreen(
         // A tap while the camera is still settling skips ahead first, as the Phaser reader always did.
         if (comic() && stage.isSettling()) return stage.skipAhead();
         // The last beat turns to what the issue logged first; the button there goes on.
-        if (comic() && opensLogAfterComic(state)) {
-          state.comicRead = true;
-          return host.draw();
-        }
-        return leaveToNext();
+        return leaveComic();
       case "comic":
         if (stage.isSettling()) return stage.skipAhead();
         state.comicCurrent =
@@ -343,9 +346,9 @@ export function startAftermathScreen(
       blocked: () => screen.isActive(SCENES.inspect) || typing || state.busy,
       // The guided read is skippable (B, Start and View leave it for the next stop); a question still open is not. Elsewhere B just
       // drops focus, as it did before (a question still open cannot be backed out of).
-      onCancel: () => (comic() ? leaveToNext() : host.route.focusKey(null)),
-      onView: () => (comic() ? leaveToNext() : undefined),
-      onPause: () => (comic() ? leaveToNext() : press(primaryKey())),
+      onCancel: () => (comic() ? leaveComic() : host.route.focusKey(null)),
+      onView: () => (comic() ? leaveComic() : undefined),
+      onPause: () => (comic() ? leaveComic() : press(primaryKey())),
       primary: () => primaryKey(),
       // The collection picker: LB / RB step the aspect chips; the stick and the page keys scroll.
       onTab: (direction) => stepAspect(direction),

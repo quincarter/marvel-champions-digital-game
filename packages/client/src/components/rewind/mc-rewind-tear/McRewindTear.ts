@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import type { RewindTearModel } from "../rewind.types.js";
 import { McRewindTearStyles } from "./mc-rewind-tear.styles.js";
@@ -41,13 +42,17 @@ export class McRewindTear extends LitElement {
   constructor() {
     super();
     this.model = null;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
     this.setAttribute("aria-hidden", "true");
   }
 
   #half(side: "left" | "right", cut: typeof LEFT) {
     const page = this.model?.page;
-    return html`<div class="half ${side}" style=${`clip-path:${cut.paper}`}>
-      <div class="print" style=${`clip-path:${cut.print}`}>
+    return html`<div class="half ${side}" style=${styleMap({ clipPath: cut.paper })}>
+      <div class="print" style=${styleMap({ clipPath: cut.print })}>
         ${
           page
             ? html`<mc-picture-tile

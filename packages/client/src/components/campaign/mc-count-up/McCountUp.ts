@@ -1,4 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { McCountUpStyles } from "./mc-count-up.styles.js";
 
 /** The number the drawn count runs through. A property animates only when its type is registered with the document. */
@@ -43,7 +44,7 @@ export class McCountUp extends LitElement {
   }
 
   override render() {
-    return html`${this.sign}<span class="count" style=${`--mc-count-to:${Math.trunc(this.value)}`}
+    return html`${this.sign}<span class="count" style=${styleMap({ "--mc-count-to": String(Math.trunc(this.value)) })}
         ><span class="real">${this.value}</span></span
       >`;
   }

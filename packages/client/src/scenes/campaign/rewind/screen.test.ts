@@ -32,7 +32,10 @@ vi.mock("../../../view/campaign-rewind-model.js", () => ({
   rewindViewOf: () => ({ replaySeed: 77 }),
 }));
 vi.mock("../../../views/rewind/mc-rewind-page/mc-rewind-page.js", () => ({}));
-vi.mock("./page-model.js", () => ({ rewindPageModelOf: (input: unknown) => input }));
+vi.mock("./page-model.js", () => ({
+  rewindPageModelOf: (input: unknown) => input,
+  printedPagePicture: () => "page.webp",
+}));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {
     h.requests.push({ key, data });
@@ -86,7 +89,7 @@ function open(fresh = false) {
     visit,
     sceneUp: () => true,
     element: page,
-    leases: { image: () => ({ src: h.villain }) } as never,
+    leases: { image: (src: string | null) => ({ src }) } as never,
     frame: () => campaignFrameOf({ width: 1440, height: 900 }),
     ready: () => true,
     redraw,
@@ -144,13 +147,13 @@ describe("the Rewind screen", () => {
     h.villain = "villain.webp";
     h.decoded = false;
     const broken = open(true);
-    await broken.loaded(another);
+    await broken.loaded({ ...RECORD, id: "run-3" });
     expect(broken.painted().tearing).toBe(false);
-    // Not held against the loss: with the picture there, it tears.
+    // The page has been seen by now: a picture that comes later does not bring the tear back.
     h.decoded = true;
-    const mended = open(true);
-    await mended.loaded(another);
-    expect(mended.painted().tearing).toBe(true);
+    const back = open(true);
+    await back.loaded({ ...RECORD, id: "run-3" });
+    expect(back.painted().tearing).toBe(false);
   });
 
   it("says a missing run plainly, and offers Try again after a failed read", async () => {

@@ -30,7 +30,9 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   units: "help",
   evasionCounters: "help",
   headhunterDefeated: "harm",
+  collection: "harm",
   collectionCount: "harm",
+  powerStoneControl: "harm",
   // Mutant Genesis: a defeated campaign side scheme earns role upgrades next issue
   frightenedPolice: "help",
   enemyOfMyEnemy: "help",
@@ -43,7 +45,6 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   wakingNightmare: "harm",
   // MojoMania and Shadowland
   recordedCards: "help",
-  removedVillains: "help",
   // NeXt Evolution
   environmentsEarned: "help",
   maraudersDefeated: "help",
@@ -81,6 +82,8 @@ export function logChangeTone(change: LogChange, lookups: LogToneLookups): Campa
   const mission = value.kind === "choice" ? missionResultWordsOf(field, value.option) : null;
   if (mission) return mission.result === "defeated" ? "help" : "harm";
   const tone = FIELD_TONE[field] ?? "plain";
+  // Nothing saved up is the worst of it: Nebula's Ship starts issue #5 with no evasion counters (MC16 p. 16).
+  if (field === "evasionCounters" && value.kind === "number" && value.value === 0) return "harm";
   // A total that went down is the other way round (counters taken off), unless the players spent it.
   if (tone === "plain" || value.kind !== "number" || value.value >= 0) return tone;
   if (SPENT.has(field)) return "plain";

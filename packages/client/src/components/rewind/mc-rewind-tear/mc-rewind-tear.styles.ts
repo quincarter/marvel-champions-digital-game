@@ -12,6 +12,7 @@ export const McRewindTearStyles = css`
   @keyframes clear {
     to {
       opacity: 0;
+      visibility: hidden;
     }
   }
   @keyframes come-through {
@@ -92,6 +93,7 @@ export const McRewindTearStyles = css`
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(rgb(0 0 0 / 0.45) 1px, transparent 1.4px) 0 0 / 5px 5px;
+    background: radial-gradient(color-mix(in srgb, var(--mc-fill-ink) 45%, transparent) 1px, transparent 1.4px) 0 0 /
+      5px 5px;
   }
 `;

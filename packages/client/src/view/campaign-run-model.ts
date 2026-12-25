@@ -79,7 +79,7 @@ export function deltaWords(field: string, n: number, label: string = pluralField
 
 /** "+3", "-1", "0" — a delta reads as a delta, never as a bare magnitude that could be mistaken for a total. */
 export function signedCount(n: number): string {
-  return n >= 0 ? `+${n}` : `${n}`;
+  return n > 0 ? `+${n}` : `${n}`;
 }
 
 /**
