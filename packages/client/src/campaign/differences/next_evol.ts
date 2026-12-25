@@ -45,12 +45,12 @@ function pickedScheme(id: string, page: string, issue: 1 | 2 | 3 | 4 | 5, add: r
     from: "campaign",
     title: { en: "Pick a mission", es: "Elegid una misión" },
     text: {
-      en: `You choose 1 campaign side scheme${first ? "" : " you haven't chosen before"} to start in play. ${kept.en} ${
+      en: `1 campaign side scheme starts in play${first ? "" : ", one you haven't played in an earlier issue"}. You choose it the first time you play this issue, and a retry keeps the same one. ${kept.en} ${
         first
           ? "Its encounter card is shuffled into the encounter deck, in this issue and every later one."
           : "The encounter card of every one chosen so far is shuffled into the encounter deck."
       }`,
-      es: `Elegís 1 plan secundario de la campaña${first ? "" : " que no hayáis elegido antes"} para empezar con él en juego. ${kept.es} ${
+      es: `1 plan secundario de la campaña empieza en juego${first ? "" : ", uno que no hayáis jugado en un número anterior"}. Lo elegís la primera vez que jugáis este número, y si lo repetís sigue siendo el mismo. ${kept.es} ${
         first
           ? "Su carta de Encuentro se baraja en el mazo de Encuentros, en este número y en todos los siguientes."
           : "La carta de Encuentro de cada uno de los elegidos hasta ahora se baraja en el mazo de Encuentros."

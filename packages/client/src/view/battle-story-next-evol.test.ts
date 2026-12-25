@@ -16,6 +16,8 @@ import {
   patch,
   play,
   type LogEntries,
+  setups,
+  stageLines,
 } from "./battle-story-test-kit.js";
 
 const NODES = ["morlock-siege", "on-the-run", "juggernaut", "mister-sinister", "stryfe"] as const;
@@ -78,6 +80,9 @@ describe("NeXt Evolution's battle lines", () => {
     });
     expect(off.state.instances[helmet]?.flipped).toBe(true);
     expect(lines("juggernaut", off)).toEqual(["jugg-helmet"]);
+    const filled = advance(game);
+    expect(filled.state.outcome).toBeFalsy();
+    expect(lines("juggernaut", filled)).toContain("jugg-unstoppable");
     expect(lines("juggernaut", clear(game, picked(game)))).toEqual(["jugg-scheme"]);
   });
 
@@ -88,9 +93,19 @@ describe("NeXt Evolution's battle lines", () => {
     expect(opening(0)).toBe("sinister-hope-well");
     expect(lines("mister-sinister", clear(game, "40146"))).toEqual(["sinister-found"]);
     const second = advance(game);
+    const powers = {
+      "Taking Off": ["sinister-flight"],
+      "Bulking Up": ["sinister-strength"],
+      "Focusing In": ["sinister-telepathy"],
+    };
+    // Which two come, and in what order, is random; setup reveals the first.
+    expect(stageLines(game, "mister-sinister")).toEqual({ ...powers, "Sinister Ends": ["sinister-ends"] });
+    const [dealt, ...others] = lines("mister-sinister", setups["mister-sinister"]!);
+    expect(others).toEqual([]);
     const [power, ...more] = lines("mister-sinister", second);
-    expect(["sinister-flight", "sinister-strength", "sinister-telepathy"]).toContain(power);
     expect(more).toEqual([]);
+    expect(Object.values(powers).flat()).toEqual(expect.arrayContaining([dealt, power]));
+    expect(power).not.toBe(dealt);
     expect(lines("mister-sinister", advance(second.state))).toEqual(["sinister-ends"]);
   });
 

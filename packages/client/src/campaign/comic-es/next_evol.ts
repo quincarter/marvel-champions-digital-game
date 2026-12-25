@@ -1,5 +1,9 @@
 /** NeXt Evolution's battle lines in Spanish (`../battle/next_evol.ts`), by English text. See `../comic-text-es.ts`. */
 export const COMIC_ES_NEXT_EVOL: Readonly<Record<string, string>> = {
+  "You thought you could wear me out, {you}? Nobody stops me!":
+    "¿Creías que ibas a agotarme, {you}? ¡A mí no me para nadie!",
+  "When this scheme fills, you don't lose. Its threat is removed, his Helmet goes back on if it was off, he gets a momentum counter, and he attacks each player, even in alter-ego form.":
+    "Cuando este plan se llena, no perdéis. Se retira su amenaza, vuelve a ponerse el Casco si se lo habíais quitado, recibe un contador de Inercia y ataca a cada jugador, aunque esté en su forma de alter ego.",
   "They're pounding on the tunnel doors. {friend}, nobody gets past us.":
     "Están aporreando las puertas de los túneles. {friend}, de aquí no pasa nadie.",
   "They're pounding on the tunnel doors. Nobody gets past me.":

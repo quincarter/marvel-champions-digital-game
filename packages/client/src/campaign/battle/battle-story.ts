@@ -23,7 +23,9 @@ export type BattleMoment =
   /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
   | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
   /** An ability took this kind of counter off this card. */
-  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string };
+  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string }
+  /** This ability of a card resolved: one that does something else instead of the usual thing. */
+  | { readonly kind: "abilityResolved"; readonly abilityId: string };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are

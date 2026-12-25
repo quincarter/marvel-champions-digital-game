@@ -12,6 +12,8 @@ import {
   lines,
   openingWith,
   type LogEntries,
+  setups,
+  stageLines,
 } from "./battle-story-test-kit.js";
 
 const NODES = ["sabretooth", "project-wideawake", "master-mold", "mansion-attack", "magneto"] as const;
@@ -72,10 +74,20 @@ describe("Mutant Genesis's battle lines", () => {
     expect(opening({ heldAllies: cards("32012"), jubilee: flag(true) })).toBe("mansion-lost");
     expect(opening({ heldAllies: cards(), jubilee: flag(true) })).toBe("mansion-jubilee");
     expect(lines("mansion-attack", clear(game, "32174a"))).toEqual(["mansion-defenses"]);
-    const rooms = ["mansion-atrium", "mansion-cafeteria", "mansion-court", "mansion-courtyard"];
+    const rooms = {
+      "The Atrium": ["mansion-atrium"],
+      "The Cafeteria": ["mansion-cafeteria"],
+      "The Basketball Court": ["mansion-court"],
+      "The Courtyard": ["mansion-courtyard"],
+    };
+    // The order is shuffled, so each room's own line is asked for by name; setup reveals the first room.
+    expect(stageLines(game, "mansion-attack")).toEqual(rooms);
+    const [dealt, ...others] = lines("mansion-attack", setups["mansion-attack"]!);
+    expect(others).toEqual([]);
     const [room, ...more] = lines("mansion-attack", advance(game));
-    expect(rooms).toContain(room);
     expect(more).toEqual([]);
+    expect(Object.values(rooms).flat()).toEqual(expect.arrayContaining([dealt, room]));
+    expect(room).not.toBe(dealt);
     const next = beatVillain(game);
     expect(next.state.activeVillainId).not.toBe(game.activeVillainId);
     expect(lines("mansion-attack", next)).toEqual(["mansion-next"]);

@@ -2,7 +2,6 @@
 import { applyCommand, type Command, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { cardId } from "@mc/content";
 import { CampaignService } from "../campaign/campaign-service.js";
-import { BATTLE_STORIES } from "../campaign/battle/index.js";
 import { seedComposedAfter } from "../campaign/dev-fixtures.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
@@ -10,10 +9,10 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { battleLinesFor, battleOpening } from "./battle-story-model.js";
 
-/** Where an issue's battle is played: the box that has lines for it. */
-const at = (nodeId: string) => ({
+/** Where this game's battle is played. */
+const at = (game: GameState, nodeId: string) => ({
   scenarioId: nodeId,
-  campaign: { campaignId: Object.keys(BATTLE_STORIES).find((box) => BATTLE_STORIES[box]?.[nodeId])!, nodeId },
+  campaign: { campaignId: game.campaign!.campaignId as string, nodeId },
 });
 const NONE: ReadonlySet<string> = new Set();
 const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
@@ -63,9 +62,9 @@ export const withLog = (game: GameState, shared: LogEntries): GameState => ({
   },
 });
 export const lines = (node: string, played: Played) =>
-  battleLinesFor(played.events, played.state, at(node), NONE).map((line) => line.id);
+  battleLinesFor(played.events, played.state, at(played.state, node), NONE).map((line) => line.id);
 export const openingWith = (game: GameState, node: string, shared: LogEntries) =>
-  battleOpening(withLog(game, shared), at(node)).map((line) => line.id);
+  battleOpening(withLog(game, shared), at(game, node)).map((line) => line.id);
 
 /** `scheme` one threat from cleared, then a real thwart by the first player's hero. */
 export const clear = (game: GameState, scheme: string): Played => {
@@ -85,6 +84,17 @@ export const advance = (game: GameState) =>
     playerId: first(game).playerId,
     adjustment: { kind: "threat", instanceId: game.mainScheme.instanceId, amount: 60 },
   });
+/** The lines told as each of the main scheme's stages after the first is revealed, by the name printed on that stage. */
+export const stageLines = (game: GameState, node: string): Record<string, string[]> => {
+  const scheme = game.cardPool[game.instances[game.mainScheme.instanceId]!.cardId as string]!;
+  if (scheme.type !== "main_scheme") throw new Error("no main scheme");
+  return Object.fromEntries(
+    scheme.stages.slice(1).map((stage, index) => {
+      const events = [{ type: "mainSchemeAdvanced", stageIndex: index + 1 } as GameEvent];
+      return [stage.name, lines(node, { state: game, events })];
+    }),
+  );
+};
 /** The villain in play one hit from defeat, then a real attack by the first player's hero. */
 export const beatVillain = (game: GameState): Played => {
   const hero = first(game).identity.instanceId;
@@ -109,6 +119,9 @@ export const hurt = (game: GameState, card: string, amount: number) =>
     adjustment: { kind: "damage", instanceId: find(game, card), amount },
   });
 
+/** What each battle's setup logged, by node: the deal and the opening choices. */
+export const setups: Record<string, Played> = {};
+
 /** Every issue's battle, reached by winning the ones before it, its opening choices answered, in hero form. */
 export async function battlesOf<Node extends string>(
   nodes: readonly Node[],
@@ -125,7 +138,8 @@ export async function battlesOf<Node extends string>(
     const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
       service.launchConfig(composed),
     );
-    const game = play({ ...started.snapshot.state, cardPool } as GameState, null).state;
+    const { state: game, events } = play({ ...started.snapshot.state, cardPool } as GameState, null);
+    setups[node] = { state: game, events: [...started.snapshot.events, ...events] };
     battles[node] = play(game, { type: "changeForm", playerId: first(game).playerId }).state;
   }
   return battles;

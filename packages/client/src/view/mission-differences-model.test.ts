@@ -207,6 +207,11 @@ describe("what is true for a run", () => {
     expect(ids(run("next_evol", "on-the-run"))).not.toContain("run-carried");
   });
 
+  it("NeXt Evolution's side scheme point stays true on a retry, which keeps the pick (MC40 p. 7)", () => {
+    for (const nodeId of Object.keys(MISSION_DIFFERENCES["next_evol"]!))
+      expect(textOf(run("next_evol", nodeId))).toContain("a retry keeps the same one");
+  });
+
   it("a scenario played on its own gets no campaign point or sentence", () => {
     for (const campaignId of WRITTEN)
       for (const [nodeId, points] of Object.entries(MISSION_DIFFERENCES[campaignId]!)) {

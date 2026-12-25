@@ -119,6 +119,8 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState): boolean {
         event.counterType === on.counter &&
         game.instances[event.instanceId]?.cardId === on.cardId
       );
+    case "abilityResolved":
+      return event.type === "abilityResolved" && event.abilityId === on.abilityId;
   }
 }
 

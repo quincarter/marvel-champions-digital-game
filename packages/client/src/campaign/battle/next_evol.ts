@@ -188,6 +188,13 @@ export const NEXT_EVOL_BATTLE: BattleStory = {
       citation: "MC40 p. 14",
     },
     {
+      id: "jugg-unstoppable",
+      on: { kind: "abilityResolved", abilityId: "40121b.the-unstoppable-juggernaut-forced-interrupt" },
+      voice: "villain",
+      text: "You thought you could wear me out, {you}? Nobody stops me!",
+      note: "When this scheme fills, you don't lose. Its threat is removed, his Helmet goes back on if it was off, he gets a momentum counter, and he attacks each player, even in alter-ego form.",
+    },
+    {
       id: "jugg-helmet",
       on: { kind: "turnedOver", cardId: "40122a" },
       voice: "you",
