@@ -63,6 +63,11 @@ export const AOS_MAP: CampaignMap = {
     { field: "rescuedCaptives", say: "map.aos.memory.captives" },
     { field: "adaptoidEnvironments", say: "map.aos.memory.adaptoids" },
     { field: "survivingThunderbolts", say: "map.aos.memory.thunderbolts" },
+    // A member turned stays turned (MC50 p. 6), so only the issue it happened in says so.
+    { field: "secrets1", turnedSince: "secrets1", say: "map.aos.memory.turned" },
+    { field: "secrets2", turnedSince: "secrets1", say: "map.aos.memory.turned" },
+    { field: "secrets3", turnedSince: "secrets2", say: "map.aos.memory.turned" },
+    { field: "secrets4", turnedSince: "secrets3", say: "map.aos.memory.turned" },
     { field: "secrets1", say: "map.aos.memory.secrets" },
     { field: "secrets2", say: "map.aos.memory.secrets" },
     { field: "secrets3", say: "map.aos.memory.secrets" },

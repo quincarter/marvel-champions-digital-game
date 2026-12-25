@@ -72,6 +72,7 @@ export function baselineNumberOf(logBefore: LogSnapshotLike, field: string, seat
 /** Whether `write` accumulates onto whatever the field already held, rather than replacing it outright. */
 function isCumulative(write: LogWrite): boolean {
   if (write.mode === "add" && write.value.kind === "number") return true;
+  if (write.mode === "strike") return true;
   return write.mode === "append" && (write.value.kind === "cardList" || write.value.kind === "instructionList");
 }
 
@@ -92,6 +93,12 @@ function deltaOf(current: LogValue, before: LogValue | undefined): LogValue {
       kind: "instructionList",
       ids: current.ids.slice(before?.kind === "instructionList" ? before.ids.length : 0),
     };
+  }
+  if (current.kind === "strikeList") {
+    // Struck options are added in order, unless the list was cleared in between: then all of it is new.
+    const old = before?.kind === "strikeList" ? before.struck : [];
+    const grown = old.every((option, index) => current.struck[index] === option);
+    return grown ? { ...current, struck: current.struck.slice(old.length) } : current;
   }
   return current;
 }

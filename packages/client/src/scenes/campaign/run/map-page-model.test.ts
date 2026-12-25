@@ -420,7 +420,7 @@ describe("the ground campaigns' maps", () => {
     expect(JSON.stringify(early("en-sabah-nur").plate)).not.toMatch(/sabah|cairo|pyramid/i);
   }, 120_000);
 
-  it("keeps the case against the Board: evidence gained, secrets kept, and who got away", async () => {
+  it("keeps the case against the Board: evidence gained and secrets kept", async () => {
     const map = await mapOf((service) => seedAosRun(service, "afterIssue4"));
     expect(map().stage.setting).toBe("case-board");
     // The seeded board: 0, 3 and 2 secrets after issue 1, so one member is clean; 2, 1 and 3 after issue 4, so none is.
@@ -431,6 +431,47 @@ describe("the ground campaigns' maps", () => {
     // The Board is only a sealed folder until the crew is sent before it.
     const early = await mapOf((service) => seedAosRun(service, "afterIssue3"));
     expect(JSON.stringify(early("baron-zemo").plate)).not.toMatch(/zemo|accus|board/i);
+    for (const node of ["black-widow", "batroc", "modok", "thunderbolts"])
+      expect(plateOf(early, node)).not.toMatch(/issue 5|zemo/i);
+  }, 120_000);
+
+  it("says what a S.H.I.E.L.D. win left in play, and which Board member turned, only where it happened", async () => {
+    const secrets = (turned: boolean) => ({
+      kind: "cardState",
+      cards: {
+        "50181a": { counters: { secret: 1 }, face: "50181a" },
+        "50183a": { counters: { secret: turned ? 4 : 2 }, face: turned ? "50183b" : "50183a" },
+      },
+    });
+    const left: Readonly<Record<string, unknown>> = {
+      minionsAndSideSchemes: { kind: "number", value: 3 },
+      rescuedCaptives: { kind: "number", value: 2 },
+      adaptoidEnvironments: { kind: "cardList", cardIds: ["50109"] },
+      survivingThunderbolts: { kind: "cardList", cardIds: ["50133"] },
+      secrets1: secrets(false),
+      secrets2: secrets(true),
+      secrets3: secrets(true),
+      secrets4: secrets(true),
+    };
+    const map = await mapOf(async (service) => {
+      const record = await seedAosRun(service, "afterIssue4");
+      // The same log in every place it is kept: each write, and the snapshot before each issue.
+      const changed = JSON.parse(
+        JSON.stringify(record, (key, value) => {
+          if (value && typeof value === "object" && left[value.field]) return { ...value, value: left[value.field] };
+          return value && left[key] ? left[key] : value;
+        }),
+      ) as typeof record;
+      await service.storage.put(changed);
+      return changed;
+    });
+    expect(plateOf(map, "black-widow")).toContain("places 3 threat on Alert Level");
+    expect(plateOf(map, "black-widow")).not.toContain("turned against you");
+    expect(plateOf(map, "batroc")).toContain("2 rescued captives were with you");
+    expect(plateOf(map, "batroc")).toContain("Chief Tactical Officer turned against you");
+    expect(plateOf(map, "modok")).toContain("Flying Upgrade was still in play, and will be back later");
+    expect(plateOf(map, "modok")).not.toContain("turned against you");
+    expect(plateOf(map, "thunderbolts")).toContain("Jolt got away");
   }, 120_000);
 
   it("counts the genre sets each of Mojo's episodes used, not all of them so far", async () => {
@@ -438,7 +479,7 @@ describe("the ground campaigns' maps", () => {
     expect(map().stage.setting).toBe("on-air");
     expect(plateOf(map, "magog")).toContain("checked off 1 genre set here");
     expect(plateOf(map, "spiral")).toContain("checked off 3 genre sets here");
-    expect(plateOf(map, "spiral")).toContain("Longshot was still in play");
-    expect(plateOf(map, "spiral")).toContain("recorded for later issues");
+    expect(plateOf(map, "spiral")).toContain("Longshot was still in play, and can join you again");
+    expect(plateOf(map, "spiral")).toContain("can come back into play");
   }, 120_000);
 });

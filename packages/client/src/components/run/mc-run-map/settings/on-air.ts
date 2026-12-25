@@ -9,7 +9,7 @@ interface Point {
 
 /** The Mojo-seum: a packed arena, and the sand in the middle of it. */
 function arena({ left, right, from, floor, x, y, r }: MapFrame, wide: boolean) {
-  const k = wide ? Math.min(r * 1.05, (floor - y - r - 40) / 1.5) : (floor - from) / 2;
+  const k = Math.max(2, wide ? Math.min(r * 1.05, (floor - y - r - 40) / 1.5) : (floor - from) / 2);
   const cy = floor - k * 0.72;
   const random = randomOf(21);
   const tiers = [

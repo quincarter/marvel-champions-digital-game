@@ -76,12 +76,19 @@ export const mapPlaceIdOf = (spec: MapPlaceSpec): string =>
 
 type MapLog = Pick<CampaignLog, "seats" | "history" | "status" | "attempt">;
 
-/** How much a write was: a number, or the counters on the cards whose state it recorded. */
+/** How much a write was: a number, the options it struck, or the counters on the cards whose state it recorded. */
 function amountOf(value: LogValue): number {
   if (value.kind === "number") return value.value;
+  if (value.kind === "strikeList") return value.struck.length;
   if (value.kind !== "cardState") return 0;
   const counters = Object.values(value.cards).flatMap((card) => Object.values(card.counters));
   return counters.reduce((sum, count) => sum + count, 0);
+}
+
+/** The cards a recorded state shows on their other face. */
+function turnedIn(value: LogValue | undefined): readonly string[] {
+  if (value?.kind !== "cardState") return [];
+  return Object.entries(value.cards).flatMap(([id, card]) => (card.face !== undefined && card.face !== id ? [id] : []));
 }
 
 function cardsOf(value: LogValue): readonly string[] {
@@ -126,11 +133,10 @@ function memoriesOf(
       const last = mine.at(-1)?.value;
       return last?.kind === "choice" && last.option === spec.option ? [{ spec, count: 1, cardIds: [] }] : [];
     }
-    const last = mine.at(-1)?.value;
-    if (last?.kind === "strikeList") {
-      const before = won?.logBefore.shared[spec.field];
-      const count = last.struck.length - (before?.kind === "strikeList" ? before.struck.length : 0);
-      return count > 0 ? [{ spec, count, cardIds: [] }] : [];
+    if (spec.turnedSince !== undefined) {
+      const before = turnedIn(won?.logBefore.shared[spec.turnedSince]);
+      const cardIds = turnedIn(mine.at(-1)?.value).filter((id) => !before.includes(id));
+      return cardIds.length > 0 ? [{ spec, count: cardIds.length, cardIds }] : [];
     }
     const recorded = mine.flatMap((write) => cardsOf(write.value));
     const cardIds = spec.distinct ? [...new Set(recorded)] : recorded;

@@ -38,6 +38,7 @@ export function plainWriteRows(
     }));
   }
   if (field === "modularSets" && value.kind === "strikeList") {
+    if (value.struck.length === 0) return [];
     return [
       {
         headline: `Checked off: ${value.struck.map(setWords).join(", ")}`,

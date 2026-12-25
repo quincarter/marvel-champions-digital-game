@@ -106,7 +106,9 @@ describe("mc-run-map", () => {
     for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
       const box = { width: 1280, height };
       const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" }, box });
-      expect(find(el, `.scenery.${setting}`)!.querySelectorAll("*").length, setting).toBeLessThan(2000);
+      const scenery = find(el, `.scenery.${setting}`)!;
+      expect(scenery.querySelectorAll("*").length, setting).toBeLessThan(2000);
+      if (setting === "on-air") expect(scenery.innerHTML).not.toMatch(/ (r|rx|ry)="-/);
     }
   });
 
