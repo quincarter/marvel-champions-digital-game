@@ -11,14 +11,38 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
+import { villainPicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { rewindViewOf, type RewindView } from "../../../view/campaign-rewind-model.js";
 import "../../../views/rewind/mc-rewind-page/mc-rewind-page.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignRewindData } from "../routes.js";
+import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
-import { rewindPageModelOf } from "./page-model.js";
+import { printedPagePicture, rewindPageModelOf } from "./page-model.js";
+
+/** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
+const torn = new Set<string>();
+
+/**
+ * How long the tear's two pictures may hold the page back: the villain and the page torn. Without both there is no
+ * tear.
+ */
+const PICTURE_WAIT_MS = 1200;
+
+const pictureReady = async (src: string | null): Promise<boolean> => {
+  if (src === null) return false;
+  const image = new Image();
+  image.src = src;
+  return Promise.race([
+    image.decode().then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PICTURE_WAIT_MS)),
+  ]);
+};
 
 export function startRewindScreen(
   start: CampaignRouteStart<"mc-rewind-page", CampaignRewindData>,
@@ -27,6 +51,7 @@ export function startRewindScreen(
   let record: CampaignRecord | null = null;
   let view: RewindView | null = null;
   let status: StatusState | null = LOADING;
+  let tearing = false;
 
   const saga = (): void => {
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
@@ -80,7 +105,15 @@ export function startRewindScreen(
         campaignCardsById(),
         definition,
       );
-      return { record: found, view: rewound };
+      const loss = `${found.id}:${found.history.length}`;
+      const fresh = data.fresh === true && !torn.has(loss);
+      const pictures = [villainPicture(data.nodeId), printedPagePicture(found.campaignId as string, data.nodeId)];
+      if (fresh) torn.add(loss);
+      const tears =
+        fresh &&
+        !prefersLessMotion(appSession().settings.reducedMotion) &&
+        (await Promise.all(pictures.map((picture) => pictureReady(host.leases.image(picture).src)))).every(Boolean);
+      return { record: found, view: rewound, tears };
     });
     if (outcome.status === "stale") return;
     if (outcome.status === "error") return fail(t("rewind.failed"), true);
@@ -88,6 +121,7 @@ export function startRewindScreen(
     appSession().music?.playInterlude(outcome.value.record.campaignId as string);
     record = outcome.value.record;
     view = outcome.value.view;
+    tearing = outcome.value.tears;
     status = null;
     host.draw();
   };
@@ -122,10 +156,15 @@ export function startRewindScreen(
         record,
         view,
         status,
+        tearing,
+        reducedMotion: appSession().settings.reducedMotion,
         glyphs: { primary: hints.glyph("confirm") },
       });
     },
+    renderedEvent: "mc-rewind-rendered",
     focus: () => ({
+      // A press on the tear only ends it, as a pointer's does.
+      blocked: () => host.element.covered,
       // B shelves the run (back to the saga, nothing lost); Start and A with nothing focused rewind.
       onCancel: saga,
       onScroll: (_dx, dy) => scrollBy(dy),

@@ -35,7 +35,7 @@ import {
   stubSupport,
   stubTreachery,
 } from "./testing/fixtures.js";
-import { giveCard } from "./testing/scenario.js";
+import { giveCard, UPGRADE } from "./testing/scenario.js";
 import { copiesOf, encounterCardInVillainArea, gameAtFirstTurn, P1, P2, playerCardIntoPlay } from "./testing/wave3.js";
 
 const def = (definition: AbilityDefinition) => definition;
@@ -368,5 +368,24 @@ describe("§3.1 gap 5: an eliminated player's player side scheme (RRG 1.8 'Playe
     expect(after.villainArea).toContain(kept.id);
     expect(mustInstance(after, kept.id).controllerId).toBe(P1);
     expect(threat(after, kept.id)).toBe(5);
+  });
+
+  it("their own upgrade attached to it leaves with it, once", () => {
+    const scheme = play(start(2), MISSION);
+    const upgrade = mustPlayer(scheme.state, P1).deck.find(
+      (id) => mustInstance(scheme.state, id).cardId === UPGRADE.id,
+    )!;
+    const patched: GameState = {
+      ...scheme.state,
+      players: scheme.state.players.map((p) => ({ ...p, deck: p.deck.filter((id) => id !== upgrade) })),
+      instances: {
+        ...scheme.state.instances,
+        [upgrade]: { ...mustInstance(scheme.state, upgrade), faceup: true, attachedTo: scheme.id },
+        [scheme.id]: { ...mustInstance(scheme.state, scheme.id), attachments: [upgrade] },
+      },
+    };
+    const { state: after, events } = play(patched, DOOM.card);
+    expect(discardOf(after, P1)).toEqual(expect.arrayContaining([scheme.id, upgrade]));
+    expect(events.filter((e) => e.type === "cardMoved" && e.instanceId === upgrade)).toHaveLength(1);
   });
 });

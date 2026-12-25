@@ -16,6 +16,7 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import { campaignDossierHero } from "../../../view/campaign-dossier-model.js";
@@ -23,36 +24,45 @@ import type { DossierLog } from "../../../view/campaign-dossier-model.js";
 import type { RunIssueRow } from "../../../view/campaign-run-model.js";
 import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc-dossier-page.types.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
+import { recapWords } from "../../../view/campaign-recap-es.js";
 import { copyWhoOf } from "../saga/copy-models.js";
+import { dossierMarksOf, type DossierMarks } from "./marks.js";
 import { overviewModelOf } from "./overview-model.js";
 import { STACKED_HEROES_BELOW, tabsOf, type DossierState, type LoadedDossier } from "./state.js";
 
 const cardOf = (id: string) => campaignCardsById().get(id);
 
-function logOf(log: DossierLog): DossierLogModel {
+function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
   return {
     sections: log.sections.map((section) => ({
       nodeId: section.nodeId,
       headline: section.headline,
-      outcome: section.outcomeLabel,
+      outcome: recapWords(section.outcomeLabel),
       won: section.outcomeLabel.startsWith("WON"),
       entries: section.entries.map((entry) => ({
         key: entry.key,
-        headline: entry.headline,
-        detail: entry.detail,
+        headline: recapWords(entry.headline),
+        // A line with no words of its own quotes the rulebook, which stays as printed.
+        detail: entry.detail === entry.source?.text ? entry.detail : recapWords(entry.detail),
         citation: entry.citation,
+        mark: marks.entry(entry.key),
       })),
     })),
-    next: log.next ? { headline: log.next.headline, promise: log.next.promise } : null,
+    next: log.next ? { headline: recapWords(log.next.headline), promise: log.next.promise } : null,
     inForce: {
       heading: t("dossier.inForce"),
-      rows: log.inForce.map((row) => ({ label: row.label, value: row.value, note: row.note })),
+      rows: log.inForce.map((row) => ({ label: recapWords(row.label), value: row.value, note: recapWords(row.note) })),
       footer: t("dossier.inForce.footer"),
     },
   };
 }
 
-function heroOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases): DossierHeroModel | null {
+function heroOf(
+  loaded: LoadedDossier,
+  seatNumber: number,
+  leases: PictureLeases,
+  marks: DossierMarks,
+): DossierHeroModel | null {
   if (!loaded.heroes.has(seatNumber)) {
     loaded.heroes.set(
       seatNumber,
@@ -75,13 +85,19 @@ function heroOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases
       name: card.name,
       text: card.textLine,
       improves: card.improvesIn ? t("dossier.hero.improves", { when: card.improvesIn }) : null,
+      mark: marks.card(seatNumber, card),
     })),
     statsHeading: t("dossier.hero.stats", { number: loaded.issueNumber }),
     stats: hero.stats.map((stat) => ({ label: stat.label, value: stat.value, note: stat.note })),
   };
 }
 
-function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases): DossierHeroesModel {
+function heroesOf(
+  loaded: LoadedDossier,
+  seatNumber: number,
+  leases: PictureLeases,
+  marks: DossierMarks,
+): DossierHeroesModel {
   return {
     seats: loaded.seatNumbers.map((number) => {
       const seat = loaded.overview.seats.find((candidate) => candidate.seatNumber === number);
@@ -96,11 +112,11 @@ function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeas
         picture: seat ? heroFace(leases, seat.identityCardId, seat.identityPrinting) : null,
       };
     }),
-    hero: heroOf(loaded, seatNumber, leases),
+    hero: heroOf(loaded, seatNumber, leases, marks),
   };
 }
 
-function issueRowOf(issue: RunIssueRow, leases: PictureLeases): DossierIssueRowModel {
+function issueRowOf(issue: RunIssueRow, leases: PictureLeases, marks: DossierMarks): DossierIssueRowModel {
   const finished = issue.status === "finished";
   const sealed = issue.status === "sealed";
   const kicker = sealed
@@ -117,19 +133,24 @@ function issueRowOf(issue: RunIssueRow, leases: PictureLeases): DossierIssueRowM
     result: finished ? issue.resultLine : null,
     picture: sealed ? null : sourcePicture(leases, villainPicture(issue.nodeId), { x: 0.5, y: 0.12, centered: true }),
     grey: finished,
+    mark: marks.issue(issue.nodeId),
   };
 }
 
 function bodyOf(state: DossierState, loaded: LoadedDossier, leases: PictureLeases): DossierBodyModel {
+  const marks = dossierMarksOf(loaded, state.tab);
   switch (state.tab) {
-    case "overview":
-      return { tab: "overview", overview: overviewModelOf(loaded.overview, leases) };
+    case "overview": {
+      const aspectOf = (seatNumber: number) =>
+        loaded.record.seats.find((seat) => seat.seatNumber === seatNumber)?.deck.aspects[0];
+      return { tab: "overview", overview: overviewModelOf(loaded.overview, leases, marks, aspectOf) };
+    }
     case "log":
-      return { tab: "log", log: logOf(loaded.log) };
+      return { tab: "log", log: logOf(loaded.log, marks) };
     case "heroes":
-      return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases) };
+      return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases, marks) };
     case "issues":
-      return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases)) };
+      return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases, marks)) };
   }
 }
 
@@ -163,6 +184,9 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const backKey = state.data.fromRoom ? "room.campaign.logBack" : readOnly ? "online.copy.back" : "dossier.back";
   return {
     phone: frame.phone,
+    reducedMotion: appSession().settings.reducedMotion,
+    ...(loaded ? { openingKey: `${loaded.record.id}:${loaded.record.history.length}` } : {}),
+    accent: loaded ? campaignAccentOf(loaded.campaignId) : null,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
     topBar: {
       backLabel: frame.phone ? "◂" : t(backKey),

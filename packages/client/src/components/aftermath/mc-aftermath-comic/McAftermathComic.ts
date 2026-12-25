@@ -61,7 +61,7 @@ export class McAftermathComic extends AftermathElement {
         <span class="label counter">${m.counter}</span>
       </header>
       <div class="stage" data-action="stage" role="img" aria-label=${m.stageLabel} ?data-caption=${m.hasCaption}>
-        <div class="tags">
+        <div class="tags mc-enter-rows">
           <mc-stamp tone="caution" .label=${m.won}></mc-stamp>
           ${m.tags.map((tag) => html`<mc-stamp tone="outline" ?data-each=${tag.each} .label=${tag.text}></mc-stamp>`)}
         </div>

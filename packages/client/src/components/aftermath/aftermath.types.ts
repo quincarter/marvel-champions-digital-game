@@ -1,4 +1,5 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
+import type { CampaignMarkModel } from "../campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 
 /**
  * What every Aftermath element says to the scene: one `mc-aftermath` event whose `detail` is an `AftermathEvent`. A feature's own
@@ -57,6 +58,8 @@ export interface AftermathOptionModel {
 export interface AftermathColumnModel {
   readonly seat: number;
   readonly name: string;
+  /** The deck's aspect, for the stripe over the name; none without one. */
+  readonly aspect?: string;
   /** "Choosing now", "Confirmed", "Waiting"... */
   readonly heading: string;
   /** What a dealt-per-seat column says until the engine reaches its turn; null otherwise. */
@@ -127,6 +130,36 @@ export interface AftermathBarModel {
   readonly glyph: HintGlyph | null;
   /** The press says `commit` for a question and `next` for the summary. */
   readonly action: "commit" | "next";
+}
+
+/** One thing the issue logged. */
+export interface AftermathRecapRowModel {
+  readonly key: string;
+  /** The whole line ("+3 units → Groot"). */
+  readonly text: string;
+  /** The number it opens with, drawn counting up before `rest`; null to draw `text`. */
+  readonly count: { readonly sign: string; readonly value: number; readonly rest: string } | null;
+  readonly mark: CampaignMarkModel;
+  /** What it changes later; null when the rules say nothing more of it, or the next row says the same. */
+  readonly next: string | null;
+}
+
+/** Everything one rulebook instruction logged, with the instruction as the reason. */
+export interface AftermathRecapGroupModel {
+  readonly key: string;
+  readonly rows: readonly AftermathRecapRowModel[];
+  readonly why: string;
+  /** "MC16 p. 8". */
+  readonly citation: string;
+}
+
+/** "What went in the log" (#1681). */
+export interface AftermathRecapModel {
+  readonly heading: string;
+  /** The words before each reason and each consequence. */
+  readonly why: string;
+  readonly next: string;
+  readonly groups: readonly AftermathRecapGroupModel[];
 }
 
 export interface AftermathStampModel {

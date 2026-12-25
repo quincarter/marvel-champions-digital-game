@@ -4,6 +4,7 @@ import type {
   AftermathColumnModel,
   AftermathComicModel,
   AftermathPickerModel,
+  AftermathRecapModel,
   AftermathRoomModel,
   AftermathStampModel,
   AftermathStoryModel,
@@ -12,7 +13,8 @@ import type {
 export type AftermathContentModel =
   | { readonly kind: "columns"; readonly columns: readonly AftermathColumnModel[] }
   | { readonly kind: "picker"; readonly picker: AftermathPickerModel; readonly seat: number }
-  | { readonly kind: "nothing"; readonly text: string };
+  /** Nothing was asked: `text` says so when nothing was logged either, else it is null and the recap stands alone. */
+  | { readonly kind: "nothing"; readonly text: string | null };
 
 /** Everything the Aftermath shows; the scene builds it from its state and sets it on the page. */
 export interface AftermathPageModel {
@@ -25,9 +27,17 @@ export interface AftermathPageModel {
   readonly stamp: AftermathStampModel | null;
   readonly story: AftermathStoryModel | null;
   readonly content: AftermathContentModel | null;
+  /**
+   * What the issue logged, why and what it changes, once everything is decided; null before that and when nothing was.
+   */
+  readonly recap: AftermathRecapModel | null;
   readonly bar: AftermathBarModel | null;
   /** The online host's seat strip over the columns; null offline and when every hero is the host's own. */
   readonly room: AftermathRoomModel | null;
   /** The guided comic read that replaces everything else on a page-based box's summary. */
   readonly comic: AftermathComicModel | null;
+  /** The app's Reduced motion setting: nothing on the page moves. */
+  readonly reducedMotion?: boolean;
+  /** The campaign's own colour as a CSS value, on the headings' rules; none before the run is read. */
+  readonly accent?: string;
 }

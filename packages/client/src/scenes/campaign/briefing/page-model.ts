@@ -9,11 +9,8 @@ import type { HandledModel } from "../../../components/briefing/mc-briefing-hand
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
-import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
-import { balancedTogglesIn } from "../../../view/mission-guide.js";
-import { missionDifferencesOf } from "../../../view/mission-differences-model.js";
-import { issueScenarioIdOf } from "../../mission-guide/page-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
 import type { BriefingPageModel } from "../../../views/briefing/mc-briefing-page/mc-briefing-page.types.js";
@@ -23,6 +20,9 @@ import type { BriefingState } from "./context.js";
 import { briefingTextIn, waitingNoteIn } from "./copy.js";
 import type { BriefingHints } from "./hints.js";
 import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-model.js";
+import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
+import { issueGuideDataOf } from "./guide-data.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
 
@@ -31,22 +31,12 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
   if (!state.definition) return null;
   // Not before the issue has composed or asked its question: only then is it known whether to start open.
   if (!state.pending && !record.attempt && !state.composeFailed) return null;
-  const nodeId = currentNodeIdOf(record);
-  const scenarioId = issueScenarioIdOf(state.definition, nodeId);
-  if (nodeId === null || scenarioId === null) return null;
-  const points = missionDifferencesOf({
-    campaignId: record.campaignId as string,
-    nodeId,
-    scenarioId,
-    inCampaign: true,
-    shared: record.shared,
-    modes: { ...record.modes, ...record.issueModes },
-    seats: record.seats.length,
-    toggles: balancedTogglesIn(record),
-  });
+  const issue = issueGuideDataOf(state.definition, record);
+  if (!issue) return null;
+  const points = missionDifferencesIn(issue);
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.
-  return { key: `${record.id}:${nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
+  return { key: `${record.id}:${issue.nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
 }
 
 const countOf = (row: BriefingView["decks"][number]): string =>
@@ -135,6 +125,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   return {
     phone,
     reducedMotion: input.reducedMotion ?? false,
+    accent: campaignAccentOf(record.campaignId as string),
     ...(state.definition ? { openingKey: `${record.id}:${currentNodeIdOf(record)}` } : {}),
     topBar: {
       ...topBarOf(state, record, frame, hints.glyph("back")),

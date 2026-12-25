@@ -11,6 +11,8 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { storyFor } from "../../../campaign/story.js";
 import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
+import { dossierSeen, rememberDossierSeen } from "../../../platform/dossier-seen.js";
+import { dossierFreshOf } from "../../../view/campaign-dossier-fresh.js";
 import { campaignDossierLog, campaignDossierOverview } from "../../../view/campaign-dossier-model.js";
 import { campaignRecordCanHost } from "../../../view/campaign-list-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../../view/campaign-run-model.js";
@@ -23,7 +25,7 @@ import { dossierPageModelOf } from "./page-model.js";
 import { readRoomCopy, readRun } from "./read-run.js";
 import { isOnlineCopy } from "../../../campaign/campaign-stamp.js";
 import { recordOfCopy } from "../../../view/room-campaign-model.js";
-import { newDossierState, tabsOf, type LoadedDossier } from "./state.js";
+import { newDossierState, TABS, tabsOf, type LoadedDossier } from "./state.js";
 
 const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id;
 const cardTypeOf = (name: string): { readonly type: string } | undefined => {
@@ -94,6 +96,10 @@ export function startDossierScreen(
       .map((node, index) => (record.position.resolved[node.id] === "completed" ? index + 1 : null))
       .filter((n): n is number => n !== null);
     const seatNumbers = record.seats.map((seat) => seat.seatNumber);
+    const fresh = dossierFreshOf(record, log, {
+      cardType: (id) => campaignCardsById().get(id)?.type,
+      poolHelps: (fieldId) => overview.pool?.cards.find((card) => card.fieldId === fieldId)?.helps,
+    });
     const loaded: LoadedDossier = {
       campaignName: record.name,
       box: record.box,
@@ -117,9 +123,17 @@ export function startDossierScreen(
           ? { hostName: record.online.hostName ?? null, seatNumber: record.online.seatNumber ?? null }
           : null,
       definition,
+      fresh,
+      unseen: new Set(fresh ? TABS.filter((tab) => dossierSeen(record.id, tab) < fresh.attempts) : []),
       heroes: new Map(),
     };
     return { kind: "loaded", loaded };
+  };
+
+  /** The tab on screen has shown the last issue's changes: the next visit no longer marks them there. */
+  const noteSeen = (): void => {
+    const fresh = state.loaded?.fresh;
+    if (fresh) rememberDossierSeen(state.loaded!.record.id, state.tab, fresh.attempts);
   };
 
   /**
@@ -152,6 +166,7 @@ export function startDossierScreen(
       if (state.tab === "issues") state.tab = "overview";
     }
     if (!result.loaded.seatNumbers.includes(state.seatNumber)) state.seatNumber = result.loaded.seatNumbers[0] ?? 1;
+    noteSeen();
     host.draw();
   };
 
@@ -175,6 +190,7 @@ export function startDossierScreen(
   const setTab = (tab: DossierTab): void => {
     if (tab === state.tab) return;
     state.tab = tab;
+    noteSeen();
     host.draw();
     // The tabs share one scroller: a tab opens at its top, not wherever the last one was left.
     void host.after(() => {
@@ -271,6 +287,7 @@ export function startDossierScreen(
   void load();
 
   return {
+    renderedEvent: "mc-dossier-rendered",
     paint: (page, leases, frame) => {
       page.model = dossierPageModelOf({
         frame,

@@ -20,6 +20,7 @@ export const McDossierSeatCardStyles = [
       min-height: 34px;
       padding: 4px 10px;
       background: var(--mc-fill-parchment);
+      border-top: 4px solid var(--aspect, transparent);
     }
     .name {
       font-size: 16px;

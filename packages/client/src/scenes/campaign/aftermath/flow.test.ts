@@ -14,6 +14,7 @@ vi.mock("../../../session.js", () => ({
   campaignService: () => ({ load, fold }),
   appSession: () => ({ store: { state: storeState, save, resume, listSaves } }),
 }));
+vi.mock("./recap.js", () => ({ aftermathRecapOf: () => [] }));
 vi.mock("../../../campaign/unfolded-game.js", () => ({
   isAttemptGame: () => true,
   unfoldedGameOf: () => ({ id: "g1" }),
