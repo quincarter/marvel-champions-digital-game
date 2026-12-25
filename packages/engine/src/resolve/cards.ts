@@ -326,6 +326,12 @@ export function selectCards(ctx: Ctx, selector: CardSelector, context: EffectCon
   }
 }
 
+/** Whether a card is in an out-of-play area of `playerId`'s own (hand, deck, discard pile, resolving). */
+function inOwnAreaOf(state: GameState, id: InstanceId, playerId: PlayerId): boolean {
+  const at = locateCard(state, id);
+  return at !== null && at.kind !== "playArea" && "playerId" in at && at.playerId === playerId;
+}
+
 /**
  * `moveCards`: out-of-play cards move directly; cards in play leave play (attachments discarded, state cleared). The
  * `separate…` destinations follow each card's `home` separate deck and skip any other card. `sourceCardId`: the card
@@ -359,6 +365,10 @@ export function moveCardsTo(
   const takenBy = deckDiscardBy.sourceInstanceId;
   const taken: CardMoveWhy | undefined =
     takenBy !== null ? { kind: "takenByEffect", sourceInstanceId: takenBy } : undefined;
+  const goneWithOwner: CardMoveWhy =
+    takenBy !== null
+      ? { kind: "takenByEffect", sourceInstanceId: takenBy, ownerEliminated: true }
+      : { kind: "playerEliminated" };
   // Empty scenario decks reset once the whole batch has moved (`Ctx.scenarioResetsHeld`), not at its first card.
   ctx.scenarioResetsHeld = (ctx.scenarioResetsHeld ?? 0) + 1;
   const inPlay = new Set(cardsInPlay(ctx.state));
@@ -599,7 +609,20 @@ export function moveCardsTo(
           break;
         }
       }
-    const discarding = destination === "discard" || destination === "separateDiscard";
+    // Engine reading, by analogy: RRG 1.8 "Ownership and Control" (p. 31) says when a change of control ends as a card
+    // leaves play that it goes to "its owner's equivalent out-of-play area (hand, deck, or discard pile, or removed from
+    // the game if that player is no longer in the game)". No line covers any other move to the areas of a player who is
+    // gone; step 5 of "Player Elimination" (p. 34) removed those areas. Not a card in one of that player's own areas, which an ability of theirs still resolving may be moving between them (#816).
+    const ownerGone =
+      into === undefined &&
+      (to.kind === "hand" || to.kind === "deck" || to.kind === "discard") &&
+      getPlayer(ctx.state, to.playerId)?.eliminated === true &&
+      !inOwnAreaOf(ctx.state, id, to.playerId);
+    if (ownerGone && owner) {
+      to = { kind: "removedFromGame" };
+      shuffleOwners.delete(owner);
+    }
+    const discarding = !ownerGone && (destination === "discard" || destination === "separateDiscard");
     // Discard piles are faceup; a separate deck's faces are set below (`syncSeparateDeckTop`). Turned faceup before the
     // move, because a move that empties the deck resets it at once (`settlePlayerDecks`), and this card may be in the
     // new deck by the time the move returns.
@@ -633,7 +656,14 @@ export function moveCardsTo(
         listensForHandDiscard(ctx.deps)
           ? locateCard(ctx.state, id)
           : null;
-      moveCard(ctx, id, to, position, undefined, to.kind === "removedFromGame" ? taken : undefined);
+      moveCard(
+        ctx,
+        id,
+        to,
+        position,
+        undefined,
+        to.kind !== "removedFromGame" ? undefined : ownerGone ? goneWithOwner : taken,
+      );
       if (fromDeckOf !== null)
         recordDeckDiscard(ctx, fromDeckOf, id, { ...deckDiscardBy, how: asCost ? "cost" : "effect" });
       if (fromHand?.kind === "hand")
