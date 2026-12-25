@@ -85,7 +85,7 @@ function factory(ground: MapGround, wide: boolean, reached: boolean) {
 /** The school on its hill, every window lit. */
 function mansion(ground: MapGround, wide: boolean, reached: boolean) {
   const { left, right, base, top, foot, node } = ground;
-  const lawn = wide ? base - (base - top) * 0.2 : base - (base - top) * 0.2;
+  const lawn = base - (base - top) * 0.2;
   const hill = `M${left} ${foot}V${lawn + 14}Q${(left + right) / 2} ${lawn - 22} ${right} ${lawn + 14}V${foot}Z`;
   const random = randomOf(17);
   const trees = Array.from({ length: 9 }, (_, index) => {
@@ -193,6 +193,8 @@ const styles = css`
   }
   .mutant-america .flag {
     fill: #c8324a;
+    stroke: #7a3a2a;
+    stroke-width: 2;
   }
   .mutant-america .lawn {
     fill: #7a3a2a;

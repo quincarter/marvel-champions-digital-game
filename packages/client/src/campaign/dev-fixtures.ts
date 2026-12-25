@@ -439,7 +439,7 @@ export async function seedDesignWonGame(
 // set up for real, never a card no real instance of exists.
 // ---------------------------------------------------------------------------------------------------------------
 
-export type MtsRunStop = "fresh" | "afterIssue2" | "afterIssue3" | "beforeFinale";
+export type MtsRunStop = "fresh" | "afterIssue1" | "afterIssue2" | "afterIssue3" | "beforeFinale";
 
 const cardOf = (id: CardId): AnyCard | undefined => CARDS_BY_ID.get(id as string);
 
@@ -613,6 +613,8 @@ export async function seedMtsRun(service: CampaignService, stop: MtsRunStop = "a
   if (!(record.shared.securityBreachInPool?.kind === "flag" && record.shared.securityBreachInPool.value)) {
     record = await patchPoolFields(service, record, { securityBreachInPool: true });
   }
+  if (stop === "afterIssue1") return record;
+
   record = await playIssueWith(
     service,
     record,

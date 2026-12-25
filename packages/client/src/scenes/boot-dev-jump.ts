@@ -2027,7 +2027,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
           at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
         ),
       mts: () => {
-        const stop = at("fresh", "afterIssue2", "afterIssue3", "beforeFinale", "finished");
+        const stop = at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "beforeFinale", "finished");
         return stop === "finished" ? fixtures.seedMtsFinishedRun(service) : fixtures.seedMtsRun(service, stop);
       },
       mut_gen: () =>

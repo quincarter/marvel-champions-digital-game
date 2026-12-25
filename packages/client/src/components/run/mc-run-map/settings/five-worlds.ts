@@ -83,7 +83,7 @@ function hel({ left, right, top, base, x, y, unit: u }: MapPanel) {
     const bend = { x: x + lean * 1.02 * u, y: brow - length * 0.42 * u };
     return `M${foot - 0.11 * u} ${brow}Q${bend.x - 0.08 * u} ${bend.y} ${tip.x} ${tip.y}Q${bend.x + 0.1 * u} ${bend.y} ${foot + 0.11 * u} ${brow}Z`;
   };
-  return svg`<ellipse class="glow" cx=${x} cy=${y} rx=${1.7 * u} ry=${1.4 * u}></ellipse>
+  return svg`<ellipse class="hel-light" cx=${x} cy=${y} rx=${1.7 * u} ry=${1.4 * u}></ellipse>
     <path class="ice far" d=${spikes(top, 1, tall * 0.26) + spikes(base, -1, tall * 0.42)}></path>
     <path class="chain" d=${`M${left} ${y - 0.9 * u}Q${x - 0.9 * u} ${y + 1.1 * u} ${x} ${brow + 0.2 * u}Q${x + 0.9 * u} ${y + 1.1 * u} ${right} ${y - 0.9 * u}`}></path>
     <path class="horns" d=${[-1, -0.62, -0.28, 0.28, 0.62, 1].map((lean) => horn(lean, 1.95 - Math.abs(lean) * 0.55)).join("")}></path>
@@ -236,7 +236,7 @@ const styles = css`
     stroke-width: 1.5;
     animation: worlds-twinkle 2.8s ease-in-out var(--from, 0s) infinite;
   }
-  .five-worlds .glow {
+  .five-worlds .hel-light {
     fill: #4fe08a;
     opacity: 0.3;
     animation: worlds-breathe 5s ease-in-out infinite;
