@@ -104,6 +104,10 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
   "Look well, {you}. Nobody sees all four of us twice.": "Míranos bien, {you}. Nadie nos ve a los cuatro dos veces.",
   "In the villain phase only the Horseman with the active counter activates, then it passes to the next, though some encounter cards activate the others. None of the four can be defeated while another still has hit points, so all four have to go down together.":
     "En la fase del villano solo se activa el Jinete que tiene el contador de villano activo, que luego pasa al siguiente, aunque algunas cartas de encuentro activan a los demás. Ninguno puede ser derrotado mientras a otro le queden puntos de vida, así que los cuatro tienen que caer juntos.",
+  "The Horseman sinks to one knee, and refuses to fall while the others ride.":
+    "El Jinete hinca una rodilla y se niega a caer mientras los demás cabalguen.",
+  "A Horseman with no hit points left stays in play and can still activate, because none can be defeated while another has at least 1. Bring all four to 0.":
+    "Un Jinete sin puntos de vida sigue en juego y aún puede activarse, porque ninguno puede ser derrotado mientras a otro le quede al menos 1. Deja a los cuatro a 0.",
   "The scheme falls apart, and the Horseman behind it takes something in return.":
     "El plan se viene abajo, y el Jinete que lo tramaba se cobra algo a cambio.",
   "Each Horseman's side scheme costs whoever defeats it: an upgrade or support, 10 cards off their deck, their identity's text until the next villain phase, or 1 damage to each of their characters.":
@@ -121,6 +125,10 @@ export const COMIC_ES_AOA: Readonly<Record<string, string>> = {
   "That was his city. Next is his front door.": "Esa era su ciudad. Ahora toca su puerta.",
   "The Towering Citadel is next, then The Tyrant's Throne. The first player reveals another Prelate, and every other player is dealt an encounter card.":
     "El corazón del imperio se da la vuelta: derrota su otra cara y después El trono del tirano. El jugador inicial muestra otro Prelado y los demás jugadores reciben una carta de encuentro.",
+  "You thought that was the end, {you}? I was only resting.":
+    "¿Creías que era el final, {you}? Solo estaba descansando.",
+  "He would have been defeated, but The Age of Apocalypse heals him in full instead. He lost his attachments, and threat came off the main scheme. Clear his three side schemes in turn to make a defeat count.":
+    "Habría sido derrotado, pero La Era de Apocalipsis lo cura por completo en su lugar. Ha perdido sus accesorios y el plan principal ha perdido amenaza. Derrota sus tres planes secundarios, uno tras otro, para que una derrota cuente.",
   "Unworthy? I decide who is worthy, {you}. I always have.":
     "¿Indigno yo? Yo decido quién es digno, {you}. Siempre lo he hecho.",
   "No Longer Worthy is on Apocalypse: defeat him now and you win. He healed up to 5 damage per hero, and he can't take damage while a Prelate is in play.":

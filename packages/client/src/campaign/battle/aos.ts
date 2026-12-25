@@ -5,10 +5,12 @@
  */
 import type { BattleBeat, BattleStory } from "./battle-story.js";
 
+const BOARD_ATTACHMENTS = ["50181b", "50182b", "50183b"];
+
 /** A Board Member turned to its attachment side: for good (MC50 p. 6 "Board Member Betrayal"). */
 const boardTurns = (node: string): BattleBeat => ({
   id: `${node}-board`,
-  on: { kind: "becameCard", cardIds: ["50181b", "50182b", "50183b"] },
+  on: { kind: "becameCard", cardIds: BOARD_ATTACHMENTS },
   voice: "narrator",
   text: "One of the three at the top has picked a side, and it is not {you}'s.",
   note: "That Board Member is attached to the villain now and never turns back for the rest of the campaign. If all three turn, you lose at once.",
@@ -73,6 +75,14 @@ export const AOS_BATTLE: BattleStory = {
       citation: "MC50 p. 11",
     },
     {
+      id: "batroc-reset",
+      on: { kind: "villainReset" },
+      voice: "villain",
+      text: "Magnifique, {you}! Again! I have all night.",
+      note: "Batroc can't be defeated: his hit points were reset, and up to 6 threat came off the main scheme. Clearing that scheme is how you win.",
+      citation: "MC50 p. 11",
+    },
+    {
       id: "batroc-locate",
       on: { kind: "mainSchemeStage", stage: 2 },
       voice: "you",
@@ -115,6 +125,14 @@ export const AOS_BATTLE: BattleStory = {
       voice: "villain",
       text: "I calculated your arrival, {you}. I also calculated your failure.",
       note: "While a Holding Cell is in play, M.O.D.O.K. can't be defeated: at 0 hit points he resets, and the cell loses 2 locks. Free all four prisoners, then bring him to 0 again to win.",
+      citation: "MC50 p. 13",
+    },
+    {
+      id: "modok-reset",
+      on: { kind: "villainReset" },
+      voice: "villain",
+      text: "Damage noted, {you}. Damage corrected.",
+      note: "A Holding Cell was in play, so M.O.D.O.K.'s hit points were reset instead, and the cell lost 2 locks. Once all four prisoners are free, bringing him to 0 wins the game.",
       citation: "MC50 p. 13",
     },
     {
@@ -173,6 +191,20 @@ export const AOS_BATTLE: BattleStory = {
       note: "Citizen V can't be defeated until there is 1 Thunderbolt minion per hero in the victory display. If one is engaged with you when he would activate in the villain phase, he heals instead.",
     },
     {
+      id: "bolts-held",
+      on: { kind: "villainHeldAtZero" },
+      voice: "villain",
+      text: "My team still stands, {you}. So do I.",
+      note: "With no hit points left, Citizen V still stays in play until there is 1 Thunderbolt minion per hero in the victory display.",
+    },
+    {
+      id: "bolts-heals",
+      on: { kind: "villainHealsItself" },
+      voice: "villain",
+      text: "You keep my soldiers busy, {you}, and I catch my breath.",
+      note: "Citizen V was about to activate against a player engaged with a Thunderbolt minion, so he heals instead and does not activate.",
+    },
+    {
       id: "bolts-down",
       on: { kind: "defeated", cardIds: ["50139", "50143", "50148", "50152", "50156", "50161"] },
       voice: "you",
@@ -214,16 +246,23 @@ export const AOS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       voice: "villain",
       text: "Accuse whomever you like, {you}. They already believe me.",
-      note: "Find the mole. After each player phase, you may put 2 secrets on a Board Member who has none to gain 1 evidence card, and you may move on to make your accusation. If this stage fills, you lose.",
+      note: "Find the mole. After each player phase, you may put 2 secrets on a Board Member who has none to gain 1 evidence card, and you may make your accusation: the means, the motive, the opportunity and the member. Each wrong answer puts 1 secret on every member, and the wrong member gets 3 more. If this stage fills, you lose.",
       citation: "MC50 pp. 18, 19",
     },
     {
+      id: "zemo-reset",
+      on: { kind: "villainReset" },
+      voice: "villain",
+      text: "You struck the mask, {you}. Not the man.",
+      note: "Zemo can't be defeated before you make your accusation. His hit points were reset, and 3 secrets come off the Board Members, or as many as they had.",
+    },
+    {
       id: "zemo-accusation",
-      on: { kind: "mainSchemeStage", stage: 2 },
+      on: { kind: "mainSchemeStage", stage: 3 },
       voice: "you",
-      text: "I know who sold out Sarah Garza. {friend}, back me up.",
-      solo: "I know who sold out Sarah Garza. Everyone, listen.",
-      note: "Name the means, the motive, the opportunity and the Board Member. Each wrong answer puts 1 secret on every Board Member, and the wrong member gets 3 more. Then the fight with Zemo starts.",
+      text: "So that is who sold out Sarah Garza. {friend}, back me up.",
+      solo: "So that is who sold out Sarah Garza. Now for the man behind it.",
+      note: "Each answer you got wrong in the accusation put 1 secret on every Board Member, and a member accused by mistake got 3 more.",
       citation: "MC50 p. 19",
     },
     {
@@ -234,6 +273,15 @@ export const AOS_BATTLE: BattleStory = {
       note: "Now he can be beaten: defeat Zemo and you win. The mole has joined him, he has his sword, and if this stage fills, you lose.",
       citation: "MC50 p. 19",
     },
-    boardTurns("zemo"),
+    {
+      id: "zemo-board",
+      on: { kind: "becameCard", cardIds: BOARD_ATTACHMENTS },
+      // The mole turns as the accusation is settled, and Zemo's own line says so.
+      unless: "zemo-accusation",
+      voice: "narrator",
+      text: "One of the three at the top has picked a side, and it is not {you}'s.",
+      note: "That Board Member is attached to Zemo now and never turns back. If all three turn, you lose at once.",
+      citation: "MC50 p. 6",
+    },
   ],
 };

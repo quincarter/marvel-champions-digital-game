@@ -210,6 +210,14 @@ export const AOA_BATTLE: BattleStory = {
     },
     ...missionBeats("horsemen", "12"),
     {
+      id: "horsemen-held",
+      on: { kind: "villainHeldAtZero" },
+      voice: "narrator",
+      text: "The Horseman sinks to one knee, and refuses to fall while the others ride.",
+      note: "A Horseman with no hit points left stays in play and can still activate, because none can be defeated while another has at least 1. Bring all four to 0.",
+      citation: "MC45 p. 11",
+    },
+    {
       id: "horsemen-scheme",
       on: { kind: "defeated", cardIds: ["45086", "45087", "45088", "45089"] },
       voice: "narrator",
@@ -240,6 +248,14 @@ export const AOA_BATTLE: BattleStory = {
       citation: "MC45 p. 14",
     },
     ...missionBeats("apocalypse", "14"),
+    {
+      id: "apocalypse-reset",
+      on: { kind: "villainReset" },
+      voice: "villain",
+      text: "You thought that was the end, {you}? I was only resting.",
+      note: "He would have been defeated, but The Age of Apocalypse heals him in full instead. He lost his attachments, and threat came off the main scheme. Clear his three side schemes in turn to make a defeat count.",
+      citation: "MC45 p. 14",
+    },
     {
       id: "apocalypse-heart",
       on: { kind: "defeated", cardIds: ["45104a"] },

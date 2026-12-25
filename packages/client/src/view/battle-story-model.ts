@@ -6,6 +6,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  maxHitPoints,
   type CampaignLogView,
   type GameEvent,
   type GameState,
@@ -17,6 +18,7 @@ import { battleStoryFor } from "../campaign/battle/index.js";
 import { artLanguageNow, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
 import type { BattleBeat, BattleMoment, BattleVoice } from "../campaign/battle/battle-story.js";
+import { gameDeps } from "../content/game-deps.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
@@ -227,6 +229,26 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         on.cardIds.includes(event.to) &&
         !recordedOn(event.to, game)
       );
+    case "villainReset":
+      return (
+        event.type === "triggerEvent" &&
+        event.phase === "cancelled" &&
+        event.event.kind === "characterDefeated" &&
+        isVillain(game, event.event.instanceId)
+      );
+    case "villainHeldAtZero":
+      return (
+        ((event.type === "damageDealt" || event.type === "damagePlaced") && atZero(game, event.targetInstanceId)) ||
+        (event.type === "damageBeyondZeroLost" && isVillain(game, event.instanceId))
+      );
+    case "villainHealsItself":
+      return (
+        event.type === "triggerEvent" &&
+        event.phase === "initiated" &&
+        event.event.kind === "healDamage" &&
+        event.event.targetInstanceId === event.event.sourceInstanceId &&
+        isVillain(game, event.event.targetInstanceId)
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -251,6 +273,15 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
         game.instances[event.instanceId]?.cardId === on.cardId
       );
   }
+}
+
+const isVillain = (game: GameState, id: InstanceId): boolean =>
+  game.villains.some((villain) => villain.instanceId === id);
+
+/** A villain still in play with as much damage as it has hit points. */
+function atZero(game: GameState, id: InstanceId): boolean {
+  const max = isVillain(game, id) ? maxHitPoints(game, id, gameDeps()) : undefined;
+  return max !== undefined && game.instances[id]!.damage >= max;
 }
 
 /** Whether the campaign log this game was composed with had recorded a card on this side. */

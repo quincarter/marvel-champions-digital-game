@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { AOA_MISSIONS } from "@mc/cards";
 import { abilityId } from "@mc/content";
-import { applyCommand, type GameEvent, type GameState, type LogValue } from "@mc/engine";
+import { applyCommand, remainingHitPoints, type GameEvent, type GameState, type LogValue } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { seedAoaComposed, type AoaRunStop } from "../campaign/dev-fixtures.js";
 import {
@@ -25,7 +25,7 @@ const choice = (option: string): LogValue => ({ kind: "choice", option });
 const missionNow = (game: GameState) =>
   Object.values(game.instances).find((instance) => /^45(16[6-9]|170)a$/.test(instance.cardId as string))!;
 /** Mission Team's own attempt, with nobody at the mission to help. */
-const attempt = (game: GameState): Played => {
+const attempt = (game: GameState): Pick<Played, "state" | "events"> => {
   const { playerId } = first(game);
   const asked = applyCommand(
     game,
@@ -112,8 +112,22 @@ describe("Age of Apocalypse's battle lines", () => {
     expect(lines("four-horsemen", { state, events })).toContain("horsemen-horse");
   }, 60_000);
 
+  test("a Horseman at 0 hit points stays up while another stands", async () => {
+    const game = await battle("afterIssue1");
+    const horseman = game.activeVillainId;
+    expect(lines("four-horsemen", finish(game, "damage", horseman))).toEqual(["horsemen-held"]);
+    // Brought to exactly 0, with no damage past it.
+    const left = remainingHitPoints(game, horseman, POOL_DEPS)!;
+    const exact = { kind: "damage", instanceId: horseman, amount: left } as const;
+    const { playerId } = first(game);
+    expect(lines("four-horsemen", play(game, { type: "adjust", playerId, adjustment: exact }))).toEqual([
+      "horsemen-held",
+    ]);
+  }, 60_000);
+
   test("Apocalypse's side schemes fall in turn, and the last one leaves him mortal", async () => {
     const game = await battle("afterIssue2");
+    expect(lines("apocalypse", finish(game, "damage", game.activeVillainId))).toEqual(["apocalypse-reset"]);
     const at = (id: string) => ({ state: game, events: defeat("schemeDefeated", id) });
     expect(lines("apocalypse", at("45104a"))).toEqual(["apocalypse-heart"]);
     expect(lines("apocalypse", at("45104b"))).toEqual([]);
@@ -123,6 +137,19 @@ describe("Age of Apocalypse's battle lines", () => {
   test("En Sabah Nur's pyramid fills and his second stage arrives", async () => {
     const game = await battle("afterIssue4");
     expect(lines("en-sabah-nur", fill(game, game.mainScheme!.instanceId))).toContain("nur-rise");
+    // Three power counters on the scheme, and the villain phase adds the fourth: a real Superpower, a real new form.
+    let state = patch(game, game.mainScheme!.instanceId, { counters: { power: 3 } });
+    const events: GameEvent[] = [];
+    for (const { playerId } of game.players) {
+      const ended = play(state, { type: "endTurn", playerId });
+      state = ended.state;
+      events.push(...ended.events);
+    }
+    const forms = events.flatMap((event) => (event.type === "villainFlipped" ? [event.to] : []));
+    expect(forms.length).toBeGreaterThan(0);
+    const told = lines("en-sabah-nur", { state, events });
+    expect(told.includes("nur-cyberpath")).toBe(forms.includes("B"));
+    expect(told.includes("nur-giant")).toBe(forms.includes("C"));
     const side = (to: string) => ({ state: game, events: [{ type: "villainFlipped", to } as unknown as GameEvent] });
     expect(lines("en-sabah-nur", side("B"))).toEqual(["nur-cyberpath"]);
     expect(lines("en-sabah-nur", side("C"))).toEqual(["nur-giant"]);

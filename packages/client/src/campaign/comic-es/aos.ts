@@ -44,6 +44,9 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   "You take my guests and do not say goodbye, {you}?": "¿Te llevas a mis invitados sin despedirte, {you}?",
   "Last stage: remove all its threat to win. Every enemy attack targets a Rescued Captive instead, and if none are left in play, you lose.":
     "Última etapa: quítale toda la amenaza para ganar. Todos los ataques enemigos van contra un Prisionero liberado, y si no queda ninguno en juego, pierdes.",
+  "Magnifique, {you}! Again! I have all night.": "¡Magnifique, {you}! ¡Otra vez! Tengo toda la noche.",
+  "Batroc can't be defeated: his hit points were reset, and up to 6 threat came off the main scheme. Clearing that scheme is how you win.":
+    "Batroc no puede ser derrotado: sus puntos de vida se han restablecido y el plan principal ha perdido hasta 6 de amenaza. Se gana dejando ese plan sin amenaza.",
   // Issue #3, M.O.D.O.K.
   "The people from the embassy drew us a map. {friend}, the cells are this way.":
     "La gente de la embajada nos dibujó un mapa. {friend}, las celdas están por aquí.",
@@ -55,6 +58,9 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "Calculé tu llegada, {you}. También calculé tu fracaso.",
   "While a Holding Cell is in play, M.O.D.O.K. can't be defeated: at 0 hit points he resets, and the cell loses 2 locks. Free all four prisoners, then bring him to 0 again to win.":
     "Mientras haya una Celda de detención en juego, M.O.D.O.K. no puede ser derrotado: con 0 puntos de vida se restablece y la celda pierde 2 contadores de Cautiverio. Libera a los cuatro prisioneros y vuelve a dejarlo a 0 para ganar.",
+  "Damage noted, {you}. Damage corrected.": "Daño registrado, {you}. Daño corregido.",
+  "A Holding Cell was in play, so M.O.D.O.K.'s hit points were reset instead, and the cell lost 2 locks. Once all four prisoners are free, bringing him to 0 wins the game.":
+    "Había una Celda de detención en juego, así que los puntos de vida de M.O.D.O.K. se han restablecido y la celda ha perdido 2 contadores de Cautiverio. Con los cuatro prisioneros libres, dejarlo a 0 gana la partida.",
   "The lock gives. The prisoner looks at {you}, then at the guards, and starts to smile.":
     "La cerradura cede. La persona de dentro mira a {you}, luego a los guardias, y empieza a sonreír.",
   "The freed Inhuman fights on your side. If they leave play, they go back to the Holding Cells, and you have to free them again.":
@@ -84,6 +90,13 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
     "Por orden de la junta, {you}, depón las armas. Mis Thunderbolts lamentarían hacerte daño.",
   "Citizen V can't be defeated until there is 1 Thunderbolt minion per hero in the victory display. If one is engaged with you when he would activate in the villain phase, he heals instead.":
     "Ciudadano V no puede ser derrotado hasta que haya 1 esbirro Thunderbolt por héroe en la zona de victoria. Si tienes uno enfrentado a ti cuando vaya a activarse en la fase del villano, en vez de eso se cura.",
+  "My team still stands, {you}. So do I.": "Mi equipo sigue en pie, {you}. Y yo también.",
+  "With no hit points left, Citizen V still stays in play until there is 1 Thunderbolt minion per hero in the victory display.":
+    "Aunque no le queden puntos de vida, Ciudadano V sigue en juego hasta que haya 1 esbirro Thunderbolt por héroe en la zona de victoria.",
+  "You keep my soldiers busy, {you}, and I catch my breath.":
+    "Tú entretienes a mis soldados, {you}, y yo recupero el aliento.",
+  "Citizen V was about to activate against a player engaged with a Thunderbolt minion, so he heals instead and does not activate.":
+    "Ciudadano V iba a activarse contra un jugador enfrentado a un esbirro Thunderbolt, así que se cura en vez de activarse.",
   "That's one of his team down. {friend}, watch the others.":
     "Uno menos en su equipo. {friend}, no pierdas de vista a los demás.",
   "That's one of his team down. Eyes on the others.": "Uno menos en su equipo. Hay que vigilar a los demás.",
@@ -103,12 +116,19 @@ export const COMIC_ES_AOS: Readonly<Record<string, string>> = {
   "No Thunderbolts were recorded in issue #4, so none are shuffled into the encounter deck.":
     "En el número 4 no se anotó ningún Thunderbolt, así que no se baraja ninguno en el mazo de encuentros.",
   "Accuse whomever you like, {you}. They already believe me.": "Acusa a quien quieras, {you}. A mí ya me creen.",
-  "Find the mole. After each player phase, you may put 2 secrets on a Board Member who has none to gain 1 evidence card, and you may move on to make your accusation. If this stage fills, you lose.":
-    "Encuentra al topo. Tras cada fase de jugadores, puedes poner 2 secretos en un Miembro de la junta que no tenga ninguno para conseguir 1 carta de prueba, y puedes avanzar para hacer tu acusación. Si esta etapa se llena, pierdes.",
-  "I know who sold out Sarah Garza. {friend}, back me up.": "Sé quién traicionó a Sarah Garza. {friend}, cúbreme.",
-  "I know who sold out Sarah Garza. Everyone, listen.": "Sé quién traicionó a Sarah Garza. Que todo el mundo escuche.",
-  "Name the means, the motive, the opportunity and the Board Member. Each wrong answer puts 1 secret on every Board Member, and the wrong member gets 3 more. Then the fight with Zemo starts.":
-    "Di el medio, el motivo, la oportunidad y el Miembro de la junta. Cada fallo pone 1 secreto en cada Miembro de la junta, y si te equivocas de miembro, ese recibe 3 más. Después empieza la lucha contra Zemo.",
+  "Find the mole. After each player phase, you may put 2 secrets on a Board Member who has none to gain 1 evidence card, and you may make your accusation: the means, the motive, the opportunity and the member. Each wrong answer puts 1 secret on every member, and the wrong member gets 3 more. If this stage fills, you lose.":
+    "Encuentra al topo. Tras cada fase de jugadores, puedes poner 2 secretos en un Miembro de la junta que no tenga ninguno para conseguir 1 carta de prueba, y puedes hacer tu acusación: el medio, el motivo, la oportunidad y el miembro. Cada fallo pone 1 secreto en cada miembro, y si te equivocas de miembro, ese recibe 3 más. Si esta etapa se llena, pierdes.",
+  "You struck the mask, {you}. Not the man.": "Has golpeado la máscara, {you}. No al hombre.",
+  "Zemo can't be defeated before you make your accusation. His hit points were reset, and 3 secrets come off the Board Members, or as many as they had.":
+    "Zemo no puede ser derrotado antes de que hagas tu acusación. Sus puntos de vida se han restablecido y se quitan 3 secretos de los Miembros de la junta, o los que tuvieran.",
+  "So that is who sold out Sarah Garza. {friend}, back me up.":
+    "Así que ese es quien traicionó a Sarah Garza. {friend}, cúbreme.",
+  "So that is who sold out Sarah Garza. Now for the man behind it.":
+    "Así que ese es quien traicionó a Sarah Garza. Ahora, a por el hombre que está detrás.",
+  "Each answer you got wrong in the accusation put 1 secret on every Board Member, and a member accused by mistake got 3 more.":
+    "Cada fallo en la acusación ha puesto 1 secreto en cada Miembro de la junta, y si te equivocaste de miembro, ese ha recibido 3 más.",
+  "That Board Member is attached to Zemo now and never turns back. If all three turn, you lose at once.":
+    "Ese Miembro de la junta queda vinculado a Zemo y ya no vuelve atrás. Si cambian los tres, pierdes al momento.",
   "No more masks, {you}. You will wish I had kept mine.":
     "Se acabaron las máscaras, {you}. Vas a desear que me hubiera dejado la mía.",
   "Now he can be beaten: defeat Zemo and you win. The mole has joined him, he has his sword, and if this stage fills, you lose.":

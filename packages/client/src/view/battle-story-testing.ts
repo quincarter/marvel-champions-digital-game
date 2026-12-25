@@ -10,6 +10,7 @@ import {
   type GameState,
   type InstanceId,
   type LogValue,
+  type PendingChoice,
 } from "@mc/engine";
 import { cardId } from "@mc/content";
 import { CampaignService } from "../campaign/campaign-service.js";
@@ -19,17 +20,30 @@ import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { battleLinesFor, battleOpening, beatsTold } from "./battle-story-model.js";
+import { sealForTable } from "./hidden-reverse.js";
 
 const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
 
 export interface Played {
   readonly state: GameState;
   readonly events: readonly GameEvent[];
+  /** The same events by command, as the game's own log holds them: the answer to each choice is a command. */
+  readonly commands: readonly (readonly GameEvent[])[];
 }
 
-/** `command`, then every choice answered: with its fewest picks and any offer refused, or with its most where `eager`. */
-export function play(game: GameState, command: Command | null, eager = false): Played {
-  const events: GameEvent[] = [];
+type Launched = Pick<Played, "state" | "events">;
+
+/**
+ * `command`, then every choice answered: with the option `pick` names, else with its fewest picks and any offer refused,
+ * or with its most where `eager`.
+ */
+export function play(
+  game: GameState,
+  command: Command | null,
+  eager = false,
+  pick: (choice: PendingChoice) => string | undefined = () => undefined,
+): Played {
+  const commands: (readonly GameEvent[])[] = [];
   let state = game;
   let next = command;
   for (let step = 0; step < 80; step++) {
@@ -37,14 +51,16 @@ export function play(game: GameState, command: Command | null, eager = false): P
       const result = applyCommand(state, next, POOL_DEPS);
       if (!result.ok) throw new Error(JSON.stringify(result.error));
       state = result.state;
-      events.push(...result.events);
+      commands.push(result.events);
     }
     const choice = state.pendingChoice;
-    if (!choice || state.outcome) return { state, events };
+    if (!choice || state.outcome) return { state, events: commands.flat(), commands };
     const refusal = eager ? undefined : choice.options.find((option) => option.label.startsWith("Do not "));
-    const selectedOptionIds = (refusal ? [refusal] : choice.options)
+    const picked = pick(choice);
+    const fallback = (refusal ? [refusal] : choice.options)
       .slice(0, eager ? choice.maxSelections : choice.minSelections)
       .map((option) => option.optionId);
+    const selectedOptionIds = picked === undefined ? fallback : [picked];
     next = { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds };
   }
   throw new Error("still choosing");
@@ -116,27 +132,31 @@ export function battlesOf<Stop>(
 ) {
   const at = (nodeId: string) => ({ scenarioId: nodeId, campaign: { campaignId, nodeId } });
   /** The issue after `stop`, launched: the game before its opening choices, and what its setup sent. */
-  const launch = async (stop: Stop): Promise<Played> => {
+  const launch = async (stop: Stop): Promise<Launched> => {
     const service = new CampaignService({
       storage: new MemoryCampaignStorage(),
       campaignDeps: { pool: cardPool },
       engineDeps: POOL_DEPS,
     });
     const composed = await seed(service, stop);
-    const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
-      service.launchConfig(composed),
-    );
-    return { state: { ...started.snapshot.state, cardPool } as GameState, events: started.snapshot.events };
+    const session = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await session.start(service.launchConfig(composed));
+    // The engine's own state: the snapshot is sealed for the table, and an accusation needs the envelope's cards.
+    return { state: { ...session.save().initialState, cardPool }, events: started.snapshot.events };
   };
   return {
     launch,
     /** The issue after `stop`, launched, with the opening choices answered. */
     battle: async (stop: Stop): Promise<GameState> => play((await launch(stop)).state, null).state,
-    opening: (game: GameState, node: string): string[] => battleOpening(game, at(node)).map((line) => line.id),
-    lines: (node: string, { state, events }: Played): string[] =>
-      battleLinesFor(events, state, at(node), new Set()).map((line) => line.id),
+    opening: (game: GameState, node: string): string[] =>
+      battleOpening(sealForTable(game), at(node)).map((line) => line.id),
+    lines: (node: string, { state, events }: Launched): string[] =>
+      battleLinesFor(events, sealForTable(state), at(node), new Set()).map((line) => line.id),
+    /** The beats told command by command, after setup. */
+    during: (node: string, { state, commands }: Pick<Played, "state" | "commands">): string[] =>
+      beatsTold({ entries: [[], ...commands], whole: true }, sealForTable(state), at(node), 1).map((beat) => beat.id),
     /** Every beat told over a whole game: its setup's events, then each command's. */
     told: (node: string, entries: readonly (readonly GameEvent[])[], state: GameState): string[] =>
-      beatsTold({ entries, whole: true }, state, at(node)).map((beat) => beat.id),
+      beatsTold({ entries, whole: true }, sealForTable(state), at(node)).map((beat) => beat.id),
   };
 }

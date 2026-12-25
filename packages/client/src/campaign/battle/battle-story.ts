@@ -21,6 +21,12 @@ export type BattleMoment =
    * campaign log recorded on that side, which setup only puts back (a Board Member who turned in an earlier issue).
    */
   | { readonly kind: "becameCard"; readonly cardIds: readonly string[] }
+  /** The villain would have been defeated and was not: its card or the main scheme reset it (Batroc, Apocalypse). */
+  | { readonly kind: "villainReset" }
+  /** The villain took damage and stays in play with no hit points left (a Horseman while another still stands). */
+  | { readonly kind: "villainHeldAtZero" }
+  /** The villain healed itself by its own ability (Citizen V, in place of activating). */
+  | { readonly kind: "villainHealsItself" }
   /** Another version of the villain took its place (the next Loki). */
   | { readonly kind: "villainReplaced" }
   /** A player card went into this scenario area (The Collection), once setup was over. */
@@ -51,7 +57,10 @@ export interface BattleBeat {
     readonly atLeast?: number;
     readonly equals?: string;
   };
-  /** Not once this beat has been told: a mission turns over after its last attempt, but also after its defeat. */
+  /**
+   * Not once this beat has been told, by the same command too when it stands earlier in the list: a mission turns over
+   * after its last attempt, but also after its defeat.
+   */
   readonly unless?: string;
   readonly voice: BattleVoice;
   /**
