@@ -82,7 +82,7 @@ export function logChangeTone(change: LogChange, lookups: LogToneLookups): Campa
   const mission = value.kind === "choice" ? missionResultWordsOf(field, value.option) : null;
   if (mission) return mission.result === "defeated" ? "help" : "harm";
   const tone = FIELD_TONE[field] ?? "plain";
-  // Nothing saved up is the worst of it: Nebula's Ship starts issue #5 with no evasion counters (MC16 p. 16).
+  // Nothing saved up is the worst of it: Nebula's Ship starts issue #5 with no evasion counters (MC16 p. 18).
   if (field === "evasionCounters" && value.kind === "number" && value.value === 0) return "harm";
   // A total that went down is the other way round (counters taken off), unless the players spent it.
   if (tone === "plain" || value.kind !== "number" || value.value >= 0) return tone;
