@@ -51,6 +51,10 @@ export const COMIC_ES_MUT_GEN: Readonly<Record<string, string>> = {
     "Estallan fuegos artificiales entre los restaurantes. Una chica de abrigo amarillo saluda a {you}.",
   "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you.":
     "Júbilo se une al jugador inicial, y también se ha mostrado un esbirro Centinela. Si sigue en juego cuando ganéis, empieza el número 3 con vosotros.",
+  "Fireworks go off in the food court. Jubilee swears she has only been here once this week.":
+    "Estallan fuegos artificiales entre los restaurantes. Júbilo jura que esta semana solo ha venido una vez.",
+  "The Jubilee ally doesn't join, because she is already one of your heroes. A Sentinel minion was revealed.":
+    "La aliada Júbilo no se une, porque ya es una de vuestros héroes. Se ha mostrado un esbirro Centinela.",
   "Jubilee's hurt! {friend}, get her out of here!": "¡Júbilo está herida! {friend}, ¡sácala de aquí!",
   "Jubilee's hurt! I need to get her out of here!": "¡Júbilo está herida! ¡Tengo que sacarla de aquí!",
   "Jubilee won't come back in this battle, so she won't start issue #3 with you.":

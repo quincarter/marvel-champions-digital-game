@@ -304,8 +304,8 @@ export const MTS_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "More than one Loki", es: "Más de un Loki" },
       text: {
-        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters (a Stalwart Loki drops stunned and confused cards). Lokis you must have in the victory display to win: {lokis}.",
-        es: "Empieza un Loki al azar. Si lo derrotas, otro ocupa su lugar y conserva Accesorios, cartas de estado y contadores (un Loki con Firmeza pierde las de Aturdido y Confundido). Lokis que debe haber en la zona de victoria para ganar: {lokis}.",
+        en: "A Loki picked at random starts. Defeat him and another takes his place, keeping attachments, status cards and counters (a Stalwart Loki drops stunned and confused cards). Lokis you must have in the victory display to win: {toWin}.",
+        es: "Empieza un Loki al azar. Si lo derrotas, otro ocupa su lugar y conserva Accesorios, cartas de estado y contadores (un Loki con Firmeza pierde las de Aturdido y Confundido). Lokis que debe haber en la zona de victoria para ganar: {toWin}.",
       },
       page: "MC21 p. 24",
       cards: ["21160", "21165a"],

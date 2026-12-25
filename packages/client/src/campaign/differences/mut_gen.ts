@@ -253,8 +253,8 @@ export const MUT_GEN_DIFFERENCES: MissionDifferences = {
       from: "scenario",
       title: { en: "Four raiders", es: "Cuatro asaltantes" },
       text: {
-        en: "Avalanche, Blob, Pyro and Toad come one at a time, in random order. Defeat 2 to win on Standard, 3 on Expert, 1 on Skirmish or 4 on Heroic. Each time one falls and you haven't won yet, each player is dealt an encounter card and the next raider takes over.",
-        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Para ganar, derrotad a 2 en Estándar, 3 en Experto, 1 en Escaramuza o 4 en Heroico. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
+        en: "Avalanche, Blob, Pyro and Toad come one at a time, in random order. Raiders you must defeat to win: {toWin}. Each time one falls and you haven't won yet, each player is dealt an encounter card and the next raider takes over.",
+        es: "Avalancha, Mole, Piros y Sapo vienen de uno en uno, en orden al azar. Asaltantes que hay que derrotar para ganar: {toWin}. Cada vez que cae uno y aún no habéis ganado, a cada jugador se le reparte una carta de Encuentro y el siguiente asaltante toma el relevo.",
       },
       page: "MC32 p. 15",
       cards: ["32125a", "32130"],

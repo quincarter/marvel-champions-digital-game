@@ -148,6 +148,15 @@ export const MUT_GEN_BATTLE: BattleStory = {
       note: "Jubilee joins the first player, and a Sentinel minion was revealed too. If she is still in play when you win, she starts issue #3 with you.",
       citation: "MC32 pp. 10, 12",
     },
+    {
+      id: "wideawake-jubilee-here",
+      on: { kind: "defeated", cardIds: ["32088a"] },
+      onlyHero: "Jubilee",
+      voice: "narrator",
+      text: "Fireworks go off in the food court. Jubilee swears she has only been here once this week.",
+      note: "The Jubilee ally doesn't join, because she is already one of your heroes. A Sentinel minion was revealed.",
+      citation: "MC32 p. 10",
+    },
     jubileeDown("wideawake", 3, "MC32 pp. 10, 12"),
     {
       id: "wideawake-magneto",

@@ -47,7 +47,7 @@ export interface MissionDifference extends DifferenceGate {
   readonly from: "scenario" | "campaign";
   readonly title: Bilingual;
   /**
-   * The point's own words. `{lokis}` is the scenario's victory condition for the modes played
+   * The point's own words. `{toWin}` is the scenario's victory condition for the modes played
    * (`Scenario.victoryCondition`).
    */
   readonly text: Bilingual;

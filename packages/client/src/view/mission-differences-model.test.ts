@@ -195,6 +195,9 @@ describe("what is true for a run", () => {
     expect(loki({ expert: true })).toContain("to win: 3.");
     expect(loki({ heroic: 1 })).toContain("to win: 4.");
     expect(loki({ skirmish: {} })).toContain("to win: 1.");
+    const mansion = (modes: PlayModes) => textOf(run("mut_gen", "mansion-attack", { modes }));
+    expect(mansion({})).toContain("to win: 2.");
+    expect(mansion({ expert: true })).toContain("to win: 3.");
   });
 
   it("Mutant Genesis says what the last issue's side scheme left, won or not", () => {

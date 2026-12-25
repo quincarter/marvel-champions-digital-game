@@ -49,7 +49,9 @@ describe("Mutant Genesis's battle lines", () => {
       const [seat, ...others] = game.players;
       return { ...game, players: [{ ...seat!, identity: { ...seat!.identity, cardId: hero.id } }, ...others] };
     };
-    expect(lines("project-wideawake", { ...clear(game, "32088a"), state: heroNamed("Jubilee") })).toEqual([]);
+    expect(lines("project-wideawake", { ...clear(game, "32088a"), state: heroNamed("Jubilee") })).toEqual([
+      "wideawake-jubilee-here",
+    ]);
     expect(lines("project-wideawake", { ...clear(game, "32172a"), state: heroNamed("Magneto") })).toEqual([
       "wideawake-magneto-here",
     ]);
@@ -65,8 +67,8 @@ describe("Mutant Genesis's battle lines", () => {
   test("Master Mold: who came along, the prisoners, and the second stage", () => {
     const game = battles["master-mold"];
     const opening = (shared: LogEntries) => openingWith(game, "master-mold", shared)[1];
-    expect(opening({ jubilee: flag(true), captives: cards("32105") })).toBe("mold-jubilee");
-    expect(opening({ jubilee: flag(false), captives: cards("32105") })).toBe("mold-captives");
+    expect(opening({ jubilee: flag(true), captives: cards("32089") })).toBe("mold-jubilee");
+    expect(opening({ jubilee: flag(false), captives: cards("32089") })).toBe("mold-captives");
     expect(opening({ jubilee: flag(false), captives: cards(), enemyOfMyEnemy: flag(true) })).toBe("mold-upgrade");
     expect(lines("master-mold", clear(game, "32173a"))).toEqual(["mold-prisoners"]);
     expect(lines("master-mold", advance(game))).toEqual(["mold-agenda"]);
@@ -103,8 +105,8 @@ describe("Mutant Genesis's battle lines", () => {
   test("Magneto: the three side schemes in turn, his fortress, and both later stages", () => {
     const game = battles.magneto;
     const opening = (shared: LogEntries) => openingWith(game, "magneto", shared)[1];
-    expect(opening({ futurePast: cards("32150", "32151", "32152"), jubilee: flag(true) })).toBe("magneto-future");
-    expect(opening({ futurePast: cards("32150"), jubilee: flag(true) })).toBe("magneto-jubilee");
+    expect(opening({ futurePast: cards("32166", "32167", "32168"), jubilee: flag(true) })).toBe("magneto-future");
+    expect(opening({ futurePast: cards("32166"), jubilee: flag(true) })).toBe("magneto-jubilee");
     const boarded = clear(game, "32144a");
     expect(lines("magneto", boarded)).toEqual(["magneto-boarded"]);
     const sabotaged = clear(boarded.state, "32144b");
