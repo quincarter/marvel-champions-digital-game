@@ -5,6 +5,7 @@
 import type { CampaignLog } from "@mc/engine";
 import type { CampaignMarkTone } from "../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 import type { DossierLog } from "./campaign-dossier-model.js";
+import { resolvedWritesOf } from "./campaign-log-deltas.js";
 import { logChangeTone, type LogToneLookups } from "./campaign-log-tone.js";
 
 export interface DossierFresh {
@@ -43,13 +44,11 @@ export function dossierFreshOf(
     if (change.kind === "write") fields.set(freshFieldKey(change.field, change.seatNumber), tone);
   }
   // A seat's card write is named by its grant's line, and a flag switched off by none: the fields still changed.
-  for (const step of last.steps) {
-    if (step.skipped) continue;
-    for (const { field, seatNumber, value } of step.writes) {
-      const key = freshFieldKey(field, seatNumber);
-      if (!fields.has(key) && !isNothing(value))
-        fields.set(key, logChangeTone({ kind: "write", field, seatNumber, value }, lookups));
-    }
+  // An "add" of nothing holds the total so far, so the change is what counts, not the value.
+  for (const { field, seatNumber, value } of resolvedWritesOf(last)) {
+    const key = freshFieldKey(field, seatNumber);
+    if (!fields.has(key) && !isNothing(value))
+      fields.set(key, logChangeTone({ kind: "write", field, seatNumber, value }, lookups));
   }
   return { attempts: record.history.indexOf(last) + 1, nodeId: last.nodeId, entries, fields };
 }

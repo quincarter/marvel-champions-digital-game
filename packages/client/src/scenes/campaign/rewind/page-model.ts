@@ -115,9 +115,9 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
           h: panel.rect.h,
         }
       : null;
-  const printed = printedPagePicture(campaignId, input.nodeId, panel);
+  const page = sourcePicture(input.leases, printedPagePicture(campaignId, input.nodeId, panel));
   const moment = {
-    tear: input.tearing && portrait ? { villain: portrait, page: sourcePicture(input.leases, printed) } : null,
+    tear: input.tearing && portrait && page ? { villain: portrait, page } : null,
     reducedMotion: input.reducedMotion,
   };
   const photo = {

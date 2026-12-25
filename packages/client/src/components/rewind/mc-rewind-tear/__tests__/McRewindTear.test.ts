@@ -15,9 +15,4 @@ describe("mc-rewind-tear", () => {
     expect(el.getAttribute("aria-hidden")).toBe("true");
     expect(wordsOf(el).trim()).toBe("");
   });
-
-  it("still tears a blank page when the box has no picture of one", async () => {
-    const el = await mount("mc-rewind-tear", { model: { villain: { src: "villain.webp" }, page: null } });
-    expect(findAll(el, ".half")).toHaveLength(2);
-  });
 });

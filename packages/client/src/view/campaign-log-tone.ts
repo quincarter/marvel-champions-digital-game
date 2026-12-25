@@ -43,6 +43,8 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   heldAllies: "harm",
   // Sinister Motives: its counters go on as threat
   wakingNightmare: "harm",
+  // Each comes back in issue #5's encounter deck
+  lastOnesStanding: "harm",
   // MojoMania and Shadowland
   recordedCards: "help",
   // NeXt Evolution

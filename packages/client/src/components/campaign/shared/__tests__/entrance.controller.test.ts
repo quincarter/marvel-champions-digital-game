@@ -68,6 +68,13 @@ describe("EntranceController", () => {
     });
   }
 
+  it("the click left over from the tap that opened the page does not end it", () => {
+    const host = mount();
+    host.entrance.play(false);
+    window.dispatchEvent(new MouseEvent("click", { detail: 1 }));
+    expect(entering(host)).toBe(true);
+  });
+
   it("a new controller press ends it; one already held when it started does not", () => {
     pads = [pad(true)];
     const host = mount();

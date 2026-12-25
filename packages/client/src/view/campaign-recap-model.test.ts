@@ -2,7 +2,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { CampaignService } from "../campaign/campaign-service.js";
-import { seedAoaRun, seedGmwRun, seedMtsRun } from "../campaign/dev-fixtures.js";
+import {
+  seedAoaRun,
+  seedDesignRun,
+  seedFreshRun,
+  seedGmwRun,
+  seedMtsRun,
+  seedSmRun,
+} from "../campaign/dev-fixtures.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { dossierFreshOf, freshFieldKey } from "./campaign-dossier-fresh.js";
@@ -66,6 +73,41 @@ describe("campaignRecapOf", () => {
     expect(rows.find((row) => row.headline === "Evacuate Survivors: defeated")?.tone).toBe("help");
   });
 
+  it("gives each hero their own line when both took the same card", async () => {
+    const rows = recap(await seedSmRun(service, "afterIssue3"), "mysterio").filter((row) =>
+      row.headline.includes("added"),
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.headline).toBe(rows[1]!.headline);
+    expect(rows[0]!.next).not.toBe(rows[1]!.next);
+  });
+
+  it("names a card once when the log lists it and a later step puts it in a deck", async () => {
+    const run = structuredClone(await seedDesignRun(service, "afterIssue3"));
+    const entry = run.history.find((each) => each.nodeId === "crossbones")!;
+    const granting = entry.steps.find((step) => step.grants.length > 0)!;
+    const { cardId } = granting.grants[0]!;
+    const named = (): number =>
+      recap(run, "crossbones").filter((row) => row.headline.includes(nameOf(cardId as string))).length;
+    expect(named()).toBe(1);
+    const write = {
+      field: "rescuedAllies",
+      seatNumber: 1,
+      mode: "append",
+      value: { kind: "cardList", cardIds: [cardId] },
+    };
+    Object.assign(entry, { steps: [{ ...granting, grants: [], writes: [write] }, ...entry.steps] });
+    expect(named()).toBe(1);
+  });
+
+  it("gives no issue number in a box whose players pick the next scenario, and still says what comes of it", async () => {
+    const run = structuredClone(await seedFreshRun(service, "fne"));
+    Object.assign(run.modes.campaign!, { expertCampaign: true });
+    const use = laterUseOf(run, service.definitionFor(run), "art-museum-heist", "remainingHp");
+    expect(use?.issue).toBeNull();
+    expect(use?.text).toContain("hit points");
+  });
+
   it("is empty for an issue nobody has won", () => {
     expect(recap(gmw, "ronan-the-accuser")).toEqual([]);
     expect(recap(gmw, "no-such-node")).toEqual([]);
@@ -109,6 +151,18 @@ describe("dossierFreshOf", () => {
     expect(fresh.fields.get(freshFieldKey("units", 2))).toBe("help");
     expect(fresh.fields.has(freshFieldKey("collectionCount"))).toBe(false);
     expect([...fresh.entries.keys()].every((key) => key.startsWith("brotherhood-of-badoon:"))).toBe(true);
+  });
+
+  it("does not mark a total the last win added nothing to", async () => {
+    const run = structuredClone(await seedGmwRun(service, "afterIssue1"));
+    const last = run.history.at(-1)!;
+    const two = { kind: "number", value: 2 } as const;
+    Object.assign(last.logBefore.shared, { headhunterDefeated: two });
+    const write = { field: "headhunterDefeated", seatNumber: null, mode: "add", value: two };
+    Object.assign(last, { steps: [{ ...last.steps.at(-1)!, skipped: false, grants: [], writes: [write] }] });
+    expect(freshOf(run)!.fields.has(freshFieldKey("headhunterDefeated"))).toBe(false);
+    Object.assign(write, { value: { kind: "number", value: 3 } });
+    expect(freshOf(run)!.fields.get(freshFieldKey("headhunterDefeated"))).toBe("harm");
   });
 
   it("marks nothing before the first win, and still the last win's after a loss put the log back", async () => {

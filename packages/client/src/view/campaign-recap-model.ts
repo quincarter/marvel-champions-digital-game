@@ -82,7 +82,7 @@ export function printedReasonOf(
 }
 
 /**
- * The first later issue whose printed setup reads `field`, and that instruction in the rulebook's words. Null when none does.
+ * The first later issue whose printed setup (its own, or every issue's) reads `field`, and that instruction in the rulebook's words. Null when none does.
  * An instruction this run's modes ignore (an expert campaign's) is not one that will run, and the one that asks a defeated
  * player whether to rejoin is about them, not about the value.
  */
@@ -91,18 +91,22 @@ export function laterUseOf(
   definition: CampaignDefinition,
   nodeId: string,
   field: string,
-): { readonly issue: number; readonly text: string } | null {
+): { readonly issue: number | null; readonly text: string } | null {
   const { nodes } = definition.graph;
+  // A box whose players pick their next scenario has no issue number to give, only the scenarios still to play.
+  const free = definition.graph.kind === "choice";
   const expert = record.modes.campaign?.expertCampaign === true;
-  for (let at = nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
-    const reader = nodes[at]!.setup.find(
+  for (let at = free ? 0 : nodes.findIndex((node) => node.id === nodeId) + 1; at < nodes.length; at++) {
+    const node = nodes[at]!;
+    if (free && (node.id === nodeId || record.position.resolved[node.id])) continue;
+    const reader = [...(definition.everyNodeSetup ?? []), ...node.setup].find(
       (instruction) =>
         !instruction.unprinted &&
         (expert || !instruction.whenModes?.expertCampaign) &&
-        !JSON.stringify(instruction.step).includes('"sitOut"') &&
+        !JSON.stringify(instruction.step).includes('"sitOutScenario"') &&
         reads(instruction, field),
     );
-    if (reader) return { issue: at + 1, text: reader.text };
+    if (reader) return { issue: free ? null : at + 1, text: reader.text };
   }
   return null;
 }
@@ -136,7 +140,8 @@ export function campaignRecapOf(
   const slots = new Map((pool?.cards ?? []).map((card) => [card.fieldId, card] as const));
   const poolHelps = (fieldId: string): boolean | undefined => slots.get(fieldId)?.helps;
 
-  const inIssue = (issue: number, text: string): string => t("aftermath.recap.later", { number: issue, text });
+  const inIssue = (issue: number | null, text: string): string =>
+    issue === null ? text : t("aftermath.recap.later", { number: issue, text });
   const nextOf = (field: string): string | null => {
     const later = laterUseOf(record, definition, nodeId, field);
     const destination = slots.get(field)?.destination;
@@ -146,9 +151,17 @@ export function campaignRecapOf(
     return when === null ? later && inIssue(later.issue, later.text) : recapWords(when);
   };
 
+  // A card the log lists by name is not said again by the line that puts it in a deck.
+  const listed = new Set(
+    (section?.entries ?? []).flatMap(({ source }) =>
+      source?.change.kind === "write" && source.change.value.kind === "cardList" ? source.change.value.cardIds : [],
+    ),
+  );
+
   const rowOf = (entry: DossierLogEntryRow): RecapRow[] => {
     const { source } = entry;
     if (!source) return [];
+    if (source.change.kind === "grant" && listed.has(source.change.cardId)) return [];
     const field = source.change.kind === "write" ? source.change.field : null;
     if (field && BOOKKEEPING.has(field)) return [];
     const reason = printedReasonOf(victory, source.instructionId);

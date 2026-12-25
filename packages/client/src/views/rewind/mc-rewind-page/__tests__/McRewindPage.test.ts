@@ -58,7 +58,7 @@ describe("mc-rewind-page", () => {
   });
 
   it("tears once right after a loss and arrives plainly on any other visit; Reduced motion shows it at once", async () => {
-    const tear = { villain: { src: "villain.webp" }, page: null };
+    const tear = { villain: { src: "villain.webp" }, page: { src: "page.webp" } };
     const lost = await mount<HTMLElementTagNameMap["mc-rewind-page"]>("mc-rewind-page", { model: { ...model, tear } });
     expect(lost.getAttribute("entering")).toBe("tear");
     expect(findAll(lost, "mc-rewind-tear")).toHaveLength(1);

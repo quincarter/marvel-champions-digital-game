@@ -61,6 +61,70 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "Shuffled into the encounter deck.": "Se baraja en el mazo de encuentros.",
 };
 
+/** The log sheets' own field names, as the headlines write them. `campaign-recap-es.test.ts` checks every box's. */
+export const FIELD_LABELS_ES: Readonly<Record<string, string>> = {
+  HP: "PV",
+  prototypes: "prototipos",
+  delay: "de Demora",
+  rescued: "rescatados",
+  tech: "tecnología",
+  condition: "condición",
+  unit: "unidad",
+  "players engaged with minions": "jugadores enfrentados a Esbirros",
+  "hydra prison still in play": "Hydra Prison sigue en juego",
+  "in hero form": "con la identidad de Héroe",
+  "headhunter defeated?": "Cazarrecompensas derrotado",
+  "galactic artifacts side schemes in the victory display":
+    "Planes secundarios Galactic Artifacts en la zona de victoria",
+  "cards in the collection": "cartas en La Colección",
+  "cards in the collection (count)": "cartas en La Colección",
+  "power stone control": "Control de la Gema del Poder",
+  "evasion counters": "contadores de Evasión",
+  "avengers tower has the damaged trait": "La Torre de los Vengadores está dañada",
+  "the infinity stones 1b was completed": "Se completó The Infinity Stones 1B",
+  "secure the landing pad not defeated": "Secure the Landing Pad: no derrotado",
+  "save the shawarma place not defeated": "Save the Shawarma Place: no derrotado",
+  "black swan in the victory display": "Black Swan en la zona de victoria",
+  "defensive protocols in the victory display": "Defensive Protocols en la zona de victoria",
+  "find the norn stones not defeated": "Find the Norn Stones: no derrotado",
+  reputation: "de reputación",
+  "reputation track setup": "preparación de la reputación",
+  "osborn tech": "Tecnología Osborn",
+  "community service": "Servicio a la comunidad",
+  "waking nightmare": "Pesadilla despierta",
+  "last ones standing": "Los últimos en pie",
+  "final reputation score": "de reputación final",
+  "s.h.i.e.l.d. tech": "Tecnología de S.H.I.E.L.D.",
+  "aspect advantage": "Ventaja de aspecto",
+  "planning ahead": "Planificación",
+  "frightened police defeated": "Frightened Police: derrotado",
+  "enemy of my enemy defeated": "Enemy of My Enemy: derrotado",
+  "find the prisoners defeated": "Find the Prisoners: derrotado",
+  "surprise attack defeated": "Surprise Attack: derrotado",
+  "future past cards in the encounter deck": "cartas de Futuro pasado en el mazo de encuentros",
+  jubilee: "Júbilo",
+  "allies from abduction protocols": "Aliados de Abduction Protocols",
+  "longshot in play": "Longshot en juego",
+  "recorded support or upgrade": "Apoyo o Mejora anotado",
+  "scenario 1: minions and side schemes in play": "Esbirros y Planes secundarios en juego (escenario 1)",
+  "scenario 2: rescued captives": "cautivos rescatados (escenario 2)",
+  "scenario 3: adaptoid environments": "Entornos Adaptoid (escenario 3)",
+  "scenario 4: surviving thunderbolts": "Thunderbolts supervivientes (escenario 4)",
+  "evidence gained": "pruebas conseguidas",
+  "completed: art museum heist": "Completado: Art Museum Heist",
+  "completed: the getaway": "Completado: The Getaway",
+  "completed: protection racket": "Completado: Protection Racket",
+  "completed: the raft breakout": "Completado: The Raft Breakout",
+  "completed: stop the presses!": "Completado: Stop the Presses!",
+  "allies and persona supports removed from the campaign": "Aliados y Apoyos Persona retirados de la campaña",
+  "trust established?": "Confianza establecida",
+  "mary defeated?": "Mary derrotada",
+  "was your creeping corruption overpowering? scenario #1 (shadows in the night)":
+    "Tu Creeping Corruption era abrumadora (escenario 1)",
+  "was your creeping corruption overpowering? scenario #2 (shadow labyrinth)":
+    "Tu Creeping Corruption era abrumadora (escenario 2)",
+};
+
 const many = (count: string, one: string, other: string): string => `${count} ${/^\D?1$/.test(count) ? one : other}`;
 
 /** In order: the first that fits says the line. Names stay as the log has them. */
@@ -77,9 +141,7 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^(.+) → (.+)$/, (what, who) => `${recapWordsEs(what)} → ${who}`],
   [/^([+-]?\d+) units?$/, (n) => many(n, "unidad", "unidades")],
   [/^(\d+) HP left$/, (n) => `Quedan ${n} PV`],
-  [/^([+-]?\d+) reputation$/, (n) => `${n} de reputación`],
   [/^([+-]?\d+) evasion counters?$/, (n) => many(n, "contador de Evasión", "contadores de Evasión")],
-  [/^power stone control: (.+)$/i, (who) => `Control de la Gema del Poder: ${who}`],
   [/^(.+) removed from the campaign$/, (what) => `${what}: fuera de la campaña`],
   [/^(.+) added to campaign pool$/, (what) => `${what}: a la reserva de la campaña`],
   [/^(.+) added$/, (what) => `${what}: carta añadida`],
@@ -96,7 +158,6 @@ const TEMPLATES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   [/^Hope Summers: (\d+) damage$/, (n) => `Hope Summers: ${n} de Daño`],
   [/^(.+): not defeated$/, (what) => `${what}: no derrotado`],
   [/^(.+): defeated$/, (what) => `${what}: derrotado`],
-  [/^longshot in play$/i, () => "Longshot en juego"],
 ];
 
 /** The Spanish for one line, or the line itself when it has none. */
@@ -106,6 +167,15 @@ export function recapWordsEs(text: string): string {
   for (const [pattern, say] of TEMPLATES) {
     const match = pattern.exec(text);
     if (match) return say(...match.slice(1));
+  }
+  const label = FIELD_LABELS_ES[text];
+  if (label) return label;
+  const counted = /^([+-]?\d+) (.+)$/.exec(text);
+  if (counted && FIELD_LABELS_ES[counted[2]!]) return `${counted[1]} ${FIELD_LABELS_ES[counted[2]!]}`;
+  // A picked option before its field's name ("defeated trust established?"), or a card after it.
+  for (const [field, spanish] of Object.entries(FIELD_LABELS_ES)) {
+    if (text.startsWith(`${field}: `)) return `${spanish}: ${text.slice(field.length + 2)}`;
+    if (text.endsWith(` ${field}`)) return `${spanish}: ${text.slice(0, -field.length - 1)}`;
   }
   return text;
 }

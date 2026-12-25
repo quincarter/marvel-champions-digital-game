@@ -44,7 +44,7 @@ import {
   fieldIdWords,
 } from "./campaign-run-model.js";
 import { seatDeckSizeSplit } from "./campaign-deck-edit-model.js";
-import { resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
+import { grantSeatReader, resolvedWritesOf, unlistedFieldIds } from "./campaign-log-deltas.js";
 import { idWords } from "./campaign-option-labels.js";
 import { plainWriteRows } from "./campaign-write-words.js";
 import { heroFaceDisplayName } from "./hero-names.js";
@@ -929,16 +929,6 @@ function ordinal(n: number): string {
   }
 }
 
-/** `seatOfCard.get(cardId)` resolved to a hero name, or null when this card's grant has no known owning seat. */
-function heroNameOfSeatOrNull(
-  seatOfCard: ReadonlyMap<string, number>,
-  cardId: string,
-  heroNameOfSeat: (seatNumber: number) => string | null,
-): string | null {
-  const seatNumber = seatOfCard.get(cardId);
-  return seatNumber === undefined ? null : heroNameOfSeat(seatNumber);
-}
-
 /**
  * A card-list field's Log row in plain words, keyed by field id: what the cards in it do from here on, in place of
  * the instruction's whole printed sentence (MC32 p. 7: Future Past cards found in the encounter deck, discard pile
@@ -987,14 +977,7 @@ export function campaignDossierLog(
     });
     if (winning) {
       const fieldLabel = fieldLabelOf(definition);
-      // A `cardRef` write's seat, keyed by the card it names (`campaign-issue-model.ts`'s `seatOfCard`) — a
-      // single-card grant below reads the hero it belongs to off this map instead of showing no name at all.
-      const seatOfCard = new Map<string, number>();
-      for (const write of winning.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
-        if (write.value.kind === "cardRef" && write.seatNumber !== null) {
-          seatOfCard.set(write.value.cardId as string, write.seatNumber);
-        }
-      }
+      const seatOfGrant = grantSeatReader(winning);
       // `resolvedWritesOf`: an `add`-mode number write only appears here at its group's *last* (delta-adjusted)
       // occurrence — every other write kind/mode still appears once per write, exactly as printed today.
       // A `hidden` field is the campaign's own bookkeeping (MC32's roles-taken strike list) and is never listed, and a
@@ -1010,6 +993,8 @@ export function campaignDossierLog(
         // A `cardRef` write is always paired with this same step's `grantCard` — the grant row below already
         // names the card, so the write row would only repeat it. An unset flag is a non-event on the sheet.
         if (value.kind === "cardRef" && (value.cardId as string) === "") continue;
+        // Who plays which hero is on every other line.
+        if (field === "identity") continue;
         if (value.kind === "cardRef" && step.grants.some((grant) => grant.cardId === value.cardId)) continue;
         if (value.kind === "flag" && !value.value) continue;
         if (value.kind === "cardList" && value.cardIds.length === 0) continue;
@@ -1098,7 +1083,8 @@ export function campaignDossierLog(
         });
         step.grants.forEach((grant, grantIndex) => {
           if (namedByListWrite.has(grant.cardId)) return;
-          const hero = heroNameOfSeatOrNull(seatOfCard, grant.cardId as string, heroNameOfSeat);
+          const seat = seatOfGrant(grant.cardId as string);
+          const hero = seat === null ? null : heroNameOfSeat(seat);
           const forRest = grant.permanence === "campaign" ? "for the rest of the campaign" : "for this game only";
           entries.push({
             key: `${node.id}:grant:${stepIndex}:${grantIndex}`,

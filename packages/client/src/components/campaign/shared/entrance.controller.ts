@@ -45,8 +45,9 @@ export interface EntranceScene {
 
 /**
  * Holds `entering` on a page for one entrance (#1680). `play` runs it once per element, or once per named scene of a page
- * with several (a later draw or model change never replays one; a new scene ends the one still playing); a press, key, wheel or controller press ends it at once. With less motion asked for, by the system or by
- * the app setting passed in, it never starts. The page's styles do the moving (`entrance.styles.ts`).
+ * with several (a later draw or model change never replays one; a new scene ends the one still playing); a press, key,
+ * wheel or controller press ends it at once. With less motion asked for, by the system or by the app setting passed in, it
+ * never starts. The page's styles do the moving (`entrance.styles.ts`).
  */
 export class EntranceController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
@@ -67,7 +68,7 @@ export class EntranceController implements ReactiveController {
     if (prefersLessMotion(reducedMotion)) return;
     this.#stop();
     this.#host.setAttribute(ENTERING_ATTRIBUTE, scene.name);
-    for (const type of INTERRUPTS) window.addEventListener(type, this.#finish, { capture: true, passive: true });
+    for (const type of INTERRUPTS) window.addEventListener(type, this.#interrupt, { capture: true, passive: true });
     this.#timer = setTimeout(this.#finish, scene.durationMs ?? this.#options.durationMs);
     // A controller sends no event: its presses are read each frame. One already down (the press that came here) is not.
     let before = padHeld();
@@ -88,6 +89,15 @@ export class EntranceController implements ReactiveController {
     if (this.#stop()) this.#options.onDone?.();
   };
 
+  /**
+   * A pointer's click follows its own `pointerdown`, which ends the entrance itself. One heard without it belongs to the tap
+   * that opened this page (a phone sends it after the page has changed); a click from a key or a reader has no `detail`.
+   */
+  readonly #interrupt = (event: Event): void => {
+    if (event.type === "click" && (event as MouseEvent).detail > 0) return;
+    this.#finish();
+  };
+
   /** Ends the entrance; false when none was playing. */
   #stop(): boolean {
     if (this.#timer === null) return false;
@@ -95,7 +105,7 @@ export class EntranceController implements ReactiveController {
     this.#timer = null;
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
-    for (const type of INTERRUPTS) window.removeEventListener(type, this.#finish, { capture: true });
+    for (const type of INTERRUPTS) window.removeEventListener(type, this.#interrupt, { capture: true });
     this.#host.removeAttribute(ENTERING_ATTRIBUTE);
     return true;
   }

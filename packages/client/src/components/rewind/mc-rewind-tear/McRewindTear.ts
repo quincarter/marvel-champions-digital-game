@@ -49,19 +49,10 @@ export class McRewindTear extends LitElement {
     this.setAttribute("aria-hidden", "true");
   }
 
-  #half(side: "left" | "right", cut: typeof LEFT) {
-    const page = this.model?.page;
+  #half(side: "left" | "right", cut: typeof LEFT, page: RewindTearModel["page"]) {
     return html`<div class="half ${side}" style=${styleMap({ clipPath: cut.paper })}>
       <div class="print" style=${styleMap({ clipPath: cut.print })}>
-        ${
-          page
-            ? html`<mc-picture-tile
-                .picture=${{ ...page, cover: { x: 0.5, y: 0.2 } }}
-                .frame=${0}
-                ground="ink"
-              ></mc-picture-tile>`
-            : nothing
-        }
+        <mc-picture-tile .picture=${{ ...page, cover: { x: 0.5, y: 0.2 } }} .frame=${0} ground="ink"></mc-picture-tile>
       </div>
     </div>`;
   }
@@ -77,6 +68,6 @@ export class McRewindTear extends LitElement {
           .frame=${0}
         ></mc-picture-tile>
       </div>
-      ${this.#half("left", LEFT)}${this.#half("right", RIGHT)}`;
+      ${this.#half("left", LEFT, m.page)}${this.#half("right", RIGHT, m.page)}`;
   }
 }

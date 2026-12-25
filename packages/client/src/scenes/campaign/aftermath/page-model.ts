@@ -409,7 +409,7 @@ export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageMo
     stamp,
     story: storyOf(state, leases, phone),
     content: group
-      ? group.collectionPick
+      ? group.collectionPick && state.phase !== "summary"
         ? { kind: "picker", picker: pickerOf(state, group, leases, phone), seat: group.currentSeatNumber }
         : { kind: "columns", columns: columnsOf(state, group, leases, room) }
       : { kind: "nothing", text: recap ? null : t("aftermath.nothing") },

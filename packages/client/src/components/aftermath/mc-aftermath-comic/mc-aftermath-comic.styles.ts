@@ -59,6 +59,10 @@ export const McAftermathComicStyles = css`
     animation: var(--mc-enter-mark, none);
     animation-delay: calc(var(--mc-enter-row-delay, 0ms) + var(--mc-enter-step, 0) * var(--mc-enter-step-ms, 0ms));
   }
+  /* A panel can be any colour behind them. */
+  .tags mc-stamp[tone="outline"] {
+    background: var(--mc-fill-ink);
+  }
   .tags mc-stamp[data-each] {
     --stamp-outline: var(--mc-fill-heal);
   }

@@ -29,8 +29,8 @@ export interface RewindPanelModel {
 /** The villain tearing through the page, right after a loss: its colour picture, and the page it comes through. */
 export interface RewindTearModel {
   readonly villain: PictureSource;
-  /** The last page read, else the box's cover; null for a blank page. */
-  readonly page: PictureSource | null;
+  /** The last page read, else the box's cover. */
+  readonly page: PictureSource;
 }
 
 /** The photo torn from the log, with the villain's taunt over its torn edge. */

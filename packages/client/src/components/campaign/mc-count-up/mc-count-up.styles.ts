@@ -26,6 +26,8 @@ export const McCountUpStyles = css`
     opacity: var(--mc-count-hide, 1);
   }
   .count::after {
+    /* The first is for a browser with no alternative text for generated content, which drops the second. */
+    content: counter(mc-count);
     content: counter(mc-count) / "";
     position: absolute;
     right: 0;

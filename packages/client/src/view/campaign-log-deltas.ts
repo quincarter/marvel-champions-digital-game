@@ -197,6 +197,25 @@ export function resolvedWritesOf(
 }
 
 /**
+ * Says whose each granted card is, asked once per grant in the order they were made. A grant names no seat, so it is read
+ * off the `cardRef` writes that name the card: two heroes who took the same card (MC27 p. 22's Aspect Advantage) are told
+ * apart by their order. Null for a card no seat's write names.
+ */
+export function grantSeatReader(entry: Pick<CampaignHistoryEntry, "steps">): (cardId: string) => number | null {
+  const seatsOfCard = new Map<string, number[]>();
+  for (const { value, seatNumber } of entry.steps.flatMap((step) => (step.skipped ? [] : step.writes))) {
+    if (value.kind !== "cardRef" || seatNumber === null) continue;
+    const seats = seatsOfCard.get(value.cardId as string) ?? [];
+    if (!seats.includes(seatNumber)) seatsOfCard.set(value.cardId as string, [...seats, seatNumber]);
+  }
+  return (cardId) => {
+    const [first, ...rest] = seatsOfCard.get(cardId) ?? [];
+    if (rest.length > 0) seatsOfCard.set(cardId, rest);
+    return first ?? null;
+  };
+}
+
+/**
  * Log fields a `removeFromCampaign` op reads its cards from (MC32's Future Past cards in the victory display, the
  * allies under Find the Prisoners): the field only stages cards for the removal that follows, so the Log shows the
  * removal itself ("X removed from the campaign"), never a second row that reads like an addition.

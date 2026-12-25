@@ -1,13 +1,16 @@
 /** Every line the recap lists over a played run of each box, with its reason, its issue and its Spanish. */
 import { describe, expect, it } from "vitest";
+import { CAMPAIGNS } from "@mc/cards";
 import { CampaignService } from "../campaign/campaign-service.js";
 import {
   seedAoaRun,
   seedAosRun,
   seedDesignRun,
+  seedFinishedRun,
   seedGmwRun,
   seedMojoRun,
   seedMtsRun,
+  seedMutGenCaptiveRun,
   seedNextEvolRun,
   seedShadowlandRun,
   seedSmRun,
@@ -15,8 +18,10 @@ import {
 import { storyFor } from "../campaign/story.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-storage.js";
+import { unlistedFieldIds } from "./campaign-log-deltas.js";
 import { campaignRecapOf, type RecapRow } from "./campaign-recap-model.js";
-import { recapWordsEs } from "./campaign-recap-es.js";
+import { FIELD_SHORT_LABEL } from "./campaign-run-model.js";
+import { FIELD_LABELS_ES, recapWordsEs } from "./campaign-recap-es.js";
 
 const byId = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
 const nameOf = (id: string): string => byId.get(id)?.name ?? id;
@@ -55,6 +60,8 @@ const BOXES: readonly (readonly [string, (service: CampaignService) => Promise<C
   ["NeXt Evolution", (service) => seedNextEvolRun(service, "finished")],
   ["Age of Apocalypse", (service) => seedAoaRun(service, "finished")],
   ["Agents of S.H.I.E.L.D.", (service) => seedAosRun(service, "finished")],
+  ["Mutant Genesis", (service) => seedMutGenCaptiveRun(service)],
+  ["Fear No Evil", (service) => seedFinishedRun(service, "fne")],
   ["Shadowland", (service) => seedShadowlandRun(service)],
 ];
 
@@ -70,6 +77,21 @@ describe("the recap of every box", () => {
       // What is quoted from the rulebook names its issue; the rest is ours.
       if (row.next !== null && !row.next.startsWith("Issue #")) expect(recapWordsEs(row.next)).not.toBe(row.next);
     }
+  });
+
+  it("has Spanish for every field a victory can log, by the name its headline uses", () => {
+    // Named by their own words, not by the field (`campaign-write-words.ts`).
+    const worded =
+      /^(result|secrets|sideScheme|modularSets|missions|overseers|marauders|morlocks|hopeDamage|environments)/;
+    for (const definition of Object.values(CAMPAIGNS)) {
+      const unlisted = unlistedFieldIds(definition);
+      const written = JSON.stringify([definition.everyNodeVictory, definition.graph.nodes.map((node) => node.victory)]);
+      const labels = definition.logFields
+        .filter(({ id }) => !unlisted.has(id) && !worded.test(id) && written.includes(`"field":"${id}"`))
+        .map((field) => FIELD_SHORT_LABEL[field.id] ?? field.label.toLowerCase());
+      expect(labels.filter((label) => !(label in FIELD_LABELS_ES) && recapWordsEs(label) === label)).toEqual([]);
+    }
+    expect(recapWordsEs("+1 headhunter defeated?")).toBe("+1 Cazarrecompensas derrotado");
   });
 
   it("lists the reputation track every Sinister Motives issue moves", async () => {
