@@ -93,3 +93,78 @@ export function skylineOf(ground: MapGround, reach: number, block: number, rando
   }
   return { body, windows, roofs };
 }
+
+/** One place's panel on a map drawn as a comic page, and the clear part of it where its picture goes. */
+export interface MapPanel {
+  /** The panel's own slanted shape. */
+  readonly shape: string;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly base: number;
+  /** The middle of what the porthole and its caption leave clear, and the size of a picture there (about 3 by 3.4). */
+  readonly x: number;
+  readonly y: number;
+  readonly unit: number;
+  readonly node: MapNode;
+}
+
+/** How far a wide map's gutters lean, and where a tall one's cross: under a place's caption, over the next place. */
+const LEAN = 0.07;
+const UNDER = 0.88;
+const OVER = 0.44;
+
+/** The stage cut into one slanted panel a place, side by side on a wide map and one under another on a tall one. */
+export function panelsOf(layout: Pick<MapLayout, "shape" | "width" | "height" | "nodes">): readonly MapPanel[] {
+  const { shape, width, height, nodes } = layout;
+  const wide = shape === "wide";
+  // Each gutter by its two ends: top and bottom on a wide map, left and right on a tall one.
+  const gutters = nodes.slice(1).map((node, index): readonly [number, number] => {
+    const before = nodes[index]!;
+    if (wide) {
+      const lean = Math.min(height * LEAN, node.r * 0.5) * (index % 2 === 0 ? 1 : -1);
+      const middle = (before.x + node.x) / 2;
+      return [middle + lean, middle - lean];
+    }
+    const step = node.y - before.y;
+    const slope = (step * (OVER - UNDER)) / (node.x - before.x || 1);
+    const left = before.y + step * UNDER - slope * before.x;
+    return [left, left + slope * width];
+  });
+  const first: readonly [number, number] = [0, 0];
+  const last: readonly [number, number] = wide ? [width, width] : [height, height];
+  return nodes.map((node, index): MapPanel => {
+    const from = gutters[index - 1] ?? first;
+    const to = gutters[index] ?? last;
+    if (wide) {
+      // A high place leaves the ground clear, a low one the sky.
+      const high = node.y < height * 0.48;
+      const top = high ? node.y + node.r + Math.min(48, height * 0.08) : 0;
+      const base = high ? height : node.y - node.r;
+      const [left, right] = [Math.max(from[0], from[1]), Math.min(to[0], to[1])];
+      return {
+        shape: `M${n(from[0])} 0L${n(to[0])} 0L${n(to[1])} ${n(height)}L${n(from[1])} ${n(height)}Z`,
+        left: Math.min(from[0], from[1]),
+        right: Math.max(to[0], to[1]),
+        top: 0,
+        base: height,
+        x: (left + right) / 2,
+        y: (top + base) / 2,
+        unit: Math.max(8, Math.min((base - top) / 3.6, (right - left) / 3.2)),
+        node,
+      };
+    }
+    const middle = [(from[0] + from[1]) / 2, (to[0] + to[1]) / 2] as const;
+    return {
+      shape: `M0 ${n(from[0])}L${n(width)} ${n(from[1])}L${n(width)} ${n(to[1])}L0 ${n(to[0])}Z`,
+      left: 0,
+      right: width,
+      top: Math.min(from[0], from[1]),
+      base: Math.max(to[0], to[1]),
+      x: width / 2,
+      y: (middle[0] + middle[1]) / 2,
+      unit: (middle[1] - middle[0]) / 3.6,
+      node,
+    };
+  });
+}

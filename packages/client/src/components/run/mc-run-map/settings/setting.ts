@@ -1,5 +1,6 @@
-import { css, type CSSResult, type SVGTemplateResult } from "lit";
+import { css, svg, type CSSResult, type SVGTemplateResult } from "lit";
 import type { MapLayout } from "../../../../view/campaign-map-layout.js";
+import { randomOf } from "../../../../view/campaign-map-scenery.js";
 import type { MapPlaceModel } from "../../run-map.types.js";
 
 /**
@@ -13,8 +14,39 @@ export interface MapSettingArt {
   readonly styles: CSSResult;
 }
 
-/** Shared by every setting: lit windows, and nothing moving when nothing may. */
+interface SkyBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly base: number;
+}
+
+/** Stars scattered over a piece of sky, the same on every visit, twinkling in three turns. */
+export function starsIn({ left, right, top, base }: SkyBox, seed: number, many: number): readonly SVGTemplateResult[] {
+  const random = randomOf(seed);
+  return Array.from({ length: many }, (_, index) => {
+    const [x, y] = [left + random() * (right - left), top + random() * (base - top)];
+    return svg`<circle class=${`star t${index % 3}`} cx=${x} cy=${y} r=${0.7 + random() * 1.5}></circle>`;
+  });
+}
+
+/** Shared by every setting: stars, lit windows, and nothing moving when nothing may. */
 export const SceneryStyles = css`
+  .star {
+    fill: #fff6df;
+    animation: map-twinkle 4s ease-in-out var(--from, 0s) infinite;
+  }
+  .t1 {
+    --from: 0.9s;
+  }
+  .t2 {
+    --from: 1.8s;
+  }
+  @keyframes map-twinkle {
+    50% {
+      opacity: 0.35;
+    }
+  }
   .panes {
     fill: #ffd98a;
     opacity: 0.85;

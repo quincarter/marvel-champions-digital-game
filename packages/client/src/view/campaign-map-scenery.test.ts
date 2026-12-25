@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { MTS_MAP } from "../campaign/maps/mts.js";
 import { SM_MAP } from "../campaign/maps/sm.js";
 import { mapLayoutOf } from "./campaign-map-layout.js";
-import { groundsOf, randomOf, ridgeOf, skylineOf } from "./campaign-map-scenery.js";
+import { groundsOf, panelsOf, randomOf, ridgeOf, skylineOf } from "./campaign-map-scenery.js";
 
 describe.each([
   [1440, 772],
@@ -29,6 +30,48 @@ describe.each([
       for (const roof of skylineOf(ground, 1, 50, randomOf(5)).roofs) {
         expect(roof.y).toBeGreaterThanOrEqual(ground.top);
         expect(roof.y).toBeLessThan(ground.base);
+      }
+    }
+  });
+});
+
+describe.each([
+  [1440, 692],
+  [1024, 560],
+  [924, 330],
+  [768, 740],
+  [412, 660],
+  [375, 398],
+])("the comic page at %ix%i", (width, height) => {
+  const layout = mapLayoutOf({ width, height }, MTS_MAP.start, MTS_MAP.places, 0, 2);
+  const panels = panelsOf(layout);
+  const cornersOf = (shape: string) =>
+    [...shape.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+
+  it("fills the stage, each panel starting where the one before it ends", () => {
+    const corners = panels.map((panel) => cornersOf(panel.shape));
+    for (const shape of corners) expect(shape).toHaveLength(4);
+    expect(corners[0]![0]).toEqual([0, 0]);
+    expect(corners.at(-1)![2]).toEqual([layout.width, layout.height]);
+    corners.slice(1).forEach((shape, index) => {
+      const before = corners[index]!;
+      // Clockwise from the top left: the far edge of one is the near edge of the next.
+      if (layout.shape === "wide") expect([shape[0], shape[3]]).toEqual([before[1], before[2]]);
+      else expect([shape[0], shape[1]]).toEqual([before[3], before[2]]);
+    });
+  });
+
+  it("has no panel that crosses itself, and room for a picture in each", () => {
+    for (const { shape, x, y, unit, node } of panels) {
+      const [a, b, c, d] = cornersOf(shape) as [number[], number[], number[], number[]];
+      if (layout.shape === "wide") expect(Math.min(b[0]! - a[0]!, c[0]! - d[0]!)).toBeGreaterThan(0);
+      else expect(Math.min(d[1]! - a[1]!, c[1]! - b[1]!)).toBeGreaterThan(0);
+      // The picture (about 3 by 3.4 units) is bigger than the smallest drawable, and a wide map's clears its porthole.
+      expect(unit).toBeGreaterThan(8);
+      if (layout.shape === "wide") {
+        expect(Math.abs(y - node.y)).toBeGreaterThanOrEqual(node.r + 1.7 * unit);
+        expect(x - 1.5 * unit).toBeGreaterThanOrEqual(Math.max(a[0]!, d[0]!));
+        expect(x + 1.5 * unit).toBeLessThanOrEqual(Math.min(b[0]!, c[0]!));
       }
     }
   });

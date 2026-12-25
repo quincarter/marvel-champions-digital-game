@@ -649,6 +649,15 @@ describe("Victory records read off a real game, not supplied", () => {
     if (!played.ok) throw new Error(played.error.message);
     const real = campaignResultOf(DEF, composed, winOf(played.state), played.events, WAVE6_DEPS);
     expect(recordOf(real, "captives")).toEqual({ kind: "cardList", cardIds: ["32089"] });
+    // Defeated, drawn and played again: his name is still recorded once.
+    const again = campaignResultOf(
+      DEF,
+      composed,
+      winOf(played.state),
+      [...played.events, ...played.events],
+      WAVE6_DEPS,
+    );
+    expect(recordOf(again, "captives")).toEqual({ kind: "cardList", cardIds: ["32089"] });
     const control = campaignResultOf(DEF, composed, winOf(game), [], WAVE6_DEPS);
     expect(recordOf(control, "captives")).toEqual({ kind: "cardList", cardIds: [] });
   }, 60_000);

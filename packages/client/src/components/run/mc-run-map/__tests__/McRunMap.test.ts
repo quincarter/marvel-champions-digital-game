@@ -74,7 +74,7 @@ describe("mc-run-map", () => {
     expect(wordsOf(el)).toContain("1. Badoon Ambush");
   });
 
-  it("draws every setting with sound shapes, and keeps back what a sealed place hides", async () => {
+  it("draws every setting with sound shapes", async () => {
     const places = ["won", "won", "sealed", "sealed", "sealed"].map((look, index) =>
       place({ id: `p${index}`, look: look as MapPlaceModel["look"], spot: spot(0.1 + index * 0.2) }),
     );
@@ -83,8 +83,47 @@ describe("mc-run-map", () => {
       const scenery = find(el, `.scenery.${setting}`)!;
       expect(scenery.querySelectorAll("path, circle").length, setting).toBeGreaterThan(5);
       expect(scenery.innerHTML, setting).not.toMatch(/NaN|undefined|Infinity/);
-      expect(scenery.querySelector(".house, .stone, .banner, .prison"), setting).toBeNull();
     }
+  });
+
+  it.each([
+    [800, 136],
+    [1440, 692],
+    [375, 398],
+  ])("draws every reached place right way up at %ix%i", async (width, height) => {
+    const places = Array.from({ length: 5 }, (_, at) =>
+      place({ id: `p${at}`, look: "won", spot: spot(0.1 + at * 0.2) }),
+    );
+    for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
+      const box = { width, height };
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" }, box });
+      expect(find(el, `.scenery.${setting}`)!.innerHTML, setting).not.toMatch(/ (r|rx|ry|width|height)="-/);
+    }
+  });
+
+  // What gives a place away, by the setting, its place in play order and the class it is drawn with.
+  it.each<[MapSetting, number, string]>([
+    ["hydra-america", 2, "banner"],
+    ["hydra-america", 3, "prison"],
+    ["hydra-america", 4, "house"],
+    ["hydra-america", 4, "stone"],
+    ["five-worlds", 1, "glass"],
+    ["five-worlds", 2, "hull"],
+    ["five-worlds", 3, "horns"],
+    ["five-worlds", 4, "gold"],
+    ["mutant-america", 1, "sentinel"],
+    ["mutant-america", 2, "helm"],
+    ["mutant-america", 3, "brick"],
+    ["mutant-america", 4, "asteroid"],
+  ])("in %s, draws place %i's %s only once the team is there", async (setting, index, name) => {
+    const drawn = async (reached: number) => {
+      const places = Array.from({ length: 5 }, (_, at) =>
+        place({ id: `p${at}`, look: at < reached ? "won" : "sealed", spot: spot(0.1 + at * 0.2) }),
+      );
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" } });
+      return find(el, `.scenery .${name}`) !== null;
+    };
+    expect([await drawn(index), await drawn(index + 1)]).toEqual([false, true]);
   });
 
   it("flies the crew in on arriving, and not again on the way back from a place", async () => {

@@ -32,6 +32,10 @@ export interface MapMemorySpec {
   readonly field: string;
   /** For a yes-or-no field: the answer it is about. */
   readonly is?: boolean;
+  /** With `is`: only when the log held this answer before the issue, for something lost rather than never had. */
+  readonly was?: boolean;
+  /** For a card list: each card once, however often it was recorded. */
+  readonly distinct?: boolean;
   /** What it says, by how much was written; `{count}` and `{cards}` (the names) are filled in. */
   readonly say: PluralBase;
 }
@@ -62,7 +66,7 @@ export interface MapMarketSpec extends MapPlaceBase {
 export type MapPlaceSpec = MapIssueSpec | MapMarketSpec;
 
 /** What the map is drawn over (`components/run/mc-run-map/settings/`): each campaign's own ground, route and way to travel. */
-export type MapSetting = "space" | "hydra-america" | "new-york";
+export type MapSetting = "space" | "hydra-america" | "new-york" | "five-worlds" | "mutant-america";
 
 /** The words a map says its own way. */
 export interface MapWords {

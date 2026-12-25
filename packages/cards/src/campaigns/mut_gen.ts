@@ -797,7 +797,11 @@ export const MUT_GEN_CAMPAIGN_DEFINITION: CampaignDefinition = {
                 {
                   field: "captives",
                   mode: "set",
-                  value: { kind: "cardsThatEnteredPlay", query: { categories: ["ally"], trait: CAPTIVE } },
+                  value: {
+                    kind: "cardsThatEnteredPlay",
+                    query: { categories: ["ally"], trait: CAPTIVE },
+                    distinct: true,
+                  },
                 },
               ],
             },
