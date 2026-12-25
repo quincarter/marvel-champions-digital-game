@@ -6,6 +6,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  maxHitPoints,
   type CampaignLogView,
   type GameEvent,
   type GameState,
@@ -17,6 +18,7 @@ import { battleStoryFor } from "../campaign/battle/index.js";
 import { artLanguageNow, printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { citationIn } from "../campaign/briefing-text.js";
 import type { BattleBeat, BattleMoment, BattleVoice, LogCondition } from "../campaign/battle/battle-story.js";
+import { gameDeps } from "../content/game-deps.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
 import { languageNow, t } from "../i18n/translate.js";
 import { faceOf } from "./board-model.js";
@@ -178,7 +180,12 @@ export function beatsTold(
         return event ? [{ beat, index: events.indexOf(event) }] : [];
       })
       .sort((one, other) => one.index - other.index)
-      .forEach(({ beat }) => tell(beat, at, events, step));
+      .forEach(({ beat }, _, setOff) => {
+        // Asked as each is told: an earlier one of the same command can be the one it stands aside for.
+        if (beat.unless && seen.has(beat.unless)) return;
+        if (setOff.some((other) => beat.notWith?.includes(other.beat.id))) return;
+        tell(beat, at, events, step);
+      });
   }
   return found;
 }
@@ -235,7 +242,36 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
     case "becameCard":
       return (
         (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
-        on.cardIds.includes(event.to)
+        on.cardIds.includes(event.to) &&
+        !recordedOn(event.to, game)
+      );
+    case "villainReset": {
+      if (event.type !== "triggerEvent" || event.event.kind !== "characterDefeated") return false;
+      const { instanceId } = event.event;
+      if (!isVillain(game, instanceId)) return false;
+      if (event.phase === "cancelled") return true;
+      // From where the defeat began, when it is all in this command: what the reset then does (a lock off) comes after.
+      const later = events.slice(events.indexOf(event) + 1);
+      return later.some(
+        (other) =>
+          other.type === "triggerEvent" &&
+          other.phase === "cancelled" &&
+          other.event.kind === "characterDefeated" &&
+          other.event.instanceId === instanceId,
+      );
+    }
+    case "villainHeldAtZero":
+      return (
+        ((event.type === "damageDealt" || event.type === "damagePlaced") && atZero(game, event.targetInstanceId)) ||
+        (event.type === "damageBeyondZeroLost" && isVillain(game, event.instanceId))
+      );
+    case "villainHealsItself":
+      return (
+        event.type === "triggerEvent" &&
+        event.phase === "initiated" &&
+        event.event.kind === "healDamage" &&
+        event.event.targetInstanceId === event.event.sourceInstanceId &&
+        isVillain(game, event.event.targetInstanceId)
       );
     case "keptOut":
       return (
@@ -272,6 +308,24 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
   }
 }
 
+const isVillain = (game: GameState, id: InstanceId): boolean =>
+  game.villains.some((villain) => villain.instanceId === id);
+
+/**
+ * A villain still in play with as much damage as it has hit points now. The log does not say what a hit left it with, so
+ * after a reload an older hit on a villain healed since is not known, and its beat can come once more.
+ */
+function atZero(game: GameState, id: InstanceId): boolean {
+  const max = isVillain(game, id) ? maxHitPoints(game, id, gameDeps()) : undefined;
+  return max !== undefined && game.instances[id]!.damage >= max;
+}
+
+/** Whether the campaign log this game was composed with had recorded a card on this side. */
+const recordedOn = (face: string, game: GameState): boolean =>
+  Object.values(game.campaign?.log.shared ?? {}).some(
+    (value) => value.kind === "cardState" && Object.values(value.cards).some((card) => card.face === face),
+  );
+
 const isOneOf = (wanted: string | readonly string[], id: string | undefined): boolean =>
   id !== undefined && [wanted].flat().includes(id);
 
@@ -300,17 +354,17 @@ export const conditionsOf = (when: BattleBeat["when"]): readonly LogCondition[] 
  * (where `perSeat` is given).
  */
 export function logConditionHolds(
-  { flag, is, atLeast = 1 }: LogCondition,
+  { flag, is, atLeast = 1, equals }: LogCondition,
   shared: Readonly<Record<string, LogValue>>,
   perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
   const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
-  return held.reduce((sum, value) => sum + countOf(value), 0) >= atLeast === is;
+  return held.reduce((sum, value) => sum + countOf(value, equals), 0) >= atLeast === is;
 }
 
 const nameOf = (game: GameState, id: CardId): string | undefined => game.cardPool[id as string]?.name;
 
-function countOf(value: LogValue | undefined): number {
+function countOf(value: LogValue | undefined, equals?: string): number {
   switch (value?.kind) {
     case "flag":
       return value.value ? 1 : 0;
@@ -320,6 +374,8 @@ function countOf(value: LogValue | undefined): number {
       return value.cardIds.length;
     case "cardRef":
       return value.cardId ? 1 : 0;
+    case "choice":
+      return equals !== undefined && value.option === equals ? 1 : 0;
     default:
       return 0;
   }

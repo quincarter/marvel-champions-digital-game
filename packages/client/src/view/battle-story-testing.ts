@@ -10,6 +10,7 @@ import {
   type GameState,
   type InstanceId,
   type LogValue,
+  type PendingChoice,
 } from "@mc/engine";
 import { cardId } from "@mc/content";
 import { CampaignService } from "../campaign/campaign-service.js";
@@ -18,7 +19,8 @@ import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { EngineSessionCore } from "../engine/session-core.js";
-import { battleLinesFor, battleOpening } from "./battle-story-model.js";
+import { battleLinesFor, battleOpening, beatsTold } from "./battle-story-model.js";
+import { sealForTable } from "./hidden-reverse.js";
 
 const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
 
@@ -27,9 +29,22 @@ export interface Played {
   readonly events: readonly GameEvent[];
 }
 
-/** `command`, then every choice answered: with its fewest picks, or with its most where `eager`. */
-export function play(game: GameState, command: Command | null, eager = false): Played {
-  const events: GameEvent[] = [];
+/** What `play` played, with its events by command too, as the game's own log holds them: each answer is a command. */
+export interface PlayedCommands extends Played {
+  readonly commands: readonly (readonly GameEvent[])[];
+}
+
+/** The option to answer a choice with, or undefined to leave it to `play`. */
+export type Pick = (choice: PendingChoice) => string | undefined;
+
+/** `command`, then every choice answered: as `pick` says, else with its fewest picks, or with its most where `eager`. */
+export function play(
+  game: GameState,
+  command: Command | null,
+  eager = false,
+  pick: Pick = () => undefined,
+): PlayedCommands {
+  const commands: (readonly GameEvent[])[] = [];
   let state = game;
   let next = command;
   for (let step = 0; step < 80; step++) {
@@ -37,13 +52,15 @@ export function play(game: GameState, command: Command | null, eager = false): P
       const result = applyCommand(state, next, POOL_DEPS);
       if (!result.ok) throw new Error(JSON.stringify(result.error));
       state = result.state;
-      events.push(...result.events);
+      commands.push(result.events);
     }
     const choice = state.pendingChoice;
-    if (!choice || state.outcome) return { state, events };
-    const selectedOptionIds = choice.options
-      .slice(0, eager ? choice.maxSelections : choice.minSelections)
-      .map((option) => option.optionId);
+    if (!choice || state.outcome) return { state, events: commands.flat(), commands };
+    const picked = pick(choice);
+    const selectedOptionIds =
+      picked !== undefined
+        ? [picked]
+        : choice.options.slice(0, eager ? choice.maxSelections : choice.minSelections).map((option) => option.optionId);
     next = { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds };
   }
   throw new Error("still choosing");
@@ -142,15 +159,28 @@ export const reveal = (game: GameState, card: string): Played => {
   return { state, events };
 };
 
+/** Every player ends their turn, and the villain phase runs; choices are answered as `play` answers them. */
+export const endRound = (game: GameState, ...answers: [eager?: boolean, pick?: Pick]) => {
+  let state = game;
+  const commands: (readonly GameEvent[])[] = [];
+  for (const { playerId } of game.players) {
+    const ended = play(state, { type: "endTurn", playerId }, ...answers);
+    state = ended.state;
+    commands.push(...ended.commands);
+  }
+  return { state, events: commands.flat(), commands };
+};
+
 /** An event the engine sends for a card this game may not have out: a scheme or a character defeated. */
 export const defeat = (kind: "schemeDefeated" | "characterDefeated", id: string): GameEvent[] => [
   { type: kind, instanceId: "x", cardId: id } as unknown as GameEvent,
 ];
 
-/** One campaign's battles: `seed` composes the issue after a stop, for real. */
+/** One campaign's battles: `seed` composes the issue after a stop, for real; `pick` answers setup's own choices. */
 export function battlesOf<Stop>(
   campaignId: string,
   seed: (service: CampaignService, stop: Stop) => Promise<CampaignRecord>,
+  pick?: Pick,
 ) {
   const at = (nodeId: string) => ({ scenarioId: nodeId, campaign: { campaignId, nodeId } });
   /** The issue after `stop`, launched, with the opening choices answered: its state, and all that setup logged. */
@@ -161,20 +191,26 @@ export function battlesOf<Stop>(
       engineDeps: POOL_DEPS,
     });
     const composed = await seed(service, stop);
-    const started = await new EngineSessionCore({ storage: new MemoryGameStorage() }).start(
-      service.launchConfig(composed),
-    );
-    const { state, events } = play({ ...started.snapshot.state, cardPool } as GameState, null);
+    const session = new EngineSessionCore({ storage: new MemoryGameStorage() });
+    const started = await session.start(service.launchConfig(composed));
+    // The engine's own state: the snapshot is sealed for the table, and an accusation needs the envelope's cards.
+    const { state, events } = play({ ...session.save().initialState, cardPool }, null, false, pick);
     return { state, events: [...started.snapshot.events, ...events] };
   };
   const lines = (node: string, { state, events }: Played): string[] =>
-    battleLinesFor(events, state, at(node), new Set()).map((line) => line.id);
+    battleLinesFor(events, sealForTable(state), at(node), new Set()).map((line) => line.id);
   return {
     at,
     setup,
     battle: async (stop: Stop): Promise<GameState> => (await setup(stop)).state,
-    opening: (game: GameState, node: string): string[] => battleOpening(game, at(node)).map((line) => line.id),
+    opening: (game: GameState, node: string): string[] =>
+      battleOpening(sealForTable(game), at(node)).map((line) => line.id),
     lines,
+    /** The beats told over several commands, the first being setup's (its opening lines left out). */
+    told: (node: string, commands: readonly (readonly GameEvent[])[], state: GameState): string[] =>
+      beatsTold({ entries: commands, whole: true }, sealForTable(state), at(node))
+        .filter(({ beat }) => beat.on.kind !== "opening")
+        .map((beat) => beat.id),
     /** The lines told as each of the main scheme's stages after the first is revealed, by the name printed on it. */
     stageLines: (game: GameState, node: string): Record<string, string[]> => {
       const scheme = game.cardPool[game.instances[game.mainScheme.instanceId]!.cardId as string]!;

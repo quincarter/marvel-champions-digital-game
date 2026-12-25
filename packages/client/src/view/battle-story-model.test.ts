@@ -387,6 +387,18 @@ describe("the written lines", () => {
     }
   });
 
+  test("a line that stands aside for another names one earlier in its battle", () => {
+    for (const [, story] of boxes) {
+      for (const beats of Object.values(story)) {
+        const ids = beats.map((beat) => beat.id);
+        beats.forEach(({ id, unless, notWith }, at) => {
+          for (const other of [...(unless ? [unless] : []), ...(notWith ?? [])])
+            expect(ids.slice(0, at), id).toContain(other);
+        });
+      }
+    }
+  });
+
   test("no game can hear more than 7 of Fear No Evil's, MojoMania's or Shadowland's", () => {
     for (const box of ["fne", "mojo", "shadowland"])
       for (const [node, beats] of Object.entries(battleStoryOf(box))) {

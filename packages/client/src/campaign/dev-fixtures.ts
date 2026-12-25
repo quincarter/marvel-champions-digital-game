@@ -987,6 +987,16 @@ export async function seedAoaRun(
   return stop === "finished" ? playIssueWith(service, record, "win", autoAnswer, eliminate, events) : record;
 }
 
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aoa`). */
+export async function seedAoaComposed(
+  service: CampaignService,
+  stop: AoaRunStop = "fresh",
+  options: { readonly missionsDefeated?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAoaRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
+}
+
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture (`seedWon` in `main.ts`). */
 export async function seedAoaWonGame(service: CampaignService, stop: AoaRunStop = "fresh"): Promise<WonGame> {
   const record = await seedAoaRun(service, stop);
@@ -1099,6 +1109,16 @@ export async function seedAosRun(
   }
   if (stop === "lostIssue5") return playIssue(service, record, "loss");
   return playIssueWith(service, record, "win", autoAnswer);
+}
+
+/** `stop`'s next issue, composed for its battle (`?screen=campaign-battle&campaign=aos`). */
+export async function seedAosComposed(
+  service: CampaignService,
+  stop: AosRunStop = "fresh",
+  options: { readonly flipped?: boolean } = {},
+): Promise<CampaignRecord> {
+  const record = await seedAosRun(service, stop, options);
+  return settle((answers) => service.compose(record, answers));
 }
 
 /** `stop`'s own next issue, composed and won but not folded: the live Aftermath's fixture. */

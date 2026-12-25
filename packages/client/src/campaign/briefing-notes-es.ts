@@ -29,7 +29,7 @@ const BOARD_BACK = row(
 );
 const EVIDENCE_SETUPS = row(
   "Preparación de las pruebas",
-  "Después de renovar las manos iniciales, cada prueba que tengáis ofrece a cada héroe su Preparación: un contador de Secreto para buscar en tu colección, o 1 de Amenaza para buscar en tu mazo.",
+  "Después de renovar las manos iniciales, cada prueba que tengáis hace dos ofertas a cada héroe: un contador de Secreto para buscar en tu colección, y 1 de Amenaza para buscar en tu mazo.",
 );
 const EXPERT = row(
   "Campaña en modo Experto",
@@ -38,7 +38,7 @@ const EXPERT = row(
 const RECORDED = (extra: string) =>
   row(
     "Se anota al final",
-    `Los secretos y la cara de cada Miembro de la junta van al registro. ${extra}Un Miembro de la junta sin secretos da una prueba.`,
+    `Los secretos y la cara de cada Miembro de la junta van al registro. ${extra}Si queda al menos un Miembro de la junta sin secretos que no haya cambiado de bando, conseguís una prueba.`,
   );
 
 export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[]>> = {
@@ -210,10 +210,7 @@ export const BRIEFING_NOTES_ES: Readonly<Record<string, readonly BriefingNoteEs[
   ],
   "aos/batroc": [
     BOARD_BACK,
-    row(
-      "Nivel de alerta",
-      "Empieza con tanta Amenaza como Esbirros y planes secundarios se anotaron tras el escenario 1.",
-    ),
+    row("Nivel de alerta", "Gana tanta Amenaza como Esbirros y planes secundarios se anotaron tras el escenario 1."),
     EVIDENCE_SETUPS,
     EXPERT,
     RECORDED("También se anotan los Prisioneros liberados en juego. "),
