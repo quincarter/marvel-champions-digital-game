@@ -17,7 +17,14 @@ import {
 type Seeded = { readonly id?: string; readonly runId?: string };
 
 /** Opens a campaign screen straight on a seeded run, as `campaign-aftermath-scroll.spec.ts` does. */
-async function openOn(page: Page, scene: string, seed: string, stop: string, data: object = {}): Promise<string> {
+async function openOn(
+  page: Page,
+  scene: string,
+  seed: string,
+  stop: string,
+  data: object = {},
+  beforeOpening?: () => Promise<unknown>,
+): Promise<string> {
   await page.goto("/?unlock=all");
   await waitForScene(page, "Title");
   const runId = await page.evaluate(
@@ -29,6 +36,7 @@ async function openOn(page: Page, scene: string, seed: string, stop: string, dat
     },
     [seed, stop],
   );
+  await beforeOpening?.();
   await show(page, scene, { runId, ...data });
   return runId;
 }
@@ -115,12 +123,15 @@ test("with Reduced motion a loss shows Rewind at once", async ({ page }) => {
   expect(await entrances()).toEqual([]);
 });
 
-/** Keeps every entrance at its first frame, so a press lands on it however slow the machine is. */
-async function holdEntrances(page: Page): Promise<void> {
+/**
+ * Keeps every entrance open, so a press lands on it however slow the machine is. Animations stop once `freeze` is called (the
+ * app's own opening waits for some) and run again after `freeze(false)`.
+ */
+async function holdEntrances(page: Page): Promise<(stopped?: boolean) => Promise<unknown>> {
   await page.addInitScript(() => void ((globalThis as { __mcHoldEntrances?: boolean }).__mcHoldEntrances = true));
   const animations = await page.context().newCDPSession(page);
   await animations.send("Animation.enable");
-  await animations.send("Animation.setPlaybackRate", { playbackRate: 0 });
+  return (stopped = true) => animations.send("Animation.setPlaybackRate", { playbackRate: stopped ? 0 : 1 });
 }
 
 test.describe("with motion", () => {
@@ -132,14 +143,15 @@ test.describe("with motion", () => {
     const entrances = await recordEntrances(page);
     await installWave6Helpers(page);
     const nodeId = "escape-the-museum";
-    await holdEntrances(page);
-    const runId = await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId, fresh: true });
+    const freeze = await holdEntrances(page);
+    const runId = await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId, fresh: true }, freeze);
     const tear = page.locator("mc-rewind-tear");
     await expect(tear).toBeVisible({ timeout: 30_000 });
     const button = page.locator('[data-stop="rewind"]').first();
     const box = (await button.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(tear).toBeHidden();
+    await freeze(false);
     // The covered button took nothing: still here, and the second press is its own.
     await expect.poll(() => stopKeys(page, "CampaignRewind")).toContain("rewind");
     await show(page, "CampaignRewind", { runId, nodeId, fresh: true });
@@ -152,12 +164,13 @@ test.describe("with motion", () => {
   test("a key that ends the tear does not also press the button under it", async ({ page }) => {
     test.setTimeout(120_000);
     await installWave6Helpers(page);
-    await holdEntrances(page);
-    await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId: "escape-the-museum", fresh: true });
+    const freeze = await holdEntrances(page);
+    await openOn(page, "CampaignRewind", "seedGmw", "lostIssue3", { nodeId: "escape-the-museum", fresh: true }, freeze);
     const tear = page.locator("mc-rewind-tear");
     await expect(tear).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press("Enter", { delay: 200 });
     await expect(tear).toBeHidden();
+    await freeze(false);
     await expect.poll(() => stopKeys(page, "CampaignRewind")).toContain("rewind");
     await page.keyboard.press("Enter");
     await waitForScene(page, "CampaignBriefing", 40_000);

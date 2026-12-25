@@ -50,7 +50,7 @@ function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
     next: log.next ? { headline: recapWords(log.next.headline), promise: log.next.promise } : null,
     inForce: {
       heading: t("dossier.inForce"),
-      rows: log.inForce.map((row) => ({ label: row.label, value: row.value, note: recapWords(row.note) })),
+      rows: log.inForce.map((row) => ({ label: recapWords(row.label), value: row.value, note: recapWords(row.note) })),
       footer: t("dossier.inForce.footer"),
     },
   };

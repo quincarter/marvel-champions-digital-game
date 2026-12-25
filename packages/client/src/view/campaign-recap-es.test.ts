@@ -126,7 +126,7 @@ describe("the recap of every box", () => {
           ...(entry.detail === "" || entry.detail === entry.source?.text ? [] : [entry.detail]),
         ]),
       ]),
-      ...log.inForce.map((row) => row.note),
+      ...log.inForce.flatMap((row) => [row.label, row.note]),
     ];
     expect(ours.length).toBeGreaterThan(0);
     expect(ours.filter((text) => recapWordsEs(text) === text)).toEqual([]);

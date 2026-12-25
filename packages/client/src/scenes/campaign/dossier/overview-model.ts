@@ -234,7 +234,7 @@ function worldOf(overview: DossierOverview, marks: DossierMarks): DossierWorldMo
     heading: t("dossier.world"),
     rows: overview.world.map((row) => ({
       big: row.bigValue,
-      label: row.label,
+      label: recapWords(row.label),
       when: recapWords(row.when),
       mark: marks.field(row.id),
     })),
