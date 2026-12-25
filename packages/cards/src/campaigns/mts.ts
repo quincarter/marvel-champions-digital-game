@@ -755,6 +755,7 @@ export const MTS_CAMPAIGN_DEFINITION: CampaignDefinition = {
           hpSet("mc21.s3.setup.hp", "MC21 p. 17"),
           healToFull("mc21.s3.setup.heal", "MC21 p. 17", false),
           {
+            // MC21 p. 17: every campaign mode. The line is indented, but printed outside the shaded "Expert Campaign Only" box.
             id: "mc21.s3.setup.tower-damage",
             text: "If Avengers Tower had the Damaged trait, deal three damage to each identity.",
             citation: "MC21 p. 17",

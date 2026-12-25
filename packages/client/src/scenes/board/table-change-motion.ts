@@ -16,6 +16,8 @@ import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
+import { museumExhibit } from "./museum-mount.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { HoverPreview, screenHoverArea } from "../../ui/card-hover-preview.js";
 import { onTap } from "../../ui/tap.js";
@@ -332,8 +334,14 @@ export class TableChangeMotion {
     const titleHeight = 22;
     // With several heroes at the table, whose card it was goes under its name.
     const owned = game.players.length > 1;
-    const nameHeight = owned ? 34 : 18;
     const count = entry.cards.length;
+    // In the Collector's museum, a card put into The Collection goes on display (#1682): a case over its picture and
+    // museum labels in place of the names.
+    const labels =
+      entry.zone === "collection" ? entry.cards.flatMap((each) => museumExhibit(game, each.instanceId) ?? []) : [];
+    const exhibits = labels.length > 0;
+    const short = view.layout.viewport.height < 500;
+    const nameHeight = exhibits ? exhibitRowsHeight(labels.length, short) + 8 : owned ? 34 : 18;
     const room = area.width - 2 * (pad + 6);
     const height0 = phone ? Math.min(128, area.height * 0.2) : Math.min(220, area.height * 0.28);
     const row = removedRow(count, room, height0);
@@ -390,11 +398,15 @@ export class TableChangeMotion {
       const frame = scene.add.graphics().setDepth(1002);
       if (!image) fillCardShape(frame.fillStyle(surface.parchment.hex, 1), rect);
       strokeCardShape(frame.lineStyle(2, surface.paper.hex, 1), rect);
+      if (exhibits) {
+        const glass = drawExhibitCase(scene, rect, 1003);
+        closeExhibit(scene, glass, null, rect.height * 0.4, now - entry.shownAt!, appSession().settings.reducedMotion);
+      }
       if (image) {
         image.setDepth(1002);
         if (index >= entry.seen) parts.push(image);
       }
-      if (card) {
+      if (card && !exhibits) {
         const name = scene.add
           .text(
             rect.x + rect.width / 2,
@@ -421,6 +433,8 @@ export class TableChangeMotion {
             .setDepth(1003);
           fitText(whose, count === 1 ? panel.width - 2 * pad : cardWidth, typeRole.label.size);
         }
+      }
+      if (card) {
         this.#plain.set(`removed:${removal.instanceId}`, { ...rect, cardId: removal.cardId });
         // The picture's own zone, so the hover popover is over the card and not the panel; a tap closes like any other.
         const own = scene.add
@@ -431,6 +445,17 @@ export class TableChangeMotion {
         onTap(own, dismiss, `removed-card:${removal.instanceId}`);
       }
     });
+    if (exhibits) {
+      const top = panel.y + pad + titleHeight + cardHeight + 8;
+      for (const plaque of drawExhibitRows(
+        scene,
+        { x: panel.x + pad, y: top, width: panel.width - 2 * pad },
+        labels,
+        1002,
+        short,
+      ))
+        closeExhibit(scene, plaque, null, 8, now - entry.shownAt - 300, appSession().settings.reducedMotion);
+    }
     if (row.more) {
       const rect = {
         x: startX + row.more.x,

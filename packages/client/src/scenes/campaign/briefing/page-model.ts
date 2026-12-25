@@ -29,6 +29,8 @@ import { briefingViewFor } from "./view-of.js";
 /** "What's different in this mission" (#1681) for the issue on the Briefing; null when nothing is written for it. */
 function differencesOf(state: BriefingState, record: CampaignRecord, phone: boolean): DifferencesModel | null {
   if (!state.definition) return null;
+  // Not before the issue has composed or asked its question: only then is it known whether to start open.
+  if (!state.pending && !record.attempt && !state.composeFailed) return null;
   const nodeId = currentNodeIdOf(record);
   const scenarioId = issueScenarioIdOf(state.definition, nodeId);
   if (nodeId === null || scenarioId === null) return null;
@@ -44,7 +46,7 @@ function differencesOf(state: BriefingState, record: CampaignRecord, phone: bool
   });
   if (points.length === 0) return null;
   // Headlines only where space is short: a phone, or while a question waits under it.
-  return { key: nodeId, points, startOpen: !phone && !state.pending, guide: true };
+  return { key: `${record.id}:${nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
 }
 
 const countOf = (row: BriefingView["decks"][number]): string =>
@@ -109,9 +111,13 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const genre = !!pending && isGenreSetPick(state, pending);
   const waiting = (panel: WaitingPanel): string | null =>
     view ? null : waitingNoteIn(panel, pending ? "asking" : "composing", genre);
+  const rows = view ? view.handled.map((row) => text.handledRow(row)) : [];
+  // No between-games row is not "nothing": the issue's own setup instructions are carried out when it opens.
+  const onOpen = rows.length === 0 && (record.attempt?.input.instructions?.length ?? 0) > 0;
   const handled: HandledModel = {
-    rows: view ? view.handled.map((row) => text.handledRow(row)) : [],
+    rows,
     waiting: waiting("handled"),
+    ...(onOpen ? { none: t("briefing.handled.onOpen") } : {}),
   };
   const decks: DecksModel = {
     rows: view
