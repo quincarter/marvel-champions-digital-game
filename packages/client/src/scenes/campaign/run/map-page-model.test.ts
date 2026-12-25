@@ -241,11 +241,15 @@ describe("the ground campaigns' maps", () => {
       });
       return plateOf(map, "zola");
     };
+    const finished = await mapOf((service) => seedDesignRun(service, "finished"));
+    expect(finished("taskmaster").plate.lines).toEqual(["Won, with nothing to carry on from here."]);
+    expect(finished().plate.lines).toHaveLength(1);
+    expect(finished().stage.places.map((place) => place.afoot)).toEqual([false, false, true, true, true]);
     expect(await zola(false)).toContain("Hydra's prison fell");
     expect(await zola(true)).toContain("Hydra's prison was still standing");
     expect(plateOf(await mapOf((service) => seedDesignRun(service, "fresh")), "crossbones")).toContain("Quinjet");
     expect(plateOf(await mapOf((service) => seedDesignRun(service, "afterIssue3")), "zola")).not.toContain("Quinjet");
     const city = await mapOf((service) => seedSmRun(service, "afterIssue4"));
-    expect(plateOf(city, "mysterio")).toContain("in the team's decks: Brawn ×2.");
+    expect(plateOf(city, "mysterio")).toContain("choice of cards: Brawn ×2.");
   }, 60_000);
 });

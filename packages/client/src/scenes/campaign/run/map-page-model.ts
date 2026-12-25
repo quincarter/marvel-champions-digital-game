@@ -131,6 +131,7 @@ function placeOf(input: Input, story: CampaignStory | undefined, place: MapPlace
     kind: place.kind,
     look,
     spot: place.spec.spot,
+    afoot: place.kind === "issue" && place.spec.afoot === true,
     glow: place.spec.glow,
     art:
       sealed || !picture
@@ -269,11 +270,13 @@ function plateOf(input: Input, place: MapPlace): RunPlateModel {
       ? [{ type: "place" as const, target: crew.id, stop: "crew", label: t(input.map.chart.words.back), primary: true }]
       : []),
   ];
+  const won = place.kind === "issue" && place.row.status === "finished" && place.row.won;
   const over = run.won ? [t("run.won")] : run.lost || run.finished ? [t("run.over")] : [];
+  const lines = crew?.id === place.id ? [...over, ...plate.lines] : plate.lines;
   return {
     ...plate,
     glow: place.spec.glow,
-    lines: crew?.id === place.id ? [...over, ...plate.lines] : plate.lines,
+    lines: lines.length > 0 || !won ? lines : [t("map.memory.none")],
     actions: actions.map((action) => ({ ...action, glyph: action.primary ? input.glyphs.cta : null })),
   };
 }

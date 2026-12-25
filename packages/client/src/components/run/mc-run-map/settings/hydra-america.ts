@@ -19,24 +19,33 @@ function occupiedCity(ground: MapGround, reached: boolean) {
   const block = Math.min(64, wide / 6);
   const far = skylineOf(ground, 0.95, block * 0.8, random);
   const near = skylineOf(ground, 0.6, block, random);
-  const tallest = !reached ? [] : [...far.roofs].sort((a, b) => a.y - b.y).slice(0, 3);
+  const cloth = (roof: { readonly width: number }): number => roof.width * 0.46;
+  // On the tallest roofs a banner shows whole on: a far one only where no nearer building stands in front of it.
+  const clear = far.roofs.filter((roof) =>
+    near.roofs.every(
+      (other) =>
+        other.x > roof.x + roof.width || other.x + other.width < roof.x || other.y > roof.y + 6 + cloth(roof) * 2.1,
+    ),
+  );
+  const flown = reached ? [...clear, ...near.roofs].sort((a, b) => a.y - b.y).slice(0, 3) : [];
   const beam = (ground.base - ground.top) * 1.5;
   return svg`${(reached ? [0.22, 0.78] : []).map(
     (share, index) =>
       svg`<g transform=${`translate(${ground.left + wide * share} ${ground.base})`}
         ><path class=${`beam ${index === 0 ? "left" : "right"}`} d=${`M0 0L${-beam * 0.09} ${-beam}H${beam * 0.09}Z`}></path></g>`,
   )}<path class="far" d=${far.body}></path><path class="panes" d=${far.windows[0]}></path>
-    ${tallest.map(({ x, y, width }) => {
-      const cloth = width * 0.46;
-      return svg`<path class="banner" d=${`M${x + (width - cloth) / 2} ${y + 6}h${cloth}v${cloth * 2.1}l${-cloth / 2} ${-cloth * 0.4}l${-cloth / 2} ${cloth * 0.4}Z`}></path>
-        <circle class="crest" cx=${x + width / 2} cy=${y + 6 + cloth * 0.75} r=${cloth * 0.26}></circle>`;
-    })}
     <path class="near" d=${near.body}></path><path class="panes" d=${near.windows[0]}></path>
-    <path class="panes flicker" d=${near.windows[1]}></path>`;
+    <path class="panes flicker" d=${near.windows[1]}></path>
+    ${flown.map((roof) => {
+      const wide = cloth(roof);
+      const top = roof.y + 6;
+      return svg`<path class="banner" d=${`M${roof.x + (roof.width - wide) / 2} ${top}h${wide}v${wide * 2.1}l${-wide / 2} ${-wide * 0.4}l${-wide / 2} ${wide * 0.4}Z`}></path>
+        <circle class="crest" cx=${roof.x + roof.width / 2} cy=${top + wide * 0.75} r=${wide * 0.26}></circle>`;
+    })}`;
 }
 
-/** An island prison in dark water. */
-function island(ground: MapGround) {
+/** An island in dark water; once it is reached, with Hydra's prison on it. */
+function island(ground: MapGround, reached: boolean) {
   const { left, right, base, top, foot, node } = ground;
   const tall = base - top;
   const sea = base - tall * 0.3;
@@ -46,8 +55,8 @@ function island(ground: MapGround) {
   const keep = sea - tall * 0.12;
   const tower = (x: number, width: number, height: number) =>
     `M${x} ${keep}v${-height}l${width / 2} ${-width * 0.7}l${width / 2} ${width * 0.7}v${height}Z`;
-  return svg`<path class="far" d=${`M${node.x - half * 0.7} ${keep}v${-wall}h${half * 1.4}v${wall}Z${tower(node.x - half * 0.72, half * 0.24, wall * 2.4)}${tower(node.x + half * 0.44, half * 0.28, wall * 3)}`}></path>
-    <path class="near" d=${rock}></path>
+  return svg`${reached ? svg`<path class="prison" d=${`M${node.x - half * 0.7} ${keep}v${-wall}h${half * 1.4}v${wall}Z${tower(node.x - half * 0.72, half * 0.24, wall * 2.4)}${tower(node.x + half * 0.44, half * 0.28, wall * 3)}`}></path>` : nothing}
+    <path class="rock" d=${rock}></path>
     <path class="sea" d=${`M${left} ${sea}H${right}V${foot}H${left}Z`}></path>
     ${[0.2, 0.45, 0.72].map(
       (share, index) =>
@@ -103,7 +112,7 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
   // Far to near: a tall map's places come nearer down the page, a wide one's city stands in front of its neighbours.
   const ground = wide
     ? [
-        island({ ...prison, right: house.right }),
+        island({ ...prison, right: house.right }, reached(3)),
         redHouse(house, false, reached(4)),
         mountains({ ...lab, right: road.right }, 7, 5),
         occupiedCity(city, reached(2)),
@@ -112,7 +121,7 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
         mountains(lab, 7, 3),
         mountains(road, 11, 3),
         occupiedCity(city, reached(2)),
-        island(prison),
+        island(prison, reached(3)),
         redHouse(house, true, reached(4)),
       ];
   const fall = styleMap({ "--fall": `${snowed.height}px` });
@@ -169,6 +178,12 @@ const styles = css`
   }
   .hydra-america .crest {
     fill: #ffd23c;
+  }
+  .hydra-america .prison {
+    fill: #3c4a7a;
+  }
+  .hydra-america .rock {
+    fill: #26305a;
   }
   .hydra-america .sea {
     fill: #0c1a33;

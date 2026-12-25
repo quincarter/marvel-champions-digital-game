@@ -98,7 +98,7 @@ const styles = css`
   }
   /* On a tall map a caption is just above them. */
   :host([setting="new-york"]) .tall .flame {
-    height: calc(var(--face) * 1.1);
+    height: calc(var(--face) * 0.7);
   }
   :host([setting="new-york"]) .ship {
     position: relative;

@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { guard } from "lit/directives/guard.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import type { MapSetting } from "../../../campaign/maps/campaign-map.js";
@@ -153,7 +154,11 @@ export class McRunMap extends LitElement {
         ></div>`;
       })}
       <svg class="sky" viewBox=${`0 0 ${width} ${height}`} aria-hidden="true">
-        <g class=${`scenery ${m.setting}`}>${MAP_SETTINGS[m.setting].draw(layout, m.places)}</g>
+        <g class=${`scenery ${m.setting}`}>
+          ${guard([m.setting, width, height, m.here, m.places.map((place) => place.look).join()], () =>
+            MAP_SETTINGS[m.setting].draw(layout, m.places),
+          )}
+        </g>
         <path class="route ahead" d=${layout.ahead}></path>
         <path class="route trail" pathLength="1" d=${layout.flown}></path>
         <path class="route flown" pathLength="1" d=${layout.flown}></path>
@@ -219,7 +224,7 @@ export class McRunMap extends LitElement {
 
   #crew(m: RunMapModel, layout: MapLayout) {
     return html`<div
-      class=${layout.beside ? "crew beside" : "crew"}
+      class=${`crew${layout.beside ? " beside" : ""}${m.places[m.here]?.afoot ? " afoot" : ""}`}
       style=${styleMap({ "offset-path": `path("${layout.flight}")`, "--face": `${layout.face}px` })}
       aria-hidden="true"
     >

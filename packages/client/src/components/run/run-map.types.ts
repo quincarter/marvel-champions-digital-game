@@ -11,6 +11,8 @@ export interface MapPlaceModel {
   readonly kind: "issue" | "market";
   readonly look: MapPlaceLook;
   readonly spot: MapSpot;
+  /** The crew came here without what they fly in elsewhere. */
+  readonly afoot?: boolean;
   /** The place's own light (a CSS colour). */
   readonly glow: string;
   /** What the porthole looks into; a sealed place has only its few big pixels, or nothing while they bake. */

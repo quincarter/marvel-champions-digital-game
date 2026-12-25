@@ -310,6 +310,9 @@ export const McRunMapStyles = css`
     clip-path: polygon(100% 0, 100% 100%, 0 50%);
     transform-origin: right center;
   }
+  .afoot .flame {
+    visibility: hidden;
+  }
 
   @keyframes map-orbit {
     to {

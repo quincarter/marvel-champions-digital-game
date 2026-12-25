@@ -49,6 +49,8 @@ export interface MapIssueSpec extends MapPlaceBase {
   readonly nodeId: string;
   /** At this issue, in place of the map's own `next` words. */
   readonly next?: MessageKey;
+  /** The crew gets here without what it flies in on the rest of the map: no flame behind them. */
+  readonly afoot?: boolean;
 }
 
 export interface MapMarketSpec extends MapPlaceBase {
