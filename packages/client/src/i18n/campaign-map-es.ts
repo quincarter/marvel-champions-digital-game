@@ -223,13 +223,13 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.aos.embassy": "Embajada de I.M.A.",
   "map.aos.laboratory": "Isla de I.M.A.",
   "map.aos.airport": "El aeropuerto",
-  "map.aos.board": "La Junta Directiva",
+  "map.aos.board": "La Junta directiva",
   "map.aos.memory.evidence_one": "Conseguiste una carta de prueba.",
   "map.aos.memory.evidence_other": "Conseguiste {count} cartas de prueba.",
   "map.aos.memory.alert_one":
-    "Quedaba en juego un Esbirro o Plan secundario: el próximo número empieza con 1 de Amenaza en Nivel de alerta.",
+    "Quedaba en juego un Esbirro o Plan secundario: el próximo número coloca 1 de Amenaza en Nivel de alerta.",
   "map.aos.memory.alert_other":
-    "Quedaban en juego {count} Esbirros y Planes secundarios: el próximo número empieza con {count} de Amenaza en Nivel de alerta.",
+    "Quedaban en juego {count} Esbirros y Planes secundarios: el próximo número coloca {count} de Amenaza en Nivel de alerta.",
   "map.aos.memory.captives_one": "Sacaste a un prisionero. La primera celda del próximo número tiene menos cerrojos.",
   "map.aos.memory.captives_other":
     "Sacaste a {count} prisioneros. La primera celda del próximo número tiene menos cerrojos.",
@@ -250,6 +250,6 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.mojo.memory.longshot_other": "Longshot seguía en juego.",
   "map.mojo.memory.recorded_one": "{cards} queda en el registro.",
   "map.mojo.memory.recorded_other": "{cards} quedan en el registro.",
-  "map.mojo.memory.sets_one": "1 conjunto de género queda tachado.",
-  "map.mojo.memory.sets_other": "{count} conjuntos de género quedan tachados.",
+  "map.mojo.memory.sets_one": "Aquí tachaste 1 conjunto de género.",
+  "map.mojo.memory.sets_other": "Aquí tachaste {count} conjuntos de género.",
 };

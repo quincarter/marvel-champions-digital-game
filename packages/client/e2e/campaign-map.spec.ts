@@ -200,7 +200,7 @@ for (const { campaign, setting, first, next, says, stop = "afterIssue3", places 
     setting: "on-air",
     first: "magog",
     next: "mojo",
-    says: "1 genre set",
+    says: "checked off 1 genre set",
     stop: "afterIssue2",
     places: 3,
   },

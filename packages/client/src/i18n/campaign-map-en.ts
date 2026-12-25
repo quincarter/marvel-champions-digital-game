@@ -224,9 +224,9 @@ export const CAMPAIGN_MAP_EN = {
   "map.aos.memory.evidence_one": "You gained an evidence card.",
   "map.aos.memory.evidence_other": "You gained {count} evidence cards.",
   "map.aos.memory.alert_one":
-    "A minion or side scheme was still in play, so the next issue starts with 1 threat on Alert Level.",
+    "A minion or side scheme was still in play, so the next issue places 1 threat on Alert Level.",
   "map.aos.memory.alert_other":
-    "{count} minions and side schemes were still in play, so the next issue starts with {count} threat on Alert Level.",
+    "{count} minions and side schemes were still in play, so the next issue places {count} threat on Alert Level.",
   "map.aos.memory.captives_one": "You got one captive out. The first cell of the next issue has fewer locks.",
   "map.aos.memory.captives_other": "You got {count} captives out. The first cell of the next issue has fewer locks.",
   "map.aos.memory.adaptoids_one": "{cards} was still in play. It is back in issue 5.",
@@ -246,6 +246,6 @@ export const CAMPAIGN_MAP_EN = {
   "map.mojo.memory.longshot_other": "Longshot was still in play.",
   "map.mojo.memory.recorded_one": "{cards} is recorded for later issues.",
   "map.mojo.memory.recorded_other": "{cards} are recorded for later issues.",
-  "map.mojo.memory.sets_one": "1 genre set is checked off.",
-  "map.mojo.memory.sets_other": "{count} genre sets are checked off.",
+  "map.mojo.memory.sets_one": "You checked off 1 genre set here.",
+  "map.mojo.memory.sets_other": "You checked off {count} genre sets here.",
 } as const;

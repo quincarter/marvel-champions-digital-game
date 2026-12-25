@@ -107,7 +107,10 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
   const notes = wide
     ? nodes.slice(0, CARDS.length).map((node, index) => {
         const size = node.r * 0.42;
-        const [x, y] = [node.x + node.r * 1.12, node.y + node.r * (index % 2 === 0 ? -1.15 : 0.75)];
+        const [x, y] = [
+          Math.min(node.x + node.r * 1.12, width - size * 1.3),
+          node.y + node.r * (index % 2 === 0 ? -1.15 : 0.75),
+        ];
         return svg`<g transform=${`translate(${x} ${y}) rotate(${index % 2 === 0 ? 7 : -8})`}>
           <g class=${`note t${index % 3}`}><path class="paper" d=${box(0, 0, size, size)}></path>
           <path class="scrawl" d=${[0.3, 0.5, 0.7].map((at) => `M${size * 0.16} ${size * at}H${size * (at === 0.7 ? 0.55 : 0.84)}`).join("")}></path></g></g>`;
@@ -262,7 +265,7 @@ const styles = css`
   }
   .case-board .who {
     fill: #ff4a3d;
-    font: 700 52px var(--font-display, sans-serif);
+    font: 400 56px var(--mc-font-display);
     text-anchor: middle;
   }
   .case-board .folder {
@@ -346,7 +349,7 @@ const styles = css`
   }
   @keyframes case-glow {
     50% {
-      fill: #8be86f;
+      opacity: 0.72;
     }
   }
   @keyframes case-flutter {

@@ -81,11 +81,14 @@ function screens(centre: Point, r: number, reach: number) {
       const point = (angle: number, far: number) =>
         `${centre.x + Math.cos(angle) * far} ${centre.y + Math.sin(angle) * far}`;
       const look = Math.floor(random() * 5);
-      return svg`<path class=${`screen k${look} t${Math.floor(random() * 3)}`} d=${`M${point(a, inner)}L${point(a, outer)}L${point(b, outer)}L${point(b, inner)}Z`}></path>`;
+      const live = random() < 0.35 ? " live" : "";
+      return svg`<path class=${`screen k${look}${live} t${Math.floor(random() * 3)}`} d=${`M${point(a, inner)}L${point(a, outer)}L${point(b, outer)}L${point(b, inner)}Z`}></path>`;
     });
   const rings = [];
-  for (let inner = r * 1.14, step = 0; inner < reach; inner += r * 0.52, step++)
-    rings.push(ring(inner, inner + r * 0.46, 11 + step * 4, step * 0.5));
+  // Never so thin that a very short map is all rings.
+  const step = Math.max(r * 0.52, reach / 8);
+  for (let inner = r * 1.14, index = 0; inner < reach; inner += step, index++)
+    rings.push(ring(inner, inner + step * 0.88, 11 + index * 4, index * 0.5));
   return svg`<g class="screens">${rings}</g>`;
 }
 
@@ -114,13 +117,14 @@ const draw: MapSettingArt["draw"] = (layout, places) => {
   return svg`${sets.map((frame, index) => {
     const [left, right] = wide ? [edges[index]!, edges[index + 1]!] : [0, width];
     const { from, floor } = frame;
+    const set = { ...frame, left, right };
     if (places[index]?.look === "sealed") return curtain(left, right, from, floor);
     const node = nodes[index]!;
     const art =
       index === 0
-        ? arena(frame, wide)
+        ? arena(set, wide)
         : index === 1
-          ? flats(frame, wide)
+          ? flats(set, wide)
           : screens(
               node,
               node.r,
@@ -298,6 +302,8 @@ const styles = css`
     fill: #2fa8d8;
     stroke: #050b1c;
     stroke-width: 2;
+  }
+  .on-air .screen.live {
     animation: air-screen 4s steps(1) var(--from, 0s) infinite;
   }
   .on-air .screen.k1 {
@@ -359,13 +365,13 @@ const styles = css`
   }
   @keyframes air-screen {
     30% {
-      fill: #0f3f73;
+      opacity: 0.3;
     }
     45% {
-      fill: #e8fbff;
+      opacity: 0.75;
     }
     55% {
-      fill: #2b7fc0;
+      opacity: 0.45;
     }
   }
   @keyframes air-sweep {

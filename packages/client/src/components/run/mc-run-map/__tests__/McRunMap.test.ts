@@ -101,6 +101,15 @@ describe("mc-run-map", () => {
     }
   });
 
+  it.each([2, 3, 10])("draws a map only %i px high without drawing forever", async (height) => {
+    const places = Array.from({ length: 5 }, (_, at) => place({ id: `p${at}`, spot: spot(0.1 + at * 0.2) }));
+    for (const setting of Object.keys(MAP_SETTINGS) as MapSetting[]) {
+      const box = { width: 1280, height };
+      const el = await mount("mc-run-map", { model: { ...model, setting, places, here: 0, selected: "p0" }, box });
+      expect(find(el, `.scenery.${setting}`)!.querySelectorAll("*").length, setting).toBeLessThan(2000);
+    }
+  });
+
   // What gives a place away, by the setting, its place in play order and the class it is drawn with.
   it.each<[MapSetting, number, string]>([
     ["underground", 1, "crane"],

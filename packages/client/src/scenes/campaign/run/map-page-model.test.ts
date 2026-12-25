@@ -436,8 +436,8 @@ describe("the ground campaigns' maps", () => {
   it("counts the genre sets each of Mojo's episodes used, not all of them so far", async () => {
     const map = await mapOf((service) => seedMojoRun(service, "finished"));
     expect(map().stage.setting).toBe("on-air");
-    expect(plateOf(map, "magog")).toContain("1 genre set is");
-    expect(plateOf(map, "spiral")).toContain("3 genre sets are");
+    expect(plateOf(map, "magog")).toContain("checked off 1 genre set here");
+    expect(plateOf(map, "spiral")).toContain("checked off 3 genre sets here");
     expect(plateOf(map, "spiral")).toContain("Longshot was still in play");
     expect(plateOf(map, "spiral")).toContain("recorded for later issues");
   }, 120_000);
