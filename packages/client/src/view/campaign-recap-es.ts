@@ -157,10 +157,8 @@ export const FIELD_LABELS_ES: Readonly<Record<string, string>> = {
   "allies and persona supports removed from the campaign": "Aliados y Apoyos Persona retirados de la campaña",
   "trust established?": "Confianza establecida",
   "mary defeated?": "Mary derrotada",
-  "was your creeping corruption overpowering? scenario #1 (shadows in the night)":
-    "Tu Creeping Corruption era abrumadora (escenario 1)",
-  "was your creeping corruption overpowering? scenario #2 (shadow labyrinth)":
-    "Tu Creeping Corruption era abrumadora (escenario 2)",
+  "OVERPOWERING in #1": "Tu Creeping Corruption era abrumadora (escenario 1)",
+  "OVERPOWERING in #2": "Tu Creeping Corruption era abrumadora (escenario 2)",
 };
 
 const many = (count: string, one: string, other: string): string => `${count} ${/^\D?1$/.test(count) ? one : other}`;

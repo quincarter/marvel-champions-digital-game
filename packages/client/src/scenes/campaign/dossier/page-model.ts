@@ -57,7 +57,12 @@ function logOf(log: DossierLog, marks: DossierMarks): DossierLogModel {
   };
 }
 
-function heroOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases): DossierHeroModel | null {
+function heroOf(
+  loaded: LoadedDossier,
+  seatNumber: number,
+  leases: PictureLeases,
+  marks: DossierMarks,
+): DossierHeroModel | null {
   if (!loaded.heroes.has(seatNumber)) {
     loaded.heroes.set(
       seatNumber,
@@ -80,13 +85,19 @@ function heroOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases
       name: card.name,
       text: card.textLine,
       improves: card.improvesIn ? t("dossier.hero.improves", { when: card.improvesIn }) : null,
+      mark: marks.card(seatNumber, card),
     })),
     statsHeading: t("dossier.hero.stats", { number: loaded.issueNumber }),
     stats: hero.stats.map((stat) => ({ label: stat.label, value: stat.value, note: stat.note })),
   };
 }
 
-function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases): DossierHeroesModel {
+function heroesOf(
+  loaded: LoadedDossier,
+  seatNumber: number,
+  leases: PictureLeases,
+  marks: DossierMarks,
+): DossierHeroesModel {
   return {
     seats: loaded.seatNumbers.map((number) => {
       const seat = loaded.overview.seats.find((candidate) => candidate.seatNumber === number);
@@ -101,7 +112,7 @@ function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeas
         picture: seat ? heroFace(leases, seat.identityCardId, seat.identityPrinting) : null,
       };
     }),
-    hero: heroOf(loaded, seatNumber, leases),
+    hero: heroOf(loaded, seatNumber, leases, marks),
   };
 }
 
@@ -137,7 +148,7 @@ function bodyOf(state: DossierState, loaded: LoadedDossier, leases: PictureLease
     case "log":
       return { tab: "log", log: logOf(loaded.log, marks) };
     case "heroes":
-      return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases) };
+      return { tab: "heroes", heroes: heroesOf(loaded, state.seatNumber, leases, marks) };
     case "issues":
       return { tab: "issues", issues: loaded.issues.map((issue) => issueRowOf(issue, leases, marks)) };
   }

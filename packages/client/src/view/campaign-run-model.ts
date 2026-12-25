@@ -34,6 +34,9 @@ export const FIELD_SHORT_LABEL: Readonly<Record<string, string>> = {
   basicUpgrade: "condition",
   remainingHp: "HP",
   units: "unit",
+  // The sheet prints these two as questions (Shadowland, MC65 p. 20).
+  overpowering1: "OVERPOWERING in #1",
+  overpowering2: "OVERPOWERING in #2",
 };
 
 /**

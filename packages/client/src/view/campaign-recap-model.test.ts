@@ -3,6 +3,7 @@
  * counts.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { CAMPAIGNS } from "@mc/cards";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import {
@@ -11,13 +12,16 @@ import {
   seedFreshRun,
   seedGmwRun,
   seedMtsRun,
+  seedNextEvolRun,
   seedSmRun,
 } from "../campaign/dev-fixtures.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
-import { dossierFreshOf, freshFieldKey } from "./campaign-dossier-fresh.js";
-import { campaignDossierLog } from "./campaign-dossier-model.js";
+import { dossierFreshOf, freshCardTone, freshFieldKey } from "./campaign-dossier-fresh.js";
+import { campaignDossierHero, campaignDossierLog } from "./campaign-dossier-model.js";
+import { unlistedFieldIds } from "./campaign-log-deltas.js";
 import { logChangeTone } from "./campaign-log-tone.js";
+import { missionResultWordsOf } from "./campaign-mission-model.js";
 import { unlockTone } from "./campaign-recap-nodes.js";
 import { campaignRecapOf, countOf, laterUseOf, type RecapRow } from "./campaign-recap-model.js";
 
@@ -171,6 +175,14 @@ describe("campaignRecapOf", () => {
     ]);
   });
 
+  it("says a two-sided card is gone once", async () => {
+    const run = await seedNextEvolRun(service, "afterIssue1");
+    const gone = recap(run, run.history.at(-1)!.nodeId).filter((row) =>
+      row.headline.endsWith("removed from the campaign"),
+    );
+    expect(gone.map((row) => row.headline)).toEqual(["Establish Safehouse removed from the campaign"]);
+  });
+
   it("names a card once when the log lists it and a later step puts it in a deck", async () => {
     const run = structuredClone(await seedDesignRun(service, "afterIssue3"));
     const entry = run.history.find((each) => each.nodeId === "crossbones")!;
@@ -226,6 +238,48 @@ describe("logChangeTone", () => {
   });
 });
 
+describe("the side each field counts on", () => {
+  /** Read by a later setup, and good or bad only by what else is in play. */
+  const NEITHER = new Set([
+    "remainingHp",
+    "galacticArtifacts",
+    "communityService",
+    "modularSets",
+    "missions",
+    "overseers",
+    "sideSchemeScenario1",
+    "sideSchemeScenario2",
+    "sideSchemeScenario3",
+    "sideSchemeScenario4",
+    "secrets1",
+    "secrets2",
+    "secrets3",
+    "secrets4",
+  ]);
+
+  it("is known for every field a victory logs and a later setup reads", () => {
+    const plain = Object.values(CAMPAIGNS).flatMap((definition) => {
+      const { everyNodeSetup, everyNodeVictory, graph, logFields } = definition;
+      const unlisted = unlistedFieldIds(definition);
+      const victory = JSON.stringify([everyNodeVictory, graph.nodes.map((node) => node.victory)]);
+      const setup = JSON.stringify(
+        [...(everyNodeSetup ?? []), ...graph.nodes.flatMap((node) => node.setup)].map(({ step, when }) => [step, when]),
+      );
+      return logFields
+        .map((field) => field.id)
+        .filter((id) => !unlisted.has(id) && [victory, setup].every((text) => text.includes(`"${id}"`)))
+        .filter((id) => {
+          const mission = missionResultWordsOf(id, "defeated") !== null;
+          // A pool slot's side is its card's (`poolHelps`).
+          if (mission || id.endsWith("InPool")) return false;
+          const change = { kind: "write", field: id, seatNumber: null, value: { kind: "flag", value: true } } as const;
+          return logChangeTone(change, { cardType: () => undefined, poolHelps: () => undefined }) === "plain";
+        });
+    });
+    expect(plain.filter((id) => !NEITHER.has(id))).toEqual([]);
+  });
+});
+
 describe("dossierFreshOf", () => {
   const freshOf = (record: CampaignRecord) =>
     dossierFreshOf(record, campaignDossierLog(record, service.definitionFor(record), nameOf, nameOf), {
@@ -240,6 +294,20 @@ describe("dossierFreshOf", () => {
     expect(fresh.fields.get(freshFieldKey("units", 2))).toBe("help");
     expect(fresh.fields.has(freshFieldKey("collectionCount"))).toBe(false);
     expect([...fresh.entries.keys()].every((key) => key.startsWith("brotherhood-of-badoon:"))).toBe(true);
+  });
+
+  it("marks the campaign cards the last win gave each hero, not the ones from before", async () => {
+    const run = await seedSmRun(service, "afterIssue3");
+    const fresh = freshOf(run)!;
+    const definition = service.definitionFor(run);
+    const cards = run.seats.flatMap(({ seatNumber }) =>
+      campaignDossierHero(run, definition, seatNumber, (id) => byId.get(id))!.campaignCards.map((card) => ({
+        latest: card.grantedAtNodeId === fresh.nodeId,
+        tone: freshCardTone(fresh, seatNumber, card),
+      })),
+    );
+    expect(new Set(cards.map((card) => card.latest))).toEqual(new Set([true, false]));
+    for (const card of cards) expect(card.tone !== undefined).toBe(card.latest);
   });
 
   it("does not mark a total the last win added nothing to", async () => {

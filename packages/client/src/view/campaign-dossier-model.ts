@@ -1164,6 +1164,8 @@ export interface DossierHeroCampaignCard {
   readonly name: string;
   readonly textLine: string;
   readonly improvesIn: string | null;
+  /** The issue that gave it; null for a card the hero only recorded. */
+  readonly grantedAtNodeId: string | null;
 }
 
 export interface DossierHeroStatRow {
@@ -1186,7 +1188,7 @@ export interface DossierHero {
 }
 
 /** Per-seat card-list fields whose cards the Heroes tab shows as that hero's campaign cards. */
-const HERO_RECORDED_FIELDS: readonly string[] = ["recordedCards"];
+export const HERO_RECORDED_FIELDS: readonly string[] = ["recordedCards"];
 
 export function campaignDossierHero(
   record: CampaignLog & { readonly name: string },
@@ -1241,24 +1243,25 @@ export function campaignDossierHero(
     const value = seat.fields[fieldId];
     return value?.kind === "cardList" ? value.cardIds : [];
   }).filter((id) => !seat.grants.some((grant) => grant.cardId === id));
-  const cardsOfHero: readonly { readonly cardId: CardId; readonly recorded: boolean }[] = [
-    ...seat.grants.map((grant: CampaignGrant) => ({ cardId: grant.cardId, recorded: false })),
-    ...recordedIds.map((id) => ({ cardId: id, recorded: true })),
+  const cardsOfHero: readonly { readonly cardId: CardId; readonly grantedAtNodeId: string | null }[] = [
+    ...seat.grants.map((grant: CampaignGrant) => ({ cardId: grant.cardId, grantedAtNodeId: grant.grantedAtNodeId })),
+    ...recordedIds.map((id) => ({ cardId: id, grantedAtNodeId: null })),
   ];
-  const campaignCards: DossierHeroCampaignCard[] = cardsOfHero.map(({ cardId: grantedCardId, recorded }) => {
+  const campaignCards: DossierHeroCampaignCard[] = cardsOfHero.map(({ cardId: grantedCardId, grantedAtNodeId }) => {
     const grant = { cardId: grantedCardId };
     const card = cardOf(grant.cardId as string);
     const typeLabel = card ? card.type.replace(/_/g, " ") : "card";
     const textLine =
       card && "text" in card ? (card as { readonly text: { readonly current: string } }).text.current : "";
     const grantFieldId = fieldIdOfGrant(grant.cardId as string);
-    const improving = grantFieldId && !recorded ? nodeImprovingField(definition, grantFieldId) : null;
+    const improving = grantFieldId && grantedAtNodeId !== null ? nodeImprovingField(definition, grantFieldId) : null;
     return {
       cardId: grant.cardId as string,
       typeLabel,
       name: card?.name ?? (grant.cardId as string),
       textLine: firstLineOf(textLine),
       improvesIn: nodeIndexLabel(definition, improving),
+      grantedAtNodeId,
     };
   });
 

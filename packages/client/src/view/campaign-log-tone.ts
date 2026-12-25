@@ -28,6 +28,7 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   experimental: "harm",
   delayCounters: "harm",
   imprisonedAllies: "harm",
+  engagedWithEnemy: "harm",
   // Galaxy's Most Wanted
   units: "help",
   evasionCounters: "help",
@@ -35,6 +36,10 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   collection: "harm",
   collectionCount: "harm",
   powerStoneControl: "harm",
+  collectionOwned: "harm",
+  // The Mad Titan's Shadow: damage, and half a deck, at a later setup
+  avengersTowerDamaged: "harm",
+  infinityStones1BCompleted: "harm",
   // Mutant Genesis: a defeated campaign side scheme earns role upgrades next issue
   frightenedPolice: "help",
   enemyOfMyEnemy: "help",
@@ -43,6 +48,7 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   jubilee: "help",
   futurePast: "harm",
   heldAllies: "harm",
+  captives: "help",
   // Sinister Motives: its counters go on as threat
   wakingNightmare: "harm",
   // Shuffled into every later encounter deck (MC27 p. 22)
@@ -53,6 +59,11 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   lastOnesStanding: "harm",
   // MojoMania and Shadowland
   recordedCards: "help",
+  // Revealed on the players' side, instead of shuffled into the encounter deck
+  longshotInPlay: "help",
+  // A corruption counter for each at later setups
+  overpowering1: "harm",
+  overpowering2: "harm",
   // NeXt Evolution
   environmentsEarned: "help",
   maraudersDefeated: "help",
@@ -64,6 +75,11 @@ const FIELD_TONE: Readonly<Record<string, CampaignMarkTone>> = {
   rescuedCaptives: "help",
   minionsAndSideSchemes: "harm",
   survivingThunderbolts: "harm",
+  adaptoidEnvironments: "harm",
+  evidence: "help",
+  // Fear No Evil: Typhoid Mary's ally side joins only while she is trusted and not defeated
+  trustEstablished: "help",
+  maryDefeated: "harm",
 };
 
 /** Fields the players pay with: a total that went down was spent on something, not lost. */

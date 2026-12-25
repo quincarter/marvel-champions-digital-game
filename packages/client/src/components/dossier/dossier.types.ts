@@ -248,6 +248,8 @@ export interface DossierHeroCardModel {
   readonly name: string;
   readonly text: string;
   readonly improves: string | null;
+  /** What the last issue gave, until it has been seen. */
+  readonly mark?: CampaignMarkModel | null;
 }
 
 export interface DossierHeroStatModel {

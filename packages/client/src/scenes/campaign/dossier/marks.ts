@@ -7,8 +7,8 @@ import type {
   CampaignMarkTone,
 } from "../../../components/campaign/mc-campaign-mark/mc-campaign-mark.types.js";
 import { t, type MessageKey } from "../../../i18n/translate.js";
-import { freshFieldKey } from "../../../view/campaign-dossier-fresh.js";
-import { walletFieldsOf } from "../../../view/campaign-dossier-model.js";
+import { freshCardTone, freshFieldKey } from "../../../view/campaign-dossier-fresh.js";
+import { walletFieldsOf, type DossierHeroCampaignCard } from "../../../view/campaign-dossier-model.js";
 import type { DossierTab } from "../routes.js";
 import type { LoadedDossier } from "./state.js";
 
@@ -27,6 +27,8 @@ export interface DossierMarks {
   readonly wallet: (seatNumber: number) => CampaignMarkModel | null;
   /** Just "New", for a panel over any of these shared fields, or a row that says which side it is on by itself. */
   readonly isNew: (fieldIds: readonly string[], tone?: CampaignMarkTone) => CampaignMarkModel | null;
+  /** One of a hero's campaign cards. */
+  readonly card: (seatNumber: number, card: DossierHeroCampaignCard) => CampaignMarkModel | null;
   readonly issue: (nodeId: string) => CampaignMarkModel | null;
 }
 
@@ -47,6 +49,7 @@ export function dossierMarksOf(
     },
     isNew: (fieldIds, tone = "plain") =>
       fieldIds.some((id) => fresh?.fields.has(freshFieldKey(id))) ? { label: t(WORD.plain), tone } : null,
+    card: (seatNumber, card) => said(fresh ? freshCardTone(fresh, seatNumber, card) : undefined),
     issue: (nodeId) => (fresh?.nodeId === nodeId ? said("plain") : null),
   };
 }
