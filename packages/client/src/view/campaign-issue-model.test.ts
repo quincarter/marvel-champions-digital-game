@@ -241,5 +241,6 @@ it("follows the order Fear No Evil's cases were taken in, with who was met there
   expect(at("protection-racket")).toMatchObject({ number: 3, nextFinishedNodeId: "the-getaway", nextNumber: 5 });
   expect(at("the-getaway")).toMatchObject({ prevNodeId: "protection-racket", prevNumber: 3 });
   // The story tells the win, which nobody had here.
-  expect(at("art-museum-heist")).toMatchObject({ won: false, recap: "", attempts: [], nextFinishedNodeId: null });
+  expect(at("art-museum-heist")).toMatchObject({ won: false, recap: "", attempts: [] });
+  expect(at("art-museum-heist")).toMatchObject({ prevNodeId: "protection-racket", nextFinishedNodeId: "the-getaway" });
 });

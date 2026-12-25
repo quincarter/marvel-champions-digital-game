@@ -274,7 +274,7 @@ export const CAMPAIGN_MAP_ES: Readonly<Partial<Record<keyof typeof CAMPAIGN_MAP_
   "map.shadowland.memory.recorded_other":
     "{cards} pueden volver a entrar en juego, a cambio de 1 contador de corrupción cada una.",
   "map.state.failed": "Fracasado",
-  "map.state.marks": "Puede ser el próximo · {count} de {of} marcas",
+  "map.state.marks": "Puede ser el siguiente · {count} de {of} marcas",
   "map.failed.turned": "Ganaste aquí, pero una derrota posterior lo deshizo.",
   "map.failed.marks": "Este caso se perdió para siempre.",
   "map.lostHere_one": "Has perdido aquí una vez.",

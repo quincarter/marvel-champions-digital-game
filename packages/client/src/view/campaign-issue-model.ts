@@ -239,8 +239,11 @@ export function campaignIssueModel(
   });
   const winning = attemptEntries.find((entry) => entry.outcome === "won") ?? null;
   const finished = finishedNodeIds(record, definition);
-  const at = finished.indexOf(nodeId);
   const nodeIds = issueOrderOf(record, definition, null);
+  // From this issue's own turn, so one that failed without a game still leads to the ones around it.
+  const turn = nodeIds.indexOf(nodeId);
+  const prev = finished.filter((id) => nodeIds.indexOf(id) < turn).at(-1) ?? null;
+  const next = finished.find((id) => nodeIds.indexOf(id) > turn) ?? null;
   return {
     nodeId,
     number: issueNumberOf(nodeIds, nodeId),
@@ -260,9 +263,9 @@ export function campaignIssueModel(
           unlistedFieldIds(definition),
         )
       : [],
-    prevNodeId: at > 0 ? (finished[at - 1] ?? null) : null,
-    prevNumber: at > 0 ? issueNumberOf(nodeIds, finished[at - 1]!) : null,
-    nextNumber: at >= 0 && at < finished.length - 1 ? issueNumberOf(nodeIds, finished[at + 1]!) : null,
-    nextFinishedNodeId: at >= 0 && at < finished.length - 1 ? (finished[at + 1] ?? null) : null,
+    prevNodeId: prev,
+    prevNumber: prev === null ? null : issueNumberOf(nodeIds, prev),
+    nextNumber: next === null ? null : issueNumberOf(nodeIds, next),
+    nextFinishedNodeId: next,
   };
 }

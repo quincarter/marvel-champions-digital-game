@@ -74,14 +74,17 @@ describe("the Briefing's Spanish", () => {
   it("says Fear No Evil's facts in Spanish, leaving out the same bookkeeping the English does", () => {
     const english = storyFor("fne")!.handledWords!;
     const say = handledWordsIn("fne", english, "es")!;
-    const villain = say({
-      kind: "write",
-      field: "villain.art-museum-heist",
-      mode: "set",
-      value: { kind: "choice", option: "typhoid_mary" },
-      options: undefined,
-    });
-    expect(villain).toBe("María Tifoidea es el villano de Robo en el museo de arte.");
+    const villain = (option: string) =>
+      say({
+        kind: "write",
+        field: "villain.art-museum-heist",
+        mode: "set",
+        value: { kind: "choice", option },
+        options: undefined,
+      });
+    expect(villain("typhoid_mary")).toBe("María Tifoidea es el villano de Robo en el museo de arte.");
+    // A name Spanish leaves as it is, still written as a name.
+    expect(villain("bullseye")).toBe("Bullseye es el villano de Robo en el museo de arte.");
     const draw = say({ kind: "choice", slot: "drawA", picked: ["the-getaway"], random: true, seatNumber: null });
     expect(draw).toBe("Ha salido La huida, que recibe una marca.");
     const checks = say({ kind: "field", field: "checks", value: { kind: "number", value: 1 }, nodeId: "kingpin" });

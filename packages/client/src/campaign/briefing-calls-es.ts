@@ -155,8 +155,10 @@ const FNE_METHOD_ES: Readonly<Record<string, string>> = {
 };
 
 /** A villain set or a scenario id in Spanish; an id with neither reads as its own words. */
-const fneNameOf = (id: string): string =>
-  VILLAIN_ES[wordsOfId(id)] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? id.replace(/[-_]+/g, " ");
+const fneNameOf = (id: string): string => {
+  const words = wordsOfId(id);
+  return VILLAIN_ES[words] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? words;
+};
 
 /** `stories/fne.ts`'s `handledWords`, sentence for sentence: "" (left out) and undefined (log wording) match it. */
 const FNE_HANDLED_WORDS_ES: HandledWords = (fact) => {
