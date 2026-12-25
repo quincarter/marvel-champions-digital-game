@@ -1989,3 +1989,220 @@ describe("MC16 p. 12/p. 14 — Galactic Artifacts recorded in the victory displa
     expect(getInstance(state, villain.instanceId)?.statuses.tough).toBeGreaterThan(0); // Crystal Ball
   });
 });
+
+// -----------------------------------------------------------------------------------------------------------------
+// The Collection's record holds every player card, one entry per copy, and each owner removes their own (MC16
+// pp. 10, 12; RRG 1.8 "Player Card", p. 33; FFG ruling June 2, 2026 (3) #3-4). Every win below is read off a real
+// finished game.
+// -----------------------------------------------------------------------------------------------------------------
+
+const ENERGY = "16021";
+const ROOT_STOMP = "16005";
+
+/** Groot and Rocket, Rocket's deck carrying Groot's printing of Energy, so both heroes own one card id. */
+const SHARED_ENERGY_SEATS: readonly CampaignSeatSetup[] = seatsOf(TWO_SEATS).map((seat, i) =>
+  i === 0
+    ? seat
+    : {
+        ...seat,
+        deck: {
+          ...seat.deck,
+          cards: seat.deck.cards.map((line) =>
+            (line.cardId as string) === "16049" ? { ...line, cardId: ENERGY as CardId } : line,
+          ),
+        },
+      },
+);
+
+const PLAYER_ZONES = ["deck", "hand", "discard"] as const;
+
+/** `count` copies of `code` that player `seat` (0-based) still has in their deck, hand or discard pile. */
+function copiesOf(state: GameState, seat: number, code: string, count = 99): readonly InstanceId[] {
+  const player = state.players[seat]!;
+  return PLAYER_ZONES.flatMap((zone) => player[zone])
+    .filter((id) => (state.instances[id]!.cardId as string) === code)
+    .slice(0, count);
+}
+
+/** The finished state with exactly `held` in The Collection (what setup put there goes back to its owner's deck). */
+function withCollection(state: GameState, held: readonly InstanceId[]): GameState {
+  const before = state.scenarioAreas?.["The Collection"] ?? [];
+  const taken = new Set<InstanceId>(held);
+  return {
+    ...state,
+    players: state.players.map((player) => ({
+      ...player,
+      hand: player.hand.filter((id) => !taken.has(id)),
+      discard: player.discard.filter((id) => !taken.has(id)),
+      deck: [...player.deck, ...before.filter((id) => state.instances[id]!.ownerId === player.playerId)].filter(
+        (id) => !taken.has(id),
+      ),
+    })),
+    scenarioAreas: { ...state.scenarioAreas, "The Collection": held },
+    encounterDecks: Object.fromEntries(
+      Object.entries(state.encounterDecks).map(([id, piles]) => [
+        id,
+        { ...piles, deck: piles.deck.filter((card) => !taken.has(card)) },
+      ]),
+    ) as GameState["encounterDecks"],
+  };
+}
+
+/** Plays issue #2 to a win with what `stage` leaves in The Collection, and folds the real result into the log. */
+function winMuseum(
+  modes: PlayModes,
+  seats: readonly CampaignSeatSetup[],
+  stage: (state: GameState) => GameState,
+): { readonly log: CampaignLog; readonly unitsPaid: readonly number[] } {
+  const seatNumbers = seats.map((s) => s.seatNumber);
+  const script = declineMarketAndHeal("infiltrate-the-museum", seatNumbers);
+  const composed = settleCampaign(
+    (answers) =>
+      resolveBetweenGames(
+        GMW_CAMPAIGN_DEFINITION,
+        walkTo(modes, seats, "infiltrate-the-museum", [0]),
+        DEPS,
+        modes,
+        answers,
+      ),
+    script,
+  ).value;
+  const start = startGameFromLog(GMW_CAMPAIGN_DEFINITION, composed);
+  const config = wave3Scenario(start.scenarioId as string, {
+    players: start.input.seats.map((seat) => ({
+      identityCardId: seat.identityCardId,
+      deck: seat.deck,
+      aspects: seat.aspects,
+    })),
+    seed: start.input.seed,
+    modes,
+  });
+  const created = createGame(
+    {
+      ...config,
+      setAside: [...config.setAside!, ...cardsOfSets(start.encounterSets.setAside)],
+      campaign: start.input,
+    },
+    WAVE3_DEPS,
+  );
+  if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
+  const settled = settle(created.state, firstLegal, (s) => s.step.phase === "player", WAVE3_DEPS);
+  const finished: GameState = { ...stage(settled), outcome: { result: "win", reason: "villainDefeated" } };
+  const result = campaignResultOf(GMW_CAMPAIGN_DEFINITION, composed, finished, [], WAVE3_DEPS);
+  const log = settleCampaign(
+    (answers) => applyCampaignResult(GMW_CAMPAIGN_DEFINITION, composed, result, { at: 1 }, DEPS, answers),
+    script,
+  ).value;
+  const units = (of: CampaignLog, index: number): number => {
+    const field = of.seats[index]!.fields.units;
+    return field?.kind === "number" ? field.value : 0;
+  };
+  return { log, unitsPaid: log.seats.map((_, i) => units(log, i) - units(composed, i)) };
+}
+
+const recorded = (log: CampaignLog): readonly string[] => {
+  const field = log.shared.collection;
+  return field?.kind === "cardList" ? field.cardIds : [];
+};
+
+/** How many copies of `code` issue #3's setup took from, and left to, player `seat`. */
+function copiesAfterRemoval(state: GameState, seat: number, code: string) {
+  const playerId = state.players[seat]!.playerId;
+  return {
+    removed: state.removedFromGame.filter(
+      (id) => state.instances[id]!.ownerId === playerId && (state.instances[id]!.cardId as string) === code,
+    ).length,
+    held: copiesOf(state, seat, code).length,
+  };
+}
+
+const issueThree = (log: CampaignLog, seats: readonly CampaignSeatSetup[], modes: PlayModes = STANDARD): GameState =>
+  realGameAt(log, modes, "escape-the-museum", seats);
+
+describe("MC16 p. 10/p. 12 — The Collection's record takes every player card, and each owner removes their own", () => {
+  const solo = seatsOf(ONE_SEAT);
+
+  it("exactly 1 per hero pays the bonus and records a resource", () => {
+    const { log, unitsPaid } = winMuseum(STANDARD, solo, (s) => withCollection(s, copiesOf(s, 0, ENERGY, 1)));
+    expect(recorded(log)).toEqual([ENERGY]);
+    expect(unitsPaid).toEqual([2]);
+  });
+
+  it("an encounter card counts against the bonus but is not recorded", () => {
+    const { log, unitsPaid } = winMuseum(STANDARD, solo, (s) => {
+      const encounterCard = activeEncounterDeck(s).deck[0]!;
+      return withCollection(s, [...copiesOf(s, 0, ENERGY, 1), encounterCard]);
+    });
+    expect(recorded(log)).toEqual([ENERGY]);
+    expect(unitsPaid).toEqual([1]);
+  });
+
+  it("records a player side scheme and not an encounter side scheme", () => {
+    const { log } = winMuseum(STANDARD, solo, (s) => {
+      // No MC16 player card is a player side scheme, so one is made from an encounter side scheme's record.
+      const scheme = WAVE3_CARDS.find((card) => card.type === "side_scheme")!;
+      const id = "test-player-scheme" as CardId;
+      const [asPlayers, asEncounter] = [copiesOf(s, 0, ENERGY, 1)[0]!, activeEncounterDeck(s).deck[0]!];
+      const state: GameState = {
+        ...s,
+        cardPool: { ...s.cardPool, [id]: { ...scheme, id, type: "player_side_scheme" } as never },
+        instances: {
+          ...s.instances,
+          [asPlayers]: { ...s.instances[asPlayers]!, cardId: id },
+          [asEncounter]: { ...s.instances[asEncounter]!, cardId: scheme.id },
+        },
+      };
+      return withCollection(state, [asPlayers, asEncounter]);
+    });
+    expect(recorded(log)).toEqual(["test-player-scheme"]);
+  });
+
+  it("two heroes own the same resource: only the one who lost it removes a copy", () => {
+    const { log } = winMuseum(STANDARD, SHARED_ENERGY_SEATS, (s) => withCollection(s, copiesOf(s, 1, ENERGY, 1)));
+    const next = issueThree(log, SHARED_ENERGY_SEATS);
+    expect(copiesAfterRemoval(next, 0, ENERGY)).toEqual({ removed: 0, held: 1 });
+    expect(copiesAfterRemoval(next, 1, ENERGY)).toEqual({ removed: 1, held: 0 });
+  });
+
+  it("two of three copies recorded: two are removed and the third stays", () => {
+    const { log } = winMuseum(STANDARD, solo, (s) => withCollection(s, copiesOf(s, 0, ROOT_STOMP, 2)));
+    expect(recorded(log)).toEqual([ROOT_STOMP, ROOT_STOMP]);
+    expect(copiesAfterRemoval(issueThree(log, solo), 0, ROOT_STOMP)).toEqual({ removed: 2, held: 1 });
+  });
+
+  it('a card another player controlled is recorded for its owner (MC16 p. 12 "each of their cards")', () => {
+    const { log } = winMuseum(STANDARD, SHARED_ENERGY_SEATS, (s) => {
+      const staged = withCollection(s, copiesOf(s, 1, ENERGY, 1));
+      const [taken] = staged.scenarioAreas!["The Collection"]!;
+      const card = { ...staged.instances[taken!]!, controllerId: staged.players[0]!.playerId };
+      return { ...staged, instances: { ...staged.instances, [taken!]: card } };
+    });
+    const next = issueThree(log, SHARED_ENERGY_SEATS);
+    expect(copiesAfterRemoval(next, 0, ENERGY).removed).toBe(0);
+    expect(copiesAfterRemoval(next, 1, ENERGY).removed).toBe(1);
+  });
+
+  // RRG 1.8 p. 34 step 4 names no shared out-of-play area. The owner's decision for the victory display (an eliminated
+  // player's cards stay, docs/phase7-wave7.md §4.1) is applied to The Collection too.
+  it("a defeated player's card in The Collection stays, is recorded, and is theirs to remove", () => {
+    const { log } = winMuseum(EXPERT, SHARED_ENERGY_SEATS, (s) => {
+      const staged = withCollection(s, copiesOf(s, 1, ENERGY, 1));
+      return { ...staged, players: staged.players.map((p, i) => (i === 1 ? { ...p, eliminated: true } : p)) };
+    });
+    const next = issueThree(log, SHARED_ENERGY_SEATS, EXPERT);
+    expect(copiesAfterRemoval(next, 0, ENERGY).removed).toBe(0);
+    expect(copiesAfterRemoval(next, 1, ENERGY).removed).toBe(1);
+  });
+
+  it("a record saved without owners still removes one copy for each title listed", () => {
+    const { log } = winMuseum(STANDARD, solo, (s) => withCollection(s, copiesOf(s, 0, ROOT_STOMP, 1)));
+    const old: CampaignLog = {
+      ...log,
+      seats: log.seats.map((seat) => {
+        const { collectionOwned: _owned, ...fields } = seat.fields;
+        return { ...seat, fields };
+      }),
+    };
+    expect(copiesAfterRemoval(issueThree(old, solo), 0, ROOT_STOMP)).toEqual({ removed: 1, held: 2 });
+  });
+});

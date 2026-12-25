@@ -67,6 +67,7 @@ import {
   type CampaignDefinition,
   type CampaignInstruction,
   type CampaignOp,
+  type TargetQuery,
 } from "@mc/engine";
 import {
   addCounters,
@@ -158,6 +159,23 @@ const CRYSTAL_BALL = cardId("16130");
 // --- Scenario 5's own encounter set (already part of `ronan`'s base build; found by name, not campaign-composed) --
 const YOU_STAND_ACCUSED = cardId("16116");
 const PINCER_MANEUVER = cardId("16112");
+
+/**
+ * "Each player card" (RRG 1.8 "Player Card", p. 33): events, resources and player side schemes are ones too, so an
+ * encounter side scheme is what `playerSideScheme` leaves out.
+ */
+const PLAYER_CARD: TargetQuery = {
+  anyOf: [{ categories: ["ally", "event", "resource", "support", "upgrade"] }, { playerSideScheme: true }],
+};
+const IN_THE_COLLECTION = { kind: "cardsInScenarioArea", name: "The Collection" } as const;
+/**
+ * Each seat's own share of the "collection" record, which is one unowned list on the printed sheet: two heroes can
+ * each own an Energy, and only the one who lost it removes a copy (MC16 p. 12 "each of their cards recorded"; FFG
+ * ruling June 2, 2026 (3) #3-4). A defeated player's cards there stay and are noted too: the owner's decision for the
+ * victory display (docs/phase7-wave7.md §4.1), as RRG 1.8 p. 34 names no shared out-of-play area. Not a printed box, so
+ * `working`.
+ */
+const COLLECTION_OWNED = "collectionOwned";
 
 const NEBULAS_SHIP_QUERY = query(["environment"], { name: "Nebula's Ship" });
 const NEBULAS_SHIP = each(NEBULAS_SHIP_QUERY);
@@ -497,6 +515,14 @@ export const GMW_CAMPAIGN_DEFINITION: CampaignDefinition = {
       type: { kind: "cardList" },
       citation: "MC16 p. 10",
     },
+    {
+      id: COLLECTION_OWNED,
+      label: "Cards in The Collection, by owner",
+      scope: "perSeat",
+      type: { kind: "cardList" },
+      working: true,
+      citation: "MC16 p. 12",
+    },
     // The bare count behind "1[per_hero] or fewer": no printed column, read once by the very next instruction.
     {
       id: "collectionCount",
@@ -670,26 +696,19 @@ export const GMW_CAMPAIGN_DEFINITION: CampaignDefinition = {
                   mode: "add",
                   value: { kind: "atMost", of: { kind: "threatOn", query: { categories: ["mainScheme"] } }, amount: 0 },
                 },
+                { field: "collection", mode: "append", value: { ...IN_THE_COLLECTION, query: PLAYER_CARD } },
                 {
-                  field: "collection",
-                  mode: "append",
-                  value: {
-                    kind: "cardsInScenarioArea",
-                    name: "The Collection",
-                    query: { categories: ["ally", "support", "upgrade"] },
-                  },
+                  field: COLLECTION_OWNED,
+                  seat: "each",
+                  everySeat: true,
+                  mode: "set",
+                  value: { ...IN_THE_COLLECTION, query: { ...PLAYER_CARD, owner: "you" } },
                 },
+                // MC16 p. 10 pays on every card in the area, encounter cards included: no filter.
                 {
                   field: "collectionCount",
                   mode: "set",
-                  value: {
-                    kind: "count",
-                    of: {
-                      kind: "cardsInScenarioArea",
-                      name: "The Collection",
-                      query: { categories: ["ally", "support", "upgrade"] },
-                    },
-                  },
+                  value: { kind: "count", of: { ...IN_THE_COLLECTION, query: {} } },
                 },
               ],
             },
@@ -744,7 +763,21 @@ export const GMW_CAMPAIGN_DEFINITION: CampaignDefinition = {
               // No "draws up to their hand size" effect: this window resolves before the starting hands are drawn
               // (`DEFAULT_CAMPAIGN_WINDOW`, MC50 p. 4), so every hand is still empty and the starting-hand draw that
               // follows is that draw. Refilling here as well dealt a second full hand on top of it (issue #263).
-              effects: [moveCards(campaignLogCards("collection"), "removedFromGame")],
+              effects: [
+                ifThen(
+                  // Written for every seat, empty or not, so its presence says the record knows its owners.
+                  { kind: "campaignLog", field: COLLECTION_OWNED, seat: firstPlayer },
+                  forEachPlayer(
+                    eachPlayer,
+                    moveCards(
+                      campaignLogCards(COLLECTION_OWNED, { seat: thatPlayer, filter: { controlledBy: thatPlayer } }),
+                      "removedFromGame",
+                    ),
+                  ),
+                  // A run whose issue #2 was won before owners were noted: the shared titles, as before.
+                  moveCards(campaignLogCards("collection"), "removedFromGame"),
+                ),
+              ],
             },
           },
           headhunterLadder("mc16.s3", "MC16 p. 12", 2),
