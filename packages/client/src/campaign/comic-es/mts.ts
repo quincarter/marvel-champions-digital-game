@@ -45,8 +45,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Ganad este número y Cosmo volverá a estar con vosotros en el número 3, contra Thanos.",
   "Your walls were a courtesy, {you}. The vault is next.":
     "Vuestros muros eran una cortesía, {you}. La cámara es lo siguiente.",
-  "Knowhere was breached: Security Breach follows you into issues #2 and #3.":
-    "Han entrado en Knowhere: Violación de seguridad os seguirá a los números 2 y 3.",
+  "Win from here and Security Breach still follows you into issues #2 and #3.":
+    "Aunque ganéis, Violación de seguridad os seguirá a los números 2 y 3.",
   "They learned our defenses on Knowhere, and now they're using it against the Tower.":
     "Aprendieron nuestras defensas en Knowhere, y ahora las usan contra la Torre.",
   "Security Breach is in the encounter deck because Knowhere was breached in issue #1.":
@@ -62,33 +62,33 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Ganad y Shawarma seguirá en vuestros mazos desde el número 3. Derrotad también a Cisne Negro, o volverá en el número 3.",
   "That's one of Thanos's hunters who won't be waiting for us later.":
     "Una cazadora de Thanos menos esperándonos más adelante.",
-  "Black Swan will not return in issue #3.": "Cisne Negro no volverá en el número 3.",
+  "Win and Black Swan will not return in issue #3.": "Ganad y Cisne Negro no volverá en el número 3.",
   "Look up, {you}. Your tower is coming down.": "Mira arriba, {you}. Tu torre se viene abajo.",
   "Win from here and each hero still takes 3 damage at the start of issue #3. One more collapse and you lose.":
     "Aunque ganéis, cada héroe recibirá 3 de daño al empezar el número 3. Otro derrumbe y perdéis.",
-  "Black Swan got away from the Tower. She is already here, and she remembers {you}.":
-    "Cisne Negro escapó de la Torre. Ya está aquí, y se acuerda de {you}.",
-  "Black Swan starts in play because she escaped in issue #2.":
-    "Cisne Negro empieza en juego porque escapó en el número 2.",
-  "Good to have you back, Cosmo. We held Knowhere. Let's hold the rest.":
-    "Me alegro de tenerte de vuelta, Cosmo. Defendimos Knowhere. Defendamos lo demás.",
+  "Black Swan is already here, and she has eyes only for {you}.":
+    "Cisne Negro ya está aquí, y solo tiene ojos para {you}.",
+  "Black Swan starts in play because she was not defeated in issue #2.":
+    "Cisne Negro empieza en juego porque no fue derrotada en el número 2.",
+  "Good to have you back, Cosmo. Stay close. This one's going to be rough.":
+    "Me alegro de tenerte de vuelta, Cosmo. No te separes. Esta va a ser dura.",
   "Cosmo starts in play because you saved the landing pad in issue #1.":
     "Cosmo empieza en juego porque salvasteis la plataforma de aterrizaje en el número 1.",
   "He has all six Stones. We get one shot at this before he learns to use them.":
     "Tiene las seis Gemas. Solo tenemos una oportunidad antes de que aprenda a usarlas.",
   "I'm in Sanctuary's computer. And now it knows I'm in.":
     "Estoy dentro de los sistemas de Santuario. Y ahora saben que estoy dentro.",
-  "Clear Defensive Protocols by the end of your second player phase, or System Shock joins your decks for issues #4 and #5.":
-    "Eliminad Protocolos de defensa antes de que acabe vuestra segunda fase de jugador, o Calambrazo se unirá a vuestros mazos en los números 4 y 5.",
-  "Sanctuary's defenses are down. Nothing of his is following us home.":
-    "Las defensas de Santuario han caído. Nada suyo nos seguirá a casa.",
-  "System Shock will not follow you into the next issues.": "Calambrazo no os seguirá a los próximos números.",
+  "Defeat Defensive Protocols before two player phases end, counting this one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.":
+    "Derrotad Protocolos de defensa antes de que terminen dos fases de los jugadores, contando esta. Si no, cada jugador recibe ahora un Calambrazo en la mano, y otro en su mazo en los números 4 y 5.",
+  "Sanctuary's defenses are down. It can't touch us now.": "Las defensas de Santuario han caído. Ya no puede tocarnos.",
+  "Win and System Shock will not follow you into the next issues.":
+    "Ganad y Calambrazo no os seguirá a los próximos números.",
   "Do you feel it, {you}? Half of everything, already gone.": "¿Lo sientes, {you}? La mitad de todo, ya desaparecida.",
   "Win from here and each player still discards the top half of their deck at the start of issues #4 and #5.":
     "Aunque ganéis, cada jugador descartará la mitad superior de su mazo al empezar los números 4 y 5.",
   "The living do not visit my realm, {you}. They stay.": "Los vivos no visitan mi reino, {you}. Se quedan.",
-  "Hela can't be defeated while Odin is her captive. If Odin leaves play, you lose.":
-    "Hela no puede ser derrotada mientras Odín sea su cautivo. Si Odín deja el juego, perdéis.",
+  "Hela can't be defeated while Odin is her captive. If Odin leaves play before you retrieve his armor, you lose.":
+    "Hela no puede ser derrotada mientras Odín sea su cautivo. Si Odín deja el juego antes de que recuperéis su armadura, perdéis.",
   "She's hurt! {friend}, the Norn Stones, now, before she's back on her feet!":
     "¡Está herida! ¡{friend}, las piedras de las nornas, ahora, antes de que se levante!",
   "She's hurt! The Norn Stones, now, before she's back on her feet!":
@@ -97,8 +97,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Solo se puede quitar amenaza de En busca de las piedras de las nornas mientras Hela esté Herida.",
   "The Norn Stones answer {you}. Somewhere below, Odin's armor is waiting for its king.":
     "Las piedras de las nornas responden a {you}. En algún lugar, ahí abajo, la armadura de Odín espera a su rey.",
-  "Win and the Norn Stones go with you to Asgard. Retrieve Odin's Armor and Odin fights beside you there too.":
-    "Ganad y las piedras de las nornas irán con vosotros a Asgard. Recuperad la armadura de Odín y él también luchará allí a vuestro lado.",
+  "Win and the Norn Stones go with you to Asgard. Free Odin, then retrieve his armor, and he fights beside you there too.":
+    "Ganad y las piedras de las nornas irán con vosotros a Asgard. Liberad a Odín y recuperad después su armadura, y él también luchará allí a vuestro lado.",
   "Odin stands in full armor. He looks at {you}, and for once, a king bows first.":
     "Odín se alza con su armadura completa. Mira a {you} y, por una vez, un rey se inclina primero.",
   "Win and Odin joins you against Loki in issue #5.": "Ganad y Odín se unirá a vosotros contra Loki en el número 5.",

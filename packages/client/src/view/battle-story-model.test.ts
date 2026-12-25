@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { GameEvent, GameState } from "@mc/engine";
+import { applyCommand, type Command, type GameEvent, type GameState } from "@mc/engine";
 import { MTS_CAMPAIGN_DEFINITION } from "@mc/cards";
 import { BATTLE_STORIES } from "../campaign/battle/index.js";
 import { CampaignService } from "../campaign/campaign-service.js";
@@ -27,6 +27,26 @@ async function battle(stop: "fresh" | "afterIssue2" | "beforeFinale"): Promise<G
     service.launchConfig(composed),
   );
   return { ...started.snapshot.state, cardPool } as GameState;
+}
+
+/** `command`, then every choice answered with its fewest picks. The new state, and everything that happened. */
+function play(game: GameState, command: Command | null): { state: GameState; events: GameEvent[] } {
+  const events: GameEvent[] = [];
+  let state = game;
+  let next = command;
+  for (let step = 0; step < 40; step++) {
+    if (next) {
+      const result = applyCommand(state, next, POOL_DEPS);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      state = result.state;
+      events.push(...result.events);
+    }
+    const choice = state.pendingChoice;
+    if (!choice) return { state, events };
+    const selectedOptionIds = choice.options.slice(0, choice.minSelections).map((option) => option.optionId);
+    next = { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds };
+  }
+  throw new Error("still choosing");
 }
 
 const solo = (game: GameState): GameState => ({ ...game, players: game.players.slice(0, 1) });
@@ -77,7 +97,35 @@ describe("the battle's story lines", () => {
   }, 30_000);
 });
 
-describe("the villain's own moments", () => {
+describe("the events that set a line off", () => {
+  test("a real thwart that clears the landing pad", async () => {
+    const opened = play(await battle("fresh"), null).state;
+    const seat = opened.players.find((player) => player.playerId === opened.firstPlayerId)!;
+    const hero = play(opened, { type: "changeForm", playerId: seat.playerId }).state;
+    const pad = Object.values(hero.instances).find((instance) => instance.cardId === "21180a")!;
+    const low = { ...hero, instances: { ...hero.instances, [pad.instanceId]: { ...pad, threat: 1 } } };
+    const { state, events } = play(low, {
+      type: "basicThwart",
+      playerId: seat.playerId,
+      thwarterInstanceId: seat.identity.instanceId,
+      schemeInstanceId: pad.instanceId,
+    });
+    expect(battleLinesFor(events, state, at("ebony-maw"), NONE).map((line) => line.id)).toEqual(["maw-cosmo"]);
+  }, 30_000);
+
+  test("the main scheme's second stage, Black Swan defeated, and a Loki defeated but not swapped", async () => {
+    const game = await battle("fresh");
+    const ids = (node: string, event: object) =>
+      battleLinesFor([event as GameEvent], game, at(node), NONE).map((line) => line.id);
+    expect(ids("ebony-maw", { type: "mainSchemeAdvanced", stageIndex: 1 })).toEqual(["maw-breach"]);
+    expect(ids("ebony-maw", { type: "mainSchemeAdvanced", stageIndex: 0 })).toEqual([]);
+    expect(ids("tower-defense", { type: "characterDefeated", instanceId: "x", cardId: "21182b" })).toEqual([
+      "tower-swan",
+    ]);
+    expect(ids("loki", { type: "villainReplaced", reason: "advance" })).toEqual(["loki-another"]);
+    expect(ids("loki", { type: "villainReplaced", reason: "swap" })).toEqual([]);
+  }, 30_000);
+
   // `flipVillain` and `turnToFlipSide` (the engine's `effects.ts`) log these.
   test("Hela wounded, and the Tower damaged but not repaired", async () => {
     const game = await battle("fresh");
