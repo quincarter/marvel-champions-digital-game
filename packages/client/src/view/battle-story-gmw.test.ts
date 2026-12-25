@@ -161,7 +161,7 @@ describe("The Galaxy's Most Wanted's battle lines", () => {
     expect(line?.text).toContain("Do not fret, Rocket Raccoon.");
     const gallery = find(game, "16179a");
     const cleared = thwart(patch(game, gallery.instanceId, { threat: 1 }), gallery.instanceId);
-    expect(lines("infiltrate-the-museum", cleared)).toContain("museum-gallery");
+    expect(lines("infiltrate-the-museum", cleared)).toEqual(["museum-gallery", "museum-taken"]);
   }, 60_000);
 
   test("Escape: the opening remembers The Collection; the Collector folds and both stages clear for real", async () => {

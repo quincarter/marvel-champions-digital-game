@@ -19,7 +19,7 @@ describe("The Rise of Red Skull's battle lines", () => {
     expect(lines("crossbones", { state: game, events: defeat("schemeDefeated", "04071") })).toEqual([
       "crossbones-staff",
     ]);
-    // Clearing Crossbones' Assault makes him scheme, which can fill the main scheme: he answers the first before the second.
+    // Clearing Crossbones' Assault can make him scheme and fill the main scheme: he answers the first before the second.
     const both = { state: second.state, events: [...defeat("schemeDefeated", "04070"), ...second.events] };
     expect(lines("crossbones", both).slice(0, 2)).toEqual(["crossbones-assault", "crossbones-gem"]);
   }, 60_000);
