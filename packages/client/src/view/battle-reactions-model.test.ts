@@ -12,7 +12,7 @@ import {
 } from "@mc/engine";
 import { setArtLanguage } from "../art/art-source.js";
 import { CAMPAIGNS } from "@mc/cards";
-import { battleStoryOf } from "../campaign/battle/index.js";
+import { BATTLE_CAMPAIGNS, battleStoryOf } from "../campaign/battle/index.js";
 import { POOL_CARDS, POOL_DEPS, POOL_SCENARIOS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { en } from "../i18n/en.js";
@@ -383,7 +383,10 @@ describe("lines", () => {
   });
 
   test("every villain of a campaign with battle lines has words of their own", () => {
-    for (const box of ["fne", "gmw", "mojo", "mts", "shadowland"]) {
+    // A box whose lines are not written yet has none to match.
+    const written = BATTLE_CAMPAIGNS.filter((box) => Object.values(battleStoryOf(box)).some((beats) => beats.length));
+    expect(written).toContain("fne");
+    for (const box of written) {
       const sets = CAMPAIGNS[box]!.graph.nodes.flatMap(({ id, scenario }) => {
         const played = scenario.kind === "fixed" ? scenario.scenarioId : undefined;
         const own = POOL_SCENARIOS.find((each) => each.id === played)?.encounterSetIds ?? [];
