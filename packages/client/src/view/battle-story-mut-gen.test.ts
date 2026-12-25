@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { seedFreshRun } from "../campaign/dev-fixtures.js";
 import {
   advance,
+  at,
   battlesOf,
   beatVillain,
   cards,
@@ -16,6 +17,7 @@ import {
   setups,
   stageLines,
 } from "./battle-story-test-kit.js";
+import { beatsTold } from "./battle-story-model.js";
 
 const NODES = ["sabretooth", "project-wideawake", "master-mold", "mansion-attack", "magneto"] as const;
 let battles: Record<(typeof NODES)[number], GameState>;
@@ -67,6 +69,11 @@ describe("Mutant Genesis's battle lines", () => {
     const out = heroNamed("Magneto");
     const gone = { ...out, players: out.players.map((seat, index) => (index ? seat : { ...seat, eliminated: true })) };
     expect(lines("project-wideawake", { ...clear(game, "32172a"), state: gone })).toEqual(["wideawake-magneto"]);
+    // Eliminated only later, they were here when the line was told: reading the log again must not find the other one.
+    const { events } = clear(game, "32172a");
+    const lost = [{ type: "playerEliminated", playerId: gone.players[0]!.playerId } as const];
+    const again = beatsTold({ entries: [[], events, lost], whole: true }, gone, at(gone, "project-wideawake"), 1);
+    expect(again.map((beat) => beat.id)).toEqual(["wideawake-magneto-here"]);
     const mirror = { ...battles.magneto, players: heroNamed("Magneto").players };
     expect(openingWith(mirror, "magneto", {})[0]).toBe("magneto-opening-mirror");
     expect(openingWith(battles.magneto, "magneto", {})[0]).toBe("magneto-opening");
@@ -117,6 +124,13 @@ describe("Mutant Genesis's battle lines", () => {
     expect(opening({ futurePast: cards("32166"), jubilee: flag(true) })).toBe("magneto-jubilee");
     const boarded = clear(game, "32144a");
     expect(lines("magneto", boarded)).toEqual(["magneto-boarded"]);
+    // Everything the log can bring at once: the mission's own line and one more.
+    const everything = {
+      futurePast: cards("32166", "32167", "32168"),
+      jubilee: flag(true),
+      surpriseAttack: flag(true),
+    };
+    expect(openingWith(game, "magneto", everything)).toEqual(["magneto-opening", "magneto-future"]);
     const sabotaged = clear(boarded.state, "32144b");
     expect(lines("magneto", sabotaged)).toEqual(["magneto-sabotaged"]);
     expect(lines("magneto", clear(sabotaged.state, "32145a"))).toEqual(["magneto-strain"]);

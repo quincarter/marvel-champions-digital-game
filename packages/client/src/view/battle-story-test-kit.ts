@@ -10,7 +10,7 @@ import { EngineSessionCore } from "../engine/session-core.js";
 import { battleLinesFor, battleOpening } from "./battle-story-model.js";
 
 /** Where this game's battle is played. */
-const at = (game: GameState, nodeId: string) => ({
+export const at = (game: GameState, nodeId: string) => ({
   scenarioId: nodeId,
   campaign: { campaignId: game.campaign!.campaignId as string, nodeId },
 });

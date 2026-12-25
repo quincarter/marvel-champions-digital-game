@@ -130,6 +130,22 @@ function stepAfter(log: StoryLog, at: number, game: GameState): GameState["step"
   return game.step;
 }
 
+/** A battle opens with at most this many lines, the first listed: any more keep a player from the table. */
+const OPENING_LINES = 2;
+
+/** The heroes in the game as entry `at` was applied: one eliminated later still counts, whatever `game` says now. */
+function heroesAt(log: StoryLog, at: number, game: GameState): readonly CardId[] {
+  if (!game.players.some((seat) => seat.eliminated)) return game.players.map((seat) => seat.identity.cardId);
+  const later = new Set(
+    log.entries
+      .slice(at + 1)
+      .flatMap((events) => events.flatMap((event) => (event.type === "playerEliminated" ? [event.playerId] : []))),
+  );
+  return game.players
+    .filter((seat) => !seat.eliminated || later.has(seat.playerId))
+    .map((seat) => seat.identity.cardId);
+}
+
 /**
  * What the log's entries from `from` on set off, in order, leaving out the beats in `told`: each beat once. The opening
  * comes with entry 0. Every beat is cast from `game` as it is now, so an older entry's speaker can have changed since.
@@ -154,17 +170,18 @@ export function beatsTold(
   };
   for (let at = from; at < log.entries.length; at++) {
     if (at === 0) {
-      for (const beat of beats) {
-        if (beat.on.kind === "opening" && !seen.has(beat.id) && holds(beat, game))
-          tell(beat, 0, [], stepAfter(log, 0, game));
-      }
+      const heroes = heroesAt(log, 0, game);
+      const opening = beats.filter((beat) => beat.on.kind === "opening" && holds(beat, game, heroes));
+      for (const beat of opening.slice(0, OPENING_LINES))
+        if (!seen.has(beat.id)) tell(beat, 0, [], stepAfter(log, 0, game));
     }
     const events = log.entries[at]!;
     // The Aftermath speaks once the game is over.
     if (events.length === 0 || events.some((event) => event.type === "gameEnded")) continue;
     let step: GameState["step"] | null = null;
+    const heroes = heroesAt(log, at, game);
     for (const beat of beats) {
-      if (seen.has(beat.id) || !holds(beat, game)) continue;
+      if (seen.has(beat.id) || !holds(beat, game, heroes)) continue;
       step ??= stepAfter(log, at, game);
       if (setBy(beat.on, events, game, step)) tell(beat, at, events, step);
     }
@@ -248,11 +265,12 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
   }
 }
 
-/** The log this game was composed with, so a retried or resumed issue remembers the same past. */
-function holds(beat: BattleBeat, game: GameState): boolean {
-  // An eliminated player's identity has left play, so it no longer keeps the ally of that name out.
-  const plays = (hero: string) =>
-    game.players.some((seat) => !seat.eliminated && nameOf(game, seat.identity.cardId) === hero);
+/**
+ * The log this game was composed with, so a retried or resumed issue remembers the same past. `heroes` are the ones in
+ * the game when the beat was set off: an eliminated player's identity no longer keeps the ally of that name out.
+ */
+function holds(beat: BattleBeat, game: GameState, heroes: readonly CardId[]): boolean {
+  const plays = (hero: string) => heroes.some((id) => nameOf(game, id) === hero);
   if (beat.unlessHero && plays(beat.unlessHero)) return false;
   if (beat.onlyHero && !plays(beat.onlyHero)) return false;
   return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
