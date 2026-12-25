@@ -348,7 +348,10 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // The names are appended by `campaignDossierOverview` (a checklist of what has been revealed and removed).
   removedVillains: { label: "Dark Protégé removed", when: "Removed from the campaign; never drawn again." },
   minionsAndSideSchemes: { label: "Alert Level start", when: "Threat placed on Alert Level in scenario #2." },
-  rescuedCaptives: { label: "Rescued Captives", when: "Locks taken off the Holding Cell in scenario #3." },
+  rescuedCaptives: {
+    label: "Rescued Captives",
+    when: "Each takes 1 lock per hero off the first Holding Cell in scenario #3.",
+  },
   adaptoidEnvironments: { label: "Adaptoid environments", when: "Come back into play in scenario #5." },
   survivingThunderbolts: { label: "Surviving Thunderbolts", when: "Shuffled into scenario #5's encounter deck." },
   evidence: { label: "Evidence gained", when: "Each card has a Setup in every later scenario." },
@@ -376,6 +379,8 @@ const printingOf = (record: CampaignLog, seatNumber: number): { readonly identit
 const REWIND_NOTE_BY_CAMPAIGN: Readonly<Record<string, string>> = {
   trors: "free on Standard",
   gmw: "no penalty, any difficulty",
+  // MC50 p. 19: a loss there deals the evidence again, or ends an expert campaign.
+  aos: "no penalty before issue #5",
 };
 
 export function campaignDossierOverview(

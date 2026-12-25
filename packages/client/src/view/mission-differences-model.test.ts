@@ -11,7 +11,7 @@ import { POOL_CARDS } from "../content/pool-cards.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { missionDifferencesOf, type DifferencesRun } from "./mission-differences-model.js";
 
-const WRITTEN = ["gmw", "mts"] as const;
+const WRITTEN = ["gmw", "mts", "aoa", "aos"] as const;
 const POOL_NAMES = new Map(POOL_CARDS.map((card) => [card.id as string, card.name]));
 const flag: LogValue = { kind: "flag", value: true };
 const campaignModes = (extra: { expertCampaign?: true; balanced?: true } = {}): PlayModes => ({
@@ -41,7 +41,7 @@ const gatesOf = (campaignId: string): DifferenceGate[] =>
     .flatMap((point) => [point, ...(point.add ?? [])]);
 
 describe("the points' data", () => {
-  it("registers every campaign, with points for the two written so far", () => {
+  it("registers every campaign, with points for the ones written so far", () => {
     for (const campaignId of Object.keys(MISSION_DIFFERENCES))
       expect(campaignDefinitionOf(campaignId), campaignId).toBeDefined();
     for (const campaignId of WRITTEN) {
@@ -100,6 +100,13 @@ describe("the points' data", () => {
         avengersTowerDamaged: flag,
         nornStoneInPool: flag,
         odinInPool: flag,
+        resultLiberate: { kind: "choice", option: "defeated" },
+        resultEvacuate: { kind: "choice", option: "notDefeated" },
+        minionsAndSideSchemes: { kind: "number", value: 2 },
+        rescuedCaptives: { kind: "number", value: 2 },
+        adaptoidEnvironments: { kind: "cardList", cardIds: ["a" as never] },
+        survivingThunderbolts: { kind: "cardList", cardIds: ["a" as never] },
+        evidence: { kind: "cardList", cardIds: ["a" as never] },
       },
     ];
     for (const campaignId of WRITTEN)
@@ -142,6 +149,16 @@ describe("what is true for a run", () => {
     expect(thanos).not.toContain("Black Swan");
   });
 
+  it("each mission's own result says what it left, won or lost", () => {
+    const result = (option: string): LogValue => ({ kind: "choice", option });
+    const shared = { resultSabotage: result("notDefeated"), resultFind: result("defeated") };
+    const text = textOf(run("aoa", "apocalypse", { shared }));
+    expect(text).toContain("North American Sea Wall is in the encounter deck");
+    expect(text).toContain("Destiny, Blink, Morph or X-Man");
+    expect(text).not.toMatch(/extra support|Desperate Measures|Panicked Refugees/);
+    expect(ids(run("aoa", "four-horsemen"))).not.toContain("horsemen-carried");
+  });
+
   it("Pincer Maneuver's extra threat follows the counters recorded", () => {
     const counters = (value: number) => ({ evasionCounters: { kind: "number" as const, value } });
     expect(textOf(run("gmw", "ronan-the-accuser", { shared: counters(2) }))).toContain("extra threat, because");
@@ -162,6 +179,7 @@ describe("what is true for a run", () => {
     const modes = campaignModes({ expertCampaign: true });
     expect(ids(run("gmw", "ronan-the-accuser", { modes }))[0]).toBe("ronan-last-chance");
     expect(ids(run("mts", "loki", { modes }))[0]).toBe("loki-last-chance");
+    expect(ids(run("aos", "baron-zemo", { modes }))[0]).toBe("zemo-last-chance");
   });
 
   it("Balanced changes what is said, and its toggles only with it", () => {
@@ -210,8 +228,8 @@ describe("what is true for a run", () => {
   });
 });
 
-/** Card names that are also ordinary words ("one Stone starts in play") or places ("Help for Asgard"). */
-const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard"]);
+/** Card names that are also ordinary words ("one Stone starts in play") places ("Help for Asgard") or people ("Save the Professor"). */
+const NOT_A_NAMING = new Set(["Stone", "War", "Armor", "Gauntlet", "Asgard", "Professor"]);
 
 const namesIn = (text: string, name: string): boolean =>
   new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`).test(text);

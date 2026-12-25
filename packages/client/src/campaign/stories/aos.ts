@@ -240,7 +240,8 @@ export const AOS_STORY: CampaignStory = {
       teaser: "Officially, nobody is going in. Unofficially, the heroes are already on the way.",
       opener: [],
       comicBeats: beats("02-embassy", 4),
-      stageLines: { 2: "Batroc stops playing the gentleman." },
+      // One stage a side, standard or expert, so no stage ever arrives.
+      stageLines: {},
       briefingNotes: [
         BOARD_BACK("MC50 p. 11"),
         note(
@@ -276,7 +277,8 @@ export const AOS_STORY: CampaignStory = {
       teaser: "Dive in quietly. Nothing about that place stays quiet.",
       opener: [],
       comicBeats: beats("03-laboratory", 4),
-      stageLines: { 2: "M.O.D.O.K. has no intention of letting this work be interrupted." },
+      // One stage a side, standard or expert, so no stage ever arrives.
+      stageLines: {},
       briefingNotes: [
         BOARD_BACK("MC50 p. 13"),
         note(
@@ -312,7 +314,8 @@ export const AOS_STORY: CampaignStory = {
       teaser: "Eight hours home, and the arrest team is already waiting.",
       opener: [],
       comicBeats: beats("04-thunderbolts", 6),
-      stageLines: { 2: "Citizen V has stopped pretending this is a rescue." },
+      // One stage a side, standard or expert, so no stage ever arrives.
+      stageLines: {},
       briefingNotes: [
         BOARD_BACK("MC50 p. 15"),
         EVIDENCE_SETUPS("MC50 p. 15"),
@@ -342,7 +345,8 @@ export const AOS_STORY: CampaignStory = {
       teaser: "Gather what is left of the evidence. Then name the mole.",
       opener: [],
       comicBeats: beats("06-board", 5),
-      stageLines: { 2: "Zemo tears off the last of the pretense." },
+      // One stage a side (50165a to 50166b): his unmasking is a battle line (`../battle/aos.ts`).
+      stageLines: {},
       briefingNotes: [
         BOARD_BACK("MC50 p. 19"),
         note(

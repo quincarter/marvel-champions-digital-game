@@ -278,4 +278,168 @@ export const VILLAIN_LINES: Readonly<Record<string, Partial<Record<ReactionKind,
     ],
     mainEdge: [["villain", "Judgment is about to fall.", "El juicio está a punto de caer."]],
   },
+  // Age of Apocalypse.
+  Unus: {
+    villainHalf: [
+      ["villain", "You found the one gap. You will not find another.", "Has encontrado el único hueco. No habrá otro."],
+    ],
+    villainQuarter: [["villain", "Nobody touches me. Nobody!", "A mí nadie me toca. ¡Nadie!"]],
+    heroHalf: [
+      ["villain", "Tired, {you}? I could stand here all day.", "¿Te cansas, {you}? Yo podría seguir aquí todo el día."],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "The weak are nearly sorted, {you}. You are next.",
+        "Los débiles ya casi están contados, {you}. Ahora te toca a ti.",
+      ],
+    ],
+  },
+  War: {
+    villainHalf: [["villain", "Good. I was starting to get bored.", "Bien. Empezaba a aburrirme."]],
+    villainQuarter: [["villain", "Fall? I am War. I do not end.", "¿Caer? Soy Guerra. Yo no termino nunca."]],
+    heroHalf: [
+      [
+        "villain",
+        "Stay on your feet, {you}. There is so much left to break.",
+        "Aguanta en pie, {you}. Queda mucho por romper.",
+      ],
+    ],
+    mainEdge: [["villain", "Do you hear the drums? They beat for us.", "¿Oyes los tambores? Suenan por nosotros."]],
+  },
+  Famine: {
+    villainHalf: [["villain", "You only make me hungrier.", "Solo consigues darme más hambre."]],
+    villainQuarter: [
+      [
+        "villain",
+        "There is always an empty plate, and I am always at it.",
+        "Siempre hay un plato vacío, y yo siempre estoy ante él.",
+      ],
+    ],
+    heroHalf: [["villain", "I can taste how tired you are, {you}.", "Puedo saborear tu cansancio, {you}."]],
+    mainEdge: [["villain", "Soon there will be nothing left to share.", "Pronto no quedará nada que repartir."]],
+  },
+  Pestilence: {
+    villainHalf: [["villain", "A little fever. It will pass to you.", "Un poco de fiebre. Ya se te pegará."]],
+    villainQuarter: [["villain", "Cut me down and I only spread.", "Si me abates, solo me propago."]],
+    heroHalf: [["villain", "You look pale, {you}. Do lie down.", "Qué mala cara, {you}. Échate un rato."]],
+    mainEdge: [["villain", "The whole world is coming down with something.", "El mundo entero está incubando algo."]],
+  },
+  Death: {
+    villainHalf: [
+      ["villain", "You cannot wound what waits for everyone.", "No se puede herir a quien espera a todos."],
+    ],
+    villainQuarter: [["villain", "I will be back for you. I always am.", "Volveré a por ti. Siempre vuelvo."]],
+    heroHalf: [["villain", "Shh, {you}. It gets quieter from here.", "Calla, {you}. Desde aquí todo es silencio."]],
+    mainEdge: [["villain", "The hour is close. Listen.", "La hora se acerca. Escucha."]],
+  },
+  Apocalypse: {
+    villainHalf: [["villain", "At last, someone worth the trouble.", "Por fin, alguien que merece la molestia."]],
+    villainQuarter: [
+      ["villain", "I have outlived empires. I will outlive you.", "He sobrevivido a imperios. También a ti."],
+    ],
+    heroHalf: [
+      ["villain", "Only the strong survive, {you}. Are you strong?", "Solo sobreviven los fuertes, {you}. ¿Lo eres?"],
+    ],
+    mainEdge: [["villain", "A new age is dawning, and it has my name.", "Amanece una nueva era, y lleva mi nombre."]],
+  },
+  "Dark Beast": {
+    villainHalf: [
+      [
+        "villain",
+        "Ow! Fascinating. Hold still while I write that down.",
+        "¡Ay! Fascinante. No te muevas mientras lo apunto.",
+      ],
+    ],
+    villainQuarter: [
+      [
+        "villain",
+        "This result is unacceptable. I demand another trial!",
+        "Este resultado es inaceptable. ¡Exijo repetir el ensayo!",
+      ],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "Still breathing, {you}? Remarkable. I must see how.",
+        "¿Aún respiras, {you}? Asombroso. Tengo que ver cómo.",
+      ],
+    ],
+    mainEdge: [
+      [
+        "villain",
+        "The experiment is nearly done. Try not to spoil it.",
+        "El experimento casi ha terminado. No lo estropees.",
+      ],
+    ],
+  },
+  // Agents of S.H.I.E.L.D.
+  "Black Widow": {
+    villainHalf: [
+      ["villain", "You surprised me. I will not allow it twice.", "Me has sorprendido. No lo permitiré dos veces."],
+    ],
+    villainQuarter: [
+      ["villain", "I always have a way out, {you}. Do you?", "Yo siempre tengo una salida, {you}. ¿Y tú?"],
+    ],
+    heroHalf: [["villain", "You telegraph everything, {you}.", "Se te ve venir en todo, {you}."]],
+    mainEdge: [["villain", "The web is almost closed.", "La red está casi cerrada."]],
+  },
+  Batroc: {
+    villainHalf: [["villain", "Magnifique! A real fight at last!", "¡Magnifique! ¡Por fin un combate de verdad!"]],
+    villainQuarter: [
+      ["villain", "Batroc does not fall. He makes the dramatic pause!", "Batroc no cae. ¡Hace una pausa dramática!"],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "You are out of breath, {you}? I have not even stretched!",
+        "¿Sin aliento, {you}? ¡Si yo ni he calentado!",
+      ],
+    ],
+    mainEdge: [
+      ["villain", "Alas, mon ami, the clock is on my side.", "Lo siento, mon ami, el reloj está de mi parte."],
+    ],
+  },
+  "M.O.D.O.K.": {
+    villainHalf: [
+      ["villain", "Error. That outcome had a probability of zero!", "Error. ¡Ese resultado tenía probabilidad cero!"],
+    ],
+    villainQuarter: [
+      ["villain", "Impossible! My mind is perfect! PERFECT!", "¡Imposible! ¡Mi mente es perfecta! ¡PERFECTA!"],
+    ],
+    heroHalf: [
+      [
+        "villain",
+        "Your weakness was in my first calculation, {you}.",
+        "Tu debilidad estaba en mi primer cálculo, {you}.",
+      ],
+    ],
+    mainEdge: [["villain", "All variables converge. I win.", "Todas las variables convergen. Gano yo."]],
+  },
+  "Citizen V": {
+    villainHalf: [
+      [
+        "villain",
+        "A fair hit. The crowd will still cheer for me.",
+        "Buen golpe. El público me seguirá aclamando a mí.",
+      ],
+    ],
+    villainQuarter: [["villain", "You are making a terrible mistake about me!", "¡Te equivocas por completo conmigo!"]],
+    heroHalf: [["villain", "Surrender, {you}, and I will speak well of you.", "Ríndete, {you}, y hablaré bien de ti."]],
+    mainEdge: [
+      ["villain", "Victory is close, citizens! Stand with me!", "¡La victoria está cerca, ciudadanos! ¡Conmigo!"],
+    ],
+  },
+  "Baron Zemo": {
+    villainHalf: [
+      [
+        "villain",
+        "You fight well. It will make a better story when I win.",
+        "Luchas bien. Así mi victoria se contará mejor.",
+      ],
+    ],
+    villainQuarter: [["villain", "A Zemo does not beg. A Zemo remembers.", "Un Zemo no suplica. Un Zemo recuerda."]],
+    heroHalf: [["villain", "Doubt suits you, {you}.", "La duda te sienta bien, {you}."]],
+    mainEdge: [["villain", "Every piece is where I put it.", "Cada pieza está donde yo la puse."]],
+  },
 };

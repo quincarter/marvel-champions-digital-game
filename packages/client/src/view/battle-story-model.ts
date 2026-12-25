@@ -6,6 +6,7 @@
 import type { CardId } from "@mc/content";
 import {
   isPlayerCardType,
+  type CampaignLogView,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -220,6 +221,15 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
       return event.type === "villainFlipped" && event.to === on.side;
     case "turnedOver":
       return event.type === "cardFlipped" && event.flipped && game.instances[event.instanceId]?.cardId === on.cardId;
+    case "becameCard":
+      return (
+        (event.type === "cardFlippedToOtherFace" || event.type === "mainSchemeFlippedToOtherFace") &&
+        on.cardIds.includes(event.to) &&
+        !(
+          on.undefeated &&
+          events.some((other) => other.type === "schemeDefeated" && other.instanceId === event.instanceId)
+        )
+      );
     case "villainReplaced":
       return event.type === "villainReplaced" && event.reason === "advance";
     case "playerCardTaken": {
@@ -248,18 +258,25 @@ function sets(on: BattleMoment, event: GameEvent, game: GameState, events: reado
 
 /** The log this game was composed with, so a retried or resumed issue remembers the same past. */
 function holds(beat: BattleBeat, game: GameState): boolean {
-  return !beat.when || logConditionHolds(beat.when, game.campaign?.log.shared ?? {});
+  const log = game.campaign?.log;
+  return !beat.when || logConditionHolds(beat.when, log?.shared ?? {}, log?.perSeat);
 }
 
-/** Whether a `when` holds in a campaign log's shared fields; "What's different in this mission" asks the same way. */
+/**
+ * Whether a `when` holds in a campaign log's fields; "What's different in this mission" asks the same way, of the
+ * shared fields alone. What a field holds is the table's own, or for one kept per hero, all the heroes' together
+ * (where `perSeat` is given).
+ */
 export function logConditionHolds(
-  { flag, is, atLeast = 1 }: NonNullable<BattleBeat["when"]>,
+  { flag, is, atLeast = 1, equals }: NonNullable<BattleBeat["when"]>,
   shared: Readonly<Record<string, LogValue>>,
+  perSeat: CampaignLogView["perSeat"] = [],
 ): boolean {
-  return countOf(shared[flag]) >= atLeast === is;
+  const held = [shared[flag], ...perSeat.map((seat) => seat.fields[flag])];
+  return held.reduce((sum, value) => sum + countOf(value, equals), 0) >= atLeast === is;
 }
 
-function countOf(value: LogValue | undefined): number {
+function countOf(value: LogValue | undefined, equals?: string): number {
   switch (value?.kind) {
     case "flag":
       return value.value ? 1 : 0;
@@ -269,6 +286,8 @@ function countOf(value: LogValue | undefined): number {
       return value.cardIds.length;
     case "cardRef":
       return value.cardId ? 1 : 0;
+    case "choice":
+      return equals !== undefined && value.option === equals ? 1 : 0;
     default:
       return 0;
   }

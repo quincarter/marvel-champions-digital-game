@@ -20,6 +20,8 @@ import { COMIC_ES_SM } from "./comic-es/sm.js";
 import { COMIC_ES_MOJO } from "./comic-es/mojo.js";
 import { COMIC_ES_FNE } from "./comic-es/fne.js";
 import { COMIC_ES_SHADOWLAND } from "./comic-es/shadowland.js";
+import { COMIC_ES_AOA } from "./comic-es/aoa.js";
+import { COMIC_ES_AOS } from "./comic-es/aos.js";
 import { COMIC_ES_TRORS } from "./comic-es/trors.js";
 import type { StorySpeaker } from "./story.js";
 
@@ -32,6 +34,8 @@ export const COMIC_TEXT_ES_BY_BOX: Readonly<Record<string, Readonly<Record<strin
   sm: COMIC_ES_SM,
   mts: COMIC_ES_MTS,
   gmw: COMIC_ES_GMW,
+  aoa: COMIC_ES_AOA,
+  aos: COMIC_ES_AOS,
 };
 
 const COMIC_TEXT_ES: ReadonlyMap<string, string> = new Map(
