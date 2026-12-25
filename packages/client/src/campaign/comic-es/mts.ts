@@ -2,7 +2,7 @@
 export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
   "The Black Order kneels before its master.": "La Orden Negra se arrodilla ante su amo.",
   "Bring me the Stones. Bring me every one.": "Traedme las Gemas. Traedme todas.",
-  "Knowhere, under fire.": "Knowhere, bajo el fuego.",
+  "Knowhere, under fire.": "Sapiencial, bajo el fuego.",
   "The Black Order doesn't knock.": "La Orden Negra no llama a la puerta.",
   "Every one of them wants what Thanos wants.": "Todos ellos quieren lo que quiere Thanos.",
   "The Black Order answers to no king. Not yet.": "La Orden Negra no responde ante ningún rey. Todavía no.",
@@ -47,13 +47,13 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Vuestros muros eran una cortesía, {you}. La cámara es lo siguiente.",
   "Win from here and Security Breach still follows you into issues #2 and #3.":
     "Aunque ganéis, Violación de seguridad os seguirá a los números 2 y 3.",
-  "They learned our defenses on Knowhere, and now they're using it against the Tower.":
-    "Aprendieron nuestras defensas en Knowhere, y ahora las usan contra la Torre.",
+  "They learned our defenses on Knowhere, and now they're using them against the Tower.":
+    "Aprendieron nuestras defensas en Sapiencial, y ahora las usan contra la Torre.",
   "Security Breach is in the encounter deck because Knowhere was breached in issue #1.":
-    "Violación de seguridad está en el mazo de encuentros porque entraron en Knowhere en el número 1.",
+    "Violación de seguridad está en el mazo de encuentros porque entraron en Sapiencial en el número 1.",
   "Knowhere held. Now they've come to our house. {friend}, pick a side of the Tower.":
-    "Knowhere resistió. Ahora han venido a nuestra casa. {friend}, elige un lado de la Torre.",
-  "Knowhere held. Now they've come to our house.": "Knowhere resistió. Ahora han venido a nuestra casa.",
+    "Sapiencial resistió. Ahora han venido a nuestra casa. {friend}, elige un lado de la Torre.",
+  "Knowhere held. Now they've come to our house.": "Sapiencial resistió. Ahora han venido a nuestra casa.",
   "Two villains, two main schemes. If the Tower is destroyed, you lose.":
     "Dos villanos, dos planes principales. Si la Torre es destruida, perdéis.",
   "The shop is still standing. Then a shadow drops from the roof, and Black Swan comes for the heroes.":
@@ -78,8 +78,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Tiene las seis Gemas. Solo tenemos una oportunidad antes de que aprenda a usarlas.",
   "I'm in Sanctuary's computer. And now it knows I'm in.":
     "Estoy dentro de los sistemas de Santuario. Y ahora saben que estoy dentro.",
-  "Defeat Defensive Protocols before two player phases end, counting this one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.":
-    "Derrotad Protocolos de defensa antes de que terminen dos fases de los jugadores, contando esta. Si no, cada jugador recibe ahora un Calambrazo en la mano, y otro en su mazo en los números 4 y 5.",
+  "Defensive Protocols gets a counter each time the player phase ends. Defeat it before it gets a second one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.":
+    "Protocolos de defensa recibe un contador cada vez que termina la fase de los jugadores. Derrotadlo antes de que reciba el segundo. Si no, cada jugador recibe ahora un Calambrazo en la mano, y otro en su mazo en los números 4 y 5.",
   "Sanctuary's defenses are down. It can't touch us now.": "Las defensas de Santuario han caído. Ya no puede tocarnos.",
   "Win and System Shock will not follow you into the next issues.":
     "Ganad y Calambrazo no os seguirá a los próximos números.",

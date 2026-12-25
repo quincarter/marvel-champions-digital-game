@@ -33,6 +33,7 @@ vi.mock("../../../views/market/mc-market-page/mc-market-page.js", () => ({}));
 vi.mock("./page-model.js", () => ({
   afterIssueOf: () => ({ number: 1, previousNodeId: "n1" }),
   marketPageModelOf: (input: unknown) => input,
+  viewOf: () => null,
 }));
 vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (_scene: unknown, key: string, data: unknown) => {

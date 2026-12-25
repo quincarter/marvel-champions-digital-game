@@ -4,6 +4,7 @@ import { ThemeStyles } from "@mc/ui";
 import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.js";
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
 import "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.js";
+import "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.js";
 import "../../../components/briefing/mc-briefing-easier-start/mc-briefing-easier-start.js";
 import "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.js";
 import "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.js";
@@ -41,7 +42,7 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @element mc-briefing-page
  * @prop model - `BriefingPageModel`.
  * @attr phone - Set from the model: the phone arrangement.
- * @attr entering - While the entrance plays, once, the first time the page has a run to show (#1680).
+ * @attr entering - While the entrance plays, once a session for each run and issue (#1680).
  * @fires mc-briefing - `BriefingDetail`, from any section.
  * @fires mc-briefing-rendered - Also when the entrance ends: the parts are in place, so the stops' rects are read again.
  */
@@ -82,7 +83,10 @@ export class McBriefingPage extends BriefingElement {
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
     // Before the render, so the first frame already starts from the beginning.
-    if (this.model && !this.model.fault) this.#entrance.play(this.model.reducedMotion ?? false);
+    if (this.model && !this.model.fault) {
+      const { openingKey, reducedMotion } = this.model;
+      this.#entrance.play(reducedMotion ?? false, openingKey && `briefing:${openingKey}`);
+    }
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -177,6 +181,7 @@ export class McBriefingPage extends BriefingElement {
         plan.seatCall
           ? nothing
           : html`${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
+            ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
             ${
               plan.hasPool && m.pool
                 ? html`<mc-briefing-pool ?phone=${m.phone} .model=${m.pool}></mc-briefing-pool>`

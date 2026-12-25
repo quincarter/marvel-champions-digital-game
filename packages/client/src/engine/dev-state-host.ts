@@ -34,6 +34,7 @@ export class DevStateHost implements EngineHost {
   readonly #listeners = new Set<UpdateListener>();
   #session: GameSession | null = null;
   #version = 0;
+  #config: SessionConfig | null = null;
   #record: GameRecord = emptyRecord();
 
   constructor(initial: GameState, deps: EngineDeps) {
@@ -46,7 +47,8 @@ export class DevStateHost implements EngineHost {
     this.#session = startSession(this.#initial);
     this.#version = 0;
     this.#record = recordEvents(emptyRecord(), [], this.#initial, this.#deps);
-    return this.#publish([], config);
+    this.#config = config;
+    return this.#publish([]);
   }
 
   async resume(): Promise<EngineUpdate> {
@@ -60,7 +62,7 @@ export class DevStateHost implements EngineHost {
     this.#session = result.session;
     this.#version += 1;
     this.#record = recordEvents(this.#record, result.events, result.session.state, this.#deps);
-    return { ok: true, update: this.#publish(result.events, null) };
+    return { ok: true, update: this.#publish(result.events) };
   }
 
   async rewindTo(): Promise<EngineUpdate> {
@@ -115,7 +117,7 @@ export class DevStateHost implements EngineHost {
     this.#listeners.clear();
   }
 
-  #publish(events: readonly GameEvent[], config: SessionConfig | null): EngineUpdate {
+  #publish(events: readonly GameEvent[]): EngineUpdate {
     const { state } = this.#require();
     const toAct = actingPlayer(state);
     const update: EngineUpdate = {
@@ -126,7 +128,8 @@ export class DevStateHost implements EngineHost {
       legal: toAct ? { playerId: toAct, actions: queryLegalActions(state, toAct, this.#deps) } : null,
       record: this.#record,
       saveError: null,
-      config,
+      // Every update carries it, as a real host's does: the board reads which scenario it is playing.
+      config: this.#config,
     };
     for (const listener of [...this.#listeners]) listener(update);
     return update;

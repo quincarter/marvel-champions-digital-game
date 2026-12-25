@@ -133,8 +133,19 @@ export type CardMoveWhy =
   | { readonly kind: "playerEliminated" }
   /** An effect put it into play faceup (`EffectSpec putIntoPlay`), so a log may name it whatever happens to it later. */
   | { readonly kind: "putIntoPlay" }
-  /** An ability removed a card that was not in play from the game, or put it in a scenario area (The Collection). */
-  | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId };
+  /**
+   * An ability removed a card that was not in play from the game, or put it in a scenario area (The Collection).
+   * `ownerEliminated`: the ability moved it elsewhere, and it left the game only because its owner already had
+   * (`moveCardsTo`), so a campaign does not count it as a card removed from the game (`cardsRemovedFromGame`).
+   */
+  | { readonly kind: "takenByEffect"; readonly sourceInstanceId: InstanceId; readonly ownerEliminated?: true };
+
+/**
+ * Whether a card went where it did only because its owner was eliminated. The rest of that player's cards left the game
+ * with them unrecorded (RRG 1.8 "Player Elimination", p. 34, step 5), so a campaign's record of removed cards skips it.
+ */
+export const leftWithOwner = (why: CardMoveWhy | undefined): boolean =>
+  why?.kind === "playerEliminated" || (why?.kind === "takenByEffect" && why.ownerEliminated === true);
 
 export type GameEvent =
   | {
@@ -2366,6 +2377,13 @@ export type GameEvent =
       readonly status: "stunned" | "confused" | "tough";
       /** `constant`: given by a `keepsGivingStatus` rule between frames (docs/phase7-wave6.md §3.9). */
       readonly reason?: "constant";
+      /**
+       * The card whose ability, cost or keyword gave it (`StatusGiver.sourceInstanceId`): an event, a treachery, an
+       * attachment, a boost card, the villain itself. The character's own id when its own card did (toughness). Absent
+       * when no card is named (a campaign instruction, a manual adjustment) and on events from older logs.
+       * Informational only (campaign battle dialogue, #1681); nothing in the engine reads it back.
+       */
+      readonly sourceInstanceId?: InstanceId;
     }
   | {
       readonly type: "cardDiscardedFromPlay";

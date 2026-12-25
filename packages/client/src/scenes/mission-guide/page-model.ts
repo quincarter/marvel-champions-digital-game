@@ -5,7 +5,8 @@
  */
 import type { GmwBalancedToggleId } from "@mc/cards";
 import type { AnyCard, PlayModes, Scenario } from "@mc/content";
-import type { CampaignDefinition, GameState } from "@mc/engine";
+import { campaignDefinitionOf } from "@mc/cards";
+import type { CampaignDefinition, GameState, LogValue } from "@mc/engine";
 import type { CardLanguage } from "../../art/card-language.js";
 import { briefingLineIn } from "../../campaign/briefing-text.js";
 import { villainIn } from "../../campaign/campaign-text.js";
@@ -23,7 +24,8 @@ import type { BookBlock, BookSection } from "../../view/book-model.js";
 import { cardTextDisplay, cardTextDisplayEs } from "../../view/card-text-display.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { localizedFaceTextOf } from "../../view/localized-face.js";
-import type { MissionScheme } from "../../view/mission-guide.js";
+import { missionDifferencesOf, type ShownDifference } from "../../view/mission-differences-model.js";
+import { missionNodeOf, type MissionScheme } from "../../view/mission-guide.js";
 import type { ReaderPageModel } from "../../views/reader/mc-reader-page/mc-reader-page.types.js";
 import { readerPageModelOf, type ReaderModelInput } from "../extras-reader/page-model.js";
 
@@ -48,6 +50,38 @@ export interface MissionGuideData {
    * no game, or a blind one before its stage 2 turns up, so every candidate is listed.
    */
   readonly mainSchemeStageIds?: readonly string[];
+  /** The campaign log's shared fields, for what depends on earlier issues (#1681). */
+  readonly log?: Readonly<Record<string, LogValue>>;
+  /** How many players the game is for. */
+  readonly players?: number;
+  /** Opened over a running battle, so what it has told is listed. */
+  readonly overBattle?: true;
+  /** Opens on this section instead of the contents. */
+  readonly section?: "differences";
+}
+
+/**
+ * "What's different in this mission" for what opened the guide (#1681). A game outside the box's own campaign (a one-off,
+ * or a community campaign playing the scenario) gets only the points that come from the scenario's own cards.
+ */
+export function missionDifferencesIn(data: MissionGuideData): readonly ShownDifference[] {
+  const { scenarioId, campaignId, nodeId, log, modes, players, toggles } = data;
+  const box = MISSION_PAGES.get(scenarioId)?.campaignId;
+  if (!box) return [];
+  const definition = campaignDefinitionOf(box);
+  const inCampaign = campaignId === box;
+  const node = definition ? missionNodeOf(definition, scenarioId, inCampaign ? nodeId : undefined) : null;
+  if (!node) return [];
+  return missionDifferencesOf({
+    campaignId: box,
+    nodeId: node.id,
+    scenarioId,
+    inCampaign,
+    ...(log ? { shared: log } : {}),
+    ...(modes ? { modes } : {}),
+    ...(players ? { seats: players } : {}),
+    ...(toggles ? { toggles } : {}),
+  });
 }
 
 /** The campaign's definition as this run plays it, or null without a campaign. */
@@ -192,6 +226,8 @@ export interface MissionSectionsInput {
   readonly loading: boolean;
   readonly failed: boolean;
   readonly lang: CardLanguage;
+  /** How many of `guide`'s first sections are worded in every language, so the rulebook note goes under them. */
+  readonly translated?: number;
 }
 
 /**
@@ -217,8 +253,10 @@ export function missionSectionsOf(input: MissionSectionsInput): readonly BookSec
       ? t("missionGuide.englishOnly")
       : null;
   if (note === null) return sections;
-  const [first, ...rest] = sections;
-  return [{ title: first!.title, blocks: [{ kind: "quote", text: note }, ...first!.blocks] }, ...rest];
+  const at = Math.min(input.translated ?? 0, sections.length - 1);
+  return sections.map((section, index) =>
+    index === at ? { title: section.title, blocks: [{ kind: "quote", text: note }, ...section.blocks] } : section,
+  );
 }
 
 /** The guide as a "book" for the shared reader's page model: the box's page pictures and PDF links, under this title. */

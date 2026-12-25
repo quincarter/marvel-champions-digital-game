@@ -30,6 +30,7 @@ import {
   stubUpgrade,
   stubVillain,
 } from "./testing/fixtures.js";
+import { ALLY, UPGRADE } from "./testing/scenario.js";
 import { copiesOf, gameAtFirstTurn, minionEngagedWith, P1, P2, playerCardIntoPlay, playFree } from "./testing/wave3.js";
 
 const n = (value: number): ValueSpec => ({ kind: "const", value });
@@ -225,6 +226,37 @@ describe("player elimination (RRG 1.8 p. 34): the eliminated player's hero held 
     ]);
     expect(toughOn(run.state, villain)).toBe(1);
     expect(mustPlayer(run.state, P2).eliminated).toBe(false);
+    const replayed = replay(run.session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(run.state);
+  });
+
+  // Issue #1700: the ally went to the discard pile with everything still attached to it.
+  it("cards attached to the eliminated player's ally go to their own owners' discard piles, permanent ones resolve", () => {
+    const ally = playerCardIntoPlay(start(2), ALLY.id);
+    const charm = attach(ally.state, CHARM.id, ally.id);
+    const aegis = attach(charm.state, AEGIS.id, ally.id);
+    const loose = playerCardIntoPlay(aegis.state, UPGRADE.id, P2);
+    const patched: GameState = {
+      ...loose.state,
+      players: loose.state.players.map((p) => ({ ...p, playArea: p.playArea.filter((id) => id !== loose.id) })),
+      instances: {
+        ...loose.state.instances,
+        [loose.id]: { ...mustInstance(loose.state, loose.id), attachedTo: ally.id, controllerId: P1 },
+        [ally.id]: {
+          ...mustInstance(loose.state, ally.id),
+          attachments: [...mustInstance(loose.state, ally.id).attachments, loose.id],
+        },
+      },
+    };
+    const run = playFree(patched, deps, DOOM.card.id);
+    expect(run.state.outcome).toBeNull();
+    expect(mustPlayer(run.state, P1).discard).toContain(ally.id);
+    expect(mustPlayer(run.state, P2).discard).toContain(loose.id);
+    expect(mustInstance(run.state, loose.id)).toMatchObject({ attachedTo: null, controllerId: P2 });
+    expect(discardOf(run.state)).toContain(charm.id);
+    expect(mustInstance(run.state, aegis.id).attachedTo).toBe(villainOf(run.state));
+    expect(mustInstance(run.state, ally.id).attachments).toEqual([]);
     const replayed = replay(run.session.log, deps);
     if (!replayed.ok) throw new Error(replayed.error.message);
     expect(replayed.state).toEqual(run.state);

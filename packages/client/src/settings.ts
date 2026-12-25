@@ -171,6 +171,11 @@ export interface Settings {
    * in red one or two cards from the loss. Defaults on; for players who know their scenario.
    */
   readonly lossCallouts: boolean;
+  /**
+   * Issue #1681: the villain and the heroes remark on a fight as it turns (`view/battle-reactions-model.ts`), in any
+   * game. Campaign story lines are not part of it. Defaults on.
+   */
+  readonly battleBanter: boolean;
   /** Tap your deck for the cards left in it, with counts and never in order (`scenes/deck-left.ts`). Defaults on: you built it. */
   readonly deckCountsHero: boolean;
   /** The same for the encounter deck. Defaults off: it can name cards of a scenario you have not met yet. */
@@ -669,6 +674,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     showPreconDecks: true,
     notOfferedNotices: true,
     lossCallouts: true,
+    battleBanter: true,
     deckCountsHero: true,
     deckCountsEncounter: false,
     deckBoostAverage: false,

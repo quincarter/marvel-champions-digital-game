@@ -17,7 +17,13 @@ export type BattleMoment =
   /** A card printed on both sides turned over to its back (Avengers Tower to its Damaged side). */
   | { readonly kind: "turnedOver"; readonly cardId: string }
   /** Another version of the villain took its place (the next Loki). */
-  | { readonly kind: "villainReplaced" };
+  | { readonly kind: "villainReplaced" }
+  /** A player card went into this scenario area (The Collection), once setup was over. */
+  | { readonly kind: "playerCardTaken"; readonly area: string }
+  /** This card became attached to a hero or to the villain (the Power Stone changing hands). */
+  | { readonly kind: "attached"; readonly cardId: string; readonly to: "hero" | "villain" }
+  /** An ability took this kind of counter off this card. */
+  | { readonly kind: "counterRemoved"; readonly cardId: string; readonly counter: string };
 
 /**
  * Who says it. `you` is a hero the player picked: whoever's turn it is, else the first player. So `you` lines are
@@ -29,10 +35,17 @@ export interface BattleBeat {
   /** Unique in its box; each beat shows once a game. */
   readonly id: string;
   readonly on: BattleMoment;
-  /** Only when this campaign log flag is set (or, with `is: false`, is not): how an earlier issue ended. */
-  readonly when?: { readonly flag: string; readonly is: boolean };
+  /**
+   * Only when this campaign log field holds at least `atLeast` (default 1), or with `is: false` does not: how an earlier
+   * issue ended. A set flag or card counts 1, a number itself, a list its length.
+   */
+  readonly when?: { readonly flag: string; readonly is: boolean; readonly atLeast?: number };
   readonly voice: BattleVoice;
-  /** `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. */
+  /**
+   * `{you}` is that hero's name, `{friend}` another hero in the game, and `{first}` the first player's hero. `{holder}`,
+   * in `text` or `note`, is the owner of the card a `playerCardTaken` beat saw go, the hero holding the card an
+   * `attached` beat names, else the hero `when`'s field names.
+   */
   readonly text: string;
   /** The line when there is no other hero for `{friend}`. Required when `text` names one. */
   readonly solo?: string;

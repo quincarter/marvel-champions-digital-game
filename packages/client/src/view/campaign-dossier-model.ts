@@ -262,24 +262,24 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   // MC16 p. 4/p. 8/p. 10/p. 12/p. 14/p. 18: the Badoon Headhunter ladder unlocks a harsher rung per mark here.
   headhunterDefeated: {
     label: "Headhunter marks",
-    when: "Each mark shuffles the ladder's next card into every remaining issue.",
+    when: "Each mark adds one more Headhunter card to every later encounter deck.",
     inForce: true,
   },
-  // MC16 p. 5/p. 10: the Collection is spent (and its cards removed from the game) once the group has few enough left.
+  // MC16 p. 5/p. 10: the Collection is spent (and its cards removed from the game) in issue #3's setup.
   collection: { hidden: true },
   collectionCount: {
     label: "Cards in The Collection",
-    when: "Removed from the game once 1 or fewer remain per player.",
+    when: "Issue #3: the players' own cards among them are removed from the game.",
     inForce: true,
   },
   powerStoneControl: {
     label: "Power Stone control",
-    when: "Whoever holds it when scenario 5 is lost loses the campaign.",
+    when: "Issue #5: its holder is dealt You Stand Accused! facedown.",
     inForce: true,
   },
   evasionCounters: {
     label: "Evasion counters on Nebula's Ship",
-    when: "Fewer counters raise scenario 4's threat.",
+    when: "Issue #5: fewer counters put more threat on Pincer Maneuver.",
     inForce: true,
   },
   galacticArtifacts: { hidden: true },

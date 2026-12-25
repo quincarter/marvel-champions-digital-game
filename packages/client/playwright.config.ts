@@ -65,6 +65,7 @@ export default defineConfig({
               name: "mc-settings",
               value: JSON.stringify({
                 version: 1,
+                battleBanter: false,
                 villainAutoAdvance: "on",
                 flipEncounterCards: false,
                 holdEncounterCards: false,
@@ -132,6 +133,7 @@ export default defineConfig({
         "table-change-moments.spec.ts",
         "fourth-wall-cards.spec.ts",
         "loss-callout.spec.ts",
+        "collector-museum.spec.ts",
         "room-chat-context-menu.spec.ts",
         "room-ready-check.spec.ts",
         "room-lobby-footer-fit.spec.ts",
@@ -249,6 +251,7 @@ export default defineConfig({
         "discard-stale-pick.spec.ts",
         "villain-review-handle.spec.ts",
         "battle-story.spec.ts",
+        "battle-banter.spec.ts",
         "live-host.spec.ts",
         "live-watch.spec.ts",
         "live-setup.spec.ts",

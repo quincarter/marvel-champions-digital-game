@@ -34,8 +34,25 @@ export const McMarketPageStyles = css`
     gap: 16px;
     min-height: 0;
   }
+  .left.kept {
+    grid-template-rows: auto auto minmax(60px, 1fr) auto;
+  }
   .stamp {
     justify-self: start;
+  }
+  /* A down tail reaches over the picture below. */
+  .left mc-market-keeper {
+    position: relative;
+    z-index: 1;
+  }
+  /*
+   * The arrival (#1682): the keeper (0ms, the bubble at 120ms), then the first cards turn over (from 250ms, one every 70ms).
+   */
+  :host([entering]) {
+    --mc-enter-portrait: mc-enter 220ms ease-out both;
+    --mc-bubble-pop: mc-bubble-pop 380ms 120ms ease-out both;
+    --mc-enter-ware: mc-enter 220ms ease-out both;
+    --mc-enter-ware-turn: mc-ware-turn 280ms ease-out both;
   }
   .art {
     min-height: 0;
@@ -113,6 +130,16 @@ export const McMarketPageStyles = css`
     row-gap: 12px;
     flex: none;
   }
+  :host([layout="tabletPortrait"]) .left.kept {
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "art stamp"
+      "art keeper"
+      "art prompt";
+  }
+  :host([layout="tabletPortrait"]) mc-market-keeper {
+    grid-area: keeper;
+  }
   :host([layout="tabletPortrait"]) .stamp {
     grid-area: stamp;
   }
@@ -155,6 +182,17 @@ export const McMarketPageStyles = css`
     gap: 10px;
     align-items: flex-start;
     min-width: 0;
+  }
+  /* The keeper's compact row at the head of the list; the intro under it keeps less air. */
+  :host([layout="phone"]) .shelf mc-market-keeper {
+    flex: none;
+    margin-bottom: 8px;
+  }
+  :host([layout="phoneLandscape"]) .shelf mc-market-keeper {
+    margin-bottom: 8px;
+  }
+  :host([layout="phone"]) .left.kept ~ .mid .intro {
+    margin-bottom: 14px;
   }
   /* A phone on its side: wallets and chips in a left pane, the tiers in two columns beside it. */
   :host([layout="phoneLandscape"]) .main {

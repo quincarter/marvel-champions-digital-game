@@ -18,6 +18,10 @@ The whole stall as price tiers of shelf cards, then the dashed end of the stall.
 | `layout`  | `MarketLayout`.            |
 | `columns` | How many columns of cards. |
 
+## Arrival
+
+The first cards (two rows, six at most) carry `arrive`; while the page is `entering` they fade in and their pictures turn over in turn (`--mc-enter-ware`, `--mc-enter-ware-turn`). Only the picture turns, so a card is pressable where it stands.
+
 ## Events
 
 None of its own.

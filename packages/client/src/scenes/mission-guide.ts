@@ -31,6 +31,7 @@ import {
   missionBookIdOf,
   missionBookOf,
   missionCampaignOf,
+  missionDifferencesIn,
   missionPageModelOf,
   missionSchemesOf,
   missionSectionsOf,
@@ -39,6 +40,8 @@ import {
   openSectionAfter,
   type MissionGuideData,
 } from "./mission-guide/page-model.js";
+import { toldBattleNow } from "./mission-guide/running-game.js";
+import { toldNotesOf, type ToldBattle } from "../view/mission-told-model.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { SCENES } from "./keys.js";
 
@@ -59,6 +62,8 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
   #pages: readonly BookPage[] | null = null;
   #rulebook: readonly BookSection[] | null = null;
   #loading = false;
+  /** What the battle under the guide had told when it opened (#1681). */
+  #told: ToldBattle | null = null;
   #failed = false;
   #sections: readonly BookSection[] | null = null;
   #current = 0;
@@ -79,6 +84,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
 
   create(data: MissionGuideData): void {
     this.#data = data;
+    this.#told = data.overBattle ? toldBattleNow() : null;
     const bookId = missionBookIdOf(data.scenarioId, scenarioOf(data.scenarioId, data.packs));
     this.#box = (bookId && bookById(bookId)) || null;
     this.#pages = null;
@@ -89,7 +95,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     this.#current = 0;
     this.#chosen = false;
     this.#query = "";
-    this.#pane = "toc";
+    this.#pane = data.section ? "text" : "toc";
     this.#searchFocused = false;
     this.#tocFromTop = true;
     this.#shownSection = -1;
@@ -201,7 +207,11 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     const lang = artLanguageNow();
     const { scenarioId, nodeId, modes, toggles, packs, mainSchemeStageIds } = this.#data;
     const scenario = scenarioOf(scenarioId, packs);
+    const differences = missionDifferencesIn(this.#data);
+    const told = this.#told ? toldNotesOf(this.#told) : [];
     const guide = missionGuideOf({
+      differences,
+      told,
       scenarioId,
       pages: MISSION_PAGES.get(scenarioId) ?? null,
       book: this.#pages,
@@ -224,6 +234,7 @@ export class MissionGuideOverlay extends OverlayScene<"mc-reader-page"> {
     });
     this.#sections = missionSectionsOf({
       guide,
+      translated: (differences.length > 0 ? 1 : 0) + (told.length > 0 ? 1 : 0),
       book: this.#rulebook,
       loading: this.#loading,
       failed: this.#failed,

@@ -103,7 +103,11 @@ describe("a status card needs a character in play (RRG 1.8 Status Cards, p. 41)"
     const after = run(state, attack(state, minion));
     expect(mustInstance(after.state, minion).damage).toBe(2);
     expect(statusesOf(after.state, minion)).toEqual({ stunned: 1, confused: 0, tough: 0 });
-    expect(given(after.events)).toEqual([{ type: "statusGiven", instanceId: minion, status: "stunned" }]);
+    const stunner = mustPlayer(state, P1).playArea.find((id) => mustInstance(state, id).cardId === STUNNER.id);
+    expect(stunner).toBeDefined();
+    expect(given(after.events)).toEqual([
+      { type: "statusGiven", instanceId: minion, status: "stunned", sourceInstanceId: stunner },
+    ]);
   });
 
   it("the attack defeats the enemy: the card in the encounter discard pile is given nothing and nothing is logged", () => {

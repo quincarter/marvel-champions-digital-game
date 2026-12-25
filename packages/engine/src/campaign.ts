@@ -593,6 +593,13 @@ export interface LogWriteSpec {
    * default for a `cardList` append ("Record each copy individually", ruling June 2, 2026 (3) answer 3).
    */
   readonly distinct?: true;
+  /**
+   * With `seat`: write every seat, one sitting out the Victory steps (`CampaignDefinition.elimination`) included. For
+   * a write that is the table's own record sorted by seat, not that seat's Victory step: MC16 p. 10 records each card
+   * in The Collection whoever owns it, and p. 12 has its owner remove it, so the owner has to be noted even if they
+   * were defeated.
+   */
+  readonly everySeat?: true;
 }
 
 export type LogWriteMode = "set" | "add" | "append" | "strike";

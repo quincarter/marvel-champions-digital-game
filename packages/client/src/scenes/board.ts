@@ -242,8 +242,16 @@ import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { BoardMuseumMount, museumGallery } from "./board/museum-mount.js";
+import { COLLECTION_AREA } from "../view/table-changes.js";
 import { BoardStoryMount } from "./board/story-mount.js";
-import { storyTakesEscape, tellsStory, type Weighted } from "../view/story-bubble-model.js";
+import {
+  CARD_WEIGHT,
+  storyTakesEscape,
+  tellsStory,
+  visiblePicture,
+  type Weighted,
+} from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
@@ -541,6 +549,8 @@ export class BoardScene extends Phaser.Scene {
   #tip: BoardTipMount | null = null;
   /** The battle's story bubble (#1681), in the tip's spot and ahead of it. */
   #story: BoardStoryMount | null = null;
+  /** The Collector's museum (#1682): the alarm light and a case opening. */
+  #museum: BoardMuseumMount | null = null;
   /** The last stop the focus ring stood on that was not the story line, to go back to when the line goes. */
   #focusBeforeStory: FocusTarget | null = null;
   #hover: HoverPreview | null = null;
@@ -826,7 +836,18 @@ export class BoardScene extends Phaser.Scene {
     // Same reasoning again, for a tip held back while an overlay/lesson-step was covering it — see
     // `BoardTipMount.pollBlocked`'s own doc comment.
     this.#tip?.pollBlocked(this.#tipBlocked());
-    this.#story?.tick(deltaMs, () => this.#storyCovered());
+    this.#museum?.tick(
+      deltaMs,
+      () => this.#storyCovered(),
+      () => this.#draw(),
+    );
+    this.#story?.tick(
+      deltaMs,
+      // The battle's first line waits for the alarm.
+      () => this.#storyCovered() || (this.#museum?.sounding ?? false),
+      () => (this.#tip?.displayed ?? null) !== null,
+      () => this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase),
+    );
   }
 
   create(): void {
@@ -925,6 +946,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tip = new BoardTipMount(this);
     // A replay tells no story: the lines are for the game being played.
     this.#story = tellsStory(this.#replay) ? new BoardStoryMount(this) : null;
+    this.#museum = new BoardMuseumMount(this, this.#replay !== null);
     // A fresh game starts with its form cards folded.
     this.#formFanOpen = false;
     this.#formFanT = 0;
@@ -935,7 +957,14 @@ export class BoardScene extends Phaser.Scene {
       sizeRects: () => this.#frame.hoverSizeRects,
       facedown: () => this.#frame.facedownHovers,
       // A card name in the game log (issue #1340).
-      cardIds: () => this.#logPanel.hoveredCards(),
+      // And the card coming back out of the Collector's museum (#1682).
+      cardIds: () =>
+        new Map([
+          ...this.#logPanel.hoveredCards(),
+          ...(this.#museum?.hoverCards() ?? []),
+          // The speaker's portrait on a story line (#1681).
+          ...(this.#story?.hoverCards() ?? []),
+        ]),
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -1234,6 +1263,7 @@ export class BoardScene extends Phaser.Scene {
       this.#guide = null;
       this.#tip = null;
       this.#story = null;
+      this.#museum = null;
     });
     fadeScreenIn(this);
     if (this.#replay) this.scene.launch(SCENES.replayTransport);
@@ -1386,6 +1416,7 @@ export class BoardScene extends Phaser.Scene {
         tipDisplayed: () => this.#tip?.displayed?.id ?? null,
         tipRects: () => this.#tip?.debugRects() ?? null,
         story: () => this.#story?.debug() ?? null,
+        museum: () => this.#museum?.debug() ?? null,
         activeTab: () => this.#activeTab,
         // The first player token: where it is and who holds it; `passFirstPlayerToken` draws it for another seat.
         firstPlayerToken: () => this.#firstPlayerToken.debugState(),
@@ -1738,7 +1769,8 @@ export class BoardScene extends Phaser.Scene {
     // `fresh` the same way `#guide?.noteRoundEvents` is just above — a plain redraw must not re-run the scheduler
     // against the same `lastEvents` a second time (it would auto-hide a tip the instant it was shown).
     // Before the tip, which waits while the story has something to say.
-    if (fresh) this.#story?.observe(state);
+    this.#story?.observe(state, previousGame);
+    if (fresh) this.#museum?.observe(state, previousGame);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1773,11 +1805,14 @@ export class BoardScene extends Phaser.Scene {
         ...pile.discard,
       ]),
     );
-    // Only what stands like a card counts as one: a hero's or a villain's whole panel is a tap target too, and mostly
-    // bare ground, so its picture and numbers (counted as drawn) are what matter there.
+    // A panel or a row is a tap target too and mostly bare ground: where one holds a card's picture, the picture is the
+    // card (`visiblePicture`).
     const card = (rect: Rect): boolean => rect.height > rect.width;
     return [
-      ...[...this.#frame.hitRects].flatMap(([id, rect]) => (piled.has(id) || !card(rect) ? [] : [{ rect, weight: 4 }])),
+      ...[...this.#frame.hitRects].flatMap(([id, rect]) => {
+        const picture = visiblePicture(rect, this.#frame.hoverSizeRects.get(id));
+        return piled.has(id) || !picture ? [] : [{ rect: picture, weight: CARD_WEIGHT }];
+      }),
       ...[...this.#frame.focusRects.values()].flatMap((rect) =>
         card(rect) || rect.height <= 60 ? [{ rect, weight: 1 }] : [],
       ),
@@ -1791,7 +1826,8 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive(SCENES.villainPhase) ||
       this.#villainReplay !== null ||
       this.#pendingCampaignBeat !== null ||
-      this.#logOpen ||
+      // A docked log stands beside the table; only a tabbed layout's takes its place.
+      (this.#logOpen && (this.#layout?.tabbed ?? false)) ||
       this.#controller.selection.kind !== "idle" ||
       !!appSession().store.state.game?.pendingChoice ||
       this.#motion.bandShowing() ||
@@ -2618,6 +2654,7 @@ export class BoardScene extends Phaser.Scene {
 
     // The table felt, and nothing else.
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
+    this.#museum?.drawLight(viewport, this.#drawnGame);
 
     const { zones } = layout;
     const drawTopBand = (): void => {
@@ -2864,6 +2901,28 @@ export class BoardScene extends Phaser.Scene {
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
     );
+    this.#museum?.drawOver({
+      slot: this.#logTickerRect,
+      viewport,
+      pile: this.#frame.focusRects.get(focusKey({ kind: "scenarioArea", name: COLLECTION_AREA })) ?? null,
+      // Every card, pile and control drawn, the hand, the bars and a warning on screen.
+      taken: () =>
+        [
+          ...this.#frame.hitRects.values(),
+          ...this.#frame.focusRects.values(),
+          ...this.#frame.pileRects.values(),
+          zones.chrome,
+          zones.actionBar,
+          zones.tabs,
+          zones.hand,
+          // The other heroes' column, heading and all (a phone keeps it on its own tab).
+          layout.tabbed ? null : zones.team,
+          this.#logTickerRect,
+          this.#motion.lossCallouts.panel,
+        ].flatMap((rect) => (rect ? [rect] : [])),
+      visible: visible && banner === null && !revealUp,
+      redraw: () => this.#draw(),
+    });
     // Held back while an overlay covers the table, so it isn't spent unseen.
     this.#motion.drawBanners({ x: 0, y: 0, width, height }, announces, () => this.#draw(), revealUp, moving);
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
@@ -2880,10 +2939,17 @@ export class BoardScene extends Phaser.Scene {
       handRect: zones.hand!,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
-      // The bars and the tabs.
-      keepClear: [zones.chrome, zones.actionBar, zones.tabs].flatMap((zone) => (zone ? [zone] : [])),
+      // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
+      keepClear: [
+        zones.chrome,
+        zones.actionBar,
+        zones.tabs,
+        this.#motion.lossCallouts.panel,
+        this.#museum?.returnGround,
+        this.#logRect,
+      ].flatMap((zone) => (zone ? [zone] : [])),
       cards: () => this.#storyCardRects(),
-      covered: () => this.#storyCovered(),
+      covered: () => this.#storyCovered() || (this.#museum?.sounding ?? false),
     });
     this.#syncGuideFocusRegion();
     const storyStop = this.#story?.focusRect();
@@ -4732,7 +4798,15 @@ export class BoardScene extends Phaser.Scene {
     if (!game || this.scene.isActive(SCENES.pileView)) return;
     const pile = scenarioAreaPile(game, name);
     if (pile.ids.length === 0) return;
-    this.scene.launch(SCENES.pileView, { from: SCENES.board, ...pile, game } satisfies PileViewData);
+    // In the Collector's museum the pile is a gallery (#1682), with the count against the number that loses.
+    const limit = this.#model?.scenarioAreas.find((area) => area.name === name)?.limit ?? null;
+    const museum = museumGallery(game, name, pile.ids, limit);
+    this.scene.launch(SCENES.pileView, {
+      from: SCENES.board,
+      ...pile,
+      game,
+      ...(museum ? { museum } : {}),
+    } satisfies PileViewData);
   }
 
   #openSchemeFan(schemes: readonly SchemePanel[], onPick: (id: InstanceId) => void): void {

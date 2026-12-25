@@ -29,7 +29,7 @@ export const McBriefingSpeechBubbleStyles = css`
     gap: 4px;
     max-width: 100%;
     box-sizing: border-box;
-    padding: 12px 16px;
+    padding: var(--bubble-pad, 12px 16px);
     background: var(--mc-fill-card);
     border: 3px solid var(--mc-line-ink);
     border-radius: 16px;
@@ -57,6 +57,25 @@ export const McBriefingSpeechBubbleStyles = css`
     border-width: 8px 12px 8px 0;
     border-color: transparent var(--mc-fill-card) transparent transparent;
     top: 14px;
+  }
+  /* Tail down, --bubble-tail-at along the bubble, which fills its host so that share means the same as the host's. */
+  :host([tail="down"]) .bubble {
+    display: flex;
+    transform-origin: var(--bubble-tail-at, 50%) calc(100% + 12px);
+  }
+  :host([tail="down"]) .bubble::before,
+  :host([tail="down"]) .bubble::after {
+    top: auto;
+    left: calc(var(--bubble-tail-at, 50%) - 8px);
+    border-width: 12px 8px 0;
+    border-color: var(--mc-line-ink) transparent transparent;
+  }
+  :host([tail="down"]) .bubble::before {
+    bottom: -15px;
+  }
+  :host([tail="down"]) .bubble::after {
+    bottom: -9px;
+    border-color: var(--mc-fill-card) transparent transparent;
   }
   .words {
     font-weight: 700;
