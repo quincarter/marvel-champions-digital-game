@@ -53,6 +53,39 @@ export const McDossierPageStyles = css`
     flex: 1 1 0;
     min-height: 0;
   }
+  /* The entrance (#1680): the hero's bubble at 120ms, the rows of every list from 140ms (one every 70ms), then the marks. */
+  :host([entering]) {
+    --mc-enter-row: mc-enter 220ms ease-out both;
+    --mc-enter-row-delay: 140ms;
+    --mc-enter-step-ms: 70ms;
+    --mc-bubble-pop: mc-bubble-pop 380ms 120ms ease-out both;
+    --mc-enter-mark: mc-enter-stamp 320ms 620ms ease-out both;
+  }
+  /* Another tab turns in like a page: 200ms, from the side it stands on. */
+  @keyframes mc-tab-next {
+    from {
+      opacity: 0.3;
+      clip-path: inset(0 0 0 100%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes mc-tab-prev {
+    from {
+      opacity: 0.3;
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  :host([turned="next"]) .body > * {
+    animation: mc-tab-next 200ms ease-out;
+  }
+  :host([turned="prev"]) .body > * {
+    animation: mc-tab-prev 200ms ease-out;
+  }
   .bar {
     display: flex;
     justify-content: flex-end;

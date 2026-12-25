@@ -964,17 +964,24 @@ describe("screen focus routes", () => {
   });
 
   test("Setup deal & mulligan: the deciding seat's own hand, then Mulligan, then Keep all — Keep all is always a stop", () => {
-    expect(setupWalkthroughFocusOrder({ optionIds: ["i38", "i40", "i16"] })).toEqual([
+    expect(setupWalkthroughFocusOrder({ optionIds: ["i38", "i40", "i16"], mulligan: true })).toEqual([
       "option:i38",
       "option:i40",
       "option:i16",
       "confirm",
       "decline",
+      "menu",
     ]);
   });
 
   test("Setup deal & mulligan: with no options at all, Mulligan and Keep all are still stops", () => {
-    expect(setupWalkthroughFocusOrder({ optionIds: [] })).toEqual(["confirm", "decline"]);
+    expect(setupWalkthroughFocusOrder({ optionIds: [], mulligan: true })).toEqual(["confirm", "decline", "menu"]);
+  });
+
+  test("Setup with no mulligan on screen: MENU is still a stop (#1677)", () => {
+    expect(setupWalkthroughFocusOrder({ optionIds: [], mulligan: false })).toEqual(["menu"]);
+    // With the Mission guide button beside it (#1678), left to right.
+    expect(setupWalkthroughFocusOrder({ optionIds: [], mulligan: false, guide: true })).toEqual(["guide", "menu"]);
   });
 
   test("stepping a key route wraps, and starts from either end", () => {

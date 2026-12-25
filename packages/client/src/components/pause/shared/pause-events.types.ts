@@ -13,6 +13,8 @@ export type PauseMenuId =
   /** The host's Room section (co-hosts, Hand over hosting) opens or closes (#884). */
   | "room"
   | "rules-reference"
+  /** What the box's insert says about this scenario (#1678). */
+  | "mission-guide"
   | "settings"
   | "stats"
   | "save-quit"

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import "../mc-briefing-pool-group/mc-briefing-pool-group.js";
 import "../mc-briefing-pool-row/mc-briefing-pool-row.js";
+import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
 import { McBriefingPoolStyles } from "./mc-briefing-pool.styles.js";
 import type { PoolModel } from "./mc-briefing-pool.types.js";
 import { poolHeadingIn } from "./pool-text.js";
@@ -17,7 +18,7 @@ import { poolHeadingIn } from "./pool-text.js";
  * @attr phone - The stacked groups.
  */
 export class McBriefingPool extends LitElement {
-  static override styles = [ThemeStyles, McBriefingPoolStyles];
+  static override styles = [ThemeStyles, EntranceStyles, McBriefingPoolStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -39,12 +40,12 @@ export class McBriefingPool extends LitElement {
     const heading = poolHeadingIn(m.groups ? m.rows.length : null).toLocaleUpperCase();
     return html`<mc-section-heading .label=${heading}></mc-section-heading> ${
         m.groups
-          ? html`<div class="groups">
+          ? html`<div class="groups mc-enter-rows">
               ${m.groups.map(
                 (group) => html`<mc-briefing-pool-group ?phone=${this.phone} .group=${group}></mc-briefing-pool-group>`,
               )}
             </div>`
-          : html`<div class="rows">
+          : html`<div class="rows mc-enter-rows">
               ${m.rows.map((row) => html`<mc-briefing-pool-row .row=${row}></mc-briefing-pool-row>`)}
             </div>`
       }`;

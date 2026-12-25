@@ -3,6 +3,7 @@ import type { MissionBriefing } from "../../../view/campaign-mission-model.js";
 import type { IssueModeRow } from "../../../view/campaign-modes-model.js";
 import type { ActionBarModel } from "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.types.js";
 import type { CallModel } from "../../../components/briefing/mc-briefing-call/mc-briefing-call.types.js";
+import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
 import type { PoolModel } from "../../../components/briefing/mc-briefing-pool/mc-briefing-pool.types.js";
@@ -22,6 +23,8 @@ export interface BriefingTopBarModel {
   /** The hidden-evidence marker, or empty. */
   readonly right: string;
   readonly backGlyph: HintGlyph | null;
+  /** "Mission guide" (#1678); absent while the issue has no scenario to read about. */
+  readonly guideLabel?: string;
 }
 
 /** The box art faded across the page, and the colour the side pane fades into. */
@@ -59,11 +62,19 @@ export interface BriefingSectionsModel {
 export interface BriefingPageModel {
   /** A phone: one scrolling page, a smaller bar and tighter gutters. Otherwise the left column and the coloured right pane. */
   readonly phone: boolean;
+  /** The run and issue shown: its entrance plays once a session. Without it, once per page element. */
+  readonly openingKey?: string;
+  /** The app's Reduced motion setting: no entrance (the system's own preference is read by the page). */
+  readonly reducedMotion?: boolean;
+  /** The campaign's own colour as a CSS value, on the headings' rules. */
+  readonly accent?: string;
   readonly topBar: BriefingTopBarModel;
   readonly art: BriefingArtModel;
   readonly plan: BriefingPlan;
   /** The speaker; null with no briefing line (or under a per-seat call that takes the column top). */
   readonly speaker: SpeakerModel | null;
+  /** "What's different in this mission" (#1681); null or absent shows nothing. */
+  readonly differences?: DifferencesModel | null;
   readonly pool: PoolModel | null;
   readonly handled: HandledModel;
   readonly decks: DecksModel;

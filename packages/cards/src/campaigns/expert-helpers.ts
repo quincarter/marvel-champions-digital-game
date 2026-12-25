@@ -85,6 +85,7 @@ export function defeatedSeatRecordsZero(id: string, citation: string): CampaignI
   return {
     id,
     text: "Expert Campaign Only: A defeated player who does not participate in the Victory steps has no hit points to record, so their last record is cleared.",
+    unprinted: true,
     citation,
     whenModes: { expertCampaign: true },
     step: {

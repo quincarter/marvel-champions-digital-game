@@ -22,7 +22,16 @@ export interface InspectNoticeInput {
 export interface InspectChipInput {
   readonly text: string;
   /** What a tap raises, or null for a plain trait. */
-  readonly action: { readonly type: "keyword" | "card" | "cardId"; readonly id: string } | null;
+  readonly action: {
+    readonly type: "keyword" | "card" | "cardId";
+    readonly id: string;
+    /** A `cardId` chip that names the card's back side: the side it opens and shows on hover. */
+    readonly face?: "flipSide";
+    /** A `cardId` chip that names one side of a villain: its place in `sides`. */
+    readonly side?: number;
+    /** A villain in play: the side and stage its hover shows, the one a press opens. Not part of the press. */
+    readonly shows?: { readonly sideIndex: number; readonly stageIndex: number };
+  } | null;
 }
 
 export interface InspectChipRowInput {
@@ -164,6 +173,8 @@ export interface InspectRulesInput {
   /** Only the action strip, with no heading or sections (a printed card with nothing to add beside an open choice). */
   readonly compact: boolean;
   readonly title: string;
+  /** "Back to <card>", after a chip led here (#1679); it takes the title's place. Absent or null with no way back. */
+  readonly back?: InspectGlyphedLabel | null;
   readonly closeLabel: string;
   readonly closeGlyph: ControlGlyph | null;
   /** A scheme's other side, an identity's other forms: never the Enter default. */
@@ -196,6 +207,8 @@ export interface InspectSheetInput {
   /** The portrait phone stacks a full-width scan over the text; a sideways phone keeps the thumbnail beside it. */
   readonly stacked: boolean;
   readonly expanded: boolean;
+  /** "Back to <card>" over the sheet, after a chip led here (#1679). Absent or null with no way back. */
+  readonly back?: InspectGlyphedLabel | null;
   /** Notes, chip rows and the rest of the header column, under the type line and above the card's words. */
   readonly header: InspectSectionsInput;
   /** Team-Up, campaign, Right now, keyword definitions, Your play and history, after the card's words. */
@@ -221,6 +234,8 @@ export interface InspectPageInput {
   readonly hint: { readonly lead: string; readonly close: string; readonly glyph: ControlGlyph | null };
   /** Height reserved at the foot for the guide strip the canvas draws (0: none). */
   readonly stripHeight: number;
+  /** Counts the cards shown in this sheet: when it changes, the new card is shown from its top. */
+  readonly shown: number;
   /** The list the sheet steps through, when there is one: a sideways swipe on the page steps it (#1498). */
   readonly stepper: InspectStepperInput | null;
 }

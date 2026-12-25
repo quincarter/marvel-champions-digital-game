@@ -3,11 +3,13 @@
  * render this and decide nothing; legality (what a deck setup refuses, what a call offers) is the engine answer, read from the
  * campaign service and the pending choice.
  */
+import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
+import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
@@ -18,8 +20,24 @@ import type { BriefingState } from "./context.js";
 import { briefingTextIn, waitingNoteIn } from "./copy.js";
 import type { BriefingHints } from "./hints.js";
 import { NO_SECTIONS, poolModelOf, sectionsModelOf } from "./sections/sections-model.js";
+import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
+import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
+import { issueGuideDataOf } from "./guide-data.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
+
+/** "What's different in this mission" (#1681) for the issue on the Briefing; null when nothing is written for it. */
+function differencesOf(state: BriefingState, record: CampaignRecord, phone: boolean): DifferencesModel | null {
+  if (!state.definition) return null;
+  // Not before the issue has composed or asked its question: only then is it known whether to start open.
+  if (!state.pending && !record.attempt && !state.composeFailed) return null;
+  const issue = issueGuideDataOf(state.definition, record);
+  if (!issue) return null;
+  const points = missionDifferencesIn(issue);
+  if (points.length === 0) return null;
+  // Headlines only where space is short: a phone, or while a question waits under it.
+  return { key: `${record.id}:${issue.nodeId}`, points, startOpen: !phone && !state.pending, guide: true };
+}
 
 const countOf = (row: BriefingView["decks"][number]): string =>
   row.pinnedCount > 0 ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount }) : `${row.deckSize}`;
@@ -57,6 +75,8 @@ export interface PageModelInput {
   readonly state: BriefingState;
   readonly leases: PictureLeases;
   readonly hints: BriefingHints;
+  /** The app's Reduced motion setting. */
+  readonly reducedMotion?: boolean;
   /** The seats whose deck setup would refuse, by the engine own check. */
   readonly deckProblems: (record: CampaignRecord) => ReadonlyMap<number, string>;
 }
@@ -81,9 +101,13 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const genre = !!pending && isGenreSetPick(state, pending);
   const waiting = (panel: WaitingPanel): string | null =>
     view ? null : waitingNoteIn(panel, pending ? "asking" : "composing", genre);
+  const rows = view ? view.handled.map((row) => text.handledRow(row)) : [];
+  // No between-games row is not "nothing": the issue's own setup instructions are carried out when it opens.
+  const onOpen = rows.length === 0 && (record.attempt?.input.instructions?.length ?? 0) > 0;
   const handled: HandledModel = {
-    rows: view ? view.handled.map((row) => text.handledRow(row)) : [],
+    rows,
     waiting: waiting("handled"),
+    ...(onOpen ? { none: t("briefing.handled.onOpen") } : {}),
   };
   const decks: DecksModel = {
     rows: view
@@ -100,10 +124,19 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const bottom = bottomModelOf(state, record, problems, hints.glyph("open"), phone);
   return {
     phone,
-    topBar: topBarOf(state, record, frame, hints.glyph("back")),
+    reducedMotion: input.reducedMotion ?? false,
+    accent: campaignAccentOf(record.campaignId as string),
+    ...(state.definition ? { openingKey: `${record.id}:${currentNodeIdOf(record)}` } : {}),
+    topBar: {
+      ...topBarOf(state, record, frame, hints.glyph("back")),
+      ...(state.definition && issueScenarioIdOf(state.definition, currentNodeIdOf(record)) !== null
+        ? { guideLabel: t("missionGuide.title") }
+        : {}),
+    },
     art: artOf(record, leases),
     plan,
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),
+    differences: plan.seatCall ? null : differencesOf(state, record, phone),
     pool: plan.hasPool && view?.pool ? poolModelOf(view.pool, leases) : null,
     handled,
     decks,

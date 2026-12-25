@@ -25,6 +25,19 @@ describe("mc-button", () => {
     element.remove();
   });
 
+  it("says whether what it opens is showing, only when it opens something", async () => {
+    const { element } = await button();
+    const inner = () => element.shadowRoot!.querySelector("button")!;
+    expect(inner().hasAttribute("aria-expanded")).toBe(false);
+    element.expanded = false;
+    await element.updateComplete;
+    expect(inner().getAttribute("aria-expanded")).toBe("false");
+    element.expanded = true;
+    await element.updateComplete;
+    expect(inner().getAttribute("aria-expanded")).toBe("true");
+    element.remove();
+  });
+
   it("does not press when the finger lifts over it at the end of a swipe", async () => {
     const { element, presses } = await button();
     // A swipe that began elsewhere: only the lift lands here.

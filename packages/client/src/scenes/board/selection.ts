@@ -322,23 +322,25 @@ export const focusKey = (target: FocusTarget): string =>
                   ? `bar:${target.index}`
                   : target.kind === "prompt"
                     ? `prompt:${target.index}`
-                    : target.kind === "music"
-                      ? "music"
-                      : target.kind === "watch"
-                        ? "watch"
-                        : target.kind === "theme"
-                          ? "theme"
-                          : target.kind === "discard"
-                            ? "discard"
-                            : target.kind === "victoryDisplay"
-                              ? "victoryDisplay"
-                              : target.kind === "scenarioArea"
-                                ? `scenarioArea:${target.name}`
-                                : target.kind === "playAreaSort"
-                                  ? "playAreaSort"
-                                  : target.kind === "handSort"
-                                    ? "handSort"
-                                    : "cancel";
+                    : target.kind === "story"
+                      ? "story"
+                      : target.kind === "music"
+                        ? "music"
+                        : target.kind === "watch"
+                          ? "watch"
+                          : target.kind === "theme"
+                            ? "theme"
+                            : target.kind === "discard"
+                              ? "discard"
+                              : target.kind === "victoryDisplay"
+                                ? "victoryDisplay"
+                                : target.kind === "scenarioArea"
+                                  ? `scenarioArea:${target.name}`
+                                  : target.kind === "playAreaSort"
+                                    ? "playAreaSort"
+                                    : target.kind === "handSort"
+                                      ? "handSort"
+                                      : "cancel";
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

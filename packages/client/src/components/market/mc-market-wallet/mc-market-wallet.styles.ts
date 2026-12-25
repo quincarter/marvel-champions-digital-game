@@ -2,6 +2,7 @@ import { css } from "lit";
 
 export const McMarketWalletStyles = css`
   :host {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -24,6 +25,15 @@ export const McMarketWalletStyles = css`
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The balance as it will be, for assistive technology while the figures on screen are counting. */
+  .final {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
   .balance {

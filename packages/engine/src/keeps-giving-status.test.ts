@@ -162,7 +162,7 @@ describe("§3.9 keepsGivingStatus", () => {
     expect(confusedOf(result.state)).toBe(1);
     // Given exactly once, by the constant; the "When … enters play" edge found the identity already at capacity.
     expect(statusLog(result.events).filter((e) => e.instanceId === hero)).toEqual([
-      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant" },
+      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant", sourceInstanceId: queen },
     ]);
     expectReplays(result.session.log, result.state);
   });
@@ -181,7 +181,7 @@ describe("§3.9 keepsGivingStatus", () => {
         reason: "cancelledSchemeOrThwart",
         cancelled: "thwart",
       },
-      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant" },
+      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant", sourceInstanceId: engaged.id },
     ]);
     expect(confusedOf(result.session.state)).toBe(1);
     expect(mustInstance(result.session.state, hero).exhausted).toBe(true);
@@ -227,7 +227,7 @@ describe("§3.9 keepsGivingStatus", () => {
     const p1Hero = heroOf(result.state, P1);
     const p2Hero = heroOf(result.state, P2);
     expect(statusLog(result.events)).toEqual([
-      { type: "statusGiven", instanceId: p2Hero, status: "confused", reason: "constant" },
+      { type: "statusGiven", instanceId: p2Hero, status: "confused", reason: "constant", sourceInstanceId: engaged.id },
       {
         type: "statusRemoved",
         instanceId: p1Hero,
@@ -247,7 +247,8 @@ describe("§3.9 keepsGivingStatus", () => {
     expect(confusedOf(none.session.state)).toBe(0);
     expect(statusLog(none.events)).toEqual([]);
 
-    const steadyStart = playerCardIntoPlay(minionEngagedWith(start(), QUEEN.id, P1).state, STEADY.id);
+    const engaged = minionEngagedWith(start(), QUEEN.id, P1);
+    const steadyStart = playerCardIntoPlay(engaged.state, STEADY.id);
     const steady = settle(steadyStart.state);
     expect(confusedOf(steady.session.state)).toBe(2);
     const result = driveSession(steady.session, deps, [thwart(steady.session.state)]);
@@ -260,8 +261,8 @@ describe("§3.9 keepsGivingStatus", () => {
         reason: "cancelledSchemeOrThwart",
         cancelled: "thwart",
       },
-      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant" },
-      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant" },
+      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant", sourceInstanceId: engaged.id },
+      { type: "statusGiven", instanceId: hero, status: "confused", reason: "constant", sourceInstanceId: engaged.id },
     ]);
     expect(confusedOf(result.session.state)).toBe(2);
     expect(mustInstance(result.session.state, result.session.state.mainScheme.instanceId).threat).toBe(5);
@@ -292,7 +293,7 @@ describe("§3.9 keepsGivingStatus", () => {
     const result = driveSession(settled.session, deps, [attack(settled.session.state, villain)]);
     expect(statusLog(result.events)).toEqual([
       { type: "statusRemoved", instanceId: hero, status: "stunned", reason: "cancelledAttack" },
-      { type: "statusGiven", instanceId: hero, status: "stunned", reason: "constant" },
+      { type: "statusGiven", instanceId: hero, status: "stunned", reason: "constant", sourceInstanceId: restraint },
     ]);
     expect(mustInstance(result.session.state, villain).damage).toBe(0);
     expect(mustInstance(result.session.state, hero).statuses.stunned).toBe(1);

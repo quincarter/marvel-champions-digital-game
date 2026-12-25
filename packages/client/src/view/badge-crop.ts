@@ -8,6 +8,8 @@
  *
  * Pure: the scene reads the picture's size and draws `badgeCropRect`; nothing here knows what is in the picture.
  */
+import type { AnyCard } from "@mc/content";
+import type { CardFace } from "../art/art-source.js";
 import { focusedOffset, type PictureFocus } from "../art/focus.js";
 import type { Rect } from "./layout.js";
 
@@ -61,4 +63,15 @@ export function portraitCropRect(
     width: side,
     height: side,
   };
+}
+
+/**
+ * The card codes a villain's picture is filed under, the stage on show first. A villain is one card with every stage on
+ * it, each with its own scan, and the same head sits at a different spot on each.
+ */
+export function villainArtCodes(card: AnyCard, face: CardFace): readonly string[] {
+  if (card.type !== "villain" || face.kind !== "villainStage") return [card.id];
+  const image = card.sides[face.sideIndex]?.stages[face.stageIndex]?.image as string | undefined;
+  const code = image?.match(/([^/]+)\.\w+$/)?.[1];
+  return code === undefined || code === card.id ? [card.id] : [code, card.id];
 }

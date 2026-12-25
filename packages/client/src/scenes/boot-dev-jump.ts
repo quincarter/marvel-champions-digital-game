@@ -14,6 +14,7 @@ import { corePlayerForSeat } from "../view/deck-seat.js";
 import { tableRulesOf } from "../settings.js";
 import { addSeat, initialSetupDraft, toSessionConfig } from "../view/setup-draft.js";
 import type { SessionConfig } from "../engine/host.js";
+import type { CampaignRecord } from "../engine/campaign-storage.js";
 import { rollSeed } from "../view/seed.js";
 import { appSession, campaignService, registerDevCampaignDefinition } from "../session.js";
 import type { SessionStore } from "../store/session-store.js";
@@ -1995,6 +1996,86 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.campaignMarket, data: { runId: record.id } };
   }
 
+  // `?screen=campaign-map[&campaign=<gmw|trors|sm|mts|mut_gen|next_evol|aoa|aos|mojo|fne|shadowland>][&stop=<fresh|afterIssue1|...|finished>]`: that run on its map
+  // (issue #1688). Dev builds only.
+  if (screen === "campaign-map" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    // Each campaign's fixtures stop where they do: one it does not have is a mistake in the address, said as one.
+    const at = <Stop extends string>(...stops: readonly Stop[]): Stop => {
+      const asked = params.get("stop") ?? "afterIssue1";
+      const stop = stops.find((candidate) => candidate === asked);
+      if (!stop) throw new Error(`campaign-map: no stop "${asked}"; try ${stops.join(", ")}`);
+      return stop;
+    };
+    const service = campaignService();
+    const seeds: Readonly<Record<string, () => Promise<{ readonly id: string }>>> = {
+      gmw: () =>
+        fixtures.seedGmwRun(
+          service,
+          at(
+            ...(["fresh", "afterIssue1", "afterIssue2", "lostIssue3", "expertLostIssue5"] as const),
+            ...(["afterIssue3", "afterIssue4", "finished"] as const),
+          ),
+        ),
+      trors: () =>
+        fixtures.seedDesignRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "lostIssue3", "afterIssue3", "finished"),
+        ),
+      sm: () =>
+        fixtures.seedSmRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      mts: () => {
+        const stop = at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "beforeFinale", "finished");
+        return stop === "finished" ? fixtures.seedMtsFinishedRun(service) : fixtures.seedMtsRun(service, stop);
+      },
+      mut_gen: () =>
+        fixtures.seedMutGenRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      next_evol: () =>
+        fixtures.seedNextEvolRun(
+          service,
+          at("fresh", "lostIssue1", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      aoa: () =>
+        fixtures.seedAoaRun(
+          service,
+          at("fresh", "lostIssue1", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "finished"),
+        ),
+      fne: () =>
+        fixtures.seedFneRun(
+          service,
+          at(
+            "fresh",
+            "afterIssue1",
+            "afterIssue2",
+            "lostIssue3",
+            "afterIssue3",
+            "kingpinOpen",
+            "beforeFinale",
+            "lostToKingpin",
+            "finished",
+          ),
+        ),
+      shadowland: () => fixtures.seedShadowlandRun(service, at("fresh", "afterIssue1", "afterIssue2", "finished")),
+      aos: () =>
+        fixtures.seedAosRun(
+          service,
+          at("fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4", "lostIssue5", "finished"),
+        ),
+      mojo: () => fixtures.seedMojoRun(service, at("fresh", "afterIssue1", "afterIssue2", "finished")),
+    };
+    const campaign = params.get("campaign") ?? "gmw";
+    const seed = seeds[campaign];
+    if (!seed) throw new Error(`campaign-map: no campaign "${campaign}"`);
+    const record = await seed();
+    return { key: SCENES.campaignRun, data: { runId: record.id } };
+  }
+
   // `?screen=campaign-briefing&campaign=<id>`: a fresh run of any campaign, signed with two precons, at its first
   // Briefing. Dev builds only.
   if (screen === "campaign-briefing" && __MC_TEST_HOOKS__) {
@@ -2003,6 +2084,45 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await (await import("../packs/active-packs.js")).refreshActivePacks();
     const record = await fixtures.seedFreshRun(campaignService(), params.get("campaign") ?? "trors");
     return { key: SCENES.campaignBriefing, data: { runId: record.id } };
+  }
+
+  // `?screen=campaign-battle&stop=<fresh|afterIssue2|afterIssue3|beforeFinale>`: that run of The Mad Titan's Shadow's
+  // next issue, composed and started on the table (its story lines, #1681). With `&campaign=gmw`, The Galaxy's Most
+  // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`; `&campaign=sm`, `trors`, `aoa` and `aos` take the same stops.
+  // `&campaign=mojo` and `&campaign=shadowland` stop at `<fresh|afterIssue1|afterIssue2>`, `&campaign=fne` takes
+  // `&node=<scenario>&villain=<encounter set>`, and `&campaign=mut_gen` and `&campaign=next_evol` take `&wins=<0-4>`.
+  // `&view=briefing` stops on that issue's Briefing. Dev builds only.
+  if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
+    const fixtures = await import("../campaign/dev-fixtures.js");
+    const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
+      stops.find((candidate) => candidate === params.get("stop")) ?? stops[0];
+    const service = campaignService();
+    const issues = ["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"] as const;
+    const wins = Math.min(Number(params.get("wins")) || 0, 4);
+    const seeds: Readonly<Record<string, () => Promise<CampaignRecord>>> = {
+      mts: () => fixtures.seedMtsComposed(service, pick(["fresh", "afterIssue2", "afterIssue3", "beforeFinale"])),
+      gmw: async () => fixtures.seedGmwComposed(service, await fixtures.seedGmwRun(service, pick(issues))),
+      trors: () => fixtures.seedTrorsComposed(service, pick(issues)),
+      sm: () => fixtures.seedSmComposed(service, pick(issues)),
+      mut_gen: async () => fixtures.seedComposedAfter(service, await fixtures.seedFreshRun(service, "mut_gen"), wins),
+      next_evol: async () =>
+        fixtures.seedComposedAfter(service, await fixtures.seedNextEvolRun(service, "fresh"), wins),
+      aoa: () => fixtures.seedAoaComposed(service, pick(issues)),
+      aos: () => fixtures.seedAosComposed(service, pick(issues)),
+      mojo: () => fixtures.seedMojoComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
+      shadowland: () => fixtures.seedShadowlandComposed(service, pick(["fresh", "afterIssue1", "afterIssue2"])),
+      fne: () => {
+        const node = params.get("node") ?? "art-museum-heist";
+        return fixtures.seedFneComposed(service, {
+          node,
+          ...(node === "kingpin" ? {} : { villain: params.get("villain") ?? "hammerhead" }),
+        });
+      },
+    };
+    const record = await (seeds[params.get("campaign") ?? "mts"] ?? seeds["mts"]!)();
+    if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: record.id } };
+    await appSession().store.start(service.launchConfig(record));
+    return { key: SCENES.board, data: {} };
   }
 
   // `?screen=campaign-gmw-balanced-ronan`: a Balanced Galaxy's Most Wanted run at Ronan's Briefing, on its free Milano

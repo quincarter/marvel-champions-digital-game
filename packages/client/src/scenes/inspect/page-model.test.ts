@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { InspectContext } from "./context.js";
-import { hintOf, stepperOf } from "./page-model.js";
+import { backOf, hintOf, stepperOf } from "./page-model.js";
 
 const ctx = (over: Partial<InspectContext> = {}): InspectContext =>
   ({
@@ -49,5 +49,19 @@ describe("hintOf's stepper words (#1498)", () => {
 
   test("a card outside the list it steps no longer says to swipe", () => {
     expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("click anywhere to dismiss");
+  });
+});
+
+describe("the way back (#1679)", () => {
+  test("names the card Back returns to, or just says Back when it has none", () => {
+    expect(backOf(ctx({ back: { name: "Cloak" } }))?.label).toBe("Back to Cloak");
+    expect(backOf(ctx({ back: { name: null } }))?.label).toBe("Back");
+    expect(backOf(ctx())).toBeNull();
+  });
+
+  test("a controller's hint says B goes back, not that it closes", () => {
+    const pad = { padWording: true, glyphs: { close: null, side: null, hint: {} as never } };
+    expect(hintOf(ctx(pad)).close).toBe("to close");
+    expect(hintOf(ctx({ ...pad, back: { name: "Cloak" } })).close).toBe("to go back");
   });
 });

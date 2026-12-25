@@ -7,7 +7,8 @@ import { boardUp, facts, startDevGame } from "./x-men-helpers.js";
  * Controller and keyboard on the last screens of the pass:
  * - The opening hand ("Setting up the table"): Down from ANY hand card reaches Mulligan / Keep (they sit under only
  *   the left cards), Up returns to the card it came from, Y and E inspect the focused card and B closes the sheet, A
- *   marks a card for the mulligan, Start keeps the hand.
+ *   marks a card for the mulligan, Start opens Pause (issue #1677) and leaves the choice alone, A presses Mulligan or
+ *   Keep once it has the ring.
  * - The discard pile fan: the D-pad walks the cards, Y inspects, B closes Inspect and then the pile.
  * - The Rules reference: every glossary term is a stop, LB / RB step the tabs.
  */
@@ -118,7 +119,7 @@ test.describe("the opening hand with a controller", () => {
     { name: "desktop", width: 1280, height: 800 },
     { name: "phone", width: 390, height: 844 },
   ]) {
-    test(`${size.name}: Down from any card reaches Mulligan or Keep, Up returns, Y / E inspect, A selects, Start mulligans the marked cards`, async ({
+    test(`${size.name}: Down from any card reaches Mulligan or Keep, Up returns, Y / E inspect, A selects, Start opens Pause, A on Mulligan mulligans`, async ({
       page,
     }) => {
       test.setTimeout(240_000);
@@ -168,13 +169,27 @@ test.describe("the opening hand with a controller", () => {
       await press(page, A, async () => ((await setup(page, (d) => d.selected().length)) ?? 0) === 2);
       expect(await setup(page, (d) => d.selected().length)).toBe(2);
 
-      // Start with cards marked MULLIGANS them (the pending mulligan choice resolves), it does not keep the hand.
+      // Start opens Pause with the cards still marked and the mulligan still pending; B goes back.
       const choice = await setup(page, (d) => d.choiceId());
       expect(choice).not.toBeNull();
-      await press(page, START);
+      await press(page, START, sceneIs(page, "PauseOverlay"));
+      await waitFor(sceneIs(page, "PauseOverlay"), "Start opens Pause", 15_000);
+      await press(page, B, sceneGone(page, "PauseOverlay"));
+      await waitFor(sceneGone(page, "PauseOverlay"), "B closes Pause", 15_000);
+      expect(await setup(page, (d) => d.selected().length)).toBe(2);
+
+      // Down to the commit row, along to Mulligan, and A presses it.
+      await press(page, DOWN, async () => ["confirm", "decline"].includes((await setup(page, (d) => d.focus())) ?? ""));
+      if ((await setup(page, (d) => d.focus())) === "decline")
+        await press(
+          page,
+          size.width < 600 ? RIGHT : LEFT,
+          async () => (await setup(page, (d) => d.focus())) === "confirm",
+        );
+      await press(page, A);
       await waitFor(
         async () => !(await sceneIs(page, "SetupDeal")()) || (await setup(page, (d) => d.choiceId())) !== choice,
-        "Start with two cards marked resolves the mulligan",
+        "A on Mulligan resolves the mulligan",
         30_000,
       );
       expect(errors).toEqual([]);
@@ -249,7 +264,7 @@ test("the Rules reference: the glossary's terms are stops and LB / RB step the t
   expect(errors).toEqual([]);
 });
 
-test("Start with nothing marked keeps the hand (the mulligan choice resolves with no cards)", async ({ page }) => {
+test("Start on the opening hand opens Pause and keeps nothing for the player (#1677)", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
   await installPad(page);
@@ -258,12 +273,10 @@ test("Start with nothing marked keeps the hand (the mulligan choice resolves wit
   await wake(page);
   const choice = await setup(page, (d) => d.choiceId());
   expect(choice).not.toBeNull();
-  expect(await setup(page, (d) => d.selected().length)).toBe(0);
-  await press(page, START);
-  await waitFor(
-    async () => !(await sceneIs(page, "SetupDeal")()) || (await setup(page, (d) => d.choiceId())) !== choice,
-    "Start keeps the hand",
-    30_000,
-  );
+  await press(page, START, sceneIs(page, "PauseOverlay"));
+  await waitFor(sceneIs(page, "PauseOverlay"), "Start opens Pause", 15_000);
+  await press(page, B, sceneGone(page, "PauseOverlay"));
+  await waitFor(sceneGone(page, "PauseOverlay"), "B closes Pause", 15_000);
+  expect(await setup(page, (d) => d.choiceId())).toBe(choice);
   expect(errors).toEqual([]);
 });

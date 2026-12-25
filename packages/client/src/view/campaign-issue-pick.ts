@@ -5,6 +5,7 @@
  */
 import type { CampaignDefinition } from "@mc/engine";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
+import { wordsOfId } from "../campaign/id-words.js";
 import { issueNumberOf } from "../campaign/story.js";
 
 type RunPosition = Pick<CampaignRecord, "attempt" | "position" | "status">;
@@ -16,6 +17,12 @@ type RunPosition = Pick<CampaignRecord, "attempt" | "position" | "status">;
 export function issueVillainOf(record: Pick<CampaignRecord, "shared">, nodeId: string): string | null {
   const value = record.shared[`villain.${nodeId}`];
   return value?.kind === "choice" ? value.option : null;
+}
+
+/** That villain's name in English, as a story bills one (`villainIn` has the Spanish). */
+export function issueVillainNameOf(record: Pick<CampaignRecord, "shared">, nodeId: string): string | null {
+  const villain = issueVillainOf(record, nodeId);
+  return villain === null ? null : wordsOfId(villain);
 }
 
 /** The node the run is on: the composed attempt's, else the position's next one, else none yet. */

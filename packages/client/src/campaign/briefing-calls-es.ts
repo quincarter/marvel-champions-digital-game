@@ -9,7 +9,8 @@
  * the issue titles in `campaign-copy-es.ts`.
  */
 import type { HandledWords, SetupCallCopy } from "./story.js";
-import { ISSUE_COPY_ES } from "./campaign-copy-es.js";
+import { wordsOfId } from "./id-words.js";
+import { ISSUE_COPY_ES, VILLAIN_ES } from "./campaign-copy-es.js";
 
 const call = (name: string, explain: string): SetupCallCopy => ({ name, explain });
 
@@ -135,7 +136,7 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
 
   "campaign.nextNode": call(
     "Elige el siguiente escenario",
-    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los cinco escenarios de subordinados que aún no habéis superado; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están hechos.",
+    "Elige cuál de los escenarios abiertos jugáis a continuación. Los abiertos son los escenarios de subordinados que no están completados ni fracasados; el villano de cada uno se elige justo después. Kingpin solo llega cuando los cinco están completados o fracasados.",
   ),
   "mc60.choice.playthrough": call(
     "¿Primera vez?",
@@ -147,15 +148,6 @@ export const SETUP_CALL_COPY_ES: Readonly<Record<string, SetupCallCopy>> = {
   ),
 };
 
-/** Fear No Evil's villain sets by their Spanish villain card name. */
-const FNE_VILLAIN_ES: Readonly<Record<string, string>> = {
-  hammerhead: "Cabeza de Martillo",
-  bullseye: "Bullseye",
-  electro: "Electro",
-  purple_man: "Hombre Púrpura",
-  typhoid_mary: "María Tifoidea",
-};
-
 /** The English option labels of the villain method (`@mc/cards`' `FNE_VILLAIN_LISTED` / `FNE_VILLAIN_RANDOM`). */
 const FNE_METHOD_ES: Readonly<Record<string, string>> = {
   "The next villain on the recommended list": "el siguiente villano de la lista recomendada",
@@ -163,8 +155,10 @@ const FNE_METHOD_ES: Readonly<Record<string, string>> = {
 };
 
 /** A villain set or a scenario id in Spanish; an id with neither reads as its own words. */
-const fneNameOf = (id: string): string =>
-  FNE_VILLAIN_ES[id] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? id.replace(/[-_]+/g, " ");
+const fneNameOf = (id: string): string => {
+  const words = wordsOfId(id);
+  return VILLAIN_ES[words] ?? ISSUE_COPY_ES[`fne/${id}`]?.title ?? words;
+};
 
 /** `stories/fne.ts`'s `handledWords`, sentence for sentence: "" (left out) and undefined (log wording) match it. */
 const FNE_HANDLED_WORDS_ES: HandledWords = (fact) => {

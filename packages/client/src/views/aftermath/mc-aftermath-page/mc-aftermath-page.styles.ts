@@ -88,6 +88,37 @@ export const McAftermathPageStyles = css`
     align-items: center;
     gap: 10px;
   }
+  /* The entrance (#1680): the result slams down, the closing line pops, then the heroes' columns, one every 90ms. */
+  :host([entering]) {
+    --mc-bubble-pop: mc-bubble-pop 380ms 320ms ease-out both;
+    --mc-enter-row: mc-enter 220ms ease-out both;
+    --mc-enter-row-delay: 480ms;
+    --mc-enter-step-ms: 90ms;
+    --mc-enter-mark: mc-enter-stamp 320ms ease-out both;
+  }
+  :host([entering]) .stamp > * {
+    animation: mc-enter-stamp 420ms ease-out both;
+  }
+  :host([entering]) .stamp > :nth-child(2) {
+    animation-delay: 200ms;
+  }
+  :host([entering]) mc-aftermath-picker {
+    animation: mc-enter 240ms 480ms ease-out both;
+  }
+  /* The log after it, a box every 130ms, its numbers counting up; the way on beats once when all of it is there. */
+  :host([entering="log"]) {
+    --mc-enter-cta: mc-enter-pulse 400ms 1700ms ease-in-out;
+  }
+  :host([entering="log"]) mc-aftermath-recap {
+    --mc-enter-row-delay: 620ms;
+    --mc-enter-step-ms: 130ms;
+    --mc-count-up: mc-count-up 600ms ease-out both;
+    --mc-count-hide: 0;
+  }
+  :host([entering="comic"]) {
+    --mc-enter-row-delay: 200ms;
+    --mc-enter-step-ms: 160ms;
+  }
   mc-campaign-status {
     position: relative;
     margin: auto;

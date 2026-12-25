@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierBoxStyles, DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierTableModel, DossierTableRowModel } from "../dossier.types.js";
 import { McDossierTableStyles } from "./mc-dossier-table.styles.js";
@@ -27,7 +28,7 @@ export class McDossierTable extends LitElement {
   }
 
   #rows(rows: readonly DossierTableRowModel[]) {
-    return html`<div class="box">
+    return html`<div class="box mc-enter-rows">
       ${rows.map(
         (row) =>
           html`<div class="row" ?data-muted=${row.muted}>
@@ -42,7 +43,8 @@ export class McDossierTable extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-section-heading label=${m.heading}></mc-section-heading> ${this.#rows(m.rows)}
+    return html`<mc-section-heading label=${m.heading}>${markTemplate(m.mark)}</mc-section-heading>
+      ${this.#rows(m.rows)}
       ${
         m.second
           ? html`<mc-section-heading class="gap" label=${m.second.heading}></mc-section-heading

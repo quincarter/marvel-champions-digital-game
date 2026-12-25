@@ -15,19 +15,19 @@
  * `view/setup-walkthrough-parity.test.ts` proves the resulting command log
  * is byte-identical either way.
  *
- * **A resumed game never reaches this scene.** `EngineSessionCore#resume`
- * replays straight past any setup steps a saved log already answered, so
- * `scenes/decks.ts`/Title's "Continue" always lands on the Board directly.
- * `scenes/board.ts` is unchanged: if a save is somehow resumed exactly mid-
- * mulligan (a player quit at that exact instant), the Board's own generic
- * `ChoiceOverlay` still answers it, precisely as it did before this scene
- * existed.
+ * **A game saved during setup resumes here** (`scenes/resume-save.ts`, Title's
+ * Continue): the mulligan and any decision still pending are asked again.
+ *
+ * **A way out (issue #1677):** MENU in the header, Escape and the pad's
+ * Start/Menu open the Board's own Pause over this screen.
  *
  * **A pending choice that isn't the mulligan** (an interrupt during the
  * villain/scheme's own "Setup:" ability, an identity's own setup search) is
  * not this scene's to answer — it launches the ordinary `ChoiceOverlay` on
  * top, exactly the way `BoardScene#syncChoiceOverlay` does, so no rule is
- * restated for a decision this screen doesn't otherwise know about.
+ * restated for a decision this screen doesn't otherwise know about. A pick
+ * with nothing to choose between is answered without it
+ * (`view/sole-target-answer.ts`), as on the Board.
  *
  * **Fidelity pass (2026-09-18), against D06/P13/L05 directly rather than the
  * structure alone:** section headers ("YOUR OPENING HAND — <hero>", "OTHER
@@ -57,8 +57,10 @@
 
 import Phaser from "phaser";
 import { cameoPlansOf, forgetCameoPlans } from "./cameo-game-plans.js";
-import { t } from "../i18n/translate.js";
-import { onRoomState, type RoomState } from "../platform/room.js";
+import { t, tPlural } from "../i18n/translate.js";
+import { onRoomState, talkedAnswer, type RoomState } from "../platform/room.js";
+import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
+import { TableAnswerer } from "../view/table-answer.js";
 import { activeSeat } from "../platform/seat-play.js";
 import { seatContext } from "../view/seat-context.js";
 import { boardMustFollowSeat } from "../view/seat-move-model.js";
@@ -85,7 +87,8 @@ import { HandScroll, type RowDrag } from "../view/hand-scroll.js";
 import type { Rect } from "../view/layout.js";
 import { openingHandLayout, openingHandThumb, seatHandGrid } from "../view/opening-hand-layout.js";
 import { setupMetrics } from "../view/setup-metrics.js";
-import { setChoiceDock } from "../view/choice-dock.js";
+import { setChoiceDock, setSheetBase } from "../view/choice-dock.js";
+import { PAUSE_SHEETS, ROOM_SHEETS } from "./scene-order.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -111,6 +114,8 @@ import {
 } from "../view/setup-walkthrough.js";
 import {
   CHECKLIST_HEIGHT,
+  setupHeaderButton,
+  setupTitleUnderSheet,
   setupWalkthroughLayout,
   type SetupWalkthroughLayout,
 } from "../view/setup-walkthrough-layout.js";
@@ -118,10 +123,11 @@ import type { LogLine } from "../view/log-lines.js";
 import type { HandCardView } from "../view/board-model.js";
 import type { SessionState } from "../store/session-store.js";
 import { appSession, holdGameArt } from "../session.js";
-import { onArtChange } from "../language-change.js";
+import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { missionGuideNow } from "./mission-guide/running-game.js";
 import { showSeatNotices } from "./seat-notice.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -199,7 +205,11 @@ function isVerticalWheel(event: Event | undefined): boolean {
 
 /** "She-Hulk" → "SH", "Ms. Marvel" → "MM", "Captain Marvel" → "CM": first letter of each of the first two words, or the first two letters of one. */
 function initialsOf(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
+  // "Spider-Man (Peter Parker)" is initialled by the hero name alone.
+  const words = name
+    .replace(/\(.*\)/, "")
+    .split(/\s+/)
+    .filter(Boolean);
   if (words.length >= 2) return (words[0]!.charAt(0) + words[1]!.charAt(0)).toUpperCase();
   return (
     name
@@ -267,6 +277,7 @@ export class SetupDealScene extends Phaser.Scene {
   create(): void {
     holdGameArt(this);
     this.#handedOff = false;
+    this.#toBoard = false;
     this.#choiceOpen = false;
     this.#tracker = emptySetupWalkthroughTracker();
     this.#selected = [];
@@ -274,6 +285,14 @@ export class SetupDealScene extends Phaser.Scene {
     this.#focus = null;
     this.#cameFrom = null;
     this.#resolving = false;
+    this.#refusal = null;
+    this.#view = null;
+    this.#version = -1;
+    this.#leaving = false;
+    this.#answering = false;
+    this.#visit = new AbortController();
+    // A scene is reused from game to game.
+    this.#soleTarget.clear();
     // Dev-only e2e hook (never referenced by product code): the focused stop and the route, in order.
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSetupDealDebug?: unknown }).__mcSetupDealDebug = {
@@ -338,6 +357,17 @@ export class SetupDealScene extends Phaser.Scene {
     const onResize = (): void => this.#draw();
     this.scale.on("resize", onResize, this);
     this.#artUnsubscribe = this.#art.onArrived(() => this.#draw());
+    // The view model holds words (chips, seat lines, card names): a language switch from Pause builds it again.
+    const languageOff = onLanguageChange(() => this.#onState(store.state));
+    // A setting changed in Pause (Card size, hover) shows once it closes; the choice sheet or Pause may open it.
+    const pause = this.scene.get(SCENES.pause) as Phaser.Scene | null;
+    const onOverlayClosed = (): void => {
+      if (this.sys.isActive()) this.#draw();
+    };
+    pause?.events.on(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
+    // The same for the Mission guide (#1678).
+    const guide = this.scene.get(SCENES.missionGuide) as Phaser.Scene | null;
+    guide?.events.on(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
     // A community pack's picture URL lands after the view model asked for it (`art/pack-art.ts` reads it from the store
     // asynchronously): the model carries each card's picture source, so it is built again, not only redrawn. Otherwise
     // the opening hand stays blank until the next game state (#738).
@@ -352,7 +382,12 @@ export class SetupDealScene extends Phaser.Scene {
     showSeatNotices(this, (room) => activeSeat() !== null && boardMustFollowSeat(room, "seat"));
 
     const binding = {
-      blocked: () => this.#choiceOpen || this.scene.isActive(SCENES.seatMove) || this.scene.isActive(SCENES.inspect),
+      blocked: () =>
+        this.#choiceOpen ||
+        this.scene.isActive(SCENES.pause) ||
+        this.scene.isActive(SCENES.missionGuide) ||
+        this.scene.isActive(SCENES.seatMove) ||
+        this.scene.isActive(SCENES.inspect),
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
       // Hold Y (or E) enlarges the focused card as the desktop hover does; a tap still opens Inspect.
       onInspectZoom: (zooming: boolean) => this.#setZoom(zooming),
@@ -372,21 +407,32 @@ export class SetupDealScene extends Phaser.Scene {
       this.#artUnsubscribe?.();
       this.#artUnsubscribe = null;
       artSourcesOff();
+      languageOff();
+      pause?.events.off(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
+      guide?.events.off(Phaser.Scenes.Events.SHUTDOWN, onOverlayClosed);
       roomOff();
+      this.#visit.abort();
+      this.#soleTarget.clear();
+      setSheetBase(null);
       this.#focusRing?.destroy();
       this.#focusRing = null;
       this.#hints.dispose();
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       if (this.scene.isActive(SCENES.choice)) this.scene.stop(SCENES.choice);
+      // Left for anything but the Board (Game over, a room that refused the start): what is open over the table closes
+      // with it, as the Board's own shutdown does. The Board takes them over instead.
+      if (!this.#toBoard)
+        for (const overlay of [...PAUSE_SHEETS, ...ROOM_SHEETS])
+          if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
       setChoiceDock(null);
       this.#hover?.destroy();
       this.#hover = null;
     });
 
     // `store.subscribe` above delivers the current state synchronously, so the first `#draw()` has
-    // already happened by the time we get here.
-    fadeScreenIn(this);
+    // already happened by the time we get here. A hand-over started by it keeps its fade out: a fade in would end it.
+    if (!this.#handedOff) fadeScreenIn(this);
   }
 
   /**
@@ -428,10 +474,9 @@ export class SetupDealScene extends Phaser.Scene {
    * seats too, with no new game state.
    */
   #onRoom(room: RoomState): void {
-    if (this.#handedOff) return;
+    if (this.#handedOff || this.#leaving) return;
     if (activeSeat() && boardMustFollowSeat(room, "seat")) {
-      this.#handedOff = true;
-      goToScreen(this, SCENES.board);
+      this.#goToBoard();
       return;
     }
     const state = appSession().store.state;
@@ -439,18 +484,110 @@ export class SetupDealScene extends Phaser.Scene {
     if (choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
   }
 
+  /** Hands the table to the Board, which owns whatever is open over it from here. */
+  #goToBoard(): void {
+    this.#handedOff = true;
+    this.#toBoard = true;
+    goToScreen(this, SCENES.board);
+  }
+
+  /** Whether the Board comes next: it keeps an open Pause, anything else does not. */
+  #toBoard = false;
+
   /** Whether the open decision was another seat's when the screen was last drawn. */
   #drawnHeld = false;
 
+  /** A guest's seat is being put away (#881): nothing more reaches the store from this screen. */
+  #leaving = false;
+  /** Aborts when this visit to the screen is over, as `BoardScene#holdForLeave`'s does. */
+  #visit = new AbortController();
+  /** The store version last read, to see an Undo take choice ids back. */
+  #version = -1;
+  /** A pick with nothing to choose between is on its way to the store: no sheet, no "waiting" line. */
+  #answering = false;
+  /** Sole-target picks sent, answered or refused, as on the Board (`view/sole-target-answer.ts`). */
+  #soleTarget = new TableAnswerer(() => {
+    if (!this.#leaving && !this.#handedOff && this.sys.isActive()) this.#onState(appSession().store.state);
+  }, talkedAnswer);
+
+  /** Leaving the seat from Pause (`scenes/seat-drop.ts`): what `BoardScene#holdForLeave` does, for this screen. */
+  holdForLeave(): AbortSignal {
+    this.#leaving = true;
+    for (const key of [SCENES.choice, SCENES.pause, SCENES.missionGuide, SCENES.seatMove]) {
+      if (this.scene.isActive(key)) this.scene.stop(key);
+    }
+    this.#choiceOpen = false;
+    return this.#visit.signal;
+  }
+
+  /** GUIDE, beside MENU (#1678): the scenario's Mission guide over this screen. None without a scenario. */
+  #drawGuideButton(): Rect | null {
+    const data = missionGuideNow();
+    if (!data) return null;
+    const { width, height } = this.scale.gameSize;
+    const { rect, hit: press } = setupHeaderButton(width, height, 1);
+    const button = new McButton(this, {
+      kind: "onInk",
+      label: t("setupScreen.guide"),
+      type: typeRole.label,
+      rect,
+      hit: press,
+      onClick: () => this.#openGuide(),
+    });
+    this.#buttons.push(button);
+    this.#focusRects.set("guide", rect);
+    this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === "guide" });
+    // The docked or full-screen sheet keeps both header buttons clear.
+    const menu = setupHeaderButton(width, height, 0).hit;
+    const both = { ...press, width: menu.x + menu.width - press.x };
+    setSheetBase({ keepClear: both, quotesSource: true, opensPause: true });
+    return rect;
+  }
+
+  #openGuide(): void {
+    const data = missionGuideNow();
+    if (!data || this.#handedOff || this.#leaving || this.scene.isActive(SCENES.missionGuide)) return;
+    this.scene.launch(SCENES.missionGuide, data);
+  }
+
+  /** The same Pause the Board opens: MENU, Escape, the pad's Start/Menu. */
+  #openPause(): void {
+    if (this.#handedOff || this.#leaving || this.scene.isActive(SCENES.pause)) return;
+    this.scene.launch(SCENES.pause);
+  }
+
+  /** As `BoardScene#answerSoleTarget`: "manual" means the sheet asks. */
+  #answerSoleTarget(state: SessionState): SoleTargetOutcome {
+    const choice = state.game?.pendingChoice;
+    if (!state.game || !choice || choice.prompt.kind === "mulligan") return "manual";
+    return this.#soleTarget.answer(
+      state,
+      { leaving: this.#leaving, replay: false, villainPhaseOpen: false, local: !this.#heldChoice(choice) },
+      gameDeps(),
+      appSession().store,
+    );
+  }
+
   #onState(state: SessionState): void {
-    if (!state.game || this.#handedOff) return;
+    if (!state.game || this.#handedOff || this.#leaving) return;
+    // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
+    if (state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
+    this.#version = state.version;
     // Read ahead of Cameo's search, which this screen opens after the mulligan.
     if (state.config) cameoPlansOf(state.game, state.config);
 
-    // Setup is over: hand off to the Board, exactly as `TableSetupScene#start` used to do directly.
-    if (state.game.step.phase !== "setup") {
+    // A finished game (a concession from Pause) goes straight to Game over, which reads only the session: handed to the
+    // Board instead, the Board's own entrance fade swallows its hand-over and leaves the player on a finished table.
+    if (state.game.outcome) {
       this.#handedOff = true;
-      goToScreen(this, SCENES.board);
+      this.#tracker = trackSetupWalkthrough(this.#tracker, state, state.game, state.perspectiveId, gameDeps());
+      appSession().gameLog = this.#tracker.log.log;
+      goToScreen(this, SCENES.gameOver);
+      return;
+    }
+    // Setup is over: hand off to the Board.
+    if (state.game.step.phase !== "setup") {
+      this.#goToBoard();
       return;
     }
 
@@ -458,6 +595,8 @@ export class SetupDealScene extends Phaser.Scene {
     this.#view = setupWalkthroughViewOf(state.game, this.#tracker.log, gameDeps(), gameCardsById(), (playerId) =>
       handVisibleTo({ room: seatContext()?.room ?? null, watching: false, handsHidden: false }, playerId),
     );
+    // Pause's log and a bug report read the table's log: the last game's must not stand in for this one's.
+    appSession().gameLog = this.#tracker.log.log;
 
     const choice = state.game.pendingChoice;
     const isMulligan = choice !== null && choice.prompt.kind === "mulligan";
@@ -470,13 +609,17 @@ export class SetupDealScene extends Phaser.Scene {
       this.#choiceId = null;
     }
 
+    const outcome = this.#answerSoleTarget(state);
+    this.#answering = outcome !== "manual";
     // Drawn before the sheet opens, so the dock it docks in is already published.
     this.#draw();
     // Any other decision that opens during setup (a forced trigger while the villain/scheme's own "Setup:" ability
     // resolves) isn't this scene's to answer — the generic sheet handles it, same as the Board does for every other
     // in-game choice (`BoardScene#syncChoiceOverlay`).
     // A decision for another seat's hero is theirs (#881): this device only waits for it.
-    const openGeneric = choice !== null && !isMulligan && !this.#heldChoice(choice);
+    if (outcome === "hold") return;
+    // (A pick being answered opens no sheet, and closes an earlier one rather than flash a one-option sheet.)
+    const openGeneric = outcome === "manual" && choice !== null && !isMulligan && !this.#heldChoice(choice);
     if (openGeneric && !this.#choiceOpen) {
       this.#choiceOpen = true;
       this.scene.launch(SCENES.choice);
@@ -530,25 +673,34 @@ export class SetupDealScene extends Phaser.Scene {
     this.#layout = layout;
     paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
 
-    this.#drawHeader(layout, view);
+    const choice = appSession().store.state.game?.pendingChoice ?? null;
+    // A decision beside the setup, not over it: the sheet docks in the right-hand column where there is room.
+    const hasDecision = choice !== null && choice.prompt.kind !== "mulligan" && !this.#answering;
+    const dock = hasDecision ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
+    // The sheet says which card asks and quotes it, docked or not (#1677).
+    if (setChoiceDock(dock, { sourceStrip: true }) && this.#choiceOpen) {
+      (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
+    }
+
+    // A sheet over the whole screen (no room to dock) would cut through the title: only the bar and its buttons stay.
+    const heldDecision = choice !== null && this.#heldChoice(choice);
+    this.#drawHeader(
+      layout,
+      view,
+      setupTitleUnderSheet({ decision: hasDecision, held: heldDecision, docked: dock !== null }),
+    );
     this.#drawChecklist(layout, checklistRows);
 
-    const choice = appSession().store.state.game?.pendingChoice ?? null;
     // A mulligan for another seat's hero is theirs: no controls here, and the screen says who it waits for (#881).
     const waitingFor = choice ? this.#waitingWords(choice) : null;
     this.#waitingLine = waitingFor;
     this.#drawnHeld = choice !== null && this.#heldChoice(choice);
     const mulliganChoice = choice && choice.prompt.kind === "mulligan" && waitingFor === null ? choice : null;
-    this.#route = mulliganChoice
-      ? setupWalkthroughFocusOrder({ optionIds: cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) })
-      : [];
-
-    // A decision beside the setup, not over it: the sheet docks in the right-hand column where there is room.
-    const hasDecision = choice !== null && choice.prompt.kind !== "mulligan";
-    const dock = hasDecision ? setupDecisionDock(layout, height - pad, setupMetrics(width, height).gap) : null;
-    if (setChoiceDock(dock) && this.#choiceOpen) {
-      (this.scene.get(SCENES.choice) as unknown as { refresh?: () => void }).refresh?.();
-    }
+    this.#route = setupWalkthroughFocusOrder({
+      optionIds: mulliganChoice ? cardChoiceDisplayOrder(mulliganChoice.options, this.#selected) : [],
+      mulligan: mulliganChoice !== null,
+      guide: missionGuideNow() !== null,
+    });
 
     if (layout.mode === "allSeats") this.#drawAllSeats(layout, view, mulliganChoice);
     else this.#drawFocusScrolled(layout, view, mulliganChoice);
@@ -568,18 +720,22 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   /** Title inline with "Step N of M · …" (fidelity pass): the caption follows the title's own measured width, so it always sits right beside it rather than a fixed far-corner box. */
-  #drawHeader(layout: SetupWalkthroughLayout, view: SetupWalkthroughView): void {
+  #drawHeader(layout: SetupWalkthroughLayout, view: SetupWalkthroughView, underSheet: boolean): void {
     const barG = this.add.graphics();
     barG
       .fillStyle(surface.ink.hex, 1)
       .fillRect(layout.headerBar.x, layout.headerBar.y, layout.headerBar.width, layout.headerBar.height);
 
+    const menu = this.#drawMenuButton();
+    // The leftmost header button: the caption keeps left of it.
+    const headerButtons = this.#drawGuideButton() ?? menu;
+    if (underSheet) return;
     const { titleRow } = layout;
     const title = this.add
       .text(
         titleRow.x,
         titleRow.y + titleRow.height / 2,
-        "Setting up the table",
+        t("setupScreen.title"),
         textStyle(typeRole.screenTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5);
@@ -590,7 +746,7 @@ export class SetupDealScene extends Phaser.Scene {
       const titleSize = Math.min(typeRole.screenTitle.size, Math.round(titleRow.height * 0.95));
       fitText(title, Math.min(titleRow.width * 0.62, tab.x - 12 - titleRow.x), titleSize);
       const captionLeft = Math.max(titleRow.x + title.width, tab.x + tab.width) + 12;
-      const captionRight = titleRow.x + titleRow.width;
+      const captionRight = Math.min(titleRow.x + titleRow.width, headerButtons.x - 12);
       if (captionRight - captionLeft > 40) {
         const caption = this.add
           .text(
@@ -619,6 +775,29 @@ export class SetupDealScene extends Phaser.Scene {
         .setOrigin(0, 0.5);
       fitText(caption, captionWidth, STEP_CAPTION_TYPE.size);
     }
+  }
+
+  /**
+   * MENU, top right, clear of the dark mode tab at the top centre, with room beside it for a second small button. The
+   * choice sheet leaves it uncovered (`setSheetBase`), so it is in reach with a decision up.
+   */
+  #drawMenuButton(): Rect {
+    const { width, height } = this.scale.gameSize;
+    const { rect, hit: press } = setupHeaderButton(width, height, 0);
+    const button = new McButton(this, {
+      kind: "onInk",
+      label: t("board.menu"),
+      type: typeRole.label,
+      rect,
+      hit: press,
+      onClick: () => this.#openPause(),
+    });
+    this.#buttons.push(button);
+    this.#focusRects.set("menu", rect);
+    this.#hints.button(button, ["pause"], "ink", { when: () => this.#focus !== "menu" });
+    this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === "menu" });
+    setSheetBase({ keepClear: press, quotesSource: true, opensPause: true });
+    return rect;
   }
 
   /** A Bangers section label with a rule running to the column's own right edge (D06's "YOUR OPENING HAND — …"/"OTHER SEATS"). */
@@ -743,7 +922,7 @@ export class SetupDealScene extends Phaser.Scene {
         layout.handLabel.x,
         layout.handLabel.y + layout.handLabel.height / 2,
         layout.handLabel.width,
-        `Your opening hand — ${decider.name}`,
+        t("setupScreen.handHeader", { name: decider.name }),
       );
       this.#drawOpeningHand(layout.handRow, decider);
       if (withCommit) this.#drawCommit(layout.commitRow, decider, mulliganChoice, layout.commitSticky);
@@ -752,15 +931,13 @@ export class SetupDealScene extends Phaser.Scene {
         layout.handLabel.x,
         layout.handLabel.y + layout.handLabel.height / 2,
         layout.handLabel.width,
-        "Opening hands",
+        t("setupScreen.openingHands"),
       );
+      const waiting =
+        this.#waitingLine ??
+        (this.#answering ? "" : t(view.handsDealt ? "setupScreen.waitingDecision" : "setupScreen.waitingDeal"));
       this.add
-        .text(
-          layout.handRow.x,
-          layout.handRow.y,
-          this.#waitingLine ?? "Waiting on another decision before the mulligan continues…",
-          textStyle(typeRole.body, surface.paper.hex, ink.secondary),
-        )
+        .text(layout.handRow.x, layout.handRow.y, waiting, textStyle(typeRole.body, surface.paper.hex, ink.secondary))
         .setWordWrapWidth(layout.handRow.width);
       // The seat that is deciding is another person's: its hand shows as backs and a count (#887).
       if (decider?.handHidden && decider.handSize > 0) {
@@ -778,7 +955,8 @@ export class SetupDealScene extends Phaser.Scene {
         layout.otherSeatsLabel.x,
         layout.otherSeatsLabel.y + layout.otherSeatsLabel.height / 2,
         layout.otherSeatsLabel.width,
-        "Other seats",
+        // With nobody mulliganing, every seat is listed, this device's own among them.
+        t(decider ? "setupScreen.otherSeats" : "setupScreen.seats"),
       );
     }
     others.forEach((seat, index) => {
@@ -805,8 +983,8 @@ export class SetupDealScene extends Phaser.Scene {
     if (layout.footerNote) {
       const kept = view.seats.filter((seat) => seat.state === "kept" || seat.state === "mulliganed").length;
       const note = decider
-        ? `${kept} seat${kept === 1 ? " has" : "s have"} kept. ${decider.name} is deciding.`
-        : "Every seat has answered — moving on.";
+        ? tPlural("setupScreen.footer.kept", kept, { name: decider.name })
+        : t(view.handsDealt ? "setupScreen.footer.allAnswered" : "setupScreen.waitingDeal");
       this.add
         .text(
           layout.footerNote.x,
@@ -899,7 +1077,7 @@ export class SetupDealScene extends Phaser.Scene {
           this,
           rowRect.x + rowRect.width - 4,
           rowRect.y + rowRect.height / 2,
-          "swap",
+          t("setupScreen.swap"),
           typeRole.label,
           accent.heroRed.hex,
           1,
@@ -1063,7 +1241,7 @@ export class SetupDealScene extends Phaser.Scene {
         .text(
           band.x + band.width / 2,
           band.y + band.height / 2,
-          "MULLIGAN",
+          t("setupScreen.mulliganTag"),
           textStyle(typeRole.label, surface.paper.hex),
         )
         .setOrigin(0.5);
@@ -1151,14 +1329,14 @@ export class SetupDealScene extends Phaser.Scene {
   #drawRevealedCard(rect: Rect, view: SetupWalkthroughView): void {
     const g = this.add.graphics();
     paintPanel(g, rect, "card", "rest");
-    label(this, rect.x + 10, rect.y + 8, "Setup card revealed", typeRole.label, accent.heroRed.hex, 1);
+    label(this, rect.x + 10, rect.y + 8, t("setupScreen.revealedCaption"), typeRole.label, accent.heroRed.hex, 1);
 
     if (!view.revealedCard) {
       this.add
         .text(
           rect.x + 10,
           rect.y + 8 + 16,
-          "No setup card revealed yet.",
+          t("setupScreen.noneRevealed"),
           textStyle(typeRole.body, surface.ink.hex, ink.secondary),
         )
         .setWordWrapWidth(rect.width - 20);
@@ -1197,7 +1375,12 @@ export class SetupDealScene extends Phaser.Scene {
   #drawSetupLog(rect: Rect, lines: readonly LogLine[]): void {
     const g = this.add.graphics();
     g.lineStyle(1, surface.paper.hex, 0.25).strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width - 1, rect.height - 1);
-    const header = this.add.text(rect.x + 10, rect.y + 8, "Setup log", textStyle(typeRole.barTitle, surface.paper.hex));
+    const header = this.add.text(
+      rect.x + 10,
+      rect.y + 8,
+      t("setupScreen.log"),
+      textStyle(typeRole.barTitle, surface.paper.hex),
+    );
     fitText(header, rect.width - 20, typeRole.barTitle.size);
 
     const top = rect.y + 8 + header.height + 6;
@@ -1218,19 +1401,35 @@ export class SetupDealScene extends Phaser.Scene {
     }
     const hidden = lines.length - shown;
     if (hidden > 0 && y < bottom) {
-      label(this, rect.x + 10, y, `+${hidden} more`, typeRole.label, surface.paper.hex, ink.meta);
+      label(
+        this,
+        rect.x + 10,
+        y,
+        t("setupScreen.more", { count: hidden }),
+        typeRole.label,
+        surface.paper.hex,
+        ink.meta,
+      );
     }
   }
 
   /** "Mulligan N" / "Keep all N" — compact controls, not two column-spanning slabs, plus the mulligan rule's own helper text beside them where there's room (D06). Phone (P13) swaps the order: "Keep all" left, "Mulligan" right, since that's what the phone tile itself draws. */
   #drawCommit(rect: Rect, decider: SetupSeatStatus, choice: PendingChoice, phoneOrder: boolean): void {
     const canCommit = canConfirmChoice(choice, this.#selected.length);
-    const mulliganLabel = this.#selected.length > 0 ? `Mulligan ${this.#selected.length}` : "Mulligan";
-    const keepLabel = `Keep all ${decider.handSize}`;
+    const mulliganLabel =
+      this.#selected.length > 0
+        ? t("setupScreen.mulliganCount", { count: this.#selected.length })
+        : t("setupScreen.mulligan");
+    const keepLabel = t("setupScreen.keepAll", { count: decider.handSize });
 
     if (this.#refusal) {
       this.add
-        .text(rect.x, rect.y - 6, `Not accepted: ${this.#refusal}`, textStyle(typeRole.body, surface.paper.hex, 1))
+        .text(
+          rect.x,
+          rect.y - 6,
+          t("setupScreen.notAccepted", { reason: this.#refusal }),
+          textStyle(typeRole.body, surface.paper.hex, 1),
+        )
         .setOrigin(0, 1)
         .setWordWrapWidth(rect.width);
     }
@@ -1253,7 +1452,7 @@ export class SetupDealScene extends Phaser.Scene {
         type: typeRole.barTitle,
         rect: mulliganRect,
         enabled: canCommit && this.#selected.length > 0,
-        reason: "choose at least one card to mulligan",
+        reason: t("setupScreen.chooseOne"),
         onClick: () => void this.#confirm(),
       }),
     );
@@ -1274,10 +1473,6 @@ export class SetupDealScene extends Phaser.Scene {
       }),
     );
     this.#focusRects.set("decline", keepRect);
-    // Start keeps the hand on a pad (the keyboard has no such key); A presses it while it has the ring.
-    this.#hints.button(this.#buttons.at(-1)!, ["pause"], "paper", {
-      when: (set) => set === "pad" && this.#focus !== "decline",
-    });
     this.#hints.button(this.#buttons.at(-1)!, ["activate"], "paper", { when: () => this.#focus === "decline" });
 
     if (!phoneOrder) {
@@ -1311,7 +1506,10 @@ export class SetupDealScene extends Phaser.Scene {
   #inspect(instanceId: InstanceId, picked: boolean): void {
     this.scene.launch(SCENES.inspect, {
       instanceId,
-      choice: { optionId: instanceId as unknown as string, label: picked ? "Deselect" : "Select" },
+      choice: {
+        optionId: instanceId as unknown as string,
+        label: t(picked ? "setupScreen.deselect" : "setupScreen.select"),
+      },
     });
   }
 
@@ -1326,13 +1524,13 @@ export class SetupDealScene extends Phaser.Scene {
 
   async #confirm(): Promise<void> {
     // (The board is on its way up: what is still on screen is no longer this device's to answer.)
-    if (this.#resolving || this.#handedOff) return;
+    if (this.#resolving || this.#handedOff || this.#leaving) return;
     this.#resolving = true;
     this.#refusal = null;
     try {
       const accepted = await appSession().store.resolveChoice(this.#selected);
       // A refused answer (a seat's proposal the host turned down) says why on the screen, never a silent re-ask.
-      this.#refusal = accepted ? null : (appSession().store.state.error ?? "That answer was not accepted.");
+      this.#refusal = accepted ? null : (appSession().store.state.error ?? t("setupScreen.notAcceptedFallback"));
       if (!accepted && this.sys.isActive()) this.#draw();
     } finally {
       this.#resolving = false;
@@ -1340,8 +1538,9 @@ export class SetupDealScene extends Phaser.Scene {
   }
 
   #onIntent(intent: GamepadIntent): void {
-    const choice = appSession().store.state.game?.pendingChoice;
-    if (!choice || choice.prompt.kind !== "mulligan") return;
+    const pending = appSession().store.state.game?.pendingChoice;
+    // The mulligan's controls are on the route only while it is this device's to answer; MENU always is.
+    const choice = pending?.prompt.kind === "mulligan" && this.#route.includes("confirm") ? pending : null;
     switch (intent) {
       case "next":
       case "previous":
@@ -1376,7 +1575,9 @@ export class SetupDealScene extends Phaser.Scene {
         break;
       }
       case "activate":
-        this.#activate(choice);
+        if (this.#focus === "menu") this.#openPause();
+        else if (this.#focus === "guide") this.#openGuide();
+        else if (choice) this.#activate(choice);
         break;
       case "inspect":
         if (this.#focus?.startsWith("option:")) {
@@ -1385,12 +1586,15 @@ export class SetupDealScene extends Phaser.Scene {
         }
         break;
       case "pause":
-        // Start is "forward": mulligan the marked cards, or keep the hand as dealt when none is marked.
-        if (this.#selected.length === 0 || canConfirmChoice(choice, this.#selected.length)) void this.#confirm();
+        this.#openPause();
         break;
       case "cancel":
-        this.#focus = null;
-        this.#drawFocusRing();
+        // Escape / B drops the ring first; with nothing focused it is the keyboard and pad way to Pause, as on the table.
+        if (this.#focus === null) this.#openPause();
+        else {
+          this.#focus = null;
+          this.#drawFocusRing();
+        }
         break;
     }
   }

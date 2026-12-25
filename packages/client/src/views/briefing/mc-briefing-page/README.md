@@ -17,5 +17,15 @@ The scene mounts it with `mountElement`, builds `model` from its state (`scenes/
 | `model`  | `BriefingPageModel \| null`              | rebuilt by the scene on each change |
 | `phone`  | `boolean` (reflected from `model.phone`) | the arrangement the CSS keys on     |
 
+**Entrance (#1680).** The first time the page has a run to show it plays once, about 1.5 s: speaker, then the pool and
+handled rows, then the decks, issue sections and modes, then one pulse on Open (`components/campaign/shared/`, attribute
+`entering`). A press, key, wheel or controller press ends it. `model.reducedMotion` or the system preference skips it.
+When it ends the page fires `mc-briefing-rendered`, so the stops' rects are read again.
+
 `scroller` and `scrollers` give the scrolling parts the stick and the page keys move; `takeFromInspect(optionId)` forwards a card
 chosen in the Inspect sheet ("Take this card") to role-building.
+
+With `model.topBar.guideLabel` set, the top bar's right end holds the Mission guide button (stop `mission-guide`, #1678). On a phone that button moves `topBar.right` to a line under the bar.
+
+**What's different (#1681):** `model.differences` draws `mc-briefing-differences` in the story column, under the speaker;
+null (nothing written for the issue) draws nothing.

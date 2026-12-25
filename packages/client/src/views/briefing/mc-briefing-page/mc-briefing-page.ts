@@ -4,6 +4,7 @@ import { ThemeStyles } from "@mc/ui";
 import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.js";
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
 import "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.js";
+import "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.js";
 import "../../../components/briefing/mc-briefing-easier-start/mc-briefing-easier-start.js";
 import "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.js";
 import "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.js";
@@ -17,6 +18,8 @@ import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js"
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
+import { EntranceController } from "../../../components/campaign/shared/entrance.controller.js";
+import { EntranceStyles } from "../../../components/campaign/shared/entrance.styles.js";
 import { ModalController } from "../../../dom/modal-controller.js";
 import { scrollerHolding } from "../../../dom/scroll-target.js";
 import type { McBriefingActionBar } from "../../../components/briefing/mc-briefing-action-bar/McBriefingActionBar.js";
@@ -39,10 +42,12 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @element mc-briefing-page
  * @prop model - `BriefingPageModel`.
  * @attr phone - Set from the model: the phone arrangement.
+ * @attr entering - While the entrance plays, once a session for each run and issue (#1680).
  * @fires mc-briefing - `BriefingDetail`, from any section.
+ * @fires mc-briefing-rendered - Also when the entrance ends: the parts are in place, so the stops' rects are read again.
  */
 export class McBriefingPage extends BriefingElement {
-  static override styles = [ThemeStyles, BriefingResponsive, McBriefingPageStyles];
+  static override styles = [ThemeStyles, BriefingResponsive, EntranceStyles, McBriefingPageStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -63,6 +68,12 @@ export class McBriefingPage extends BriefingElement {
     returnFocus: () => this.renderRoot.querySelector<McBriefingActionBar>("mc-briefing-action-bar")?.editButton ?? null,
   });
 
+  /** The entrance's length: the Open button's pulse (1100ms + 400ms) is its last beat. */
+  readonly #entrance = new EntranceController(this, {
+    durationMs: 1550,
+    onDone: () => this.dispatchEvent(new CustomEvent("mc-briefing-rendered")),
+  });
+
   constructor() {
     super();
     this.model = null;
@@ -71,6 +82,12 @@ export class McBriefingPage extends BriefingElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.style.setProperty("--mc-heading-rule", this.model?.accent ?? "");
+    // Before the render, so the first frame already starts from the beginning.
+    if (this.model && !this.model.fault) {
+      const { openingKey, reducedMotion } = this.model;
+      this.#entrance.play(reducedMotion ?? false, openingKey && `briefing:${openingKey}`);
+    }
   }
 
   protected override updated(changed: PropertyValues): void {
@@ -165,6 +182,7 @@ export class McBriefingPage extends BriefingElement {
         plan.seatCall
           ? nothing
           : html`${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
+            ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
             ${
               plan.hasPool && m.pool
                 ? html`<mc-briefing-pool ?phone=${m.phone} .model=${m.pool}></mc-briefing-pool>`
@@ -234,6 +252,11 @@ export class McBriefingPage extends BriefingElement {
     this.emit({ type: "back" });
   };
 
+  readonly #guide = (event: Event): void => {
+    event.stopPropagation();
+    this.emit({ type: "mission-guide" });
+  };
+
   readonly #retry = (event: Event): void => {
     event.stopPropagation();
     this.emit({ type: "retry" });
@@ -243,15 +266,31 @@ export class McBriefingPage extends BriefingElement {
     const m = this.model;
     if (!m) return nothing;
     if (m.fault) return this.#fault(m);
+    // A phone's bar has no room for Back, the caption and the Mission guide in one row: the caption goes under the bar.
+    const marker = m.phone && m.topBar.guideLabel ? m.topBar.right : "";
     return html`<mc-campaign-page
       .art=${m.art.picture}
       .heading=${m.topBar.title}
-      .right=${m.topBar.right}
+      .right=${marker ? "" : m.topBar.right}
       .backLabel=${m.topBar.backLabel}
       .backGlyph=${m.topBar.backGlyph}
       ?compact=${m.phone}
       @mc-campaign-back=${this.#back}
     >
+      ${
+        m.topBar.guideLabel
+          ? html`<mc-button
+              slot="end"
+              class="guide"
+              kind="onInk"
+              display
+              data-stop="mission-guide"
+              .label=${m.topBar.guideLabel}
+              @mc-press=${this.#guide}
+            ></mc-button>`
+          : nothing
+      }
+      ${marker ? html`<p class="marker">${marker}</p>` : nothing}
       <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
       ${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
       ${

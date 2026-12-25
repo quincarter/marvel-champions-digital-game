@@ -35,6 +35,8 @@ export class McInspectPage extends LitElement {
   declare mode: "panels" | "sheet";
   /** The step whose card last slid in, so a redraw for anything else (a store update) never slides it again. */
   #slid = 0;
+  /** The card last scrolled to its top. */
+  #topped = 0;
 
   constructor() {
     super();
@@ -70,12 +72,16 @@ export class McInspectPage extends LitElement {
   }
 
   protected override updated(): void {
-    const stepper = this.input?.stepper;
+    if (!this.input) return;
+    const { shown, stepper } = this.input;
+    const root = this.renderRoot;
+    if (shown !== this.#topped) {
+      this.#topped = shown;
+      // Each card is read from its top: the last one's scroll stays on the same scrollers, and would hide the new picture.
+      for (const scroller of [this.scroller, root.querySelector("mc-inspect-card")?.scroller]) scroller?.scrollTo(0, 0);
+    }
     if (!stepper || stepper.turn === this.#slid) return;
     this.#slid = stepper.turn;
-    const root = this.renderRoot;
-    // Each card is read from its top: the last one's scroll stays on the same scrollers, and would hide the new picture.
-    for (const scroller of [this.scroller, root.querySelector("mc-inspect-card")?.scroller]) scroller?.scrollTo(0, 0);
     if (stepper.entered === 0 || !stepper.motion) return;
     // The new card comes in from the side the finger pulled it from: the next one from the right.
     const part = root.querySelector("mc-inspect-sheet")?.scroller ?? root.querySelector("mc-inspect-card");

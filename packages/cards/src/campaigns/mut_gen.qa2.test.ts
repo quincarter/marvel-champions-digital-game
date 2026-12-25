@@ -12,7 +12,7 @@
  *   that cannot change (p. 7).
  */
 import { describe, expect, it } from "vitest";
-import { MUT_GEN_STARTER_DECKS, type PlayModes } from "@mc/content";
+import { MUT_GEN_STARTER_DECKS, type CardId, type PlayModes } from "@mc/content";
 import {
   activeVillain,
   applyCampaignResult,
@@ -649,6 +649,15 @@ describe("Victory records read off a real game, not supplied", () => {
     if (!played.ok) throw new Error(played.error.message);
     const real = campaignResultOf(DEF, composed, winOf(played.state), played.events, WAVE6_DEPS);
     expect(recordOf(real, "captives")).toEqual({ kind: "cardList", cardIds: ["32089"] });
+    // Defeated, drawn and played again: his name is still recorded once.
+    const again = campaignResultOf(
+      DEF,
+      composed,
+      winOf(played.state),
+      [...played.events, ...played.events],
+      WAVE6_DEPS,
+    );
+    expect(recordOf(again, "captives")).toEqual({ kind: "cardList", cardIds: ["32089"] });
     const control = campaignResultOf(DEF, composed, winOf(game), [], WAVE6_DEPS);
     expect(recordOf(control, "captives")).toEqual({ kind: "cardList", cardIds: [] });
   }, 60_000);
@@ -684,6 +693,16 @@ describe("Victory records read off a real game, not supplied", () => {
       value: true,
     });
     expect(recordOf(campaignResultOf(DEF, composed, winOf(inGame), [], WAVE6_DEPS), "jubilee")).toEqual({
+      kind: "flag",
+      value: false,
+    });
+    // Wolverine's own Jubilee ally (35003) is not the campaign's (88B).
+    const [campaigns] = inPlayOf(game, "32088b");
+    const wolverines = {
+      ...game,
+      instances: { ...game.instances, [campaigns!]: { ...game.instances[campaigns!]!, cardId: "35003" as CardId } },
+    };
+    expect(recordOf(campaignResultOf(DEF, composed, winOf(wolverines), [], WAVE6_DEPS), "jubilee")).toEqual({
       kind: "flag",
       value: false,
     });

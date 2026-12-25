@@ -56,6 +56,7 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
     onInk("full-game-log", t("pause.fullGameLog"), 2, { selected: c.logExpanded }),
     ...(c.roomHost ? [onInk("room", t("pause.room"), 2, { selected: c.roomOpen })] : []),
     onInk("rules-reference", t("pause.rulesReference")),
+    ...(c.missionGuide ? [onInk("mission-guide", t("missionGuide.title"))] : []),
     onInk("settings", t("settings.title"), 1),
     // A room game's chat takes the stats slot: its stop keeps the id, so the focus route is the same (#881).
     onInk("stats", c.roomChat ? t("chat.open") : t("pause.yourStats"), 1),
@@ -377,5 +378,11 @@ export function composePause(c: PauseContext): ComposedPause {
         showHand: c.showHandLabel !== null,
         seatMove: c.seatMoveLabel !== null,
       });
-  return { model, order };
+  // The wide menu's Mission guide sits under Rules reference in the route as on screen (the phone's is a Reference row).
+  const after = order.indexOf("rules-reference");
+  const routed =
+    !phone && c.missionGuide && after >= 0
+      ? [...order.slice(0, after + 1), "mission-guide", ...order.slice(after + 1)]
+      : order;
+  return { model, order: routed };
 }

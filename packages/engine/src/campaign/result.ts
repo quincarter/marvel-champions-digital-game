@@ -28,7 +28,7 @@ import type {
   LogWriteSpec,
 } from "../campaign.js";
 import { EngineInvariantError } from "../errors.js";
-import type { GameEvent } from "../events.js";
+import { leftWithOwner, type GameEvent } from "../events.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { cardsInPlay, matchesQuery, offSchemeAccelerationTokens, type EffectContext } from "../select.js";
 import {
@@ -107,7 +107,9 @@ const takenIntoHand = (events: readonly GameEvent[]): ReadonlyMap<InstanceId, Pl
 /** MC60 p. 13: "each unique ally and support that was removed from the game". Read off the zone transitions. */
 const removedFromGame = (events: readonly GameEvent[]): readonly InstanceId[] =>
   events.flatMap((event) =>
-    event.type === "cardMoved" && event.to.kind === "removedFromGame" ? [event.instanceId] : [],
+    event.type === "cardMoved" && event.to.kind === "removedFromGame" && !leftWithOwner(event.why)
+      ? [event.instanceId]
+      : [],
   );
 
 /** Every scheme and character defeated, with the card it was at the moment of defeat (`cardsDefeated`). */
@@ -435,7 +437,8 @@ function logValueOf(state: GameState, declared: LogFieldDef, mode: LogWriteMode,
  * reads a *finished game*, where there is no "self" to scope to — "each player records their remaining hit
  * points" and "record your remaining hit points" are the same sentence once the game is over.
  *
- * A seat sitting out the Victory steps (§4.6b, `sittingOutOf`) gets no per-seat write at all.
+ * A seat sitting out the Victory steps (§4.6b, `sittingOutOf`) gets no per-seat write, unless the write asks for every
+ * seat (`LogWriteSpec.everySeat`).
  */
 function seatsFor(
   state: GameState,
@@ -445,7 +448,9 @@ function seatsFor(
   if (spec.seat === undefined) return [[null, null]];
   const seats = state.campaign?.seats ?? [];
   return seats.flatMap((seat, index) =>
-    sittingOut.includes(seat.seatNumber) ? [] : [[seat.seatNumber, state.players[index]?.playerId ?? null] as const],
+    !spec.everySeat && sittingOut.includes(seat.seatNumber)
+      ? []
+      : [[seat.seatNumber, state.players[index]?.playerId ?? null] as const],
   );
 }
 

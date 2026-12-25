@@ -104,7 +104,7 @@ export const NEXT_EVOL_STORY: CampaignStory = {
   campaignId: "next_evol",
   tagline: "A story in five issues",
   blurb:
-    "The Marauders have come for Hope Summers, and X-Force has to get to her first. From the Morlock tunnels to a time portal, every side scheme you pick leaves an environment behind for the next fight.",
+    "The Marauders have come for Hope Summers, and X-Force has to get to her first. From the Morlock tunnels to a time portal, every side scheme you defeat leaves an environment behind for the fights to come.",
   rosterBanner:
     "Each hero stays for the whole campaign. The side schemes you pick and the environments you earn carry from one issue to the next.",
   setupCalls: {
@@ -257,7 +257,8 @@ export const NEXT_EVOL_STORY: CampaignStory = {
         {
           status: "done",
           title: "Black Tom Cassidy is dealt out",
-          detail: "A card or two from his set is dealt facedown to each player. One card goes into the encounter deck.",
+          detail:
+            "He and his Creeping Willows are shuffled and one is dealt facedown to each player. One more goes into the encounter deck.",
           citation: "MC40 p. 14",
         },
         {

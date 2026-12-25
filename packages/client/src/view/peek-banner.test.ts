@@ -11,6 +11,7 @@ import {
   peekMoveLabel,
   peekTopClear,
   setPeekEdge,
+  setPeekBarGrowth,
 } from "./peek-banner.js";
 import { villainDockRects } from "./villain-dock.js";
 
@@ -143,5 +144,17 @@ describe("the seat row (multi-seat solo play): one button per seat under the que
     const layout = choicePeekBannerLayout({ x: 0, y: 0, width: 426, height: 860 }, "phone", "bottom", 1);
     expect(layout.seats).toEqual([]);
     expect(layout.banner.height).toBe(PEEK_BANNER_HEIGHT);
+  });
+});
+
+describe("a taller title bar", () => {
+  afterEach(() => setPeekBarGrowth(0));
+
+  it("moves the free band down by as much, so nothing pinned there covers the tabs (#1681)", () => {
+    const usual = peekTopClear("phone");
+    setPeekBarGrowth(16);
+    expect(peekTopClear("phone")).toBe(usual + 16);
+    const tabs = boardLayout({ x: 0, y: 0, width: 375, height: 667 }, { playerCount: 2, chromeExtra: 16 }).zones.tabs!;
+    expect(peekTopClear("phone")).toBeGreaterThanOrEqual(tabs.y + tabs.height);
   });
 });

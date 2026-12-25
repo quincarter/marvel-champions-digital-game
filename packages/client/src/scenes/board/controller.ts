@@ -241,6 +241,9 @@ export interface BoardControllerHost {
   /** True while the top bar's music note is drawn (a stop at the end of the idle route), and what Enter on it does. */
   hasMusicStop?(): boolean;
   openMusic?(): void;
+  /** True while a story line is drawn (#1681), and what Enter on it does. */
+  hasStoryStop?(): boolean;
+  pressStory?(): void;
   /** True while the top bar's dark mode button is drawn (a stop before the note), and what Enter on it does (#735). */
   hasThemeStop?(): boolean;
   /** True while the top bar's watch eye is drawn (a stop before the dark mode button), and what Enter on it does (#876). */
@@ -638,6 +641,7 @@ export class BoardController {
         kind: "idle",
         hand: model.hand.map((card) => card.instanceId),
         teamUps: this.#host.teamUpKeys?.() ?? [],
+        ...(this.#host.hasStoryStop?.() ? { story: true as const } : {}),
         ...(this.#host.hasMusicStop?.() ? { music: true as const } : {}),
         ...(this.#host.hasWatchStop?.() ? { watch: true as const } : {}),
         ...((this.#host.promptStops?.() ?? 0) > 0 ? { prompts: this.#host.promptStops!() } : {}),
@@ -692,6 +696,11 @@ export class BoardController {
 
   /** Acts on the focused target, meaning whatever a tap or a press on it would mean right now. */
   activate(focus: FocusTarget): void {
+    // Reading a story line sends nothing either.
+    if (focus.kind === "story") {
+      this.#host.pressStory?.();
+      return;
+    }
     // Reading what a Team-Up gives the table sends nothing, so it works on a replayed board too.
     if (focus.kind === "teamUp") {
       this.#host.openTeamUp?.(focus.pairKey);

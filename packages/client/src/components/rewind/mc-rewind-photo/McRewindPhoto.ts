@@ -65,7 +65,7 @@ export class McRewindPhoto extends LitElement {
           ${
             m.picture
               ? html`<mc-picture-tile
-                  class="fill"
+                  class=${m.inColour ? "fill colour" : "fill"}
                   .picture=${{ ...m.picture, cover: { x: 0.5, y: 0.2, centered: true } }}
                   .frame=${0}
                   ground="ink"

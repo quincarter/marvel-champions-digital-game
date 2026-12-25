@@ -34,7 +34,17 @@ export const McDossierLogStyles = css`
     font-size: 15px;
   }
   .outcome {
+    padding: 2px 6px;
     font-size: var(--mc-small-11);
+    background: var(--mc-fill-red);
+    color: var(--mc-text-paper);
+  }
+  .outcome.heal {
+    background: var(--mc-fill-heal);
+    color: var(--mc-text-paper);
+  }
+  .outcome.red {
+    color: var(--mc-text-paper);
   }
   .entries {
     border-top: 0;
@@ -55,6 +65,16 @@ export const McDossierLogStyles = css`
     width: 8px;
     height: 8px;
     background: var(--mc-fill-cost);
+  }
+  mc-campaign-mark {
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+  }
+  .entry:has(mc-campaign-mark) .cite {
+    grid-row: 2;
+  }
+  :host([phone]) .entry:has(mc-campaign-mark) .cite {
+    grid-row: auto;
   }
   .headline {
     grid-column: 1;

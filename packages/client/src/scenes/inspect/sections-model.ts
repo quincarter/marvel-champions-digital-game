@@ -71,6 +71,39 @@ export function linkedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[
   return [...row(t("inspect.aboutBrings"), linked.brings), ...row(t("inspect.aboutBroughtBy"), linked.broughtBy)];
 }
 
+/** "Cards named here": what the printed text names (#1679), less the cards a linked or attached row already opens. */
+export function namedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[] {
+  const links = ctx.model.attached;
+  // By id: an attached card's name is the live one, in the engine's words, and a chip's is the card language's.
+  const listed = new Set(
+    [
+      ...(ctx.linked?.brings ?? []),
+      ...(ctx.linked?.broughtBy ?? []),
+      ...(links?.attachments ?? []),
+      ...(links?.host ? [links.host] : []),
+    ].map((card) => card.cardId),
+  );
+  const chips = (ctx.named ?? [])
+    // A chip for another side is not the link: that opens the front, or a villain as it stands on the table.
+    .filter(
+      (card) =>
+        !listed.has(card.cardId) ||
+        card.face !== undefined ||
+        (card.side !== undefined && card.side !== (card.stands ?? 0)),
+    )
+    .map((card) => ({
+      text: card.name,
+      action: {
+        type: "cardId" as const,
+        id: card.cardId,
+        ...(card.face ? { face: card.face } : {}),
+        ...(card.side === undefined ? {} : { side: card.side }),
+        ...(card.shows ? { shows: card.shows } : {}),
+      },
+    }));
+  return chips.length === 0 ? [] : [{ heading: t("inspect.namedCards"), chips }];
+}
+
 function keywordChips(model: InspectModel, heading: string): InspectChipRowInput | null {
   if (model.keywordChips.length === 0) return null;
   return {
@@ -209,6 +242,7 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
     chipRows: [
       ...linkRowsOf(model),
       ...linkedRowsOf(ctx),
+      ...namedRowsOf(ctx),
       ...(keywords ? [keywords] : []),
       ...(traits ? [traits] : []),
     ],
@@ -244,7 +278,7 @@ export function sheetHeader(ctx: InspectContext): InspectSectionsInput {
     ...baseSections("paper"),
     perPlayer: perPlayerOf(model),
     notes: [...countNotes(model, false), ...extraNotesOf(model).map((note) => ({ title: "", text: note.text }))],
-    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...(keywords ? [keywords] : [])],
+    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...namedRowsOf(ctx), ...(keywords ? [keywords] : [])],
   };
 }
 

@@ -18,4 +18,4 @@ there is nothing. Presses inside are relayed as the one `mc-inspect-page` event 
 
 ## Slots
 
-None. Focus stops: `keyword:<id>`, `chip:<kind>:<id>`, `notice-link`.
+None. Focus stops: `keyword:<id>`, `chip:<kind>:<id>`, `notice-link`. A second icon of one kind is `chip:keyword:<id>:2`.

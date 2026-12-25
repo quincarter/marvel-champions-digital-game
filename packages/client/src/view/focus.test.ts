@@ -14,6 +14,7 @@ import {
   stepFocus,
   turnKeyOf,
   turnStartFocus,
+  focusAfterStory,
   withBarStops,
   type FocusTarget,
 } from "./focus.js";
@@ -277,6 +278,20 @@ describe("a decision's bar on the route", () => {
     expect(turnStartFocus([id("a")], route)).toBeNull();
     expect(turnStartFocus([], route)).toBeNull();
     expect(turnStartFocus([], [])).toBeNull();
+  });
+
+  test("a story line is a stop just before the hand, only while one is drawn", () => {
+    const route = focusOrder({ kind: "idle", hand: [id("a")], story: true }, marksWith([]));
+    expect(route.slice(0, 2)).toEqual([{ kind: "story" }, { kind: "card", instanceId: id("a") }]);
+    expect(focusOrder({ kind: "idle", hand: [id("a")] }, marksWith([])).some((t) => t.kind === "story")).toBe(false);
+  });
+
+  test("a story line leaving gives focus back, else the start of the hand", () => {
+    const end: FocusTarget = { kind: "basic", action: "endTurn" };
+    const card: FocusTarget = { kind: "card", instanceId: id("a") };
+    expect(focusAfterStory(end, [id("a")], [card, end])).toEqual(end);
+    expect(focusAfterStory(end, [id("a")], [card])).toEqual(card);
+    expect(focusAfterStory(null, [id("a")], [card])).toEqual(card);
   });
 
   test("the turn key is the active player's turn and round, null outside a player turn", () => {

@@ -15,6 +15,7 @@ import type { DeckBuildingRules, PackInfo, PoolFilter, PoolSort, FilterChoice } 
 import type { AgainstVillain, FromYourGames } from "./deck-insights.js";
 import type { DeckStats } from "./deck-stats.js";
 import type { DeckVerdict } from "./deck-list-model.js";
+import type { NameIndexData } from "./named-cards-index.js";
 
 /**
  * The pool the worker builds against: the loaded custom packs (the app's browsing pool, `currentPool`), and in a
@@ -157,6 +158,8 @@ export interface PoolOps {
   readonly deckState: { readonly args: DeckStateArgs; readonly answer: DeckStateAnswer };
   readonly campaign: { readonly args: CampaignArgs; readonly answer: DeckValidation };
   readonly verdicts: { readonly args: VerdictsArgs; readonly answer: readonly DeckVerdict[] };
+  /** The names cards go by, for the chips Inspect finds in a card's text (#1679). */
+  readonly nameIndex: { readonly args: Readonly<Record<string, never>>; readonly answer: NameIndexData };
 }
 export type PoolOpName = keyof PoolOps;
 export type PoolArgs<K extends PoolOpName> = PoolOps[K]["args"];

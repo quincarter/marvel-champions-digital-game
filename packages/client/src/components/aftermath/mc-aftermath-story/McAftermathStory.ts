@@ -1,12 +1,14 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../../briefing/mc-briefing-speech-bubble/mc-briefing-speech-bubble.js";
 import { AftermathTextStyles } from "../shared/aftermath.styles.js";
 import type { AftermathStoryModel } from "../aftermath.types.js";
 import { McAftermathStoryStyles } from "./mc-aftermath-story.styles.js";
 
 /**
  * # Aftermath story panel
- * The issue's villain (or its own artboard) full-bleed, with the issue's closing line in a speech bubble at the foot: a card-coloured
- * box with the speaker's name over the line and a red shadow. With no picture the art says what it would show.
+ * The issue's villain (or its own artboard) full-bleed, with the issue's closing line in a speech bubble at the foot:
+ * the campaign pages' own, its tail up at the picture, popping from it while the page arrives. With no picture the art
+ * says what it would show.
  *
  * @element mc-aftermath-story
  * @prop model - `AftermathStoryModel`.
@@ -37,10 +39,12 @@ export class McAftermathStory extends LitElement {
       </div>
       ${
         m.bubble
-          ? html`<figure class="bubble">
-              ${m.bubble.speaker ? html`<figcaption class="label speaker">${m.bubble.speaker}</figcaption>` : nothing}
-              <p class="line">${m.bubble.text}</p>
-            </figure>`
+          ? html`<mc-briefing-speech-bubble
+              class="bubble"
+              tail="up"
+              text=${m.bubble.text}
+              speaker=${m.bubble.speaker ?? ""}
+            ></mc-briefing-speech-bubble>`
           : nothing
       }`;
   }

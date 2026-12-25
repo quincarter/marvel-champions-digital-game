@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { McPress } from "@mc/ui";
+import { markTemplate } from "../../campaign/mc-campaign-mark/mark-template.js";
 import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierEvent, DossierIssueRowModel } from "../dossier.types.js";
 import { McDossierIssueRowStyles } from "./mc-dossier-issue-row.styles.js";
@@ -62,6 +63,7 @@ export class McDossierIssueRow extends McPress {
         }
       </div>
       <div class="text">
+        ${markTemplate(m.mark)}
         <span class="label kicker">${m.kicker}</span>
         <span class="display title">${m.title.toLocaleUpperCase()}</span>
         ${m.result ? html`<span class="body result">${m.result}</span>` : nothing}

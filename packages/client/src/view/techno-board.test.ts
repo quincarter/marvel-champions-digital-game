@@ -110,7 +110,11 @@ describe("Fixer with several Tech attachments", () => {
       "Energy Truncheon",
     ]);
     // A link on each opens it, and an attachment links back to Fixer.
-    expect(attachedLinks(state, pac.id)?.host).toEqual({ instanceId: fixer, name: "Fixer" });
+    expect(attachedLinks(state, pac.id)?.host).toEqual({
+      instanceId: fixer,
+      name: "Fixer",
+      cardId: state.instances[fixer]!.cardId,
+    });
     expect(tuckedSiblings(state, fixer)).toEqual([fixer, jet.id, pac.id, truncheon.id]);
     // From any of them the sheet steps back to Fixer, and on to the others.
     expect(tuckedSiblings(state, pac.id)).toEqual([fixer, jet.id, pac.id, truncheon.id]);

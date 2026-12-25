@@ -212,6 +212,24 @@ describe("setup (§2.2, §3.2)", () => {
     expect(besiegers.length).toBeGreaterThanOrEqual(1);
     expect(besiegers.some((id) => inst(state, id).engagedWith === P1)).toBe(true);
   });
+
+  it("21099a.when-revealed: the search is marked as finding copies of one card, down to the fourth player's last one (#1677)", () => {
+    const players = ["spectrum-leadership", "nebula-justice", "vision-protection", "valkyrie-aggression"].map(
+      (starterDeckId) => ({ starterDeckId }),
+    );
+    const created = createGame(towerDefenseScenario({ seed: 11, players }), WAVE4_DEPS);
+    if (!created.ok) throw new Error(created.error.message);
+    const searches: { readonly options: number; readonly marked: boolean }[] = [];
+    let state = created.state;
+    for (let i = 0; i < 40 && state.pendingChoice && searches.length < 4; i++) {
+      const { playerId, choiceId, prompt, options, minSelections } = state.pendingChoice;
+      if (prompt.kind === "chooseCards" && prompt.slot === "besieger")
+        searches.push({ options: options.length, marked: prompt.sameCopies === true });
+      const selectedOptionIds = options.slice(0, minSelections).map((option) => option.optionId);
+      state = applyOk(state, { type: "resolveChoice", playerId, choiceId, selectedOptionIds }, WAVE4_DEPS).state;
+    }
+    expect(searches).toEqual([4, 3, 2, 1].map((options) => ({ options, marked: true })));
+  });
 });
 
 describe("§3.2 Focused Defense steers threat and the active villain", () => {

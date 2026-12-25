@@ -482,7 +482,7 @@ The A.I.M. Abduction and A.I.M. Science sets can be removed from this scenario a
 
 Encounter cards in Black Widow’s encounter set have “ **Preparation** ” abilities in place of “ **Boost** ” abilities. These abilities are **not** resolved when the cards are turned faceup as boost cards. Instead, these abilities are only resolved by the “ **Forced Interrupt** ” on Black Widow’s villain cards. 
 
-card of the encounter deck and resolves any “ **Preparation** ” ability on the discarded card before resolving the attack. 
+When a hero or ally attacks Black Widow (including with attack-labeled abilities), before that attack is resolved, Black Widow’s ability removes threat from the main scheme. If no threat is removed, then the rest of her ability does not resolve. Otherwise, the attacking player discards the top card of the encounter deck and resolves any “ **Preparation** ” ability on the discarded card before resolving the attack. 
 
 Damage dealt to Black Widow that does not come from an attack does not trigger her “ **Forced Interrupt** .” 
 
@@ -511,8 +511,6 @@ Damage dealt to Black Widow that does not come from an attack does not trigger h
 - **»** If at least one Board Member environment in play has no secret counters on it, gain one evidence card from the S.H.I.E.L.D. envelope and cross out each combination of means, motive, and opportunity in the campaign log that includes the icon on the evidence card gained. 
 
 - **» Expert Campaign Only** : Record each identity’s remaining hit points in the campaign log. 
-
-When a hero or ally attacks Black Widow (including with attack-labeled abilities), before that attack is resolved, Black Widow’s ability removes threat from the main scheme. If no threat is removed, then the rest of her ability does not resolve. Otherwise, the attacking player discards the top
 
 ---
 
@@ -770,15 +768,13 @@ At the end of each player phase, the “ **Response** ” on stage 1B of the mai
 
 **_Note_** : Ignore the text on the lower portion of the evidence card as this text only applies during setup. 
 
-Removing secrets from board members doesn’t just help the players gather evidence. It also prevents Baron Zemo
+Removing secrets from board members doesn’t just help the players gather evidence. It also prevents Baron Zemo from swaying the board members to his side. Any board member with four secret counters (three secret counters in expert mode) on it joins Baron Zemo, flipping to its attachment side and attaching to the villain. **If all of the board members join Baron Zemo, the players lose the scenario.** 
 
 ---
 
 <a id="page-19"></a>
 ## Page 19: THE ACCUSATION
 *Source: mc50_rulebook-web.pdf (Page 19 of 24)*
-
-from swaying the board members to his side. Any board member with four secret counters (three secret counters in expert mode) on it joins Baron Zemo, flipping to its attachment side and attaching to the villain. **If all of the board members join Baron Zemo, the players lose the scenario.** 
 
 ###### **THE ACCUSATION** 
 

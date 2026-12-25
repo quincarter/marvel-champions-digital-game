@@ -90,6 +90,9 @@ describe("`AbilityCost.giveStatuses`: several status cards given as one cost (#1
     // Given in the printed order, all before the ability's effect resolves.
     const given = events.flatMap((e, i) => (e.type === "statusGiven" ? [[e.status, i] as const] : []));
     expect(given.map(([status]) => status)).toEqual(["tough", "stunned", "confused"]);
+    // The card whose cost it is gave each of them.
+    const givers = events.flatMap((e) => (e.type === "statusGiven" ? [e.sourceInstanceId] : []));
+    expect(givers).toEqual([t.card, t.card, t.card]);
     const resolvedAt = events.findIndex((e) => e.type === "abilityResolved");
     expect(given.every(([, i]) => i < resolvedAt)).toBe(true);
   });

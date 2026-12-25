@@ -157,9 +157,12 @@ describe("Encased in Ice on the hero", () => {
     const { state, id } = attach(game, hero, ICE);
     expect(attachedLinks(state, hero)).toEqual({
       host: null,
-      attachments: [{ instanceId: id, name: "Encased in Ice" }],
+      attachments: [{ instanceId: id, name: "Encased in Ice", cardId: state.instances[id]!.cardId }],
     });
-    expect(attachedLinks(state, id)).toEqual({ host: { instanceId: hero, name: "Spider-Man" }, attachments: [] });
+    expect(attachedLinks(state, id)).toEqual({
+      host: { instanceId: hero, name: "Spider-Man", cardId: state.instances[hero]!.cardId },
+      attachments: [],
+    });
     expect(attachedLinks(game, hero)).toBeNull();
     expect(inspectModel(state, hero, null, seat(state), POOL_DEPS).attached?.attachments).toHaveLength(1);
     expect(placementNotes(state, id)).toEqual([]);
